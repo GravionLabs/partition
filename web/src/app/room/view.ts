@@ -17,6 +17,10 @@ export interface Row {
   number: number;
   title: string;
   line: string;
+  /** The recorded reason behind the line, shown on demand. */
+  detail?: string;
+  /** Its job waits because new work is paused. */
+  paused?: boolean;
   /** The kind of a row that waits for a person. */
   tag?: string;
   since?: string;
@@ -51,6 +55,10 @@ export function waitReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): strin
       return 'New work is paused.';
     case 'daily_cost_limit':
       return 'The cost of the day has reached its limit.';
+    case 'user_disabled':
+      return 'Its user is switched off.';
+    case 'not_granted':
+      return 'The repository is not granted to its user.';
     case 'no_worker':
       return 'No worker may work in this repository.';
     case 'no_worker_seen':
@@ -72,6 +80,10 @@ export function waitReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): strin
   }
 }
 
+/** What marks the row of a job that waits because new work is paused. */
+const pausedMark = (job: Pick<ReadWaitingJob, 'reason'>) =>
+  job.reason === 'paused' ? { paused: true } : {};
+
 /** The repositories the state names, and the selected one. */
 export function repositories(state: ReadState, selected: string): string[] {
   const all = [
@@ -82,6 +94,7 @@ export function repositories(state: ReadState, selected: string): string[] {
     ...(state.releases ?? []).filter((r) => r.open && r.needs_person),
     ...(state.tasks ?? []).filter((t) => t.step === 'failed'),
     ...(state.red_bases ?? []),
+    ...(state.unreadable_repos ?? []),
   ].map((entry) => entry.repo);
   return [...new Set([...all, ...(state.unread_repos ?? []), selected])].filter(Boolean).sort();
 }
@@ -167,6 +180,7 @@ export function room(state: ReadState, repo: string): Room {
   const jobRow = (j: ReadWaitingJob): Row => ({
     ...row(j, j.job, `${j.role}: ${waitReason(j)}`, j.since),
     place: j.place,
+    ...pausedMark(j),
   });
   // The jobs with a place, in the order they start in; the places of several
   // users are alike, and then the oldest is first.
@@ -374,7 +388,9 @@ export function board(state: ReadState, repo: string, flows: ReadFlows | null = 
       : Object.hasOwn(stepWaits, i.step)
         ? stepWaits[i.step]
         : `Waits in the step ${i.step}.`;
-    column.waiting.push(job ? card(waitReason(job), job.since) : card(words));
+    column.waiting.push(
+      job ? { ...card(waitReason(job), job.since), ...pausedMark(job) } : card(words),
+    );
   }
   return {
     columns: stepsInOrder([...columns.keys()], flows, used).map((step) => {

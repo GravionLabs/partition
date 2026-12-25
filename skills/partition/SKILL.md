@@ -14,7 +14,7 @@ partition delivers ready issues with a dispatcher and workers. This skill says w
 | What is the state, and why does an item wait? | [state.md](references/state.md) |
 | Accepting an issue, why one is not taken, refining, and both from another machine | [issues.md](references/issues.md) |
 | Why was an item handed over, and how is it given back? | [handover.md](references/handover.md) |
-| How is a repository added or removed? | [repository.md](references/repository.md) |
+| How is a repository added or removed, and what does it lack to be delivered? | [repository.md](references/repository.md) |
 | Slots, pause, priority, schedules, settings of workers, cost limit | [settings.md](references/settings.md) |
 | Update, restart, stop and the way back | [update.md](references/update.md) |
 | Releases, tasks and notifications: which command, and when? | [releases.md](references/releases.md) |

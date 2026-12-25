@@ -4,6 +4,7 @@
 package events
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -27,6 +28,9 @@ type RefineComment struct {
 	Author string    `json:"author"`
 	Text   string    `json:"text"`
 	At     time.Time `json:"at"`
+	// Edited says that the comment was edited before it was first read; it
+	// releases nothing.
+	Edited bool `json:"edited,omitempty"`
 }
 
 // RefinementMark is the first line of the collecting issue of a run. of tells
@@ -41,6 +45,29 @@ func RefinementCommentMark(run int, what string, part, parts int) string {
 	return fmt.Sprintf("<!-- partition:refinement-comment run=%d %s part=%d of=%d -->", run, what, part, parts)
 }
 
+// RefinedWrite is what a release writes to an issue of a run.
+type RefinedWrite struct {
+	// FromSHA256 is the hash of the title and text the version was made from
+	// (protocol.TextSHA256). The title and text are written only over these.
+	FromSHA256 string
+	Title      string
+	Body       string
+	// Blockers are issues as #<n> or <owner>/<repo>#<n> that are to block it.
+	Blockers []string
+}
+
+// ErrRefineRefused says that a release of an issue of a run can never be
+// written; what follows it names why.
+var ErrRefineRefused = errors.New("not released")
+
+// Refused is an ErrRefineRefused with its reason.
+func Refused(reason string) error { return fmt.Errorf("%w: %s", ErrRefineRefused, reason) }
+
+// RefusedReason is the reason of an ErrRefineRefused.
+func RefusedReason(err error) string {
+	return strings.TrimPrefix(err.Error(), ErrRefineRefused.Error()+": ")
+}
+
 // FirstLine is the first line of a text, without its line ending.
 func FirstLine(text string) string {
 	line, _, _ := strings.Cut(text, "\n")
@@ -51,6 +78,7 @@ func FirstLine(text string) string {
 type RefinedIssue struct {
 	Title, Body string
 	Open        bool
+	Labels      []string
 	// Gone says that it was deleted or moved to another repository.
 	Gone bool
 }

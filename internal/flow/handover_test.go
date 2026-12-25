@@ -65,7 +65,7 @@ func noReview(p *flow.Policy) { p.StepsOff = []string{flow.StepReview} }
 
 // uncommonHandovers are the handovers no fixture of testdata/flow has.
 func uncommonHandovers() []handoverCase {
-	latest := flow.DefaultV11{}
+	latest := flow.DefaultV12{}
 	fix := `{"pull":12,"job":{"role":"fix","prompt":"p","ref":"b","base":"main","tier":"strong","harness":"claude","result_schema":"commits","user":"owner"}}`
 	other := `{"pull":12,"job":{"role":"other","prompt":"p","ref":"b","base":"main","tier":"strong","harness":"claude","result_schema":"commits","user":"owner"}}`
 	return []handoverCase{
@@ -93,6 +93,9 @@ func uncommonHandovers() []handoverCase {
 		{name: "a report without a text", flow: flow.Report{}, step: flow.StepInvestigate,
 			state: `{"job":{"role":"research"}}`, typ: flow.EventJobResult,
 			body: `{"outcome":"succeeded","result":{}}`, want: flow.CodeResultUnusable},
+		{name: "a report past its cost limit", flow: flow.Report{}, step: flow.StepInvestigate,
+			state: `{"job":{"role":"research"},"cost_limit_usd":1}`, typ: flow.EventJobResult,
+			body: `{"outcome":"failed","usage":{"cost_usd":1}}`, want: flow.CodeCostLimit},
 		{name: "a draft without a pull request", flow: flow.Draft{}, step: flow.StepImplement,
 			state: `{"job":{"role":"implement"}}`, typ: flow.EventJobResult,
 			body: `{"outcome":"succeeded","result":{}}`, want: flow.CodeResultUnusable},
@@ -128,7 +131,7 @@ func TestARepairFromBeforeTheCodesHandsOverWithOne(t *testing.T) {
 	}
 	for cause, code := range causes {
 		c := handoverCase{
-			flow: flow.DefaultV11{}, step: flow.StepRepair, typ: flow.EventJobResult,
+			flow: flow.DefaultV12{}, step: flow.StepRepair, typ: flow.EventJobResult,
 			state: strings.Replace(stateRepair, "CAUSE", cause, 1),
 		}
 		// Without a verdict, and with an approval of an item that has nothing

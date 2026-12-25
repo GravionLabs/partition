@@ -7,7 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +36,21 @@ func labelList(s string) []string {
 	return out
 }
 
+var everyForm = regexp.MustCompile(`^([1-9][0-9]{0,3})([dw])$`)
+
+// parseEvery reads the number of a rhythm with its unit.
+func parseEvery(value string) (days, weeks int, err error) {
+	m := everyForm.FindStringSubmatch(value)
+	if m == nil {
+		return 0, 0, fmt.Errorf("%q is not a number of days or weeks, such as 1d or 2w, or 0", value)
+	}
+	n, err := strconv.Atoi(m[1])
+	if m[2] == "d" {
+		return n, 0, err
+	}
+	return 0, n, err
+}
+
 // repoCommand runs partition settings repo.
 func repoCommand(args []string, stdout, stderr io.Writer) int {
 	usageError := func() int {
@@ -54,6 +72,11 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	flaky := flags.Bool("flaky-issues", false, "create an issue for a flaky check")
 	redBase := flags.Bool("red-base-issues", false, "look into a base that turns red")
 	dependencies := flags.Bool("dependency-issues", false, "write issues for red dependency updates and open dependency alerts")
+	scanningOn := flags.Bool("code-scanning-issues", false, "write an issue for code scanning alerts that stayed open; false removes the section; needs --config to switch on")
+	scanningSeverity := flags.String("code-scanning-severity", "", "the lowest severity that counts: low, medium, high (default) or critical")
+	scanningDays := flags.Int("code-scanning-days", 0, "how many days an alert stays open before it counts, 1 to 365, default 7")
+	scanningLabel := flags.String("code-scanning-label", "", "the label of the issue, default security")
+	configPath := flags.String("config", "", "partition.yaml with the github section, to check the permission of --code-scanning-issues")
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
 	reviewLimit := flags.Int("review-proposals-limit", 0, "the most open proposals of project reviews, 1 to 50")
 	refineProposals := flags.Bool("refine-proposals", false, "proposals of project reviews get the refine label and pbi")
@@ -64,15 +87,28 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	refineLimit := flags.Int("refine-limit", 0, "the most issues of one refine run, 1 to 50")
 	refineAt := flags.String("refine-at", "", `the time of day a refine run starts at, such as "07:00 Europe/Berlin"`)
 	refineOnLabel := flags.Bool("refine-on-label", false, "a refine run starts 10 minutes after the last refine label was set")
+	refineClears := flags.String("refine-clears", "", "labels a release of a refine run takes off, separated by commas; empty for none")
 	oldEnded := flags.Bool("old-labels-ended", false, "the old label names agent:<action> no longer count")
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
 	releaseWorkflow := flags.String("release-workflow", "", "the workflow followed after the merge of a release")
+	releaseCheck := flags.String("release-check", "", "the file with the instructions of the check after a release; empty for none")
 	test := flags.Bool("test", true, "a session tries the candidate")
 	testNeeds := flags.String("test-needs", "", "the tags of a worker that tries a candidate, separated by commas")
 	reviewEvery := flags.Int("review-every", 0, "review the project every so many weeks, 1 to 26; 0 ends the rhythm")
 	reviewAt := flags.String("review-at", "", "the time of day of a review by rhythm, HH:MM")
 	reviewZone := flags.String("review-time-zone", "", "the time zone of --review-at, such as Europe/Berlin")
+	type logFlags struct {
+		kind, name      string
+		every, at, zone *string
+	}
+	var logRhythms []logFlags
+	for _, k := range []struct{ kind, name string }{{flow.KindObserve, "observe"}, {flow.KindLearn, "learn"}} {
+		logRhythms = append(logRhythms, logFlags{kind: k.kind, name: k.name,
+			every: flags.String(k.name+"-every", "", k.name+" every so many days or weeks, such as 1d or 2w; 0 ends the rhythm"),
+			at:    flags.String(k.name+"-at", "", "the time of day of "+k.name+" by rhythm, HH:MM"),
+			zone:  flags.String(k.name+"-time-zone", "", "the time zone of --"+k.name+"-at, such as Europe/Berlin")})
+	}
 	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit, refine-at, review-proposals-limit")
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
@@ -82,6 +118,10 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	keys := len(given)
 	if given["by"] {
+		keys--
+	}
+	// Elsewhere --config is a key too many, and is refused as one.
+	if given["config"] && given["code-scanning-issues"] {
 		keys--
 	}
 
@@ -156,6 +196,28 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		boolean("red-base-issues", &r.RedBaseIssues, *redBase)
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
+		scanningKeys := given["code-scanning-severity"] || given["code-scanning-days"] || given["code-scanning-label"]
+		switch {
+		case given["code-scanning-issues"] && !*scanningOn:
+			if scanningKeys {
+				return errors.New("--code-scanning-issues=false removes the section; it takes no key of it")
+			}
+			r.CodeScanning = nil
+		case given["code-scanning-issues"] || scanningKeys:
+			if r.CodeScanning == nil {
+				if !given["code-scanning-issues"] {
+					return errors.New("set --code-scanning-issues to switch code scanning issues on")
+				}
+				r.CodeScanning = &config.CodeScanning{}
+			}
+			text("code-scanning-severity", &r.CodeScanning.Severity, *scanningSeverity)
+			if given["code-scanning-days"] {
+				r.CodeScanning.Days = scanningDays
+			}
+			if given["code-scanning-label"] {
+				r.CodeScanning.Label = scanningLabel
+			}
+		}
 		if given["review-proposals-limit"] {
 			r.ReviewProposalsLimit = reviewLimit
 		}
@@ -176,6 +238,9 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 			r.RefineAt = refineAt
 		}
 		boolean("refine-on-label", &r.RefineOnLabel, *refineOnLabel)
+		if given["refine-clears"] {
+			r.RefineClears = labelList(*refineClears)
+		}
 		for _, key := range inherited {
 			switch key {
 			case "accept-label":
@@ -194,29 +259,53 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 				r.RefineAt = nil
 			}
 		}
-		if given["review-every"] || given["review-at"] || given["review-time-zone"] {
-			rhythm, held := r.Rhythms[flow.KindProjectReview]
-			if given["review-every"] && *reviewEvery == 0 {
-				if given["review-at"] || given["review-time-zone"] {
-					return errors.New("--review-every 0 ends the rhythm; it takes no other key of it")
+		// rhythm sets the rhythm of one kind: every takes the flag of its number
+		// into the rhythm, and ends says that it is 0.
+		rhythm := func(kind, name, what string, ends bool, at, zone string, every func(*config.Rhythm) error) error {
+			if !given[name+"-every"] && !given[name+"-at"] && !given[name+"-time-zone"] {
+				return nil
+			}
+			value, held := r.Rhythms[kind]
+			if given[name+"-every"] && ends {
+				if given[name+"-at"] || given[name+"-time-zone"] {
+					return fmt.Errorf("--%s-every 0 ends the rhythm; it takes no other key of it", name)
 				}
-				delete(r.Rhythms, flow.KindProjectReview)
-			} else {
-				if !held && !given["review-every"] {
-					return errors.New("there is no rhythm of reviews: name --review-every")
+				delete(r.Rhythms, kind)
+				return nil
+			}
+			if !held && !given[name+"-every"] {
+				return fmt.Errorf("there is no rhythm of %s: name --%s-every", what, name)
+			}
+			if given[name+"-every"] {
+				if err := every(&value); err != nil {
+					return err
 				}
-				if given["review-every"] {
-					rhythm.EveryWeeks = *reviewEvery
+			}
+			text(name+"-at", &value.At, at)
+			text(name+"-time-zone", &value.TimeZone, zone)
+			if r.Rhythms == nil {
+				r.Rhythms = map[string]config.Rhythm{}
+			}
+			r.Rhythms[kind] = value
+			return nil
+		}
+		if err := rhythm(flow.KindProjectReview, "review", "reviews", *reviewEvery == 0, *reviewAt, *reviewZone,
+			func(v *config.Rhythm) error { v.EveryWeeks = *reviewEvery; return nil }); err != nil {
+			return err
+		}
+		for _, f := range logRhythms {
+			if err := rhythm(f.kind, f.name, f.name, *f.every == "0", *f.at, *f.zone, func(v *config.Rhythm) error {
+				days, weeks, err := parseEvery(*f.every)
+				if err != nil {
+					return fmt.Errorf("--%s-every: %w", f.name, err)
 				}
-				text("review-at", &rhythm.At, *reviewAt)
-				text("review-time-zone", &rhythm.TimeZone, *reviewZone)
-				if r.Rhythms == nil {
-					r.Rhythms = map[string]config.Rhythm{}
-				}
-				r.Rhythms[flow.KindProjectReview] = rhythm
+				v.EveryDays, v.EveryWeeks = days, weeks
+				return nil
+			}); err != nil {
+				return err
 			}
 		}
-		section := given["candidate-workflow"] || given["release-workflow"] || given["test"] || given["test-needs"]
+		section := given["candidate-workflow"] || given["release-workflow"] || given["release-check"] || given["test"] || given["test-needs"]
 		if given["release"] && !*release {
 			if section {
 				return errors.New("--release=false removes the release section; it takes no key of it")
@@ -232,6 +321,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		text("candidate-workflow", &r.Release.CandidateWorkflow, *candidate)
 		text("release-workflow", &r.Release.ReleaseWorkflow, *releaseWorkflow)
+		text("release-check", &r.Release.Check, *releaseCheck)
 		if given["test"] {
 			r.Release.Test = test
 		}
@@ -240,8 +330,21 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		return nil
 	}
+	var refusal error
+	if given["code-scanning-issues"] && *scanningOn && config.ValidRepository(words[0]) {
+		refusal = codeScanningRefusal(context.Background(), *configPath, words[0])
+	}
 	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
-		changed, after, err := dispatcher.ChangeRepository(ctx, s, words[0], *by, edit)
+		changed, after, err := dispatcher.ChangeRepository(ctx, s, words[0], *by, func(r *config.Repo, exists bool) error {
+			had := r.CodeScanning != nil
+			if err := edit(r, exists); err != nil {
+				return err
+			}
+			if !had && r.CodeScanning != nil {
+				return refusal
+			}
+			return nil
+		})
 		if err != nil {
 			return err
 		}
@@ -308,7 +411,15 @@ func showRhythms(ctx context.Context, s *store.Store, r config.Repo, stdout io.W
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "  %s every %d weeks: next due %s", st.Kind, st.EveryWeeks, st.NextDue.In(location).Format("2006-01-02 15:04 MST"))
+		number, unit := st.EveryWeeks, "week"
+		if st.EveryDays > 0 {
+			number, unit = st.EveryDays, "day"
+		}
+		every := fmt.Sprintf("%d %s", number, unit)
+		if number != 1 {
+			every += "s"
+		}
+		fmt.Fprintf(stdout, "  %s every %s: next due %s", st.Kind, every, st.NextDue.In(location).Format("2006-01-02 15:04 MST"))
 		if st.Reason != "" {
 			fmt.Fprintf(stdout, "; none starts: %s", clean(st.Reason))
 		}
@@ -385,4 +496,30 @@ func labelsCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		return nil
 	})
+}
+
+// codeScanningRefusal asks GitHub with the app of the partition.yaml at path
+// whether code scanning issues can be switched on for repo.
+func codeScanningRefusal(ctx context.Context, path, repo string) error {
+	if path == "" {
+		return errors.New("switching code scanning issues on needs --config <partition.yaml>, to check the permission Code scanning alerts: read of the GitHub App")
+	}
+	file, err := config.Load(path, flow.Builtin())
+	if err != nil {
+		return err
+	}
+	return scanningRefusalOf(ctx, file, repo)
+}
+
+// scanningRefusalOf is codeScanningRefusal with a file that is read.
+func scanningRefusalOf(ctx context.Context, file *config.File, repo string) error {
+	if file.GitHub == nil {
+		return dispatcher.CodeScanningRefusal(ctx, repo, nil)
+	}
+	gh, err := loadGitHub(*file.GitHub, slog.New(slog.DiscardHandler))
+	if err != nil {
+		// The error can name the path of the key file, which is not printed.
+		return errors.New("the GitHub App cannot be loaded; partition config check says why")
+	}
+	return dispatcher.CodeScanningRefusal(ctx, repo, installations(gh))
 }

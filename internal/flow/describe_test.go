@@ -26,9 +26,11 @@ var unshown = map[string][]string{
 	"default-v9":  {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
 	"default-v10": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
 	"default-v11": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
+	"default-v12": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
 	"draft-v1":    {"handover>closed"},
 	"report-v1":   {"handover>closed"},
 	"release-v1":  {"*>failed", "approval>preparing", "approval>released", "approval>releasing", "building>preparing", "fixing>stopped", "merging>stopped", "new>stopped", "preparing>released", "preparing>releasing", "releasing>failed"},
+	"release-v2":  {"*>failed", "approval>preparing", "approval>released", "approval>releasing", "building>preparing", "fixing>stopped", "merging>stopped", "new>stopped", "preparing>released", "preparing>releasing", "releasing>failed"},
 }
 
 // TestEveryFlowDescribesItself holds the description of every registered flow
@@ -63,6 +65,7 @@ func TestClosedItemIsHandedOverOnAcceptance(t *testing.T) {
 			policy := s.policy
 			policy.Prompts = maps.Clone(policy.Prompts)
 			delete(policy.Prompts, flow.RoleImplement)
+			policy.PromptsAtJob = false
 			item := flow.Item{Repo: "acme/widgets", Number: 7, Step: flow.StepClosed}
 			ev := flow.Event{Type: flow.EventItemAccepted, Payload: json.RawMessage(`{}`)}
 			got := stepChanges(t, f.Decide(item, ev, policy))

@@ -10,6 +10,29 @@ function settingsPages(segments: UrlSegment[]) {
   return segments[0]?.path === 'settings' ? { consumed: segments } : null;
 }
 
+/** `/tasks` and `/tasks/:owner/:name/:number`, which opens one of them. */
+function taskPages(segments: UrlSegment[]) {
+  const [first, owner, name, number] = segments;
+  if (first?.path !== 'tasks' || (segments.length !== 1 && segments.length !== 4)) {
+    return null;
+  }
+  const posParams: Record<string, UrlSegment> = segments.length === 4 ? { owner, name, number } : {};
+  return { consumed: segments, posParams };
+}
+
+/** `/flows/<name>` and `/flows/<name>/<version>`: one route, so that the page stays between versions. */
+function flowPage(segments: UrlSegment[]) {
+  if (segments[0]?.path !== 'flows' || segments.length < 2 || segments.length > 3) {
+    return null;
+  }
+  const [, name, version] = segments;
+  const posParams: Record<string, UrlSegment> = { name };
+  if (version) {
+    posParams['version'] = version;
+  }
+  return { consumed: segments, posParams };
+}
+
 export const routes: Routes = [
   // The frame stays while the pages change: it shows the pauses on each.
   {
@@ -29,6 +52,17 @@ export const routes: Routes = [
         loadComponent: () => import('./room/workers-page').then((m) => m.WorkersPage),
         title: 'Workers',
       },
+      // One route with and without an opened task, so that the component stays.
+      {
+        matcher: taskPages,
+        loadComponent: () => import('./tasks/tasks-page').then((m) => m.TasksPage),
+        title: 'Tasks',
+      },
+      {
+        path: 'intake',
+        loadComponent: () => import('./intake/intake-page').then((m) => m.IntakePage),
+        title: 'Intake',
+      },
       {
         path: 'items',
         loadComponent: () => import('./items/items-page').then((m) => m.ItemsPage),
@@ -38,6 +72,16 @@ export const routes: Routes = [
         path: 'releases',
         loadComponent: () => import('./releases/releases-page').then((m) => m.ReleasesPage),
         title: 'Releases',
+      },
+      {
+        path: 'flows',
+        loadComponent: () => import('./flows/flows-page').then((m) => m.FlowsPage),
+        title: 'Flows',
+      },
+      {
+        matcher: flowPage,
+        loadComponent: () => import('./flows/flow-page').then((m) => m.FlowPage),
+        title: 'Flows',
       },
       {
         path: 'dashboard',

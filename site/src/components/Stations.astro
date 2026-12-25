@@ -1,0 +1,50 @@
+---
+// The stations of a software factory on the start page: the three parts side by side, the
+// parts in order. The picture with the ways back is Factory.astro.
+import { groups } from '../lib/stations';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<section class="factory" aria-labelledby="factory-line">
+  <h2 id="factory-line">The production line of a software factory</h2>
+  <p>
+    A software factory turns requests into shipped software in a repeatable way. partition is the line in its middle, and part of what is before and after it.{' '}
+    <a href={`${base}/software-factory`}>What a software factory is, and where partition stands</a>
+  </p>
+  <ol class="groups">
+    {groups.map((group) => (
+      <li>
+        <h3>{group.name}</h3>
+        <ol>
+          {group.stations.map((s) => (
+            <li class:list={['station', { person: s.person, planned: s.planned }]}>
+              <strong>{s.title}</strong>
+              <span>{s.by}</span>
+            </li>
+          ))}
+        </ol>
+      </li>
+    ))}
+  </ol>
+  <p class="legend">Dashed is planned and not built.</p>
+</section>
+
+<style>
+  .factory { max-width: 1152px; margin: 48px auto 0; }
+  h2 { margin: 0 0 12px; font-size: 24px; font-weight: 600; }
+  p { margin: 0; color: var(--vp-c-text-2); }
+  p a { color: var(--vp-c-brand-1); text-decoration: underline; }
+  ol { margin: 0; padding: 0; list-style: none; }
+  .groups { display: grid; gap: 24px; margin: 24px 0 12px; }
+  @media (min-width: 768px) {
+    .groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--vp-c-text-2); }
+  .station { margin: 0 0 8px; padding: 8px 12px; border: 1.8px solid var(--vp-c-text-3); border-radius: 10px; background: var(--vp-c-bg-soft); }
+  .station strong, .station span { display: block; }
+  .station span { font-size: 14px; color: var(--vp-c-text-2); }
+  .planned { border-style: dashed; background: none; }
+  .person { border-color: var(--vp-c-warning-1); background: var(--vp-c-warning-soft); }
+  .legend { font-size: 14px; }
+</style>

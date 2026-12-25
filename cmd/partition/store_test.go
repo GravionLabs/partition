@@ -27,6 +27,10 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"user", "grant", "owner"}, 2, "usage: partition user grant <name> <owner/repo>"},
 		{[]string{"user", "link", "owner"}, 2, "usage: partition user link <user> <account>"},
 		{[]string{"user", "unlink", "owner"}, 2, "usage: partition user unlink <user> <account>"},
+		{[]string{"user", "revoke", "owner", "--by", "owner"}, 2, "usage: partition user revoke <user> <owner/repo> --by <user>"},
+		{[]string{"user", "disable", "owner"}, 2, "usage: partition user disable <user> --by <user>"},
+		{[]string{"user", "enable", "--by", "owner"}, 2, "usage: partition user enable <user> --by <user>"},
+		{[]string{"user", "disable", "owner", "--by", "owner"}, 1, "PARTITION_DATABASE_URL is not set"},
 		{[]string{"token", "create", "owner"}, 2, "usage: partition token create <user> <worker>"},
 		{[]string{"token", "revoke", "a", "b", "c"}, 2, "usage: partition token revoke <user> <worker>"},
 		{[]string{"token", "create-read", "--all"}, 2, "usage: partition token create-read"},
@@ -68,7 +72,7 @@ func TestStoreCommands(t *testing.T) {
 		return stdout.String(), stderr.String()
 	}
 
-	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\nApplied migration 12.\nApplied migration 13.\nApplied migration 14.\nApplied migration 15.\nApplied migration 16.\nApplied migration 17.\n" {
+	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\nApplied migration 12.\nApplied migration 13.\nApplied migration 14.\nApplied migration 15.\nApplied migration 16.\nApplied migration 17.\nApplied migration 18.\nApplied migration 19.\n" {
 		t.Errorf("first migrate printed %q", out)
 	}
 	if out, _ := cmd(0, "db", "migrate"); out != "The database is up to date.\n" {
@@ -264,4 +268,30 @@ func TestStoreCommands(t *testing.T) {
 		t.Errorf("after revoke: %v, want ErrRevokedToken", err)
 	}
 	cmd(1, "token", "revoke", "owner", "server")
+}
+
+func TestTheCommandsOfTheRightsSayWhatTheyChanged(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, url)
+	cmd := func(wantCode int, want string, args ...string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode || !strings.Contains(stdout.String()+stderr.String(), want) {
+			t.Errorf("partition %s = %d %q %q, want %d and %q",
+				strings.Join(args, " "), code, stdout.String(), stderr.String(), wantCode, want)
+		}
+	}
+	cmd(0, "Applied", "db", "migrate")
+	cmd(0, "Created", "user", "create", "alice")
+	cmd(0, "Granted", "user", "grant", "alice", "acme/shop")
+
+	cmd(1, "not found", "user", "revoke", "alice", "acme/site", "--by", "alice")
+	cmd(1, "not found", "user", "disable", "nobody", "--by", "alice")
+	cmd(1, "not found", "user", "disable", "alice", "--by", "nobody")
+	cmd(0, "Revoked the grant of acme/shop from user alice.", "user", "revoke", "alice", "acme/shop", "--by", "alice")
+	cmd(0, "nothing changed", "user", "revoke", "alice", "acme/shop", "--by=alice")
+	cmd(0, "Switched user alice off.", "user", "disable", "--by", "alice", "alice")
+	cmd(0, "switched off already; nothing changed", "user", "disable", "alice", "--by", "alice")
+	cmd(0, "Switched user alice on.", "user", "enable", "alice", "--by", "alice")
+	cmd(0, "switched on already; nothing changed", "user", "enable", "alice", "--by", "alice")
 }

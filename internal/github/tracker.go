@@ -36,6 +36,8 @@ type label struct {
 }
 
 type issue struct {
+	// ID is the database id, by which a blocker is named in a write.
+	ID            int64      `json:"id"`
 	Number        int        `json:"number"`
 	Title         string     `json:"title"`
 	Body          string     `json:"body"`
@@ -116,6 +118,7 @@ type comment struct {
 	Body        string    `json:"body"`
 	Association string    `json:"author_association"`
 	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 	User        *struct {
 		Login string `json:"login"`
 		Type  string `json:"type"`
@@ -197,18 +200,24 @@ func markedHash(body string) string {
 	return ""
 }
 
-// markHolds reports whether the ready marker that counts holds the hash. A failed read is an error, never "no mark": a
-// withdrawal cannot be taken back.
-func (c *Client) markHolds(ctx context.Context, repo string, number int, hash string, released releases) (bool, error) {
+// mark returns the hash of the ready marker that counts, empty without one. A
+// failed read is an error, never "no mark": a withdrawal cannot be taken back.
+func (c *Client) mark(ctx context.Context, repo string, number int, released releases) (string, error) {
 	comments, err := c.comments(ctx, repo, number)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	i, err := c.countingMark(ctx, repo, comments, released)
 	if err != nil || i < 0 {
-		return false, err
+		return "", err
 	}
-	return markedHash(comments[i].Body) == hash, nil
+	return markedHash(comments[i].Body), nil
+}
+
+// markHolds reports whether the ready marker that counts holds the hash.
+func (c *Client) markHolds(ctx context.Context, repo string, number int, hash string, released releases) (bool, error) {
+	marked, err := c.mark(ctx, repo, number, released)
+	return err == nil && marked != "" && marked == hash, err
 }
 
 func (c *Client) issue(ctx context.Context, repo string, number int) (issue, error) {
@@ -281,6 +290,32 @@ var (
 	versionR     = regexp.MustCompile(`\((v?\d+\.\d+\.\d+[^()\s]*)\)\s*$`)
 	releaseTagR  = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
 )
+
+// The Cost limit: line bounds what the report of an issue may cost. It is read
+// like Requires:, outside code fences and HTML comments.
+var (
+	costLine = regexp.MustCompile(`(?m)^[ \t]*(?:[-*][ \t]+)?Cost limit:(.*)$`)
+	costR    = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)[ \t]+USD$`)
+)
+
+// parseCostLimit returns the amount of the Cost limit: line, zero without one,
+// with a line that is not `<amount> USD` with an amount above zero, and with
+// lines that name different amounts.
+func parseCostLimit(body string) float64 {
+	limit := 0.0
+	for _, line := range costLine.FindAllStringSubmatch(examples.ReplaceAllString(body, ""), -1) {
+		m := costR.FindStringSubmatch(strings.TrimSpace(strings.ReplaceAll(line[1], "`", "")))
+		if m == nil {
+			return 0
+		}
+		amount, err := strconv.ParseFloat(m[1], 64)
+		if err != nil || amount <= 0 || (limit != 0 && amount != limit) {
+			return 0
+		}
+		limit = amount
+	}
+	return limit
+}
 
 // The Touches: line names the files an issue plans to change. It is read like
 // Requires:, outside code fences and HTML comments.

@@ -6,6 +6,8 @@ How the web app in `web/` looks. The base guide of Helix, named above, holds; re
 
 The pages of the settings are the reference: where neither guide says something, follow them. A page that differs from this guide is changed; the guide does not follow it.
 
+`npm run lint` in `web/`, part of the gate, has the ESLint preset of [`@gravionlabs/helix-lint`](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md): a native button, input, select, text area or progress bar without its Helix component fails it, also in an inline template. An exception is a `helixAllow` with a reason in the ESLint configuration. Of the styles, only an `opacity` and an amber, orange or yellow palette step fail it, in every string of a source file.
+
 ## Components
 
 | Use                      | Component                                                              | Rule of the app |
@@ -35,13 +37,16 @@ A state is an `hx-tag`. Its color is the `severity`, its icon a class of PrimeIc
 
 ### Work
 
-| State     | Color (`severity`) | Icon          | Text      |
-| :-------- | :----------------- | :------------ | :-------- |
-| Running   | `info`             | `pi pi-play`  | Running   |
-| Waiting   | `secondary`        | `pi pi-clock` | Waiting   |
-| Needs you | `warn`             | `pi pi-user`  | Needs you |
-| Paused    | `warn`             | `pi pi-pause` | Paused    |
-| Done      | `success`          | `pi pi-check` | Done      |
+| State     | Color (`severity`) | Icon                | Text      |
+| :-------- | :----------------- | :------------------ | :-------- |
+| Running   | `info`             | `pi pi-play`        | Running   |
+| Waiting   | `secondary`        | `pi pi-clock`       | Waiting   |
+| Needs you | `warn`             | `pi pi-user`        | Needs you |
+| Paused    | `warn`             | `pi pi-pause`       | Paused    |
+| Done      | `success`          | `pi pi-check`       | Done      |
+| Dropped   | `secondary`        | `pi pi-stop-circle` | Dropped   |
+
+A task that failed has the tag "Failed" of the outcome of a session.
 
 ### Ended release
 
@@ -113,7 +118,9 @@ A section that follows another one has `--h-space-6` above its heading.
 - A page of the navigation has its name there as `title` and, as `subtitle`, the question it answers ("What needs a person?").
 - A page below another one (an item) has the name of its thing as `title` and the way back as `breadcrumb`.
 - The actions of the page are in `hxPageActions` of the header. Facts about the thing stand below the header as tags, not in the subtitle.
-- A filter of the page stands below the header, before what it filters.
+- A filter of the page is in `hxPageActions` of the header, in a `div` with the class `page-actions` together with the actions, or in the heading of the column it filters. Several are side by side, each an `app-filter-select`; on a narrow page each has a line, with labels and selects aligned.
+- A page is named once: its header says its name, and the top bar does not repeat it. No breadcrumb ends with the title.
+- A table with pages is at most as high as the window: its rows scroll within it, between its headings and its page buttons. On a narrow page, where a row is a block, the page scrolls.
 
 ## A page at 400 px
 

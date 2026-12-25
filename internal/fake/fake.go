@@ -105,13 +105,18 @@ type Tracker struct {
 	reports    map[store.ItemRef]string
 	withdrawal map[store.ItemRef]int64
 	fail       error
+	// The code scanning alerts and their issues.
+	scanning       map[string]events.CodeScanningAlerts
+	scanningReads  map[string]int
+	scanningIssues map[string][]events.CodeScanningIssue
 }
 
 // NewTracker returns a tracker that appends to the log.
 func NewTracker(log events.Log) *Tracker {
 	return &Tracker{flaky: map[string]*flakyIssue{}, dependency: map[string]*dependencyIssue{},
 		closedIssues: map[int]bool{}, notDependency: map[string]bool{}, log: log, labels: map[store.ItemRef][]string{},
-		alerts: map[string]events.DependencyAlerts{}, alertReads: map[string]int{}, alertIssues: map[string][]alertsIssue{},
+		alerts: map[string]events.DependencyAlerts{}, scanning: map[string]events.CodeScanningAlerts{},
+		scanningReads: map[string]int{}, scanningIssues: map[string][]events.CodeScanningIssue{}, alertReads: map[string]int{}, alertIssues: map[string][]alertsIssue{},
 		closed: map[store.ItemRef]bool{}, private: map[string]bool{}, reports: map[store.ItemRef]string{}, waiting: map[store.ItemRef]store.ItemRef{},
 		accepted: map[store.ItemRef]string{}, withdrawal: map[store.ItemRef]int64{}}
 }
@@ -125,6 +130,11 @@ func (t *Tracker) Accept(ctx context.Context, item store.ItemRef, tags ...string
 // required tags.
 func (t *Tracker) AcceptLabeled(ctx context.Context, item store.ItemRef, labels []string, tags ...string) error {
 	return t.accept(ctx, item, events.Item{RequiredTags: tags, Labels: labels})
+}
+
+// AcceptLimited is Accept with a cost limit line of the issue.
+func (t *Tracker) AcceptLimited(ctx context.Context, item store.ItemRef, usd float64) error {
+	return t.accept(ctx, item, events.Item{CostLimitUSD: usd})
 }
 
 // AcceptTitled appends item.accepted for the item with the title of its issue
@@ -364,6 +374,9 @@ func (t *Tracker) Labels(item store.ItemRef) []string {
 
 // pull is a pull request of the code host.
 type pull struct {
+	// body is what SetPull set; SetPull and SetFiles set files.
+	body   string
+	files  []string
 	item   store.ItemRef
 	head   string
 	branch string
@@ -404,7 +417,7 @@ type CodeHost struct {
 	merges     []Merge
 	reads      int
 	unknown    int
-	// failFiles, when set, fails NeedsPerson.
+	// failFiles, when set, fails NeedsPerson, PullFiles and MissingPictures.
 	failFiles error
 	// commits are those of the base a release may take, by repository;
 	// failCommits, when set, fails their read.
@@ -515,6 +528,33 @@ func (h *CodeHost) Conflict(repo string, number int, conflicting bool) error {
 	return nil
 }
 
+// SetPull sets the files a pull request changes and its description, which
+// MissingPictures judges.
+func (h *CodeHost) SetPull(repo string, number int, body string, files ...string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	p.body, p.files = body, slices.Clone(files)
+	return nil
+}
+
+// MissingPictures judges what SetPull set; FailFiles fails it too.
+func (h *CodeHost) MissingPictures(_ context.Context, repo string, number int, _ events.PullState, paths []string) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failFiles != nil {
+		return "", h.failFiles
+	}
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	return flow.MissingPictures(repo, number, paths, p.files, p.body), nil
+}
+
 // NeedPerson leaves the merge of a pull request to a person for the reason;
 // empty takes it back.
 func (h *CodeHost) NeedPerson(repo string, number int, why string) error {
@@ -528,7 +568,33 @@ func (h *CodeHost) NeedPerson(repo string, number int, why string) error {
 	return nil
 }
 
-// FailFiles makes NeedsPerson fail with err until it is called with nil.
+// SetFiles sets the paths PullFiles returns for a pull request, none before.
+func (h *CodeHost) SetFiles(repo string, number int, files ...string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	p.files = files
+	return nil
+}
+
+// PullFiles returns the paths SetFiles set.
+func (h *CodeHost) PullFiles(_ context.Context, repo string, number int, _ events.PullState) ([]string, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failFiles != nil {
+		return nil, "", h.failFiles
+	}
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return nil, "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	return p.files, "", nil
+}
+
+// FailFiles makes NeedsPerson, PullFiles and MissingPictures fail with err until it is called with nil.
 func (h *CodeHost) FailFiles(err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -1068,4 +1134,69 @@ func (h *CodeHost) Contains(_ context.Context, _, commit, head string) (bool, er
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return !h.lacking[[2]string{commit, head}], nil
+}
+
+// WriteCodeScanningIssue is the kind of the write of an issue of code scanning
+// alerts.
+const WriteCodeScanningIssue = "code_scanning_issue"
+
+// SetCodeScanningAlerts sets what CodeScanningAlerts answers for a repository.
+func (t *Tracker) SetCodeScanningAlerts(repo string, read events.CodeScanningAlerts) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.scanning[repo] = read
+}
+
+// CodeScanningReads returns how often the alerts of a repository were read.
+func (t *Tracker) CodeScanningReads(repo string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.scanningReads[repo]
+}
+
+// CodeScanningAlerts returns what SetCodeScanningAlerts set.
+func (t *Tracker) CodeScanningAlerts(_ context.Context, repo string) (events.CodeScanningAlerts, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.scanningReads[repo]++
+	if t.fail != nil {
+		return events.CodeScanningAlerts{}, t.fail
+	}
+	return t.scanning[repo], nil
+}
+
+// CodeScanningIssues returns the issues ReportCodeScanning created, all of
+// them when since is not zero; CloseIssue closes one.
+func (t *Tracker) CodeScanningIssues(_ context.Context, repo string, since time.Time) ([]events.CodeScanningIssue, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return nil, t.fail
+	}
+	var out []events.CodeScanningIssue
+	for _, i := range t.scanningIssues[repo] {
+		i.Open = !t.closedIssues[i.Number]
+		if i.Open || !since.IsZero() {
+			out = append(out, i)
+		}
+	}
+	return out, nil
+}
+
+// ReportCodeScanning records a write as "<repo> <label> <alerts>".
+func (t *Tracker) ReportCodeScanning(_ context.Context, repo string, r events.CodeScanningReport) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return 0, t.fail
+	}
+	issue := events.CodeScanningIssue{Number: 400 + len(t.scanningIssues[repo]), Batch: r.Batch}
+	t.scanningIssues[repo] = append(t.scanningIssues[repo], issue)
+	var numbers []string
+	for _, a := range r.Alerts {
+		numbers = append(numbers, strconv.Itoa(a.Number))
+	}
+	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.Number}, Kind: WriteCodeScanningIssue,
+		Text: repo + " " + r.Label + " " + strings.Join(numbers, ",")})
+	return issue.Number, nil
 }

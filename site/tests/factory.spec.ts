@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const component = read('../src/components/Factory.astro');
+const component = read('../src/lib/stations.ts') + read('../src/components/Factory.astro');
 const factory = read('../src/content/docs/software-factory.mdx');
 const running = read('../../docs/running.md');
 const readme = read('../../README.md');
@@ -113,7 +113,9 @@ describe('the page about the software factory', () => {
   });
 
   it('is linked from the start page and the README, which draws the same stations', () => {
-    expect(read('../src/content/docs/index.md')).toMatch(/production line of \[a software factory\]\(\/software-factory\)/);
+    const start = read('../src/content/docs/index.md');
+    expect(start).toMatch(/tagline: "The production line of a software factory:/);
+    expect(start).toContain('link: /software-factory');
     const before = readme.split('## About this project')[0] ?? '';
     const own = section(before, 'A software factory');
     expect(own).toContain('partition is the production line of a software factory');
@@ -124,5 +126,18 @@ describe('the page about the software factory', () => {
     const planned = drawn(component).filter((s) => s.planned);
     for (const station of planned) expect(diagram).toContain(`${station.title}<br/>planned: #${station.issues[0]}`);
     expect(diagram.match(/class ([A-Z,]+) planned/)?.[1]?.split(',')).toHaveLength(planned.length);
+  });
+
+  it('shows the stations of the same list on the start page', () => {
+    const strip = read('../src/components/Stations.astro');
+    expect(strip).toContain("import { groups } from '../lib/stations';");
+    expect(strip).toContain('.planned { border-style: dashed;');
+    expect(read('../src/components/Hero.astro')).toContain('<Stations />');
+  });
+
+  it('dates the figures of the start page and says where they come from', () => {
+    const figures = section(read('../src/content/docs/index.md'), 'partition builds itself');
+    expect(figures).toMatch(/from the first merge on \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}:/);
+    expect(figures).toContain('](/report#report)');
   });
 });

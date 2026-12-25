@@ -13,7 +13,7 @@ import type { ReadLease, ReadTask, ReadWorker } from '../data/read';
 import { StateStore } from '../data/state.store';
 import { limitLine, slotCount } from '../settings/slots';
 import { Ago } from './ago';
-import { number } from './format';
+import { bytes, number } from './format';
 import { GitHubLink } from './github-link';
 import { workerPage } from './needs';
 import { health, itemPage } from './view';
@@ -117,6 +117,13 @@ type Slot = 'used' | 'free' | 'held';
               @if (limit(w); as line) {
                 <p>{{ line }}</p>
               }
+              @if (w.kept_worktrees) {
+                <p class="kept">
+                  {{ number(w.kept_worktrees) }} kept
+                  {{ w.kept_worktrees === 1 ? 'worktree' : 'worktrees' }},
+                  {{ size(w.kept_bytes ?? 0) }} on disk
+                </p>
+              }
               @for (at of w.accounts_at_limit; track at.harness + '/' + at.account) {
                 <p>
                   At its limit: {{ at.harness }} account {{ at.account }},
@@ -184,6 +191,7 @@ type Slot = 'used' | 'free' | 'held';
 export class WorkerCards {
   private readonly me = inject(Me);
   protected readonly number = number;
+  protected readonly size = bytes;
   protected readonly count = slotCount;
   protected readonly limit = limitLine;
   protected readonly settings = workerPage;

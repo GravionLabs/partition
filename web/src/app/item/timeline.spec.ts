@@ -82,6 +82,21 @@ describe('timeline', () => {
     expect(entry.text).toBe('Merge of pull request #57 waits for the end of the pause.');
   });
 
+  it('says which item a merge waits for', () => {
+    const [entry] = timeline([
+      {
+        ...recorded[0],
+        position: 1,
+        type: 'item.merge_waits',
+        data: { pull: 57, behind: 'o/r#8' },
+      },
+    ]) as Note[];
+
+    expect(entry.text).toBe(
+      'Merge of pull request #57 waits for o/r#8, whose conflict is solved first.',
+    );
+  });
+
   it('says the merge and the handover with its reason', () => {
     const event = { ...recorded[0] };
     const entries = timeline([
@@ -99,6 +114,27 @@ describe('timeline', () => {
       'Handed over to a person: the checks failed',
       'Merged pull request #57.',
     ]);
+    expect(entries[0].reason).toBeUndefined();
+  });
+
+  it('says the sentence of the code of a handover, with the recorded reason on demand', () => {
+    const handover = (data: Record<string, unknown>) =>
+      timeline([{ ...recorded[0], type: 'tracker.write', data: { kind: 'handover', ...data } }])[0];
+
+    expect(
+      handover({ code: 'merge_refused', reason: 'the merge was refused: workflow_files' }),
+    ).toMatchObject({
+      text: 'Handed over to a person. The merge was refused.',
+      reason: 'the merge was refused: only a person may merge a change to workflow files',
+    });
+    expect(handover({ code: 'taken_over' })).toMatchObject({
+      text: 'Handed over to a person. A person took the item over.',
+      reason: undefined,
+    });
+    expect(handover({ code: 'moon_phase', reason: 'because' })).toMatchObject({
+      text: 'Handed over to a person: because',
+      reason: undefined,
+    });
   });
 });
 
@@ -214,6 +250,21 @@ describe('a transition', () => {
     expect(entries[0].details.map((d) => d.id)).toEqual(['event-1', 'event-2', 'event-3', 'event-4']);
   });
 
+  it('keeps the recorded reason of a handover on the entry it is folded into', () => {
+    const entries = notes(
+      together([
+        ...refused.slice(0, 3),
+        ['tracker.write', { kind: 'handover', code: 'merge_refused', reason: 'no' }],
+      ]),
+    );
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      text: 'Handed over to a person. The merge was refused.',
+      reason: 'no',
+    });
+  });
+
   it('keeps its id when more arrives, and has no details with one event', () => {
     expect(notes(together(refused.slice(0, 1)))[0]).toMatchObject({ id: 'event-1', details: [] });
     expect(notes(together(refused.slice(0, 2)))[0].id).toBe('event-1');
@@ -304,6 +355,7 @@ const elsewhere = [
   ...['release.test_started', 'release.test_ended', 'release.faults_write_requested'],
   ...['release.faults_written', 'release.fault_recorded', 'release.faults_read_requested'],
   ...['release.faults_read', 'release.open_requested', 'release.opened'],
+  ...['release.check_requested', 'release.check_started'],
   ...['release.pull_requested', 'release.pull_read', 'release.merge_requested'],
   ...['release.merge_answered', 'release.release_run_requested', 'release.release_run_read'],
   ...['release.sync_stopped', 'release.sync_commented', 'release.sync_checked'],
@@ -313,14 +365,16 @@ const elsewhere = [
   ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
   ...['plan.closed', 'refine.requested', 'refine.skipped', 'refine.ended', 'refine.ready'],
   ...['refine.discarded', 'refine.closed', 'refine.version', 'refine.listed', 'refine.shown'],
-  ...['refine.answered'],
-  ...['observe.limits', 'project_review.limits', 'rhythm.noted', 'check.flaky_reported'],
+  ...['refine.answered', 'refine.release_asked', 'refine.released', 'refine.release_answered'],
+  ...['observe.limits', 'learn.limits', 'project_review.limits', 'rhythm.noted', 'check.flaky_reported'],
   ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
+  ...['code_scanning.read', 'code_scanning.due', 'code_scanning.reported'],
   // Of the instance, its users and workers, and the demo.
   ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
   ...['worker.added', 'worker.token_replaced'],
+  ...['user.grant_revoked', 'user.disabled', 'user.enabled'],
   ...['worker.removed', 'worker.slots_limited', 'worker.slots_unlimited', 'dispatch.paused'],
-  ...['dispatch.unpaused', 'priority.changed', 'setting.changed', 'demo.loaded', 'demo.blocked'],
+  ...['dispatch.unpaused', 'priority.changed', 'setting.changed', 'demo.loaded', 'demo.blocked', 'demo.intake'],
 ];
 
 describe('the events of docs/events.md', () => {

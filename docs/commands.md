@@ -2,7 +2,7 @@
 
 Every command of the `partition` binary, with [its flags](#flags). `partition help` prints them with their arguments. What the words mean is in the [glossary](../GLOSSARY.md), such as [version](../GLOSSARY.md#version) of partition and [release](../GLOSSARY.md#release) of software.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `slots`, `settings`, `labels`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `slots`, `settings`, `labels`, `repo check`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
 The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `db backup` needs a shell and the tools of your command, which the image does not have; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
@@ -27,6 +27,9 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition user grant` | let the workers of a user take jobs of a repository | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user link` | link an account of the identity provider to a user for the web app | [web app](configuration.md#web-app) |
 | `partition user unlink` | end that link | [web app](configuration.md#web-app) |
+| `partition user revoke` | take the grant of a repository away from a user | [take a right away](running.md#take-a-right-away) |
+| `partition user disable` | switch a user off: no new job, nothing read or changed as them | [take a right away](running.md#take-a-right-away) |
+| `partition user enable` | switch a user on again | [take a right away](running.md#take-a-right-away) |
 | `partition token create` | print a new token of a worker once; it replaces the token of a worker of that name | [move a worker](running.md#move-a-worker) |
 | `partition token revoke` | stop the token of a worker | [remove](running.md#remove) |
 | `partition token create-read` | print a new read token of a user once | [read token](read.md#read-token) |
@@ -34,6 +37,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition notify test` | send one message to the address of `notify.url_file` | [configuration.md](configuration.md#notifications) |
 | `partition demo load` | fill an empty database with the invented data of the demo; it refuses one that holds any event, item or user, with `--once` it leaves one that holds the demo; for the demo only, never for operation | [demo](running.md#a-demo) |
 | `partition config check` | check a `partition.yaml` as `dispatch` does, without starting; for `worker.yaml` it is `partition worker --check` | [checks](configuration.md#checks) |
+| `partition repo check` | list what a repository lacks to be delivered; it reads GitHub with the app and the database, and changes nothing | [check a repository](running.md#check-a-repository) |
 | `partition config import` | write the settings of a `partition.yaml` that moved into the store, all or none, without changing the file | [take the settings over](running.md#take-the-settings-over-into-the-store) |
 | `partition settings show` | print the settings of the store, with who changed each and when | [settings in the store](configuration.md#settings-in-the-store) |
 | `partition settings cost-limit` | set or end the cost limit of a day, without a restart | [daily cost limit](configuration.md#daily-cost-limit) |
@@ -186,6 +190,19 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--since-midnight <duration>` | how long ago the day of the demo began; what is finished lies within it; default `24h` |
 | `--once` | leave a database that holds the demo already as it is |
 
+### `partition repo check`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | [`partition.yaml`](configuration.md) with the GitHub App; required |
+| `--base <branch>` | the base branch to check, needed for a repository the store does not hold yet; for one it holds it replaces the stored base |
+
+### `partition user revoke`, `partition user disable`, `partition user enable`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--by <user>` | the user who makes the change; required |
+
 ### `partition config import`
 
 | Flag | Meaning |
@@ -235,6 +252,11 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--flaky-issues` | create an issue for a flaky check; default `false` |
 | `--red-base-issues` | look into a base that turns red; default `false` |
 | `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
+| `--code-scanning-issues` | write an issue for code scanning alerts that stayed open; `false` removes it; default off; needs `--config` to switch on |
+| `--code-scanning-severity` | the lowest severity that counts; default `high` |
+| `--code-scanning-days` | days an alert stays open before it counts; default 7 |
+| `--code-scanning-label` | the label of that issue; default `security` |
+| `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` |
 | `--proposals` | write proposals as issues; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
 | `--refine-proposals` | proposals of project reviews get the refine label and `pbi`; default `false` |
@@ -245,9 +267,11 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--refine-limit <n>` | the most issues of one refine run, 1 to 50, default 10 |
 | `--refine-at <"HH:MM zone">` | the time of day at which a refine run starts by itself, such as `"07:00 Europe/Berlin"`; default none |
 | `--refine-on-label` | a refine run starts 10 minutes after the last refine label was set; default `false` |
+| `--refine-clears <a,b>` | labels of others that a release of a refine run takes off; default none, and empty for none |
 | `--release` | make releases; `--release=false` removes the release section |
 | `--candidate-workflow <file>` | the workflow that builds a candidate |
 | `--release-workflow <file>` | the workflow followed after the merge of a release |
+| `--release-check <file>` | the file with the instructions of the check after a release; empty for none |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
 | `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at` or `review-proposals-limit` from the instance or the default again |
@@ -255,6 +279,12 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--review-every <weeks>` | the [rhythm of project reviews](configuration.md#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at <HH:MM>` | the time of day of a review by that rhythm; required with a new one |
 | `--review-time-zone <zone>` | the time zone of `--review-at`, such as `Europe/Berlin`; required with a new one |
+| `--observe-every <number><d or w>` | the [rhythm of observations](configuration.md#rhythms-of-observe-and-learn): every 1 to 6 days (`1d`) or 1 to 26 weeks (`2w`); `0` ends it; default none |
+| `--observe-at <HH:MM>` | the time of day of an observation by that rhythm; required with a new one |
+| `--observe-time-zone <zone>` | the time zone of `--observe-at`; required with a new one |
+| `--learn-every <number><d or w>` | the [rhythm of learn tasks](configuration.md#rhythms-of-observe-and-learn), written as `--observe-every`; default none |
+| `--learn-at <HH:MM>` | the time of day of a learn task by that rhythm; required with a new one |
+| `--learn-time-zone <zone>` | the time zone of `--learn-at`; required with a new one |
 | `--by <user>` | the user who makes the change; required |
 
 ### `partition settings repo on`, `partition settings repo off`, `partition settings repo remove`
@@ -353,8 +383,8 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--cause <text>` | what the task is for; the same cause starts one task |
 | `--needs <tag>` | a tag the worker must have; may be given more than once |
 | `--issue <n>` | `refine` only, and needed there: the number of the issue |
-| `--since <commit or time>` | for `acceptance` try what was merged since; for `observe` and `learn` the start of the period |
-| `--allow-cost` | `observe` and `project-review`: start although a cost limit was passed |
+| `--since <commit or time>` | for `acceptance` try what was merged since; for `observe` and `learn` the start of the period, without it [since the last one](tasks.md#observe-a-period) |
+| `--allow-cost` | `observe`, `learn` and `project-review`: start although a cost limit was passed |
 
 ### `partition refine start`
 

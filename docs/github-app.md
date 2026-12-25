@@ -29,8 +29,8 @@ partition has no app of its own and no default: each instance uses the app of th
 
 | Setting | Value |
 | :-- | :-- |
-| Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts) |
-| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates and of dependency alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
+| Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts); Code scanning alerts, for the [issue of code scanning alerts](#code-scanning-alerts) |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -43,6 +43,8 @@ A token is limited to one repository and to read permissions, and is replaced 10
 **Actions: write** is new with releases. Add it under **Permissions** of the app and accept the request on the installation. Until then a release with a `--candidate-workflow` waits in `building`, and `partition release status` says that the app needs the permission Actions: write.
 
 **Dependabot alerts: read** is new with the [issue of dependency alerts](#dependency-alerts). Add it under **Permissions** of the app and accept the request on the installation. Until then, and where Dependabot alerts are disabled for a repository, no such issue is written, the log says once per start what is missing, and everything else goes on.
+
+**Code scanning alerts: read** (`security_events` in the API) is needed for the [issue of code scanning alerts](#code-scanning-alerts). Add it under **Permissions** of the app and accept the request on the installation. Without it the setting is refused. When it is taken away later, no such issue is written, the log says once per start what is missing, and everything else goes on.
 
 `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` come before `github.app_id` and `github.app_key_file`, each on its own. A key file that others can read is refused. No error and no log line shows the key.
 
@@ -57,6 +59,10 @@ To share the app with another tool, name a JSON file of this form in `github.app
 An admin lists the repositories the app can reach with [`GET /v1/github/repositories`](read.md#repositories-the-github-app-can-reach). For it the dispatcher reads `GET /app`, for the address where the app is installed, and `GET /app/installations` as the app, then `GET /installation/repositories` of each installation, every page.
 
 The token for that last read asks for **Metadata: read** and nothing else and names no repository, so it covers those of its installation. It is used for this read alone and is neither held nor logged. The permission is one the app has already; nothing is to be added to it.
+
+## Check a repository
+
+[`partition repo check`](running.md#check-a-repository) reads with the app and writes nothing: besides the two requests that mint the token (the installation and `POST /app/installations/{id}/access_tokens`), it sends only `GET`. The token is a read token. One check of a repository sends 8 requests: the installation for its permissions, the two that mint the token, then the head of the base, the labels, the check runs and the commit statuses of the head, and `AGENTS.md`. A `release` section that names both workflows makes it 10 requests, one more for each of them. Each further 100 labels of the repository are one request more. When the app is not installed, or suspended, the first request is the only one.
 
 ## Configuration
 
@@ -94,6 +100,8 @@ The types, their keys, payloads and when each is written are in the [reference o
 - **The ready mark** is required besides the accept label; see [the ready mark](#the-ready-mark).
 - **Required tags** of an item's jobs are its `needs:<tag>` labels, in `required_tags` of `item.accepted`.
 - **Labels** of `item.accepted` are all labels of the issue at acceptance, in `labels`; a route with `label` in [configuration.md](configuration.md) matches on them.
+- **Kinds of work.** An issue its [kind](issues.md#labels-that-choose-a-kind-of-work) refuses gets no `item.accepted`: two labels of which one is `flow:research` or `flow:review`; `flow:risky`, `flow:research` or `flow:review` without a route; a research or review issue without a `Cost limit: <amount> USD` line that parses. partition comments once per text and reason, with a first line `<!-- partition: refused <hash> -->`, and reads the issue again at the next change. An acceptance that stands for the text is not judged again, and an item that was taken keeps its kind, so only a report is refused for a changed text without the line.
+- **Cost limit** is `cost_limit_usd` of `item.accepted`: the amount of the line `Cost limit: <amount> USD`, read like `Requires:`. Absent without a line that parses.
 - **Waiting** is `waiting` of `item.accepted`: how many open issues of the same repository wait for the item, directly or through others, each counted once. It orders new items in the queue ([flow.md](flow.md)). It is counted once, right before the acceptance, with conditional reads of `/issues/{n}/dependencies/blocking`: none for an issue that blocks nothing, which the issue itself says, else one per issue on the way that blocks others, at most 20. Beyond that, and when a read fails, it is the number seen until then. It is not counted again, so it may be old: issues closed, opened or linked later do not change it. An event without it stays valid and counts as none.
 - **Paths** are `paths` of `item.accepted`: the files of the lines `Touches:` of the issue, separated by commas. The line is read like `Requires:`, not in a code fence or an HTML comment. A leading `./`, backticks and spaces do not matter, a text in brackets after a path is dropped, and an entry with a space in it is no path. The line is a plan, not a promise; it orders new items in the queue ([flow.md](flow.md)). An event without it stays valid and has no overlap with any item.
 - **The item of a pull request** is the `#<n>` after the first closing keyword in its body, else that of its branch `<type>/<n>-<slug>`. The keywords are `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` and `resolved`, without case, and a colon may follow one, as in `Closes #<n>`. A pull request from a fork belongs to no item, and so does one whose base branch is not the base its item was accepted with, such as a release pull request into `main`. An item keeps that base when the `base` of its repository changes, so its pull request is still recognized; a number with no accepted item goes by the current `base`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
@@ -124,15 +132,16 @@ With `--refine-issues` on for a repository, the label `partition:refine` (or tha
 Once all tasks of a [refine run](flow.md#refine-runs) have ended and one gave a result, the dispatcher writes one issue for the run with the app (Issues: write), titled `Refinement run <n>: <m> issues`, with the label `partition:refinement` only.
 
 - **Never delivered.** It gets no ready mark, and an issue with the label `partition:refinement` is never accepted, also when a person sets the accept label; one that was accepted before is withdrawn. A refine run does not take it, and the accept and the refine label cannot be given that name.
-- **Body.** A table with each issue of the run: verdict, size, version, number of open questions and what happened meanwhile (`closed`, `text changed`, `gone`); the issues whose task failed, with the reason; the questions, numbered through the run, each with its issue, its options and the recommendation; and [how to answer](#answers) and to release. partition does not read releases yet, and the body says so.
-- **Written anew.** While the run is open the dispatcher reads its issues again every 5 minutes and writes the whole body when what it says has changed, and once when the run was discarded, also when it was discarded after the issue was created and before all of it was written; then it records `refine.closed` and looks at the run no more. It never reads the body but for its first line: what a person adds to it is lost.
+- **Body.** A table with each issue of the run: verdict, size, version, number of open questions and what happened meanwhile (`closed`, `text changed`, `gone`); the issues whose task failed, with the reason; the questions, numbered through the run, each with its issue, its options and the recommendation; and [how to answer](#answers) and to release. An issue that was [released](flow.md#releasing-the-issues-of-a-run) says `released` there.
+- **Written anew.** While the run is open the dispatcher reads its issues and the collecting issue again every 5 minutes and writes the whole body when what it says has changed, and once when the run was discarded, also when it was discarded after the issue was created and before all of it was written; then it records `refine.closed` and looks at the run no more. It never reads the body but for its first line: what a person adds to it is lost.
 - **Comments.** Each issue with a new text (`changed` or `questions`) has a comment with the version, the title, the blockers, the issues that change the same files, what changes against the issue as it is at the time of writing, as a diff, and the complete text in a folded block; a proposed split follows with its texts. What does not fit into one comment goes on in the next, marked `part 2 of 3`; nothing is cut. Questions that do not fit into the body stand in comments as well; the body keeps room for what its table can grow by, so which questions those are never changes. Each is written once; a session on answers adds comments for its new versions and, when questions do not fit into the body, comments for them as they are then.
 - **Texts of sessions** stand in code blocks with a fence that they cannot end, so they mention nobody. Control and invisible characters are shown as `<U+…>`, `<!-- ready:` and `<!-- partition` are written as `<!- -`, and a line that begins with `/release` gets a `·` before it.
+- **Releases.** For each [released issue](flow.md#releasing-the-issues-of-a-run) the app writes title and body, adds native blockers with `POST /repos/{repo}/issues/{n}/dependencies/blocked_by` and the database id of the blocker, writes the [release](#a-mark-of-the-app), takes labels off and at last closes the collecting issue as completed. The permission Issues: write covers all of it; a blocker in another repository needs the app installed there too.
 - **Once.** The log holds `refine.version` with the SHA-256 of each version and its comments before they are written, `refine.listed` with the number of the issue and `refine.shown` with what its body said last; `refine.answered` holds what a session made of answers, with its versions. The issue and its comments are found again by their first line, only among those of an app, so a repeated or stopped write adds nothing. A failed write is tried again after 1 minute, doubling up to 1 hour.
 
 ### Answers
 
-The comments of an open collecting issue of a run that is not closed are read at each sweep and at the webhook `issue_comment`; without an ingress for webhooks the reader finds a new one at its next sweep. Each new comment of an author with write access, checked as for [a ready mark](#events) by the association and then the permission `write` or `admin`, is one `refine.commented` with its id, author and text. A comment of anyone else or of an app is none, and since there is one per comment, a later edit changes nothing. What follows is described with [the answers](flow.md#answers-in-the-collecting-issue).
+The comments of an open collecting issue of a run that is not closed are read at each sweep and at the webhook `issue_comment`; without an ingress for webhooks the reader finds a new one at its next sweep. Each new comment of an author with write access, checked as for [a ready mark](#events) by the association and then the permission `write` or `admin`, is one `refine.commented` with its id, author and text. A comment of anyone else or of an app is none, and since there is one per comment, a later edit changes nothing; a comment that was edited before it was first read is marked as `edited` and releases nothing. What follows is described with [the answers](flow.md#answers-in-the-collecting-issue).
 
 ## Flaky checks
 
@@ -187,6 +196,19 @@ The issue has the label `dependencies` and nothing that marks it as ready: a per
 - A failed read or write is tried again with the next read, an hour later.
 
 The log has the events `dependency.alerts_read`, with `repo` and `at`, before each read, and `dependency.alerts_reported`, with `repo`, `issue` and `alerts`, for what an issue names; both of the source `dispatcher`. The calls are `GET /repos/{repo}/dependabot/alerts?state=open`, and only when an alert is due that the log names no issue for, `GET /repos/{repo}/issues?state=open`, `GET /repos/{repo}/issues?state=all&since=…` and `POST /repos/{repo}/issues`.
+
+## Code scanning alerts
+
+With `--code-scanning-issues` on for a repository ( [configuration.md](configuration.md)) the dispatcher reads the open [code scanning alerts](https://docs.github.com/en/code-security/code-scanning/managing-code-scanning-alerts/about-code-scanning-alerts) of the default branch, at most once an hour and only while the repository is switched on. An alert is due when its severity is at least the configured one (default `high`) and it was created at least the configured number of days ago (default 7). The severity is the security severity of the alert; an alert without one counts as `high` for a rule of severity `error`, `medium` for `warning` and `low` for `note`. The due alerts that no issue counts get **one** issue. While such an issue is open no second one is written; alerts that come later wait for the next.
+
+The issue has the label of the setting (default `security`) and nothing that marks it as ready: a person marks it as ready. A security flaw goes into no public issue, as with a [report](flow.md#the-report-flow):
+
+- Unless GitHub says that the repository is private, the issue holds only the count of the alerts, their severities and a link to the alerts tab: no rule, no file, no line. Without that answer nothing is written.
+- In a private repository it also names each alert with its link, rule, file and line, and has the files in a `Touches:` line. The issue stays as it is when the repository is made public later: look at it, and at the others, before that.
+
+The first line of the body is a mark, `<!-- partition:code-scanning batch=<time> -->`, which names no alert; by it an issue written right before a stop is found again. Only an issue of an app counts. The body is never edited, and the issue gets no comment. An alert that an issue counts is not told again, also after the issue was closed or the alert reopened. A failed read or write is tried again with the next read, an hour later. partition neither fixes nor closes an alert.
+
+The log has the events `code_scanning.read`, with `repo` and `at`, before each read, `code_scanning.due`, with `repo`, `batch`, `alerts` and `at`, before an issue is written, and `code_scanning.reported`, with `issue` besides, once it is; all of the source `dispatcher`, with numbers of alerts and nothing that says where one is. The calls per read are `GET /repos/{repo}/code-scanning/alerts?state=open`, conditional, one per page of 100; only when an alert is due that no issue counts, `GET /repos/{repo}/issues?state=open` and, while a batch has no issue on record, `GET /repos/{repo}/issues?state=all&since=…`; and only for an issue to write, `GET /repos/{repo}`, for whether it is private, and `POST /repos/{repo}/issues`. The write uses the token that writes issues. Switching the setting on also calls `GET /repos/{repo}/installation`, for the permission.
 
 ## Proposals
 
@@ -278,7 +300,7 @@ Another tool may write the mark too: every comment of that form by such a person
 
 ### A mark of the app
 
-The dispatcher can mark an issue for a person who released its text ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md)). Nothing calls this yet: no command, endpoint or setting releases an issue.
+The dispatcher can mark an issue for a person who released its text ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md)). A [release in a refine run](flow.md#releasing-the-issues-of-a-run) does; no command or endpoint releases an issue.
 
 A comment of a bot counts only when all of this holds, else it counts for nothing and an earlier mark still decides:
 
@@ -287,7 +309,7 @@ A comment of a bot counts only when all of this holds, else it counts for nothin
 
 The last mark that counts decides, whether a person's or the app's, and a changed text ends it as for a mark of a person. A record that cannot be read is an error, not a missing one.
 
-The dispatcher first records the release, `issue.released` with the issue, the hash of the body, the person and the reason ([events](events.md#releases-of-issues)), and then writes the accept label and after it the comment, which names the record. So a comment that is there says that both are written. A write that fails or is cut off is done again by the reaction loop, after a wait that doubles from one minute to an hour and starts again with the process. Once a release is written, nothing writes it again: a label a person removes stays off, unless it is removed before the comment is written. An issue that is closed, gone or moved, or whose text changed before the write, gets nothing, and `issue.release_ended` says why.
+The dispatcher first records the release, `issue.released` with the issue, the hash of the body, the person and the reason ([events](events.md#releases-of-issues)), and then writes the accept label, except for an issue with the label `interactive`, and after it the comment, which names the record. So a comment that is there says that both are written. A write that fails or is cut off is done again by the reaction loop, after a wait that doubles from one minute to an hour and starts again with the process. Once a release is written, nothing writes it again: a label a person removes stays off, unless it is removed before the comment is written. An issue that is closed, gone or moved, or whose text changed before the write, gets nothing, and `issue.release_ended` says why.
 
 ## Taking a merge back
 
@@ -375,6 +397,8 @@ After the close the reader reads this repository once, items and pull requests, 
 
 ## The code host
 
+`MissingPictures(repo, pr)` serves the [pictures of a change](flow.md#pictures-of-a-change): `GET /repos/{repo}/pulls/{n}/files`, held to the head like the read for workflow files, and, only when a named path changed, `GET /repos/{repo}/pulls/{n}` for the description. More files than GitHub lists count as a change of the paths.
+
 `PullState(repo, pr)` returns state, head commit, mergeable state, the number of changed files, the check runs and commit statuses of the head and the checks of the base, counted by state, in one GraphQL query. It fails when the checks of the head are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, also cancelled, and empty while one runs or none has started.
 
 The checks of the base are judged by what they show about its code, not by GitHub's combined state, which is `FAILURE` for a cancelled check too:
@@ -403,7 +427,7 @@ There is one exception, for the pull request that [resolves the conflict of a re
 
 GitHub lets a token without `workflows` bring a workflow file that another branch of the repository has with the same content to a branch with a push; that it does so for a merge through the API too has not been tried against GitHub. A merge it refuses is a failed merge call, which is tried again and then told to a person.
 
-`NeedsPerson(repo, pr, facts)` reads `GET /repos/{repo}/pulls/{pr}/files` with the read token and gives the reason, which names up to three of the files.
+`PullFiles(repo, pr, facts)` reads the same list for the [protected paths](flow.md#protected-paths) and returns every path, a renamed file with both; GitHub does not count the second read while the pages are unchanged. `NeedsPerson(repo, pr, facts)` reads `GET /repos/{repo}/pulls/{pr}/files` with the read token and gives the reason, which names up to three of the files.
 
 - A renamed file counts with its old and its new path. GraphQL names only the new one, so the files are not a field of the `PullState` query.
 - **Cost**: one REST request per 100 changed files, so one for most merges, and only when the read before the merge found nothing else against it. The number of files comes with `PullState` and costs nothing more. The answers hold the patches and are not cached.

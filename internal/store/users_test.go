@@ -29,6 +29,16 @@ func TestUsersAndGrants(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM user_repos`); n != 1 {
 		t.Errorf("grants = %d, want 1", n)
 	}
+	for _, c := range []struct {
+		user, repo string
+		want       bool
+	}{
+		{"owner", "GravionLabs/partition", true}, {"owner", "GravionLabs/other", false}, {"nobody", "GravionLabs/partition", false},
+	} {
+		if got, err := e.store.Granted(e.ctx, c.user, c.repo); err != nil || got != c.want {
+			t.Errorf("Granted(%s, %s) = %v, %v, want %v", c.user, c.repo, got, err, c.want)
+		}
+	}
 	if err := e.store.GrantRepo(e.ctx, "nobody", "GravionLabs/partition"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("grant to an unknown user = %v, want ErrNotFound", err)
 	}

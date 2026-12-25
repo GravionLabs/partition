@@ -162,7 +162,7 @@ func issueJSON(number int, state, body string, labels ...string) m {
 	for _, l := range labels {
 		names = append(names, m{"name": l})
 	}
-	return m{"number": number, "title": "[PBI] feat: x", "state": state, "body": body, "labels": names,
+	return m{"number": number, "title": "[PBI] feat: x", "created_at": "2026-12-01T00:00:00Z", "state": state, "body": body, "labels": names,
 		"repository_url": "https://api.github.com/repos/" + repo}
 }
 

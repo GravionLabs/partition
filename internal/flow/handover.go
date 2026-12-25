@@ -6,6 +6,9 @@ package flow
 const (
 	// CodeWorkflowFiles: the merge was refused, as the pull request changes a workflow file.
 	CodeWorkflowFiles = RefusedWorkflowFiles
+	// CodeProtectedPath: the merge was refused, as the pull request changes a
+	// protected path the accepted text does not cover.
+	CodeProtectedPath = RefusedProtectedPath
 	// CodeMergeRefused: the merge was refused for another cause.
 	CodeMergeRefused = "merge_refused"
 	// CodeMergeFailed: the merge call failed too often.
@@ -56,12 +59,15 @@ const (
 	CodeRepairUnexpected = "repair_unexpected"
 	// CodeReportWithheld: a report that names a security flaw of a public repository.
 	CodeReportWithheld = "report_withheld"
+	// CodeCostLimit: the known cost of the sessions reached the limit of the issue.
+	CodeCostLimit = "cost_limit"
 )
 
 // HandoverCodes is the closed list of the codes; Check refuses a handover with
 // another one.
 var HandoverCodes = []string{
 	CodeWorkflowFiles,
+	CodeProtectedPath,
 	CodeMergeRefused,
 	CodeMergeFailed,
 	CodeBudgetUsed,
@@ -87,4 +93,5 @@ var HandoverCodes = []string{
 	CodeHeadUnknown,
 	CodeRepairUnexpected,
 	CodeReportWithheld,
+	CodeCostLimit,
 }

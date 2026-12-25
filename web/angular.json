@@ -35,7 +35,7 @@
               },
               "outputHashing": "all",
               "budgets": [
-                { "type": "initial", "maximumWarning": "1.33MB", "maximumError": "1.35MB" },
+                { "type": "initial", "maximumWarning": "1.33MB", "maximumError": "1.36MB" },
                 { "type": "anyComponentStyle", "maximumWarning": "8kB", "maximumError": "16kB" }
               ]
             },

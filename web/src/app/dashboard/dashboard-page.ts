@@ -15,6 +15,7 @@ import type { ReadTotals, ReadTrends } from "../data/read";
 import { Ago } from "../room/ago";
 import { browserZone, dollars, number, shortDay } from "../room/format";
 import { injectNow, injectRepoFilter } from "../room/page";
+import { FilterSelect } from "../room/filter-select";
 import { RepoFilter } from "../room/repo-filter";
 import { span } from "../room/time";
 import { splits, timeNames, TimesExplained } from "../room/times";
@@ -51,6 +52,7 @@ const cents = (usd: number | null) =>
     Ago,
     HxPageHeader,
     HxStatCard,
+    FilterSelect,
     RepoFilter,
     RepoTable,
     TimesExplained,
@@ -61,25 +63,6 @@ const cents = (usd: number | null) =>
     :host {
       display: block;
       min-width: 0;
-    }
-    .filters {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0 2rem;
-    }
-    .period {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      margin-bottom: 1rem;
-    }
-    select {
-      min-height: 2.5rem;
-      font: inherit;
-      color: var(--h-text-color);
-      background: var(--h-content-background);
-      border: 1px solid var(--h-content-border-color);
-      border-radius: var(--h-border-radius-md);
     }
     .cards,
     .charts {
@@ -105,24 +88,22 @@ const cents = (usd: number | null) =>
     }
     .note {
       font-size: 0.875rem;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
     }
   `,
   template: `
-    <hx-page-header title="Dashboard" subtitle="How do deliveries develop?" />
-    <div class="filters">
-      <div class="period">
-        <label for="days">Period</label>
-        <select id="days" (change)="period($any($event.target).value)">
-          @for (length of periods; track length) {
-            <option [value]="length" [selected]="length === days()">
-              Last {{ number(length) }} days
-            </option>
-          }
-        </select>
+    <hx-page-header title="Dashboard" subtitle="How do deliveries develop?">
+      <div hxPageActions class="page-actions">
+        <app-repo-filter [repo]="filter.repo()" [repos]="repos()" />
+        <app-filter-select
+          name="days"
+          label="Period"
+          [options]="periods"
+          [value]="'' + days()"
+          (picked)="period($event)"
+        />
       </div>
-      <app-repo-filter [repo]="filter.repo()" [repos]="repos()" />
-    </div>
+    </hx-page-header>
     @if (failed()) {
       <p role="alert">
         The figures could not be read. They are asked for again every minute.
@@ -207,7 +188,10 @@ const cents = (usd: number | null) =>
   `,
 })
 export class DashboardPage {
-  protected readonly periods = periods;
+  protected readonly periods = periods.map((days) => ({
+    value: String(days),
+    label: `Last ${number(days)} days`,
+  }));
   protected readonly dollars = dollars;
   protected readonly number = number;
   protected readonly filter = injectRepoFilter();

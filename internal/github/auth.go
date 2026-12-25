@@ -22,7 +22,7 @@ const renewBefore = 10 * time.Minute
 
 // reads are the read permissions a token asks for, of those the installation
 // grants.
-var reads = []string{"contents", "issues", "pull_requests", "metadata", "checks", "statuses", "actions", "vulnerability_alerts"}
+var reads = []string{"contents", "issues", "pull_requests", "metadata", "checks", "statuses", "actions", "vulnerability_alerts", "security_events"}
 
 type installationToken struct {
 	value   string
@@ -123,7 +123,11 @@ func (c *Client) token(ctx context.Context, repo string, s scope) (string, error
 		url: c.apiURL + "/repos/" + owner + "/" + name + "/installation",
 	}, &installation)
 	if err != nil {
-		return "", fmt.Errorf("github: installation of the app on %s: %w", repo, err)
+		err = fmt.Errorf("github: installation of the app on %s: %w", repo, err)
+		if errors.Is(err, ErrNotFound) {
+			return "", unreachableError{err}
+		}
+		return "", err
 	}
 	permissions := map[string]string{}
 	for _, p := range reads {

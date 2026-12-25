@@ -61,7 +61,7 @@ var (
 		"item.step_changed":    named("from to"),
 		"item.merge_requested": mergeFields, "item.merge_done": mergeFields,
 		"item.merge_refused": mergeFields, "item.merge_failed": mergeFields,
-		"item.merge_held": mergeFields,
+		"item.merge_held": mergeFields, EventMergeWaits: named("pull head behind"),
 		"dispatch.paused": named("repo reason by"), "dispatch.unpaused": named("repo by"),
 		"worker.slots_limited": named("user worker limit until by"), "worker.slots_unlimited": named("user worker by"),
 		"worker.added": named("user worker by"), "worker.token_replaced": named("user worker by"),
@@ -71,7 +71,8 @@ var (
 		"item.pull_read_requested": readFields, "item.pull_read": readFields,
 		"item.conflict_session": fixFields, "item.repair_session": fixFields,
 		"item.claimed": claimFields, "item.claim_refused": claimFields, "item.claim_released": claimFields,
-		"tracker.write": writeFields, "tracker.write_done": writeFields, "tracker.write_failed": writeFields,
+		// Only a request has the action, and with it the code of a handover.
+		"tracker.write": named("kind step reason code pull"), "tracker.write_done": writeFields, "tracker.write_failed": writeFields,
 		"timer.set": timerFields, "timer.fired": timerFields,
 	}
 )

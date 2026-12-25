@@ -144,7 +144,7 @@ func (f ProjectReview) begin(item Item, ev Event, policy Policy) Decision {
 // the check the report too, also when a prompt of the configuration leaves the
 // placeholder out.
 func (ProjectReview) job(item Item, st projectReviewState, policy Policy, role, findings string) (Job, bool) {
-	template := policy.Prompts[role]
+	template := policy.Prompt(role)
 	if template == "" {
 		return Job{}, false
 	}
@@ -159,7 +159,7 @@ func (ProjectReview) job(item Item, st projectReviewState, policy Policy, role, 
 		}
 	}
 	job := Job{
-		Role: role, Prompt: prompt, Ref: branch, Base: policy.Base, Tier: policy.Tier, Harness: policy.Harness,
+		Role: role, Prompt: prompt, PromptVersion: policy.PromptVersions[role], Ref: branch, Base: policy.Base, Tier: policy.Tier, Harness: policy.Harness,
 		ResultSchema: protocol.ResultProjectReview, RequiredTags: st.Request.Needs, User: policy.User,
 		Counted: true, Priority: PriorityTask,
 	}

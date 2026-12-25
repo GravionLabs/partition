@@ -55,6 +55,9 @@ type worker struct {
 	name  string
 	tags  []string
 	slots int
+	// kept and keptBytes are its kept worktrees and their size.
+	kept      int
+	keptBytes int64
 }
 
 func newLoader(pool *pgxpool.Pool, settings *config.File, opts Options) (*loader, error) {
@@ -66,7 +69,7 @@ func newLoader(pool *pgxpool.Pool, settings *config.File, opts Options) (*loader
 	}
 	d.tracker, d.host = fake.NewTracker(d.store), fake.NewCodeHost(d.store)
 	d.reactor, err = dispatcher.NewReactor(dispatcher.ReactorOptions{
-		Store: d.store, Route: settings.Route, Tracker: d.tracker, CodeHost: d.host, Now: now,
+		Store: d.store, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: d.tracker, CodeHost: d.host, Now: now,
 	})
 	return d, err
 }
@@ -104,7 +107,8 @@ func (d *loader) load(ctx context.Context) error {
 			return err
 		}
 	}
-	atlas, comet := worker{name: "atlas", tags: []string{"linux"}, slots: 2}, worker{name: "comet", tags: []string{"macos"}, slots: 1}
+	atlas, comet := worker{name: "atlas", tags: []string{"linux"}, slots: 3, kept: 2, keptBytes: 1_400_000_000},
+		worker{name: "comet", tags: []string{"macos"}, slots: 1}
 	for _, w := range []*worker{&atlas, &comet} {
 		if err := d.register(ctx, w); err != nil {
 			return err
@@ -116,9 +120,11 @@ func (d *loader) load(ctx context.Context) error {
 		func() error { return d.merged(ctx, atlas, comet) },
 		func() error { return d.handedOver(ctx, atlas, comet) },
 		func() error { return d.mergedByPerson(ctx, atlas) },
+		func() error { return d.tasks(ctx, atlas) },
 		func() error { return d.running(ctx, atlas, comet) },
 		func() error { return d.waiting(ctx) },
 		func() error { return d.blockedIssues(ctx) },
+		func() error { return d.intake(ctx) },
 		func() error { return d.releases(ctx) },
 		func() error { return d.redBase(ctx) },
 	} {
@@ -148,6 +154,7 @@ func (d *loader) register(ctx context.Context, w *worker) error {
 	w.id = identity.WorkerID
 	return d.store.RegisterWorker(ctx, w.id, store.Registration{
 		Tags: w.tags, Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"team"}}}, Slots: w.slots,
+		KeptWorktrees: &w.kept, KeptBytes: &w.keptBytes,
 	})
 }
 
@@ -468,6 +475,67 @@ func (d *loader) running(ctx context.Context, atlas, comet worker) error {
 	return start(comet, fix, "Read", "Edit")
 }
 
+// tasks leaves a finished task that wrote an issue, a failed one and one that
+// runs.
+func (d *loader) tasks(ctx context.Context, w worker) error {
+	start := func(kind, repo string) (store.ItemRef, error) {
+		task, _, err := dispatcher.StartTask(ctx, d.store, flow.Builtin(), dispatcher.TaskRequest{
+			Kind: kind, Repo: repo, Now: func() time.Time { return d.clock },
+		})
+		if err != nil {
+			return task, err
+		}
+		return task, d.react(ctx)
+	}
+	end := func(task store.ItemRef, took time.Duration, outcome protocol.Outcome, result any, summary string) error {
+		if err := d.finish(ctx, w, task, took, outcome, result, summary, 0.42); err != nil {
+			return err
+		}
+		return d.react(ctx)
+	}
+
+	d.ago(d.today(3 * time.Hour))
+	finished, err := start(flow.KindObserve, Shop)
+	if err != nil {
+		return err
+	}
+	if err := end(finished, d.today(12*time.Minute), protocol.OutcomeSucceeded,
+		protocol.ReportResult{Entries: []protocol.ReportEntry{}}, "One thing cost more than it should."); err != nil {
+		return err
+	}
+	// As the dispatcher records the issue of an entry of the report.
+	entry := finished.Name() + "/1/1"
+	payload, err := json.Marshal(map[string]any{"repo": Shop, "issue": 116, "entry": entry})
+	if err != nil {
+		return err
+	}
+	if _, _, err := d.store.AppendEvent(ctx, store.NewEvent{
+		Source: store.SourceDispatcher, Key: "proposal/" + Shop + "/" + entry, Type: dispatcher.EventProposalWritten, Payload: payload,
+	}); err != nil {
+		return err
+	}
+
+	d.ago(d.today(2 * time.Hour))
+	failed, err := start(flow.KindLearn, Mobile)
+	if err != nil {
+		return err
+	}
+	if err := end(failed, d.today(6*time.Minute), protocol.OutcomeFailed, nil, "The session reached its limit of turns."); err != nil {
+		return err
+	}
+
+	d.ago(14 * time.Minute)
+	running, err := start(flow.KindProjectReview, Mobile)
+	if err != nil {
+		return err
+	}
+	job, err := d.claim(ctx, w, running)
+	if err != nil {
+		return err
+	}
+	return d.progress(ctx, w, job, "Read", "Grep")
+}
+
 // waiting leaves three jobs no worker has taken. The store's queue has a clock
 // of its own, so they wait since the start of the demo.
 func (d *loader) waiting(ctx context.Context) error {
@@ -495,6 +563,31 @@ func (d *loader) blockedIssues(ctx context.Context) error {
 		{Mobile, 47, "Queue changes made while offline", []string{Mobile + "#45", Shop + "#113"}},
 	} {
 		if err := d.note(ctx, eventBlocked, fmt.Sprintf("blocked/%s#%d", b.Repo, b.Number), b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// intake leaves what waits before it can be an item: the proposal of the
+// finished task, an issue without a ready mark and the blocked issues.
+func (d *loader) intake(ctx context.Context) error {
+	d.ago(0)
+	for _, i := range []struct {
+		repo   string
+		number int
+		title  string
+		code   string
+		age    time.Duration
+	}{
+		{Shop, 115, "Share a saved address between accounts", store.IntakeBlocked, 5 * 24 * time.Hour},
+		{Shop, 116, "Cache the product list between builds", store.IntakeProposal, 3 * time.Hour},
+		{Shop, 117, "Let a customer change the delivery date", store.IntakeNoMark, 26 * time.Hour},
+		{Mobile, 47, "Queue changes made while offline", store.IntakeBlocked, 2 * 24 * time.Hour},
+	} {
+		if err := d.note(ctx, eventIntake, fmt.Sprintf("intake/%s#%d", i.repo, i.number), intake{
+			Repo: i.repo, Number: i.number, Title: i.title, Code: i.code, Created: d.clock.Add(-i.age).UTC(),
+		}); err != nil {
 			return err
 		}
 	}

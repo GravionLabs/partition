@@ -14,9 +14,9 @@ import (
 
 // toReview brings item 7 to a review of headA on pull request 12 and returns
 // the claimed review.
-func (e *reactEnv) toReview() *store.ClaimedJob {
+func (e *reactEnv) toReview(touches ...string) *store.ClaimedJob {
 	e.t.Helper()
-	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+	if err := e.tracker.AcceptTouching(e.ctx, ref(7), touches...); err != nil {
 		e.t.Fatal(err)
 	}
 	e.react()

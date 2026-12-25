@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
@@ -77,6 +78,10 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindCandidate+" is started by a release: partition release start")
 		return 2
 	}
+	if kind == flow.KindReleaseCheck {
+		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindReleaseCheck+" is started by a release that ends")
+		return 2
+	}
 	if kind == flow.KindSync {
 		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindSync+" is started by a conflict of a release pull request")
 		return 2
@@ -89,8 +94,8 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindAcceptance+", "+flow.KindObserve+" or "+flow.KindLearn+" takes --since")
 		return 2
 	}
-	if *allowCost && !observe && kind != flow.KindProjectReview {
-		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindObserve+" or "+flow.KindProjectReview+" takes --allow-cost")
+	if *allowCost && !observe && !learn && kind != flow.KindProjectReview {
+		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindObserve+", "+flow.KindLearn+" or "+flow.KindProjectReview+" takes --allow-cost")
 		return 2
 	}
 	if kind == flow.KindRefine && *issue <= 0 {
@@ -99,10 +104,6 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if kind != flow.KindRefine && *issue != 0 {
 		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindRefine+" takes --issue")
-		return 2
-	}
-	if observe && *sinceText == "" {
-		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindObserve+" needs --since <time>")
 		return 2
 	}
 	var since time.Time
@@ -173,7 +174,17 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if observe {
-		if request.Input, err = dispatcher.ObserveInput(ctx, s, repo, since, time.Now()); err != nil {
+		now := time.Now()
+		if *sinceText == "" {
+			rhythm, err := rhythmOf(ctx, s, repo, flow.KindObserve)
+			if err != nil {
+				return fail(err)
+			}
+			if since, err = dispatcher.ObserveSince(ctx, s, repo, rhythm, now); err != nil {
+				return fail(err)
+			}
+		}
+		if request.Input, err = dispatcher.ObserveInput(ctx, s, repo, since, now); err != nil {
 			return fail(err)
 		}
 	}
@@ -192,6 +203,25 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	return 0
+}
+
+// rhythmOf is the rhythm of a kind in a repository of the store, zero without
+// one.
+func rhythmOf(ctx context.Context, s *store.Store, repo, kind string) (config.Rhythm, error) {
+	settings, err := s.Settings(ctx)
+	if err != nil {
+		return config.Rhythm{}, err
+	}
+	stored, err := dispatcher.DecodeRepositories(settings)
+	if err != nil {
+		return config.Rhythm{}, err
+	}
+	for _, r := range stored.Repos {
+		if strings.EqualFold(r.Repo, repo) {
+			return r.Rhythms[kind], nil
+		}
+	}
+	return config.Rhythm{}, nil
 }
 
 // startTask starts one task and says which it is.

@@ -3,8 +3,8 @@
 // come from Go itself; scripts/changed-paths.json has the rules for what Go does
 // not see. In doubt everything runs.
 //
-// On standard output it writes "all=1", or "all=0", "web=all|build|none" and a
-// "package=./<folder>" for each package to test; on standard error what runs,
+// On standard output it writes "all=1", or "all=0", "web=all|build|none",
+// "site=1|0" and a "package=./<folder>" for each package to test; on standard error what runs,
 // what is left out and why.
 //
 // It uses the standard library only and is one file: on a pull request CI runs
@@ -54,8 +54,10 @@ type rule struct {
 	Tests   []string `json:"tests"`
 	Changes []string `json:"changes"`
 	// Web says to lint, test and build the web app.
-	Web bool   `json:"web"`
-	Why string `json:"why"`
+	Web bool `json:"web"`
+	// Site says to test and build the public site in site/.
+	Site bool   `json:"site"`
+	Why  string `json:"why"`
 }
 
 // pkg is a package of the module, by its folder in the repository.
@@ -72,6 +74,8 @@ type plan struct {
 	all string
 	// web is "all", "build" or "none".
 	web, webWhy string
+	// siteWhy is why the site is tested and built, empty when it is not.
+	siteWhy string
 	// tests are the packages to test with the reason of each.
 	tests map[string]string
 }
@@ -97,7 +101,7 @@ func matches(patterns []string, file string) bool {
 // decide returns what the changed files reach.
 func decide(r rules, packages map[string]pkg, files []string) plan {
 	everything := func(why string) plan {
-		p := plan{all: why, web: "all", webWhy: why, tests: map[string]string{}}
+		p := plan{all: why, web: "all", webWhy: why, siteWhy: why, tests: map[string]string{}}
 		for folder := range packages {
 			p.tests[folder] = why
 		}
@@ -150,6 +154,9 @@ func decide(r rules, packages map[string]pkg, files []string) plan {
 			}
 			if rule.Web {
 				p.web, p.webWhy = "all", why
+			}
+			if rule.Site && p.siteWhy == "" {
+				p.siteWhy = why
 			}
 		}
 		if !known {
@@ -355,7 +362,14 @@ func run(repo, rulesFile, base string, stdout, stderr io.Writer) {
 	default:
 		fmt.Fprintf(stderr, "select: leaves out web/: %s\n", p.webWhy)
 	}
-	fmt.Fprintf(stdout, "all=0\nweb=%s\n", p.web)
+	site := 0
+	if p.siteWhy == "" {
+		fmt.Fprintln(stderr, "select: leaves out site/: no file of it or of its sources changed")
+	} else {
+		site = 1
+		fmt.Fprintf(stderr, "select: runs tests and build of site/: %s\n", p.siteWhy)
+	}
+	fmt.Fprintf(stdout, "all=0\nweb=%s\nsite=%d\n", p.web, site)
 	for _, folder := range sorted(p.tests) {
 		fmt.Fprintf(stderr, "select: tests ./%s: %s\n", folder, p.tests[folder])
 		fmt.Fprintf(stdout, "package=./%s\n", folder)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The gate of this repository (.agents/config.json): the web app, format, vet, tests.
+# The gate of this repository (.agents/config.json): the web app, the site, format, vet, tests.
 # With Docker the tests get a throwaway Postgres (deploy/compose.test.yaml).
 # Usage: verify.sh                      everything, with PARTITION_TEST_FULL=1
 #        verify.sh --changed [<base>]   what the difference to <base> reaches,
@@ -21,7 +21,7 @@ if [[ $# -gt 0 ]]; then
 fi
 cd "$(dirname "$0")/.."
 
-all=1 web=all packages=(./...)
+all=1 web=all site=1 packages=(./...)
 if ((changed)); then
 	selector=${PARTITION_GATE_SELECTOR:-scripts}
 	# Anything but a clear "all=0" means everything.
@@ -31,6 +31,7 @@ if ((changed)); then
 		while IFS='=' read -r key value; do
 			case $key in
 			web) web=$value ;;
+			site) site=$value ;;
 			package) packages+=("$value") ;;
 			esac
 		done <<<"$plan"
@@ -52,6 +53,16 @@ if [[ "$web" != none ]]; then
 		fi
 	else
 		echo "verify: Node.js is not available; the web app in web/ is not built, linted or tested"
+	fi
+fi
+
+# The public site: its tests, and the build, which fails on a dead link or a missing
+# picture. A plan without a word on the site leaves it in.
+if [[ "$site" != 0 ]]; then
+	if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+		(cd site && npm ci && npm test && npm run build)
+	else
+		echo "verify: Node.js is not available; the site in site/ is not built or tested"
 	fi
 fi
 
@@ -80,4 +91,6 @@ else
 	echo "verify: Docker is not available; tests that need Postgres are skipped"
 fi
 
-go test "${packages[@]}"
+# The tests of deploy start a demo and take up to 10 minutes on a runner, the
+# default limit of go test for a package.
+go test -timeout 20m "${packages[@]}"

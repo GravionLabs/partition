@@ -4,6 +4,8 @@ import type {
   ReadEvent,
   ReadEventData,
   ReadFlows,
+  ReadPrompts,
+  ReadIntake,
   ReadReachable,
   ReadSetting,
   ReadState,
@@ -196,10 +198,28 @@ export class Dispatcher {
   flows?: ReadFlows;
   /** What GET /v1/me answers. */
   me = { user: 'alice', roles: ['operator'] };
+  /** What GET /v1/intake answers now. */
+  intake: ReadIntake = {
+    version: 1,
+    read_at: '2026-12-22T10:00:00Z',
+    issues: [],
+    unread_repos: [],
+  };
+  /** Answers of GET /v1/intake that come before the usual one, in order. */
+  readonly intakeReads: Answer[] = [];
   /** What GET /v1/settings answers now. */
   settings: ReadSetting[] = [];
   /** Answers of GET /v1/settings that come before the usual one, in order. */
   readonly settingsReads: Answer[] = [];
+  /** The prompts GET /v1/prompts answers now, and whether the person may change them. */
+  prompts: ReadPrompts = {
+    version: 1,
+    may_change: false,
+    required_role: 'partition-prompt-editor',
+    prompts: [],
+  };
+  /** Answers of POST /v1/prompts, in order; without one the change is done. */
+  readonly promptChanges: Answer[] = [];
   /** What GET /v1/github/repositories answers now. */
   reachable = reachable([]);
   /** Answers of GET /v1/github/repositories that come before the usual one, in order. */
@@ -258,6 +278,13 @@ export class Dispatcher {
         return answer;
       }
       return this.flows ? json(this.flows) : json({ error: 'not found' }, 404);
+    }
+    if (url.pathname === '/v1/intake') {
+      const answer = this.intakeReads.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer ?? json(this.intake);
     }
     if (url.pathname === '/v1/me') {
       return json(this.me);
@@ -385,6 +412,27 @@ export class Dispatcher {
       };
       this.settings = [...this.settings.filter(others), setting];
       return json({ version: 1, setting });
+    }
+    if (url.pathname === '/v1/prompts') {
+      if (init.method !== 'POST') {
+        const role = url.searchParams.get('role');
+        return json({
+          ...this.prompts,
+          prompts: this.prompts.prompts.filter((p) => !role || p.role === role),
+        });
+      }
+      const answer = this.promptChanges.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      const { role } = JSON.parse(String(init.body));
+      return (
+        answer ??
+        json({
+          version: 1,
+          prompt: this.prompts.prompts.find((p) => p.role === role),
+        })
+      );
     }
     if (url.pathname === '/v1/totals') {
       const until = Date.parse(url.searchParams.get('until') ?? '');

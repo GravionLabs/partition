@@ -43,7 +43,7 @@ func TestPicturesOfNamedPages(t *testing.T) {
 		t.Errorf("settings and board: %v", got)
 	}
 	// Without a name all of them.
-	if got := files(t); len(got) != 26 || !slices.Equal(got, files(t, pageNames()...)) {
+	if got := files(t); len(got) != 54 || !slices.Equal(got, files(t, pageNames()...)) {
 		t.Errorf("%d pictures of all pages: %v", len(got), got)
 	}
 	if _, err := picturesOf([]string{"board", "board-narrow"}); err == nil {
@@ -163,5 +163,40 @@ func TestScreenshotsWritesOnlyTheNamedPages(t *testing.T) {
 	}
 	if got := s.contents(); !maps.Equal(got, old) {
 		t.Errorf("after a failed run: %q", got)
+	}
+}
+
+// The release workflow quotes the end of the output, so the removal of the demo
+// does not come after the cause, unless it fails itself.
+func TestScreenshotsEndsWithTheCause(t *testing.T) {
+	for name, c := range map[string]struct {
+		down  string
+		shown bool
+	}{
+		"removed":     {"0", false},
+		"not removed": {"1", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newScreenshotsScript(t)
+			s.write("scripts/demo.sh", `if [ "$1" = down ]; then
+	i=0
+	while [ $i -lt 52 ]; do echo "Container $i Removed" >&2; i=$((i + 1)); done
+	exit `+c.down+`
+fi
+printf 'Address: https://localhost:1\\nUser: u\\nPassword: p\\n'
+`)
+			s.write("bin/go", "#!/bin/sh\necho 'the page shows an error'\nexit 1\n")
+			out, err := s.run("0", "board")
+			if err == nil {
+				t.Fatalf("a failed run succeeded:\n%s", out)
+			}
+			if c.shown {
+				if !strings.Contains(out, "Container 51 Removed\nscreenshots: could not remove the project stub\n") {
+					t.Errorf("the failed removal is not shown:\n%s", out)
+				}
+			} else if !strings.HasSuffix(out, "the page shows an error\n") {
+				t.Errorf("the cause is not at the end:\n%s", out)
+			}
+		})
 	}
 }

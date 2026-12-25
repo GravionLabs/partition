@@ -8,10 +8,12 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
 )
 
 var commit = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
@@ -247,6 +249,29 @@ func (c *Client) NeedsPerson(ctx context.Context, repo string, number int, facts
 		number, quotedPaths(found)), nil
 }
 
+// PullFiles returns the paths the pull request touches, a renamed file with its
+// new and its old one, or why no whole list of them can be had: it changes more
+// files than GitHub lists. A list that cannot be read, or that is not that of
+// facts, is an error. It asks for the pages NeedsPerson asked for, which GitHub
+// does not count again while they are unchanged.
+func (c *Client) PullFiles(ctx context.Context, repo string, number int, facts events.PullState) ([]string, string, error) {
+	if facts.ChangedFiles > maxFiles {
+		return nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of protected paths cannot be ruled out; a person has to merge it",
+			number, facts.ChangedFiles, maxFiles), nil
+	}
+	var out []string
+	err := c.changedFiles(ctx, repo, number, facts, func(f changedName) {
+		out = append(out, f.Name)
+		if f.Status == "renamed" {
+			out = append(out, f.Previous)
+		}
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return out, "", nil
+}
+
 // workflowChanges returns the files below .github/workflows/ the pull request
 // touches, each once by the name a reason gives it, and left, the old names of
 // those renamed from one workflow name to another; or why no list of them can
@@ -256,15 +281,72 @@ func (c *Client) workflowChanges(ctx context.Context, repo string, number int, f
 		return nil, nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of workflow files cannot be ruled out; a person has to merge it",
 			number, facts.ChangedFiles, maxFiles), nil
 	}
+	err = c.changedFiles(ctx, repo, number, facts, func(f changedName) {
+		moved := f.Status == "renamed" && strings.HasPrefix(f.Previous, workflowDir)
+		switch {
+		case strings.HasPrefix(f.Name, workflowDir):
+			found = append(found, f.Name)
+			if moved {
+				left = append(left, f.Previous)
+			}
+		case moved:
+			found = append(found, f.Previous)
+		}
+	})
+	if err != nil {
+		return nil, nil, "", err
+	}
+	return found, left, "", nil
+}
+
+// MissingPictures says why the pull request lacks pictures, or nothing: it
+// changes a file of the paths and its description links none on
+// flow.PicturesBranch. More files than GitHub lists count as such a change
+// too. The list of files is held to facts like that of NeedsPerson.
+func (c *Client) MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths []string) (string, error) {
+	var changed []string
+	if facts.ChangedFiles > maxFiles {
+		// What is not listed cannot be ruled out: take the first path as changed.
+		changed = append(changed, paths[0])
+	} else {
+		err := c.changedFiles(ctx, repo, number, facts, func(f changedName) {
+			changed = append(changed, f.Name)
+			if f.Status == "renamed" {
+				changed = append(changed, f.Previous)
+			}
+		})
+		if err != nil {
+			return "", err
+		}
+	}
+	if !slices.ContainsFunc(changed, func(file string) bool { return flow.NeedsPictures(paths, file) }) {
+		return "", nil
+	}
+	var pr struct {
+		Body string `json:"body"`
+	}
+	if err := c.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(number), &pr); err != nil {
+		return "", err
+	}
+	return flow.MissingPictures(repo, number, paths, changed, pr.Body), nil
+}
+
+// changedName is one file of the list of a pull request.
+type changedName struct {
+	Name     string `json:"filename"`
+	Previous string `json:"previous_filename"`
+	Status   string `json:"status"`
+	Contents string `json:"contents_url"`
+}
+
+// changedFiles reads the files the pull request changes, one request per 100,
+// and gives each to use. A list with another commit than the head of facts or
+// another number of files is an error.
+func (c *Client) changedFiles(ctx context.Context, repo string, number int, facts events.PullState, use func(changedName)) error {
 	const route = "/pulls/{number}/files"
 	files := 0
-	err = c.pages(ctx, repo, route, "/pulls/"+strconv.Itoa(number)+"/files?per_page=100", true, func(body []byte) error {
-		var page []struct {
-			Name     string `json:"filename"`
-			Previous string `json:"previous_filename"`
-			Status   string `json:"status"`
-			Contents string `json:"contents_url"`
-		}
+	err := c.pages(ctx, repo, route, "/pulls/"+strconv.Itoa(number)+"/files?per_page=100", true, func(body []byte) error {
+		var page []changedName
 		if err := json.Unmarshal(body, &page); err != nil {
 			return err
 		}
@@ -280,26 +362,17 @@ func (c *Client) workflowChanges(ctx context.Context, repo string, number int, f
 					return fmt.Errorf("the files of #%d are those of commit %q, not of its head %s", number, ref, facts.Head)
 				}
 			}
-			moved := f.Status == "renamed" && strings.HasPrefix(f.Previous, workflowDir)
-			switch {
-			case strings.HasPrefix(f.Name, workflowDir):
-				found = append(found, f.Name)
-				if moved {
-					left = append(left, f.Previous)
-				}
-			case moved:
-				found = append(found, f.Previous)
-			}
+			use(f)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, nil, "", err
+		return err
 	}
 	if files != facts.ChangedFiles {
-		return nil, nil, "", fmt.Errorf("github: /repos/{repo}%s: %d files of #%d, which changes %d", route, files, number, facts.ChangedFiles)
+		return fmt.Errorf("github: /repos/{repo}%s: %d files of #%d, which changes %d", route, files, number, facts.ChangedFiles)
 	}
-	return found, left, "", nil
+	return nil
 }
 
 // quotedPaths names the first of the paths for a reason, which becomes a comment: as

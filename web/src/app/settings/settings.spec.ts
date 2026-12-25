@@ -9,12 +9,13 @@ import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Me } from '../data/me';
 import { Follower } from '../data/follower';
-import type { ReadSetting, ReadWorker } from '../data/read';
+import type { ReadPrompt, ReadSetting, ReadWorker } from '../data/read';
 import {
   newRepository,
   repositoryChanges,
   repositoryDraft,
   repositoryField,
+  withChanges,
   type Repository,
   describeRepository,
   ownLabels,
@@ -228,6 +229,7 @@ describe('SettingsPage', () => {
       'Cost limit',
       'Repositories',
       'Labels',
+      'Prompts',
       'Workers',
       'All workers',
       'Add a worker',
@@ -975,6 +977,23 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('Refine proposals of project reviews');
   });
 
+  it('sets the labels a refine release takes off', async () => {
+    await openShop();
+
+    await type(box('refine_clears'), ' needs-refinement, ,needs-decision ');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({
+      value: { refine_clears: ['needs-refinement', 'needs-decision'] },
+    });
+    expect(box('refine_clears').value).toBe('needs-refinement, needs-decision');
+    expect(
+      describeRepository({ ...newRepository('main', 'alice'), refine_clears: ['a', 'b'] }),
+    ).toContain('A refine release takes off a, b');
+    expect(repositoryField('repos[0].refine_clears: holds an empty label')).toBe('refine_clears');
+  });
+
   it('sets when refine runs start by themselves, at a time and after the label', async () => {
     await openShop();
 
@@ -986,10 +1005,15 @@ describe('the repositories on the page', () => {
     await press('Change', dialog()!);
 
     expect(posts()[0]).toMatchObject({ value: { refine_on_label: true } });
-    expect(posts()[1]).toMatchObject({ value: { refine_at: '07:00 Europe/Berlin' } });
+    expect(posts()[1]).toMatchObject({
+      value: { refine_at: '07:00 Europe/Berlin' },
+    });
     expect(box('refine_at').value).toBe('07:00 Europe/Berlin');
     expect(
-      describeRepository({ ...newRepository('main', 'alice'), refine_at: '07:00 Europe/Berlin' }),
+      describeRepository({
+        ...newRepository('main', 'alice'),
+        refine_at: '07:00 Europe/Berlin',
+      }),
     ).toContain('Refine runs start at 07:00 Europe/Berlin');
   });
 
@@ -1533,6 +1557,22 @@ describe('the repositories on the page', () => {
     expect(described(box('time_zone'))).toContain(message);
   });
 
+  it('keeps the other rhythms when the dialog saves that of the reviews', async () => {
+    const observe = { every_days: 1, at: '02:00', time_zone: 'UTC' };
+    dispatcher.settings = [shop({ rhythms: { observe } })];
+    await openShop();
+    await type(box('every_weeks'), '4');
+    await type(box('at'), '03:00');
+    await type(box('time_zone'), 'UTC');
+    await press('Save rhythm', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts().at(-1).value.rhythms).toEqual({
+      observe,
+      'project-review': { every_weeks: 4, at: '03:00', time_zone: 'UTC' },
+    });
+  });
+
   it('focuses the field refused last, not one of an earlier section', async () => {
     await openShop();
     const refuse = (message: string) =>
@@ -1623,6 +1663,48 @@ describe('the values of a repository', () => {
     expect(repositoryChanges(from, { ...repositoryDraft(from), instanceSkip: true })).toEqual({
       skip_labels: null,
     });
+  });
+
+  it('sets, shows and removes the check after a release', () => {
+    const release = {
+      candidate_workflow: '',
+      release_workflow: '',
+      test: true,
+      test_needs: null,
+    };
+    const from: Repository = { ...newRepository('main', 'alice'), release };
+    const set = { ...release, release_check: 'docs/release-check.md' };
+    const draft = { ...repositoryDraft(from), releaseCheck: ' docs/release-check.md ' };
+    expect(repositoryChanges(from, draft)).toEqual({ release: set });
+    const checked = { ...from, release: set };
+    expect(repositoryChanges(checked, repositoryDraft(checked))).toEqual({});
+    expect(describeRepository(checked)).toContain(
+      'After a release a session checks it by docs/release-check.md',
+    );
+    expect(repositoryChanges(checked, { ...repositoryDraft(checked), releaseCheck: '' })).toEqual({
+      release,
+    });
+  });
+
+  it('keeps the other rhythms when it sets or ends that of the reviews', () => {
+    const observe = { every_days: 1, at: '02:00', time_zone: 'UTC' };
+    const review = { every_weeks: 4, at: '03:00', time_zone: 'UTC' };
+    const from: Repository = {
+      ...newRepository('main', 'alice'),
+      rhythms: { observe, 'project-review': review },
+    };
+    const draft = repositoryDraft(from);
+    expect(repositoryChanges(from, draft)).toEqual({});
+    const changed = repositoryChanges(from, { ...draft, reviewEvery: '2' });
+    expect(withChanges(from, changed).rhythms).toEqual({
+      observe,
+      'project-review': { ...review, every_weeks: 2 },
+    });
+    const ended = repositoryChanges(from, { ...draft, reviewEvery: '' });
+    expect(withChanges(from, ended).rhythms).toEqual({ observe });
+    const only = { ...from, rhythms: { 'project-review': review } };
+    expect(withChanges(only, ended).rhythms).toBeNull();
+    expect(withChanges(from, { base: 'next' }).rhythms).toEqual(from.rhythms);
   });
 
   it('finds the field of a refusal', () => {
@@ -1870,7 +1952,9 @@ describe('SettingsPage, the slots of a worker', () => {
     workers({ ...worker('alice', 'mac'), last_seen: '2026-12-22T09:00:00Z' });
     await render(mac);
 
-    expect(main().querySelector('.silent')).not.toBeNull();
+    const state = () => main().querySelector('.heartbeat hx-tag')!;
+    expect(state().textContent!.trim()).toBe('Silent');
+    expect(state().querySelector('.hx-tag-icon')!.className).toContain('pi-exclamation-triangle');
     expect(shown()).toContain('Last heartbeat 1 h ago');
     expect(main().querySelector('.heartbeat time')!.getAttribute('datetime')).toBe(
       '2026-12-22T09:00:00Z',
@@ -1878,7 +1962,7 @@ describe('SettingsPage, the slots of a worker', () => {
 
     workers({ ...worker('alice', 'mac'), last_seen: '2026-12-22T10:00:10Z' });
     await settle(15_000);
-    expect(main().querySelector('.silent')).toBeNull();
+    expect(state().textContent!.trim()).toBe('Live');
   });
 
   it.each([
@@ -2450,8 +2534,13 @@ describe('the settings of the workers', () => {
       [...tr.children].map((c) => text(c)),
     );
     expect(cells.map((c) => c.slice(0, 4))).toEqual([
-      ['alice / mac', 'Version1.2.3', 'Slots2 slots', 'Stateidle'],
-      ['bob / server', 'Versionunknown', 'Slots2 slots', 'Statesilent'],
+      ['alice / mac', 'Version1.2.3', 'Slots2 slots', 'StateLive idle'],
+      ['bob / server', 'Versionunknown', 'Slots2 slots', 'StateSilent'],
+    ]);
+    const tags = [...main().querySelectorAll('app-worker-table tbody hx-tag')];
+    expect(tags.map((t) => t.querySelector('.hx-tag-icon')!.className)).toEqual([
+      expect.stringContaining('pi-circle-fill'),
+      expect.stringContaining('pi-exclamation-triangle'),
     ]);
     expect(cells[0][4]).toContain('30 s ago');
     expect(cells[1][4]).toBe('Last heartbeat never');
@@ -2735,5 +2824,108 @@ describe('the names of the labels in force', () => {
     expect(describeLabels('accept_label', 'agent:auto')).toEqual(['partition:auto or agent:auto']);
     expect(acceptNotes([], 'agent:auto', 'partition:auto')).toEqual([]);
     expect(acceptNotes([], null, 'agent:auto')[0]).toContain('partition:auto or agent:auto');
+  });
+});
+
+describe('the page of the prompts', () => {
+  const stored = 'Stored {item}\nsecond';
+  const prompt = (): ReadPrompt => ({
+    role: 'implement',
+    placeholders: ['{item}'],
+    source: 'stored',
+    texts: [{ source: 'stored', text: stored }],
+    otherwise: [{ source: 'default', text: 'Default {item}' }],
+    revision: 7,
+    by: 'bob',
+    at: '2026-12-22T09:00:00Z',
+    versions: [
+      { version: 7, text: stored, by: 'bob', at: '2026-12-22T09:00:00Z' },
+      {
+        version: 3,
+        text: 'Former {item}',
+        by: 'alice',
+        at: '2026-12-21T09:00:00Z',
+      },
+    ],
+  });
+  const area = () => main().querySelector<HTMLTextAreaElement>('textarea[name="prompt"]')!;
+  const open_ = async (mayChange: boolean) => {
+    dispatcher.prompts = {
+      ...dispatcher.prompts,
+      may_change: mayChange,
+      prompts: [prompt()],
+    };
+    await render('prompts');
+    await press('implement', main());
+  };
+
+  beforeEach(() => {
+    fakeBrowser();
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    dispatcher.settings = [];
+  });
+
+  afterEach(tearDown);
+
+  it('is read-only without the role of its own and names it', async () => {
+    await open_(false);
+
+    expect(crumb()).toBe('General › Prompts');
+    expect(text(main())).toContain('lacks the role partition-prompt-editor');
+    expect(text(main())).toContain('Stored text');
+    expect(text(main())).toContain('Version 7 by bob');
+    expect(main().querySelector('textarea, form')).toBeNull();
+    expect(text(main())).not.toContain('Bring back');
+  });
+
+  it('saves a text after the person saw what changes', async () => {
+    await open_(true);
+    area().value = 'New {item}';
+    area().dispatchEvent(new Event('input'));
+    await settle();
+    await press('Save prompt', main());
+
+    expect(posts()).toEqual([]);
+    expect(text(dialog()!)).toContain('Added: New {item}');
+    expect(text(dialog()!)).toContain('Removed: second');
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([{ role: 'implement', revision: 7, text: 'New {item}' }]);
+    expect(text(main())).toContain('Saved.');
+  });
+
+  it('keeps what was typed and says why a text is refused', async () => {
+    await open_(true);
+    dispatcher.promptChanges.push(
+      answered(
+        {
+          error: 'invalid_value',
+          message: 'the prompt of implement lacks {item}',
+        },
+        400,
+      ),
+    );
+    area().value = 'no placeholder';
+    area().dispatchEvent(new Event('input'));
+    await settle();
+    await press('Save prompt', main());
+    await press('Change', dialog()!);
+
+    expect(text(main())).toContain('lacks {item}');
+    expect(area().value).toBe('no placeholder');
+  });
+
+  it('removes the stored text and brings a former version back', async () => {
+    await open_(true);
+    await press('Remove stored prompt', main());
+    expect(text(dialog()!)).toContain('Added: Default {item}');
+    await press('Change', dialog()!);
+    await press('Bring back version 3', main());
+    await press('Change', dialog()!);
+
+    expect(posts()).toEqual([
+      { role: 'implement', revision: 7, text: null },
+      { role: 'implement', revision: 7, text: 'Former {item}' },
+    ]);
   });
 });

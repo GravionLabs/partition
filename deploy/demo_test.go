@@ -191,11 +191,11 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	signInDemo(b, address, user, password)
 	// The control room: what needs a person, runs and waits, workers, figures.
-	b.Until("the control room", `document.querySelectorAll('app-rows a:not(.poimen)').length === 12`, time.Minute)
+	b.Until("the control room", `document.querySelectorAll('app-rows a:not(.poimen)').length === 13`, time.Minute)
 	rows := func(section string, n int) {
 		b.Expect(section, fmt.Sprintf(`document.querySelectorAll('section[aria-labelledby="%s"] app-rows a:not(.poimen)').length === %d`, section, n))
 	}
-	rows("needs", 4)
+	rows("needs", 5)
 	rows("running", 3)
 	rows("waiting", 5)
 	b.Expect("blocked issues", `document.querySelector('#waiting-list').textContent.includes('Blocked by acme/shop#111.')`)
@@ -220,8 +220,12 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 		&& document.querySelectorAll('app-releases-page .command').length === 2
 		&& document.querySelector('app-releases-page').textContent.includes('Waiting for approval')
 		&& document.querySelector('app-releases-page').textContent.includes('Open release: none')`)
+	open("/intake", "the intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2
+		&& document.querySelectorAll('app-intake-page [data-issue]').length === 4
+		&& document.querySelectorAll('app-intake-page .command').length === 2`)
 	open("/workers", "the workers", `document.querySelectorAll('app-workers-page li').length === 2
 		&& document.querySelectorAll('app-workers-page li hx-tag').length === 2`)
+	open("/tasks", "the tasks", `document.querySelectorAll('app-tasks-page li[data-task]').length === 3`)
 	open("/items/acme/shop/103", "an item a person merged",
 		`document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`)
 	open("/items/acme/mobile/41", "the page of an item", `document.querySelectorAll('app-item [data-entry]').length > 3`)
@@ -277,27 +281,24 @@ func screenshots(t *testing.T, env []string, image, running string) {
 	}
 	left(running + "-pictures")
 	var want []string
-	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "releases", "releases-narrow", "workers", "workers-narrow", "settings", "item-handed-over", "item-merged-by-person"} {
+	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "releases", "releases-narrow", "intake", "intake-narrow", "flows", "flows-narrow", "workers", "workers-narrow", "tasks", "tasks-narrow", "dashboard", "dashboard-narrow", "settings", "settings-workers", "settings-workers-narrow", "settings-worker", "settings-worker-narrow", "item-handed-over", "item-handed-over-narrow", "item-flow", "item-merged-by-person"} {
 		for _, theme := range []string{"dark", "light"} {
 			want = append(want, page+"-"+theme+".png")
 		}
 	}
 	for _, name := range want {
-		// The pictures of the repository are those the script takes.
-		for _, d := range []string{dir, "../docs/images"} {
-			data, err := os.ReadFile(filepath.Join(d, name))
-			if err != nil {
-				t.Error(err)
-				continue
-			}
-			config, err := png.DecodeConfig(bytes.NewReader(data))
-			width := pictureWidth
-			if strings.Contains(name, "narrow") {
-				width = narrowWidth
-			}
-			if err != nil || config.Width != width*pictureScale || len(data) >= maxPicture {
-				t.Errorf("%s/%s: %d pixels wide, %d bytes, %v", d, name, config.Width, len(data), err)
-			}
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		config, err := png.DecodeConfig(bytes.NewReader(data))
+		width := pictureWidth
+		if strings.Contains(name, "narrow") {
+			width = narrowWidth
+		}
+		if err != nil || config.Width != width*pictureScale || len(data) >= maxPicture {
+			t.Errorf("%s: %d pixels wide, %d bytes, %v", name, config.Width, len(data), err)
 		}
 	}
 

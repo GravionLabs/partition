@@ -58,6 +58,8 @@ const (
 	// ResultCandidateReport is what the test of a release candidate reports
 	// (ADR 0008).
 	ResultCandidateReport = "candidate_report"
+	// ResultReleasePoints is what the check after a release reports.
+	ResultReleasePoints = "release_points"
 	// ResultProposals is the result of a learn task.
 	ResultProposals = "proposals"
 	// ResultInvestigation is the report of a session of the report flow.
@@ -121,6 +123,11 @@ type RegisterRequest struct {
 	Revision *int64 `json:"revision,omitempty"`
 	// Refused are the keys of the settings the worker did not apply.
 	Refused []RefusedSetting `json:"refused,omitempty"`
+	// KeptWorktrees is the number of the kept worktrees of the worker and
+	// KeptBytes the size of their files. Both are nil until the worker counted
+	// them and after a count that failed.
+	KeptWorktrees *int   `json:"kept_worktrees,omitempty"`
+	KeptBytes     *int64 `json:"kept_bytes,omitempty"`
 }
 
 // RegisterResponse accepts a worker (User, Worker) or refuses it (Reason).
@@ -451,6 +458,20 @@ type CandidateReportResult struct {
 	Commit string           `json:"commit"`
 	Items  []CandidateItem  `json:"items"`
 	Faults []CandidateFault `json:"faults"`
+}
+
+// ReleaseCheckResult is the result shape release_points. Its schema refuses
+// unknown fields.
+type ReleaseCheckResult struct {
+	Points []ReleaseCheckPoint `json:"points"`
+}
+
+// ReleaseCheckPoint is one point of the check after a release: whether it
+// holds and what the session saw.
+type ReleaseCheckPoint struct {
+	Point string `json:"point"`
+	Holds bool   `json:"holds"`
+	Saw   string `json:"saw"`
 }
 
 // CommitsResult is the result shape commits.

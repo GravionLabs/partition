@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-open-issue.schema.json",
+  "title": "read open issue",
+  "type": "object",
+  "required": ["version", "repo", "number", "title", "body", "body_sha256", "read_at", "refinement"],
+  "properties": {
+    "version": { "const": 1 },
+    "repo": { "$ref": "common.schema.json#/$defs/name" },
+    "number": { "type": "integer", "minimum": 1 },
+    "title": { "type": "string" },
+    "body": { "type": "string" },
+    "body_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "read_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "refinement": { "type": "boolean" }
+  },
+  "additionalProperties": false
+}

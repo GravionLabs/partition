@@ -24,6 +24,7 @@ import {
   sectionChanges,
   sectionField,
   switches,
+  withChanges,
 } from './repository';
 import { inForce } from './labels';
 import { formStyles, injectForm } from './setting-form';
@@ -233,6 +234,19 @@ import { type Refusal, SettingSave } from './setting-save';
             />
           </hx-field>
           <hx-field
+            label="Labels a refine release takes off"
+            hint="Separated by commas, such as needs-refinement; empty is none"
+            [error]="labels.errors()['refine_clears']"
+          >
+            <input
+              hx-input
+              name="refine_clears"
+              autocomplete="off"
+              [value]="labels.draft().refineClears"
+              (input)="labels.edit({ refineClears: $any($event.target).value })"
+            />
+          </hx-field>
+          <hx-field
             label="Open proposals of project reviews"
             hint="1 to 50; empty is 10"
             [error]="labels.errors()['review_proposals_limit']"
@@ -344,6 +358,19 @@ import { type Refusal, SettingSave } from './setting-save';
                 autocomplete="off"
                 [value]="release.draft().releaseWorkflow"
                 (input)="release.edit({ releaseWorkflow: $any($event.target).value })"
+              />
+            </hx-field>
+            <hx-field
+              label="Check after the release"
+              hint="A file of the repository such as docs/release-check.md; empty checks nothing"
+              [error]="release.errors()['release_check']"
+            >
+              <input
+                hx-input
+                name="release_check"
+                autocomplete="off"
+                [value]="release.draft().releaseCheck"
+                (input)="release.edit({ releaseCheck: $any($event.target).value })"
               />
             </hx-field>
             <label>
@@ -610,10 +637,7 @@ export class RepositorySettings {
     }
     // Only what is refused now is marked, so that the focus goes there.
     Object.values(this.forms).forEach((form) => form.clear());
-    const over = (current: unknown) => ({
-      ...(current as Repository),
-      ...changes,
-    });
+    const over = (current: unknown) => withChanges(current as Repository, changes);
     this.sent.set(what);
     save.ask(over(this.value()), over);
   }

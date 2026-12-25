@@ -37,6 +37,8 @@ type SessionArgs struct {
 	Paths []string `json:"paths,omitempty"`
 	// Cause is JobSpec.Cause.
 	Cause int64 `json:"cause,omitempty"`
+	// PromptVersion is JobSpec.PromptVersion.
+	PromptVersion int64 `json:"prompt_version,omitempty"`
 }
 
 // Kind implements river.JobArgs.
@@ -60,11 +62,19 @@ type JobSpec struct {
 	// Cause is the position of the event the flow decided on when it asked for
 	// the job; zero when it is not known.
 	Cause int64
+	// PromptVersion is the version of the stored prompt the session got; zero
+	// for a default or a file. It is no part of the session a worker gets.
+	PromptVersion int64
 }
 
 // waitingLongest is the time in the queue from which on a job goes before every
-// newer one of its priority, whatever waits for it.
+// newer one of its priority that overlaps as much, whatever waits for it.
 const waitingLongest = time.Hour
+
+// overlapLongest is the time in the queue from which on the overlap of a job
+// no longer counts, so that none waits for ever. It is well above
+// waitingLongest: in a long queue nearly every job waits for an hour.
+const overlapLongest = 6 * time.Hour
 
 // EnqueueJob adds a session job in the caller's transaction and returns its
 // id. The session's repo and item are set from the item; the item of a task is
@@ -85,6 +95,7 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
 		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, ItemKind: spec.Item.Kind, Needs: needs, Session: session,
 		Waiting: spec.Waiting, Paths: spec.Paths, Cause: spec.Cause,
+		PromptVersion: spec.PromptVersion,
 	}, &river.InsertOpts{Priority: spec.Priority})
 	if err != nil {
 		return 0, fmt.Errorf("store: enqueue: %w", err)
@@ -265,7 +276,7 @@ type ClaimedJob struct {
 	Session   protocol.Session
 }
 
-// ClaimJob gives out no job while the instance is paused or the cost of the day
+// ClaimJob gives out no job to a worker of a user who is switched off, none while the instance is paused or the cost of the day
 // has reached its limit, and none of a paused repository.
 //
 // ClaimJob leases at most one job to a worker, in one transaction with the
@@ -274,9 +285,10 @@ type ClaimedJob struct {
 // tags, its repository is among caps.Repos when they are given, the worker has a free slot under its slots and their limit or schedule, one account of the job's harness is not
 // at its limit, and no other job of its item is leased. Of the jobs that
 // match, those of the first priority come first. Among them the ones that wait
-// for an hour or longer are taken by age, then the others by the least overlap
-// of their paths with those of the items in work, then by the number of issues
-// that wait for their item, then by age. Overlap is a preference: it never
+// for six hours or longer are taken by age, then the others by the least overlap
+// of their paths with those of the items in work; with equal overlap the ones
+// that wait for an hour or longer by age, then the others by the number of
+// issues that wait for their item, then by age. Overlap is a preference: it never
 // leaves a slot empty. A task has the last priority; one that waited for an
 // hour is ordered as priority 3. The priority of an issue (priority.go) orders
 // its implement jobs only: those of a high one come after fixes and reviews and
@@ -390,6 +402,15 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		paused = append(paused, strings.ToLower(p.Repo))
 	}
 
+	// Read after the lock, which a switch off takes alone.
+	var disabled bool
+	if err := tx.QueryRow(ctx, `SELECT disabled_at IS NOT NULL FROM users WHERE id = $1`, userID).Scan(&disabled); err != nil {
+		return nil, err
+	}
+	if disabled {
+		return nil, nil
+	}
+
 	day, err := s.costDayTx(ctx, tx, now)
 	if err != nil {
 		return nil, err
@@ -460,10 +481,14 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 			return nil, err
 		}
 	}
-	payload, err := json.Marshal(map[string]any{
+	leased := map[string]any{
 		"job": jobID, "lease": job.LeaseRef.LeaseID, "fencing_token": job.LeaseRef.FencingToken,
 		"user": userName, "worker": worker, "expires_at": expires,
-	})
+	}
+	if args.PromptVersion != 0 {
+		leased["prompt_version"] = args.PromptVersion
+	}
+	payload, err := json.Marshal(leased)
 	if err != nil {
 		return nil, err
 	}

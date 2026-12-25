@@ -93,7 +93,7 @@ routes:
   - policy: standard
 ```
 
-`report` answers an issue with a comment and closes it, without a pull request ([flow.md](flow.md#the-report-flow)). One policy serves both labels: an issue with `flow:review` gets the prompt `review-app`, every other the prompt `research`:
+`report` answers an issue with a comment and closes it, without a pull request ([flow.md](flow.md#the-report-flow)). Such an issue needs a `Cost limit:` line, and `flow:research`, `flow:review` and `flow:risky` need their route before every route without a label ([kinds of work](issues.md#labels-that-choose-a-kind-of-work)). One policy serves both labels: an issue with `flow:review` gets the prompt `review-app`, every other the prompt `research`:
 
 ```yaml
 flows:
@@ -144,8 +144,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v11 (flows.trial).
-New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v11).
+New items of acme/shop: flow default v12 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v12).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
@@ -181,6 +181,11 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--flaky-issues` | the dispatcher creates one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comments further cases; default `false`. It needs the `github` section |
 | `--red-base-issues` | a base that turns red starts a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
 | `--dependency-issues` | the dispatcher writes one issue, with the label `dependencies` and nothing that marks it as ready, for a [dependency update](github-app.md#dependency-updates) pull request of a bot whose checks are red, and one for the [Dependabot alerts](github-app.md#dependency-alerts) that stayed open for 7 days and have a fixed version; default `false`. It needs the `github` section, and for the alerts the permission Dependabot alerts: read of the app |
+| `--code-scanning-issues` | the dispatcher writes one issue for the [code scanning alerts](github-app.md#code-scanning-alerts) that stayed open; default off, and `--code-scanning-issues=false` ends it. Switching it on needs `--config` and the permission Code scanning alerts: read of the app, else it is refused |
+| `--code-scanning-severity` | the lowest severity that counts: `low`, `medium`, `high` (default) or `critical` |
+| `--code-scanning-days` | how many days an alert stays open before it counts, 1 to 365, default 7 |
+| `--code-scanning-label` | the label of that issue, default `security`; an empty one, the accept label, the plan label and the refine label are refused |
+| `--config` | `partition.yaml` with the `github` section; `--code-scanning-issues` asks GitHub with its app for the permission |
 | `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow) or of a [project review](flow.md#reviewing-a-project), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--review-proposals-limit` | the most open proposals of [project reviews](flow.md#findings-of-a-project-review), 1 to 50, default 10. They count neither for the 10 open proposals of the other sources nor against the start of an observation |
 | `--refine-proposals` | the proposals of project reviews also get the refine label and `pbi`, so that the next [refine run](flow.md#refine-runs) takes them; default `false`. Refused without `--refine-issues`, and when `pbi` is the accept label, or the plan label with `--plan-issues` |
@@ -191,12 +196,19 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--refine-limit` | the most issues of one run, 1 to 50, default 10; refused without `--refine-issues` |
 | `--refine-at` | a time `HH:MM` and an IANA time zone, such as `"07:00 Europe/Berlin"`: a refine run [starts by itself](flow.md#runs-that-start-by-themselves) once a day at it; default none. Kept without effect while `--refine-issues` is off; `--inherit refine-at` takes it away. `Local` as the zone is refused |
 | `--refine-on-label` | a refine run [starts by itself](flow.md#runs-that-start-by-themselves) 10 minutes after the last refine label was set in the repository; default `false`. Kept without effect while `--refine-issues` is off |
+| `--refine-clears` | labels of others, separated by commas, that are taken off an issue when a [refine run releases it](flow.md#releasing-the-issues-of-a-run), such as `needs-refinement,needs-decision`; default none, and `--refine-clears ""` takes them away. An empty name, the accept label, `partition:refinement`, and labels without `--refine-issues` are refused |
 | `--old-labels-ended` | ends the changeover of the repository: the [old names of the labels](#the-old-names-of-the-labels) count no more; default `false`, and `--old-labels-ended=false` lets them count again |
 | `--review-every` | the [rhythm of project reviews](#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at` | the time of day of that rhythm, `HH:MM` |
 | `--review-time-zone` | the time zone of `--review-at`, an IANA name |
+| `--observe-every` | the [rhythm of observations](#rhythms-of-observe-and-learn): a number of days or weeks, such as `1d` or `2w`; `0` ends it; default none |
+| `--observe-at` | the time of day of that rhythm, `HH:MM` |
+| `--observe-time-zone` | the time zone of `--observe-at`, an IANA name |
+| `--learn-every` | the [rhythm of learn tasks](#rhythms-of-observe-and-learn), written as `--observe-every`; `0` ends it; default none |
+| `--learn-at` | the time of day of that rhythm, `HH:MM` |
+| `--learn-time-zone` | the time zone of `--learn-at`, an IANA name |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
-| `--candidate-workflow`, `--release-workflow`, `--test`, `--test-needs` | the keys of that section |
+| `--candidate-workflow`, `--release-workflow`, `--release-check`, `--test`, `--test-needs` | the keys of that section |
 | `--inherit` | takes `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at` or `review-proposals-limit` from the instance or the default again |
 | `--by` | the user who makes the change, for the event; required |
 
@@ -221,6 +233,18 @@ partition settings repo set acme/website --review-every 0 --by alice   # ends it
 ```
 
 In the store it is `"rhythms":{"project-review":{"every_weeks":4,"at":"02:00","time_zone":"Europe/Berlin"}}` of the repository. The limits of a review are those of [`tasks.project-review`](#tasks); [when it starts](flow.md#reviews-on-a-rhythm) and [how to see the next one](tasks.md#review-on-a-rhythm) are described there.
+
+### Rhythms of `observe` and `learn`
+
+A repository can have an [observation](flow.md#observing-a-period) and a [`learn` task](flow.md#learning-from-findings) start by itself, every 1 to 6 days or every 1 to 26 weeks at a time of day of a time zone. There is none by default. An admin, or the user of the repository, sets each on the command line; the web app sets the rhythm of project reviews only and leaves these as they are.
+
+```sh
+partition settings repo set acme/website --observe-every 1d --observe-at 02:00 --observe-time-zone Europe/Berlin --by alice
+partition settings repo set acme/website --learn-every 2w --learn-at 03:00 --learn-time-zone Europe/Berlin --by alice
+partition settings repo set acme/website --observe-every 0 --by alice   # ends it
+```
+
+In the store they are `"rhythms":{"observe":{"every_days":1,"at":"02:00","time_zone":"Europe/Berlin"},"learn":{"every_weeks":2,"at":"03:00","time_zone":"Europe/Berlin"}}`. A rhythm has `every_days` or `every_weeks`, not both; a project review has `every_weeks` only. The limits are those of [`tasks.observe` and `tasks.learn`](#tasks); [when they start](flow.md#observe-and-learn-on-a-rhythm) is described there.
 
 ### The old names of the labels
 
@@ -283,6 +307,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `web.roles_claim` | string | required | the claim of the access token that lists the roles: the name of a claim, else a path joined by dots, such as `realm_access.roles` |
 | `web.admin_role` | string | required | the name of the role of admins in that claim |
 | `web.operator_role` | string | required | the name of the role of operators in that claim; it differs from `web.admin_role` |
+| `web.prompt_editor_role` | string | `partition-prompt-editor` | the name of the role that changes [prompts](read.md#read-and-change-prompts) in that claim; it differs from the two above |
 | `repositories` | map | none | what stays in the file of a repository the store holds, by `owner/repo` |
 | `repositories.<owner/repo>` | section | none | one repository |
 | `repositories.<owner/repo>.release` | section | none | what stays in the file of its [releases](#releases) |
@@ -293,13 +318,14 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.version` | integer | latest | the version of the flow new items start on; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles` | map | none | what changes for the sessions of a role |
 | `flows.<name>.roles.<role>` | section | none | one role |
-| `flows.<name>.roles.<role>.prompt` | string | of the flow | a prompt file. The placeholders are in [flow.md](flow.md) |
+| `flows.<name>.roles.<role>.prompt` | string | of the flow | a prompt file. The placeholders are in [flow.md](flow.md). An item keeps the text it was accepted with; without the key a job reads the default of the running version ([flow.md](flow.md)) |
 | `flows.<name>.roles.<role>.tier` | string | of the flow | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
 | `flows.<name>.roles.<role>.harness` | string | `claude` | the harness of the sessions of the role |
 | `flows.<name>.budget` | integer | `5` | worker sessions per item |
 | `flows.<name>.conflict_budget` | integer | `5` | sessions per item that solve conflicts with the base; they do not count against `budget`. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
 | `flows.<name>.reproduction` | string | none | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |
 | `flows.<name>.repeat_review` | string | none | `changes`: the review after a fix looks at the findings of the review before and at what the branch changed since ([the review after a fix](flow.md#the-review-after-a-fix)); left out it is a full review. `default` from v11 on; refused for another flow and version |
+| `flows.<name>.pictures` | list of strings | none | the folders and files, such as `web/`, whose change needs a picture linked in the pull request; without one the merge is refused and a session is told why ([pictures of a change](flow.md#pictures-of-a-change)); no patterns. `default` from v12 on; refused for another flow and version, and when empty |
 | `flows.<name>.gates` | list of strings | none | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | string | `squash` | `merge`, `squash` or `rebase`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
 | `flows.<name>.checks_timeout_minutes` | integer | `60` | the wait for the checks of an approved head, with review off of the head of the pull request |
@@ -312,14 +338,16 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `tasks.<kind>.tier` | string | `standard`; `strong` for `learn`, `observe`, `plan`, `project-review`, `red-base`, `refine-answers`, `refine`, `sync` | the tier; the review of `sync` always has the strong tier |
 | `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind |
 | `tasks.<kind>.budget` | integer | `3` | the sessions of a task that count; `project-review` has `5` |
-| `tasks.<kind>.run_cost_usd` | number | `5`; `25` for `project-review` | of `observe` and `project-review` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
-| `tasks.<kind>.week_cost_usd` | number | `20`; `100` for `project-review` | of `observe` and `project-review` only: the same for the runs of 7 days |
+| `tasks.<kind>.run_cost_usd` | number | `5`; `25` for `project-review` | of `observe`, `learn` and `project-review` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
+| `tasks.<kind>.week_cost_usd` | number | `20`; `100` for `project-review` | of `observe`, `learn` and `project-review` only: the same for the runs of 7 days |
 | `routes` | list | required | which policy applies; the first match wins |
 | `routes[].repo` | string | none | `owner/repo`; a route without it and without `label` is the default, which is required |
 | `routes[].policy` | string | required | the entry of `flows` that applies |
 | `routes[].label` | string | none | an item matches when its issue has this label at acceptance, compared without case; without it every label matches |
 
 The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, `report` has `research`, `review-app` and `check-report` (their prompts take `{repo}`, `{item}`, `{base}` and, for `check-report`, `{findings}`, the report, which is appended when the prompt leaves it out); for `draft` and `report` the keys about conflicts, checks, the base and the merge have no effect. The first route that matches wins, so the default goes last.
+
+A prompt [stored in the web app](read.md#read-and-change-prompts) takes precedence over `prompt` of `flows` and `tasks` and over the default, for the whole instance.
 
 A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 
@@ -430,11 +458,14 @@ The kinds `red-base`, `plan`, `observe`, `learn`, `project-review`, `refine`, `r
 
 The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository, with or without `--proposals`, when the `github` section is there.
 
-The kinds [`observe`](flow.md#observing-a-period) and [`project-review`](flow.md#reviewing-a-project) each have two limits of their known cost in one repository, past which a start needs `--allow-cost`:
+The kinds [`observe`](flow.md#observing-a-period), [`learn`](flow.md#learning-from-findings) and [`project-review`](flow.md#reviewing-a-project) each have two limits of their known cost in one repository, past which a start needs `--allow-cost`:
 
 ```yaml
 tasks:
   observe:
+    run_cost_usd: 5     # one run, the default
+    week_cost_usd: 20   # the runs of 7 days, the default
+  learn:
     run_cost_usd: 5     # one run, the default
     week_cost_usd: 20   # the runs of 7 days, the default
   project-review:
@@ -470,11 +501,12 @@ partition settings repo set acme/shop --by alice \
 | :-- | :-- |
 | `--candidate-workflow` | the name of the workflow file that builds a candidate |
 | `--release-workflow` | the name of the workflow file that is followed after the merge |
+| `--release-check` | the path of a file of the repository, such as `docs/release-check.md`, that says what to [check after a release](flow.md#the-check-after-a-release); default none, and empty removes it |
 | `--test` | `false` when nothing can be tried; default `true` |
-| `--test-needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate); default none |
+| `--test-needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate) or to [check a release](flow.md#the-check-after-a-release); default none |
 | `repositories.<owner/repo>.release.faults`, in the file | who marks the issues of faults as ready; only `propose`: a person marks each as ready. `release` is refused: it is [not built yet](running.md#not-built-yet) |
 
-The [steps built so far](flow.md#releases) take a commit, have its candidate built, have a session [try it](flow.md#the-test-of-a-candidate), turn its faults into [issues](flow.md#faults-and-the-loop) and [merge it](flow.md#the-release-pull-request-and-the-approval) once a person approved it. The limits of that loop are fixed: after the 3rd candidate with faults a person is asked, and each `release continue` allows 3 more; no setting changes them. The session of that test is set by [`tasks.candidate`](#tasks). A change in the store applies at once, one of the file at the next start of the dispatcher.
+The [steps built so far](flow.md#releases) take a commit, have its candidate built, have a session [try it](flow.md#the-test-of-a-candidate), turn its faults into [issues](flow.md#faults-and-the-loop) and [merge it](flow.md#the-release-pull-request-and-the-approval) once a person approved it. The limits of that loop are fixed: after the 3rd candidate with faults a person is asked, and each `release continue` allows 3 more; no setting changes them. The session of that test is set by [`tasks.candidate`](#tasks), that of the check after a release by `tasks.release-check`. A change in the store applies at once, one of the file at the next start of the dispatcher.
 
 ### The candidate workflow
 
@@ -518,6 +550,7 @@ web:
   roles_claim: realm_access.roles
   admin_role: partition-admin
   operator_role: partition-operator
+  prompt_editor_role: partition-prompt-editor
 ```
 
 The values are those of your provider; partition only checks its tokens. An access token is taken from the `Authorization` header only. It needs an RS256 signature of a key of `keys_url` named by its `kid`, the `issuer`, the `audience`, an expiry and a `sub`; clocks may differ by 30 s. Give the provider an audience of its own for access tokens, different from `client_id`, so that an ID token does not pass as one.
@@ -573,7 +606,7 @@ When a message goes out, and how often it is tried, is in [running.md](running.m
 
 ## Checks
 
-At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, version, role, gate, prompt file or user it names does not exist. The file of `notify.url_file` is read and checked. A `web` section is checked too: its required keys, its addresses and the certificates of `web.ca_file`; the provider is not contacted. `partition config check <file>` runs the same checks without starting. Both name the flow and version of new items per repository and route. Without `PARTITION_DATABASE_URL` it checks the file only and says so; with it, also the repositories of the store with their users. A name of `routes` or `repositories` that the store does not hold is a warning.
+At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, version, role, gate, prompt file or user it names does not exist. The file of `notify.url_file` is read and checked. A `web` section is checked too: its required keys, its addresses and the certificates of `web.ca_file`; the provider is not contacted. `partition config check <file>` runs the same checks without starting. Both name the flow and version of new items per repository and route. Without `PARTITION_DATABASE_URL` it checks the file only and says so; with it, also the repositories of the store with their users. A name of `routes` or `repositories` that the store does not hold is a warning. Neither contacts GitHub; what a repository lacks there says [`partition repo check`](running.md#check-a-repository).
 
 The file of a worker has a check of its own: `partition worker --check` with the arguments of the worker reads the token file and `worker.yaml`, prints the names of the variables no session gets, and ends without contacting the dispatcher ([check the files](worker.md#check-the-files)).
 

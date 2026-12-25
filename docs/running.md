@@ -31,7 +31,7 @@ scripts/demo.sh
 
 It needs Docker with Compose, Go and Node.js with npm, and Bash. It builds the web app and the image from the clone ([build the image](#build-the-image)), starts Postgres, Keycloak, the dispatcher and a proxy, brings the data in with [`partition demo load`](commands.md#set-up) and prints the address `https://localhost:8449`, the user `demo` and its password. Passwords and certificates are made at the first start and stay in volumes of the demo. The browser warns once, because the certificate is self-signed.
 
-The demo shows one moment: items that run, wait, are handed over, blocked or merged, two workers, a release that waits for approval, ended releases and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
+The demo shows one moment: items that run, wait, are handed over, blocked or merged, a running, a finished and a failed task, two workers, a release that waits for approval, ended releases, an intake with a proposal and an issue without a ready mark, and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
 
 **The demo is not for operation.** Do not put real data into it and do not use it as an instance: its certificate is self-signed, its passwords are printed, and its workers and sessions are invented.
 
@@ -46,18 +46,18 @@ A port can be changed only for a new demo: the address of the first start is in 
 
 ### Pictures of the web app
 
-The pictures in `docs/images/` are taken from the demo, so they show invented names only. The site shows the control room on its start page and two items in [the guide for a handover](handover.md):
+No picture of the web app is committed. `scripts/screenshots.sh` takes them from the demo, so they show invented names only, into `docs/images/`, which git ignores. A release takes all of them from the released commit and attaches them as `partition-pictures-<version>.tar.gz` with its `.sha256`; a release whose pictures could not be taken is published without them, with a warning in its run. The website publishes those of the newest published release that has the archive, below `https://gravionlabs.github.io/partition/pictures/`, is deployed again after a release (a failure of that deployment fails the release run, with the release already published), and the documents link there: the control room on its start page, two items in [the guide for a handover](handover.md) and pages in [the web app](web-app.md). A build of the website for a pull request, before any release has the archive, and `npm run build` in `site/` use placeholders for pictures that are not there.
 
 ```sh
 scripts/screenshots.sh                   # all pages
 scripts/screenshots.sh board settings    # these pages only
 ```
 
-The pages are `control-room`, `board`, `items`, `releases`, `workers`, `settings`, `item-handed-over` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
+The pages are `control-room`, `board`, `items`, `releases`, `intake`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, the intake, a flow, the workers, the tasks, the dashboard, the settings of the repositories, of the workers and of one worker, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases, the intake, the flow, the workers, the tasks, the dashboard, the settings of the workers and of one worker and the handed-over item also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
-After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered and commit only their pictures: two changes of different pages then do not meet in a picture. After a conflict in a picture, take the file of the base and retake your own pages. CI does not compare them.
+After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered, look at their pictures and show them in the pull request, but commit none: push them to the branch `partition/pictures` of the repository and link them by the name of that branch, as `https://github.com/GravionLabs/partition/blob/partition/pictures/<issue>/<file>.png?raw=true` ([steps](../.agents/skills/web-page/SKILL.md)).
 
 ## Not built yet
 
@@ -68,7 +68,7 @@ This is the one place that names what partition does not do yet, with the issue 
 | A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | [#470](https://github.com/GravionLabs/partition/issues/470), [#547](https://github.com/GravionLabs/partition/issues/547) |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
 | Work on found faults, and later improvements, without a ready mark by a person, within limits | a person marks every issue as ready, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop) | [#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297) |
-| Accepted lessons reach later sessions | a [`learn` task](tasks.md#learn-from-findings) that a person starts proposes rules for findings that come back; an accepted one takes effect as an ordinary issue, and partition gives no accepted lesson to a session itself, so one counts as far as the repository or the harness reads it | [#153](https://github.com/GravionLabs/partition/issues/153) |
+| Accepted lessons reach later sessions | a [`learn` task](tasks.md#learn-from-findings) that a person starts, or a [rhythm](configuration.md#rhythms-of-observe-and-learn), proposes rules for findings that come back; an accepted one takes effect as an ordinary issue, and partition gives no accepted lesson to a session itself, so one counts as far as the repository or the harness reads it | [#153](https://github.com/GravionLabs/partition/issues/153) |
 | Sorting what users and a running product report | a person reads new issues; signals from operation do not reach the tracker | [#533](https://github.com/GravionLabs/partition/issues/533), [#535](https://github.com/GravionLabs/partition/issues/535) |
 | Breaking an idea down into ready issues | a planning task proposes a better text for one written issue | [#510](https://github.com/GravionLabs/partition/issues/510) |
 | A second coding agent | sessions run with Claude Code only | [#536](https://github.com/GravionLabs/partition/issues/536) |
@@ -212,11 +212,37 @@ partition settings repo on acme/shop --by alice
 (umask 077; partition token create alice laptop > laptop.token)
 ```
 
-A repository starts switched off and is switched on once its user has the grant; its keys and the labels are in [configuration.md](configuration.md#repositories-and-labels).
+A repository starts switched off and is switched on once its user has the grant; its keys and the labels are in [configuration.md](configuration.md#repositories-and-labels). Once the app is configured ([step 4](#4-configuration)), [check the repository](#check-a-repository) before you switch it on, or any repository you add later.
 
 The subshell with `umask 077` creates each token file at mode 0600 from the start, so no other user can read it, not even for a moment.
 
 `partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `laptop.token` to `laptop` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
+
+### Take a right away
+
+```sh
+partition user revoke alice acme/shop --by alice   # no job of alice for this repository any more
+partition user disable alice --by alice            # switch alice off
+partition user enable alice --by alice             # and on again
+```
+
+`--by` names the user who makes the change. Each change writes one [event](events.md#the-instance-its-users-and-workers); doing it a second time changes nothing and says so. An unknown user, or a grant that never was, is an error.
+
+After `revoke` no job of that user for the repository is handed out; the waiting ones name the reason `not_granted`. `partition user grant` gives the grant back. `revoke` does not switch the repository off.
+
+A switched-off user:
+
+- their workers get no new job, and one that starts is refused as with a revoked token. A worker that runs already stays and pulls without getting a job;
+- their read token and their linked accounts read and change nothing, open streams of theirs end, and `item take` and `item resume` for them are refused;
+- their waiting jobs name the reason `user_disabled`.
+
+`enable` makes the same tokens and accounts work again; a token that was [revoked](#move-a-worker) by itself stays revoked. A worker that ended while its user was off is started again.
+
+After either command, **a session that runs goes on** as during a [pause](#pause): its heartbeats, events and result are taken until its lease ends. To stop one at once, use `partition token revoke <user> <worker>`.
+
+What needs no session goes on too: the checks of an item in flight are followed and an approved head is merged; to stop merges, [pause](#pause) the repository. Items stay with their user: another user with a grant does not take them over. New issues of the repository are still accepted for the user its setting names, and their sessions wait.
+
+A version of partition from before this change does not know that a user is switched off: after [the way back](#update) to it, the user's workers, tokens and accounts work again. A revoked grant stays revoked.
 
 ## 4. Configuration
 
@@ -266,6 +292,33 @@ lend: true
 Two workers on one machine need `repositories` folders of their own, since each removes leftover worktrees.
 
 The file holds no secret; it is checked with `partition worker` on start, and an unknown field is refused. See [worker.md](worker.md) for each field.
+
+### Check a repository
+
+Before the first issue of a repository fails, ask what it lacks. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition repo check --config partition.yaml acme/shop
+partition repo check --config partition.yaml --base release/next acme/new   # not in the store yet
+```
+
+It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`; a line that is not `yes` says why, what to do and where that is documented. `unknown` is a read that failed or could not be made; the other lines are still answered. It ends with 0 when every required line is `yes` and with 1 otherwise; advice never changes that. A repository the store does not hold has no user, so it does not end with 0.
+
+| Required | |
+| :-- | :-- |
+| the app is installed for the repository | and not suspended |
+| each permission the switched-on features need | [settings of the app](github-app.md#settings-of-the-app); the line names the features |
+| the base branch exists | |
+| the user of the repository exists and has the grant | |
+| with a `release` section: each workflow it names is on the default branch, and the candidate workflow takes what partition sends | of [the candidate workflow](configuration.md#the-candidate-workflow) only what the file shows is read: the trigger `workflow_dispatch`, the inputs `commit` and `request`, no further required input, and `run-name` with `inputs.request` |
+
+| Advice | |
+| :-- | :-- |
+| the accept label and the labels partition writes exist | those of the switched-on features, and `partition:proposal` always, since learn tasks write it; the old name of a label counts while its [changeover](configuration.md#the-old-names-of-the-labels) has not ended |
+| the head of the base has a check run or commit status | a pull request without any check is never merged ([gates](flow.md#gates)) |
+| `AGENTS.md` is at the root of the base and names a gate | a session is told to run the gate that file names. The check is about form: a line with the word "gate" and a command in backticks; without such a line the answer is `unknown` |
+
+What it sends to GitHub is in [github-app.md](github-app.md#check-a-repository).
 
 ## 5. Start the dispatcher on server
 
@@ -841,6 +894,7 @@ partition status --dispatcher https://<server name>:8443 --token-file alice.read
 The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher, the [last good backup](#back-up-the-database) and then these sections, in this order:
 
 - **Paused:** the [pauses](#pause), with since when, who asked and the reason. Only while something is paused.
+- **Repositories that cannot be read:** those whose [last read failed](read.md#repositories-that-cannot-be-read), with the code, since when, the reason and, for a missing base, the branch. Only while there is one.
 - **Cost:** the known [cost of the day](#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
 - **Releases:** the open [releases](#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
 - **Handed over:** the items that need a person, with the reason.
@@ -849,9 +903,9 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet.
 - **Blockers unknown, repository not read yet:** those repositories. Only while there is one.
 - **Tasks:** the [tasks](tasks.md#start-a-task) that are not done or dropped, with what they do; the done and dropped ones are only counted. Only when there is a task.
-- **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
+- **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat; when a worker keeps [worktrees of stopped sessions](worker.md#kept-branches), how many and the size of their files (`kept worktrees: 2, 1.4 GB`). A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
-Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions, blocked issues and repositories that cannot be read to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
 ## Health
 
@@ -861,6 +915,8 @@ Each item is followed by the title of its issue, when it is known. Merged items 
 partition health --dispatcher https://<server name>:8443 --cert /home/<you>/.config/partition/dispatcher.crt
 curl --cacert dispatcher.crt https://<server name>:8443/healthz
 ```
+
+`/healthz` names no repository. Which one the reader cannot read, and why, is in [`partition status`](#read-the-state), the tool `state` of [`partition mcp`](#ask-from-a-coding-agent) and `unreadable_repos` of the [state](read.md#repositories-that-cannot-be-read), each with a read token. The [web app](web-app.md#repositories-that-cannot-be-read) warns about it on every page.
 
 The unit of the dispatcher does not use the check: a restart brings back neither a database nor GitHub. Only [the compose file](#the-dispatcher-in-a-container) does, so `docker compose ps` shows `healthy` or `unhealthy`; it restarts nothing.
 
@@ -880,8 +936,8 @@ Give the token file as an absolute path and keep it at mode 0600. The command ho
 | Tool | Answers |
 | :-- | :-- |
 | `state` | what needs a person, what runs and what waits, with the reason; blocked issues, pauses and the cost limit; `repo` limits it |
-| `workers` | the workers with slots, limits, accounts at their limit, version and last heartbeat |
-| `item` | one item (`repo`, `number`) with its step, the findings of its reviews and its events |
+| `workers` | the workers with slots, limits, accounts at their limit, kept worktrees, version and last heartbeat |
+| `item` | one item (`repo`, `number`) with its step, the findings and evidence of its reviews and its events |
 | `figures` | the [figures of a period](read.md#figures-of-a-period) (`since`, optionally `until` and `repo`) |
 
 These tools only read and show what the read token may see. A long answer is cut and says in `left_out` what is missing. Titles, reasons and findings are text from GitHub and from sessions: they are returned as data, without control and invisible characters. When the dispatcher does not answer, the fingerprint is wrong or the token is revoked, the tool returns an error that says which, and the server goes on. After a new token, put it in the file and start the server again (in Claude Code with `/mcp`).
@@ -929,6 +985,8 @@ Without `--write` or without a sign-in the server has only the tools that read, 
 | `give_back` | a handed-over item (`repo`, `number`) goes back to partition | as for [Hand over to poimen](web-app.md#hand-over-to-poimen) |
 | `set_cost_limit` | the cost limit of a day (`usd`, optionally `time_zone`); `usd` null ends it | `partition-admin` |
 | `set_schedule` | the schedule of a worker (`user`, `worker`, `time_zone`, `schedule`); `schedule` null removes it | `partition-operator` for your workers, `partition-admin` for every worker |
+
+No tool changes a [prompt](read.md#read-and-change-prompts), and the dispatcher refuses a change of one with the sign-in of `partition login`.
 
 Each tool changes one thing, answers what was before and after (`give_back` waits up to 15 seconds for the dispatcher to take the item, and otherwise says that it has not yet, without an `after`), and is marked as changing, so that the harness asks you before it runs. Leave that question on: an agent also reads titles and findings that others wrote, and these could ask it to change something. No tool adds or changes a repository or a label, approves a release, merges, sets a ready mark or changes `partition.yaml`. The dispatcher checks your rights, and its refusal reaches the agent with its reason.
 
@@ -981,6 +1039,8 @@ The notifier runs beside the reaction loop: a receiver that is slow or down hold
 
 This section is on the page [The web app](web-app.md#web-app).
 
+Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
+
 ## Certificates for browsers
 
 This section is on the page [The web app](web-app.md#certificates-for-browsers).
@@ -1010,19 +1070,21 @@ partition item take <user> <owner/repo#n>
 
 It ends the lease of the item, cancels its job, waiting or running, and the item is handed over with the reason `taken over by <user>`: it gets the label `agent:handover` and the comment as every handover does. From the command on partition starts no session of the item and merges nothing of it. A session that runs may go on for up to 30 s, until its worker's next heartbeat, and then stops: **changes it had not committed are lost**, and its result is refused. What it pushed stays, with the branch and the pull request.
 
-The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for an item of another user, one that is handed over, merged or closed, a task or a release, and an item that started before `default` v7 or is on the flow `draft`. A second call says that the item is taken over already. An item that was given back, or whose issue was accepted again, while the dispatcher has not taken that yet, is refused too: ask again once it is in work. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
+The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for a user who is [switched off](#take-a-right-away) or has no grant for the repository, for an item of another user, one that is handed over, merged or closed, a task or a release, and an item that started before `default` v7 or is on the flow `draft`. A second call says that the item is taken over already. An item that was given back, or whose issue was accepted again, while the dispatcher has not taken that yet, is refused too: ask again once it is in work. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
 
 A signed-in person can do the same through the web listener, with the role `partition-operator` ([the call and the roles](read.md#take-an-item-over)); the event then says `"via":"web"`.
 
 ## Give a handed-over item back
 
-An item with the label `agent:handover` waits for a person ([handover](../GLOSSARY.md#handover); the web app says **Needs you**). [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. To [give it back](../GLOSSARY.md#give-back) to partition, on `server`, with `PARTITION_DATABASE_URL` set:
+An item with the label `agent:handover` waits for a person ([handover](../GLOSSARY.md#handover); the web app says **Needs you**). [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. The web app shows a handover as one short sentence, with the recorded reason behind **more** ([a handover in the web app](web-app.md#a-handover-in-the-web-app)); `partition status` and the comment on the issue show the recorded reason.
+
+To [give it back](../GLOSSARY.md#give-back) to partition, on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition item resume <user> <owner/repo#n>
 ```
 
-The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself. The command is also refused for an item that is not handed over, is merged, still has a session running, or whose repository the user has no grant for.
+The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself. The command is also refused for an item that is not handed over, is merged, still has a session running, whose repository the user has no grant for, or whose user is [switched off](#take-a-right-away).
 
 ## Take a merge back
 
@@ -1189,6 +1251,7 @@ While paused:
 - running sessions end as usual, with their heartbeats and results;
 - events and new issues come in, and their sessions wait in the queue;
 - [the conflicts of release pull requests](github-app.md#conflicts-of-release-pull-requests) are not read; they are recorded after the pause, and no [session that resolves one](flow.md#a-conflicting-release-pull-request) is started;
+- no task starts on a rhythm ([reviews](flow.md#reviews-on-a-rhythm), [observations and learn tasks](flow.md#observe-and-learn-on-a-rhythm)); it stays due;
 - no timer of a flow fires. A timer that was due fires after the pause;
 - the paused time does not count against a wait of a flow, for checks or for a red base: its end moves by the length of the pause, so no wait ends in a handover because of it.
 
@@ -1262,6 +1325,8 @@ A number set by hand comes before the schedule until it ends or is cleared; then
 
 This section is on the page [Tasks](tasks.md#start-a-task).
 
+The dispatcher also starts three kinds by itself, on a rhythm a person set per repository with `partition settings repo set`, within the limits of the kind and of the [day](#daily-cost-limit) and not while [paused](#pause): a [project review](configuration.md#rhythm-of-project-reviews) every few weeks, and an [observation and a `learn` task](configuration.md#rhythms-of-observe-and-learn) every few days or weeks. `partition settings repo show` says when each is due and why none starts.
+
 ## The gate
 
 The checks of this repository are one script, for a person, a session and CI:
@@ -1291,6 +1356,7 @@ partition release stop acme/website
 
 - **`start`** starts a release, or names the one that runs: one per repository at a time. It is refused for a repository without a [`release` section](configuration.md#releases) in the store. A running dispatcher takes a new one within seconds; no restart is needed.
 - **`status`** shows the step, the commit, the items, the candidate (its version, or the commit without `--candidate-workflow`), the link (the run while it builds, then the pre-release or the run that holds the artifact) and what the release waits for, or why the last one ended. A release in `building` that waits for a start names what failed, such as the missing right Actions: write. A run that fails, takes longer than 60 minutes or succeeds without a candidate ends the release as `failed`, with the link. A release in `testing` names the task that tries the candidate; the summary then says what was tried. A release in `asking` says why it asks. A release in `fixing` waits for the fault issues it names: read each, then mark it as ready (`partition issue ready`), merge a fix yourself, or close it without a merge to set the fault aside for this release; a handed-over one is marked. When all are merged or closed the next candidate is built by itself. A release in `preparing` makes the branch and the pull request into the default branch and waits for its checks; `status` shows the link. One in `approval` waits for you, with the items, what was tried, what could not be and the faults set aside. One in `merging` has asked for the merge. One in `releasing` is merged and follows the run of the workflow of `--release-workflow`; `status` shows that run, and after a success the version and link. When the run fails, does not appear within 10 minutes or does not finish within 60, the release asks you, with the failed job and its link: run it again on GitHub (partition follows by itself), or end the release with `stop`. partition starts and cancels no run.
+- **After a release**, with [`--release-check`](configuration.md#releases) set, one task of the kind `release-check` [checks what was published](flow.md#the-check-after-a-release). The release is over and does not wait for it; read what holds with `partition task show`.
 - **`approve <user> <owner/repo> <candidate>`** is the one step that lets a release reach the default branch. `<user>` is the user of the repository, `<candidate>` the version `status` shows, or the commit without `--candidate-workflow`. It is refused for any other user or candidate and while no candidate waits. partition then merges with a merge commit, only when the pull request still has the commit of the candidate and the default branch holds nothing the candidate has not; else the approval lapses and the release asks you. Merging the pull request on GitHub approves too; closing it stops the release.
 - **`continue`** lets a release in `asking` go on: after a failed test it tests the candidate again; after the 3rd candidate with faults it allows 3 more and waits for their issues (or `approve` it with its faults); after changes of the default branch, once you brought them into the base, it closes the old pull request and takes a newer commit; after a refused merge it checks again and merges with the approval you gave; after red checks or a refused branch it reads again. It is refused in every other step.
 - **`stop`** ends the running release as `stopped`, closes its pull request and deletes its branch. It is refused while partition merges; one that was accepted just before wins over the approval, and nothing is merged. After the merge it works only while a failed release run waits for you, and ends the release as `failed`, for good. Until then no other release of the repository starts. The commit of a stopped release can be taken again by the next one. A run that was started goes on; cancel it on GitHub if it should not.

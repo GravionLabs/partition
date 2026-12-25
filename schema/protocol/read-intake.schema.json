@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-intake.schema.json",
+  "title": "read intake",
+  "type": "object",
+  "required": ["version", "read_at", "issues", "unread_repos"],
+  "properties": {
+    "version": { "const": 1 },
+    "read_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "number", "user", "read_at", "code"],
+        "properties": {
+          "repo": { "$ref": "common.schema.json#/$defs/name" },
+          "number": { "type": "integer", "minimum": 1 },
+          "user": { "$ref": "common.schema.json#/$defs/name" },
+          "title": { "type": "string" },
+          "created_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+          "read_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+          "code": { "enum": ["proposal", "skip_label", "no_mark", "mark_outdated", "blocked", "requires", "kind_refused"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "unread_repos": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } }
+  },
+  "additionalProperties": false
+}

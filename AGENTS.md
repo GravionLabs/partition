@@ -58,7 +58,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/handover.md`     | what a person does with a handed-over item   |
 | `docs/issues.md`       | what partition reads from an issue; tests compare it with the code |
-| `docs/images/`         | pictures of the web app, shown on the site   |
+| `docs/images/`         | pictures of `scripts/screenshots.sh`, ignored by git |
 | `docs/configuration.md` | `partition.yaml`; its table of keys is written by hand and tested, as that of `docs/worker.md` |
 | `docs/environment.md`  | every `PARTITION_` variable and who reads it, written by hand and tested |
 | `docs/ports.md`        | every listener and default port, written by hand and tested |
@@ -80,7 +80,7 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js 
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |
-| `scripts/verify.sh`                     | the whole gate: web app, `gofmt -l` empty, `go vet`, `go test`, with `PARTITION_TEST_FULL=1` |
+| `scripts/verify.sh`                     | the whole gate: web app, site, `gofmt -l` empty, `go vet`, `go test`, with `PARTITION_TEST_FULL=1` |
 | `scripts/verify.sh --changed [<base>]`  | the gate for what the difference to the base reaches             |
 | `go test ./...`                         | tests; live and database tests are skipped                       |
 | `PARTITION_TEST_DATABASE_URL=<url> go test ./...` | also the database tests, against your own Postgres 18  |
@@ -90,15 +90,15 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js 
 | `go build -o partition ./cmd/partition` | build the binary                                                 |
 | `scripts/build-image.sh <version> <dir>` | build the image from the release archive in `<dir>`             |
 
-`scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet` and `gofmt` run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/`, `schema/protocol/` or a Go file of `internal/protocol`, `internal/dispatcher` or `internal/flow` changes and built when a test needs it. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
+`scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet` and `gofmt` run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/`, `schema/protocol/` or a Go file of `internal/protocol`, `internal/dispatcher` or `internal/flow` changes and built when a test needs it; the site in `site/` is tested and built when `site/`, `docs/`, `README.md` or `GLOSSARY.md` changes. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
 
-`scripts/verify.sh` first installs, lints, tests and builds the web app; without Node.js it skips that and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
+`scripts/verify.sh` first installs, lints, tests and builds the web app; then, in `site/`, installs, tests and builds the site, whose build fails on a dead link or a missing picture; without Node.js it skips both and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
 In `web/`: `npm ci`, `npm run lint`, `npm test`, `npm run build`, and `npm start` for a development server. The build writes to `internal/web/static/app/`, which is not committed; `go build` afterwards embeds it, and a binary built without it says on its start page that the app is missing. The types of the read side in `web/src/app/data/read.ts` are renewed by hand: after a change of a `schema/protocol/read-*.schema.json`, or of a schema one refers to, run `npm test` in `web/`; `read-types.spec.ts` names every property without a typed field (`workers[].version`). Add the field there; a new `read-*` schema also gets its type in that spec.
 
 `helix-ui` and `helix-app` (the frame from its entry `/web`) are pinned to one version and updated together.
 
-`npm test` and `npm run build` in `site/` check the site; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page. The workflow diagram is `site/src/components/Workflow.astro`: it changes with the steps of the default flow.
+`npm test` and `npm run build` in `site/` check the site, also in the gate; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page. The workflow diagram is `site/src/components/Workflow.astro`: it changes with the steps of the default flow.
 
 CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after the check `verify` passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a pull request into `main`, `release.yml` and `candidate.yml` run everything. `.agents/config.json` names `scripts/verify.sh --changed` as the gate of a session.
 
@@ -109,11 +109,11 @@ CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull re
 - Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set. Tests that need Postgres skip unless `PARTITION_TEST_DATABASE_URL` is set.
 - Run `scripts/verify.sh --changed` before a commit. Never use `--no-verify`. Everything runs before a merge into `main`, for a release and for a candidate.
 - Work in `web/`: follow [docs/STYLEGUIDE.md](docs/STYLEGUIDE.md) and the base guide it names; look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
-- A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with.
+- A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with. Commit no picture: push them to the branch `partition/pictures` and link them by that branch ([web-page](.agents/skills/web-page/SKILL.md)).
 - Standard library first. A new dependency is named and justified in the pull request.
 - A migration is compatible with the version before unless there is a reason, and what is removed goes one release later; its first line says it, and the pull request of one marked compatible names a run of `scripts/check-previous.sh` ([store.md](docs/store.md#compatible-migrations)).
 - Never log or store a token. Key files are written with mode 0600.
-- A person may run dispatcher, workers, database and sign-in as services of their own account ([ADR 0011](docs/adr/0011-dispatcher-and-workers-may-run-as-services-of-a-person.md)): partition brings example files in `deploy/`, installs and enables nothing, and has no system unit and no timer. The default compose files keep `restart: "no"`.
+- A person may run dispatcher, workers, database and sign-in as services of their own account ([ADR 0011](docs/adr/0011-dispatcher-and-workers-may-run-as-services-of-a-person.md)): partition brings example files in `deploy/`, installs and enables nothing, and has no system unit and no timer ("no timer" means one of the system, such as a systemd timer or cron; the dispatcher goes by its own clock, as for flows and [rhythms](docs/flow.md#reviews-on-a-rhythm)). The default compose files keep `restart: "no"`.
 - Name machines by role, `server` and `laptop`, never by host name.
 - An ADR stays `Proposed` until the owner accepts it. ADRs are not published on the site, and no page of it links to one.
 - Every finding is a new file `docs/research-log/<YYYY-MM-DD>-<slug>.md` in the [entry format](docs/research-log.md#entry-format); no index is edited. An issue or pull request that says a finding is in the research log means this folder.

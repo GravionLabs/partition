@@ -1,14 +1,14 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { HxTable } from '@gravionlabs/helix-ui';
+import { HxTable, HxTag } from '@gravionlabs/helix-ui';
 import type { ReadWorker } from '../data/read';
 import { Ago } from '../room/ago';
-import { silent } from '../room/view';
+import { health, silent } from '../room/view';
 import { slotCount } from './slots';
 
 /** The workers with their version, slots, state and last heartbeat. */
 @Component({
   selector: 'app-worker-table',
-  imports: [Ago, HxTable],
+  imports: [Ago, HxTable, HxTag],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -61,7 +61,12 @@ import { slotCount } from './slots';
               <th scope="row">{{ w.user }} / {{ w.name }}</th>
               <td><span class="label">Version</span>{{ w.version || 'unknown' }}</td>
               <td><span class="label">Slots</span>{{ count(w.slots) }}</td>
-              <td><span class="label">State</span>{{ stateOf(w) }}</td>
+              <td>
+                <span class="label">State</span>
+                @let state = healthOf(w);
+                <hx-tag [severity]="state.severity" [icon]="state.icon" [value]="state.value" />
+                {{ useOf(w) }}
+              </td>
               <td>
                 <span class="label">Last heartbeat</span>
                 @if (w.last_seen) {
@@ -84,9 +89,14 @@ export class WorkerTable {
   readonly now = input.required<number>();
   protected readonly count = slotCount;
 
-  protected stateOf(w: ReadWorker): string {
+  protected healthOf(w: ReadWorker) {
+    return health(w, this.now());
+  }
+
+  /** What it does, in words beside its state; a silent worker is not known to do anything. */
+  protected useOf(w: ReadWorker): string {
     if (silent(w, this.now())) {
-      return 'silent';
+      return '';
     }
     return w.used ? `${w.used} in use` : 'idle';
   }

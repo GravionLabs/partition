@@ -94,10 +94,15 @@ describe('Follower', () => {
     expect(store.position()).toBe(11);
   });
 
-  it('drops the reason and the time of a handover with the step', async () => {
+  it('drops the reason, the code and the time of a handover with the step', async () => {
     dispatcher.snapshot = state(10, {
       items: [
-        { ...item(42, 'handover'), handover_reason: 'red', handover_since: '2026-12-22T09:00:00Z' },
+        {
+          ...item(42, 'handover'),
+          handover_reason: 'red',
+          handover_code: 'budget_used',
+          handover_since: '2026-12-22T09:00:00Z',
+        },
       ],
     });
     await start();
@@ -107,6 +112,7 @@ describe('Follower', () => {
 
     expect(store.state()?.items[0].handover_since).toBeUndefined();
     expect(store.state()?.items[0].handover_reason).toBeUndefined();
+    expect(store.state()?.items[0].handover_code).toBeUndefined();
   });
 
   it('puts a message together that arrives in parts, between comments', async () => {

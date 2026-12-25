@@ -71,10 +71,17 @@ type Source struct {
 	due map[string]bool
 	// blocked holds the issues that wait only for open blockers, read those
 	// repositories whose items were read completely once. seen counts the
-	// changes of blocked, see dropBlocked.
+	// changes of blocked and held, see dropBlocked. held holds all issues with
+	// the accept label that are not accepted, see HeldOf.
+	held    map[string]map[int]heldIssue
 	blocked map[string]map[int]blockedIssue
 	read    map[string]bool
 	seen    uint64
+	// unreadable holds the repositories whose last read failed, by their name
+	// in lower case, see noteRead.
+	unreadable map[string]store.UnreadableRepo
+	// changed are the repositories last given to KeepUnreadable, nil before.
+	changed Repositories
 
 	// woken tells Run that due is not empty.
 	woken chan struct{}
@@ -103,9 +110,10 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{}, reopened: map[string]map[int]bool{},
 		releases: map[string]releaseHeads{},
 		due:      map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
-		blocked: map[string]map[int]blockedIssue{}, read: map[string]bool{},
-		labels:    func(string) config.Labels { return config.DefaultLabels() },
-		planLabel: func(string) string { return "" },
+		blocked: map[string]map[int]blockedIssue{}, held: map[string]map[int]heldIssue{}, read: map[string]bool{},
+		unreadable: map[string]store.UnreadableRepo{},
+		labels:     func(string) config.Labels { return config.DefaultLabels() },
+		planLabel:  func(string) string { return "" },
 	}
 	s.current = func() Repositories { return fixed{s} }
 	return s, nil
@@ -269,9 +277,12 @@ func (s *Source) released(ctx context.Context, repo string, number int) releases
 // ObserveItem reads an issue and appends what follows: item.withdrawn when a
 // standing acceptance no longer holds (closed, accept label gone, a skip label,
 // mark no longer for the body), item.closed when the issue of an accepted or
-// withdrawn item is closed, item.accepted when the mark holds and nothing holds it back. A
+// withdrawn item is closed, item.accepted when the mark holds and nothing holds it back. An
+// issue its kind of work refuses is not accepted and gets one comment. A
 // blocker that appears after the acceptance does not withdraw it. An issue that
-// only open blockers hold back appends nothing and is listed by Blocked.
+// only open blockers hold back appends nothing and is listed by Blocked. An
+// open issue with the accept label that is not accepted is listed by HeldOf
+// with the first reason.
 func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number int) error {
 	ctx, set := s.pin(ctx)
 	defer s.lock(repo, number)()
@@ -311,11 +322,35 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	last := all[number]
 	current := bodyHash(i.Body)
 	labels := set.Labels(repo)
-	ready := !gone && i.State == "open" && slices.ContainsFunc(labels.Accepts(), i.hasLabel) && !slices.ContainsFunc(labels.Skip, i.hasLabel) &&
-		!i.hasLabel(config.RefinementLabel)
+	// A candidate waits for a person when it is not accepted; one a refine run
+	// collects is held by partition itself.
+	candidate := !gone && i.State == "open" && slices.ContainsFunc(labels.Accepts(), i.hasLabel) && !i.hasLabel(config.RefinementLabel)
+	ready, reason := candidate, ""
+	if candidate && slices.ContainsFunc(labels.Skip, i.hasLabel) {
+		ready, reason = false, store.IntakeSkipped
+	}
 	if ready {
-		if ready, err = s.client.markHolds(ctx, repo, number, current, s.released(ctx, repo, number)); err != nil {
+		marked, err := s.client.mark(ctx, repo, number, s.released(ctx, repo, number))
+		if err != nil {
 			return err
+		}
+		switch marked {
+		case current:
+		case "":
+			ready, reason = false, store.IntakeNoMark
+		default:
+			ready, reason = false, store.IntakeMarkOutdated
+		}
+	}
+	// An acceptance that stands for this text is not judged again: a label set
+	// later changes nothing.
+	refusal := ""
+	if ready && !(last.standing && last.hash == current) {
+		if refusal, err = s.refusal(ctx, set, store.ItemRef{Repo: repo, Number: number}, i); err != nil {
+			return err
+		}
+		if refusal != "" {
+			ready, reason = false, store.IntakeKind
 		}
 	}
 	item := &store.ItemRef{Repo: repo, Number: number}
@@ -334,10 +369,19 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	}
 	if !ready || (last.standing && last.hash == current) {
 		s.unblock(ctx, repo, number)
+		if reason != "" && set.Accepting(repo) {
+			s.hold(ctx, repo, number, i, reason)
+		} else {
+			s.unhold(ctx, repo, number)
+		}
+		if refusal != "" && set.Accepting(repo) {
+			return s.client.sayRefused(ctx, repo, number, current, refusal)
+		}
 		return nil
 	}
 	if !set.Accepting(repo) {
 		s.unblock(ctx, repo, number)
+		s.unhold(ctx, repo, number)
 		return nil
 	}
 	blockers, err := s.client.openBlockers(ctx, repo, number)
@@ -354,8 +398,12 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		}
 	}
 	met, err := s.client.requiresMet(ctx, repo, i)
-	if err != nil || !met {
+	if err != nil {
 		return err
+	}
+	if !met {
+		s.hold(ctx, repo, number, i, store.IntakeRequires)
+		return nil
 	}
 	// The number only orders the queue: a failed read does not hold the item
 	// back, but a rate limit stops the read as everywhere.
@@ -373,10 +421,14 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	if last.withdrawal != 0 {
 		key = events.AcceptedAgainKey(repo, number, current, last.withdrawal)
 	}
-	return s.emit(ctx, via, events.ItemAccepted, key, item, events.Item{
+	if err := s.emit(ctx, via, events.ItemAccepted, key, item, events.Item{
 		Number: number, BodySHA256: current, Title: i.Title, RequiredTags: i.requiredTags(), Labels: i.labelNames(), Waiting: waiting,
-		Paths: parseTouches(i.Body),
-	})
+		Paths: parseTouches(i.Body), CostLimitUSD: parseCostLimit(i.Body),
+	}); err != nil {
+		return err
+	}
+	s.unhold(ctx, repo, number)
+	return nil
 }
 
 // pull is a pull request as REST and the webhooks show it.

@@ -6,6 +6,8 @@ import { inForce } from './labels';
 export interface Release {
   candidate_workflow: string;
   release_workflow: string;
+  /** The file with the instructions of the check after a release; absent for none. */
+  release_check?: string;
   test: boolean | null;
   test_needs: string[] | null;
 }
@@ -22,6 +24,8 @@ export interface Repository {
   red_base_issues: boolean;
   /** Absent in a setting stored before the key, which is off. */
   dependency_issues?: boolean;
+  /** Absent or null without issues of code scanning alerts; the dialog does not set it. */
+  code_scanning?: { severity?: string; days?: number; label?: string } | null;
   proposals: boolean;
   /** The most open proposals of project reviews; absent or null is the default. */
   review_proposals_limit?: number | null;
@@ -37,6 +41,8 @@ export interface Repository {
   refine_at?: string | null;
   /** Absent unless refine runs start after the label. */
   refine_on_label?: boolean;
+  /** Labels a release of a refine run takes off; absent without one. */
+  refine_clears?: string[] | null;
   /** Absent unless the old label names agent:<action> no longer count. */
   old_labels_ended?: boolean;
   release: Release | null;
@@ -45,7 +51,9 @@ export interface Repository {
 }
 
 export interface Rhythm {
-  every_weeks: number;
+  /** One of the two is set; a project review has weeks. */
+  every_days?: number;
+  every_weeks?: number;
   at: string;
   time_zone: string;
 }
@@ -79,11 +87,14 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   planLabel: string;
   refineLabel: string;
   refineLimit: string;
+  /** Separated by commas. */
+  refineClears: string;
   reviewProposalsLimit: string;
   refineAt: string;
   releases: boolean;
   candidateWorkflow: string;
   releaseWorkflow: string;
+  releaseCheck: string;
   test: boolean;
   testNeeds: string;
   /** Empty is no rhythm. */
@@ -129,12 +140,14 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   reviewProposalsLimit: r.review_proposals_limit?.toString() ?? '',
   refineAt: r.refine_at ?? '',
   refine_on_label: r.refine_on_label ?? false,
+  refineClears: r.refine_clears?.join(', ') ?? '',
   releases: r.release !== null,
   candidateWorkflow: r.release?.candidate_workflow ?? '',
   releaseWorkflow: r.release?.release_workflow ?? '',
+  releaseCheck: r.release?.release_check ?? '',
   test: r.release?.test !== false,
   testNeeds: r.release?.test_needs?.join(', ') ?? '',
-  reviewEvery: r.rhythms?.[reviewKind]?.every_weeks.toString() ?? '',
+  reviewEvery: r.rhythms?.[reviewKind]?.every_weeks?.toString() ?? '',
   reviewAt: r.rhythms?.[reviewKind]?.at ?? '',
   reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? '',
 });
@@ -166,12 +179,14 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     refine_limit: d.refineLimit.trim() ? Number(d.refineLimit) : null,
     refine_at: d.refineAt.trim() || null,
     refine_on_label: d.refine_on_label,
+    refine_clears: list(d.refineClears),
     release: d.releases
       ? {
           candidate_workflow: d.candidateWorkflow.trim(),
           release_workflow: d.releaseWorkflow.trim(),
           test: d.test,
           test_needs: needs.length ? needs : null,
+          ...(d.releaseCheck.trim() ? { release_check: d.releaseCheck.trim() } : {}),
         }
       : null,
     rhythms: d.reviewEvery.trim()
@@ -200,6 +215,22 @@ export function repositoryChanges(from: Repository, draft: RepositoryDraft): Par
   );
 }
 
+/**
+ * What a change leaves of what holds. A form knows the review rhythm alone, so the rhythms of the
+ * other kinds stay as they are.
+ */
+export function withChanges(current: Repository, changes: Partial<Repository>): Repository {
+  const next = { ...current, ...changes };
+  if ('rhythms' in changes) {
+    const rhythms = { ...current.rhythms, ...changes.rhythms };
+    if (!changes.rhythms?.[reviewKind]) {
+      delete rhythms[reviewKind];
+    }
+    next.rhythms = Object.keys(rhythms).length ? rhythms : null;
+  }
+  return next;
+}
+
 export function describeRepository(r: Repository | null): string[] {
   if (!r) {
     return ['Not added'];
@@ -224,6 +255,9 @@ export function describeRepository(r: Repository | null): string[] {
   if (r.refine_limit != null) {
     lines.push(`At most ${r.refine_limit} issues in a refine run`);
   }
+  if (r.refine_clears?.length) {
+    lines.push(`A refine release takes off ${r.refine_clears.join(', ')}`);
+  }
   if (r.review_proposals_limit != null) {
     lines.push(`At most ${r.review_proposals_limit} open proposals of project reviews`);
   }
@@ -244,6 +278,7 @@ export function describeRepository(r: Repository | null): string[] {
       candidate_workflow: candidate,
       release_workflow: release,
       test_needs: needs,
+      release_check: check,
     } = r.release;
     lines.push(
       `Candidate workflow ${candidate || 'none'}, release workflow ${release || 'none'}`,
@@ -251,6 +286,9 @@ export function describeRepository(r: Repository | null): string[] {
         ? 'The candidate is not tried'
         : `The candidate is tried${needs?.length ? ` by a worker with ${needs.join(', ')}` : ''}`,
     );
+    if (check) {
+      lines.push(`After a release a session checks it by ${check}`);
+    }
   }
   return lines;
 }
@@ -279,6 +317,7 @@ export const sections = {
     'plan_label',
     'refine_label',
     'refine_limit',
+    'refine_clears',
     'refine_at',
     'review_proposals_limit',
   ],
@@ -302,7 +341,7 @@ export function sectionChanges(
 }
 
 /** The fields of the release section, which the dispatcher names one by one. */
-const releaseFields = ['candidate_workflow', 'release_workflow', 'test_needs'];
+const releaseFields = ['candidate_workflow', 'release_workflow', 'release_check', 'test_needs'];
 const rhythmFields = ['every_weeks', 'at', 'time_zone'];
 
 /** The field of a form a refusal is shown at; none when that form does not have it. */
@@ -391,7 +430,7 @@ export function repositoryField(message: string): string {
     return rhythm[1];
   }
   const key =
-    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|review_proposals_limit|base|user)\b(?=:)/.exec(
+    /\b(candidate_workflow|release_workflow|release_check|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|refine_clears|review_proposals_limit|base|user)\b(?=:)/.exec(
       message,
     );
   return key ? key[1] : '';

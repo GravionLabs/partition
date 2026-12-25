@@ -135,6 +135,9 @@
         "reason": {
           "$ref": "#/$defs/value"
         },
+        "code": {
+          "$ref": "#/$defs/value"
+        },
         "conflict": {
           "$ref": "#/$defs/value"
         },
@@ -142,6 +145,9 @@
           "$ref": "#/$defs/value"
         },
         "repairs": {
+          "$ref": "#/$defs/value"
+        },
+        "behind": {
           "$ref": "#/$defs/value"
         },
         "budget": {

@@ -33,6 +33,7 @@ import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
 import { LabelForm } from './label-form';
+import { Prompts } from './prompts';
 import { defaultAcceptLabel, fixedLabels } from './labels';
 import { RepositoryAddForm } from './repository-add-form';
 import { RepositorySettings } from './repository-settings';
@@ -59,6 +60,7 @@ const allWorkersPage = 'all-workers';
 const costPage = 'cost-limit';
 const repositoriesPage = 'repositories';
 const labelsPage = 'labels';
+const promptsPage = 'prompts';
 
 /** The address of the dialog of a repository below `/settings`. A name may have a dot, so one
  * more segment follows it, as for a worker. */
@@ -162,6 +164,7 @@ function page(
     HxSettingItemTemplate,
     HxSettingsView,
     LabelForm,
+    Prompts,
     RepositoryAddForm,
     RepositorySettings,
     RepositoryTable,
@@ -296,6 +299,8 @@ function page(
                 <dd>{{ label.use }}</dd>
               }
             </dl>
+          } @else if (item.id === 'prompts') {
+            <app-prompts />
           } @else if (item.id === 'repositories') {
             <p>
               Settings that stay in the file, such as routes, flows and who releases the issues of
@@ -747,6 +752,18 @@ export class SettingsPage {
               'labels',
               'Accept label and skip labels',
             ]),
+          ),
+          this.registry.registerPage(
+            page(
+              {
+                id: promptsPage,
+                group: general,
+                title: 'Prompts',
+                order: 4,
+                wide: true,
+              },
+              ['Prompts of the roles', 'prompts', 'Prompts of the roles'],
+            ),
           ),
           ...(pages.all
             ? [

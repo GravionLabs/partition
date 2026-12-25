@@ -232,6 +232,41 @@ func TestTheReviewRhythmOfARepository(t *testing.T) {
 	}
 }
 
+func TestTheRhythmsOfObserveAndLearn(t *testing.T) {
+	database(t)
+	repo := func(code int, verb string, args []string, want ...string) {
+		t.Helper()
+		ran(t, code, append([]string{"settings", "repo", verb}, args...), want...)
+	}
+	repo(0, "add", []string{"o/r", "--base", "main", "--user", "alice", "--by", "alice"}, "switched off")
+	ran(t, 0, []string{"user", "grant", "alice", "o/r"})
+	repo(0, "on", []string{"o/r", "--by", "alice"}, "switched on")
+	set := func(code int, want string, keys ...string) {
+		t.Helper()
+		repo(code, "set", append(append([]string{"o/r"}, keys...), "--by", "alice"), want)
+	}
+	for _, name := range []string{"observe", "learn"} {
+		set(1, "name --"+name+"-every", "--"+name+"-at", "02:00")
+		set(1, "is not a number of days or weeks", "--"+name+"-every", "1", "--"+name+"-at", "02:00")
+		set(1, "not between 1 and 6", "--"+name+"-every", "7d", "--"+name+"-at", "02:00", "--"+name+"-time-zone", "UTC")
+		set(0, "Changed", "--"+name+"-every", "1d", "--"+name+"-at", "02:00", "--"+name+"-time-zone", "UTC")
+		repo(0, "show", nil, name+" every 1 day: next due", "02:00 UTC")
+		set(0, "Changed", "--"+name+"-every", "2w")
+		repo(0, "show", nil, name+" every 2 weeks: next due")
+	}
+	set(0, "Changed", "--review-every", "4", "--review-at", "02:00", "--review-time-zone", "UTC")
+	ran(t, 0, []string{"pause", "--repo", "o/r", "--reason", "why"})
+	repo(0, "show", nil, "learn every 2 weeks", "observe every 2 weeks", "project-review every 4 weeks",
+		"none starts: the repository is paused")
+	set(1, "takes no other key", "--learn-every", "0", "--learn-at", "03:00")
+	set(0, "Changed", "--learn-every", "0")
+	var out bytes.Buffer
+	if code := run([]string{"settings", "repo", "show"}, &out, &out); code != 0 ||
+		strings.Contains(out.String(), "learn every") || !strings.Contains(out.String(), "observe every") {
+		t.Errorf("after ending learn: %d\n%s", code, out.String())
+	}
+}
+
 func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
@@ -363,4 +398,24 @@ func TestConfigImportOfSchedules(t *testing.T) {
 	}
 	ran(t, 0, []string{"settings", "schedule", "alice", "mac"}, "time_zone: UTC", "08:00")
 	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "nothing is imported", "alice/mac schedule")
+}
+
+func TestTheCheckAfterAReleaseOfARepository(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
+	set := func(code int, want string, keys ...string) {
+		t.Helper()
+		ran(t, code, append(append([]string{"settings", "repo", "set", "o/r"}, keys...), "--by", "alice"), want)
+	}
+	// The flag alone gives the repository a release section.
+	set(0, "Changed", "--release-check", "docs/release-check.md")
+	ran(t, 0, []string{"settings", "repo", "show"}, `"release_check":"docs/release-check.md"`)
+	set(1, "release_check", "--release-check", "../x.md")
+	set(1, "removes the release section", "--release=false", "--release-check", "x.md")
+	set(0, "Changed", "--release-check", "")
+	var out bytes.Buffer
+	if code := run([]string{"settings", "repo", "show"}, &out, &out); code != 0 || strings.Contains(out.String(), "release_check") {
+		t.Errorf("the check stays: %d\n%s", code, out.String())
+	}
+	ran(t, 2, []string{"task", "start", "release-check", "o/r"}, "started by a release that ends")
 }

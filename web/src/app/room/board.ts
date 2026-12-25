@@ -10,11 +10,12 @@ import {
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import { map } from "rxjs";
-import { HxPageHeader } from "@gravionlabs/helix-ui";
+import { HxPageHeader, HxTag } from "@gravionlabs/helix-ui";
 import { injectFlows } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { number } from "./format";
 import { Ago } from "./ago";
+import { FilterSelect } from "./filter-select";
 import { GitHubLink } from "./github-link";
 import { KeepFocus } from "./keep-focus";
 import { PriorityMark } from "./priority-mark";
@@ -34,8 +35,10 @@ export const narrowBelow = "(width < 640px)";
   selector: "app-board",
   imports: [
     Ago,
+    FilterSelect,
     GitHubLink,
     HxPageHeader,
+    HxTag,
     KeepFocus,
     NgTemplateOutlet,
     PriorityMark,
@@ -47,22 +50,6 @@ export const narrowBelow = "(width < 640px)";
     :host {
       display: block;
       min-width: 0;
-    }
-    .group {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--h-space-2);
-      margin-bottom: var(--h-space-4);
-    }
-    select {
-      max-width: 100%;
-      min-height: 2.5rem;
-      font: inherit;
-      color: var(--h-text-color);
-      background: var(--h-content-background);
-      border: 1px solid var(--h-content-border-color);
-      border-radius: var(--h-border-radius-md);
     }
     /*
      * One grid for every lane, so a step keeps its column. Many columns scroll
@@ -199,17 +186,21 @@ export const narrowBelow = "(width < 640px)";
     }
   `,
   template: `
-    <hx-page-header title="Board" subtitle="Where is every item?" />
-    @if (view(); as view) {
-      <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
-      <div class="group">
-        <label for="group">Group by</label>
-        <select id="group" (change)="groupBy($any($event.target).value)">
-          <option value="" [selected]="!group()">Running and waiting</option>
-          <option value="repo" [selected]="group() === 'repo'">Repository</option>
-          <option value="user" [selected]="group() === 'user'">User</option>
-        </select>
+    <hx-page-header title="Board" subtitle="Where is every item?">
+      <div hxPageActions class="page-actions">
+        @if (view()) {
+          <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
+          <app-filter-select
+            name="group"
+            label="Group by"
+            [options]="groupings"
+            [value]="group()"
+            (picked)="groupBy($event)"
+          />
+        }
       </div>
+    </hx-page-header>
+    @if (view(); as view) {
       <p>
         <a routerLink="/items" [queryParams]="{ step: 'merged' }" queryParamsHandling="merge"
           >Merged items: {{ number(view.merged) }}</a
@@ -322,6 +313,9 @@ export const narrowBelow = "(width < 640px)";
               @if (filter.named() && group() !== "repo") {
                 <span class="repo">{{ card.row.repo }}</span>
               }
+              @if (card.row.paused) {
+                <hx-tag class="paused" severity="warn" icon="pi pi-pause" value="Paused" />
+              }
               <span class="line">
                 {{ card.row.line }}
                 @if (card.row.since) {
@@ -353,6 +347,11 @@ export class Board {
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   /** As the address says; another word there is no grouping. */
+  protected readonly groupings = [
+    { value: "", label: "Running and waiting" },
+    { value: "repo", label: "Repository" },
+    { value: "user", label: "User" },
+  ];
   protected readonly group = toSignal(
     inject(ActivatedRoute).queryParamMap.pipe(
       map((query): Grouping => {
@@ -384,7 +383,7 @@ export class Board {
     );
   }
 
-  protected groupBy(group: Grouping): void {
+  protected groupBy(group: string): void {
     void this.router.navigate([], {
       queryParams: { group: group || null },
       queryParamsHandling: "merge",

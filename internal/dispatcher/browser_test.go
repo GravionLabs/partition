@@ -108,7 +108,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 	}
-	b.Eval(`document.querySelector('select').focus()`)
+	b.Eval(`document.querySelector('#repo').focus()`)
 	tab()
 	b.Expect("the keyboard reaches the heading", `document.activeElement === document.querySelector('#needs button')`)
 	tab()
@@ -132,19 +132,15 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		`Math.abs(document.activeElement.getBoundingClientRect().top - window.top150) <= 2`)
 
 	// The filter is in the address.
-	b.Eval(`(() => {
-		const select = document.querySelector('select');
-		select.value = '` + otherRepo + `';
-		select.dispatchEvent(new Event('change'));
-	})()`)
+	b.Eval(`document.querySelector('#repo').click()`)
+	b.Until("the options of the filter", `document.querySelector('[role="option"]') !== null`, 5*time.Second)
+	b.Eval(`[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim() === '` + otherRepo + `').click()`)
 	b.Until("the filter", `new URL(location.href).searchParams.get('repo') === '`+otherRepo+`'
 		&& document.querySelectorAll('app-rows a:not(.poimen)').length === 0`, 5*time.Second)
 
-	b.Eval(`(() => {
-		const select = document.querySelector('select');
-		select.value = '';
-		select.dispatchEvent(new Event('change'));
-	})()`)
+	b.Eval(`document.querySelector('#repo').click()`)
+	b.Until("the options of the filter", `document.querySelector('[role="option"]') !== null`, 5*time.Second)
+	b.Eval(`[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim() === 'All repositories').click()`)
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
@@ -179,10 +175,10 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		b.Call("Page.navigate", map[string]any{"url": app.URL + path})
 		b.Until(path, ready, 30*time.Second)
 		b.Expect("no sideways scrolling of "+path+" at 400 px", `document.documentElement.scrollWidth <= 400`)
-		b.Eval(`[...document.querySelectorAll('select')].pop().focus()`)
+		b.Eval(`document.getElementById([...document.querySelectorAll('app-filter-select label')].pop().htmlFor).focus()`)
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
-		b.Expect("the keyboard goes on into "+path, `!['SELECT', 'BODY'].includes(document.activeElement.tagName)`)
+		b.Expect("the keyboard goes on into "+path, `document.activeElement !== document.body && !document.activeElement.closest('app-filter-select')`)
 		b.Screenshot(path[1:] + "-narrow.png")
 		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 			"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
@@ -943,18 +939,21 @@ func TestTheItemsInABrowser(t *testing.T) {
 	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
 		t.Fatal(err)
 	}
-	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-		for n := 1; n <= 2000; n++ {
-			if err := e.store.PutItem(ctx, tx, store.Item{
-				Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "merged",
-			}); err != nil {
-				return err
+	// In several transactions: each has 10 seconds, too few for all on a loaded machine.
+	const items, batch = 2000, 100
+	for first := 1; first <= items; first += batch {
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			for n := first; n < first+batch; n++ {
+				if err := e.store.PutItem(ctx, tx, store.Item{
+					Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "merged",
+				}); err != nil {
+					return err
+				}
 			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 
 	b := browsertest.Start(t, chrome)
@@ -978,7 +977,26 @@ func TestTheItemsInABrowser(t *testing.T) {
 	}
 	t.Logf("2,000 items: first row %v ms after the start of the navigation", took)
 	b.Expect("one page of rows", `document.querySelectorAll('app-items-page [data-item]').length === 50`)
+	// The rows scroll within the table, between its headings and its page buttons.
+	b.Eval(`window.inTheTable = () => {
+		const box = (selector) => document.querySelector('app-items-page ' + selector).getBoundingClientRect();
+		const main = document.querySelector('.layout-main');
+		const rows = document.querySelector('app-items-page .hx-data-table-scroll');
+		const panel = main.getBoundingClientRect();
+		return main.scrollHeight <= main.clientHeight && rows.scrollHeight > rows.clientHeight &&
+			rows.scrollWidth <= rows.clientWidth &&
+			Math.abs(box('thead th').top - rows.getBoundingClientRect().top) < 2 &&
+			box('.hx-data-table-paginator').bottom <= panel.bottom;
+	}`)
+	b.Expect("the rows scroll, not the page", `window.inTheTable()`)
+	b.Eval(`document.querySelector('app-items-page .hx-data-table-scroll').scrollTop = 600`)
+	b.Expect("the headings and the page buttons stay", `window.inTheTable() &&
+		document.querySelector('app-items-page .hx-data-table-scroll').scrollTop === 600`)
 	b.Screenshot("items.png")
+	b.Eval(`[...document.querySelectorAll('app-items-page .hx-paginator button')]
+		.find((n) => n.textContent.trim() === '2').click()`)
+	b.Until("the next page starts at its first row", `location.search.includes('page=2') &&
+		document.querySelector('app-items-page .hx-data-table-scroll').scrollTop === 0`, 5*time.Second)
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
@@ -986,6 +1004,11 @@ func TestTheItemsInABrowser(t *testing.T) {
 	b.Until("no sideways scrolling at 400 px", `document.documentElement.scrollWidth <= 400 &&
 		[...document.querySelectorAll('app-items-page, app-items-page *:not(caption, caption *)')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`, 5*time.Second)
+	b.Expect("the page scrolls at 400 px, not the table", `(() => {
+		const main = document.querySelector('.layout-main');
+		const rows = document.querySelector('app-items-page .hx-data-table-scroll');
+		return main.scrollHeight > main.clientHeight && rows.scrollHeight <= rows.clientHeight;
+	})()`)
 	b.Screenshot("items-narrow.png")
 	b.NoPolicyViolation()
 }
@@ -1110,8 +1133,8 @@ func TestTheDashboardInABrowser(t *testing.T) {
 
 	// Period and repository are in the address, and a reload shows the same.
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/dashboard?days=30&repo=" + otherRepo})
-	b.Until("the address", `document.querySelector('#days')?.value === '30'
-		&& document.querySelector('#repo').value === '`+otherRepo+`'
+	b.Until("the address", `document.querySelector('#days')?.textContent.trim() === 'Last 30 days'
+		&& document.querySelector('#repo').textContent.trim() === '`+otherRepo+`'
 		&& document.querySelectorAll('app-repo-table tbody tr').length === 1`, 30*time.Second)
 	b.Until("the charts of one repository", drawn, 10*time.Second)
 	b.Expect("nothing sideways of one repository", fits)

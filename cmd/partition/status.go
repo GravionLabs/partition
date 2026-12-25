@@ -146,6 +146,7 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.Leases = slices.DeleteFunc(state.Leases, func(l protocol.ReadLease) bool { return other(l.Repo) })
 	state.BlockedIssues = slices.DeleteFunc(state.BlockedIssues, func(i protocol.ReadBlockedIssue) bool { return other(i.Repo) })
 	state.UnreadRepos = slices.DeleteFunc(state.UnreadRepos, other)
+	state.UnreadableRepos = slices.DeleteFunc(state.UnreadableRepos, func(r protocol.ReadUnreadableRepo) bool { return other(r.Repo) })
 	state.Pauses = slices.DeleteFunc(state.Pauses, func(p protocol.ReadPause) bool { return p.Repo != "" && other(p.Repo) })
 	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	state.Releases = slices.DeleteFunc(state.Releases, func(r protocol.ReadRelease) bool { return other(r.Repo) })
@@ -172,7 +173,8 @@ func versionText(version string) string {
 	return "version " + version
 }
 
-// printStatus writes the state for a person: the items handed over, the running
+// printStatus writes the state for a person: the repositories that cannot be
+// read, the items handed over, the running
 // sessions, the waiting items, the blocked issues and the workers. Ages are those at the time the
 // dispatcher read the state, so the clock of this machine does not count.
 func printStatus(w io.Writer, state protocol.ReadState) error {
@@ -204,7 +206,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	queued := func(j protocol.ReadWaitingJob) string {
 		text := fmt.Sprintf("%s session waits for a worker since %s", clean(j.Role), since(j.Since))
 		if j.Reason != "" {
-			text += ": " + clean(j.Reason)
+			text += ": " + waitText(clean(j.Reason))
 		}
 		return text
 	}
@@ -269,6 +271,9 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 			version += "  DIFFERS"
 		}
 		slots := slotsText(worker)
+		if n := worker.KeptWorktrees; n != nil && *n > 0 && worker.KeptBytes != nil {
+			seen += fmt.Sprintf("  kept worktrees: %d, %s", *n, bytesText(*worker.KeptBytes))
+		}
 		workers = append(workers, fmt.Sprintf("%s/%s\t%s\ttags %s\t%s\t%s",
 			clean(worker.User), clean(worker.Name), version, tags, slots, seen))
 	}
@@ -347,6 +352,17 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	if len(paused) > 0 {
 		section("Paused", paused)
 	}
+	var unreadable []string
+	for _, r := range state.UnreadableRepos {
+		reason := clean(r.Reason)
+		if r.Branch != "" {
+			reason += ": " + clean(r.Branch)
+		}
+		unreadable = append(unreadable, fmt.Sprintf("%s\t%s\tsince %s\t%s", clean(r.Repo), clean(r.Code), since(r.Since), reason))
+	}
+	if len(unreadable) > 0 {
+		section("Repositories that cannot be read", unreadable)
+	}
 	// Only a dispatcher with a limit for the cost of a day sends it.
 	if c := state.CostLimit; c != nil {
 		fmt.Fprintf(&out, "Cost of %s (%s): $%.2f of $%.2f, ", clean(c.Day), clean(c.TimeZone), c.SpentUSD, c.LimitUSD)
@@ -393,6 +409,18 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	}
 	_, err := w.Write(out.Bytes())
 	return err
+}
+
+// waitText words the reasons of a waiting job that a code alone does not say;
+// another one is shown as it is.
+func waitText(reason string) string {
+	switch reason {
+	case protocol.WaitUserDisabled:
+		return "its user is switched off (" + reason + ")"
+	case protocol.WaitNotGranted:
+		return "the repository is not granted to its user (" + reason + ")"
+	}
+	return reason
 }
 
 // slotsText is the slots of a worker: what holds now, why and until when.

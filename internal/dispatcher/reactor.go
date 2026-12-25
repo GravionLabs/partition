@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -95,12 +97,18 @@ type CodeHost interface {
 	// NeedsPerson says why only a person may merge the pull request with these
 	// facts, empty when the dispatcher may.
 	NeedsPerson(ctx context.Context, repo string, number int, facts events.PullState) (string, error)
+	// PullFiles returns the paths the pull request touches, a renamed file with
+	// both of its own, or why no whole list of them can be had.
+	PullFiles(ctx context.Context, repo string, number int, facts events.PullState) ([]string, string, error)
 	// SyncNeedsPerson is NeedsPerson for the solution of a conflict of a
 	// release pull request: it also refuses a pull request that is not the one
 	// asked for, and passes workflow files that are those of the default
 	// branch. It returns the reason of the refusal and why, both empty when the
 	// dispatcher may merge.
 	SyncNeedsPerson(ctx context.Context, repo string, number int, facts events.PullState, sync flow.SyncMerge) (string, string, error)
+	// MissingPictures says why the pull request with these facts lacks the
+	// pictures the change of one of the paths needs, empty when it lacks none.
+	MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths []string) (string, error)
 	// Merge merges the pull request only when head is its head, and returns
 	// the commit the merge made.
 	Merge(ctx context.Context, repo string, number int, head, method string) (string, error)
@@ -182,6 +190,10 @@ type ReactorOptions struct {
 	DependencyRepos []string
 	DependencyBase  func(repo string) string
 	Dependencies    DependencyTracker
+	// CodeScanningRepos are the repositories whose old code scanning alerts get
+	// an issue, which CodeScanning writes; nil, of either, writes none.
+	CodeScanningRepos map[string]config.CodeScanning
+	CodeScanning      CodeScanningTracker
 	// RedBaseRepos are the repositories whose base, when it turns red, gets
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
@@ -255,6 +267,9 @@ type Reactor struct {
 	// retries holds the closes that failed in this process. After a restart
 	// each open close is tried at once.
 	retries map[store.ItemRef]retry
+	// mergeWaits holds the merges that wait for that of another item, by the
+	// key of their request. After a restart each is read at once.
+	mergeWaits map[string]mergeWait
 	// flakyRetries holds the reports of flaky checks that wait, by repository
 	// and check.
 	flakyRetries map[flakyCheck]retry
@@ -266,10 +281,12 @@ type Reactor struct {
 	dependencyRepos   []string
 	// alertsMissing holds the repositories whose alerts could not be read
 	// since the start, for one line in the log each.
-	alertsMissing  map[string]bool
-	dependencyBase func(repo string) string
-	redBaseRepos   []string
-	syncHost       SyncHost
+	alertsMissing     map[string]bool
+	scanning          CodeScanningTracker
+	codeScanningRepos map[string]config.CodeScanning
+	dependencyBase    func(repo string) string
+	redBaseRepos      []string
+	syncHost          SyncHost
 	// syncRetries holds the calls of the sync of releases that failed, by the
 	// key of what is owed.
 	syncRetries     map[string]retry
@@ -290,6 +307,9 @@ type Reactor struct {
 	// not be read or written, proposalRead when its states were last read.
 	proposalRetries map[string]retry
 	proposalRead    map[string]time.Time
+	// proposalSeen holds what that read found of each proposal, by repository
+	// in lower case and number, see SeenProposal.
+	proposalSeen map[string]map[int]SeenProposal
 	// planRetries holds the removals of a plan label that failed, by the key
 	// of their request.
 	planRetries map[string]retry
@@ -328,17 +348,19 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
-		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{},
+		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos,
 		syncHost:     opts.Sync, syncRetries: map[string]retry{},
 		dependencyRepos: opts.DependencyRepos, dependencyBase: opts.DependencyBase,
 		dependencies: opts.Dependencies, dependencyRetries: map[dependencyPull]retry{},
 		alertsMissing: map[string]bool{},
-		releases:      opts.ReleasePolicy, releaseHost: opts.Releases,
+		scanning:      opts.CodeScanning, codeScanningRepos: opts.CodeScanningRepos,
+		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
 		plans: opts.Plans, planRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
+		proposalSeen:    map[string]map[int]SeenProposal{},
 		reviewProposals: opts.ReviewProposals,
 		marks:           opts.Marks, markRetries: map[string]retry{},
 		refine: opts.Refine, scheduleRetries: map[string]retry{},
@@ -463,7 +485,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -503,6 +525,11 @@ func (r *Reactor) processAll(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(failed, err)
 	}
+	checks, err := r.store.OpenRequests(ctx, EventReleaseCheckRequested, keyCheckStarted)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	runs = append(runs, checks...)
 	faultWrites, err := r.store.OpenRequests(ctx, EventReleaseFaultsWriteRequested, keyFaultsWritten)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -553,7 +580,7 @@ func (r *Reactor) processAll(ctx context.Context) error {
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", ref, err))
 		}
 	}
-	return errors.Join(failed, r.finishPlans(ctx), r.advanceRefines(ctx), r.advanceAnswers(ctx), r.showRefines(ctx))
+	return errors.Join(failed, r.finishPlans(ctx), r.advanceRefines(ctx), r.advanceAnswers(ctx), r.releaseRefines(ctx), r.showRefines(ctx))
 }
 
 // ProcessItem decides every event of the item after its processed position,
@@ -824,6 +851,26 @@ func refuseWrites(kind store.Kind, f flow.Flow, d flow.Decision) error {
 	return nil
 }
 
+// withStoredPrompts is the policy with the prompts a person stored in place of
+// its own. The policy of the item stays as it is stored, so removing a prompt
+// brings back that of the configuration or the default.
+func (r *Reactor) withStoredPrompts(ctx context.Context, tx store.Tx, policy flow.Policy) (flow.Policy, error) {
+	stored, err := r.store.PromptVersionsTx(ctx, tx)
+	if err != nil || len(stored) == 0 {
+		return policy, err
+	}
+	prompts := maps.Clone(policy.Prompts)
+	if prompts == nil {
+		prompts = map[string]string{}
+	}
+	versions := map[string]int64{}
+	for role, v := range stored {
+		prompts[role], versions[role] = *v.Text, v.Version
+	}
+	policy.Prompts, policy.PromptVersions = prompts, versions
+	return policy, nil
+}
+
 // decide calls the flow, checks its decision and stores it in tx: the item's
 // step, state and sessions, the jobs, the flow's events and the actions.
 func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy flow.Policy, item *store.Item, ev *store.Event) error {
@@ -837,6 +884,10 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		payload = json.RawMessage(`{}`)
 	}
 	paused, err := r.store.PausedTx(ctx, tx, item.Ref.Repo, ev.Time)
+	if err != nil {
+		return err
+	}
+	policy, err = r.withStoredPrompts(ctx, tx, policy)
 	if err != nil {
 		return err
 	}
@@ -899,8 +950,9 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		}
 		id, err := r.store.EnqueueJob(ctx, tx, store.JobSpec{
 			User: job.User, Item: item.Ref, Needs: job.RequiredTags, Priority: job.Priority, Waiting: accepted.Waiting,
-			Paths: accepted.Paths,
-			Cause: ev.Position,
+			Paths:         accepted.Paths,
+			Cause:         ev.Position,
+			PromptVersion: job.PromptVersion,
 			Session: protocol.Session{
 				Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
 				Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema,
@@ -958,7 +1010,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 				return fmt.Errorf("only a release may %s", a.Kind)
 			}
 			err = r.requestBaseRead(ctx, tx, item.Ref, ev.Position)
-		case flow.ActionStartRun, flow.ActionReadRun, flow.ActionReadReleaseRun, flow.ActionWriteFaults, flow.ActionReadFaults,
+		case flow.ActionStartRun, flow.ActionStartCheck, flow.ActionReadRun, flow.ActionReadReleaseRun, flow.ActionWriteFaults, flow.ActionReadFaults,
 			flow.ActionOpenRelease, flow.ActionReadRelease, flow.ActionMergeRelease:
 			if item.Ref.Kind != store.KindRelease {
 				return fmt.Errorf("only a release may %s", a.Kind)
@@ -1048,7 +1100,7 @@ func (r *Reactor) closeForPerson(ctx context.Context, tx store.Tx, ref store.Ite
 			if err := json.Unmarshal(e.Payload, &o); err != nil {
 				return fmt.Errorf("event %d: %w", e.Position, err)
 			}
-			if o.Reason == flow.RefusedWorkflowFiles && o.Pull == merged.Pull && o.Request > since {
+			if (o.Reason == flow.RefusedWorkflowFiles || o.Reason == flow.RefusedProtectedPath) && o.Pull == merged.Pull && o.Request > since {
 				refused = e.Key
 			}
 		}
@@ -1196,6 +1248,12 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		writes = slices.DeleteFunc(writes, func(w write) bool {
 			return !writesDue && (!closeDue || (!timed(w.Action.Kind) && (!unmarking || w.Action.Kind != flow.ActionHandover)))
 		})
+		// A merge that waits for another one is no work of this pass, or the
+		// passes of the item would not end.
+		merges, first, err := r.dueMerges(ctx, held, ref, merges)
+		if err != nil {
+			return err
+		}
 		ran = len(writes) > 0 || len(merges) > 0 || len(reads) > 0 || len(bases) > 0 || len(runs) > 0 || len(tests) > 0
 		// An outcome that ran out of time is recorded all the same, in one
 		// transaction with the writes that follow from it.
@@ -1227,9 +1285,22 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 				_, paused := pauses.Covering(ref.Repo)
 				return paused, err
 			}
+			var behind *store.ConflictedItem
+			m.waits = func(ctx context.Context, facts events.PullState) bool {
+				behind = r.waitsFor(ctx, m.key, ref.Repo, m.Pull, facts, first)
+				return behind != nil
+			}
 			typ, outcome := r.merge(ctx, ref, m.mergeRequest)
+			if behind != nil && typ == "" {
+				r.log.Info("merge waits", "item", ref.String(), "pull", m.Pull, "behind", behind.Item.String())
+				if err := record(EventMergeWaits, keyMergeWaits+m.key+"/"+behind.Item.String(), mergeWaits{
+					Request: m.Request, Pull: m.Pull, Head: m.Head, Behind: behind.Item.String(),
+				}); err != nil {
+					return fmt.Errorf("recording the wait of #%d: %w", m.Pull, err)
+				}
+			}
 			if typ == "" {
-				// Paused meanwhile: the request stays open.
+				// It waits or is paused meanwhile: the request stays open.
 				continue
 			}
 			prefix := map[string]string{
@@ -1279,6 +1350,13 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			var typ, key string
 			var answer any
 			switch q.typ {
+			case EventReleaseCheckRequested:
+				started, err := r.startCheck(ctx, held, ref, q.runRequest)
+				if err != nil {
+					return fmt.Errorf("starting the check of the release: %w", err)
+				}
+				r.log.Info("release check started", "item", ref.String(), "task", started.Task)
+				typ, key, answer = flow.EventCheckStarted, keyCheckStarted+q.key, started
 			case EventReleaseOpenRequested:
 				opened := r.openRelease(ctx, held, ref, q.runRequest)
 				r.log.Info("release pull request", "item", ref.String(), "pull", opened.Pull,
@@ -1425,6 +1503,9 @@ type mergeRequest struct {
 	// paused, when set, is asked right before the merge call; a pause leaves
 	// the request without an outcome.
 	paused func(ctx context.Context) (bool, error)
+	// waits, when set, is asked once nothing else is in the way of the merge; a
+	// merge that waits for another one leaves the request without an outcome.
+	waits func(ctx context.Context, facts events.PullState) bool
 }
 
 // withdrawnSince reports whether the issue of an item was taken back after the
@@ -1548,7 +1629,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			bases = append(bases, q)
 		case EventReleaseStartRequested, EventReleaseRunRequested, EventReleaseFollowRequested,
 			EventReleaseFaultsWriteRequested, EventReleaseFaultsReadRequested,
-			EventReleaseOpenRequested, EventReleasePullRequested, EventReleaseMergeRequested:
+			EventReleaseOpenRequested, EventReleasePullRequested, EventReleaseMergeRequested, EventReleaseCheckRequested:
 			if ev.Source != store.SourceDispatcher {
 				continue
 			}
@@ -1569,7 +1650,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 		case flow.EventMergeDone, flow.EventMergeRefused, flow.EventMergeFailed, flow.EventPullRead, flow.EventBaseRead,
 			flow.EventRunStarted, flow.EventRunRead, flow.EventTestStarted, flow.EventFaultsWritten, flow.EventFaultsRead,
 			flow.EventReleaseOpened, flow.EventReleaseRead, flow.EventReleaseMergeAnswered,
-			flow.EventReleaseRunAnswered:
+			flow.EventReleaseRunAnswered, flow.EventCheckStarted:
 			if ev.Source == store.SourceDispatcher {
 				done[ev.Key] = true
 			}
@@ -1617,6 +1698,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 		EventReleaseFaultsWriteRequested: keyFaultsWritten, EventReleaseFaultsReadRequested: keyFaultsRead,
 		EventReleaseOpenRequested: keyReleaseOpened, EventReleasePullRequested: keyReleaseRead,
 		EventReleaseMergeRequested: keyReleaseMerged, EventReleaseFollowRequested: keyFollowRead,
+		EventReleaseCheckRequested: keyCheckStarted,
 	}
 	runs = slices.DeleteFunc(runs, func(q pendingRun) bool { return done[answers[q.typ]+q.key] })
 	tests = slices.DeleteFunc(tests, func(q pendingTest) bool { return done[keyTestStarted+q.key] })
@@ -1701,6 +1783,17 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	if typ, decided := judge(state, m, &o); decided {
 		return typ, o
 	}
+	// Before the question whether a person merges: a person sees the pictures too.
+	if len(m.Pictures) > 0 {
+		switch why, err := r.host.MissingPictures(ctx, ref.Repo, m.Pull, state, m.Pictures); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, o
+		case why != "":
+			o.Reason, o.Error = flow.RefusedNoPictures, why
+			return flow.EventMergeRefused, o
+		}
+	}
 	reason, why := flow.RefusedWorkflowFiles, ""
 	if m.Sync != nil {
 		reason, why, err = r.host.SyncNeedsPerson(ctx, ref.Repo, m.Pull, state, *m.Sync)
@@ -1714,6 +1807,23 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	case why != "":
 		o.Reason, o.Error = reason, why
 		return flow.EventMergeRefused, o
+	}
+	if m.Protected != nil && strings.EqualFold(ref.Repo, ownRepo) {
+		files, why, err := r.host.PullFiles(ctx, ref.Repo, m.Pull, state)
+		if err != nil {
+			o.Error = err.Error()
+			return flow.EventMergeFailed, o
+		}
+		if why == "" {
+			why = protectedChanges(m.Pull, files, m.Protected.Touches)
+		}
+		if why != "" {
+			o.Reason, o.Error = flow.RefusedProtectedPath, why
+			return flow.EventMergeRefused, o
+		}
+	}
+	if m.waits != nil && m.waits(ctx, state) {
+		return "", o
 	}
 	// The read comes first: a merge that happened is done, also when the issue
 	// was taken back after it.

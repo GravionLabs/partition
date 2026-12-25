@@ -125,8 +125,10 @@ func TestPrintStatus(t *testing.T) {
 		ReadAt:            now,
 		DispatcherVersion: "0.3.0",
 		Workers: []protocol.ReadWorker{
-			{User: "owner", Name: "server", Version: "0.2.0\x1b[2J", VersionDiffers: true, Tags: []string{"linux"}, Slots: 2, Used: 1, Free: 1, LastSeen: at(2 * time.Minute)},
+			{User: "owner", Name: "server", Version: "0.2.0\x1b[2J", VersionDiffers: true, Tags: []string{"linux"}, Slots: 2, Used: 1, Free: 1, LastSeen: at(2 * time.Minute),
+				KeptWorktrees: new(2), KeptBytes: new(int64(1_400_000_000))},
 			{User: "owner", Name: "mac", Version: "0.3.0", Slots: 1, Free: 1, LastSeen: at(2*time.Minute + time.Second),
+				KeptWorktrees: new(0), KeptBytes: new(int64(0)),
 				AccountsAtLimit: []protocol.LimitAccount{{Harness: "claude", Account: "personal", ResetsAt: at(-time.Hour)}}},
 			{User: "owner", Name: "new"},
 		},
@@ -154,13 +156,16 @@ func TestPrintStatus(t *testing.T) {
 		"Handed over (1)", "o/r#1", "the budget is used up", "Fix[2J it",
 		"Running (1)", "o/r#2", "implement", "owner/server", "since 2026-12-22 11:55Z (5m0s ago)", "Add the thing",
 		"Waiting (2)", "o/r#3", "review", "review session waits for a worker", ": no_free_slot", "Name the other", "o/r#4", "checks",
-		"Workers (3)", "owner/server", "version 0.2.0[2J  DIFFERS", "tags linux", "slots 1 used, 1 free", "(2m0s ago)",
+		"Workers (3)", "owner/server", "version 0.2.0[2J  DIFFERS", "tags linux", "slots 1 used, 1 free", "(2m0s ago)", "kept worktrees: 2, 1.4 GB",
 		"owner/mac", "version 0.3.0", "SILENT", "at limit: claude/personal until 2026-12-22 13:00Z",
 		"owner/new", "version unknown", "never seen  SILENT",
 		"Merged items: 1", "Closed or taken back: 4")
 	if strings.Contains(out.String(), "o/r#6") || strings.Contains(out.String(), "o/r#8") || strings.Contains(out.String(), "o/old#7") ||
 		strings.Contains(out.String(), "o/r#9") {
 		t.Errorf("an inactive item is listed:\n%s", out.String())
+	}
+	if strings.Count(out.String(), "kept worktrees") != 1 {
+		t.Errorf("a worker without kept worktrees names them:\n%s", out.String())
 	}
 	if strings.Count(out.String(), "DIFFERS") != 1 || strings.Count(out.String(), "SILENT") != 2 || strings.Contains(out.String(), "o/r#5") {
 		t.Errorf("output:\n%s", out.String())
@@ -387,5 +392,45 @@ func TestStatusShowsTheLastBackup(t *testing.T) {
 		if tc.want == "" && strings.Contains(out.String(), "backup") || !strings.Contains(out.String(), tc.want) {
 			t.Errorf("%s:\n%s", name, out.String())
 		}
+	}
+}
+
+func TestStatusWordsTheReasonsOfARight(t *testing.T) {
+	t.Parallel()
+	for reason, want := range map[string]string{
+		protocol.WaitUserDisabled: "its user is switched off (user_disabled)",
+		protocol.WaitNotGranted:   "the repository is not granted to its user (not_granted)",
+		protocol.WaitNoFreeSlot:   "no_free_slot",
+	} {
+		if got := waitText(reason); got != want {
+			t.Errorf("%s: %q, want %q", reason, got, want)
+		}
+	}
+}
+
+func TestPrintStatusNamesTheRepositoriesThatCannotBeRead(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	state := protocol.ReadState{ReadAt: now, UnreadableRepos: []protocol.ReadUnreadableRepo{
+		{Repo: "o/r", Code: protocol.UnreadableBaseBranchMissing, Reason: "the base branch does not exist",
+			Branch: "release/next\x1b[2J", Since: now.Add(-time.Minute)},
+		{Repo: "o/other", Code: protocol.UnreadableReadFailed, Reason: "the last read failed", Since: now},
+	}}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, out.String(), "Repositories that cannot be read (2)", "o/r", "base_branch_missing", "(1m0s ago)",
+		"the base branch does not exist: release/next[2J", "o/other", "read_failed", "the last read failed")
+
+	if got := onlyRepo(state, "O/R").UnreadableRepos; len(got) != 1 || got[0].Repo != "o/r" {
+		t.Errorf("only o/r: %+v", got)
+	}
+
+	out.Reset()
+	if err := printStatus(&out, protocol.ReadState{ReadAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "cannot be read") {
+		t.Errorf("status:\n%s", out.String())
 	}
 }

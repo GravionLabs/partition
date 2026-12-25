@@ -81,7 +81,7 @@ import { Workers } from "./workers";
     h2 span {
       margin-left: 0.5rem;
       font-weight: 400;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
     }
     h2 button {
       display: flex;
@@ -110,25 +110,27 @@ import { Workers } from "./workers";
     aside h2 {
       margin-top: 0;
     }
-    /* The only colored area. */
+    /* The only colored area, in the colors of a warning of Helix, which follow the theme. */
     .needs {
       padding: 0.75rem 1rem;
+      border: 1px solid var(--h-message-warn-border-color);
       border-radius: var(--h-border-radius-md);
-      background: var(--h-amber-100);
-      color: var(--h-amber-900);
-      --h-primary-color: var(--h-amber-900);
-      --h-content-border-color: var(--h-amber-300);
-    }
-    :host-context(.app-dark) .needs {
-      background: var(--h-amber-950);
-      color: var(--h-amber-200);
-      --h-primary-color: var(--h-amber-200);
-      --h-content-border-color: var(--h-amber-800);
+      background: var(--h-message-warn-background);
+      color: var(--h-text-color);
+      --h-content-border-color: var(--h-message-warn-border-color);
+      /* Text on a tint is the text color: the muted one is below 4.5:1 here in dark. */
+      --h-text-muted-color: var(--h-text-color);
     }
   `,
   template: `
     <hx-page-header title="Control room" subtitle="What needs a person?">
-      <app-notify-switch hxPageActions />
+      <div hxPageActions class="page-actions">
+        <!-- Before the filter: Tab goes on from the filter into the lists. -->
+        <app-notify-switch />
+        @if (!nothing() && store.state()) {
+          <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
+        }
+      </div>
     </hx-page-header>
     <app-notify-problem />
     @if (nothing()) {
@@ -138,7 +140,6 @@ import { Workers } from "./workers";
         the dispatcher accept an issue; it appears here by itself.
       </p>
     } @else if (store.state(); as state) {
-      <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
       @if (lists(); as lists) {
         <div class="columns">
           <div class="lists" appKeepFocus>

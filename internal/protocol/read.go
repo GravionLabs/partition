@@ -20,9 +20,11 @@ const (
 	PathItemEvents = "/v1/item-events"
 	// PathTotals takes the query parameters since, until and repo.
 	PathTotals = "/v1/totals"
+	PathReport = "/v1/report"
 	// PathTrends takes since, until, time_zone and repo.
 	PathTrends = "/v1/trends"
 	PathFlows  = "/v1/flows"
+	PathIntake = "/v1/intake"
 )
 
 // PathSettings is where a signed-in person reads the settings, with GET, and
@@ -227,7 +229,8 @@ const MaxWriteBytes = 4 << 10
 // Why they are refused, beside RefusedNoRight, RefusedInvalid,
 // RefusedTooLarge, RefusedInvalidValue and RefusedNoWorker.
 const (
-	// RefusedNoRepo: the repository is granted to no user.
+	// RefusedNoRepo: the repository is granted to no user; for the open issues,
+	// there is none, the reader may not see it or it is switched off.
 	RefusedNoRepo = "no_repo"
 	// RefusedNotHandedOver: the item is not handed over.
 	RefusedNotHandedOver = "not_handed_over"
@@ -470,6 +473,8 @@ const WorkerSilentAfter = 2 * time.Minute
 const (
 	WaitPaused           = "paused"
 	WaitCostLimit        = "daily_cost_limit"
+	WaitUserDisabled     = "user_disabled"
+	WaitNotGranted       = "not_granted"
 	WaitNoWorker         = "no_worker"
 	WaitNoWorkerSeen     = "no_worker_seen"
 	WaitNoWorkerWithTags = "no_worker_with_tags"
@@ -478,6 +483,27 @@ const (
 	WaitSlotLimit        = "slot_limit"
 	WaitQueued           = "queued"
 )
+
+// Why the reader cannot read a repository: the code of a ReadUnreadableRepo.
+const (
+	UnreadableBaseBranchMissing = "base_branch_missing"
+	UnreadableNotReachable      = "not_reachable"
+	UnreadableNoPermission      = "no_permission"
+	UnreadableReadFailed        = "read_failed"
+)
+
+// ReadUnreadableRepo is a repository whose last read by the reader of GitHub
+// failed.
+type ReadUnreadableRepo struct {
+	Repo string `json:"repo"`
+	Code string `json:"code"`
+	// Reason is the fixed sentence of the code.
+	Reason string `json:"reason"`
+	// Branch is the missing base branch, only of base_branch_missing.
+	Branch string `json:"branch,omitempty"`
+	// Since is the first failure in a row.
+	Since time.Time `json:"since"`
+}
 
 // ReadState is the answer of GET /v1/state.
 type ReadState struct {
@@ -494,6 +520,9 @@ type ReadState struct {
 	// waits in them is unknown. A dispatcher of an older release sends neither.
 	BlockedIssues []ReadBlockedIssue `json:"blocked_issues,omitzero"`
 	UnreadRepos   []string           `json:"unread_repos,omitzero"`
+	// UnreadableRepos are the reader's repositories whose last read failed. It
+	// is left out when there is none, also by a dispatcher of an older release.
+	UnreadableRepos []ReadUnreadableRepo `json:"unreadable_repos,omitempty"`
 	// Pauses are those that hold, of the instance and of the reader's
 	// repositories. A dispatcher of an older release sends none.
 	Pauses []ReadPause `json:"pauses,omitzero"`
@@ -545,13 +574,17 @@ const (
 	RhythmWaiting    = "waiting"
 	RhythmUnread     = "github_unread"
 	RhythmRefused    = "refused"
+	// RhythmProposals: too many proposals are open for an observation.
+	RhythmProposals = "open_proposals"
 )
 
 // ReadRhythm is the rhythm of a kind of task in a repository.
 type ReadRhythm struct {
-	Repo       string `json:"repo"`
-	Kind       string `json:"kind"`
-	EveryWeeks int    `json:"every_weeks"`
+	Repo string `json:"repo"`
+	Kind string `json:"kind"`
+	// One of EveryDays and EveryWeeks is set; a project review has weeks.
+	EveryDays  int    `json:"every_days,omitempty"`
+	EveryWeeks int    `json:"every_weeks,omitempty"`
 	At         string `json:"at"`
 	TimeZone   string `json:"time_zone"`
 	// NextDue is when the next task is due; in the past while it does not
@@ -651,6 +684,26 @@ type ReadTask struct {
 	// Waiting and Lease are its session that waits or runs.
 	Waiting *ReadWaitingJob `json:"waiting,omitempty"`
 	Lease   *ReadLease      `json:"lease,omitempty"`
+	// RequestedAt is when the task was requested and EndedAt when it ended,
+	// only for one that has. A dispatcher of an older release sends neither.
+	RequestedAt *time.Time `json:"requested_at,omitempty"`
+	EndedAt     *time.Time `json:"ended_at,omitempty"`
+	// Wrote are the issues and pull requests of the task's repository that the
+	// log names as written by it; absent without one, which also holds for the
+	// kinds the log names none for. A dispatcher of an older release sends none.
+	Wrote []ReadWritten `json:"wrote,omitempty"`
+}
+
+// The types of a ReadWritten.
+const (
+	WrittenIssue = "issue"
+	WrittenPull  = "pull"
+)
+
+// ReadWritten is an issue or pull request a task wrote.
+type ReadWritten struct {
+	Type   string `json:"type"`
+	Number int    `json:"number"`
 }
 
 // ReadBlockedIssue is an issue with the accept label that only open blockers
@@ -679,6 +732,9 @@ const (
 type ReadWorker struct {
 	User string `json:"user"`
 	Name string `json:"name"`
+	// UserDisabled marks a worker of a user who is switched off; a dispatcher
+	// of an older release does not send it.
+	UserDisabled bool `json:"user_disabled,omitempty"`
 	// Version is empty when the worker named none: it is unknown.
 	Version string `json:"version,omitempty"`
 	// VersionDiffers is set when the versions of the worker and of the
@@ -706,8 +762,13 @@ type ReadWorker struct {
 	// SlotsBy says why that holds, one of the SlotsBy codes, and SlotsUntil
 	// when it changes by itself. A dispatcher of an older release sends
 	// neither.
-	SlotsBy         string         `json:"slots_by,omitempty"`
-	SlotsUntil      *time.Time     `json:"slots_until,omitempty"`
+	SlotsBy    string     `json:"slots_by,omitempty"`
+	SlotsUntil *time.Time `json:"slots_until,omitempty"`
+	// KeptWorktrees is the number of the kept worktrees on the machine of the
+	// worker and KeptBytes their size, as of its last registration. Both are
+	// absent when it did not report.
+	KeptWorktrees   *int           `json:"kept_worktrees,omitempty"`
+	KeptBytes       *int64         `json:"kept_bytes,omitempty"`
 	LastSeen        *time.Time     `json:"last_seen,omitempty"`
 	AccountsAtLimit []LimitAccount `json:"accounts_at_limit"`
 }
@@ -736,6 +797,10 @@ type ReadItem struct {
 	User           string `json:"user"`
 	Step           string `json:"step"`
 	HandoverReason string `json:"handover_reason,omitempty"`
+	// HandoverCode is the kind of that reason (docs/handover.md); absent for a
+	// handover recorded before there were codes. A dispatcher of an older
+	// release does not send it.
+	HandoverCode string `json:"handover_code,omitempty"`
 	// HandoverSince is when the item was handed over, only for an item in the
 	// step handover. A dispatcher of an older release does not send it.
 	HandoverSince *time.Time `json:"handover_since,omitempty"`
@@ -821,6 +886,9 @@ type ReadReview struct {
 	// Commit is the reviewed commit; the lines of the findings are those of it.
 	Commit   string    `json:"commit"`
 	Findings []Finding `json:"findings"`
+	// Evidence is what the review shows for the acceptance criteria; it is left
+	// out when the review has none that can be read.
+	Evidence []Evidence `json:"evidence,omitempty"`
 }
 
 // ReadItemEvents is the answer of GET /v1/item-events: a part of the events
@@ -865,6 +933,123 @@ type ReadTotals struct {
 	MedianWaitedForStartSeconds *int64   `json:"median_waited_for_start_seconds"`
 	MedianStartToMergedSeconds  *int64   `json:"median_start_to_merged_seconds"`
 	Cost                        ReadCost `json:"cost"`
+}
+
+// ReadReport is the answer of GET /v1/report: the quality and disturbance
+// figures of the period since until, without until, the rates derived from
+// them and its items, of what the reader may see. It has no text of a finding
+// and no reason of a handover.
+type ReadReport struct {
+	Version int       `json:"version"`
+	Since   time.Time `json:"since"`
+	Until   time.Time `json:"until"`
+	Repo    string    `json:"repo,omitempty"`
+	// ReadAt is when the figures were worked out.
+	ReadAt           time.Time `json:"read_at"`
+	Merged           int       `json:"merged"`
+	MergedByHand     int       `json:"merged_by_hand"`
+	Reverted         int       `json:"reverted"`
+	Handovers        int       `json:"handovers"`
+	Conflicts        int       `json:"conflicts"`
+	RepairSessions   int       `json:"repair_sessions"`
+	RepairsGaveBack  int       `json:"repairs_gave_back"`
+	StoppedSessions  int       `json:"stopped_sessions"`
+	LeaseLosses      int       `json:"lease_losses"`
+	FaultsAfterMerge int       `json:"faults_after_merge"`
+	ItemsWithFault   int       `json:"items_with_fault"`
+	// MedianMergeToReportSeconds is null without a fault.
+	MedianMergeToReportSeconds *int64            `json:"median_merge_to_report_seconds"`
+	Faults                     []ReadReportBug   `json:"faults"`
+	UnknownCauses              []ReadReportBug   `json:"unknown_causes"`
+	WithoutCause               []ReadReportBug   `json:"without_cause"`
+	Bases                      []ReadReportBase  `json:"bases"`
+	FlakyChecks                []ReadReportFlaky `json:"flaky_checks"`
+	Rates                      ReadReportRates   `json:"rates"`
+	Items                      []ReadReportItem  `json:"items"`
+}
+
+// ReadReportBug is a bug issue that counts, with the issue it names as its
+// cause.
+type ReadReportBug struct {
+	Repo  string `json:"repo"`
+	Issue int    `json:"issue"`
+	// Item is absent for a bug issue without a cause.
+	Item int `json:"item,omitempty"`
+	// MergeToReportSeconds is set for a fault only.
+	MergeToReportSeconds *int64 `json:"merge_to_report_seconds,omitempty"`
+}
+
+// ReadReportBase is the red time of the base of a repository in the period.
+type ReadReportBase struct {
+	Repo       string `json:"repo"`
+	RedTimes   int    `json:"red_times"`
+	RedSeconds int64  `json:"red_seconds"`
+	RedAtEnd   bool   `json:"red_at_end"`
+}
+
+// ReadReportFlaky is a check that failed and later passed on the same commit.
+type ReadReportFlaky struct {
+	Repo        string   `json:"repo"`
+	Check       string   `json:"check"`
+	Commits     []string `json:"commits"`
+	FixSessions int      `json:"fix_sessions"`
+}
+
+// ReadReportRates are the rates of a period; a rate without data is null.
+type ReadReportRates struct {
+	FirstRoundReviews       int      `json:"first_round_reviews"`
+	FirstRoundApprovals     int      `json:"first_round_approvals"`
+	FirstRoundApprovalShare *float64 `json:"first_round_approval_share"`
+	ReviewRoundsPerItem     *float64 `json:"review_rounds_per_item"`
+	// NewFindings is null when no item was merged.
+	NewFindings          []ReadReportKind `json:"new_findings_per_merged_item"`
+	HandoverRate         *float64         `json:"handover_rate"`
+	HandoverCodes        []ReadReportCode `json:"handover_codes"`
+	FaultsPerMergedItem  *float64         `json:"faults_per_merged_item"`
+	CostPerMergedItemUSD *float64         `json:"cost_usd_per_merged_item"`
+	CostSessions         ReadCoverage     `json:"cost_per_merged_item_coverage"`
+}
+
+// ReadReportKind is the new findings of one kind per merged item.
+type ReadReportKind struct {
+	Kind          FindingKind `json:"kind"`
+	PerMergedItem float64     `json:"findings_per_merged_item"`
+}
+
+// ReadReportCode is how often handovers had a code; "unknown" is that of a
+// handover from before there were codes.
+type ReadReportCode struct {
+	Code  string `json:"code"`
+	Count int    `json:"count"`
+}
+
+// ReadCoverage is the number of ended sessions a cost is known for, of all of
+// them.
+type ReadCoverage struct {
+	Known    int `json:"known_sessions"`
+	Sessions int `json:"sessions"`
+}
+
+// ReadReportItem is an item of the period.
+type ReadReportItem struct {
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	Outcome string `json:"outcome"`
+	// LeadSeconds is null for an item that was not merged.
+	LeadSeconds *int64         `json:"lead_seconds"`
+	Sessions    map[string]int `json:"sessions"`
+	// CostUSD is the sum of the known costs, null when none is known.
+	CostUSD             *float64 `json:"cost_usd"`
+	SessionsWithoutCost int      `json:"sessions_without_cost"`
+	ReviewRounds        int      `json:"review_rounds"`
+}
+
+// ValidateReadReport checks the report of a period against its schema.
+func ValidateReadReport(data []byte) error {
+	if _, err := check("read-report.schema.json", data); err != nil {
+		return fmt.Errorf("read report: %w", err)
+	}
+	return nil
 }
 
 // ReadCost is the cost of the sessions of a period that ended.
@@ -936,6 +1121,31 @@ type ReadTrendWorkerDay struct {
 	Day string `json:"day"`
 	// BusySeconds is the time of all its sessions together, null without one.
 	BusySeconds *int64 `json:"busy_seconds"`
+}
+
+// ReadIntake is the answer of GET /v1/intake: the open proposals and the
+// issues with the accept label that are not accepted, by repository and number.
+type ReadIntake struct {
+	Version int       `json:"version"`
+	ReadAt  time.Time `json:"read_at"`
+	// UnreadRepos were not read completely yet, so their issues with the
+	// accept label may be missing.
+	Issues      []ReadIntakeIssue `json:"issues"`
+	UnreadRepos []string          `json:"unread_repos"`
+}
+
+// ReadIntakeIssue is an issue of the intake. Code is proposal, skip_label,
+// no_mark, mark_outdated, blocked or requires. A proposal that was not read
+// since the start has no Title and CreatedAt, and ReadAt is when the log last
+// saw it open.
+type ReadIntakeIssue struct {
+	Repo      string     `json:"repo"`
+	Number    int        `json:"number"`
+	User      string     `json:"user"`
+	Title     string     `json:"title,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	ReadAt    time.Time  `json:"read_at"`
+	Code      string     `json:"code"`
 }
 
 // ReadFlows is the answer of GET /v1/flows: the registered flows and the
@@ -1068,6 +1278,14 @@ func ValidateReadTrends(data []byte) error {
 func ValidateReadFlows(data []byte) error {
 	if _, err := check("read-flows.schema.json", data); err != nil {
 		return fmt.Errorf("read flows: %w", err)
+	}
+	return nil
+}
+
+// ValidateReadIntake checks the intake against its schema.
+func ValidateReadIntake(data []byte) error {
+	if _, err := check("read-intake.schema.json", data); err != nil {
+		return fmt.Errorf("read intake: %w", err)
 	}
 	return nil
 }

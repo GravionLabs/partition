@@ -201,10 +201,10 @@ func (r Report) flowGroups() []FlowGroup {
 	}
 	sums := map[key]*sum{}
 	for _, i := range r.Items {
-		merged := i.Outcome == Merged || i.Outcome == MergedByHand
-		if merged && !i.inPeriod {
+		if !i.inWork() {
 			continue
 		}
+		merged := i.Outcome == Merged || i.Outcome == MergedByHand
 		ref := store.ItemRef{Repo: i.Repo, Number: i.Number}
 		k := key{name: unknown}
 		if f, ok := r.grouped.flows[ref]; ok {

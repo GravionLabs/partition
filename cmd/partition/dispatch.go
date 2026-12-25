@@ -211,7 +211,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	for _, warning := range repos.Current().UnknownNames() {
 		logger.Warn("config " + *configPath + ": " + warning)
 	}
-	for _, kind := range []string{flow.KindObserve, flow.KindProjectReview} {
+	for _, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview} {
 		run, week := settings.TaskCostLimits(kind)
 		if err := dispatcher.RecordCostLimits(ctx, s, kind, dispatcher.CostLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -226,6 +226,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		source.UseRepositories(func() github.Repositories { return repos.Current() })
 		source.UseItems(s)
+		repos.OnChange(func(f *config.File) { source.KeepUnreadable(f) })
 		source.UseCollecting(func(ctx context.Context, repo string) ([]int, error) {
 			return dispatcher.CollectingIssues(ctx, s, repo)
 		})
@@ -239,10 +240,14 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	var blocked func() ([]store.BlockedIssue, []string)
 	var blockedOf func([]string) ([]store.BlockedIssue, []string)
+	var held func([]string) ([]store.HeldIssue, []string)
+	var unreadableOf func([]string) []store.UnreadableRepo
 	if source != nil {
-		blockedOf = source.BlockedOf
+		blockedOf, held, unreadableOf = source.BlockedOf, source.HeldOf, source.UnreadableOf
 	}
-	// Without GitHub the blocked issues of a demo are those it brought in.
+	var seenProposal func(string, int) (dispatcher.SeenProposal, bool)
+	// Without GitHub the blocked issues and the intake of a demo are those it
+	// brought in.
 	demoed := false
 	if source == nil {
 		if demoed, err = demo.Loaded(ctx, s); err != nil {
@@ -256,6 +261,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 				return 1
 			}
 			blocked = func() ([]store.BlockedIssue, []string) { return issues, nil }
+			intake, err := demo.LoadIntake(ctx, s)
+			if err != nil {
+				fmt.Fprintf(stderr, "partition: %v\n", err)
+				return 1
+			}
+			held, seenProposal = intake.HeldOf, intake.SeenProposal
 		}
 	}
 	var tracker dispatcher.Tracker
@@ -263,6 +274,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var closed func(repo string)
 	var issues dispatcher.IssueTracker
 	var dependencies dispatcher.DependencyTracker
+	var scanning dispatcher.CodeScanningTracker
 	var plans dispatcher.PlanTracker
 	var proposals dispatcher.ProposalTracker
 	var releases dispatcher.ReleaseHost
@@ -276,6 +288,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		marks, refine = gh.client, gh.client
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
 		dependencies = gh.client
+		scanning = gh.client
 		proposals = gh.client
 		releases = gh.client
 		sync = gh.client
@@ -284,13 +297,16 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
 		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync,
-		Issues: issues, Dependencies: dependencies, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
+		Issues: issues, Dependencies: dependencies, CodeScanning: scanning, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
 		Rhythms:     rhythms,
 		Refinements: refinements,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
+	}
+	if seenProposal == nil {
+		seenProposal = reactor.SeenProposal
 	}
 	exchange := &dispatcherExchange{
 		path: binary, config: *configPath, dir: settings.Dir(), pidFile: *pidFile, pool: pool, store: s, logger: logger,
@@ -310,8 +326,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		server, err := dispatcher.New(dispatcher.Options{
 			Store: s, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
 			Logger: logger, Blocked: blocked, BlockedOf: blockedOf, Web: webOptions,
+			UnreadableOf: unreadableOf,
+			Held:         held, SeenProposal: seenProposal,
 			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
 			ReachableRepositories: reachableRepositories(gh),
+			OpenIssues:            openIssues(gh),
+			Installation:          installations(gh),
 			WorkerListener:        workerListener(pair, *listen),
 			BackupWarnAfter:       backupWarnAfter,
 			Reactor:               reactor.Loop(),
@@ -487,8 +507,25 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// openIssues is how the dispatcher reads the open issues, the same with either
+// reader; nil without a GitHub App.
+func openIssues(gh *githubSettings) dispatcher.OpenIssueReader {
+	if gh == nil {
+		return nil
+	}
+	return gh.client
+}
+
 // reachableRepositories is how the dispatcher lists the repositories of the
 // GitHub App; nil without one.
+// installations reads installations of the app; nil without one.
+func installations(gh *githubSettings) func(context.Context, string) (github.Installation, error) {
+	if gh == nil {
+		return nil
+	}
+	return gh.client.Installation
+}
+
 func reachableRepositories(gh *githubSettings) func(context.Context) (protocol.ReachableRepositories, error) {
 	if gh == nil {
 		return nil
@@ -521,14 +558,14 @@ func workerListener(pair tls.Certificate, listen string) dispatcher.WorkerListen
 func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	verifier, err := webauth.New(webauth.Options{
 		Issuer: c.Issuer, Audience: c.Audience, KeysURL: c.KeysURL, Roots: c.Roots,
-		RolesClaim: c.RolesClaim, AdminRole: c.AdminRole, OperatorRole: c.OperatorRole,
+		RolesClaim: c.RolesClaim, AdminRole: c.AdminRole, OperatorRole: c.OperatorRole, PromptEditorRole: c.PromptEditorRole,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &dispatcher.WebOptions{
 		Verifier: verifier, Issuer: c.Issuer, IssuerOrigin: c.Origin(), ClientID: c.ClientID,
-		CLIClientID: c.CLIClientID,
+		CLIClientID: c.CLIClientID, PromptEditorRole: c.PromptEditorRole,
 	}, nil
 }
 
@@ -576,7 +613,7 @@ func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
 	}
-	client, err := github.NewClient(github.ClientOptions{AppID: app.ID, Key: key, Logger: logger})
+	client, err := github.NewClient(github.ClientOptions{AppID: app.ID, Key: key, APIURL: githubAPIURL, Logger: logger})
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
 	}

@@ -15,11 +15,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 )
 
 type proposalIssue struct {
 	Number        int        `json:"number"`
+	Title         string     `json:"title"`
+	CreatedAt     time.Time  `json:"created_at"`
+	Labels        []label    `json:"labels"`
 	Body          string     `json:"body"`
 	State         string     `json:"state"`
 	StateReason   string     `json:"state_reason"`
@@ -48,7 +52,9 @@ func (i proposalIssue) proposal() (events.ProposalIssue, bool) {
 
 // state is the issue without a mark.
 func (i proposalIssue) state() events.ProposalIssue {
-	p := events.ProposalIssue{Number: i.Number, Open: i.State == "open", StateReason: i.StateReason}
+	p := events.ProposalIssue{Number: i.Number, Open: i.State == "open", StateReason: i.StateReason,
+		IssueTitle: i.Title, CreatedAt: i.CreatedAt.UTC(),
+		Refining: issue{Labels: i.Labels}.hasLabel(config.RefinementLabel)}
 	if i.ClosedAt != nil {
 		p.ClosedAt = i.ClosedAt.UTC()
 	}

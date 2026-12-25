@@ -80,6 +80,14 @@ Names: command line `item resume`; protocol `/v1/give-back`, the event `item.res
 
 _Avoid_: resume (only as the name of the command), retry, unpause
 
+### Grant
+
+A grant is the right of a user's workers to take that user's jobs of one repository, which a switched-off user keeps and cannot use.
+
+Names: command line `user grant` and `user revoke`; protocol the reason `not_granted`; labels none; web app "The repository is not granted to its user."
+
+_Avoid_: permission, access
+
 ### Handover
 
 A handover is the passing of an item to a person, who has to decide or act.
@@ -112,6 +120,14 @@ Names: command line `health`; protocol `GET /healthz` with the parts `store`, `r
 
 _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
+### Intake
+
+The intake is what waits before it can be an item: the open proposals and the issues with the accept label that are not accepted.
+
+Names: command line none; protocol `/v1/intake`, with the codes `proposal`, `skip_label`, `no_mark`, `mark_outdated`, `blocked`, `requires` and `kind_refused`; labels none; web app "Intake".
+
+_Avoid_: backlog, inbox
+
 ### Item
 
 An item is an issue as partition delivers it, with its state in the dispatcher.
@@ -128,11 +144,19 @@ Names: command line "waiting" and "running" in `partition status`; protocol `job
 
 _Avoid_: task, run, work item
 
+### Kept worktree
+
+A kept worktree is the worktree of a stopped session that stays on the machine of its worker because the session left commits no remote has.
+
+Names: command line `partition worker kept` and "kept worktrees" in `partition status`; protocol `kept_worktrees` and `kept_bytes`; labels none; web app "kept worktree".
+
+_Avoid_: leftover, orphaned worktree
+
 ### Kind of work
 
 A kind of work is what an issue asks for, such as a delivery or a report, and decides which flow and policy it takes.
 
-Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them (named kinds with labels of their own are planned, [#380](https://github.com/GravionLabs/partition/issues/380)); web app none.
+Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them, `flow:risky`, `flow:bug` and `flow:docs` (named kinds with labels of their own are planned, [#380](https://github.com/GravionLabs/partition/issues/380)); web app none.
 
 _Avoid_: issue type, category
 
@@ -152,6 +176,14 @@ Names: command line the table of the parts of `partition report`; protocol none;
 
 _Avoid_: phase, stage
 
+### Picture
+
+A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request; a policy names the paths whose change needs one.
+
+Names: command line `flows.<name>.pictures` in `partition.yaml`; protocol none; labels none; web app none.
+
+_Avoid_: screenshot (those of `scripts/screenshots.sh` are of the web app for the site), attachment
+
 ### Place
 
 A place is the turn of a waiting job among the jobs of its user that a free slot is all they wait for, in the order the claim would take them.
@@ -167,6 +199,14 @@ A policy is the settings a flow decides by, such as its steps, tiers, budget and
 Names: command line `flows.<name>` in `partition.yaml`; protocol `policy` of a route in `/v1/flows`; labels none; web app none.
 
 _Avoid_: profile, configuration (the whole file), flow
+
+### Protected path
+
+A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it, and some of them never.
+
+Names: command line none; protocol the reason `protected_path` and `protected` of the action `merge`; labels none; web app "The pull request changes a protected path, so a person has to merge it."
+
+_Avoid_: forbidden path, locked file
 
 ### Proposal
 
@@ -191,6 +231,14 @@ A ready mark is the comment by which a person accepts the current text of an iss
 Names: command line `issue ready`; protocol none; labels none, it goes with the accept label; web app "ready mark".
 
 _Avoid_: release (of an issue), approval
+
+### Release check
+
+A release check is the task that tries what a release published and reports for each point of the instructions of the repository whether it holds.
+
+Names: command line `settings repo set --release-check`; protocol `release-check`, the result shape `release_points`; labels none; web app "Check after the release" in the settings.
+
+_Avoid_: smoke test, test of the candidate (which is before the release)
 
 ### Release record
 
@@ -282,9 +330,9 @@ _Avoid_: project audit, `flow:review` (which reviews an application for an issue
 
 ### Rhythm
 
-A rhythm is how often, set per repository, the dispatcher starts a task of a kind by itself: every so many weeks at a time of day of a time zone.
+A rhythm is how often, set per repository, the dispatcher starts a task of a kind by itself: every so many days or weeks at a time of day of a time zone, for `project-review` in weeks only, and also for `observe` and `learn`.
 
-Names: command line `settings repo set --review-every`; protocol `rhythms` and `rhythm.noted`; labels none; web app "Review rhythm".
+Names: command line `settings repo set --review-every`, `--observe-every` and `--learn-every`; protocol `rhythms` and `rhythm.noted`; labels none; web app "Review rhythm".
 
 _Avoid_: schedule (which is that of the slots of a worker), timer, cron
 
@@ -298,9 +346,9 @@ _Avoid_: plan (which is the comment of a planning task), review
 
 ### Collecting issue
 
-A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run.
+A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run, and in whose comments a person answers and releases.
 
-Names: command line none; protocol `refine.listed`, `refine.shown`, `refine.commented`, `refine.answered` and the reason `refinement`; labels `partition:refinement`; web app none.
+Names: command line none; protocol `refine.listed`, `refine.shown`, `refine.commented`, `refine.answered`, `refine.release_asked`, `refine.released`, `refine.release_answered` and the reason `refinement`; labels `partition:refinement`; web app none.
 
 _Avoid_: summary issue, refinement issue
 
@@ -316,7 +364,7 @@ _Avoid_: reply, feedback
 
 A refine run is the refinement of several issues of one repository together, with one `refine` task for each, started by a person, at a time of day or shortly after the refine label was set.
 
-Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switches "Refine runs" and "Refine runs shortly after the label" and the fields "Refine at", "Refine label" and "Issues of a refine run".
+Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switches "Refine runs" and "Refine runs shortly after the label" and the fields "Refine at", "Refine label", "Issues of a refine run" and "Labels a refine release takes off".
 
 _Avoid_: batch, refinement (which is the result for one issue)
 

@@ -63,6 +63,10 @@ const (
 	// commit Head, with the cause Name; the answer is the event
 	// EventTestStarted.
 	ActionStartTest = "start_test"
+	// ActionStartCheck starts the task that checks a finished release, at the
+	// commit Head, with the cause Name. It has no answer the release decides
+	// about: the check never changes the release.
+	ActionStartCheck = "start_check"
 	// ActionDropTest takes back the task Task, the test of a release that was
 	// stopped, unless a worker has it.
 	ActionDropTest = "drop_test"
@@ -167,8 +171,17 @@ type Policy struct {
 	ConflictBudget int `json:"conflict_budget,omitempty"`
 	// StrongFrom is the first session, counted from 1, on the strong tier.
 	StrongFrom int `json:"strong_from"`
-	// Prompts holds the prompt text per role.
+	// Prompts holds the prompt text per role. With PromptsAtJob only those the
+	// configuration names; without it, as items accepted before have it, a
+	// copy of every prompt of the policy.
 	Prompts map[string]string `json:"prompts"`
+	// PromptsAtJob has a role without a prompt in Prompts take the default of
+	// the running version when its job is made.
+	PromptsAtJob bool `json:"prompts_at_job,omitempty"`
+	// PromptVersions is the version of each role whose prompt in Prompts a
+	// person stored. The dispatcher sets it for a decision; it is in no stored
+	// policy.
+	PromptVersions map[string]int64 `json:"prompt_versions,omitempty"`
 	// MergeMethod is merge, squash or rebase; empty is squash.
 	MergeMethod string `json:"merge_method,omitempty"`
 	// ChecksTimeoutMinutes bounds the wait for the checks of an approved
@@ -194,6 +207,9 @@ type Policy struct {
 	// the findings and what changed since, else empty for a full review; see
 	// PolicyRepeatReview.
 	RepeatReview string `json:"repeat_review,omitempty"`
+	// Pictures are the paths whose change needs pictures linked in the pull
+	// request; see PolicyPictures and NeedsPictures.
+	Pictures []string `json:"pictures,omitempty"`
 	// Release is the section release of the repository; only the flow of a
 	// release has it.
 	Release *ReleaseSettings `json:"release,omitempty"`
@@ -238,6 +254,9 @@ type Job struct {
 	// Priority orders the jobs a worker may take, from PriorityFirst to
 	// PriorityLast; zero is PriorityFirst.
 	Priority int `json:"priority,omitempty"`
+	// PromptVersion is the version of the stored prompt Prompt was made from;
+	// zero for a default or a file.
+	PromptVersion int64 `json:"prompt_version,omitempty"`
 }
 
 // Bounds of Job.Priority.
@@ -270,6 +289,12 @@ type Action struct {
 	Method string   `json:"method,omitempty"`
 	// Sync is set on the merge of the solution of a conflict.
 	Sync *SyncMerge `json:"sync,omitempty"`
+	// Protected is set on a merge the rule of the protected paths holds for:
+	// default from v12 on.
+	Protected *ProtectedMerge `json:"protected,omitempty"`
+	// Pictures are the paths of Policy.Pictures on a merge: a pull request
+	// that changes one and links no picture is refused with RefusedNoPictures.
+	Pictures []string `json:"pictures,omitempty"`
 	// Name and At are a timer: the dispatcher appends timer.fired with both
 	// once At has passed, once per item, name and time. A claim and a release
 	// have the name of the claim and its end.
@@ -281,6 +306,14 @@ type Action struct {
 	Task int `json:"task,omitempty"`
 	// Report is what a publish writes.
 	Report *protocol.Report `json:"report,omitempty"`
+}
+
+// ProtectedMerge is what the rule of the protected paths needs of the item. In
+// the repository that has a list of them the dispatcher leaves a protected path
+// to a person unless the accepted text names it.
+type ProtectedMerge struct {
+	// Touches are the paths of the Touches: line of the accepted text.
+	Touches []string `json:"touches,omitempty"`
 }
 
 // NewEvent is an event to append to the log of the item. The dispatcher makes
@@ -373,6 +406,8 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a read of a release run needs a commit")
 		case a.Kind == ActionStartTest && (a.Name == "" || a.Head == ""):
 			return errors.New("flow: a start of a test needs a cause and a commit")
+		case a.Kind == ActionStartCheck && (a.Name == "" || a.Head == ""):
+			return errors.New("flow: a start of a check needs a cause and a commit")
 		case a.Kind == ActionDropTest && a.Task <= 0:
 			return errors.New("flow: a drop of a test needs a task")
 		case a.Kind == ActionOpenRelease && (a.Name == "" || a.Head == ""):
@@ -389,7 +424,7 @@ func Check(item Item, policy Policy, d Decision) error {
 			return fmt.Errorf("flow: a handover needs a known code, not %q", a.Code)
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults &&
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionStartCheck && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults &&
 			a.Kind != ActionOpenRelease && a.Kind != ActionReadRelease && a.Kind != ActionMergeRelease && a.Kind != ActionCloseRelease && a.Kind != ActionPublishReport:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
@@ -448,10 +483,11 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, Draft{}, Report{}, Task{Kind: KindAnswer},
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, Draft{}, Report{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
-		ProjectReview{}, Release{})
+		ProjectReview{}, Release{}, ReleaseV2{},
+		Task{Kind: KindReleaseCheck})
 	if err != nil {
 		panic(err)
 	}

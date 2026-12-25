@@ -84,7 +84,30 @@ A worker that follows the [settings of the store](#settings-of-a-worker) also se
 | `max_slots` | the bound its machine sets for the slots, at least 1 |
 | `refused` | the keys it did not apply, at most 32, each with `key` (1 to 64 characters) and `reason` (at most 200), both without control characters |
 
-A worker may register again while it runs, for example to say that it applies a new revision. Its leases stay. What a registration leaves out is none. A dispatcher that does not know the fields ignores them.
+A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept-branches)), in two optional fields:
+
+```json register.request
+{
+  "protocol_version": 1,
+  "name": "laptop",
+  "tags": ["macos"],
+  "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
+  "slots": 2,
+  "kept_worktrees": 2,
+  "kept_bytes": 1400000000
+}
+```
+
+| Field | Meaning |
+| :-- | :-- |
+| `kept_worktrees` | the number of its kept worktrees, 0 when it has none |
+| `kept_bytes` | the size of their files in bytes |
+
+A worker sends both or neither: neither before it has counted them after its start and after a count that failed. The dispatcher takes one without the other as neither.
+
+A worker may register again while it runs, for example to say that it applies a new revision or that it keeps another worktree. Its leases stay. What a registration leaves out is none. A dispatcher that does not know the fields ignores them.
+
+A worker whose user is [switched off](running.md#take-a-right-away) is refused with the reason of a revoked token. Its token still serves `heartbeat`, `events` and `result` of a live lease, and `pull` is answered without a job, not with 401, which would end the worker.
 
 ## Settings of a worker
 
@@ -427,13 +450,16 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | `investigation` | `report` with `summary` (2000 characters), `sections` (at most 6; `title` 100, `text` 1500), `findings` (at most 20; `severity` `critical`, `high`, `medium` or `low`, `security`, `title` 100, `place` 200, `evidence` 600, `proposal` 500), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
 | `project_review` | `report` with `summary` (2000 characters), `findings` (at most 20; `part` `state`, `gap`, `improvement` or `comparison`, `severity`, `security`, `title` 100, `evidence` 600, `proposal` 500, `size` `S`, `M` or `L`; a `comparison` has a `url` (300), every other part a `path` (200) and a full `commit`), `projects` (at most 10; `name` 100, `url` 300), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
 | `report_check` | `checks`, at most 20; each `finding` (its number, from 1), `confirmed` and, optional, `security` and `note` (200) |
+| `release_points` | `points`, each `point`, `holds` and `saw` |
 | `candidate_report` | `commit` (the tried commit); `items`, each `item` and `criteria` (each `criterion`, counted from 1 in the list the session was given, `result` `works`, `fails` or `untried`, and `done`, 2000 characters); `faults`, possibly none, each `title` (200 characters), `steps` (4000), `expected` and `observed` (2000) and, when known, `item`, `criterion` and `issue` |
+
+`release_points` is the result of the [check after a release](flow.md#the-check-after-a-release): `points`, 1 to 100, each `point` (500 characters), `holds` (`true` or `false`) and `saw` (2000). It refuses any field it does not name ([`result-release_points.schema.json`](../schema/protocol/result-release_points.schema.json)), and a worker of an earlier version ends such a session as `failed`.
 
 `candidate_report` is the result of the [test of a release candidate](flow.md#the-test-of-a-candidate). It refuses any field it does not name ([`result-candidate_report.schema.json`](../schema/protocol/result-candidate_report.schema.json)). Whether an item or a criterion was given to the session is checked by the release, not here. The protocol version stays 1: a worker of an earlier version starts no harness and ends such a session as `failed` with the summary `The worker does not know the result schema of the job.`, which the release names when it asks a person.
 
 `proposals` is the result of the [learn task](flow.md#learning-from-findings). Like `report` it refuses any field it does not name ([`result-proposals.schema.json`](../schema/protocol/result-proposals.schema.json)), and a worker of an earlier version ends such a session as `failed`.
 
-`report` is the result of the [watching session](flow.md#observing-a-period). Like the seven other strict shapes of the eleven, `investigation`, `report_check`, `project_review`, `proposals`, `refinement`, `refine_answers` and `candidate_report`, it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
+`report` is the result of the [watching session](flow.md#observing-a-period). Like the eight other strict shapes of the twelve, `release_points`, `investigation`, `report_check`, `project_review`, `proposals`, `refinement`, `refine_answers` and `candidate_report`, it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
 
 `investigation` and `report_check` are the results of the sessions of the [report flow](flow.md#the-report-flow). Both refuse any field they do not name ([`result-investigation.schema.json`](../schema/protocol/result-investigation.schema.json), [`result-report_check.schema.json`](../schema/protocol/result-report_check.schema.json)); a result over a limit is refused with the path of the field. A `summary` beside `report` or `checks` is that of the result file, which a worker takes out. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`, so the workers are updated first.
 
@@ -498,7 +524,7 @@ The list is in `$defs/kind` of [`result-verdict.schema.json`](../schema/protocol
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token and the resume rule. [read.md](read.md) describes how it behaves, also the [fields of `data` per event type](read.md#data-of-an-event). The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-trends.schema.json`](../schema/protocol/read-trends.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json) and [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token and the resume rule. [read.md](read.md) describes how it behaves, also the [fields of `data` per event type](read.md#data-of-an-event). The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-trends.schema.json`](../schema/protocol/read-trends.schema.json), [`read-report.schema.json`](../schema/protocol/read-report.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json), [`read-intake.schema.json`](../schema/protocol/read-intake.schema.json), [`read-open-issues.schema.json`](../schema/protocol/read-open-issues.schema.json), [`read-open-issue.schema.json`](../schema/protocol/read-open-issue.schema.json) and [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take-over` on the web listener only, has [`take-over.schema.json`](../schema/protocol/take-over.schema.json) and [`take-over-response.schema.json`](../schema/protocol/take-over-response.schema.json).
 
@@ -516,9 +542,13 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | item events | `GET /v1/item-events?repo=<owner/repo>&number=<n>`, optionally `&after=<position>` and `&limit=<1 to 200>` | 200, a part of the events of the item; 400 without both or for a bad value; 404 for no such item; 409 for a position beyond the last |
 | totals | `GET /v1/totals?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [figures of the period](read.md#figures-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
 | trends | `GET /v1/trends?since=<time>&until=<time>&time_zone=<name>&repo=<owner/repo>` | 200, the [trends of the period](read.md#trends-of-a-period); 400 without `since`, a later `until` in RFC 3339 and a time zone, or for more than 31 days; `repo` is optional |
+| report | `GET /v1/report?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [report of the period](read.md#report-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
 | flows | `GET /v1/flows` | 200, the [flows and the routes to them](read.md#flows-and-routes), the routes by repository only of those the reader may see |
+| intake | `GET /v1/intake` | 200, the [open proposals and the issues that are not accepted](read.md#intake), each with its code, only of repositories the reader may see |
+| open issues | `GET /v1/open-issues?repo=<owner/repo>`, optionally `&refresh=true` | 200, the [open issues partition does not have yet](read.md#open-issues); 400 without `repo` or for a bad value; 404 for no such repository and without a GitHub App; 502 when GitHub could not be read |
+| open issue | `GET /v1/open-issue?repo=<owner/repo>&number=<n>` | 200, the [text of one of them](read.md#open-issues); 400 without both; 404 for no such repository or issue and without a GitHub App; 502 when GitHub could not be read |
 
-The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `last_seen` and `resets_at` are left out when there is none.
+The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `handover_code`, `last_seen` and `resets_at` are left out when there is none.
 
 Additions to version 1, which a reader of the first version ignores; a dispatcher of an older version of partition does not send them:
 
@@ -528,19 +558,23 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `needs` of a waiting job: the tags a worker must have.
 - `reason` of a waiting job: why no worker takes it, one of the codes of [read.md](read.md#why-a-job-waits).
 - `place` and `overlaps` of a waiting job, see [read.md](read.md#places-of-the-waiting-jobs): its turn from 1 among the jobs of its user that wait only for a slot, and the item whose overlap put a later job before it. Both are optional and left out when there is none.
-- The exchanges `findings`, `item events`, `totals`, `trends` and `flows`.
+- The exchanges `findings`, `item events`, `totals`, `trends`, `report`, `flows` and `intake`.
 - `can_take_over`, `can_give_back` and `inactive` of an item, see [read.md](read.md#what-an-item-is).
+- `handover_code` of an item and `code` in the `data` of the `tracker.write` of a handover: the [kind of its reason](handover.md#reasons-by-code). Both are optional, and absent for a handover recorded without one.
 - `handover_since` of an item: when it was handed over, only in the step `handover`, see [read.md](read.md#what-an-item-is).
 - `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
 - In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
 - `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
+- `requested_at`, `ended_at` and `wrote` of a task, see [read.md](read.md#tasks); all three are optional.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
+- `unreadable_repos`: the repositories whose last read failed, see [read.md](read.md#repositories-that-cannot-be-read). Left out when there is none.
 - `priority` and `raised_by` of an item and of a blocked issue, see [read.md](read.md#priorities), absent for a normal one.
 - `red_bases`: the repositories whose base is red, and `waits_for_red_base` of an item whose merge waits for it, see [read.md](read.md#red-bases).
 - `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
 - `follows_settings`, `settings_revision`, `settings_current`, `max_slots` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
+- `kept_worktrees` and `kept_bytes` of a worker: what it keeps of stopped sessions, see [read.md](read.md#kept-worktrees). Both are left out for a worker that did not report.
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
 - The event `setting.changed` with `repo`, `user`, `worker`, `name`, `old`, `new` and `by` in `data`, see [read.md](read.md#settings).
 - `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. An open one names in `commands` what applies now (`approve`, `continue`, `stop`), an ended one has `ended_at`, a released one `released_version` where it is known; all three are optional. In the stream, an event of a release has `item` `null` and names it in `release`.
@@ -556,6 +590,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "workers": [{
     "user": "alice", "name": "laptop", "version": "0.2.0", "version_differs": true, "tags": ["macos"],
     "slots": 2, "used": 1, "free": 1, "last_seen": "2026-12-19T10:00:50Z",
+    "kept_worktrees": 2, "kept_bytes": 1400000000,
     "accounts_at_limit": [{ "harness": "claude", "account": "work", "resets_at": "2026-12-19T15:00:00Z" }]
   }],
   "items": [{
@@ -584,6 +619,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "tasks": [{
     "repo": "acme/shop", "number": 7, "kind": "answer", "user": "alice", "step": "running",
     "sessions_used": 1, "budget": 3, "flow": { "name": "answer", "version": 1 },
+    "requested_at": "2026-12-19T10:00:00Z",
     "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "answer", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
   }],
   "releases": [{
@@ -596,7 +632,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 }
 ```
 
-The findings of an item: the reviews, the oldest first. `path`, `line` and [`kind`](#kind-of-a-finding) are left out when a finding names none; `line` is that of the reviewed `commit`:
+The findings of an item: the reviews, the oldest first. `path`, `line` and [`kind`](#kind-of-a-finding) are left out when a finding names none; `line` is that of the reviewed `commit`. `evidence` holds the entries of the review's [evidence](#evidence) that name a `criterion` and say whether it is `met`; it is left out when there is none:
 
 ```js
 {
@@ -606,7 +642,8 @@ The findings of an item: the reviews, the oldest first. `path`, `line` and [`kin
   "reviews": [{
     "job": "job-16", "time": "2026-12-19T09:55:00Z", "verdict": "changes",
     "commit": "0123456789abcdef0123456789abcdef01234567",
-    "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27, "kind": "wrong-behavior" }]
+    "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27, "kind": "wrong-behavior" }],
+    "evidence": [{ "criterion": "1 the total counts the discount", "met": false, "test": "TestDiscount", "path": "basket.go", "symbol": "Total", "note": "Fails." }]
   }]
 }
 ```

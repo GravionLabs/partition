@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// maxPicture is the size every picture of docs/images/ stays below.
+// maxPicture is the size every picture screenshots.sh takes stays below.
 const maxPicture = 300_000
 
 // shrink returns the PNG with a palette of 256 colors: the most frequent ones

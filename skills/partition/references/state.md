@@ -37,6 +37,8 @@ A waiting job names a `reason` ([all of them](https://github.com/GravionLabs/par
 | `paused` | the pause, with its reason and who asked | [settings.md](settings.md) |
 | `daily_cost_limit` | cost of the day and the limit | wait for the next day, or [settings.md](settings.md) |
 | `no_worker` | is a worker of the user granted the repository? | [repository.md](repository.md) |
+| `user_disabled` | its user was switched off with `partition user disable` | the person runs `partition user enable <user> --by <user>`, if that was not meant |
+| `not_granted` | the repository is not granted to its user | the person runs `partition user grant <user> <owner/repo>`, if that was not meant |
 | `no_worker_seen` | the workers marked `SILENT` | the person starts the worker on its machine |
 | `no_worker_with_tags` | the tags the job needs and those of the workers | the person changes the worker configuration |
 | `no_free_slot` | what runs | wait |
@@ -45,6 +47,8 @@ A waiting job names a `reason` ([all of them](https://github.com/GravionLabs/par
 | `queued` | nothing | wait |
 
 An item without a waiting job may wait for checks or for a red base; `item` shows its events. An issue that only open blockers hold back is listed apart and is no item yet.
+
+A repository whose items do not move at all may be one the dispatcher cannot read: `state` and `partition status` name it, with the reason and since when ([codes](https://github.com/GravionLabs/partition/blob/main/docs/read.md#repositories-that-cannot-be-read)).
 
 An issue that is not taken at all:
 

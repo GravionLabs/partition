@@ -8,16 +8,16 @@ The pull request passed its review and its checks. The dispatcher still does not
 
 ### Where you see it
 
-- **The control room** of the [web app](web-app.md#the-control-room) lists it first, under **Needs you**, with the reason.
+- **The control room** of the [web app](web-app.md#the-control-room) lists it first, under **Needs you**, with a short sentence; **more** opens the reason ([a handover in the web app](web-app.md#a-handover-in-the-web-app)).
 - **`partition status`** lists it under **Handed over**, with the reason and the title ([read the state](running.md#read-the-state)).
 - **On GitHub** the issue has the label `agent:handover` and a comment that starts with `Handed over to a person by the partition dispatcher:` and gives the reason.
 - **A notification**, when you [set one up](running.md#notifications): `partition: handover acme/mobile#44` with the link to the issue. It does not carry the reason.
 
 ### Read the reason and the timeline
 
-Open the item in the web app. Its actions, such as **Open in poimen** and **Give back to partition**, are in the header of the page. The reason stands below the tags and figures of the item, and below it the [timeline](web-app.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused.
+Open the item in the web app. Its actions, such as **Open in poimen** and **Give back to partition**, are in the header of the page. A short sentence, with the reason behind **more**, stands below the tags and figures of the item, and below it the [timeline](web-app.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused.
 
-![The page of the handed-over item acme/mobile #44 in the step handover: its header has the way back to the control room, the main action Open in poimen, then Give back to partition, Open pull request #205 and Open issue; below are tags for repository, step, flow, priority and sessions used, figures, the choice of the priority and a box "Needs you" that says that only a person may merge a change to workflow files, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved and the implement session tagged Succeeded.](images/item-handed-over-light.png)
+![The page of the handed-over item acme/mobile #44 in the step handover: its header has the way back to the control room, the main action Open in poimen, then Give back to partition, Open pull request #205 and Open issue; below are tags for repository, step, flow, priority and sessions used, figures, the choice of the priority and a box "Needs you" that says that only a person may merge a change to workflow files, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved, with the reviewed commit and its criteria, and the implement session tagged Succeeded.](https://gravionlabs.github.io/partition/pictures/item-handed-over-light.png)
 
 The recorded reason names up to three of the files, such as ``the merge was refused: workflow_files: pull request #205 changes `.github/workflows/build.yml`; workflows run with the secrets of the repository, so a person has to merge it``. The web app says `workflow_files` in plain words. On the machine of the dispatcher, [`partition item show`](running.md#see-the-findings-of-an-item) prints the reviews with their findings and the commit each one is of.
 
@@ -36,7 +36,7 @@ Merge the pull request on GitHub with your own account. Do not give the item bac
 
 The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](report.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue; else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
 
-![The page of the item acme/shop #103 in the step merged: its header has Open pull request #206 as the main action beside Open issue, it says that a person merged it after the handover, and the timeline shows the merge of pull request #206 by a person above the entry for the handover, each with its details, and the sessions tagged with their outcomes.](images/item-merged-by-person-light.png)
+![The page of the item acme/shop #103 in the step merged: its header has Open pull request #206 as the main action beside Open issue, it says that a person merged it after the handover, and the timeline shows the merge of pull request #206 by a person above the entry for the handover, each with its details, and the sessions tagged with their outcomes, the review with the reviewed commit and its criteria.](https://gravionlabs.github.io/partition/pictures/item-merged-by-person-light.png)
 
 ## Other ways out
 
@@ -62,7 +62,7 @@ When the change is not wanted: close the issue. The item ends as `closed`, the l
 
 ## Reasons by code
 
-The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The comment on the issue and `partition status` show the sentence only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
+The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The web app shows one short sentence per code, with the reason behind **more**. The comment on the issue and `partition status` show the reason only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
 
 A reason may go on after a semicolon or colon with what a repair session found or the last failed session: the code is that of its start. After a repair session that ended without a verdict, the code is that of the disturbance it looked at, such as `merge_failed`.
 
@@ -70,6 +70,13 @@ A reason may go on after a semicolon or colon with what a repair session found o
 
 - The reason says: `workflows run with the secrets of the repository`
 - What to do: check the workflow files and merge the pull request yourself, as above. Do not give the item back.
+
+### `protected_path`
+
+Only for items of the repository of partition itself on `default` v12 or later ([protected paths](flow.md#protected-paths)).
+
+- The reason says: `changes protected paths a person has to merge`
+- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](running.md#mark-an-issue-as-ready) anew: the item starts again with that line. Workflow files, `docs/adr/`, the list of protected paths and `scripts/verify.sh` you always merge yourself.
 
 ### `merge_refused`
 
@@ -80,6 +87,11 @@ A reason may go on after a semicolon or colon with what a repair session found o
 
 - The reason says: `the merge of #<n> failed <n> times`
 - What to do: read the last error, often a permission of the app or a rule of the repository; repair it and give back, or merge yourself.
+
+### `cost_limit`
+
+- The reason says: `of the issue is reached with a known cost of`
+- What to do: read what the sessions found so far in the log of the item. The limit of an item cannot be raised: ask the rest in a new issue with its own `Cost limit:` line.
 
 ### `budget_used`
 

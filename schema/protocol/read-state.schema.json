@@ -32,15 +32,17 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["repo", "kind", "every_weeks", "at", "time_zone", "next_due"],
+        "required": ["repo", "kind", "at", "time_zone", "next_due"],
+        "oneOf": [{ "required": ["every_days"] }, { "required": ["every_weeks"] }],
         "properties": {
           "repo": { "type": "string", "minLength": 3 },
           "kind": { "type": "string", "minLength": 1 },
+          "every_days": { "type": "integer", "minimum": 1, "maximum": 6 },
           "every_weeks": { "type": "integer", "minimum": 1, "maximum": 26 },
           "at": { "type": "string" },
           "time_zone": { "type": "string" },
           "next_due": { "$ref": "common.schema.json#/$defs/timestamp" },
-          "code": { "enum": ["paused", "task_open", "daily_cost_limit", "cost_limit", "waiting", "github_unread", "refused"] },
+          "code": { "enum": ["paused", "task_open", "daily_cost_limit", "cost_limit", "waiting", "github_unread", "refused", "open_proposals"] },
           "reason": { "type": "string" },
           "skipped": { "type": "string" }
         },
@@ -103,6 +105,9 @@
           "name": {
             "$ref": "common.schema.json#/$defs/name"
           },
+          "user_disabled": {
+            "type": "boolean"
+          },
           "tags": {
             "type": "array",
             "items": {
@@ -158,6 +163,8 @@
           "slots_by": {
             "enum": ["maximum", "schedule", "by_hand"]
           },
+          "kept_worktrees": { "type": "integer", "minimum": 0 },
+          "kept_bytes": { "type": "integer", "minimum": 0 },
           "slots_until": {
             "$ref": "common.schema.json#/$defs/timestamp"
           },
@@ -226,6 +233,9 @@
             "$ref": "common.schema.json#/$defs/name"
           },
           "handover_reason": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "handover_code": {
             "$ref": "common.schema.json#/$defs/name"
           },
           "handover_since": {
@@ -312,7 +322,7 @@
             }
           },
           "reason": {
-            "enum": ["paused", "daily_cost_limit", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "slot_limit", "queued"]
+            "enum": ["paused", "daily_cost_limit", "user_disabled", "not_granted", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "slot_limit", "queued"]
           },
           "place": {
             "type": "integer",
@@ -447,6 +457,21 @@
         "$ref": "common.schema.json#/$defs/name"
       }
     },
+    "unreadable_repos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "code", "reason", "since"],
+        "properties": {
+          "repo": { "$ref": "common.schema.json#/$defs/name" },
+          "code": { "enum": ["base_branch_missing", "not_reachable", "no_permission", "read_failed"] },
+          "reason": { "type": "string", "minLength": 1 },
+          "branch": { "type": "string", "minLength": 1 },
+          "since": { "$ref": "common.schema.json#/$defs/timestamp" }
+        },
+        "additionalProperties": false
+      }
+    },
     "tasks": {
       "type": "array",
       "items": {
@@ -486,6 +511,37 @@
           "budget": {
             "type": "integer",
             "minimum": 1
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "wrote": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "number"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "issue",
+                    "pull"
+                  ]
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false
+            }
           },
           "flow": {
             "type": "object",
@@ -544,6 +600,8 @@
                 "enum": [
                   "paused",
                   "daily_cost_limit",
+                  "user_disabled",
+                  "not_granted",
                   "no_worker",
                   "no_worker_seen",
                   "no_worker_with_tags",

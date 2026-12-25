@@ -58,14 +58,14 @@ func (s *Server) allTools() []tool {
 	return []tool{
 		newTool("state", "What needs a person, runs and waits",
 			"What needs a person (handed-over items, releases and failed tasks), what runs and what waits, each with the "+
-				"reason where one is recorded, also the issues blocked by others, pauses and the cost limit of the day. "+
+				"reason where one is recorded, also the issues blocked by others, the repositories that cannot be read, pauses and the cost limit of the day. "+
 				"Merged, closed and withdrawn items are not listed.",
 			map[string]any{"repo": repo}, nil, s.stateTool),
 		newTool("workers", "The workers",
 			"The workers with their slots, limits, accounts at their limit, version and last heartbeat.",
 			map[string]any{}, nil, s.workersTool),
 		newTool("item", "One item",
-			"One item with its step, the findings of its reviews and its events, the oldest first.",
+			"One item with its step, the findings and evidence of its reviews and its events, the oldest first.",
 			map[string]any{
 				"repo":   text("the repository of the item, as owner/repo"),
 				"number": map[string]any{"type": "integer", "minimum": 1, "description": "the number of its issue"},
@@ -234,6 +234,12 @@ func (s *Server) stateTool(ctx context.Context, data json.RawMessage) (*answer, 
 	for _, repo := range state.UnreadRepos {
 		if in(repo) {
 			unread.add(repo)
+		}
+	}
+	unreadable := out.list("repositories_unreadable")
+	for _, r := range state.UnreadableRepos {
+		if in(r.Repo) {
+			unreadable.add(r)
 		}
 	}
 	pauses := out.list("pauses")

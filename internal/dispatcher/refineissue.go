@@ -62,6 +62,14 @@ type RefinementTracker interface {
 	SetIssueBody(ctx context.Context, repo string, number int, body string) error
 	// CommentRefinement writes a comment unless one has its first line.
 	CommentRefinement(ctx context.Context, repo string, number int, body string) error
+	// WriteRefined writes the title, text and missing blockers of a released
+	// version; events.ErrRefineRefused says that they can never be written.
+	WriteRefined(ctx context.Context, repo string, number int, w events.RefinedWrite) error
+	// RemoveIssueLabels takes those of the labels off the issue that it has
+	// and returns the ones it keeps.
+	RemoveIssueLabels(ctx context.Context, repo string, number int, names []string) ([]string, error)
+	// CloseRefinement closes a collecting issue as completed.
+	CloseRefinement(ctx context.Context, repo string, number int) error
 }
 
 // refineShowRecord is the payload of the events of the collecting issue.
@@ -86,6 +94,9 @@ type refineShowRecord struct {
 	// Rounds is, of EventRefineShown, the number of sessions on answers whose
 	// outcome the collecting issue shows.
 	Rounds int `json:"rounds,omitempty"`
+	// At is, of EventRefineShown, when the dispatcher had written what it shows.
+	At       time.Time `json:"at,omitzero"`
+	position int64
 }
 
 // refineShown is what the log holds about the collecting issue of a run.
@@ -94,13 +105,20 @@ type refineShown struct {
 	collecting int
 	last       *refineShowRecord
 	answered   []refineAnswered
+	// shown are all records of EventRefineShown with their positions.
+	shown []refineShowRecord
+	// released are the issues a release has been written for; asked are the
+	// issues of the releases that are not yet answered, unanswered their number.
+	released, asked map[int]bool
+	unanswered      int
 }
 
 func readRefineShown(ctx context.Context, s *store.Store, repo string, run int) (refineShown, error) {
-	out := refineShown{versions: map[int]refineShowRecord{}}
+	out := refineShown{versions: map[int]refineShowRecord{}, released: map[int]bool{}, asked: map[int]bool{}}
+	open := map[int64][]int{}
 	all, err := s.RefineRunEvents(ctx, store.SourceDispatcher, repo, run,
 		EventRefineVersion, EventRefineListed, EventRefineShown,
-		EventRefineAnswered)
+		EventRefineAnswered, EventRefineReleaseAsked, EventRefineReleased, EventRefineReleaseAnswered)
 	if err != nil {
 		return out, err
 	}
@@ -116,6 +134,26 @@ func readRefineShown(ctx context.Context, s *store.Store, repo string, run int) 
 			}
 			continue
 		}
+		switch ev.Type {
+		case EventRefineReleaseAsked, EventRefineReleased, EventRefineReleaseAnswered:
+			var p refineReleaseRecord
+			if err := json.Unmarshal(ev.Payload, &p); err != nil {
+				return out, fmt.Errorf("event %d: %w", ev.Position, err)
+			}
+			switch {
+			case ev.Type == EventRefineReleaseAsked:
+				for _, i := range p.Issues {
+					open[p.Comment] = append(open[p.Comment], i.Number)
+				}
+				out.unanswered++
+			case ev.Type == EventRefineReleaseAnswered:
+				delete(open, p.Comment)
+				out.unanswered--
+			case p.Reason == "":
+				out.released[p.Issue] = true
+			}
+			continue
+		}
 		var p refineShowRecord
 		if err := json.Unmarshal(ev.Payload, &p); err != nil {
 			return out, fmt.Errorf("event %d: %w", ev.Position, err)
@@ -126,7 +164,14 @@ func readRefineShown(ctx context.Context, s *store.Store, repo string, run int) 
 		case EventRefineListed:
 			out.collecting = p.Collecting
 		case EventRefineShown:
+			p.position = ev.Position
 			out.last = &p
+			out.shown = append(out.shown, p)
+		}
+	}
+	for _, numbers := range open {
+		for _, n := range numbers {
+			out.asked[n] = true
 		}
 	}
 	return out, nil
@@ -193,6 +238,7 @@ type refineEntry struct {
 	// result is the latest version, first until answers made another.
 	first, result *protocol.Refinement
 	now           events.RefinedIssue
+	released      bool
 }
 
 // refineEntries are the issues of a run with their latest versions and as they
@@ -204,7 +250,7 @@ func (r *Reactor) refineEntries(ctx context.Context, run *refineRun, log refineS
 	}
 	var entries []refineEntry
 	for _, taken := range run.issues {
-		e := refineEntry{number: taken.Number, end: run.ended[taken.Number]}
+		e := refineEntry{number: taken.Number, end: run.ended[taken.Number], released: log.released[taken.Number]}
 		if e.end.Step == flow.StepDone {
 			if e.first, err = refineResult(ctx, r.store, tasks[run.cause(taken.Number)].Ref); err != nil {
 				return nil, err
@@ -227,6 +273,8 @@ func (e refineEntry) state(taken string) string {
 	}
 	var out []string
 	switch {
+	case e.released:
+		return "released"
 	case e.now.Gone:
 		return "gone"
 	case !e.now.Open:
@@ -258,6 +306,18 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 	entries, err := r.refineEntries(ctx, run, log)
 	if err != nil {
 		return err
+	}
+	// The run is over when nothing is left to release. Else a collecting issue
+	// that a person closed, or deleted, discards what is left.
+	done := !run.discarded && log.collecting != 0 && log.unanswered == 0 && nothingLeft(entries, log)
+	if !done && !run.discarded && log.collecting != 0 {
+		now, err := r.refinements.RefinedIssue(ctx, run.repo, log.collecting)
+		if err != nil {
+			return &refineTrackerError{err}
+		}
+		if !now.Open {
+			return r.discardClosed(ctx, run, log)
+		}
 	}
 
 	for _, e := range entries {
@@ -354,13 +414,16 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 		}
 		if err := r.recordShown(ctx, EventRefineShown, key, refineShowRecord{
 			Repo: run.repo, Run: run.number, Collecting: log.collecting, Questions: questions,
-			Rounds: rounds, BodySHA256: hash, First: log.last == nil && !run.discarded, Discarded: run.discarded,
+			Rounds: rounds, BodySHA256: hash, At: r.now().UTC(), First: log.last == nil && !run.discarded, Discarded: run.discarded,
 		}); err != nil {
 			return err
 		}
 	}
 	if run.discarded {
 		return r.closeDiscarded(ctx, run)
+	}
+	if done {
+		return r.closeReleased(ctx, run, log.collecting)
 	}
 	r.mu.Lock()
 	delete(r.refineRetries, run.name())
@@ -372,18 +435,7 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 // closeDiscarded records that nothing more follows from a discarded run that
 // was ready, so that it is not looked at again.
 func (r *Reactor) closeDiscarded(ctx context.Context, run *refineRun) error {
-	if err := r.dropAnswerTasks(ctx, run); err != nil {
-		return err
-	}
-	if err := appendRefine(ctx, r.store, EventRefineClosed, run.key("refine-closed"),
-		refineRecord{Repo: run.repo, Run: run.number, Outcome: refineDropped}); err != nil {
-		return err
-	}
-	r.mu.Lock()
-	delete(r.refineRetries, run.name())
-	delete(r.refineRead, run.name())
-	r.mu.Unlock()
-	return nil
+	return r.endRefine(ctx, run, refineDropped)
 }
 
 // refinementMark is the first line of the collecting issue of a run.
@@ -533,8 +585,8 @@ func refinementBody(mark string, run *refineRun, entries []refineEntry, log refi
 	}
 	foot := "## How to answer and to release\n\n" + answering + " " +
 		"Release with a line of its own in a new comment: `/release all`, or `/release` and the numbers, such as `/release #12 #14`.\n\n" +
-		"partition does not read releases yet: until it does, take a version over into its issue by hand and release it there. " +
-		"`partition refine discard` ends the run.\n"
+		"The dispatcher writes the version that was shown when you wrote the comment into the issue and releases it. " +
+		"Closing this issue discards what is not released.\n"
 
 	b := head.String() + "\n## Questions\n\n"
 	if len(questions) == 0 {

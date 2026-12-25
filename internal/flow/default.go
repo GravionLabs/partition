@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strconv"
 	"strings"
@@ -100,6 +101,10 @@ const (
 	// workflow files. No version treats it on its own: like every reason a
 	// version does not know, it hands the item over at once with the Error.
 	RefusedWorkflowFiles = "workflow_files"
+	// RefusedProtectedPath: only a person merges a pull request that changes a
+	// protected path the accepted text does not cover. Only a merge of default
+	// from v12 on gets it.
+	RefusedProtectedPath = "protected_path"
 )
 
 // MergeOutcome is the payload of the outcomes of a merge action.
@@ -214,10 +219,28 @@ const (
 //go:embed prompts/*.md
 var prompts embed.FS
 
+// promptFiles is where a default prompt is read; a test replaces it.
+var promptFiles fs.FS = prompts
+
+// Prompt returns the prompt of a role: the one the policy holds, else, with
+// PromptsAtJob, the default of the running version. So an item keeps no copy
+// of a default and gets a changed one with its next session. It is "" for a
+// role without either.
+func (p Policy) Prompt(role string) string {
+	if text := p.Prompts[role]; text != "" || !p.PromptsAtJob {
+		return text
+	}
+	data, err := fs.ReadFile(promptFiles, "prompts/"+role+".md")
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range append((DefaultV11{}).Roles(), (Report{}).Roles()...) {
+	for _, role := range append((DefaultV12{}).Roles(), (Report{}).Roles()...) {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -228,11 +251,11 @@ func DefaultPrompts() map[string]string {
 }
 
 // DefaultPolicy returns the policy of the default flow for a user and a base
-// branch, with the prompts of internal/flow/prompts.
+// branch. It holds no prompt: Prompt reads a default when a job is made.
 func DefaultPolicy(user, base string) Policy {
 	return Policy{
 		User: user, Base: base, Harness: DefaultHarness, Tier: DefaultTier, StrongTier: DefaultStrongTier,
-		Budget: DefaultBudget, ConflictBudget: DefaultConflictBudget, StrongFrom: DefaultStrongFrom, Prompts: DefaultPrompts(),
+		Budget: DefaultBudget, ConflictBudget: DefaultConflictBudget, StrongFrom: DefaultStrongFrom, Prompts: map[string]string{}, PromptsAtJob: true,
 		MergeMethod: DefaultMergeMethod, ChecksTimeoutMinutes: DefaultChecksTimeoutMinutes, MergeAttempts: DefaultMergeAttempts,
 		BaseTimeoutMinutes: DefaultBaseTimeoutMinutes,
 	}
@@ -375,6 +398,11 @@ type defaultState struct {
 	// implement session named its pull request. The reader writes each key
 	// once, so nothing would deliver them again.
 	EarlyChecks map[string]string `json:"early_checks,omitempty"`
+	// CostLimit is the amount of the issue its sessions may cost, zero without
+	// one, and Cost the known cost of those that ended. Only the report flow
+	// sets them.
+	CostLimit float64 `json:"cost_limit_usd,omitempty"`
+	Cost      float64 `json:"cost_usd,omitempty"`
 	// Cancelled counts the cancelled sessions since the last one that
 	// succeeded. Only v2 sets it.
 	Cancelled int `json:"cancelled,omitempty"`
@@ -448,6 +476,9 @@ type defaultState struct {
 	// found, until a review approves. Only v11 sets it, for a policy that
 	// narrows the review after a fix.
 	SentBack *sentBack `json:"sent_back,omitempty"`
+	// Touches are the paths of the Touches: line of the accepted text. Only
+	// v12 sets them.
+	Touches []string `json:"touches,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -461,6 +492,7 @@ type openedPull struct {
 type (
 	acceptedPayload struct {
 		RequiredTags []string `json:"required_tags"`
+		Paths        []string `json:"paths"`
 	}
 	pullPayload struct {
 		Pull       int    `json:"pull"`
@@ -668,6 +700,9 @@ func (d *decider) session(step string, job Job) Decision {
 	if job.Role != RoleImplement && d.reviewOff() {
 		return d.handover(CodeSwitchedOff, "review is off; no "+job.Role+" session is started")
 	}
+	if d.costReached() {
+		return d.costHandover(job.Role)
+	}
 	if job.Counted {
 		if d.item.SessionsUsed >= d.policy.Budget {
 			return d.handover(CodeBudgetUsed, fmt.Sprintf("the budget of %d worker sessions is used; the next %s session is not started",
@@ -680,6 +715,19 @@ func (d *decider) session(step string, job Job) Decision {
 	}
 	d.st.Job = &job
 	return d.to(step, []Job{job})
+}
+
+// costReached says whether the known cost of the sessions has reached the cost
+// limit of the issue. The tolerance is for the sum of amounts in binary.
+func (d *decider) costReached() bool {
+	return d.st.CostLimit > 0 && d.st.Cost >= d.st.CostLimit-1e-9
+}
+
+// costHandover hands the item over instead of the next session.
+func (d *decider) costHandover(role string) Decision {
+	return d.handover(CodeCostLimit, fmt.Sprintf(
+		"the cost limit of $%.2f of the issue is reached with a known cost of $%.2f; no further %s session is started",
+		d.st.CostLimit, d.st.Cost, role))
 }
 
 // tier is the tier of a session of a role before StrongFrom: that of the role,
@@ -704,8 +752,8 @@ func (d *decider) harness(role string) string {
 
 // job builds a session of a role with the prompt of the policy.
 func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
-	text, ok := d.policy.Prompts[role]
-	if !ok || strings.TrimSpace(text) == "" {
+	text := d.policy.Prompt(role)
+	if strings.TrimSpace(text) == "" {
 		return Job{}, false
 	}
 	pull := ""
@@ -728,7 +776,7 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 	}
 	return Job{
 		Priority: priority,
-		Role:     role, Prompt: prompt, Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
+		Role:     role, Prompt: prompt, PromptVersion: d.policy.PromptVersions[role], Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
 		Harness: d.harness(role), ResultSchema: resultSchema, RequiredTags: d.st.RequiredTags,
 		User: d.user(), Counted: role != RoleReview && role != RoleRepair,
 	}, true
@@ -847,6 +895,7 @@ func (d *decider) accepted() Decision {
 		return d.stay()
 	}
 	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: d.ownBranch()}
+	d.keepTouches(p)
 	return d.start(StepImplement, RoleImplement, d.st.Branch, resultPullRequest, "")
 }
 
@@ -871,6 +920,9 @@ func (d *decider) leaseLost() Decision {
 // It does not count: the session it replaces did. The state keeps the job as
 // it was, so a lost lease of the new one counts as ever.
 func (d *decider) cancelled(reason string) Decision {
+	if d.costReached() {
+		return d.costHandover(d.st.Job.Role)
+	}
 	if d.st.Job.Role != RoleImplement && d.reviewOff() {
 		return d.handover(CodeSwitchedOff, "review is off; no "+d.st.Job.Role+" session is started")
 	}
@@ -1186,6 +1238,7 @@ func (d *decider) requestMerge() Decision {
 	}
 	return d.to(StepMerge, nil, Action{
 		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: gates, Method: method,
+		Protected: d.protectedMerge(), Pictures: d.pictures(),
 	})
 }
 
@@ -1291,14 +1344,19 @@ func (d *decider) mergeOutcome() Decision {
 			" into " + d.st.Branch + " and resolve the conflict\n")
 	case RefusedClosed:
 		return d.closed()
+	case RefusedNoPictures:
+		return d.withoutPictures(o.Error)
 	}
 	reason := "the merge was refused: " + o.Reason
 	if o.Error != "" {
 		reason += ": " + o.Error
 	}
 	code := CodeMergeRefused
-	if o.Reason == RefusedWorkflowFiles {
+	switch o.Reason {
+	case RefusedWorkflowFiles:
 		code = CodeWorkflowFiles
+	case RefusedProtectedPath:
+		code = CodeProtectedPath
 	}
 	return d.handover(code, reason)
 }
@@ -1488,6 +1546,7 @@ func (d *decider) ended() Decision {
 			return d.accepted()
 		}
 		d.st.Withdrawn, d.st.Again, d.st.Running, d.st.RequiredTags = false, false, false, p.RequiredTags
+		d.keepTouches(p)
 		return d.resumed()
 	}
 	if d.version < 3 {
@@ -1579,6 +1638,7 @@ func (d *decider) acceptedAgain() Decision {
 		return d.stay()
 	}
 	d.st.Withdrawn, d.st.RequiredTags = false, p.RequiredTags
+	d.keepTouches(p)
 	return d.startAgain()
 }
 
