@@ -140,7 +140,7 @@ _Avoid_: profile, configuration (the whole file), flow
 
 A proposal is an issue that partition wrote and that nobody has marked as ready.
 
-Names: command line `settings repo set --proposals`; protocol the events `proposal.written` and `proposal.skipped`; labels `partition:proposal`; web app "Proposals from reports" in the settings.
+Names: command line `settings repo set --proposals`, `--review-proposals-limit` and `--refine-proposals`; protocol the events `proposal.written` and `proposal.skipped`; labels `partition:proposal`; web app "Proposals from reports" in the settings.
 
 _Avoid_: suggestion, draft
 
