@@ -60,6 +60,13 @@ func TestAReleaseOfTheStateAndAnEventOfOneAreValid(t *testing.T) {
 	if err := ValidateReadState([]byte(strings.Replace(state, `"items":[]}]`, `"items":[],"token":"x"}]`, 1))); err == nil {
 		t.Error("a release with another field is taken")
 	}
+	with := strings.Replace(state, `"items":[]}]`, `"items":[],"commands":["approve","continue","stop"],"ended_at":"2026-12-19T10:00:00Z"}]`, 1)
+	if err := ValidateReadState([]byte(with)); err != nil {
+		t.Error(err)
+	}
+	if err := ValidateReadState([]byte(strings.Replace(with, `"approve"`, `"merge"`, 1))); err == nil {
+		t.Error("a command that is none is taken")
+	}
 	const event = `{"version":1,"position":1,"time":"2026-12-19T10:00:00Z","type":"t","item":null,"release":{"repo":"o/r","number":1},"data":{}}`
 	if err := ValidateReadEvent([]byte(event)); err != nil {
 		t.Error(err)

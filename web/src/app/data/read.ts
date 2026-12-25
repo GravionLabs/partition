@@ -190,6 +190,10 @@ export interface ReadRelease {
   needs_person?: boolean;
   /** Why an ended release ended. */
   reason?: string;
+  /** When it ended. A dispatcher of an older release sends neither this nor `commands`. */
+  ended_at?: string;
+  /** The commands of `partition release` that apply to an open release now. */
+  commands?: ('approve' | 'continue' | 'stop')[];
 }
 
 /** An issue only open blockers hold back; it is no item. */

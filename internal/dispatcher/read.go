@@ -344,8 +344,17 @@ func readRelease(row store.ReleaseRow) protocol.ReadRelease {
 	}
 	var st flow.ReleaseState
 	// A state that cannot be read ends the release at its next event.
+	// No command takes it either.
+	readable := true
 	if len(row.State) > 0 && json.Unmarshal(row.State, &st) != nil {
-		st = flow.ReleaseState{}
+		st, readable = flow.ReleaseState{}, false
+	}
+	if release.Open && readable {
+		release.Commands = flow.ReleaseCommands(row.Step, st)
+	}
+	if !release.Open && row.StepChangedAt != nil {
+		at := row.StepChangedAt.UTC()
+		release.EndedAt = &at
 	}
 	release.Commit = st.Commit
 	release.Items = append(release.Items, st.Items...)

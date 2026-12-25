@@ -560,6 +560,11 @@ type ReadRelease struct {
 	NeedsPerson bool   `json:"needs_person,omitempty"`
 	// Reason says why an ended release ended.
 	Reason string `json:"reason,omitempty"`
+	// EndedAt is when an ended release ended.
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+	// Commands are the names of the commands of partition release that apply
+	// to an open release now: approve, continue and stop.
+	Commands []string `json:"commands,omitempty"`
 }
 
 // ReadCandidate is what a release tries and releases.

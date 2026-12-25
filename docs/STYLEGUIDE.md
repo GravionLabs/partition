@@ -43,6 +43,15 @@ A state is an `hx-tag`. Its color is the `severity`, its icon a class of PrimeIc
 | Paused    | `warn`             | `pi pi-pause` | Paused    |
 | Done      | `success`          | `pi pi-check` | Done      |
 
+### Ended release
+
+| State       | Color (`severity`) | Icon                 | Text        |
+| :---------- | :----------------- | :------------------- | :---------- |
+| Released    | `success`          | `pi pi-check`        | Released    |
+| Stopped     | `secondary`        | `pi pi-stop-circle`  | Stopped     |
+| Failed      | `danger`           | `pi pi-times-circle` | Failed      |
+| Nothing new | `secondary`        | `pi pi-minus-circle` | Nothing new |
+
 ### Outcome of a session
 
 | State             | Color (`severity`) | Icon                    | Text              |

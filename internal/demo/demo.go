@@ -107,7 +107,14 @@ func KeepSeen(ctx context.Context, s *store.Store, log *slog.Logger) {
 
 // repositories are those of the demo, as the store holds them.
 func repositories() []config.Repo {
-	return []config.Repo{{Repo: Shop, Base: "main", User: User}, {Repo: Mobile, Base: "main", User: User}}
+	untried := false
+	release := func() *config.ReleaseSpec {
+		return &config.ReleaseSpec{CandidateWorkflow: "candidate.yml", Test: &untried, Faults: config.FaultsPropose}
+	}
+	return []config.Repo{
+		{Repo: Shop, Base: "main", User: User, Release: release()},
+		{Repo: Mobile, Base: "main", User: User, Release: release()},
+	}
 }
 
 // Repositories puts those of the demo into the store, also into one of a demo

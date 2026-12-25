@@ -133,6 +133,8 @@ func TestTakeScreenshots(t *testing.T) {
 	}
 	items := `document.querySelectorAll('app-items-page [data-item]').length > 3`
 	item := `document.querySelectorAll('app-item [data-entry]').length > 3`
+	// The commands come with the state, the repository without an open release with the settings.
+	releases := `document.querySelectorAll('app-releases-page [data-repo]').length === 2 && document.querySelector('app-releases-page .command') !== null`
 	// The link to the settings comes with the answer of who is signed in.
 	workers := `document.querySelectorAll('app-workers-page li a.settings').length > 0`
 	pages := []struct {
@@ -144,6 +146,8 @@ func TestTakeScreenshots(t *testing.T) {
 		{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, pictureWidth},
 		{"items", "/items", items, pictureWidth},
 		{"items-narrow", "/items", items, narrowWidth},
+		{"releases", "/releases", releases, pictureWidth},
+		{"releases-narrow", "/releases", releases, narrowWidth},
 		{"workers", "/workers", workers, pictureWidth},
 		{"workers-narrow", "/workers", workers, narrowWidth},
 		{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, pictureWidth},
