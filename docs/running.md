@@ -53,9 +53,9 @@ scripts/screenshots.sh                   # all pages
 scripts/screenshots.sh board settings    # these pages only
 ```
 
-The pages are `control-room`, `board`, `items`, `releases`, `workers`, `settings`, `item-handed-over` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
+The pages are `control-room`, `board`, `items`, `releases`, `flows`, `workers`, `settings`, `item-handed-over` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, a flow, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases, the flow and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
 After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered and commit only their pictures: two changes of different pages then do not meet in a picture. After a conflict in a picture, take the file of the base and retake your own pages. CI does not compare them.
 
@@ -806,7 +806,7 @@ The dispatcher takes an issue only with the accept label of its repository and a
 partition issue ready <owner/repo#n>
 ```
 
-With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not. Neither needs the dispatcher.
+With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not. Both also [warn](github-app.md#the-ready-mark) of what the text lacks for a session that delivers code, such as acceptance criteria; a warning refuses nothing. Neither needs the dispatcher.
 
 ## The old names of the labels
 

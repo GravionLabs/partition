@@ -10,6 +10,19 @@ function settingsPages(segments: UrlSegment[]) {
   return segments[0]?.path === 'settings' ? { consumed: segments } : null;
 }
 
+/** `/flows/<name>` and `/flows/<name>/<version>`: one route, so that the page stays between versions. */
+function flowPage(segments: UrlSegment[]) {
+  if (segments[0]?.path !== 'flows' || segments.length < 2 || segments.length > 3) {
+    return null;
+  }
+  const [, name, version] = segments;
+  const posParams: Record<string, UrlSegment> = { name };
+  if (version) {
+    posParams['version'] = version;
+  }
+  return { consumed: segments, posParams };
+}
+
 export const routes: Routes = [
   // The frame stays while the pages change: it shows the pauses on each.
   {
@@ -38,6 +51,16 @@ export const routes: Routes = [
         path: 'releases',
         loadComponent: () => import('./releases/releases-page').then((m) => m.ReleasesPage),
         title: 'Releases',
+      },
+      {
+        path: 'flows',
+        loadComponent: () => import('./flows/flows-page').then((m) => m.FlowsPage),
+        title: 'Flows',
+      },
+      {
+        matcher: flowPage,
+        loadComponent: () => import('./flows/flow-page').then((m) => m.FlowPage),
+        title: 'Flows',
       },
       {
         path: 'dashboard',

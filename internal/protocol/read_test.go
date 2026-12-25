@@ -179,6 +179,28 @@ func TestTheDocumentedFlowsAreValid(t *testing.T) {
 	}
 }
 
+func TestTheDocumentedIntakeIsValid(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/read.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(doc), "\n## Intake\n")
+	example := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindStringSubmatch(section)
+	if !ok || example == nil {
+		t.Fatal("no example of the intake")
+	}
+	if err := ValidateReadIntake([]byte(example[1])); err != nil {
+		t.Error(err)
+	}
+	// An entry has no field beside those named, so none for the text of an issue.
+	if err := ValidateReadIntake([]byte(strings.Replace(example[1], `"code": "no_mark"`, `"code": "no_mark", "body": "x"`, 1))); err == nil {
+		t.Error("an entry with another field is taken")
+	}
+	if err := ValidateReadIntake([]byte(strings.Replace(example[1], `"code": "no_mark"`, `"code": "other"`, 1))); err == nil {
+		t.Error("another code is taken")
+	}
+}
+
 func TestTheDocumentedReachableRepositoriesAreValid(t *testing.T) {
 	doc, err := os.ReadFile("../../docs/read.md")
 	if err != nil {

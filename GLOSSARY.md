@@ -112,6 +112,14 @@ Names: command line `health`; protocol `GET /healthz` with the parts `store`, `r
 
 _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
+### Intake
+
+The intake is what waits before it can be an item: the open proposals and the issues with the accept label that are not accepted.
+
+Names: command line none; protocol `/v1/intake`, with the codes `proposal`, `skip_label`, `no_mark`, `mark_outdated`, `blocked` and `requires`; labels none; web app none.
+
+_Avoid_: backlog, inbox
+
 ### Item
 
 An item is an issue as partition delivers it, with its state in the dispatcher.

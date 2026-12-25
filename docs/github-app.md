@@ -269,6 +269,15 @@ partition issue ready --check <owner/repo#n>
 
 This writes nothing and says whether the issue would be accepted, and if not every reason: closed, the accept label, a skip label, the mark, an open blocker, a [`Requires:`](#requires) line. It too needs a login with write access, as GitHub tells only such a login who may write. It exits with 0 when the issue would be accepted. The command has no log: when the answer depends on [a mark of an app](#a-mark-of-the-app), it says that only the dispatcher can judge it, and exits with 1.
 
+Both forms of the command, with and without `--check`, also name what the text of the issue lacks, below the line `A session that delivers code will miss:`:
+
+- a list below a heading `Acceptance criteria`, the one the [test of a release candidate](flow.md#the-test-of-a-candidate) reads;
+- a `Touches:` line that names a path;
+- a line `Level: low`, `medium` or `high`;
+- a line `Size: S`, `M` or `L`.
+
+These are rules of form ([what partition reads from an issue](issues.md#lines)): a part that stands only in a code fence or an HTML comment counts as missing. They are warnings, not reasons: what is accepted or marked and the exit status stay the same, and without `--check` they are shown before the question, with `--yes` too. An issue for the [report flow](flow.md#the-report-flow) or for a [plan](flow.md#planning-an-issue) needs none of these parts; the command does not know the routes, so it cannot leave them out. They cost no further request.
+
 Another tool may write the mark too: every comment of that form by such a person counts, whoever wrote the program.
 
 ### A mark of the app

@@ -305,6 +305,8 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--yes` | do not ask |
 | `--label <label>` | the accept label; needed without `PARTITION_DATABASE_URL`, default that of the store |
 
+With and without `--check` the command also warns of what the text of the issue lacks: a list of acceptance criteria, a `Touches:` line, a risk level and a size ([rules and output](github-app.md#the-ready-mark)). The warnings change neither what is accepted or marked nor the exit status.
+
 ### `partition labels rename`
 
 | Flag | Meaning |
