@@ -103,11 +103,20 @@ func taskRuns(ctx context.Context, s *store.Store, tx store.Tx, repo, kind strin
 // run, or while the runs of 7 days cost more than theirs. runs are those of
 // taskRuns.
 func costPassed(ctx context.Context, s *store.Store, kind string, runs []store.TaskRun, week float64) error {
+	passed, err := costsPassed(ctx, s, kind, runs, week)
+	if err == nil && passed != "" {
+		err = errors.New(passed + ": a person allows the next one with --allow-cost")
+	}
+	return err
+}
+
+// costsPassed says which limits of a kind are passed, empty when none is.
+func costsPassed(ctx context.Context, s *store.Store, kind string, runs []store.TaskRun, week float64) (string, error) {
 	// Read outside the transaction: the limits change only when the dispatcher
 	// starts.
 	limits, _, err := lastCostLimits(ctx, s, kind)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var passed []string
 	if len(runs) > 0 && runs[0].CostUSD > limits.RunCostUSD {
@@ -116,8 +125,5 @@ func costPassed(ctx context.Context, s *store.Store, kind string, runs []store.T
 	if week > limits.WeekCostUSD {
 		passed = append(passed, fmt.Sprintf("the runs of the last 7 days cost $%.2f, more than $%.2f", week, limits.WeekCostUSD))
 	}
-	if len(passed) > 0 {
-		return errors.New(strings.Join(passed, "; ") + ": a person allows the next one with --allow-cost")
-	}
-	return nil
+	return strings.Join(passed, "; "), nil
 }
