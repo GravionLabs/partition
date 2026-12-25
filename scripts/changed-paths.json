@@ -48,6 +48,7 @@
     {"paths": ["scripts/candidate.sh"], "tests": ["cmd/partition"], "why": "run by its tests"},
     {"paths": ["scripts/try-candidate.sh", "scripts/candidate/"], "tests": ["scripts"], "why": "run by the tests of scripts/"},
     {"paths": ["scripts/check-previous.sh"], "why": "run by hand only, no test uses it"},
+    {"paths": ["AGENTS.md", ".github/zizmor.yml", ".gitleaks.toml"], "tests": ["scripts/select"], "why": "a test compares the tools of CI with their configuration and with how AGENTS.md runs them"},
     {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check the name of the second machine in it, its links to the glossary and that it names it"},
     {"paths": [".agents/skills/"], "why": "read by agents, no test uses them"},
     {"paths": ["scripts/", ".github/"], "tests": ["docs"], "why": "docs/ compares their environment variables with its reference"}

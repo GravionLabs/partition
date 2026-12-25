@@ -1,9 +1,12 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,8 +18,9 @@ type job struct {
 	Uses  string
 	With  map[string]any
 	Steps []struct {
-		Name, Run, Shell string
-		Env              map[string]string
+		Name, Run, Shell, Uses string
+		With                   map[string]any
+		Env                    map[string]string
 	}
 }
 
@@ -90,6 +94,103 @@ func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 		lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
 		if got := strings.TrimSpace(lines[len(lines)-1]); err != nil || got != c.want {
 			t.Errorf("%s: %q, %v, want %q", name, got, err, c.want)
+		}
+	}
+}
+
+func file(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestCILintsTheWorkflowsAndScansForSecrets(t *testing.T) {
+	t.Parallel()
+	agents := file(t, "AGENTS.md")
+	pinned := regexp.MustCompile(`@[0-9a-f]{40}$`)
+	for name, c := range map[string]struct {
+		depth    any
+		commands []string
+	}{
+		"lint-workflows": {nil, []string{"actionlint", "zizmor --offline --config .github/zizmor.yml .github/workflows"}},
+		"secrets": {0, []string{`gitleaks git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow ` +
+			`--log-opts="--diff-merges=first-parent HEAD" .`}},
+	} {
+		j, ok := workflow(t, "ci.yml")[name]
+		if !ok || j.If != "" {
+			t.Errorf("the job %s is not there or has a condition: %q", name, j.If)
+			continue
+		}
+		var runs []string
+		checkout := false
+		for _, step := range j.Steps {
+			runs = append(runs, strings.Split(step.Run, "\n")...)
+			if step.Uses != "" && !pinned.MatchString(step.Uses) {
+				t.Errorf("%s: %s is not pinned to a commit", name, step.Uses)
+			}
+			if strings.HasPrefix(step.Uses, "actions/checkout@") {
+				checkout = true
+				// A candidate is checked at its commit, not at that of the run.
+				if step.With["ref"] != "${{ inputs.ref }}" || step.With["fetch-depth"] != c.depth || step.With["persist-credentials"] != false {
+					t.Errorf("%s: checkout with %v", name, step.With)
+				}
+			}
+			if strings.Contains(step.Run, "curl ") && !strings.Contains(step.Run, "sha256sum -c") {
+				t.Errorf("%s: a download without a check of its hash", name)
+			}
+		}
+		if !checkout {
+			t.Errorf("%s: no checkout", name)
+		}
+		for _, want := range c.commands {
+			if !slices.Contains(runs, want) {
+				t.Errorf("the job %s does not run %q", name, want)
+			}
+			if !strings.Contains(agents, "\n"+want+"\n") {
+				t.Errorf("AGENTS.md does not say to run %q", want)
+			}
+		}
+		if name == "secrets" && !slices.Contains(runs, "rm -f .gitleaksignore") {
+			t.Error("a .gitleaksignore would allow a finding without a reason")
+		}
+	}
+}
+
+func TestOnlyActionsOfGravionLabsStayOnATag(t *testing.T) {
+	t.Parallel()
+	var config struct {
+		Rules map[string]struct {
+			Disable bool
+			Ignore  []string
+			Config  struct{ Policies map[string]string }
+		}
+	}
+	if err := yaml.Unmarshal([]byte(file(t, ".github/zizmor.yml")), &config); err != nil {
+		t.Fatal(err)
+	}
+	rule := config.Rules["unpinned-uses"]
+	want := map[string]string{"GravionLabs/*": "ref-pin", "*": "hash-pin"}
+	if !maps.Equal(rule.Config.Policies, want) || rule.Disable || len(rule.Ignore) != 0 {
+		t.Errorf("unpinned-uses: %+v", rule)
+	}
+}
+
+// Each allowed finding is one value of one file, with a reason.
+func TestEveryAllowedSecretHasAReason(t *testing.T) {
+	t.Parallel()
+	parts := strings.Split(file(t, ".gitleaks.toml"), "\n[[allowlists]]\n")
+	if strings.Contains(parts[0], "allowlist]") {
+		t.Error("an allowlist of another form")
+	}
+	reason := regexp.MustCompile(`(?m)^description = "[^"]{20,}"$`)
+	one := regexp.MustCompile(`(?m)^(paths|regexes) = \['''\^[^,\n]+'''\]$`)
+	for _, entry := range parts[1:] {
+		if !reason.MatchString(entry) || len(one.FindAllString(entry, -1)) != 2 ||
+			!strings.Contains(entry, "\ncondition = \"AND\"\n") {
+			t.Errorf("an entry lacks its reason, or allows more than one value of one file:\n%s", entry)
 		}
 	}
 }
