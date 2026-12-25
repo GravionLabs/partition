@@ -33,6 +33,7 @@ func (r Report) Markdown(w io.Writer) error {
 		{"Median time from accepted to merged", optional(t.MedianLead)},
 		{"Median time waited for start", optional(t.MedianWait)},
 		{"Median time from start to merged", optional(t.MedianDelivery)},
+		{"Session minutes per merged item", t.sessionMinutes()},
 		{"Sessions", sessions(t.Sessions)},
 		{"Stopped sessions", fmt.Sprint(t.Stopped)},
 		{"Conflicts", fmt.Sprint(t.Conflicts)},
@@ -53,6 +54,8 @@ func (r Report) Markdown(w io.Writer) error {
 		fmt.Fprintf(&b, "| %s | %d | %s | %s | %.1f | %d | %d |\n",
 			cell(k.Worker), k.Sessions, length(k.Busy), length(k.Active), k.Average, k.Peak, k.Slots)
 	}
+
+	t.partsMarkdown(&b)
 
 	b.WriteString("\n| Item | Outcome | Accepted to merged | Working | Waiting | Sessions | Review rounds | Conflicts | Cost |\n" +
 		"| :-- | :-- | --: | --: | --: | :-- | --: | --: | --: |\n")
