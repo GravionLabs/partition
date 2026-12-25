@@ -98,7 +98,8 @@ const lease = (number: number) => ({
 
 const full = () =>
   state(10, {
-    workers: [worker('mac', 5), worker('server', 180)],
+    // The silent one takes none of the waiting jobs, which need linux.
+    workers: [worker('mac', 5), { ...worker('server', 180), tags: ['gpu'] }],
     items: [
       {
         ...item(1, 'handover'),
@@ -358,6 +359,110 @@ describe('ControlRoom', () => {
     await settle();
 
     expect(document.activeElement).toBe(document.body);
+  });
+
+  const needsRows = () => [
+    ...element.querySelectorAll<HTMLAnchorElement>('section[aria-labelledby="needs"] li > a:not(.poimen)'),
+  ];
+  const instance = () => ({
+    workers: [
+      {
+        ...worker('mac', 600),
+        refused_settings: [{ key: 'slots', reason: 'above max_slots' }],
+      },
+    ],
+    waiting_jobs: [job(3, 'no_worker_seen')],
+    cost_limit: {
+      day: '2026-12-22',
+      time_zone: 'UTC',
+      limit_usd: 20,
+      spent_usd: 21,
+      state: 'reached' as const,
+      sessions_without_cost: 0,
+      without_cost: [],
+    },
+  });
+
+  it('names the kind of each row as text and links to the place that helps', async () => {
+    await render(
+      state(10, {
+        ...instance(),
+        items: [item(1, 'handover')],
+        releases: [
+          {
+            repo: 'acme/shop',
+            number: 1,
+            user: 'alice',
+            step: 'approval',
+            open: true,
+            items: [],
+            waiting: 'your approval',
+            needs_person: true,
+          },
+        ],
+        tasks: [
+          {
+            repo: 'acme/shop',
+            number: 2,
+            kind: 'observe',
+            user: 'alice',
+            step: 'failed',
+            sessions_used: 1,
+            flow: { name: 'observe', version: 1 },
+          },
+        ],
+      }),
+    );
+
+    expect(
+      needsRows().map((a) => [
+        a.querySelector('hx-tag')!.textContent!.trim(),
+        a.getAttribute('href'),
+      ]),
+    ).toEqual([
+      ['Handover', '/items/acme/shop/1'],
+      ['Release', 'https://github.com/acme/shop/pulls'],
+      ['Failed task', 'https://github.com/acme/shop'],
+      ['Silent worker', '/settings/workers/alice/mac/schedule'],
+      ['Cost limit', '/settings/cost-limit'],
+      ['Refused setting', '/settings/workers/alice/mac/schedule'],
+    ]);
+    expect(section('needs')).toContain('Needs you 6');
+    // A row of the instance has neither a number nor a repository.
+    expect(needsRows()[4].querySelector('.number')!.textContent).toBe('');
+  });
+
+  it('shows the rows of the instance also when nothing else is there', async () => {
+    await render(state(1, { cost_limit: instance().cost_limit }));
+
+    expect(text()).not.toContain('Nothing here yet');
+    expect(section('needs')).toContain('The cost limit of the day is reached');
+  });
+
+  it('has the number of what waits in the title of the tab, as the list shows it', async () => {
+    await render(full(), '/?repo=acme%2Fapp');
+    expect(document.title).toBe('Control room');
+
+    const select = element.querySelector('select')!;
+    select.value = '';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(document.title).toBe('(1) Control room');
+
+    // On another page too.
+    await TestBed.inject(Router).navigateByUrl('/board');
+    await settle();
+    expect(document.title).toBe('(1) Board');
+  });
+
+  it('counts a worker that falls silent without a new state', async () => {
+    await render(state(1, { workers: [worker('mac', 100)], waiting_jobs: [job(3)] }));
+    expect(document.title).toBe('Control room');
+
+    dispatcher.snapshot = { ...dispatcher.snapshot, read_at: at(-30) };
+    await settle(30_000);
+    expect(document.title).toBe('(1) Control room');
+    expect(section('needs')).toContain('Silent worker');
   });
 
   it('says which repositories were not read yet', async () => {
