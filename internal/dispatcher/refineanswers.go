@@ -538,11 +538,13 @@ func (r *Reactor) answeredVersions(ctx context.Context, run *refineRun, log refi
 	return nil
 }
 
-// sameText says whether two versions differ in nothing but line ends at the
-// end of the body.
+// sameText says whether two versions have the same title, body, blockers,
+// size, issues with the same files and parts. The form of the line ends of the
+// body and those at its end do not count.
 func sameText(a, b protocol.Refinement) bool {
-	a.Body, b.Body = strings.TrimRight(a.Body, "\r\n"), strings.TrimRight(b.Body, "\r\n")
-	return versionSHA256(a) == versionSHA256(b) && slices.EqualFunc(a.Parts, b.Parts, samePart)
+	body := func(s string) string { return strings.TrimRight(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
+	return a.Title == b.Title && body(a.Body) == body(b.Body) && slices.Equal(a.Blockers, b.Blockers) &&
+		a.Size == b.Size && slices.Equal(a.SameFiles, b.SameFiles) && slices.EqualFunc(a.Parts, b.Parts, samePart)
 }
 
 func samePart(a, b protocol.RefinementPart) bool {
@@ -550,16 +552,24 @@ func samePart(a, b protocol.RefinementPart) bool {
 }
 
 var (
-	mailAddress = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+`)
-	// A version as in checkout@v4 is no mention.
-	mention = regexp.MustCompile(`(^|[^A-Za-z0-9_./-])@[A-Za-z0-9][A-Za-z0-9-]*(/[A-Za-z0-9_-]+)?`)
+	// The last label of an address is of letters, so that a version as in
+	// checkout@v4.1.2 is none.
+	mailAddress = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@([\p{L}\p{N}-]+\.)+(xn--[A-Za-z0-9-]+|\p{L}{2,})`)
+	// A version as in checkout@v4 is no mention. A name with a slash is taken
+	// for a scoped package, which looks like a team.
+	mention = regexp.MustCompile(`(^|[^A-Za-z0-9_./-])@[A-Za-z0-9][A-Za-z0-9-]*(/[A-Za-z0-9_.-]*[A-Za-z0-9_-])?`)
 )
 
 // nameless takes the addresses, the mentions and the logins of the persons who
 // answered out of a decision.
 func nameless(text string, logins []string) string {
 	text = mailAddress.ReplaceAllString(text, "an address")
-	text = mention.ReplaceAllString(text, "${1}a person")
+	text = mention.ReplaceAllStringFunc(text, func(m string) string {
+		if strings.Contains(m[strings.Index(m, "@"):], "/") {
+			return m
+		}
+		return mention.ReplaceAllString(m, "${1}a person")
+	})
 	for _, l := range logins {
 		if l != "" {
 			text = regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(l)+`\b`).ReplaceAllString(text, "a person")

@@ -54,6 +54,8 @@ func TestOnlyACommentOfAnAuthorWithWriteAccessIsAnEventAndOnlyOnce(t *testing.T)
 	f := newFake(t)
 	bot := answerComment(4, "app", "Bot", "OWNER", "from the app")
 	bot["performed_via_github_app"] = m{"id": 1}
+	// The app may write: its comment is left out for what it is.
+	f.set("/collaborators/app/permission", m{"permission": "write"})
 	source, log := answersSource(t, f, "open",
 		answerComment(1, "writer", "User", "MEMBER", "1 yes"),
 		answerComment(2, "reader", "User", "COLLABORATOR", "2 no"),

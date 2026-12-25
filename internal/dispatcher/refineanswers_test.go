@@ -185,7 +185,7 @@ func TestAnswersAreWorkedIntoTheTextsByOneSessionTwoMinutesAfterTheLast(t *testi
 	contains(t, e.comments(), "Version 2 of #2", ": The first file.")
 }
 
-func TestAReleaseLineIsNoAnswerAndASwitchedOffRepositoryWaits(t *testing.T) {
+func TestAReleaseLineIsNoAnswer(t *testing.T) {
 	e := shownRun(t)
 	e.answer(1, "/release all\n\n/release #1 #2\n")
 	e.wait()
@@ -196,6 +196,32 @@ func TestAReleaseLineIsNoAnswerAndASwitchedOffRepositoryWaits(t *testing.T) {
 	e.wait()
 	if e.sessions() != 1 {
 		t.Fatalf("%d sessions", e.sessions())
+	}
+}
+
+// switchable are the repositories of a test, which can be switched off.
+type switchable struct {
+	fixedReactor
+	off *bool
+}
+
+func (s switchable) Accepting(string) bool { return !*s.off }
+
+func TestAnswersWaitWhileTheRepositoryIsSwitchedOff(t *testing.T) {
+	e := shownRun(t)
+	off := true
+	e.reactor.repositories = func() ReactorRepositories { return switchable{fixedReactor{e.reactor}, &off} }
+	e.answer(1, "1 yes")
+	e.wait()
+	e.wait()
+	if e.sessions() != 0 {
+		t.Fatal("a repository that is off started a session")
+	}
+	off = false
+	e.react()
+	e.react()
+	if e.sessions() != 1 {
+		t.Fatalf("%d sessions once the repository is on again", e.sessions())
 	}
 }
 
@@ -315,6 +341,15 @@ func TestDecisionsStandUnderTheirHeadingWithThoseBefore(t *testing.T) {
 	if got := nameless("Use actions/checkout@v4, asks @someone.", nil); got != "Use actions/checkout@v4, asks a person." {
 		t.Errorf("%q", got)
 	}
+	for _, kept := range []string{"Pin actions/checkout@v4.1.2.", "Use helix-ui@22.1.0.",
+		"Use @gravionlabs/helix-ui for it.", "Add (@angular/core@22.3.0)."} {
+		if got := nameless(kept, nil); got != kept {
+			t.Errorf("%q became %q", kept, got)
+		}
+	}
+	if got := nameless("Ask a.b@mail.example.org.", nil); got != "Ask an address." {
+		t.Errorf("%q", got)
+	}
 	if got := withDecisions("x", "y\n", nil); got != "y\n" {
 		t.Errorf("%q", got)
 	}
@@ -369,5 +404,26 @@ func TestAnUnchangedTextGetsNoNewVersion(t *testing.T) {
 	contains(t, e.body(), "| #1 | questions | S | 1 | 1 |  |", "Still unclear: Not said.")
 	if strings.Contains(e.comments(), "Version 2") {
 		t.Error("an unchanged text got a version")
+	}
+}
+
+func TestAChangeOfOnlyTheSizeOrTheSameFilesIsANewVersion(t *testing.T) {
+	for name, change := range map[string]func(*protocol.AnsweredIssue){
+		"size":       func(i *protocol.AnsweredIssue) { i.Size = "L" },
+		"same files": func(i *protocol.AnsweredIssue) { i.SameFiles = []string{"#2"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := shownRun(t)
+			e.answer(1, "#1 has another "+name)
+			e.wait()
+			v := text(1, refinedBody)
+			change(&v)
+			e.work(protocol.RefinementAnswers{
+				Questions: []protocol.AnsweredQuestion{said(1, "open", "Not said."), said(2, "open", "Not said.")},
+				Issues:    []protocol.AnsweredIssue{v},
+			})
+			contains(t, e.body(), "| #1 | questions | "+v.Size+" |")
+			contains(t, e.comments(), "Version 2 of #1")
+		})
 	}
 }
