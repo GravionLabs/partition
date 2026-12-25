@@ -91,7 +91,11 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 			fmt.Fprintf(stdout, "%s would be accepted (accept label %q, %s).\n", item, labels.Accept, source)
 			return 0
 		}
-		fmt.Fprintf(stdout, "%s would not be accepted (accept label %q, %s):\n", item, labels.Accept, source)
+		verdict := "would not be accepted"
+		if len(reasons) == 1 && reasons[0] == github.ReasonAppMark {
+			verdict = "may be accepted"
+		}
+		fmt.Fprintf(stdout, "%s %s (accept label %q, %s):\n", item, verdict, labels.Accept, source)
 		for _, r := range reasons {
 			fmt.Fprintf(stdout, "  %s\n", r)
 		}

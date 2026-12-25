@@ -26,6 +26,8 @@ type ReactorRepositories interface {
 	Base(repo string) string
 	DependencyRepositories() []string
 	ProposalRepositories() []string
+	// Labels are the accept and skip labels of a repository.
+	Labels(repo string) config.Labels
 }
 
 // ReadRepositories is one state of the repositories, as a server asks for
@@ -56,6 +58,9 @@ func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
 }
 func (f fixedReactor) Accepting(string) bool { return true }
+func (f fixedReactor) Labels(string) config.Labels {
+	return config.DefaultLabels()
+}
 func (f fixedReactor) DependencyRepositories() []string {
 	return f.r.dependencyRepos
 }

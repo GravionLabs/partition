@@ -93,11 +93,19 @@ func (c *Client) SetReady(ctx context.Context, item store.ItemRef, shown Shown, 
 	if err != nil {
 		return done, err
 	}
-	counting, err := c.countingMark(ctx, item.Repo, comments)
+	counting, err := c.countingMark(ctx, item.Repo, comments, nil)
 	if err != nil {
 		return done, err
 	}
 	hash := bodyHash(shown.Body)
+	// A later mark of an app with another hash may count for the dispatcher,
+	// so only a new comment after it is sure to be the last.
+	app := -1
+	for i, co := range comments {
+		if i > counting && appMark(co) && markedHash(co.Body) != hash {
+			app = i
+		}
+	}
 	own := -1
 	for i, co := range comments {
 		if markedHash(co.Body) != "" && co.User != nil && strings.EqualFold(co.User.Login, login) {
@@ -108,11 +116,11 @@ func (c *Client) SetReady(ctx context.Context, item store.ItemRef, shown Shown, 
 	body := map[string]any{"body": fmt.Sprintf("<!-- ready: sha256=%s -->\nReady: accepted on %s with `partition issue ready`.",
 		hash, at.UTC().Format(time.DateOnly))}
 	switch {
-	case counting >= 0 && markedHash(comments[counting].Body) == hash:
-	case own >= 0 && own >= counting && markedHash(comments[own].Body) == hash:
+	case app < 0 && counting >= 0 && markedHash(comments[counting].Body) == hash:
+	case app < 0 && own >= 0 && own >= counting && markedHash(comments[own].Body) == hash:
 		// Written already, and GitHub does not count it: writing it again
 		// changes nothing.
-	case own >= 0 && own >= counting:
+	case own > app && own >= counting:
 		id := strconv.FormatInt(comments[own].ID, 10)
 		if err := c.write(ctx, http.MethodPatch, item.Repo, "/issues/comments/{id}", "/issues/comments/"+id, body); err != nil {
 			return done, err
@@ -131,7 +139,7 @@ func (c *Client) SetReady(ctx context.Context, item store.ItemRef, shown Shown, 
 		}
 		done.Label = true
 	}
-	holds, err := c.markHolds(ctx, item.Repo, item.Number, hash)
+	holds, err := c.markHolds(ctx, item.Repo, item.Number, hash, nil)
 	if err != nil {
 		return done, err
 	}
@@ -159,6 +167,39 @@ func (c *Client) Login(ctx context.Context) (string, error) {
 	return user.Login, nil
 }
 
+// ReasonAppMark is the reason of Readiness that is no verdict: whether a mark
+// of an app counts is in the log of the dispatcher, which a person's client
+// does not have.
+const ReasonAppMark = "mark: the mark for the current text depends on one of an app, which only the dispatcher can judge"
+
+// appMark reports whether the comment is a ready mark of some app.
+func appMark(co comment) bool {
+	return marker.MatchString(co.Body) && co.User != nil && co.User.Type == "Bot"
+}
+
+// markReason says why no mark holds the hash, empty when one of a person does.
+func (c *Client) markReason(ctx context.Context, item store.ItemRef, hash string) (string, error) {
+	comments, err := c.comments(ctx, item.Repo, item.Number)
+	if err != nil {
+		return "", err
+	}
+	i, err := c.countingMark(ctx, item.Repo, comments, nil)
+	if err != nil {
+		return "", err
+	}
+	holds := i >= 0 && markedHash(comments[i].Body) == hash
+	// A later mark of an app changes the answer if it counts.
+	for _, co := range comments[i+1:] {
+		if appMark(co) && (markedHash(co.Body) == hash) != holds {
+			return ReasonAppMark, nil
+		}
+	}
+	if !holds {
+		return "mark: no ready mark holds for the current text", nil
+	}
+	return "", nil
+}
+
 // Readiness returns why the dispatcher would not accept the issue with these
 // labels, all reasons at once; none means it would.
 func (c *Client) Readiness(ctx context.Context, item store.ItemRef, labels config.Labels) ([]string, error) {
@@ -180,12 +221,12 @@ func (c *Client) Readiness(ctx context.Context, item store.ItemRef, labels confi
 	for _, l := range shown.SkipLabels(labels) {
 		reasons = append(reasons, fmt.Sprintf("skip label: the issue has %q", l))
 	}
-	holds, err := c.markHolds(ctx, item.Repo, item.Number, bodyHash(shown.Body))
+	mark, err := c.markReason(ctx, item, bodyHash(shown.Body))
 	if err != nil {
 		return nil, err
 	}
-	if !holds {
-		reasons = append(reasons, "mark: no ready mark holds for the current text")
+	if mark != "" {
+		reasons = append(reasons, mark)
 	}
 	blockers, err := c.openBlockers(ctx, item.Repo, item.Number)
 	if err != nil {

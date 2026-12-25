@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -119,6 +120,20 @@ func TestIssueReadyAsksThenMarks(t *testing.T) {
 	}
 	if strings.Contains(out, "gho_secret") {
 		t.Error("the token was printed")
+	}
+}
+
+func TestIssueReadyCheckLeavesAMarkOfAnAppToTheDispatcher(t *testing.T) {
+	h := newIssueHub(t)
+	h.body = "Do it."
+	h.labels = []map[string]any{{"name": "ready"}}
+	sum := sha256.Sum256([]byte(h.body))
+	h.comments = []map[string]any{{"id": 1, "body": fmt.Sprintf("<!-- ready: sha256=%x -->", sum),
+		"author_association": "NONE", "user": map[string]any{"login": "partition[bot]", "type": "Bot"}}}
+	code, out := runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
+	if code != 1 || !strings.Contains(out, "may be accepted") || !strings.Contains(out, "only the dispatcher can judge") ||
+		strings.Contains(out, "would not be accepted") || len(h.writes) != 0 {
+		t.Fatalf("%d %q, writes %q", code, out, h.writes)
 	}
 }
 
