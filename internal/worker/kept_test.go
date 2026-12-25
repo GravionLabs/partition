@@ -3,9 +3,11 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -516,5 +518,314 @@ func TestAFailedPreparationNamesItsCause(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// listKept lists what is kept, as the command does, with a configuration file
+// beside which a record can lie.
+func (f *fixture) listKept() []Kept {
+	f.t.Helper()
+	all, err := ListKept(context.Background(), f.worker.config, true)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return all
+}
+
+// keep leaves a kept worktree with one unpushed commit and uncommitted changes.
+func (f *fixture) keep() (tree *worktree, unpushed string) {
+	f.t.Helper()
+	tree = f.prepare(job("ok"))
+	unpushed = commit(f.t, tree.Path, "unpushed")
+	write(f.t, filepath.Join(tree.Path, "untracked"), "new")
+	f.remove(tree)
+	return tree, unpushed
+}
+
+// live is a process that runs as long as the test.
+func live(t *testing.T) int {
+	t.Helper()
+	process := exec.Command("sleep", "60")
+	if err := process.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = process.Process.Kill()
+		_ = process.Wait()
+	})
+	return process.Process.Pid
+}
+
+func TestAKeptWorktreeIsListedAndRemovedWithAllItsBranches(t *testing.T) {
+	f := newFixture(t)
+	tree := f.prepare(job("ok"))
+	onBranch := commit(t, tree.Path, "on the branch")
+	git(t, tree.Path, "switch", "-q", "--detach", "origin/main")
+	onHead := commit(t, tree.Path, "on HEAD")
+	write(t, filepath.Join(tree.Path, "untracked"), "new")
+	f.remove(tree)
+	f.die()
+
+	all := f.listKept()
+	if len(all) != 1 {
+		t.Fatalf("listed %+v", all)
+	}
+	k := all[0]
+	if k.Name != "job-17-lease-31" || k.Repo != "owner/repo" || k.Clone != f.clone || k.InUse || !k.Listed() {
+		t.Errorf("listed %+v", k)
+	}
+	if k.Worktree == nil || k.Worktree.Path != tree.Path || k.Worktree.Size <= 0 {
+		t.Fatalf("worktree: %+v", k.Worktree)
+	}
+	if len(k.Branches) != 2 || k.Branches[0].Name != keptBranch || k.Branches[0].Commit != onHead ||
+		k.Branches[1].Name != keptBranch+"-2" || k.Branches[1].Commit != onBranch || k.Branches[0].CommittedAt.IsZero() {
+		t.Errorf("branches: %+v", k.Branches)
+	}
+	loss, err := k.Loss(context.Background())
+	if err != nil || loss.Commits != 2 || !loss.Changes {
+		t.Errorf("loss %+v, %v", loss, err)
+	}
+
+	done, err := k.Remove(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.Worktree != tree.Path || !slices.Equal(done.Branches, []string{keptBranch, keptBranch + "-2"}) || len(done.Left) != 0 {
+		t.Errorf("removed %+v", done)
+	}
+	// The local branch of the item still has the first commit.
+	if !slices.Equal(done.Holders, []string{"feat/new"}) {
+		t.Errorf("holders: %v", done.Holders)
+	}
+	wantAt(t, f.clone, "feat/new", onBranch)
+	if exists(tree.Path) || git(t, f.clone, "for-each-ref", "refs/heads/partition") != "" || len(f.listKept()) != 0 {
+		t.Error("something is left")
+	}
+}
+
+func TestWhatAPersonMadeIsNeitherListedNorRemoved(t *testing.T) {
+	f := newFixture(t)
+	f.keep()
+	mine := filepath.Join(f.clone, ".worktrees", "partition-mine")
+	git(t, f.clone, "worktree", "add", "-q", "--detach", mine, "main")
+	commit(t, mine, "mine")
+	git(t, f.clone, "branch", "partition/kept/mine", "main")
+	git(t, f.clone, "branch", "partition/other", "main")
+
+	all := f.listKept()
+	if len(all) != 1 || len(all[0].Branches) != 1 {
+		t.Fatalf("listed %+v", all)
+	}
+	if _, err := all[0].Remove(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(mine) {
+		t.Error("the worktree of the person is gone")
+	}
+	for _, branch := range []string{"partition/kept/mine", "partition/other"} {
+		git(t, f.clone, "rev-parse", "--verify", branch)
+	}
+}
+
+func TestAWorktreeWithALiveMarkerIsNotRemoved(t *testing.T) {
+	for _, withBranch := range []bool{false, true} {
+		t.Run("kept branch "+strconv.FormatBool(withBranch), func(t *testing.T) {
+			f := newFixture(t)
+			tree := f.prepare(job("ok"))
+			if withBranch {
+				git(t, f.clone, "branch", "--no-track", keptBranch, "origin/main")
+			}
+			tree.PID = live(t)
+			if err := writeMarker(tree); err != nil {
+				t.Fatal(err)
+			}
+			all := f.listKept()
+			if len(all) != 1 || !all[0].InUse || all[0].Listed() != withBranch {
+				t.Fatalf("listed %+v", all)
+			}
+			if _, err := all[0].Loss(context.Background()); !errors.Is(err, ErrKeptInUse) {
+				t.Errorf("loss: %v", err)
+			}
+			if _, err := all[0].Remove(context.Background()); !errors.Is(err, ErrKeptInUse) {
+				t.Errorf("remove: %v", err)
+			}
+			if !exists(tree.Path) || !exists(tree.Path+markerSuffix) {
+				t.Error("the worktree or its marker is gone")
+			}
+		})
+	}
+}
+
+func TestAMarkerWrittenAfterTheListingStopsTheRemoval(t *testing.T) {
+	f := newFixture(t)
+	tree, _ := f.keep()
+	k := f.listKept()[0]
+	tree.PID = live(t)
+	if err := writeMarker(tree); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Remove(context.Background()); !errors.Is(err, ErrKeptInUse) {
+		t.Errorf("remove: %v", err)
+	}
+	if !exists(tree.Path) {
+		t.Error("the worktree is gone")
+	}
+}
+
+func TestWhatMovedSinceTheListingIsLeft(t *testing.T) {
+	f := newFixture(t)
+	tree, unpushed := f.keep()
+	k := f.listKept()[0]
+
+	later := commit(t, tree.Path, "later")
+	if _, err := k.Remove(context.Background()); err == nil || !strings.Contains(err.Error(), "moved") {
+		t.Errorf("moved worktree: %v", err)
+	}
+	wantAt(t, tree.Path, "HEAD", later)
+	wantAt(t, f.clone, keptBranch, unpushed)
+
+	k = f.listKept()[0]
+	git(t, f.clone, "update-ref", "refs/heads/"+keptBranch, later)
+	done, err := k.Remove(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(done.Branches) != 0 || len(done.Left) != 1 || !strings.Contains(done.Left[0], keptBranch+" moved") {
+		t.Errorf("removed %+v", done)
+	}
+	wantAt(t, f.clone, keptBranch, later)
+}
+
+func TestACheckedOutKeptBranchIsLeft(t *testing.T) {
+	f := newFixture(t)
+	_, unpushed := f.keep()
+	git(t, f.clone, "switch", "-q", keptBranch)
+	done, err := f.listKept()[0].Remove(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(done.Branches) != 0 || len(done.Left) != 1 || !strings.Contains(done.Left[0], "checked out") {
+		t.Errorf("removed %+v", done)
+	}
+	wantAt(t, f.clone, keptBranch, unpushed)
+}
+
+// A removal that stopped after the worktree, or one by hand, leaves branches
+// that the same command still finds.
+func TestARemovedWorktreeLeavesItsBranchesToRemove(t *testing.T) {
+	for _, pruned := range []bool{false, true} {
+		t.Run("pruned "+strconv.FormatBool(pruned), func(t *testing.T) {
+			f := newFixture(t)
+			tree, _ := f.keep()
+			if err := os.RemoveAll(tree.Path); err != nil {
+				t.Fatal(err)
+			}
+			if pruned {
+				git(t, f.clone, "worktree", "prune")
+			}
+			git(t, f.clone, "switch", "-q", "main")
+			git(t, f.clone, "branch", "-q", "-D", "feat/new")
+			all := f.listKept()
+			if len(all) != 1 || all[0].Worktree != nil || len(all[0].Branches) != 1 {
+				t.Fatalf("listed %+v", all)
+			}
+			done, err := all[0].Remove(context.Background())
+			if err != nil || done.Worktree != "" || len(done.Branches) != 1 || len(done.Holders) != 0 {
+				t.Errorf("removed %+v, %v", done, err)
+			}
+			if got := git(t, f.clone, "worktree", "list"); strings.Contains(got, "partition-") {
+				t.Errorf("worktrees: %s", got)
+			}
+		})
+	}
+}
+
+// A kept worktree needs no kept branch when a remote has its commits.
+func TestAKeptWorktreeWithoutABranchIsListed(t *testing.T) {
+	f := newFixture(t)
+	tree := f.prepare(job("ok"))
+	commit(t, tree.Path, "pushed meanwhile")
+	tree.Kept = true
+	if err := writeMarker(tree); err != nil {
+		t.Fatal(err)
+	}
+	git(t, tree.Path, "push", "-q", "origin", "HEAD:refs/heads/feat/new")
+	f.remove(tree)
+	f.die()
+	all := f.listKept()
+	if len(all) != 1 || all[0].Worktree == nil || len(all[0].Branches) != 0 || !all[0].Listed() {
+		t.Fatalf("listed %+v", all)
+	}
+	if loss, err := all[0].Loss(context.Background()); err != nil || loss.Commits != 0 || loss.Changes {
+		t.Errorf("loss %+v, %v", loss, err)
+	}
+}
+
+func TestABrokenKeptWorktreeKeepsItsBranches(t *testing.T) {
+	f := newFixture(t)
+	tree, unpushed := f.keep()
+	if err := os.Remove(filepath.Join(tree.Path, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	k := f.listKept()[0]
+	if _, err := k.Loss(context.Background()); err == nil {
+		t.Error("a broken worktree can be removed")
+	}
+	if _, err := k.Remove(context.Background()); err == nil {
+		t.Error("a broken worktree was removed")
+	}
+	wantAt(t, f.clone, keptBranch, unpushed)
+}
+
+func TestKeptIsListedAtTheRecordedPathsAndEachCloneOnce(t *testing.T) {
+	f := newFixture(t)
+	tree, _ := f.keep()
+	root := filepath.Dir(filepath.Dir(filepath.Dir(f.clone)))
+	former := filepath.Join(root, "Former", "{owner}", "{repo}")
+	other := filepath.Join(root, "Former", "owner", "other")
+	git(t, root, "clone", "-q", f.origin, other)
+	git(t, other, "branch", "--no-track", "partition/kept/job-2-lease-3", "origin/main")
+	// The same clone under a second path.
+	linked := filepath.Join(root, "Linked")
+	if err := os.Symlink(filepath.Join(root, "Source"), linked); err != nil {
+		t.Fatal(err)
+	}
+	f.worker.config.source = filepath.Join(root, "worker.yaml")
+	record, err := json.Marshal([]places{
+		f.worker.config.fromFile().places,
+		{Repositories: former, WorktreeDir: ".worktrees"},
+		{Repositories: filepath.Join(linked, "{owner}", "{repo}"), WorktreeDir: ".worktrees"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, f.worker.config.source+formerSuffix, string(record))
+
+	all := f.listKept()
+	if len(all) != 2 || all[0].Repo != "owner/other" || all[1].Repo != "owner/repo" || all[1].Worktree.Path != tree.Path {
+		t.Fatalf("listed %+v", all)
+	}
+
+	write(t, f.worker.config.source+formerSuffix, "{")
+	all, err = ListKept(context.Background(), f.worker.config, false)
+	if err == nil || !strings.Contains(err.Error(), "former paths") || len(all) != 1 {
+		t.Errorf("listed %+v, %v", all, err)
+	}
+}
+
+// A worktree on a branch without a commit does not stop the listing.
+func TestAKeptWorktreeWithoutACommitIsListed(t *testing.T) {
+	f := newFixture(t)
+	tree, _ := f.keep()
+	git(t, tree.Path, "switch", "-q", "--orphan", "empty")
+	k := f.listKept()[0]
+	if k.Worktree == nil || k.Worktree.Head != "" || !k.Worktree.CommittedAt.IsZero() {
+		t.Fatalf("worktree: %+v", k.Worktree)
+	}
+	if loss, err := k.Loss(context.Background()); err != nil || loss.Commits != 1 {
+		t.Errorf("loss %+v, %v", loss, err)
+	}
+	if done, err := k.Remove(context.Background()); err != nil || done.Worktree != tree.Path || len(done.Branches) != 1 {
+		t.Errorf("removed %+v, %v", done, err)
 	}
 }
