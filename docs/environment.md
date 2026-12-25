@@ -7,8 +7,8 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | Variable | Read by | What it is |
 | :-- | :-- | :-- |
 | `PARTITION_DATABASE_URL` | `dispatch` and the commands that use the database: [`store.go`](../cmd/partition/store.go) | the URL of the database; [commands](commands.md) lists who needs it |
-| `PARTITION_GITHUB_APP_ID` | `dispatch`: [`config.go`](../internal/config/config.go) | the App ID of the GitHub App; comes before `github.app_id` |
-| `PARTITION_GITHUB_APP_KEY_FILE` | `dispatch`: [`config.go`](../internal/config/config.go) | the file of the private key; comes before `github.app_key_file` |
+| `PARTITION_GITHUB_APP_ID` | `dispatch` and `repo check`: [`config.go`](../internal/config/config.go) | the App ID of the GitHub App; comes before `github.app_id` |
+| `PARTITION_GITHUB_APP_KEY_FILE` | `dispatch` and `repo check`: [`config.go`](../internal/config/config.go) | the file of the private key; comes before `github.app_key_file` |
 | `PARTITION_SERVICE` | `dispatch` and `worker`: [`service.go`](../internal/restart/service.go) | the service a unit runs them as, set in the [unit files](running.md#run-as-services) |
 | `PARTITION_EXCHANGE_STOPPED` | `dispatch`: [`exchange.go`](../cmd/partition/exchange.go) | set by the dispatcher for the process it [exchanges](running.md#exchange-the-running-dispatcher) itself for; not for a person |
 
