@@ -1643,6 +1643,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 		EventReleaseFaultsWriteRequested: keyFaultsWritten, EventReleaseFaultsReadRequested: keyFaultsRead,
 		EventReleaseOpenRequested: keyReleaseOpened, EventReleasePullRequested: keyReleaseRead,
 		EventReleaseMergeRequested: keyReleaseMerged, EventReleaseFollowRequested: keyFollowRead,
+		EventReleaseCheckRequested: keyCheckStarted,
 	}
 	runs = slices.DeleteFunc(runs, func(q pendingRun) bool { return done[answers[q.typ]+q.key] })
 	tests = slices.DeleteFunc(tests, func(q pendingTest) bool { return done[keyTestStarted+q.key] })
