@@ -328,6 +328,14 @@ Names: command line `flows.<name>.roles.<role>.tier` in `partition.yaml`; protoc
 
 _Avoid_: level, model (a harness names a model per tier)
 
+### Effort
+
+Effort is how much a session is to think, as the harness names it, such as `medium` or `high`; a worker may set it per tier.
+
+Names: command line `harnesses[].tiers.<tier>.effort` in `worker.yaml`; protocol `usage.effort`; labels none; web app none.
+
+_Avoid_: thinking budget, reasoning level
+
 ### Version
 
 A version of partition is one published state of its binary, which a person installs on a machine.

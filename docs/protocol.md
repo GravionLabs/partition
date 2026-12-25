@@ -270,9 +270,10 @@ Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has 
 | `duration_ms` | how long the harness ran, measured by the worker |
 | `turns` | turns of the session |
 | `cost_usd` | cost of the session in US dollars, as the harness names it |
+| `effort` | the effort the worker passed to the harness, when [the tier names one](worker.md#configuration); otherwise left out |
 | `models` | one entry per model, also those of subagents: `model`, `input_tokens` (without the cache), `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd` |
 
-A session that was stopped has no final figures. It then reports the duration and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
+A session that was stopped has no final figures. It then reports the duration, the effort it was started with and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
 
 ```json result.request pull_request
 {
@@ -286,6 +287,7 @@ A session that was stopped has no final figures. It then reports the duration an
     "duration_ms": 184200,
     "turns": 41,
     "cost_usd": 1.84,
+    "effort": "medium",
     "models": [
       {
         "model": "claude-opus-5-6",
@@ -535,7 +537,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `follows_settings`, `settings_revision`, `settings_current`, `max_slots` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
 - The event `setting.changed` with `repo`, `user`, `worker`, `name`, `old`, `new` and `by` in `data`, see [read.md](read.md#settings).
-- `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. In the stream, an event of a release has `item` `null` and names it in `release`.
+- `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. An open one names in `commands` what applies now (`approve`, `continue`, `stop`), an ended one has `ended_at`, a released one `released_version` where it is known; all three are optional. In the stream, an event of a release has `item` `null` and names it in `release`.
 
 
 ```js
@@ -583,7 +585,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
     "commit": "0123456789abcdef0123456789abcdef01234567", "items": [40, 41],
     "candidate": { "commit": "0123456789abcdef0123456789abcdef01234567", "version": "1.4.0-rc.1", "url": "https://github.com/acme/shop/releases/tag/candidate%2F1.4.0-rc.1" },
     "run_url": "https://github.com/acme/shop/actions/runs/77",
-    "waiting": "a person: approve with partition release approve alice acme/shop 1.4.0-rc.1, or merge https://github.com/acme/shop/pull/44. Items: #40, #41.", "needs_person": true
+    "waiting": "a person: approve with partition release approve alice acme/shop 1.4.0-rc.1, or merge https://github.com/acme/shop/pull/44. Items: #40, #41.", "needs_person": true, "commands": ["approve", "stop"]
   }]
 }
 ```

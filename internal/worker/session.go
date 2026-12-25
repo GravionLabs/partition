@@ -18,6 +18,9 @@ import (
 )
 
 const (
+	// effortFlag is how Claude Code takes the effort of a session.
+	effortFlag = "--effort"
+
 	maxOutputLine = 8 << 20
 	stderrTail    = 8 << 10
 )
@@ -130,6 +133,9 @@ func (h harnessRun) command() *exec.Cmd {
 	if model != "" {
 		args = append(args, "--model", model)
 	}
+	if tier.Effort != "" {
+		args = append(args, effortFlag, tier.Effort)
+	}
 	args = append(args, h.harness.Args...)
 	args = append(args, tier.Args...)
 	cmd := exec.Command(h.harness.Command, args...)
@@ -167,6 +173,7 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 		return end
 	}
 	started := time.Now()
+	end.usage.effort = h.harness.Tiers[h.session.Tier].Effort
 	pid := cmd.Process.Pid
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()

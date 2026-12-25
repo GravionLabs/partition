@@ -688,3 +688,40 @@ func TestLimitMessages(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigRefusesTwoEfforts(t *testing.T) {
+	valid, err := os.ReadFile("../../deploy/worker.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const harnessArgs = "args: [--permission-mode, auto]"
+	load := func(changes ...string) (Config, error) {
+		path := filepath.Join(t.TempDir(), "worker.yaml")
+		text := strings.NewReplacer(changes...).Replace(string(valid))
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return LoadConfig(path)
+	}
+	c, err := load()
+	if err != nil || c.Harnesses[0].Tiers["standard"].Effort != "medium" {
+		t.Fatalf("%v: %+v", err, c.Harnesses)
+	}
+	for name, test := range map[string]struct {
+		tier    string
+		changes []string
+	}{
+		"args of the tier":    {"strong", []string{"effort: high", "effort: high\n        args: [--effort, low]"}},
+		"args of the harness": {"standard", []string{harnessArgs, "args: [--effort, low]"}},
+		"value in one":        {"strong", []string{"effort: high", "effort: high\n        args: [--effort=low]"}},
+	} {
+		_, err := load(test.changes...)
+		if err == nil || !strings.Contains(err.Error(), `tier "`+test.tier+`"`) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// Without the key the argument stays allowed.
+	if _, err := load("effort: medium", "args: [--effort, low]", "effort: high", "args: [--effort=max]"); err != nil {
+		t.Error(err)
+	}
+}

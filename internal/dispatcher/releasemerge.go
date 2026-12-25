@@ -54,8 +54,7 @@ func ApproveRelease(ctx context.Context, s *store.Store, user, repo, candidate s
 			return store.ItemRef{}, fmt.Errorf("the state of %s: %w", item.Ref, err)
 		}
 	}
-	waits := item.Step == flow.StepApproval || item.Step == flow.StepAsking && st.Asks == flow.AsksFaults
-	if !waits || st.Candidate == nil {
+	if !flow.ReleaseApproves(item.Step, st) {
 		return store.ItemRef{}, fmt.Errorf("%s waits for no approval: it is in %s", item.Ref, item.Step)
 	}
 	if candidate != st.Candidate.Name() {
