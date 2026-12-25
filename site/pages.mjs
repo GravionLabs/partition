@@ -53,21 +53,38 @@ export function picture(link) {
   return posix.join('../../../../docs', link);
 }
 
-/** The page of the site for the Markdown of a file in `folder`. */
-export function page(markdown, description, folder = 'docs') {
+/** The page of the site for the Markdown of `file`, a path from the root of the repository. */
+export function page(markdown, description, file) {
   const [, title, body] = /^# (.+)\n([\s\S]*)$/.exec(markdown) ?? [];
   if (title === undefined || body === undefined) throw new Error('the file does not start with a title');
-  let fenced = false;
-  const lines = body.split('\n').map((line) => {
-    if (/^\s*```/.test(line)) fenced = !fenced;
-    if (fenced) return line;
+  const folder = posix.dirname(file);
+  // The fence that is open, and whether its lines are left out.
+  let fence;
+  let dropped = false;
+  const lines = body.split('\n').flatMap((line) => {
+    const [, indent, marker, info = ''] = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+    if (fence !== undefined) {
+      const closes = marker?.startsWith(fence) === true && info.trim() === '';
+      if (closes) fence = undefined;
+      if (!dropped) return [line];
+      if (closes) dropped = false;
+      return [];
+    }
+    if (marker !== undefined) {
+      fence = marker;
+      // The site draws no Mermaid; GitHub does.
+      dropped = /^\s*mermaid\b/.test(info);
+      return [dropped ? `${indent}[Diagram on GitHub](${repository}/blob/main/${file})` : line];
+    }
     // An ADR named only in brackets goes with its brackets.
     const plain = line.replace(/ \(\[[^\]]*\]\(adr\/[^)]*\)\)/g, '');
-    return plain.replace(/(!?)\[((?:[^[\]]|\[[^\]]*\])+)\]\(([^)\s]+)\)/g, (_, image, text, link) => {
-      if (image) return `![${text}](${picture(link)})`;
-      const to = target(link, folder);
-      return to === undefined ? text : `[${text}](${to})`;
-    });
+    return [
+      plain.replace(/(!?)\[((?:[^[\]]|\[[^\]]*\])+)\]\(([^)\s]+)\)/g, (_, image, text, link) => {
+        if (image) return `![${text}](${picture(link)})`;
+        const to = target(link, folder);
+        return to === undefined ? text : `[${text}](${to})`;
+      }),
+    ];
   });
   const front = `---\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(description)}\n---\n`;
   return front + lines.join('\n');
@@ -79,7 +96,7 @@ export function writePages() {
   for (const [name, description] of Object.entries(pages)) {
     const from = new URL(`../${source(name)}`, import.meta.url);
     const markdown = readFileSync(from, 'utf8');
-    writeFileSync(new URL(`${name}.md`, to), page(markdown, description, posix.dirname(source(name))));
+    writeFileSync(new URL(`${name}.md`, to), page(markdown, description, source(name)));
   }
 }
 

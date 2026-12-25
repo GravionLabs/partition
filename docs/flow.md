@@ -36,7 +36,13 @@ A `Description` has `Steps` and `Transitions`. `Describe` is pure: every call re
 - `From` may be `*` (`AnyStep`): every step but the one it leads to and those that end an item, as for the handover of the default flow. A transition of its own between the same steps comes first. A step an item stays in is no transition, but for a disturbance that starts a further session of the step, told something new: `From` and `To` are the same, as for `implement` without a reproduction (v10).
 - The move from `handover` to `closed` is in the description, though the dispatcher makes it and no flow does.
 
+The diagrams and tables between `<!-- flow-diagram: … -->` marks in this file are made from the descriptions ([`diagram.go`](../internal/flow/diagram.go)). Do not edit them: `go test ./internal/flow -run TestFlowDocDiagrams -update` writes them, and without `-update` the test fails when one differs. A flow that is added to `flow.Builtin()` needs a diagram, or a reason in [`diagram_test.go`](../internal/flow/diagram_test.go).
+
 The contract tests hold each description to the fixtures: every `item.step_changed` of a sequence, and every one a sample event of `contract.json` leads to, is a described transition. The transitions no sequence shows are listed by name in [`describe_test.go`](../internal/flow/describe_test.go), so a change of a description or of the fixtures shows.
+
+<!-- flow-diagram: legend -->
+In the diagrams and tables of the flows a word in brackets tells the kind of a step: `(session)` has a session, `(person)` waits for a person, `(end)` ends the item or task. A step without such a word is the start, a wait for something no person has to do, or a merge. A diagram shows the normal way of the latest version; the table below it shows the disturbances. `every step` stands for every step but the one the row leads to and those that end.
+<!-- /flow-diagram: legend -->
 
 ## Registry and versions
 
@@ -56,6 +62,62 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 ## The default flow
 
 `default` is at v10; v1 to v9 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+
+<!-- flow-diagram: default -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "implement (session)" as implement
+  state "review (session)" as review
+  state "fix (session)" as fix
+  state "checks" as checks
+  state "merge" as merge
+  state "handover (person)" as handover
+  state "merged (end)" as merged
+  [*] --> new
+  new --> implement: the item is accepted
+  implement --> review: the session opened a pull request
+  implement --> checks: the session opened a pull request and review is off
+  review --> merge: the review approved the head
+  review --> fix: the review asked for changes or the pull request conflicts with its base
+  fix --> review: the session pushed a commit
+  checks --> handover: the checks ended or timed out, a person decides on the merge
+  merge --> merged: the pull request is merged
+  merged --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `review` (session) | `merged` (end) | a person merged the pull request |
+| `fix` (session) | `merged` (end) | a person merged the pull request |
+| `checks` | `merged` (end) | a person merged the pull request |
+| `merge` | `review` (session) | the pull request has a new head |
+| `merge` | `fix` (session) | a check failed or the pull request conflicts with its base |
+| every step | `handover` (person) | the flow cannot go on, or the item is taken back |
+| `handover` (person) | `closed` (end) | the issue was closed |
+| `implement` (session) | `repair` (session) | two sessions in a row failed |
+| `review` (session) | `repair` (session) | two sessions in a row failed or the conflict budget is used |
+| `fix` (session) | `repair` (session) | two sessions in a row failed or the conflict budget is used |
+| `merge` | `repair` (session) | the base is red, the merge failed, the checks did not finish or the conflict budget is used |
+| `repair` (session) | `implement` (session) | the repair session says go on and there is no pull request, or no reproduction was named yet |
+| `repair` (session) | `review` (session) | the item goes on with a head no review approved |
+| `repair` (session) | `fix` (session) | the item goes on with the fix it stopped at |
+| `repair` (session) | `merge` | the item goes on with the approved head |
+| `repair` (session) | `merged` (end) | a person merged the pull request |
+| `closed` (end) | `handover` (person) | the issue was accepted again and review is off or the item cannot go on |
+| `handover` (person) | `implement` (session) | the item is given back or accepted again and has no pull request |
+| `handover` (person) | `review` (session) | the item is given back or accepted again and has a pull request |
+| `handover` (person) | `checks` | the item is given back or accepted again and review is off |
+| `handover` (person) | `merged` (end) | a person merged the pull request |
+| `closed` (end) | `implement` (session) | the issue was accepted again and has no pull request |
+| `closed` (end) | `review` (session) | the issue was accepted again and has a pull request |
+| `closed` (end) | `checks` | the issue was accepted again and review is off |
+| `closed` (end) | `merged` (end) | a person merged the pull request |
+| `merge` | `implement` (session) | accepted again while a merge was in flight, the pull request closed |
+| `merge` | `checks` | accepted again while a merge was in flight, review is off |
+| `implement` (session) | `implement` (session) | the result names no reproduction of the bug: one more session is told what is missing |
+| `implement` (session) | `merged` (end) | a person merged the pull request |
+<!-- /flow-diagram: default -->
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -243,6 +305,23 @@ Repair or take back: a repair is a new change on top, for a fault that is small;
 
 `draft` v1 opens a pull request and leaves the rest to a person: one role, `implement`, no optional step, no review, no fix, no merge and no gates. It reacts to `item.accepted`, `job.result` and `job.lease_lost`. A route by repository or label chooses it ([configuration.md](configuration.md)).
 
+<!-- flow-diagram: draft -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "implement (session)" as implement
+  state "handover (person)" as handover
+  [*] --> new
+  new --> implement: the item is accepted
+  implement --> handover: the session opened a pull request, a person reviews and merges it
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| every step | `handover` (person) | the flow cannot go on |
+| `handover` (person) | `closed` (end) | the issue was closed |
+<!-- /flow-diagram: draft -->
+
 | Step | Event | Next |
 | :-- | :-- | :-- |
 | `new` | `item.accepted` | `implement`: a session like that of `default`, with the prompt of the policy, without the [check before the end](#check-before-the-end), and the priority of v2 |
@@ -258,6 +337,30 @@ The strong tier takes over from `strong_from` on, as in `default`. The handover 
 ## The report flow
 
 `report` v1 answers an issue with a comment instead of a pull request: a question, or the review of an application. A session reads and tries, a second one checks the evidence of each finding, the dispatcher writes the report and closes the issue. It never opens, reads or merges a pull request: a decision of the flow with such an action is refused. A [route by label](configuration.md) chooses it, usually for `flow:research` and `flow:review`.
+
+<!-- flow-diagram: report -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "investigate (session)" as investigate
+  state "check (session)" as check
+  state "publish" as publish
+  state "done (end)" as done
+  [*] --> new
+  new --> investigate: the item is accepted
+  investigate --> check: the session gave its report
+  check --> publish: the check confirmed the findings, or looked at them a second time
+  publish --> done: the comment is written and the issue closed
+  done --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `check` (session) | `investigate` (session) | the check did not confirm a finding, the first time |
+| `publish` | `handover` (person) | the report names a security flaw of a public repository |
+| every step | `handover` (person) | the flow cannot go on |
+| `handover` (person) | `closed` (end) | the issue was closed |
+<!-- /flow-diagram: report -->
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -301,6 +404,25 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 
 An `acceptance` task runs only when a person [starts it](running.md#try-out-the-merged-result). It changes no code and pushes nothing, and what it started is stopped with it.
 
+<!-- flow-diagram: tasks -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "running (session)" as running
+  state "done (end)" as done
+  [*] --> new
+  new --> running: the task is requested
+  running --> done: the session gave its result
+  done --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `new` | `failed` (end) | the task cannot be started |
+| `running` (session) | `failed` (end) | the session failed, gave no result or ran out of tries |
+| `running` (session) | `dropped` (end) | the task was taken back |
+<!-- /flow-diagram: tasks -->
+
 | Step | Event | Next |
 | :-- | :-- | :-- |
 | `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base (for `sync` on `partition/sync-<pull>-<head>-<base>` from the release branch), result `verdict`, for `observe` `report`, for `learn` `proposals`, for `sync` `pull_request` and for `candidate` `candidate_report`, priority 4; `candidate` starts at the commit of the candidate |
@@ -325,6 +447,33 @@ The table is that of v1 of a task. `sync` is at v2, which goes on from the pull 
 When a release pull request [conflicts](github-app.md#conflicts-of-release-pull-requests), the dispatcher starts a task of the kind `sync`. Its session runs on the strong tier on a new branch `partition/sync-<pull>-<head>-<base>` from the release branch, merges the default branch with a merge commit, never a rebase or a squash, and opens a pull request into the release branch ([prompt](../internal/flow/prompts/sync.md)). The dispatcher pushes nothing.
 
 The flow `sync` v2 ([`syncmerge.go`](../internal/flow/syncmerge.go)) then has that pull request reviewed and merged; a task that started on v1 ends with the pull request and leaves it to a person.
+
+<!-- flow-diagram: sync -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "running (session)" as running
+  state "review (session)" as review
+  state "merge" as merge
+  state "done (end)" as done
+  [*] --> new
+  new --> running: the task is requested
+  running --> review: the session opened a pull request
+  review --> merge: the review approved the commit
+  merge --> done: merged into the release branch
+  done --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `new` | `failed` (end) | the task cannot be started |
+| `running` (session) | `failed` (end) | the session failed, gave no result or ran out of tries |
+| `running` (session) | `dropped` (end) | the task was taken back |
+| `review` (session) | `failed` (end) | not approved; a person is asked |
+| `review` (session) | `dropped` (end) | the task was taken back |
+| `merge` | `failed` (end) | not merged; a person is asked |
+| `merge` | `dropped` (end) | the task was taken back |
+<!-- /flow-diagram: sync -->
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -424,6 +573,76 @@ A task of the kind `learn` turns review findings that come back into proposals a
 ## Releases
 
 A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It is at version 1. It chooses a commit, builds its candidate, tests it, runs the [loop over its faults](#faults-and-the-loop), does the [pull request, approval and merge](#the-release-pull-request-and-the-approval) and follows [the release run](#the-release-run). The release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate. Its writes to GitHub are the start of the candidate workflow, the issues and comments of faults, and the branch, pull request and merge of a candidate.
+
+<!-- flow-diagram: release -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "choosing" as choosing
+  state "building" as building
+  state "testing" as testing
+  state "preparing" as preparing
+  state "approval (person)" as approval
+  state "merging" as merging
+  state "releasing" as releasing
+  state "released (end)" as released
+  [*] --> new
+  new --> choosing: the release is requested
+  choosing --> building: a commit of the base has green checks
+  choosing --> testing: the commit is the candidate
+  choosing --> preparing: the commit is the candidate and nothing is tried
+  building --> testing: the run built the candidate
+  building --> preparing: the run built the candidate and nothing is tried
+  testing --> preparing: the candidate passed the test
+  preparing --> approval: the checks of the release pull request are green
+  approval --> merging: a person approved the candidate
+  merging --> releasing: merged, the release workflow is followed
+  merging --> released: merged into the default branch
+  releasing --> released: the release run succeeded
+  preparing --> merging: the checks are green and the candidate was approved already
+  released --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `new` | `failed` (end) | the repository has no release section |
+| `choosing` | `empty` (end) | the base holds nothing new |
+| `building` | `failed` (end) | the run of the candidate failed or took too long |
+| `testing` | `fixing` (person) | the candidate has faults |
+| `testing` | `asking` (person) | the test failed twice or the limit of candidates is reached |
+| `fixing` (person) | `choosing` | fault issues were merged |
+| `fixing` (person) | `preparing` | every fault issue was closed without a merge |
+| `preparing` | `asking` (person) | a person has to act on the branch or pull request |
+| `approval` (person) | `asking` (person) | a person has to act on the pull request |
+| `merging` | `asking` (person) | a person has to act on the pull request |
+| `approval` (person) | `preparing` | the checks run again |
+| `merging` | `preparing` | the merge did not happen or could not be read |
+| `preparing` | `releasing` | a person merged the pull request |
+| `preparing` | `released` (end) | a person merged the pull request |
+| `approval` (person) | `releasing` | a person merged the pull request |
+| `approval` (person) | `released` (end) | a person merged the pull request |
+| `asking` (person) | `testing` | a person asked to test again |
+| `asking` (person) | `fixing` (person) | a person allowed more candidates |
+| `asking` (person) | `choosing` | a person asked for a newer commit |
+| `asking` (person) | `preparing` | what a person was asked about is settled |
+| `asking` (person) | `approval` (person) | the pull request can be approved again |
+| `asking` (person) | `merging` | a person asked to merge again, or the approval holds |
+| `asking` (person) | `releasing` | the release run goes on or a person merged the pull request |
+| `asking` (person) | `released` (end) | the release run succeeded or a person merged the pull request |
+| `releasing` | `asking` (person) | the release run failed, did not appear or takes too long |
+| `asking` (person) | `failed` (end) | a person gave up the release run |
+| `releasing` | `failed` (end) | a person gave up the release run |
+| every step | `failed` (end) | the release or what it read cannot be read |
+| `new` | `stopped` (end) | a person stopped or closed the release |
+| `choosing` | `stopped` (end) | a person stopped or closed the release |
+| `building` | `stopped` (end) | a person stopped or closed the release |
+| `testing` | `stopped` (end) | a person stopped or closed the release |
+| `preparing` | `stopped` (end) | a person stopped or closed the release |
+| `fixing` (person) | `stopped` (end) | a person stopped or closed the release |
+| `asking` (person) | `stopped` (end) | a person stopped or closed the release |
+| `approval` (person) | `stopped` (end) | a person stopped or closed the release |
+| `merging` | `stopped` (end) | a stop or a closed pull request, and nothing was merged |
+<!-- /flow-diagram: release -->
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
