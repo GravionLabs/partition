@@ -126,6 +126,8 @@ A heavy test is a test of `deploy` that loads a machine with containers and a br
 
 Names: command line `PARTITION_TURN_FILE`; protocol none; labels none; web app none.
 
+_Avoid_: slow test, integration test, end-to-end test
+
 ### Intake
 
 The intake is what waits before it can be an item: the open proposals and the issues with the accept label that are not accepted.
