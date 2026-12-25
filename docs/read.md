@@ -239,7 +239,7 @@ A refusal changes nothing and is `{"error":"<code>"}`:
 
 | Status | `error` | Means |
 | :-- | :-- | :-- |
-| 403 | `no_right` | the role is missing, the repository is not granted to the user, or the item is another user's |
+| 403 | `no_right` | the role is missing, the repository is not granted to the user, or the item is another user's; a [switched-off](running.md#take-a-right-away) user gets 403 `user_disabled` before that |
 | 403 | `account_not_linked` | the account is linked to no user |
 | 409 | `merge_asked` | a merge of the item was asked for, and it is not stopped |
 | 409 | `taken_over_already` | the item is taken over already |

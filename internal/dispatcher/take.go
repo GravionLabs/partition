@@ -17,7 +17,7 @@ import (
 // one transaction it ends the leases of the item, cancels its jobs and appends
 // item.taken_over, which the flow of the item follows when the reaction loop
 // gets to it. It is refused, with the reason, when the repository is not
-// granted to the user, the item is another user's, is not in work, is taken
+// granted to the user, the user is switched off, the item is another user's, is not in work, is taken
 // over already, is on a flow that does not know the take-over, or a merge of it
 // was asked for: that one is not stopped.
 func Take(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, user string) error {
