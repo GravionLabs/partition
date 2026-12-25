@@ -1167,7 +1167,17 @@ In **Running** the first started card is on top, in **Waiting** the one that wai
 
 ### The workers
 
-**Workers** in the navigation shows one block per worker, side by side: a bar per slot, filled when in use, its tags, its sessions (issue, role, since when; a session opens the [page of its item](#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab), its last heartbeat, and each account at its limit with the reset time. The repository filter narrows the sessions only, and the block says how many are outside it; slots stay whole.
+**Workers** in the navigation shows one card per worker, side by side across the page, one below the other in a narrow window. A card has:
+
+- **one tag** for the health of the worker. The first that applies counts: **Silent** (not heard for two minutes), **At its limit** (an account of it is), **Other version** ([than the dispatcher](read.md#versions)), else **Live**.
+- its user, tags, last heartbeat and version; a worker that names no version has **Version unknown**, and a version that differs from that of the dispatcher is said to, whatever the tag is.
+- its slots as a bar, filled when in use, outlined when free and dashed when held back, with the three numbers. A [limit](#limit-the-slots-of-a-worker) is named with who decides it, the schedule or a limit set by hand, and until when.
+- each account at its limit, with the time it is free again.
+- its sessions (issue, role, since when; a session opens the [page of its item](#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab) and the [tasks](flow.md#tasks) that run on it (number, repository, kind, since when).
+- each setting it [refused](worker.md#settings-of-the-dispatcher), with the reason.
+- **Settings of** the worker, a link to its [page in the settings](#settings), for who may read them: `partition-admin` for every worker, anyone else for their own.
+
+The repository filter narrows the sessions and tasks only; slots stay whole, and the card says how many of them are used outside the filter.
 
 ### What the views mean
 

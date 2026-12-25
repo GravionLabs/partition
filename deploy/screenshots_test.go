@@ -133,6 +133,8 @@ func TestTakeScreenshots(t *testing.T) {
 	}
 	items := `document.querySelectorAll('app-items-page [data-item]').length > 3`
 	item := `document.querySelectorAll('app-item [data-entry]').length > 3`
+	// The link to the settings comes with the answer of who is signed in.
+	workers := `document.querySelectorAll('app-workers-page li a.settings').length > 0`
 	pages := []struct {
 		name, path, data string
 		width            int
@@ -142,7 +144,8 @@ func TestTakeScreenshots(t *testing.T) {
 		{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, pictureWidth},
 		{"items", "/items", items, pictureWidth},
 		{"items-narrow", "/items", items, narrowWidth},
-		{"workers", "/workers", `document.querySelectorAll('app-workers-page li').length > 0`, pictureWidth},
+		{"workers", "/workers", workers, pictureWidth},
+		{"workers-narrow", "/workers", workers, narrowWidth},
 		{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, pictureWidth},
 		{"item-handed-over", "/items/acme/mobile/44", item + ` && document.querySelector('app-item .needs') !== null`, pictureWidth},
 		{"item-merged-by-person", "/items/acme/shop/103",

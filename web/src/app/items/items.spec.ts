@@ -272,6 +272,8 @@ describe('the list of items', () => {
       [...element.querySelectorAll<HTMLAnchorElement>('hx-nav-rail a')]
         .find((a) => (a.textContent + (a.getAttribute('title') ?? '')).includes(label))!
         .click();
+      // The other pages load their code first.
+      await vi.dynamicImportSettled();
       await settle();
 
       expect(address(), label).not.toContain('/items');
