@@ -41,7 +41,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `scripts/demo.sh`      | the demo with invented data, never for operation |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
-| `scripts/screenshots.sh` | pictures of the web app from the demo        |
+| `scripts/screenshots.sh [<page>…]` | pictures of the web app from the demo, of the named pages or all |
 | `docs/protocol.md`     | the worker protocol                          |
 | `docs/read.md`         | the read side: state and event stream        |
 | `docs/store.md`        | the store and its guarantees                 |

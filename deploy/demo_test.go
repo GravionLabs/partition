@@ -261,8 +261,8 @@ func screenshots(t *testing.T, env []string, image, running string) {
 		}
 	}
 	before := ids(running)
-	script := func(project, dir, chrome string) (string, error) {
-		cmd := exec.Command("bash", "../scripts/screenshots.sh")
+	script := func(project, dir, chrome string, pages ...string) (string, error) {
+		cmd := exec.Command("bash", append([]string{"../scripts/screenshots.sh"}, pages...)...)
 		cmd.Env = append(slices.Clone(env), "PARTITION_DEMO_IMAGE="+image,
 			"PARTITION_SCREENSHOTS_PROJECT="+project, "PARTITION_SCREENSHOTS_DIR="+dir)
 		if chrome != "" {
@@ -315,6 +315,45 @@ func screenshots(t *testing.T, env []string, image, running string) {
 	if entries, err := os.ReadDir(empty); err != nil || len(entries) != 0 {
 		t.Errorf("pictures of a failed run: %v, %v", entries, err)
 	}
+
+	// With pages named it writes their pictures and no other file, and none when
+	// it fails.
+	named := t.TempDir()
+	others := []string{"control-room-light.png", "notes.txt"}
+	for _, name := range others {
+		if err := os.WriteFile(filepath.Join(named, name), []byte("old"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(what string, pictures []string) {
+		t.Helper()
+		entries, err := os.ReadDir(named)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range entries {
+			got = append(got, e.Name())
+		}
+		want := slices.Sorted(slices.Values(append(slices.Clone(others), pictures...)))
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", what, got, want)
+		}
+		for _, name := range others {
+			if text := readFile(t, filepath.Join(named, name)); text != "old" {
+				t.Errorf("%s: %s is changed", what, name)
+			}
+		}
+	}
+	if out, err := script(running+"-failed", named, broken, "board"); err == nil {
+		t.Errorf("a named page with a broken browser:\n%s", out)
+	}
+	check("a failed run", nil)
+	if out, err := script(running+"-named", named, "", "settings", "board"); err != nil {
+		t.Fatalf("screenshots.sh settings board: %v\n%s", err, out)
+	}
+	left(running + "-named")
+	check("settings and board", files(t, "settings", "board"))
 
 	// A project that exists is not taken over, and so not removed.
 	if out, err := script(running, empty, ""); err == nil || !strings.Contains(out, "exists already") {
