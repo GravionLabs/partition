@@ -92,4 +92,6 @@ else
 	echo "verify: Docker is not available; tests that need Postgres are skipped"
 fi
 
-go test -race "${packages[@]}"
+# The race detector slows the random runs and the demo past the 10 minutes go
+# test allows a package by default, on the runner of CI above all.
+go test -race -timeout 30m "${packages[@]}"
