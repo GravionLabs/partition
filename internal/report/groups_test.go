@@ -152,12 +152,12 @@ func TestTheFiguresByRoleAndModel(t *testing.T) {
 		got = append(got, string(data))
 	}
 	want := []string{
-		`{"role":"implement","model":"haiku","tiers":["standard"],"sessions":1,"cost_usd":1,"input_tokens":50,"output_tokens":5,"cache_read_tokens":0,"cache_write_tokens":0,"duration_seconds":120,"first_round_approval_share":null,"sessions_without_cost":0,"sessions_without_tokens":0,"sessions_without_duration":0}`,
-		`{"role":"implement","model":"opus","tiers":["standard"],"sessions":2,"cost_usd":2,"input_tokens":210,"output_tokens":21,"cache_read_tokens":0,"cache_write_tokens":0,"duration_seconds":120,"first_round_approval_share":null,"sessions_without_cost":1,"sessions_without_tokens":0,"sessions_without_duration":1}`,
-		`{"role":"implement","model":"unknown","tiers":["standard"],"sessions":1,"cost_usd":null,"input_tokens":null,"output_tokens":null,"cache_read_tokens":null,"cache_write_tokens":null,"duration_seconds":null,"first_round_approval_share":null,"sessions_without_cost":1,"sessions_without_tokens":1,"sessions_without_duration":1}`,
+		`{"role":"implement","model":"haiku","tiers":["standard"],"sessions":1,"cost_usd":1,"input_tokens":50,"output_tokens":5,"cache_read_tokens":0,"cache_write_tokens":0,"duration_seconds":120,"first_round_approval_share":null,"sessions_without_cost":0,"sessions_without_input_tokens":0,"sessions_without_output_tokens":0,"sessions_without_cache_read_tokens":0,"sessions_without_cache_write_tokens":0,"sessions_without_duration":0}`,
+		`{"role":"implement","model":"opus","tiers":["standard"],"sessions":2,"cost_usd":2,"input_tokens":210,"output_tokens":21,"cache_read_tokens":0,"cache_write_tokens":0,"duration_seconds":120,"first_round_approval_share":null,"sessions_without_cost":1,"sessions_without_input_tokens":0,"sessions_without_output_tokens":0,"sessions_without_cache_read_tokens":0,"sessions_without_cache_write_tokens":0,"sessions_without_duration":1}`,
+		`{"role":"implement","model":"unknown","tiers":["standard"],"sessions":1,"cost_usd":null,"input_tokens":null,"output_tokens":null,"cache_read_tokens":null,"cache_write_tokens":null,"duration_seconds":null,"first_round_approval_share":null,"sessions_without_cost":1,"sessions_without_input_tokens":1,"sessions_without_output_tokens":1,"sessions_without_cache_read_tokens":1,"sessions_without_cache_write_tokens":1,"sessions_without_duration":1}`,
 		// Of the two first reviews one approved; the second review of item 1
 		// is no first round.
-		`{"role":"review","model":"opus","tiers":["standard"],"sessions":3,"cost_usd":2.5,"input_tokens":300,"output_tokens":30,"cache_read_tokens":0,"cache_write_tokens":0,"duration_seconds":180,"first_round_approval_share":0.5,"sessions_without_cost":0,"sessions_without_tokens":0,"sessions_without_duration":0,"first_round_reviews":2,"first_round_approvals":1}`,
+		`{"role":"review","model":"opus","tiers":["standard"],"sessions":3,"cost_usd":2.5,"input_tokens":300,"output_tokens":30,"cache_read_tokens":0,"cache_write_tokens":0,"duration_seconds":180,"first_round_approval_share":0.5,"sessions_without_cost":0,"sessions_without_input_tokens":0,"sessions_without_output_tokens":0,"sessions_without_cache_read_tokens":0,"sessions_without_cache_write_tokens":0,"sessions_without_duration":0,"first_round_reviews":2,"first_round_approvals":1}`,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("models:\n%s", strings.Join(got, "\n"))
@@ -271,6 +271,56 @@ func TestTwoPeriodsByGroup(t *testing.T) {
 	}
 	if md := w.markdown(empty); !strings.Contains(md, "| default v1 | Items | unknown | 1 | unknown |") {
 		t.Errorf("markdown:\n%s", md)
+	}
+}
+
+// A stopped session knows its input and cache tokens and no output tokens: it
+// is missing in the sum of the output tokens only.
+func TestASessionWithoutOutputTokensOnly(t *testing.T) {
+	w := newWorld(t)
+	stopped := model("opus", 500, -1)
+	stopped.OutputTokens = nil
+	session := func(from, n int, m protocol.ModelUsage) {
+		w.accept(from, ref(n))
+		w.used(from+2, w.start(from+1, ref(n), flow.RoleImplement), `{}`, &protocol.Usage{Models: []protocol.ModelUsage{m}})
+	}
+	session(0, 1, stopped)
+	session(10, 2, model("opus", 100, -1))
+	session(60, 3, stopped)
+	session(70, 4, model("opus", 100, -1))
+
+	r := w.report(0, 60, "")
+	r.GroupBy(ByModel)
+	if len(r.Groups.Models) != 1 {
+		t.Fatalf("models %+v", r.Groups.Models)
+	}
+	data, err := json.Marshal(r.Groups.Models[0])
+	w.must(err)
+	for _, want := range []string{
+		`"input_tokens":600,"output_tokens":10,`,
+		`"sessions_without_input_tokens":0,"sessions_without_output_tokens":1,` +
+			`"sessions_without_cache_read_tokens":0,"sessions_without_cache_write_tokens":0,`,
+	} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("no %s in %s", want, data)
+		}
+	}
+	if md, want := markdownOf(t, r), "| 600 | 10 (1 unknown) | 0 | 0 |"; !strings.Contains(md, want) {
+		t.Errorf("no %q in\n%s", want, md)
+	}
+
+	c := w.compare(0, 60, 60, 120)
+	c.GroupBy(ByModel)
+	md := w.markdown(c)
+	for _, row := range []string{
+		"| implement, opus | Input tokens | 600 | 600 | 0 |",
+		"| implement, opus | Output tokens | 10 (1 unknown) | 10 (1 unknown) | 0 |",
+		"| implement, opus | Cache read tokens | 0 | 0 | 0 |",
+		"| implement, opus | Cache write tokens | 0 | 0 | 0 |",
+	} {
+		if !strings.Contains(md, row) {
+			t.Errorf("no %q in\n%s", row, md)
+		}
 	}
 }
 

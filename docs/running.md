@@ -1803,7 +1803,7 @@ partition report --since 2026-12-15 --by model
 
 - A session that used two models counts for each with its own tokens and cost, and with its whole duration.
 - A session that reported no model is of the model `unknown`.
-- **Cost, tokens and duration** are sums of what is known. The sessions missing in a sum are named, never counted as 0.
+- **Cost, tokens and duration** are sums of what is known. The sessions missing in a sum are named, never counted as 0; for tokens each of the four counts names its own, as a session can know one and not another (a stopped one has no output tokens).
 - **Approved at the first round** is, for reviews, of the reviews that were the first of their item to give a verdict, the share that approved.
 
 In JSON the report has `groups`, with `by` (`flow` or `model`) and the list `flows` or `models`:
@@ -1811,7 +1811,7 @@ In JSON the report has `groups`, with `by` (`flow` or `model`) and the list `flo
 | List | Fields of an entry |
 | :-- | :-- |
 | `flows` | `flow`, `version`, `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `faults_after_merge`, `faults_per_merged_item`, `cost_usd_per_merged_item`, `cost_per_merged_item_coverage` (`known_sessions`, `sessions`) |
-| `models` | `role`, `model`, `tiers`, `sessions`, `cost_usd`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `duration_seconds`, `sessions_without_cost`, `sessions_without_tokens`, `sessions_without_duration`, `first_round_approval_share`; for reviews also `first_round_reviews` and `first_round_approvals` |
+| `models` | `role`, `model`, `tiers`, `sessions`, `cost_usd`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `duration_seconds`, `sessions_without_cost`, `sessions_without_input_tokens`, `sessions_without_output_tokens`, `sessions_without_cache_read_tokens`, `sessions_without_cache_write_tokens`, `sessions_without_duration`, `first_round_approval_share`; for reviews also `first_round_reviews` and `first_round_approvals` |
 
 Shares are between 0 and 1. A figure that is not known is `null`.
 

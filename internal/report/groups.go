@@ -77,10 +77,14 @@ type ModelGroup struct {
 	// Tiers are those of the jobs of the sessions.
 	Tiers []string `json:"tiers"`
 	ModelFigures
-	// The sessions that are missing in a sum.
-	WithoutCost     int `json:"sessions_without_cost"`
-	WithoutTokens   int `json:"sessions_without_tokens"`
-	WithoutDuration int `json:"sessions_without_duration"`
+	// The sessions that are missing in a sum, for the tokens by their kind: a
+	// session can know one count and not another.
+	WithoutCost             int `json:"sessions_without_cost"`
+	WithoutInputTokens      int `json:"sessions_without_input_tokens"`
+	WithoutOutputTokens     int `json:"sessions_without_output_tokens"`
+	WithoutCacheReadTokens  int `json:"sessions_without_cache_read_tokens"`
+	WithoutCacheWriteTokens int `json:"sessions_without_cache_write_tokens"`
+	WithoutDuration         int `json:"sessions_without_duration"`
 	// FirstRounds are the reviews that were the first of their item to give a
 	// verdict, FirstApproved those of them that approved; only for reviews.
 	FirstRounds   *int `json:"first_round_reviews,omitempty"`
@@ -340,11 +344,18 @@ func modelGroups(sessions []itemSession) []ModelGroup {
 			if !plus(&g.CostUSD, u.CostUSD) {
 				g.WithoutCost++
 			}
-			// Each of the four is summed, also when another one is not known.
-			input, output := plus(&g.InputTokens, u.InputTokens), plus(&g.OutputTokens, u.OutputTokens)
-			read, write := plus(&g.CacheReadTokens, u.CacheReadTokens), plus(&g.CacheWriteTokens, u.CacheWriteTokens)
-			if !input || !output || !read || !write {
-				g.WithoutTokens++
+			// Each of the four is summed and counted by itself.
+			if !plus(&g.InputTokens, u.InputTokens) {
+				g.WithoutInputTokens++
+			}
+			if !plus(&g.OutputTokens, u.OutputTokens) {
+				g.WithoutOutputTokens++
+			}
+			if !plus(&g.CacheReadTokens, u.CacheReadTokens) {
+				g.WithoutCacheReadTokens++
+			}
+			if !plus(&g.CacheWriteTokens, u.CacheWriteTokens) {
+				g.WithoutCacheWriteTokens++
 			}
 			if !plus(&g.Duration, duration) {
 				g.WithoutDuration++
@@ -533,8 +544,10 @@ func (g *Groups) markdown(b *strings.Builder) {
 		fmt.Fprintf(b, "| %s | %s | %s | %d | %s | %s | %s | %s | %s | %s | %s |\n",
 			cell(m.Role), cell(m.Model), cell(strings.Join(m.Tiers, ", ")), *m.Sessions,
 			covered(of(money, m.CostUSD), m.WithoutCost),
-			covered(known(m.InputTokens, count), m.WithoutTokens), covered(known(m.OutputTokens, count), m.WithoutTokens),
-			covered(known(m.CacheReadTokens, count), m.WithoutTokens), covered(known(m.CacheWriteTokens, count), m.WithoutTokens),
+			covered(known(m.InputTokens, count), m.WithoutInputTokens),
+			covered(known(m.OutputTokens, count), m.WithoutOutputTokens),
+			covered(known(m.CacheReadTokens, count), m.WithoutCacheReadTokens),
+			covered(known(m.CacheWriteTokens, count), m.WithoutCacheWriteTokens),
 			covered(known(m.Duration, func(s *Seconds) string { return length(*s) }), m.WithoutDuration), first)
 	}
 }
@@ -600,10 +613,10 @@ func (c Comparison) groupsMarkdown(b *strings.Builder) {
 		count(g, "Sessions", x.Sessions, y.Sessions, z.Sessions)
 		row(g, "Cost", covered(known(x.CostUSD, money), x.WithoutCost), covered(known(y.CostUSD, money), y.WithoutCost),
 			signed(z.CostUSD, money))
-		tokens(g, "Input tokens", x.InputTokens, y.InputTokens, z.InputTokens, x.WithoutTokens, y.WithoutTokens)
-		tokens(g, "Output tokens", x.OutputTokens, y.OutputTokens, z.OutputTokens, x.WithoutTokens, y.WithoutTokens)
-		tokens(g, "Cache read tokens", x.CacheReadTokens, y.CacheReadTokens, z.CacheReadTokens, x.WithoutTokens, y.WithoutTokens)
-		tokens(g, "Cache write tokens", x.CacheWriteTokens, y.CacheWriteTokens, z.CacheWriteTokens, x.WithoutTokens, y.WithoutTokens)
+		tokens(g, "Input tokens", x.InputTokens, y.InputTokens, z.InputTokens, x.WithoutInputTokens, y.WithoutInputTokens)
+		tokens(g, "Output tokens", x.OutputTokens, y.OutputTokens, z.OutputTokens, x.WithoutOutputTokens, y.WithoutOutputTokens)
+		tokens(g, "Cache read tokens", x.CacheReadTokens, y.CacheReadTokens, z.CacheReadTokens, x.WithoutCacheReadTokens, y.WithoutCacheReadTokens)
+		tokens(g, "Cache write tokens", x.CacheWriteTokens, y.CacheWriteTokens, z.CacheWriteTokens, x.WithoutCacheWriteTokens, y.WithoutCacheWriteTokens)
 		duration := func(s *Seconds) string { return length(*s) }
 		row(g, "Duration", covered(known(x.Duration, duration), x.WithoutDuration),
 			covered(known(y.Duration, duration), y.WithoutDuration), signed(z.Duration, duration))
