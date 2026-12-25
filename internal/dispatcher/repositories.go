@@ -59,6 +59,8 @@ type ReadRepositories interface {
 	ReleaseRepositories() []string
 	// RouteStarts are the routes of partition.yaml in the order they are tried.
 	RouteStarts() []config.RouteStart
+	// PromptFiles are the prompts of partition.yaml for the roles of flows.
+	PromptFiles(flows *flow.Registry) map[string]config.RolePrompts
 	// Labels, ProposalLabels, RefineLabels and Refinement are those of
 	// *config.File, for the open issues.
 	Labels(repo string) config.Labels
@@ -147,6 +149,9 @@ func (f *fixedRead) Rhythms(string) []config.RepoRhythm { return nil }
 
 // RouteStarts are none: Options name no routes.
 func (f *fixedRead) RouteStarts() []config.RouteStart { return nil }
+
+// PromptFiles are none: Options name no prompts.
+func (f *fixedRead) PromptFiles(*flow.Registry) map[string]config.RolePrompts { return nil }
 
 // The labels of Options are the default ones, and nothing is refined.
 func (f *fixedRead) Labels(string) config.Labels { return config.DefaultLabels() }

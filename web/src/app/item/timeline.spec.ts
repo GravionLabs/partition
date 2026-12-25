@@ -340,6 +340,7 @@ const elsewhere = [
   ...['release.test_started', 'release.test_ended', 'release.faults_write_requested'],
   ...['release.faults_written', 'release.fault_recorded', 'release.faults_read_requested'],
   ...['release.faults_read', 'release.open_requested', 'release.opened'],
+  ...['release.check_requested', 'release.check_started'],
   ...['release.pull_requested', 'release.pull_read', 'release.merge_requested'],
   ...['release.merge_answered', 'release.release_run_requested', 'release.release_run_read'],
   ...['release.sync_stopped', 'release.sync_commented', 'release.sync_checked'],

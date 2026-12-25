@@ -60,17 +60,18 @@ import type { Row } from './view';
       font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
-    .kind {
+    .kind,
+    .paused {
       margin-right: 0.5rem;
     }
     .line {
       display: block;
       font-size: 0.875rem;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
     }
     app-ago {
       font-size: 0.875rem;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
     }
     app-more {
       margin-left: 4.75rem;
@@ -87,7 +88,7 @@ import type { Row } from './view';
     p {
       margin: 0;
       padding: 0.5rem 0;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
     }
     @container (width < 30rem) {
       a {
@@ -110,6 +111,9 @@ import type { Row } from './view';
       <span>
         @if (row.tag) {
           <hx-tag class="kind" severity="secondary" [value]="row.tag" />
+        }
+        @if (row.paused) {
+          <hx-tag class="paused" severity="warn" icon="pi pi-pause" value="Paused" />
         }
         <strong>{{ row.title || 'No title' }}</strong>
         <span class="line">

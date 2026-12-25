@@ -240,6 +240,14 @@ Names: command line `issue ready`; protocol none; labels none, it goes with the 
 
 _Avoid_: release (of an issue), approval
 
+### Release check
+
+A release check is the task that tries what a release published and reports for each point of the instructions of the repository whether it holds.
+
+Names: command line `settings repo set --release-check`; protocol `release-check`, the result shape `release_points`; labels none; web app "Check after the release" in the settings.
+
+_Avoid_: smoke test, test of the candidate (which is before the release)
+
 ### Release record
 
 A release record is the event in which the dispatcher records that a person released the text of an issue, so that a ready mark of partition's app counts for it.

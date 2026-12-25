@@ -558,14 +558,14 @@ func workerListener(pair tls.Certificate, listen string) dispatcher.WorkerListen
 func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	verifier, err := webauth.New(webauth.Options{
 		Issuer: c.Issuer, Audience: c.Audience, KeysURL: c.KeysURL, Roots: c.Roots,
-		RolesClaim: c.RolesClaim, AdminRole: c.AdminRole, OperatorRole: c.OperatorRole,
+		RolesClaim: c.RolesClaim, AdminRole: c.AdminRole, OperatorRole: c.OperatorRole, PromptEditorRole: c.PromptEditorRole,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &dispatcher.WebOptions{
 		Verifier: verifier, Issuer: c.Issuer, IssuerOrigin: c.Origin(), ClientID: c.ClientID,
-		CLIClientID: c.CLIClientID,
+		CLIClientID: c.CLIClientID, PromptEditorRole: c.PromptEditorRole,
 	}, nil
 }
 

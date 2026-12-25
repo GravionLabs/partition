@@ -124,6 +124,7 @@ func keyDefaults() map[string]string {
 		"tasks.<kind>.run_cost_usd":                code(flow.DefaultObserveRunCostUSD) + "; " + code(flow.DefaultProjectReviewRunCostUSD) + " for " + code(flow.KindProjectReview),
 		"tasks.<kind>.week_cost_usd":               code(flow.DefaultObserveWeekCostUSD) + "; " + code(flow.DefaultProjectReviewWeekCostUSD) + " for " + code(flow.KindProjectReview),
 	}
+	defaults["web.prompt_editor_role"] = code(DefaultPromptEditorRole)
 	for _, key := range requiredKeys {
 		defaults[key] = "required"
 	}

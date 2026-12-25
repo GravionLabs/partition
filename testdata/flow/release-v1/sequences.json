@@ -14640,5 +14640,793 @@
         }
       }
     ]
+  },
+  {
+    "item": {
+      "number": 3,
+      "owner": "jerome",
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 0,
+      "step": "new"
+    },
+    "name": "a release in flight on v1 ends without the check of the settings",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": false,
+        "faults": "propose",
+        "release_check": "docs/release-check.md"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "key": "release.requested/1",
+          "payload": {},
+          "position": 1,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:01:00Z",
+          "type": "release.requested"
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "key": "release.base_read/2",
+          "payload": {
+            "commits": [
+              {
+                "checks": "success",
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "item": 8
+              },
+              {
+                "checks": "success",
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "item": 7
+              }
+            ],
+            "request": 1
+          },
+          "position": 2,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:02:00Z",
+          "type": "release.base_read"
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "key": "release.opened/3",
+          "payload": {
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "request": 2,
+            "url": "https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "position": 3,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:03:00Z",
+          "type": "release.opened"
+        }
+      },
+      {
+        "decision": {
+          "step": "approval",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: approve with partition release approve jerome GravionLabs/sandbox bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, or merge https://github.com/GravionLabs/sandbox/pull/500. Items: #7, #8. Nothing was tried: the release section sets test: false."
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:06:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:04:00Z",
+                "from": "preparing",
+                "to": "approval"
+              }
+            }
+          ]
+        },
+        "event": {
+          "key": "release.pull_read/4",
+          "payload": {
+            "checks": "success",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "pull": 500,
+            "request": 3
+          },
+          "position": 4,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:04:00Z",
+          "type": "release.pull_read"
+        }
+      },
+      {
+        "decision": {
+          "step": "merging",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the merge of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "merge_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "method": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:05:00Z",
+                "from": "approval",
+                "to": "merging"
+              }
+            }
+          ]
+        },
+        "event": {
+          "key": "release.approve_requested/5",
+          "payload": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "user": "jerome"
+          },
+          "position": 5,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:05:00Z",
+          "type": "release.approve_requested"
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "refused",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:08:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: GitHub refused the merge of https://github.com/GravionLabs/sandbox/pull/500: HTTP 405: rule violations; merge it on GitHub, or remove what refuses and say partition release continue GravionLabs/sandbox, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:08:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:06:00Z",
+                "from": "merging",
+                "reason": "GitHub refused the merge",
+                "to": "asking"
+              }
+            }
+          ]
+        },
+        "event": {
+          "key": "release.merge_answered/6",
+          "payload": {
+            "checks": "success",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "pull": 500,
+            "refused": "HTTP 405: rule violations",
+            "request": 5
+          },
+          "position": 6,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:06:00Z",
+          "type": "release.merge_answered"
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "refused",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:08:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: GitHub refused the merge of https://github.com/GravionLabs/sandbox/pull/500: HTTP 405: rule violations; merge it on GitHub, or remove what refuses and say partition release continue GravionLabs/sandbox, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "key": "timer.fired/7",
+          "payload": {
+            "at": "2030-01-02T08:08:00Z",
+            "name": "pull"
+          },
+          "position": 7,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:08:00Z",
+          "type": "timer.fired"
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "refused",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:11:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: GitHub refused the merge of https://github.com/GravionLabs/sandbox/pull/500: HTTP 405: rule violations; merge it on GitHub, or remove what refuses and say partition release continue GravionLabs/sandbox, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:11:00Z"
+            }
+          ]
+        },
+        "event": {
+          "key": "release.pull_read/8",
+          "payload": {
+            "checks": "success",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "pull": 500,
+            "request": 7
+          },
+          "position": 8,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:09:00Z",
+          "type": "release.pull_read"
+        }
+      },
+      {
+        "decision": {
+          "step": "merging",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the merge of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "merge_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "method": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:10:00Z",
+                "from": "asking",
+                "to": "merging"
+              }
+            }
+          ]
+        },
+        "event": {
+          "key": "release.continue_requested/9",
+          "payload": {},
+          "position": 9,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:10:00Z",
+          "type": "release.continue_requested"
+        }
+      },
+      {
+        "decision": {
+          "step": "releasing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:12:00Z",
+            "merge": "cccccccccccccccccccccccccccccccccccccccc",
+            "merged_at": "2030-01-02T08:11:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the run of release.yml"
+          },
+          "actions": [
+            {
+              "kind": "close_release",
+              "reason": "the release is merged",
+              "name": "partition/release-3-1"
+            },
+            {
+              "kind": "timer",
+              "name": "deploy",
+              "at": "2030-01-02T08:12:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:11:00Z",
+                "from": "merging",
+                "to": "releasing"
+              }
+            },
+            {
+              "type": "release.merged",
+              "key": "merged",
+              "payload": {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            }
+          ]
+        },
+        "event": {
+          "key": "release.merge_answered/10",
+          "payload": {
+            "checks": "success",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "merge_commit": "cccccccccccccccccccccccccccccccccccccccc",
+            "merged": true,
+            "pull": 500,
+            "request": 9
+          },
+          "position": 10,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:11:00Z",
+          "type": "release.merge_answered"
+        }
+      },
+      {
+        "decision": {
+          "step": "releasing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:12:00Z",
+            "merge": "cccccccccccccccccccccccccccccccccccccccc",
+            "merged_at": "2030-01-02T08:11:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the run of release.yml"
+          },
+          "actions": [
+            {
+              "kind": "read_release_run",
+              "head": "cccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "event": {
+          "key": "timer.fired/11",
+          "payload": {
+            "at": "2030-01-02T08:12:00Z",
+            "name": "deploy"
+          },
+          "position": 11,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:12:00Z",
+          "type": "timer.fired"
+        }
+      },
+      {
+        "decision": {
+          "step": "releasing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:13:00Z",
+            "merge": "cccccccccccccccccccccccccccccccccccccccc",
+            "merged_at": "2030-01-02T08:11:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the run of release.yml"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "deploy",
+              "at": "2030-01-02T08:13:00Z"
+            }
+          ]
+        },
+        "event": {
+          "key": "release.release_run_read/12",
+          "payload": {
+            "request": 1
+          },
+          "position": 12,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:12:00Z",
+          "type": "release.release_run_read"
+        }
+      },
+      {
+        "decision": {
+          "step": "releasing"
+        },
+        "event": {
+          "key": "release.stop_requested/13",
+          "payload": {},
+          "position": 13,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:13:00Z",
+          "type": "release.stop_requested"
+        }
+      },
+      {
+        "decision": {
+          "step": "releasing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:14:00Z",
+            "merge": "cccccccccccccccccccccccccccccccccccccccc",
+            "merged_at": "2030-01-02T08:11:00Z",
+            "release_run": {
+              "id": 90,
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/90",
+              "started": "2030-01-02T08:13:00Z",
+              "attempt": 1
+            },
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the run of release.yml https://github.com/GravionLabs/sandbox/actions/runs/90"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "deploy",
+              "at": "2030-01-02T08:14:00Z"
+            }
+          ]
+        },
+        "event": {
+          "key": "release.release_run_read/14",
+          "payload": {
+            "request": 1,
+            "run": {
+              "attempt": 1,
+              "id": 90,
+              "started": "2030-01-02T08:13:00Z",
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/90"
+            },
+            "status": "in_progress"
+          },
+          "position": 14,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:13:00Z",
+          "type": "release.release_run_read"
+        }
+      },
+      {
+        "decision": {
+          "step": "releasing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:14:00Z",
+            "merge": "cccccccccccccccccccccccccccccccccccccccc",
+            "merged_at": "2030-01-02T08:11:00Z",
+            "release_run": {
+              "id": 90,
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/90",
+              "started": "2030-01-02T08:13:00Z",
+              "attempt": 1
+            },
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the run of release.yml https://github.com/GravionLabs/sandbox/actions/runs/90"
+          },
+          "actions": [
+            {
+              "kind": "read_release_run",
+              "head": "cccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "event": {
+          "key": "timer.fired/15",
+          "payload": {
+            "at": "2030-01-02T08:14:00Z",
+            "name": "deploy"
+          },
+          "position": 15,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:14:00Z",
+          "type": "timer.fired"
+        }
+      },
+      {
+        "decision": {
+          "step": "released",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "merge": "cccccccccccccccccccccccccccccccccccccccc",
+            "merged_at": "2030-01-02T08:11:00Z",
+            "release_run": {
+              "id": 90,
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/90",
+              "started": "2030-01-02T08:13:00Z",
+              "attempt": 1
+            },
+            "version": "v1.4.0",
+            "release_url": "https://github.com/GravionLabs/sandbox/releases/tag/v1.4.0",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "reason": "the release run succeeded with v1.4.0: https://github.com/GravionLabs/sandbox/releases/tag/v1.4.0"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:14:00Z",
+                "from": "releasing",
+                "reason": "the release run succeeded with v1.4.0: https://github.com/GravionLabs/sandbox/releases/tag/v1.4.0",
+                "to": "released"
+              }
+            }
+          ]
+        },
+        "event": {
+          "key": "release.release_run_read/16",
+          "payload": {
+            "conclusion": "success",
+            "request": 1,
+            "run": {
+              "attempt": 1,
+              "id": 90,
+              "started": "2030-01-02T08:13:00Z",
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/90"
+            },
+            "status": "completed",
+            "url": "https://github.com/GravionLabs/sandbox/releases/tag/v1.4.0",
+            "version": "v1.4.0"
+          },
+          "position": 16,
+          "source": "dispatcher",
+          "time": "2030-01-02T08:14:00Z",
+          "type": "release.release_run_read"
+        }
+      }
+    ]
   }
 ]
