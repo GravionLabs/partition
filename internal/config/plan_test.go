@@ -15,17 +15,17 @@ func TestThePlanLabelIsOffUnlessARepositorySetsIt(t *testing.T) {
 	}
 	for entry, want := range map[string]string{
 		"":                                       "",
-		", plan_issues: true":                    "agent:plan",
+		", plan_issues: true":                    "partition:plan agent:plan",
 		", plan_issues: true, plan_label: draft": "draft",
 	} {
 		f, err := load(entry)
 		if err != nil {
 			t.Fatal(entry, err)
 		}
-		if got := f.PlanLabel("O/R"); got != want {
+		if got := strings.Join(f.PlanLabels("O/R"), " "); got != want {
 			t.Errorf("%q: %q, want %q", entry, got, want)
 		}
-		if got := f.PlanLabel("other/repo"); got != "" {
+		if got := f.PlanLabels("other/repo"); len(got) != 0 {
 			t.Errorf("an unlisted repository plans with %q", got)
 		}
 	}

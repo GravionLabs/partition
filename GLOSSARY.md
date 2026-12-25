@@ -8,7 +8,7 @@ The words of partition. Use them in documents, issues, pull requests and prompts
 
 | What is meant | Word |
 | :-- | :-- |
-| A person accepts the text of an issue | [ready mark](#ready-mark): a person *marks an issue as ready* |
+| A person accepts the text of an issue | [ready mark](#ready-mark): a person *marks an issue as ready*; a [release record](#release-record) when the dispatcher writes the mark for them |
 | The software of a repository is published | [release](#release) |
 | partition itself is published and installed | [version](#version) of partition |
 
@@ -23,6 +23,14 @@ The accept label is the label an issue needs, together with its ready mark, to b
 Names: command line `--accept-label` and `settings labels`; protocol `accept_label`; labels `ready` unless another one is set; web app "Accept label".
 
 _Avoid_: ready label, approval label
+
+### Changeover
+
+The changeover is the time in which the old names `agent:<action>` of the labels of a repository count as the new names `partition:<action>`, until a person ends it.
+
+Names: command line `settings repo set --old-labels-ended`; protocol `old_labels_ended`; labels `partition:auto`, `partition:plan`, `partition:proposal`; web app none, the names in force are shown in the settings.
+
+_Avoid_: migration, transition
 
 ### Candidate
 
@@ -132,7 +140,7 @@ _Avoid_: profile, configuration (the whole file), flow
 
 A proposal is an issue that partition wrote and that nobody has marked as ready.
 
-Names: command line `settings repo set --proposals`; protocol the events `proposal.written` and `proposal.skipped`; labels `agent:proposal`; web app "Proposals from reports" in the settings.
+Names: command line `settings repo set --proposals`; protocol the events `proposal.written` and `proposal.skipped`; labels `partition:proposal`; web app "Proposals from reports" in the settings.
 
 _Avoid_: suggestion, draft
 
@@ -146,11 +154,19 @@ _Avoid_: API alone, dashboard
 
 ### Ready mark
 
-A ready mark is the comment by which a person accepts the current text of an issue.
+A ready mark is the comment by which a person accepts the current text of an issue, written by that person or, with a [release record](#release-record), by partition's app for them.
 
 Names: command line `issue ready`; protocol none; labels none, it goes with the accept label; web app "ready mark".
 
 _Avoid_: release (of an issue), approval
+
+### Release record
+
+A release record is the event in which the dispatcher records that a person released the text of an issue, so that a ready mark of partition's app counts for it.
+
+Names: command line none; protocol none; labels none; web app none. In the log `issue.released`.
+
+_Avoid_: release alone
 
 ### Release
 

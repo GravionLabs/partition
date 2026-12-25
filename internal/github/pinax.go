@@ -109,13 +109,15 @@ func (s *Source) copyCandidates(ctx context.Context, repo string) (map[int]bool,
 	if listed.Result == nil {
 		return nil, invalid
 	}
-	accept := set.Labels(repo).Accept
+	accept := set.Labels(repo).Accepts()
 	numbers := map[int]bool{}
 	for _, i := range listed.Result {
 		if i.Number <= 0 || i.Labels == nil {
 			return nil, invalid
 		}
-		ready := slices.ContainsFunc(i.Labels, func(l string) bool { return strings.EqualFold(l, accept) })
+		ready := slices.ContainsFunc(i.Labels, func(l string) bool {
+			return slices.ContainsFunc(accept, func(a string) bool { return strings.EqualFold(l, a) })
+		})
 		if ready {
 			numbers[i.Number] = true
 		}

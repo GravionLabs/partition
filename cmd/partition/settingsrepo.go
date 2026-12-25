@@ -55,6 +55,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
 	plan := flags.Bool("plan-issues", false, "the plan label starts a planning session")
 	planLabel := flags.String("plan-label", "", "the plan label")
+	oldEnded := flags.Bool("old-labels-ended", false, "the old label names agent:<action> no longer count")
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
 	releaseWorkflow := flags.String("release-workflow", "", "the workflow followed after the merge of a release")
@@ -144,6 +145,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
 		boolean("plan-issues", &r.PlanIssues, *plan)
+		boolean("old-labels-ended", &r.OldLabelsEnded, *oldEnded)
 		if given["plan-label"] {
 			r.PlanLabel = planLabel
 		}

@@ -120,18 +120,45 @@ type comment struct {
 		Login string `json:"login"`
 		Type  string `json:"type"`
 	} `json:"user"`
+	// App is the GitHub App a comment was written through.
+	App *struct {
+		ID       int64  `json:"id"`
+		ClientID string `json:"client_id"`
+	} `json:"performed_via_github_app"`
 }
+
+// releases says whether the log holds the release of the text with the hash of
+// the issue in hand; nil knows of none.
+type releases func(bodySHA256 string) (bool, error)
 
 func (c *Client) comments(ctx context.Context, repo string, number int) ([]comment, error) {
 	return list[comment](ctx, c, repo, "/issues/{n}/comments",
 		"/issues/"+strconv.Itoa(number)+"/comments?per_page=100")
 }
 
-// countingMark returns the index of the last ready marker of an author with
-// write access, the one that counts, or -1.
-func (c *Client) countingMark(ctx context.Context, repo string, comments []comment) (int, error) {
+// countingMark returns the index of the ready marker that counts, or -1: the
+// last one of an author with write access, or of the app of the client with a
+// release of its hash.
+func (c *Client) countingMark(ctx context.Context, repo string, comments []comment, released releases) (int, error) {
 	for i, co := range slices.Backward(comments) {
-		if !marker.MatchString(co.Body) || !slices.Contains(trusted, co.Association) || co.User == nil || co.User.Login == "" {
+		if !marker.MatchString(co.Body) || co.User == nil || co.User.Login == "" {
+			continue
+		}
+		// The mark of an app is never that of a person.
+		if co.User.Type == "Bot" {
+			if released == nil || !c.ownMark(co) {
+				continue
+			}
+			ok, err := released(markedHash(co.Body))
+			if err != nil {
+				return -1, err
+			}
+			if ok {
+				return i, nil
+			}
+			continue
+		}
+		if !slices.Contains(trusted, co.Association) {
 			continue
 		}
 		var answer struct {
@@ -160,15 +187,14 @@ func markedHash(body string) string {
 	return ""
 }
 
-// markHolds reports whether the last ready marker of an author with write
-// access holds the hash. A failed read is an error, never "no mark": a
+// markHolds reports whether the ready marker that counts holds the hash. A failed read is an error, never "no mark": a
 // withdrawal cannot be taken back.
-func (c *Client) markHolds(ctx context.Context, repo string, number int, hash string) (bool, error) {
+func (c *Client) markHolds(ctx context.Context, repo string, number int, hash string, released releases) (bool, error) {
 	comments, err := c.comments(ctx, repo, number)
 	if err != nil {
 		return false, err
 	}
-	i, err := c.countingMark(ctx, repo, comments)
+	i, err := c.countingMark(ctx, repo, comments, released)
 	if err != nil || i < 0 {
 		return false, err
 	}

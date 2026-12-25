@@ -153,6 +153,9 @@ type Repo struct {
 	PlanIssues bool `yaml:"plan_issues" json:"plan_issues"`
 	// PlanLabel is that label; nil is DefaultPlanLabel.
 	PlanLabel *string `yaml:"plan_label" json:"plan_label"`
+	// OldLabelsEnded makes the old names agent:<action> of the labels of
+	// partition no longer count in the repository (LabelNames).
+	OldLabelsEnded bool `yaml:"old_labels_ended" json:"old_labels_ended,omitempty"`
 	// Proposals makes the dispatcher write an issue for each entry of the
 	// report of a watching session and each confirmed finding of a published
 	// report, without releasing it.
@@ -234,10 +237,10 @@ func (f *File) ReleaseRepositories() []string {
 
 // ProposalLabel is the only label of a proposal of the dispatcher. It releases
 // nothing.
-const ProposalLabel = "agent:proposal"
+const ProposalLabel = "partition:proposal"
 
 // DefaultPlanLabel is the plan label when a repository names none.
-const DefaultPlanLabel = "agent:plan"
+const DefaultPlanLabel = "partition:plan"
 
 // FlowSpec is one named policy of flows.
 type FlowSpec struct {
@@ -476,7 +479,9 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, fmt.Errorf("%s.accept_label: is empty", key)
 		}
 		labels := f.labels(r)
-		if slices.ContainsFunc(labels.Skip, func(l string) bool { return strings.EqualFold(l, labels.Accept) }) {
+		if slices.ContainsFunc(labels.Skip, func(l string) bool {
+			return slices.ContainsFunc(labels.Accepts(), func(a string) bool { return strings.EqualFold(l, a) })
+		}) {
 			return nil, fmt.Errorf("%s: the accept label %q is also a skip label", key, labels.Accept)
 		}
 		switch {
@@ -484,11 +489,11 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, fmt.Errorf("%s.plan_label: is empty", key)
 		case r.PlanLabel != nil && !r.PlanIssues:
 			return nil, fmt.Errorf("%s.plan_label: has no effect without plan_issues: true", key)
-		case r.PlanIssues && strings.EqualFold(r.planLabel(), labels.Accept):
+		case r.PlanIssues && strings.EqualFold(r.planLabels()[0], labels.Accept):
 			return nil, fmt.Errorf("%s: the accept label %q is also the plan label", key, labels.Accept)
 		case strings.EqualFold(labels.Accept, ProposalLabel):
 			return nil, fmt.Errorf("%s: the accept label %q is the label of a proposal, which releases nothing", key, labels.Accept)
-		case r.PlanIssues && strings.EqualFold(r.planLabel(), ProposalLabel):
+		case r.PlanIssues && strings.EqualFold(r.planLabels()[0], ProposalLabel):
 			return nil, fmt.Errorf("%s: the plan label %q is the label of a proposal", key, r.planLabel())
 		}
 		if r.Release != nil {
@@ -527,7 +532,14 @@ func (f *File) labels(r Repo) Labels {
 	if r.SkipLabels != nil {
 		l.Skip = r.SkipLabels
 	}
-	return l
+	var skip []string
+	for _, s := range l.Skip {
+		skip = append(skip, LabelNames(s, r.OldLabelsEnded)...)
+	}
+	if len(skip) > 0 {
+		l.Skip = skip
+	}
+	return l.WithAccept(l.Accept, r.OldLabelsEnded)
 }
 
 // resolve checks a flows entry and builds its policy from the defaults of the
@@ -839,14 +851,17 @@ func (r Repo) planLabel() string {
 	return DefaultPlanLabel
 }
 
-// PlanLabel returns the plan label of a repository, empty when it has no
-// planning sessions or is not listed.
-func (f *File) PlanLabel(repo string) string {
+func (r Repo) planLabels() []string { return LabelNames(r.planLabel(), r.OldLabelsEnded) }
+
+// PlanLabels returns the names of the plan label of a repository, the one
+// partition writes first; none when it has no planning sessions or is not
+// listed.
+func (f *File) PlanLabels(repo string) []string {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	if i < 0 || !f.Repos[i].PlanIssues || f.Repos[i].Off {
-		return ""
+		return nil
 	}
-	return f.Repos[i].planLabel()
+	return f.Repos[i].planLabels()
 }
 
 // Route returns the flow and the policy of an item of a repository, whose issue
@@ -862,7 +877,9 @@ func (f *File) Route(repo string, labels []string) (string, int, flow.Policy, er
 		if route.Repo != "" && !strings.EqualFold(route.Repo, repo) {
 			continue
 		}
-		if route.Label != "" && !slices.ContainsFunc(labels, func(l string) bool { return strings.EqualFold(l, route.Label) }) {
+		if route.Label != "" && !slices.ContainsFunc(LabelNames(route.Label, f.Repos[i].OldLabelsEnded), func(name string) bool {
+			return slices.ContainsFunc(labels, func(l string) bool { return strings.EqualFold(l, name) })
+		}) {
 			continue
 		}
 		r := f.policies[route.Policy]

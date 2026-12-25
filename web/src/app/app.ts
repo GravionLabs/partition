@@ -2,20 +2,33 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   TemplateRef,
   viewChild,
 } from '@angular/core';
-import { HxWebLayout, type HxNavGroup, type HxTopbarActionConfig } from '@gravionlabs/helix-app/web';
+import {
+  HxNavigationState,
+  HxWebLayout,
+  type HxNavGroup,
+  type HxTopbarActionConfig,
+} from '@gravionlabs/helix-app/web';
 import { Session } from './auth/session';
 import { DashboardStore } from './data/dashboard.store';
 import { Follower } from './data/follower';
 import { Gate } from './gate';
+import { PageLoad } from './page-load';
+
+/**
+ * The path by which the frame knows the entry of the control room. It is no route: the page is at
+ * `/`, and the frame matches no entry against the empty path.
+ */
+const CONTROL_ROOM = 'control-room';
 
 /** The frame: navigation, top bar, status bar. The pages render in its router outlet, once there is a state. */
 @Component({
   selector: 'app-root',
-  imports: [Gate, HxWebLayout],
+  imports: [Gate, HxWebLayout, PageLoad],
   styles: `
     .person {
       max-width: 8rem;
@@ -68,6 +81,8 @@ import { Gate } from './gate';
     } @else {
       <app-gate />
     }
+    <!-- Always there: the code of the first page may fail before there is a state. -->
+    <app-page-load />
   `,
 })
 export class App {
@@ -77,11 +92,11 @@ export class App {
   protected readonly navGroups: HxNavGroup[] = [
     {
       items: [
-        { label: 'Control room', icon: 'pi pi-home', routerLink: '/' },
-        { label: 'Board', icon: 'pi pi-objects-column', routerLink: '/board' },
-        { label: 'Workers', icon: 'pi pi-server', routerLink: '/workers' },
-        { label: 'Dashboard', icon: 'pi pi-chart-line', routerLink: '/dashboard' },
-        { label: 'Settings', icon: 'pi pi-cog', routerLink: '/settings' },
+        { label: 'Control room', icon: 'pi pi-home', path: CONTROL_ROOM, routerLink: '/' },
+        { label: 'Board', icon: 'pi pi-objects-column', path: 'board', routerLink: '/board' },
+        { label: 'Workers', icon: 'pi pi-server', path: 'workers', routerLink: '/workers' },
+        { label: 'Dashboard', icon: 'pi pi-chart-line', path: 'dashboard', routerLink: '/dashboard' },
+        { label: 'Settings', icon: 'pi pi-cog', path: 'settings', routerLink: '/settings' },
       ],
     },
   ];
@@ -91,6 +106,16 @@ export class App {
   ]);
 
   constructor() {
+    // The frame marks the entry whose `path` starts the path it has stored, which covers the pages
+    // below an entry. The start page and an item, which belongs to the control room, have no such
+    // start: they are stored as the control room. An effect runs after the frame stored the URL.
+    const navigation = inject(HxNavigationState);
+    effect(() => {
+      const path = navigation.activePath();
+      if (path !== null && /^\/?($|[?#;]|items\/)/.test(path)) {
+        navigation.setActivePath(CONTROL_ROOM);
+      }
+    });
     void inject(Follower).start();
   }
 }

@@ -69,6 +69,8 @@ const DefaultAcceptLabel = "ready"
 
 // Labels say which issues of a repository are work for partition.
 type Labels struct {
+	// Previous is the old name of Accept that counts as well, empty without one.
+	Previous string
 	// Accept is the label an accepted issue has.
 	Accept string
 	// Skip are the labels an accepted issue has none of.

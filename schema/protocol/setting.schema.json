@@ -103,6 +103,7 @@
         "dependency_issues": { "type": "boolean" },
         "plan_issues": { "type": "boolean" },
         "plan_label": { "$ref": "#/$defs/label" },
+        "old_labels_ended": { "type": "boolean" },
         "proposals": { "type": "boolean" },
         "release": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/release" }] }
       },

@@ -92,7 +92,7 @@ func TestAProposalOfALearnTaskIsOneIssueThatReleasesNothing(t *testing.T) {
 	ref := e.learn(rule("Missing tests", ids...))
 	p := e.created(1)[0]
 	e.created(1)
-	if !slices.Equal(p.Labels, []string{"agent:proposal"}) {
+	if !slices.Equal(p.Labels, []string{"partition:proposal"}) {
 		t.Errorf("labels %v", p.Labels)
 	}
 	if p.Title != "[PBI] proposal: a line for AGENTS.md, test-missing findings of 3 items" {

@@ -69,7 +69,7 @@ func TestEachConfirmedFindingOfAReportGivesOneProposal(t *testing.T) {
 
 	got := e.created(2)
 	p := got[0]
-	if len(p.Labels) != 1 || p.Labels[0] != "agent:proposal" {
+	if len(p.Labels) != 1 || p.Labels[0] != "partition:proposal" {
 		t.Errorf("labels %v", p.Labels)
 	}
 	if p.Title != "[PBI] proposal: high finding 1 of the report of issue 7" {
