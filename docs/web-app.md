@@ -25,6 +25,7 @@ web:
   roles_claim: realm_access.roles
   admin_role: partition-admin
   operator_role: partition-operator
+  prompt_editor_role: partition-prompt-editor
 ```
 
 A signed-in person reads the [state, the event stream, the findings and the events of an item](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. Beside the [pause, slot limit and give-back](read.md#pause-slots-and-giving-back), which the app offers as [Pause and unpause in the web app](#pause-and-unpause-in-the-web-app), on the [page of a worker](#settings) and as [Give back to partition](#give-back-to-partition), there are two more writes: the roles may also [read and change settings](read.md#read-and-change-settings), in the app on [Settings](#settings), and [take an item over](read.md#take-an-item-over). A take-over needs the role `partition-operator`, for the person's own items, and `partition-admin` too for the items of other users; `partition-admin` alone takes nothing over. In the app this is [Hand over to poimen](#hand-over-to-poimen). The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
@@ -47,7 +48,7 @@ Beside it stand the slots in use of all slots of the workers you see, silent one
 
 The start page shows, in this order: [what needs you](#what-needs-you), what runs (role, worker, since when), what waits and why ([in the order it starts](#the-order-under-waiting)), and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the three [times](#the-times-of-a-delivery), **Accepted to merged**, **Waited for start** and **Start to merged**, and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. Where the cost limit counts its day in another time zone than that of your browser, a line under **Today** names both. They are read every minute while the page is visible, and the line below them says from when they are. With a [limit for the cost of a day](configuration.md#daily-cost-limit), **Cost of the day** stands above **Today**: what the day cost so far against the limit, with a bar, **Below the limit**, **Near the limit** or **Limit reached**, and how many sessions of the day have no known cost. It counts all repositories and the day of the time zone of the limit, so the repository filter does not narrow it, and it can differ from the cost under **Today**. Without a limit there is no bar: the cost of the day is the known cost under **Today**. A worker not seen for two minutes is marked as silent. A row of what runs or waits opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab. The heading of each of the three lists closes and opens it; its number stays, and the browser keeps the choice. On a wide window the workers and the figures stay in view while the lists scroll.
 
-The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers and not the rows of the instance under **Needs you**. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible or [notifications](#notifications-of-the-browser) are on.
+Every page says its name once, in its header; the repository filter and the other choices of a page, such as the period, stand at the right of that header, below it in a narrow window. The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers and not the rows of the instance under **Needs you**. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible or [notifications](#notifications-of-the-browser) are on.
 
 An item whose merge waits for a red base says **Waits for the red base of owner/repo.**, in **Waiting** here and on the [board](#the-board). Once the base is green, the reason and the row and the text in the status bar go by themselves: at once for a token of everything, which gets the event, else with the next read of the state.
 
@@ -111,7 +112,7 @@ A period in which nothing happened says so, and so does one in which partition d
 
 **Items** in the navigation (`/items`) is a table of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used and pull request. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A row opens the [page of the item](#the-page-of-an-item), and going back shows the list as it was. The pull request opens on GitHub in a new tab.
 
-The search and the filters are in the headings of their columns; the repository filter stands above the table, as on the other pages. The search below **Title** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. The choices below **Step**, **User** and **Priority** filter the list, and **Mine** below **User** leaves the items of your user. The headings stay when nothing fits. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. The table shows 50 rows at a time.
+The search and the filters are in the headings of their columns; the repository filter is at the right of the page's header, as on the other pages. The search below **Title** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. The choices below **Step**, **User** and **Priority** filter the list, and **Mine** below **User** leaves the items of your user. The headings stay when nothing fits. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. The table shows 50 rows at a time.
 
 Search, filters, sorting and the page of rows are part of the address (`/items?q=login&step=merged&sort=sessions&dir=desc`), so they survive a reload and can be kept as a bookmark. The repository filter is that of the other pages; nothing else of this address is carried to another page. The table is as high as the window leaves it: its rows scroll, and the headings with the filters and the page buttons stay in sight. In a narrow window each row is a block, the column headings, which sort, stand above the rows, and the whole page scrolls.
 
@@ -258,7 +259,7 @@ The control room and the [board](#the-board) mark such an issue with **High prio
 
 ### Settings
 
-**Settings** in the navigation opens a settings view: a search field and a tree of pages on the left, one page on the right. **General** has the pages **Cost limit**, **Repositories** and **Labels**; **Workers** has the page **All workers**, for `partition-admin` the page **Add a worker**, and one page, `user / name`, for each worker you may see. Without that role the group is missing when there is no worker. The search finds a page by the name of the worker. The address names the page, such as `/settings/cost-limit` or `/settings/workers/alice/laptop/schedule`, so a link, the back button and a reload lead to it; an address that names no page shows the first one. In a window of 640 px or less the view is one column: first the list of pages, then the page, with **All settings** back to the list.
+**Settings** in the navigation opens a settings view: a search field and a tree of pages on the left, one page on the right. **General** has the pages **Cost limit**, **Repositories**, **Labels** and [**Prompts**](#prompts); **Workers** has the page **All workers**, for `partition-admin` the page **Add a worker**, and one page, `user / name`, for each worker you may see. Without that role the group is missing when there is no worker. The search finds a page by the name of the worker. The address names the page, such as `/settings/cost-limit` or `/settings/workers/alice/laptop/schedule`, so a link, the back button and a reload lead to it; an address that names no page shows the first one. In a window of 640 px or less the view is one column: first the list of pages, then the page, with **All settings** back to the list.
 
 The page of the [cost limit of the day](configuration.md#daily-cost-limit) shows what is in force and who changed it last and when; a setting that was never set says so.
 
@@ -269,6 +270,14 @@ What your roles allow has a form, the rest is read-only and says which role is m
 The limit is an amount in USD written with a point, such as `12.50`, and the time zone of the day. A schedule is its time zone and a table of entries, each with days, from, to (`HH:MM`, `to` also `24:00`) and slots; **Add entry** and **Remove** change their number. **Remove limit** and **Remove schedule** take the setting away. A new setting starts with the time zone of your browser. Where a schedule has another time zone than your browser, what comes next names both.
 
 Before anything is sent the app shows the current and the new value and asks, for a limit too. A value the dispatcher refuses is said at its field, and your input stays. What you typed and did not send is gone when you go to another page; the dialogs of the repositories ask first. When you leave a page while a change is on its way, the page says what became of it when you come back to it, as long as you stayed in the settings. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. A limit by hand has no such check: the last one counts. When no answer comes within 30 s, the app sends nothing again by itself and reads anew.
+
+#### Prompts
+
+The page **Prompts** lists the roles of the sessions with what is in force (**Default**, **File of the configuration** or **Stored text**) and who changed it last. A role opens below the table with the text in force, and its versions with **What changed** (lines added and removed).
+
+Only the role [`partition-prompt-editor`](read.md#read-and-change-prompts) changes a prompt; without it the page is read-only and names the role. With it you write a text and **Save prompt**, **Remove stored prompt** (back to the file or default) or **Bring back** a former version. The app shows what changes and asks before it sends. A text that is empty or lacks a placeholder of its role is refused with the reason, and what you typed stays. When someone else changed the prompt meanwhile, nothing is changed; check and save again. What you typed and did not send is gone when you go to another page.
+
+A prompt steers sessions that can push: whoever changes one can make them do anything their login allows. Give the role to as few persons as possible.
 
 #### All workers and the settings of a worker
 
@@ -503,7 +512,7 @@ kc set-password -r partition --username alice --temporary
 kc add-roles -r partition --uusername alice --rolename partition-operator
 ```
 
-`partition-operator` may [take an item over](read.md#take-an-item-over); `partition-admin` sees the items of all users. An account without a role sees its own items and workers. Five wrong passwords lock an account for a while, longer each time.
+`partition-operator` may [take an item over](read.md#take-an-item-over); `partition-admin` sees the items of all users; `partition-prompt-editor` [changes prompts](#prompts), give it with `--rolename partition-prompt-editor` to who should. An account without a role sees its own items and workers. Five wrong passwords lock an account for a while, longer each time.
 
 The account page is `https://<server name>:8445/realms/partition/account/`; a person on a device with the [CA](#install-the-ca-on-a-device) signs in there.
 
@@ -632,6 +641,12 @@ The realm file is imported only while the realm does not exist. [Further identit
 kc get clients -r partition -q clientId=partition-web --fields id
 kc update clients/<id of that answer> -r partition \
   -s 'redirectUris=["https://<server name>:<port>/"]' -s 'webOrigins=["https://<server name>:<port>"]'
+```
+
+A realm made before the role `partition-prompt-editor` existed has it not; make it, then give it to a person as in [First account](#first-account):
+
+```sh
+kc create roles -r partition -s name=partition-prompt-editor -s 'description=Changes prompts'
 ```
 
 Or import the file anew. **This removes every account of the realm**; new accounts also have new ids.

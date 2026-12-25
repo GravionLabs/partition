@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/prompt-change-response.schema.json",
+  "title": "prompt change response",
+  "type": "object",
+  "required": ["version", "prompt"],
+  "properties": {
+    "error": { "const": "changed_since" },
+    "version": { "const": 1 },
+    "prompt": { "$ref": "read-prompts.schema.json#/$defs/prompt" }
+  },
+  "additionalProperties": false
+}

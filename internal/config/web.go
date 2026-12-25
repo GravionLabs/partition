@@ -31,10 +31,17 @@ type Web struct {
 	RolesClaim   string `yaml:"roles_claim"`
 	AdminRole    string `yaml:"admin_role"`
 	OperatorRole string `yaml:"operator_role"`
+	// PromptEditorRole is the role that changes prompts; without the key it is
+	// DefaultPromptEditorRole.
+	PromptEditorRole string `yaml:"prompt_editor_role"`
 
 	// Roots are the certificates of CAFile; nil without one.
 	Roots *x509.CertPool `yaml:"-"`
 }
+
+// DefaultPromptEditorRole is the name of the role of web.prompt_editor_role
+// without the key.
+const DefaultPromptEditorRole = "partition-prompt-editor"
 
 // hostAndPort is a host that may stand in a content security policy.
 var hostAndPort = regexp.MustCompile(`^([A-Za-z0-9_.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?$`)
@@ -68,6 +75,13 @@ func (w *Web) check(file string) error {
 	}
 	if w.AdminRole == w.OperatorRole {
 		return errors.New("web.operator_role: is the same as web.admin_role")
+	}
+	if w.PromptEditorRole == "" {
+		w.PromptEditorRole = DefaultPromptEditorRole
+	}
+	// Neither role alone changes a prompt.
+	if w.PromptEditorRole == w.AdminRole || w.PromptEditorRole == w.OperatorRole {
+		return errors.New("web.prompt_editor_role: is the same as web.admin_role or web.operator_role")
 	}
 	if w.CAFile == "" {
 		return nil

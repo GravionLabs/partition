@@ -289,6 +289,38 @@ export interface ReadIntakeIssue {
   code: 'proposal' | 'skip_label' | 'no_mark' | 'mark_outdated' | 'blocked' | 'requires' | 'kind_refused';
 }
 
+/** The open issues of a repository that partition does not have yet. */
+export interface ReadOpenIssues {
+  version: number;
+  repo: string;
+  /** When GitHub was read. */
+  read_at: string;
+  /** Whether the refinement is switched on for the repository. */
+  refinement: boolean;
+  issues: ReadListedIssue[];
+}
+
+export interface ReadListedIssue {
+  number: number;
+  title: string;
+  labels: string[];
+  created_at: string;
+  /** It has the refine label. */
+  refine: boolean;
+}
+
+/** The text of one open issue; body_sha256 is the hash of the ready mark. */
+export interface ReadOpenIssue {
+  version: number;
+  repo: string;
+  number: number;
+  title: string;
+  body: string;
+  body_sha256: string;
+  read_at: string;
+  refinement: boolean;
+}
+
 /** The figures of a period; a figure without data is null. */
 export interface ReadTotals {
   version: number;
@@ -560,6 +592,45 @@ export interface ReadSetting {
   value: unknown;
   by?: string;
   at?: string;
+}
+
+/** One text of a prompt in force. */
+export interface ReadPromptText {
+  source: 'default' | 'file' | 'stored';
+  /** The entries of the configuration that name a file with it. */
+  where?: string[];
+  text: string;
+}
+
+/** A change of a stored prompt; `text` is null for its removal. */
+export interface ReadPromptVersion {
+  version: number;
+  text: string | null;
+  by: string;
+  at: string;
+}
+
+/** The prompt of a role in GET /v1/prompts. */
+export interface ReadPrompt {
+  role: string;
+  placeholders: string[];
+  source: 'default' | 'file' | 'stored';
+  texts: ReadPromptText[];
+  /** What a removal of the stored text brings back. */
+  otherwise?: ReadPromptText[];
+  revision: number;
+  by?: string;
+  at?: string;
+  /** Only when one role is asked for. */
+  versions?: ReadPromptVersion[];
+}
+
+/** The answer of GET /v1/prompts. */
+export interface ReadPrompts {
+  version: number;
+  may_change: boolean;
+  required_role: string;
+  prompts: ReadPrompt[];
 }
 
 /** The answer of GET /v1/github/repositories: what the GitHub App of the instance can reach. */

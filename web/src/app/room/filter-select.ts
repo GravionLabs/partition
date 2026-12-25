@@ -7,8 +7,8 @@ export interface FilterOption {
 }
 
 /**
- * A labeled filter of a page. Several stand side by side; on a narrow page each has a line, and
- * their labels and selects are aligned.
+ * A labeled filter of a page, in the actions of its header. Several stand side by side; on a
+ * narrow page each has a line, and their labels and selects are aligned.
  */
 @Component({
   selector: 'app-filter-select',
@@ -21,7 +21,6 @@ export interface FilterOption {
       gap: var(--h-space-2);
       min-width: 0;
       max-width: 100%;
-      margin-bottom: var(--h-space-4);
     }
     label {
       white-space: nowrap;

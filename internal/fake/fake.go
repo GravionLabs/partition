@@ -374,7 +374,7 @@ func (t *Tracker) Labels(item store.ItemRef) []string {
 
 // pull is a pull request of the code host.
 type pull struct {
-	// body and files are what SetPull set.
+	// body is what SetPull set; SetPull and SetFiles set files.
 	body   string
 	files  []string
 	item   store.ItemRef
@@ -417,7 +417,7 @@ type CodeHost struct {
 	merges     []Merge
 	reads      int
 	unknown    int
-	// failFiles, when set, fails NeedsPerson and MissingPictures.
+	// failFiles, when set, fails NeedsPerson, PullFiles and MissingPictures.
 	failFiles error
 	// commits are those of the base a release may take, by repository;
 	// failCommits, when set, fails their read.
@@ -568,7 +568,33 @@ func (h *CodeHost) NeedPerson(repo string, number int, why string) error {
 	return nil
 }
 
-// FailFiles makes NeedsPerson and MissingPictures fail with err until it is called with nil.
+// SetFiles sets the paths PullFiles returns for a pull request, none before.
+func (h *CodeHost) SetFiles(repo string, number int, files ...string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	p.files = files
+	return nil
+}
+
+// PullFiles returns the paths SetFiles set.
+func (h *CodeHost) PullFiles(_ context.Context, repo string, number int, _ events.PullState) ([]string, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failFiles != nil {
+		return nil, "", h.failFiles
+	}
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return nil, "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	return p.files, "", nil
+}
+
+// FailFiles makes NeedsPerson, PullFiles and MissingPictures fail with err until it is called with nil.
 func (h *CodeHost) FailFiles(err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

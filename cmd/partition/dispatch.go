@@ -330,6 +330,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			Held:         held, SeenProposal: seenProposal,
 			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
 			ReachableRepositories: reachableRepositories(gh),
+			OpenIssues:            openIssues(gh),
 			Installation:          installations(gh),
 			WorkerListener:        workerListener(pair, *listen),
 			BackupWarnAfter:       backupWarnAfter,
@@ -506,6 +507,15 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// openIssues is how the dispatcher reads the open issues, the same with either
+// reader; nil without a GitHub App.
+func openIssues(gh *githubSettings) dispatcher.OpenIssueReader {
+	if gh == nil {
+		return nil
+	}
+	return gh.client
+}
+
 // reachableRepositories is how the dispatcher lists the repositories of the
 // GitHub App; nil without one.
 // installations reads installations of the app; nil without one.
@@ -548,14 +558,14 @@ func workerListener(pair tls.Certificate, listen string) dispatcher.WorkerListen
 func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	verifier, err := webauth.New(webauth.Options{
 		Issuer: c.Issuer, Audience: c.Audience, KeysURL: c.KeysURL, Roots: c.Roots,
-		RolesClaim: c.RolesClaim, AdminRole: c.AdminRole, OperatorRole: c.OperatorRole,
+		RolesClaim: c.RolesClaim, AdminRole: c.AdminRole, OperatorRole: c.OperatorRole, PromptEditorRole: c.PromptEditorRole,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &dispatcher.WebOptions{
 		Verifier: verifier, Issuer: c.Issuer, IssuerOrigin: c.Origin(), ClientID: c.ClientID,
-		CLIClientID: c.CLIClientID,
+		CLIClientID: c.CLIClientID, PromptEditorRole: c.PromptEditorRole,
 	}, nil
 }
 

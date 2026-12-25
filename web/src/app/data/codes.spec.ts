@@ -12,6 +12,7 @@ import { waitReason } from "../room/view";
 import { kindSentences } from "../tasks/tasks";
 import { limitRefusals } from "../settings/limit-form";
 import { notListed } from "../settings/repository-add-form";
+import { promptRefusals } from "../settings/prompts";
 import { refusals as settingRefusals } from "../settings/setting-save";
 import { workerRefusals } from "../settings/workers";
 
@@ -214,6 +215,11 @@ const writes: Record<string, Write> = {
     app: "settings/setting-save.ts",
     sentences: settingRefusals,
   },
+  "/v1/prompts": {
+    from: ["prompts.go:changePromptHandler"],
+    app: "settings/prompts.ts",
+    sentences: promptRefusals,
+  },
   "/v1/workers": {
     from: [
       "webworkers.go:workerHandler",
@@ -248,14 +254,23 @@ const branches: Record<string, (app: string) => string> = {
   too_large: (app) => branches["invalid"](app),
   no_item: () => "response.status === 404",
   invalid_value: () => "error === 'invalid_value'",
-  changed_since: () => "response.status === 409 && body.setting",
+  changed_since: (app) =>
+    app.endsWith("prompts.ts")
+      ? "response.status === 409 && body.prompt"
+      : "response.status === 409 && body.setting",
   worker_exists: () => "error === 'worker_exists'",
   no_user: () => "error === 'no_user'",
   running_sessions: () => "error === 'running_sessions'",
 };
 
-/** Refusals of writes the app does not send. */
-const notSent: string[] = [];
+/** Refusals of requests the app does not send. */
+const notSent: string[] = [
+  // /v1/open-issue: no page reads it yet.
+  "no_issue",
+];
+
+/** Files that refuse reads no page makes yet; the page brings their sentences. */
+const notRead = ["openissues.go"];
 
 describe("the codes of the dispatcher", () => {
   const waits = constants("internal/protocol", "Wait[A-Z]\\w*");
@@ -328,7 +343,9 @@ describe("the codes of the dispatcher", () => {
     const refusing = goFiles("internal/dispatcher")
       .filter((file) => read(file).includes("protocol.Refused"))
       .map((file) => file.split("/").pop()!);
-    expect(refusing.filter((file) => !files.has(file))).toEqual([]);
+    expect(
+      refusing.filter((file) => !files.has(file) && !notRead.includes(file)),
+    ).toEqual([]);
   });
 
   it("has a sentence for every code of the intake, and no other sentence", () => {

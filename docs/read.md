@@ -45,6 +45,7 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/report?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [report of the period](#report-of-a-period): its quality and disturbance figures, their rates and its items.
 - **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
 - **`GET /v1/intake`** answers with the [intake](#intake): the open proposals and the issues with the accept label that are not accepted, each with the reason.
+- **`GET /v1/open-issues?repo=<owner/repo>`** answers with the [open issues partition does not have yet](#open-issues), and **`GET /v1/open-issue?repo=<owner/repo>&number=<n>`** with the text of one of them.
 
 [`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the report of a period or the flows, and answers the tool calls of the Model Context Protocol. With `--write` it also calls the [web listener](#a-signed-in-person), as the signed-in person, for its writes and what they need to read.
 
@@ -204,11 +205,13 @@ The report has the quality and disturbance figures of [`partition report`](repor
 
 ## A signed-in person
 
-The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/report`, `GET /v1/flows` and `GET /v1/intake` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/report`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+
+The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 
 Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id` and, when one is configured, `cli_client_id`. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token.
 
-On this page `partition-admin` and `partition-operator` stand for the roles that [`web.admin_role` and `web.operator_role`](configuration.md#web-app) name; those two are the names of the example.
+On this page `partition-admin`, `partition-operator` and `partition-prompt-editor` stand for the roles that [`web.admin_role`, `web.operator_role` and `web.prompt_editor_role`](configuration.md#web-app) name; those are the names of the example, and the last one is also the name without the key. `partition-prompt-editor` is given to a person, not for a repository, and only [changes prompts](#read-and-change-prompts).
 
 A person reads as the user their account is linked to, by the same rule as a read token. With the role `partition-admin` they see what belongs to every user, as a token made with `--all`; `partition-operator` shows nothing more. An account without a link gets 403 `account_not_linked`.
 
@@ -397,6 +400,29 @@ A refusal changes nothing:
 | 413 | `too_large` | the body is larger than 16 KiB |
 | 415 | `invalid` | the content type is not `application/json` |
 
+## Read and change prompts
+
+`GET /v1/prompts` and `POST /v1/prompts` on the [web listener](web-app.md#web-app) read and change the prompts of the roles of the sessions. Every signed-in person with a linked account reads them. A change needs the role `partition-prompt-editor`; `partition-admin` alone, `partition-operator` alone or both do not change a prompt. A worker token and a read token are refused with 401, the listener of the workers has neither exchange, and no [tool of the MCP server](running.md#let-the-agent-change-something) calls them. A change is also refused, with 403 `no_right`, with a token that names another client than [`web.client_id`](configuration.md#web-app) in `azp`, `client_id` or `appid`: the sign-in that `partition login` keeps on a machine could otherwise be read by a session there and change what later sessions are told. A token that names no client is not refused for that.
+
+`GET` answers `may_change`, `required_role` (the name of the role in the configuration) and `prompts`, one for each role that has a prompt. Each has `role`, `placeholders` (those a stored text must hold), `source` (`default`, `file` or `stored`), `texts` (what is in force: the stored text alone, else the files of the configuration with the entries that name them in `where`, and the default when an entry names no file), `otherwise` (what a removal brings back, only while a text is stored), `revision`, `by` and `at`. With `?role=<role>` the answer has that role only, with `versions`, the newest first: `version`, `text` (`null` for a removal), `by` and `at`. A role without a prompt is 404.
+
+The body of `POST` is `{"role":"review","revision":0,"text":"..."}` and nothing else, at most 200 KiB, sent as `application/json`. `revision` is that of the prompt as it was read, 0 for one nobody changed. `text` `null` removes the stored prompt. The answer is `{"version":1,"prompt":{...}}`. The text in force again is no new version, and a removal of nothing is none either.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 400 | `invalid` | the body is not JSON, has unknown fields or another shape |
+| 400 | `invalid_value` | the text is empty, larger than 32 KiB, has a NUL character or lacks a placeholder of the role, or there is no such role; `message` says which |
+| 403 | `no_right` | the role `partition-prompt-editor` is missing, or the token is of another client |
+| 403 | `account_not_linked` | the account is linked to no user |
+| 409 | `changed_since` | the prompt changed since `revision`; `version` and `prompt` are the current state |
+| 413 | `too_large` | the body is larger than 200 KiB |
+| 415 | `invalid` | the content type is not `application/json` |
+
+- **Placeholders.** A role needs those its default prompt holds, except the ones the flow appends by itself when a text leaves them out: `{input}` and `{findings}` of `project-review` and `project-review-check`, and `{findings}` of `check-report`.
+- **What cannot be edited.** What a flow appends to a prompt, such as the [check before the end](flow.md#check-before-the-end) or the request for evidence, is no role. It is appended to a stored text as to any other.
+- **Where it holds.** A stored prompt holds for the whole instance, takes precedence over the files of the configuration and the default, and applies to every job made after the change, also of items accepted before. A session that runs again gets the prompt it had. The dispatcher does not write it into the policy of an item, so removing it brings back the file or default.
+- **Versions.** Each change is the event [`setting.changed`](#settings) with the name `prompt:<role>`, the text in `old` and `new` and the user in `by`. The version of a prompt is the position of that event. A job made from a stored prompt records it as `prompt_version`, in its arguments and in its event `job.leased`; a job of a default or a file records none. A former version is brought back by sending its text again.
+
 ## Add and remove workers
 
 `POST /v1/workers` on the [web listener](web-app.md#web-app) adds a worker, gives it a new token or removes it, for the signed-in person. Every action needs `partition-admin`, for the workers of every user; `partition-operator` alone, or no role, is 403 `no_right`, also for their own workers. The access token is read from the header `Authorization` only, and the listener of the workers has no such exchange. The body is `{"action":"add","user":"alice","worker":"laptop"}` with `action` `add`, `new_token` or `remove` and nothing else, at most 4 KiB, sent as `application/json`.
@@ -516,9 +542,53 @@ A reader sees the repositories of its user, with `--all` every one, in `issues` 
 }
 ```
 
+## Open issues
+
+`GET /v1/open-issues?repo=<owner/repo>` lists the open issues of one repository that partition does not have yet, so that a person can read one before handing it over. `GET /v1/open-issue?repo=<owner/repo>&number=<n>` gives the text of one of them. The shapes are [`read-open-issues.schema.json`](../schema/protocol/read-open-issues.schema.json) and [`read-open-issue.schema.json`](../schema/protocol/read-open-issue.schema.json).
+
+Left out, in the list and as a text, are the pull requests and every issue partition has:
+
+- an item, ended or not
+- an open [proposal](flow.md#proposals-from-a-report), by the event log or by its label
+- a collecting issue of a refine run
+- an issue of the [intake](#intake)
+- an issue with the accept label: it is an item or in the intake, at the latest after the next read of the reader
+
+The list has `repo`, `read_at`, `refinement`, which says whether the refinement is switched on for the repository, and `issues` by number, each with `number`, `title`, `labels`, `created_at` and `refine`, which says that it has the refine label. The text has `repo`, `number`, `title`, `body`, `body_sha256`, the hash of the [ready mark](github-app.md#the-ready-mark), `read_at` and `refinement`.
+
+The list is read from GitHub when it is asked for, once for requests at the same time, and kept for 5 minutes, with `read_at` the time of that read; `refresh=true` reads anew. What partition has is not kept: it is that of the time of each answer. A text is read from GitHub at each request. Both readers, `rest` and `pinax`, give the same list: it is read from GitHub with either.
+
+A reader sees the repositories of its user, with `--all` every one. A repository the reader may not see and one that accepts no new items get the same answer as one that does not exist: 404 with `no_repo`. An issue that is not in the list is 404 with `no_issue`, without a GitHub App the answer is 404 with `no_github`, and a failed read of GitHub is 502 with `github_read_failed`, which leaves a kept list as it is.
+
+```js
+{
+  "version": 1,
+  "repo": "acme/shop",
+  "read_at": "2026-12-19T10:00:00Z",
+  "refinement": true,
+  "issues": [{
+    "number": 61, "title": "[PBI] feat: remember the basket", "labels": ["enhancement"],
+    "created_at": "2026-12-18T15:30:00Z", "refine": false
+  }]
+}
+```
+
+```js
+{
+  "version": 1,
+  "repo": "acme/shop",
+  "number": 61,
+  "title": "[PBI] feat: remember the basket",
+  "body": "## Acceptance criteria\n\n1. The basket is there after a reload.",
+  "body_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "read_at": "2026-12-19T10:00:05Z",
+  "refinement": true
+}
+```
+
 ## Tasks
 
-`tasks` of the state lists the [tasks](flow.md#tasks), apart from the items; a dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `kind`, `user`, `step` (`new`, `running`, `done`, `failed` or `dropped`), `sessions_used`, `budget` and `flow`, the `reason` of a failed one, and its session as `waiting` or `lease` when there is one. It has `requested_at` and, once it ended, `ended_at`, and `wrote`, the issues and pull requests of its repository that the log names as written by it, each with `type` (`issue` or `pull`) and `number`; all three are optional. `wrote` is read from: for `observe`, `learn` and `project-review` the `proposal.written` of its entries; for a `plan` that is `done` the issue of its request; for a `refine` that is `done` the issue of its `refine.ended`; for `sync` the pull request of its session; for a `candidate` that is `done` the issues of `release.fault_recorded` of its candidate. The issues a `red-base` or `acceptance` session writes are named by no event, and `answer` and `refine-answers` write none. A task number is not an issue number, so these sessions are **not** in `waiting_jobs` and `leases`, and a reader of the first version, which ignores `tasks`, shows them nowhere; the `used` slots of a worker count them. A reader sees tasks by the rule of the items. The stream and the past of an item hold no event of a task, so read the state again for them.
+`tasks` of the state lists the [tasks](flow.md#tasks), apart from the items; a dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `kind`, `user`, `step` (`new`, `running`, `done`, `failed` or `dropped`), `sessions_used`, `budget` and `flow`, the `reason` of a failed one, and its session as `waiting` or `lease` when there is one. It has `requested_at` and, once it ended, `ended_at`, and `wrote`, the issues and pull requests of its repository that the log names as written by it, each with `type` (`issue` or `pull`) and `number`; all three are optional. `wrote` is read from: for `observe`, `learn` and `project-review` the `proposal.written` of its entries; for a `plan` that is `done` the issue of its request; for a `refine` that is `done` the issue of its `refine.ended`; for `sync` the pull request of its session; for a `candidate` that is `done` the issues of `release.fault_recorded` of its candidate. The issues a `red-base` or `acceptance` session writes are named by no event, and `answer`, `refine-answers` and `release-check` write none. A task number is not an issue number, so these sessions are **not** in `waiting_jobs` and `leases`, and a reader of the first version, which ignores `tasks`, shows them nowhere; the `used` slots of a worker count them. A reader sees tasks by the rule of the items. The stream and the past of an item hold no event of a task, so read the state again for them.
 
 ## Releases
 
@@ -574,7 +644,7 @@ A worker of the state has `slots`, its maximum, `used`, its live leases, and `fr
 
 ## Settings
 
-A change of a [setting kept in the store](store.md#settings) is the event `setting.changed`, of no item. A reader sees it when it may see the scope: the change of a repository's setting its user, as the store names it, that of a worker's setting the user of the worker (of a removed repository, the user its value named), and that of an instance's setting only a token made with `--all` (or a person with `partition-admin`). `data` has `repo`, or `user` and `worker`, then `name`, `old`, `new` and `by`, and for the removal of a repository `removed` `true` with `new` `null`. As for every event, `old` or `new` that holds an object, or a list with one, is left out. The state does not list the settings; a signed-in person [reads them](#read-and-change-settings).
+A change of a [setting kept in the store](store.md#settings), a [stored prompt](#read-and-change-prompts) among them, is the event `setting.changed`, of no item. A reader sees it when it may see the scope: the change of a repository's setting its user, as the store names it, that of a worker's setting the user of the worker (of a removed repository, the user its value named), and that of an instance's setting only a token made with `--all` (or a person with `partition-admin`). `data` has `repo`, or `user` and `worker`, then `name`, `old`, `new` and `by`, and for the removal of a repository `removed` `true` with `new` `null`. As for every event, `old` or `new` that holds an object, or a list with one, is left out. The state does not list the settings; a signed-in person [reads them](#read-and-change-settings).
 
 ## How to follow
 

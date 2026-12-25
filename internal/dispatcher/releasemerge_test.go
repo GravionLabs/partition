@@ -17,12 +17,19 @@ import (
 // request is open and waits for its checks.
 func prepared(t *testing.T, releaseWorkflow string) (*releaseEnv, string, int) {
 	t.Helper()
+	return preparedWith(t, flow.ReleaseSettings{ReleaseWorkflow: releaseWorkflow, Faults: "propose"})
+}
+
+// preparedWith is prepared with the release section given.
+func preparedWith(t *testing.T, section flow.ReleaseSettings) (*releaseEnv, string, int) {
+	t.Helper()
 	opts := releaseOptions()
 	policy := opts.ReleasePolicy
 	opts.ReleasePolicy = func(r string) (flow.Policy, error) {
 		p, err := policy(r)
 		if err == nil {
-			p.Release = &flow.ReleaseSettings{ReleaseWorkflow: releaseWorkflow, Faults: "propose"}
+			settings := section
+			p.Release = &settings
 		}
 		return p, err
 	}

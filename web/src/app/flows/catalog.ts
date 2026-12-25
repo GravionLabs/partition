@@ -61,6 +61,10 @@ export const catalog: Record<string, { group: FlowGroup; purpose: string }> = {
     group: 'tasks',
     purpose: 'Tries the candidate of a release and reports for each criterion what works.',
   },
+  'release-check': {
+    group: 'tasks',
+    purpose: 'Checks what a release published and reports for each point whether it holds.',
+  },
   sync: {
     group: 'tasks',
     purpose: 'Solves the conflicts of a release pull request with the default branch.',
