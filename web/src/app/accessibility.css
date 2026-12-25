@@ -1,0 +1,32 @@
+/* What every page needs for accessibility and Helix 23 does not bring
+   (docs/STYLEGUIDE.md, "Accessibility"). */
+
+/* The filter of the navigation: the ring Helix gives it has the width of an input, which is 0. */
+.helix-nav-rail-search:focus-within {
+  outline: 2px solid var(--h-primary-color);
+  outline-offset: 1px;
+}
+
+/* A link within a sentence is told from it by more than its color, which is near that of the text. */
+p a,
+.waiting a,
+td a[target='_blank'] {
+  text-decoration: underline;
+}
+
+/* The orange of a warning tag of Helix is too light on its own ground: 4.3 to 1, below 4.5. */
+:root:not(.app-dark) {
+  --h-tag-warn-color: var(--h-orange-800);
+}
+
+/* A browser that asks for less motion gets none. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
