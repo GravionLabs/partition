@@ -633,9 +633,10 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 // counts only for a worker of the user who held it, so no registration names
 // the items of another user; several workers of a user may share clones.
 //
-// An item ended with its issue closed when it is in the step closed, or was
-// never to go on (handover, or new and taken back) and the last of acceptance
-// and close of its issue is the close.
+// An item ended with its issue closed when it is in the step closed or done (a
+// report, whose issue the dispatcher closed), or was never to go on (handover,
+// or new and taken back) and the last of acceptance and close of its issue is
+// the close.
 func readKeptTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, workers []WorkerState) error {
 	ids := make([]int64, len(workers))
 	at := make(map[int64]*WorkerState, len(workers))
@@ -657,7 +658,7 @@ func readKeptTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, wor
 				CASE
 					WHEN l.item_kind <> 'issue' THEN ''
 					WHEN i.step = 'merged' THEN $8
-					WHEN i.step = 'closed' THEN $9
+					WHEN i.step IN ('closed', 'done') THEN $9
 					WHEN i.step IN ('handover', 'new') AND (SELECT e.type FROM events e
 						WHERE e.item_repo = l.item_repo AND e.item_number = l.item_number AND e.item_kind = l.item_kind
 							AND e.source = $5 AND e.type IN ($6, $7)

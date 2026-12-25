@@ -60,6 +60,7 @@ func TestTheStateNamesTheItemOfEachKeptWorktreeAndWhetherItEnded(t *testing.T) {
 	takenBack := of(5, "new", "item.withdrawn", EventItemClosed)
 	open := of(6, "implement")
 	handover := of(7, "handover")
+	report := of(8, "done", EventItemClosed)
 	task := leased(mac, "owner", ItemRef{Repo: repo, Number: 1, Kind: KindTask}, "done")
 	theirs := leased(bob, "bob", ItemRef{Repo: "bob/tools", Number: 9}, "merged")
 	// A lease that is none, and a lease with the job of another.
@@ -74,7 +75,7 @@ func TestTheStateNamesTheItemOfEachKeptWorktreeAndWhetherItEnded(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	register(mac, merged, closed, handedOver, again, takenBack, open, handover, task, theirs, unknown, mixed)
+	register(mac, merged, closed, handedOver, again, takenBack, open, handover, report, task, theirs, unknown, mixed)
 	// Another worker of the user may share the clones of the first.
 	register(box, merged)
 
@@ -110,6 +111,7 @@ func TestTheStateNamesTheItemOfEachKeptWorktreeAndWhetherItEnded(t *testing.T) {
 		named(takenBack, issue(5), protocol.EndedClosed),
 		named(open, issue(6), ""),
 		named(handover, issue(7), ""),
+		named(report, issue(8), protocol.EndedClosed),
 		named(task, ItemRef{Repo: repo, Number: 1, Kind: KindTask}, ""),
 		// Of another user: not even for a reader who sees all.
 		{KeptLease: theirs},
