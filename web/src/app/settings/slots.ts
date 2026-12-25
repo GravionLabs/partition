@@ -3,10 +3,11 @@
  * is worked out here.
  */
 import type { ReadWorker } from '../data/read';
+import { browserZone, number, sameZone } from '../room/format';
 import { exact } from '../room/time';
 import { days, type Schedule, type ScheduleEntry } from './values';
 
-export const slotCount = (n: number) => `${n} ${n === 1 ? 'slot' : 'slots'}`;
+export const slotCount = (n: number) => `${number(n)} ${n === 1 ? 'slot' : 'slots'}`;
 
 /** How many slots the worker may use now. */
 export const allowedNow = (worker: ReadWorker) => worker.limit ?? worker.slots;
@@ -55,13 +56,13 @@ function endsAt(entry: ScheduleEntry, day: string, time: string): boolean {
 }
 
 /** What the schedule brings at the time the state names for the next change. */
-function then(schedule: Schedule, at: number, max: number): string {
+function then(schedule: Schedule, at: number, max: number, zone: string): string {
   const clock = wallClock(at, schedule.time_zone);
   const starts = schedule.schedule.find(
     (e) => e.from === clock?.time && e.days.includes(clock.day),
   );
   if (starts) {
-    return `the entry from ${starts.from} to ${starts.to} applies: ${slotCount(Math.min(starts.slots, max))}`;
+    return `the entry from ${starts.from} to ${starts.to}${zone} applies: ${slotCount(Math.min(starts.slots, max))}`;
   }
   if (clock && schedule.schedule.some((e) => endsAt(e, clock.day, clock.time))) {
     return `the maximum applies again: ${slotCount(max)}`;
@@ -71,6 +72,12 @@ function then(schedule: Schedule, at: number, max: number): string {
 
 /** What applies now and what comes next, in words. */
 export function nowAndNext(worker: ReadWorker, schedule: Schedule | null): string[] {
+  // The times of a schedule in another zone and the dates here would read as of one zone.
+  const zones =
+    schedule && !sameZone(schedule.time_zone, browserZone())
+      ? { schedule: schedule.time_zone, browser: browserZone() }
+      : null;
+  const date = (at: number) => (zones ? `${exact(at)} in ${zones.browser}` : exact(at));
   const n = slotCount(allowedNow(worker));
   const until = worker.slots_until ? Date.parse(worker.slots_until) : undefined;
   if (worker.slots_by === 'by_hand') {
@@ -79,7 +86,7 @@ export function nowAndNext(worker: ReadWorker, schedule: Schedule | null): strin
       `Now: the limit set by hand applies: ${n}.`,
       until === undefined
         ? `Next: nothing changes by itself. The limit holds until someone removes it; then ${base} counts again.`
-        : `Next: the limit ends on ${exact(until)}; then ${base} counts again.`,
+        : `Next: the limit ends on ${date(until)}; then ${base} counts again.`,
     ];
   }
   const now =
@@ -93,6 +100,8 @@ export function nowAndNext(worker: ReadWorker, schedule: Schedule | null): strin
   if (until === undefined) {
     return [now, 'Next: nothing changes by itself.'];
   }
-  const what = schedule ? then(schedule, until, worker.slots) : 'another number may apply';
-  return [now, `Next: on ${exact(until)} ${what}.`];
+  const what = schedule
+    ? then(schedule, until, worker.slots, zones ? ` in ${zones.schedule}` : '')
+    : 'another number may apply';
+  return [now, `Next: on ${date(until)} ${what}.`];
 }
