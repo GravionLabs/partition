@@ -88,6 +88,16 @@ async function select(id: string, value: string): Promise<void> {
   await settle();
 }
 
+/** Picks in one of the Helix selects of the page the option with this label. */
+async function pick(id: string, label: string): Promise<void> {
+  field(id).click();
+  await settle();
+  [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+    .find((o) => clean(o) === label)!
+    .click();
+  await settle();
+}
+
 async function mine(): Promise<void> {
   field<HTMLInputElement>('mine').click();
   await settle();
@@ -113,6 +123,8 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  // The list of a select scrolls to its option; jsdom has no layout.
+  Element.prototype.scrollIntoView ??= () => undefined;
   vi.useFakeTimers({ now: Date.parse('2026-12-22T10:00:00Z') });
   window.matchMedia = (query: string) =>
     ({
@@ -168,6 +180,12 @@ describe('the list of items', () => {
     expect(params().get('q')).toBe(text);
   });
 
+  const all: Record<string, string> = {
+    step: 'All steps',
+    user: 'All users',
+    priority: 'All priorities',
+  };
+
   it.each([
     ['step', 'merged', ['#12']],
     ['user', 'bob', ['#3']],
@@ -177,15 +195,15 @@ describe('the list of items', () => {
   ])('filters by %s %s, in the address and after a reload', async (name, value, found) => {
     await render('/items');
 
-    await select(name, value);
+    await pick(name, value);
 
     expect(shown()).toEqual(found);
     expect(params().get(name)).toBe(value);
     await reload();
     expect(shown()).toEqual(found);
-    expect(field<HTMLSelectElement>(name).value).toBe(value);
+    expect(clean(field(name))).toBe(value);
 
-    await select(name, '');
+    await pick(name, all[name]);
     expect(params().has(name)).toBe(false);
     expect(shown()).toHaveLength(4);
   });
@@ -236,7 +254,7 @@ describe('the list of items', () => {
     await render('/items');
 
     await search('search');
-    await select('user', 'bob');
+    await pick('user', 'bob');
     await sortBy('Title');
 
     expect(Object.fromEntries(params())).toEqual({ q: 'search', user: 'bob', sort: 'title' });
@@ -342,10 +360,10 @@ describe('the list of items', () => {
   it('keeps a chosen value no item has, and passes over what it does not know', async () => {
     await render('/items?step=review&priority=urgent&sort=moon&page=x');
 
-    expect(field<HTMLSelectElement>('step').value).toBe('review');
+    expect(clean(field('step'))).toBe('review');
     expect(shown()).toEqual([]);
 
-    await select('step', '');
+    await pick('step', 'All steps');
     expect(shown()).toHaveLength(4);
   });
 

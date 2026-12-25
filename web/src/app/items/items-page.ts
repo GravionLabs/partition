@@ -16,6 +16,7 @@ import {
   HxEmptyState,
   HxInput,
   HxPageHeader,
+  HxSelect,
 } from '@gravionlabs/helix-ui';
 import { Me } from '../data/me';
 import { StateStore } from '../data/state.store';
@@ -44,6 +45,7 @@ export const pageSize = 50;
     HxEmptyState,
     HxInput,
     HxPageHeader,
+    HxSelect,
     PriorityMark,
     RepoFilter,
     RouterLink,
@@ -76,15 +78,8 @@ export const pageSize = 50;
     input[type='search'] {
       min-width: 0;
     }
-    select {
+    hx-select {
       min-width: 0;
-      max-width: 100%;
-      min-height: 2.5rem;
-      font: inherit;
-      color: var(--h-text-color);
-      background: var(--h-content-background);
-      border: 1px solid var(--h-content-border-color);
-      border-radius: var(--h-border-radius-md);
     }
     .count {
       margin: 0 0 var(--h-space-2);
@@ -165,12 +160,14 @@ export const pageSize = 50;
       @for (select of selects(); track select.name) {
         <div class="filter">
           <label [for]="select.name">{{ select.label }}</label>
-          <select [id]="select.name" (change)="pickOption(select.name, $any($event.target).value)">
-            <option value="" [selected]="!select.value">{{ select.all }}</option>
-            @for (option of select.options; track option) {
-              <option [value]="option" [selected]="option === select.value">{{ option }}</option>
-            }
-          </select>
+          <hx-select
+            [inputId]="select.name"
+            optionLabel="label"
+            optionValue="value"
+            [options]="select.options"
+            [value]="select.value"
+            (valueChange)="pickOption(select.name, $any($event))"
+          />
         </div>
       }
       <label class="filter">
@@ -298,33 +295,41 @@ export class ItemsPage {
     // What the address chose stays to be seen, also when no item has it.
     const of = (values: string[], chosen: string) =>
       [...new Set([...values, chosen])].filter(Boolean).sort();
+    // The empty value is the choice of all.
+    const offered = (all: string, values: string[]) => [
+      { value: '', label: all },
+      ...values.map((value) => ({ value, label: value })),
+    ];
     return [
       {
         name: 'step',
         label: 'Step',
-        all: 'All steps',
         value: step,
-        options: of(
-          this.entries().map((e) => e.step),
-          step,
+        options: offered(
+          'All steps',
+          of(
+            this.entries().map((e) => e.step),
+            step,
+          ),
         ),
       },
       {
         name: 'user',
         label: 'User',
-        all: 'All users',
         value: user,
-        options: of(
-          this.entries().map((e) => e.user),
-          user,
+        options: offered(
+          'All users',
+          of(
+            this.entries().map((e) => e.user),
+            user,
+          ),
         ),
       },
       {
         name: 'priority',
         label: 'Priority',
-        all: 'All priorities',
         value: priority,
-        options: ['high', 'normal', 'low'],
+        options: offered('All priorities', ['high', 'normal', 'low']),
       },
     ];
   });
