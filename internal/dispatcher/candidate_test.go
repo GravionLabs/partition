@@ -237,6 +237,19 @@ func TestTheCriteriaOfAnIssue(t *testing.T) {
 	}
 }
 
+// The reader is shared with partition issue ready; what the test of a candidate
+// is given stays: it reads code fences and HTML comments as before, cleans each
+// criterion and joins its lines.
+func TestTheCriteriaOfACandidateStayAsTheyWere(t *testing.T) {
+	got := acceptanceCriteria("## Acceptance criteria\n- [x] a\u202e  b\n  ```\n  c\n  ```\n<!--\n- hidden\n-->\n")
+	if want := []string{"a b ``` c ```", "hidden"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+	if got := acceptanceCriteria("no list"); !reflect.DeepEqual(got, []string{"The product does what the issue asks for."}) {
+		t.Errorf("without a list: %q", got)
+	}
+}
+
 func TestTheInputOfAFurtherCandidateNamesWhatChangedAndTheFaults(t *testing.T) {
 	st := flow.ReleaseState{
 		Commit: commitB, Items: []int{7, 8}, Earlier: 1, Previous: &flow.Candidate{Commit: commitA}, PreviousItems: []int{7},

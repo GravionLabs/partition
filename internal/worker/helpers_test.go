@@ -352,6 +352,8 @@ func newFixture(t *testing.T) *fixture {
 	config := Config{
 		Name: "server", Slots: 1, Repositories: filepath.Join(root, "Source", "{owner}", "{repo}"),
 		Fingerprint: f.dispatcher.fingerprint(),
+		// What the fake harness reads.
+		Inherit: Inherit{Names: []string{"TRACE", "COURSE", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"}},
 		Harnesses: []Harness{{Harness: "claude", Accounts: []string{"personal"}, Command: harness,
 			Args: []string{"--permission-mode", "auto"}, Tiers: map[string]Tier{"standard": {Model: "tier-model"}}}},
 	}

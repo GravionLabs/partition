@@ -43,6 +43,7 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
 - **`GET /v1/trends?since=<time>&until=<time>&time_zone=<name>`**, with an optional `repo=<owner/repo>`, answers with the [trends of the period](#trends-of-a-period): its figures per day, per repository and per worker.
 - **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
+- **`GET /v1/intake`** answers with the [intake](#intake): the open proposals and the issues with the accept label that are not accepted, each with the reason.
 
 [`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends or the flows, and answers the tool calls of the Model Context Protocol. With `--write` it also calls the [web listener](#a-signed-in-person), as the signed-in person, for its writes and what they need to read.
 
@@ -163,7 +164,7 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 
 ## A signed-in person
 
-The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends` and `GET /v1/flows` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/flows` and `GET /v1/intake` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id` and, when one is configured, `cli_client_id`. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token.
 
@@ -418,6 +419,43 @@ The list is what the last read found, by the reader or a webhook of the issue. A
 `unread_repos` names the repositories whose issues the dispatcher has not read completely since it started: what waits there is unknown, not nothing. A dispatcher without a `github` section reads none.
 
 No event says that the list changed: read the state again.
+
+## Intake
+
+`GET /v1/intake` lists what waits before it can be an item: per repository the open [proposals](flow.md#proposals-from-a-report) and the open issues with the accept label that are not accepted. Its shape is [`read-intake.schema.json`](../schema/protocol/read-intake.schema.json). The state does not hold this list.
+
+Each entry of `issues` has `repo`, `number`, the `user` of the repository, `title`, `created_at`, `read_at`, the time of the read that found it, and a `code`. The entries are ordered by repository and number, and an issue is listed once. For an issue with the accept label the checks end at the first reason, in this order, and that one is its `code`:
+
+| `code` | The issue |
+| :-- | :-- |
+| `skip_label` | has a skip label |
+| `no_mark` | has no ready mark that counts |
+| `mark_outdated` | has a ready mark for another text |
+| `blocked` | has an open blocker |
+| `requires` | has a `Requires:` line that is not met, of its own or of its Feature |
+| `proposal` | is an open proposal without the accept label, which waits for a person |
+
+A proposal with the accept label has the code of the check that holds it back. An issue that a refine run collects, with the label `partition:refinement`, is left out: partition holds it itself.
+
+An issue with the accept label leaves the list when a read, by the reader or a webhook, finds it accepted, closed or without the label; a read that fails leaves its entry as it was. These entries are kept in memory: after a start, `unread_repos` names each repository whose issues were not read completely yet, and its issues may be missing. Without GitHub every repository is unread. Both readers, `rest` and `pinax`, give the same list.
+
+The open proposals come from the event log. A proposal leaves the list at once when it is accepted, and otherwise, as when a person closes it, when the dispatcher next reads the states of the proposals, at most every 5 minutes. The log has no text of an issue: one not read since the start has no `title` and `created_at`, and its `read_at` is when the log last saw it open.
+
+A reader sees the repositories of its user, with `--all` every one, in `issues` as in `unread_repos`. A repository that accepts no new items is in neither. A request reads nothing from GitHub.
+
+```js
+{
+  "version": 1,
+  "read_at": "2026-12-19T10:00:00Z",
+  "issues": [{
+    "repo": "acme/shop", "number": 57, "user": "alice", "title": "[PBI] feat: export the basket",
+    "created_at": "2026-12-18T15:30:00Z", "read_at": "2026-12-19T09:58:00Z", "code": "no_mark"
+  }, {
+    "repo": "acme/shop", "number": 58, "user": "alice", "read_at": "2026-12-19T08:00:00Z", "code": "proposal"
+  }],
+  "unread_repos": ["acme/new"]
+}
+```
 
 ## Tasks
 

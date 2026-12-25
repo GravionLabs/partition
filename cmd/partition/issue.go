@@ -83,12 +83,13 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	}
 
 	if *check {
-		reasons, err := client.Readiness(ctx, item, labels)
+		reasons, missing, err := client.Readiness(ctx, item, labels)
 		if err != nil {
 			return fail(err)
 		}
 		if len(reasons) == 0 {
 			fmt.Fprintf(stdout, "%s would be accepted (accept label %q, %s).\n", item, labels.Accept, source)
+			printMissing(stdout, missing)
 			return 0
 		}
 		verdict := "would not be accepted"
@@ -99,6 +100,7 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		for _, r := range reasons {
 			fmt.Fprintf(stdout, "  %s\n", r)
 		}
+		printMissing(stdout, missing)
 		return 1
 	}
 
@@ -125,6 +127,7 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	for _, l := range shown.SkipLabels(labels) {
 		fmt.Fprintf(stdout, "Note: the skip label %q keeps it from being accepted.\n", l)
 	}
+	printMissing(stdout, github.MissingParts(shown.Body))
 	if !*yes {
 		fmt.Fprint(stdout, "Mark this title and text as ready for an agent? [y/N] ")
 		answer, err := bufio.NewReader(stdin).ReadString('\n')
@@ -151,6 +154,19 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	}
 	fmt.Fprintf(stdout, "%s is marked as ready.\n", item)
 	return 0
+}
+
+// printMissing warns of the parts the text of an issue lacks. An issue for a
+// report or a plan needs none of them, and the command does not know the
+// routes, so it says what such a session will miss and not that it is wrong.
+func printMissing(stdout io.Writer, missing []string) {
+	if len(missing) == 0 {
+		return
+	}
+	fmt.Fprintln(stdout, "A session that delivers code will miss:")
+	for _, m := range missing {
+		fmt.Fprintf(stdout, "  %s\n", m)
+	}
 }
 
 // labelsOf returns the labels of the repository and where they come from: the

@@ -126,7 +126,7 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--token-file <file>` | the file with the worker token, mode 0600; required |
 | `--config <file>` | [`worker.yaml`](worker.md#configuration); required |
 | `--pid-file <file>` | write the process id here, for `partition restart` |
-| `--check` | [only check](worker.md#check-the-files) the flags and the files they name, and end |
+| `--check` | [only check](worker.md#check-the-files) the flags and the files they name, print the names of the variables that [`inherit` of `worker.yaml`](worker.md#environment-of-a-session) and the default hold back from sessions, and end |
 | `--logs-url <url>` | the https URL of the ingestion of the log viewer; the three `--logs-` flags go together ([send the log lines](running.md#send-the-log-lines)) |
 | `--logs-key-file <file>` | the file with the API key of the log viewer, mode 0600 |
 | `--logs-fingerprint <sha256:...>` | the fingerprint of the certificate of the log viewer |
@@ -296,6 +296,8 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--check` | say whether the issue would be accepted and write nothing |
 | `--yes` | do not ask |
 | `--label <label>` | the accept label; needed without `PARTITION_DATABASE_URL`, default that of the store |
+
+With and without `--check` the command also warns of what the text of the issue lacks: a list of acceptance criteria, a `Touches:` line, a risk level and a size ([rules and output](github-app.md#the-ready-mark)). The warnings change neither what is accepted or marked nor the exit status.
 
 ### `partition labels rename`
 

@@ -217,7 +217,7 @@ var prompts embed.FS
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range append((DefaultV10{}).Roles(), (Report{}).Roles()...) {
+	for _, role := range append((DefaultV11{}).Roles(), (Report{}).Roles()...) {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -444,6 +444,10 @@ type defaultState struct {
 	// Only v10 sets them, for a policy that asks for it.
 	Unreproduced string                 `json:"unreproduced,omitempty"`
 	Reproduction *protocol.Reproduction `json:"reproduction,omitempty"`
+	// SentBack is what the latest review with the verdict changes looked at and
+	// found, until a review approves. Only v11 sets it, for a policy that
+	// narrows the review after a fix.
+	SentBack *sentBack `json:"sent_back,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -768,6 +772,7 @@ func (d *decider) startReview() Decision {
 	if d.reproduces() {
 		job.Prompt += d.reviewReproduction()
 	}
+	job.Prompt += d.repeatScope()
 	return d.session(StepReview, job)
 }
 
@@ -980,6 +985,7 @@ func (d *decider) verdict(r sessionResult) Decision {
 	switch r.Verdict {
 	case "changes":
 		d.st.Approved, d.st.Settled, d.st.Unproven = "", "", ""
+		d.keepSentBack(r)
 		findings := findingLines(r, d.version >= 8)
 		if findings == "" {
 			findings = "- the review asked for changes and named none\n"
@@ -992,7 +998,7 @@ func (d *decider) verdict(r sessionResult) Decision {
 			}
 			d.st.Unproven = ""
 		}
-		d.st.Approved = r.Commit
+		d.st.Approved, d.st.SentBack = r.Commit, nil
 		facts := Facts{Head: d.st.Head, Checks: d.st.Checks, Approved: d.st.Approved}
 		if ok, _, _ := CheckGates([]string{GateApprovedCommit}, facts); !ok {
 			return d.review()
@@ -1642,7 +1648,7 @@ func (d *decider) resumed() Decision {
 	d.reset, d.item.SessionsUsed = true, 0
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
 	d.st.Failure, d.st.Unproven, d.st.Unreproduced = "", "", ""
-	d.st.Approved, d.st.Settled = "", ""
+	d.st.Approved, d.st.Settled, d.st.SentBack = "", "", nil
 	d.st.Repair, d.st.Repaired, d.st.RepairSessions, d.st.RepairNote = nil, nil, 0, ""
 	d.leaveMerge()
 	d.adoptOpened()
