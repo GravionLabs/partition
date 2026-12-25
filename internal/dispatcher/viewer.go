@@ -115,7 +115,7 @@ var (
 		store.EventJobResult: viewerResultFields, store.EventJobResultRefused: viewerResultFields,
 		"item.step_changed": named("from to"), "item.resumed": named("by"),
 		"item.taken_over":      named("by"),
-		"item.merge_requested": mergeFields, "item.merge_done": named("pull head commit reason base_checks error"),
+		"item.merge_requested": mergeFields, EventMergeWaits: named("pull head behind"), "item.merge_done": named("pull head commit reason base_checks error"),
 		"item.merge_refused":       named("pull head commit reason base_checks error"),
 		"item.merge_failed":        named("pull head commit reason base_checks error"),
 		"item.pull_read_requested": readFields, "item.pull_read": named("pull head conflict error"),
