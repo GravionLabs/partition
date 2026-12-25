@@ -226,6 +226,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		source.UseRepositories(func() github.Repositories { return repos.Current() })
 		source.UseItems(s)
+		repos.OnChange(func(f *config.File) { source.KeepUnreadable(f) })
 		source.UseCollecting(func(ctx context.Context, repo string) ([]int, error) {
 			return dispatcher.CollectingIssues(ctx, s, repo)
 		})
@@ -240,8 +241,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var blocked func() ([]store.BlockedIssue, []string)
 	var blockedOf func([]string) ([]store.BlockedIssue, []string)
 	var held func([]string) ([]store.HeldIssue, []string)
+	var unreadableOf func([]string) []store.UnreadableRepo
 	if source != nil {
-		blockedOf, held = source.BlockedOf, source.HeldOf
+		blockedOf, held, unreadableOf = source.BlockedOf, source.HeldOf, source.UnreadableOf
 	}
 	// Without GitHub the blocked issues of a demo are those it brought in.
 	demoed := false
@@ -311,7 +313,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		server, err := dispatcher.New(dispatcher.Options{
 			Store: s, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
 			Logger: logger, Blocked: blocked, BlockedOf: blockedOf, Web: webOptions,
-			Held: held, SeenProposal: reactor.SeenProposal,
+			UnreadableOf: unreadableOf,
+			Held:         held, SeenProposal: reactor.SeenProposal,
 			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
 			ReachableRepositories: reachableRepositories(gh),
 			WorkerListener:        workerListener(pair, *listen),

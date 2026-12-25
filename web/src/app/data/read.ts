@@ -125,6 +125,8 @@ export interface ReadState {
   /** A dispatcher of an older release sends neither. */
   blocked_issues?: ReadBlockedIssue[];
   unread_repos?: string[];
+  /** The repositories whose last read failed; absent when there is none. */
+  unreadable_repos?: ReadUnreadableRepo[];
   /** Absent when the dispatcher names none. */
   dispatcher_version?: string;
   /** The pauses that hold. A dispatcher of an older release sends none, and none of the two after
@@ -241,6 +243,17 @@ export interface ReadRelease {
   released_version?: string;
   /** The commands of `partition release` that apply to an open release now. */
   commands?: ('approve' | 'continue' | 'stop')[];
+}
+
+/** A repository the reader of GitHub cannot read. */
+export interface ReadUnreadableRepo {
+  repo: string;
+  code: 'base_branch_missing' | 'not_reachable' | 'no_permission' | 'read_failed';
+  reason: string;
+  /** The missing base branch, only of `base_branch_missing`. */
+  branch?: string;
+  /** The first failure in a row. */
+  since: string;
 }
 
 /** An issue only open blockers hold back; it is no item. */
