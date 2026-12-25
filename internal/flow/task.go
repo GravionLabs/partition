@@ -46,7 +46,8 @@ const (
 	// into the release branch (#447). Only the dispatcher starts it.
 	KindSync = "sync"
 	// KindProjectReview reviews a repository as a project and returns a report
-	// that a second session checks (see ProjectReview). It writes nothing.
+	// that a second session checks (see ProjectReview). Its sessions write
+	// nothing; the dispatcher may write proposals from the report.
 	// Only a person starts it.
 	KindProjectReview = "project-review"
 	// KindRefine compares one issue with the code of the base and returns a

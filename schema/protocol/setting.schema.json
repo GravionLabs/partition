@@ -110,6 +110,8 @@
         "refine_on_label": { "type": "boolean" },
         "old_labels_ended": { "type": "boolean" },
         "proposals": { "type": "boolean" },
+        "review_proposals_limit": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 1, "maximum": 50 }] },
+        "refine_proposals": { "type": "boolean" },
         "release": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/release" }] },
         "rhythms": {
           "anyOf": [
