@@ -18,9 +18,14 @@ import { WorkerCards } from './worker-cards';
     }
   `,
   template: `
-    <hx-page-header title="Workers" subtitle="Who does the work?" />
+    <hx-page-header title="Workers" subtitle="Who does the work?">
+      <div hxPageActions class="page-actions">
+        @if (store.state()) {
+          <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
+        }
+      </div>
+    </hx-page-header>
     @if (store.state(); as state) {
-      <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
       <div appKeepFocus>
         <app-worker-cards
           [workers]="state.workers"
