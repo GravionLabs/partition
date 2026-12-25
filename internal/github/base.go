@@ -289,6 +289,10 @@ func (s *Source) reconcileBase(ctx context.Context, repo string) error {
 		return nil
 	}
 	state, err := s.client.readBase(ctx, repo, branch)
+	// Without a head it was the branch that was not found.
+	if state.head == "" && errors.Is(err, ErrNotFound) {
+		return missingBaseError{branch, fmt.Errorf("base %s: %w", branch, err)}
+	}
 	if err != nil {
 		return fmt.Errorf("base %s: %w", branch, err)
 	}

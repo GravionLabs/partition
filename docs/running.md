@@ -894,6 +894,7 @@ partition status --dispatcher https://<server name>:8443 --token-file alice.read
 The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher, the [last good backup](#back-up-the-database) and then these sections, in this order:
 
 - **Paused:** the [pauses](#pause), with since when, who asked and the reason. Only while something is paused.
+- **Repositories that cannot be read:** those whose [last read failed](read.md#repositories-that-cannot-be-read), with the code, since when, the reason and, for a missing base, the branch. Only while there is one.
 - **Cost:** the known [cost of the day](#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
 - **Releases:** the open [releases](#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
 - **Handed over:** the items that need a person, with the reason.
@@ -904,7 +905,7 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Tasks:** the [tasks](tasks.md#start-a-task) that are not done or dropped, with what they do; the done and dropped ones are only counted. Only when there is a task.
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
-Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions, blocked issues and repositories that cannot be read to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
 ## Health
 
@@ -914,6 +915,8 @@ Each item is followed by the title of its issue, when it is known. Merged items 
 partition health --dispatcher https://<server name>:8443 --cert /home/<you>/.config/partition/dispatcher.crt
 curl --cacert dispatcher.crt https://<server name>:8443/healthz
 ```
+
+`/healthz` names no repository. Which one the reader cannot read, and why, is in [`partition status`](#read-the-state), the tool `state` of [`partition mcp`](#ask-from-a-coding-agent) and `unreadable_repos` of the [state](read.md#repositories-that-cannot-be-read), each with a read token.
 
 The unit of the dispatcher does not use the check: a restart brings back neither a database nor GitHub. Only [the compose file](#the-dispatcher-in-a-container) does, so `docker compose ps` shows `healthy` or `unhealthy`; it restarts nothing.
 

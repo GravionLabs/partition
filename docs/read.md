@@ -459,6 +459,21 @@ The list is what the last read found, by the reader or a webhook of the issue. A
 
 No event says that the list changed: read the state again.
 
+## Repositories that cannot be read
+
+`unreadable_repos` of the state names each repository whose last read by the reader failed, also a read of a single item. It is left out when there is none, also by a dispatcher of an older version of partition. A reader sees those of the repositories of its user, with `--all` every one. Each has `repo`, `code`, `reason`, a fixed sentence without the text of an error, `since`, the first failure in a row, and, for a missing base, `branch`.
+
+| `code` | Why |
+| :-- | :-- |
+| `base_branch_missing` | the base branch does not exist, for example after the merge of its release pull request deleted it |
+| `not_reachable` | the repository is gone or the GitHub App is not installed for it |
+| `no_permission` | GitHub refused the app a read of it |
+| `read_failed` | anything else; the log of the dispatcher has the error |
+
+When the reads of one pass fail for several reasons, the code is the first that applies of `not_reachable`, `no_permission`, `base_branch_missing` and `read_failed`.
+
+An entry appears with the first failed read and goes with the next read of the repository without an error; `since` does not move while it keeps failing. A rate limit and a canceled read neither add nor remove one. A repository that is switched off or removed has none. The entries are kept in memory: after a start a repository is named again with its next failed read. No event says that the list changed: read the state again. [`GET /healthz`](#health) names no repository.
+
 ## Intake
 
 `GET /v1/intake` lists what waits before it can be an item: per repository the open [proposals](flow.md#proposals-from-a-report) and the open issues with the accept label that are not accepted. Its shape is [`read-intake.schema.json`](../schema/protocol/read-intake.schema.json). The state does not hold this list.

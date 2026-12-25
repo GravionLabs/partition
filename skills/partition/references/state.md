@@ -48,6 +48,8 @@ A waiting job names a `reason` ([all of them](https://github.com/GravionLabs/par
 
 An item without a waiting job may wait for checks or for a red base; `item` shows its events. An issue that only open blockers hold back is listed apart and is no item yet.
 
+A repository whose items do not move at all may be one the dispatcher cannot read: `state` and `partition status` name it, with the reason and since when ([codes](https://github.com/GravionLabs/partition/blob/main/docs/read.md#repositories-that-cannot-be-read)).
+
 An issue that is not taken at all:
 
 ```sh

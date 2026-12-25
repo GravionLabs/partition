@@ -190,8 +190,8 @@ func readBackup(last *time.Time, warnAfter time.Duration, now time.Time) *protoc
 	return &protocol.ReadBackup{At: &at, TooOld: warnAfter > 0 && now.Sub(at) > warnAfter}
 }
 
-// addBlocked adds to the state what the reader may see of the blocked issues
-// and the unread repositories: each belongs to the user of its repository.
+// addBlocked adds to the state what the reader may see of the blocked issues,
+// the unread repositories and those that cannot be read: each belongs to the user of its repository.
 func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader, set ReadRepositories,
 	users map[string]string) {
 	var issues []store.BlockedIssue
@@ -225,6 +225,16 @@ func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader, set Re
 	for _, repo := range unread {
 		if visible(repo) {
 			out.UnreadRepos = append(out.UnreadRepos, repo)
+		}
+	}
+	if s.unreadableOf == nil {
+		return
+	}
+	for _, r := range s.unreadableOf(set.Accepted()) {
+		if visible(r.Repo) {
+			out.UnreadableRepos = append(out.UnreadableRepos, protocol.ReadUnreadableRepo{
+				Repo: r.Repo, Code: r.Code, Reason: r.Reason, Branch: r.Branch, Since: r.Since.UTC(),
+			})
 		}
 	}
 }

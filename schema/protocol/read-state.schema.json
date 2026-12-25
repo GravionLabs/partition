@@ -452,6 +452,21 @@
         "$ref": "common.schema.json#/$defs/name"
       }
     },
+    "unreadable_repos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "code", "reason", "since"],
+        "properties": {
+          "repo": { "$ref": "common.schema.json#/$defs/name" },
+          "code": { "enum": ["base_branch_missing", "not_reachable", "no_permission", "read_failed"] },
+          "reason": { "type": "string", "minLength": 1 },
+          "branch": { "type": "string", "minLength": 1 },
+          "since": { "$ref": "common.schema.json#/$defs/timestamp" }
+        },
+        "additionalProperties": false
+      }
+    },
     "tasks": {
       "type": "array",
       "items": {
