@@ -6,10 +6,11 @@ Every HTTP route of the dispatcher. It has two listeners: that of the workers, w
 
 ## Listener of the workers
 
-A worker sends its worker token, a reader its [read token](read.md#read-token), each as `Authorization: Bearer <token>`.
+A worker sends its worker token, a reader its [read token](read.md#read-token), each as `Authorization: Bearer <token>`. The route of the [health](read.md#health) takes no token.
 
 | Route | Who may call it | Request | Answer |
 | :-- | :-- | :-- | :-- |
+| `GET /healthz` | anyone, without a token | — | the [health](read.md#health): a JSON list of parts, with 200 or 503 |
 | `POST /v1/register` | a worker token | [`register`](../schema/protocol/register.schema.json)`#request` | [`register`](../schema/protocol/register.schema.json)`#response` |
 | `POST /v1/pull` | a worker token | [`pull`](../schema/protocol/pull.schema.json)`#request` | [`pull`](../schema/protocol/pull.schema.json)`#response` |
 | `POST /v1/heartbeat` | a worker token | [`heartbeat`](../schema/protocol/heartbeat.schema.json)`#request` | [`heartbeat`](../schema/protocol/heartbeat.schema.json)`#response` |
@@ -28,10 +29,11 @@ The exchanges of a worker are described in [the protocol](protocol.md), the read
 
 ## Web listener
 
-A person sends the access token of their sign-in as `Authorization: Bearer <token>`; a worker token and a read token are refused. "A linked person" is one whose account is [linked to a user](configuration.md#web-app). `partition-admin` and `partition-operator` stand for the [roles](configuration.md#web-app) the configuration names. Without a `web` section only `/` and the 404 of `/v1/` exist.
+A person sends the access token of their sign-in as `Authorization: Bearer <token>`; a worker token and a read token are refused. "A linked person" is one whose account is [linked to a user](configuration.md#web-app). `partition-admin` and `partition-operator` stand for the [roles](configuration.md#web-app) the configuration names. Without a `web` section only `/healthz`, `/` and the 404 of `/v1/` exist.
 
 | Route | Who may call it | Request | Answer |
 | :-- | :-- | :-- | :-- |
+| `GET /healthz` | anyone, without a token | — | the [health](read.md#health), as on the listener of the workers |
 | `GET /config.json` | anyone | — | what a sign-in needs |
 | `GET /v1/me` | a signed-in person; an account without a link gets 403 with its `sub` | — | the user and the roles |
 | `GET /v1/state` | a linked person | — | [`read-state`](../schema/protocol/read-state.schema.json) |
