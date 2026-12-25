@@ -3,6 +3,7 @@ import { Renewal, Session, Start } from '../app/auth/session';
 import type {
   ReadEvent,
   ReadEventData,
+  ReadFlows,
   ReadReachable,
   ReadSetting,
   ReadState,
@@ -189,6 +190,8 @@ export class Dispatcher {
   /** The parts of the events of an item, by the `after` they are asked with. */
   itemParts: Record<string, Answer> = {};
   findings: unknown = { version: 1, reviews: [] };
+  /** What GET /v1/flows answers now; without one the dispatcher has no such path. */
+  flows?: ReadFlows;
   /** What GET /v1/me answers. */
   me = { user: 'alice', roles: ['operator'] };
   /** What GET /v1/settings answers now. */
@@ -243,6 +246,9 @@ export class Dispatcher {
     }
     if (url.pathname === '/v1/findings') {
       return json(this.findings);
+    }
+    if (url.pathname === '/v1/flows') {
+      return this.flows ? json(this.flows) : json({ error: 'not found' }, 404);
     }
     if (url.pathname === '/v1/me') {
       return json(this.me);
