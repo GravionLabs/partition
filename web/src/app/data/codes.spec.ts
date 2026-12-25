@@ -53,7 +53,10 @@ function codesOf(where: string): string[] {
     expect(protocolCodes.has(constant), `protocol.${constant} has no value`).toBe(true);
     return protocolCodes.get(constant)!;
   });
-  const written = [...source.matchAll(/refuse\((?:http\.\w+|status), "(\w+)"/g)].map(([, c]) => c);
+  // As `refuse` of a handler and `refused` of a take-over and a give-back write them.
+  const written = [
+    ...source.matchAll(/\b(?:refuse\(\s*(?:http\.\w+|status),|refused\()\s*"(\w+)"/g),
+  ].map(([, c]) => c);
   return [...named, ...written];
 }
 
