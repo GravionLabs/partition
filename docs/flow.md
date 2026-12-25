@@ -450,8 +450,6 @@ A task of the kind `project-review` asks where a repository stands as a project,
 
 The flow `project-review` v1 ([`projectreview.go`](../internal/flow/projectreview.go)):
 
-One review runs per repository at a time, and after a cost limit was passed a start needs `--allow-cost` ([limits](running.md#review-a-project)).
-
 <!-- flow-diagram: project-review -->
 ```mermaid
 stateDiagram-v2
@@ -472,6 +470,8 @@ stateDiagram-v2
 | every step | `failed` (end) | a session failed, gave no result or ran out of tries |
 | every step | `dropped` (end) | the task was taken back |
 <!-- /flow-diagram: project-review -->
+
+One review runs per repository at a time, and after a cost limit was passed a start needs `--allow-cost` ([limits](running.md#review-a-project)).
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
