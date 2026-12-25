@@ -324,6 +324,25 @@ describe('Notifications', () => {
     expect(FakeNotification.shown[0].options.tag).toBeTruthy();
   });
 
+  it('notifies of no failed task that is overtaken or dismissed', async () => {
+    const task = {
+      repo: 'acme/shop',
+      number: 1,
+      kind: 'observe',
+      user: 'alice',
+      step: 'failed',
+      sessions_used: 1,
+      flow: { name: 'observe', version: 1 },
+    };
+    await render(state(10));
+    await switchOn();
+    visibility = 'hidden';
+
+    await read({ tasks: [{ ...task, overtaken_by: 2 }, { ...task, number: 3, dismissed_by: 'bob' }] });
+
+    expect(shown()).toEqual([]);
+  });
+
   it('notifies of a handover the stream brings, with its reason', async () => {
     await render(state(10, { items: [item(1)] }));
     await switchOn();

@@ -334,6 +334,8 @@ func TestTheWritesAreForSignedInPeopleOnTheWebListenerOnly(t *testing.T) {
 		protocol.PathUnpause:  `{}`,
 		protocol.PathSlots:    `{"user":"owner","worker":"box","slots":1}`,
 		protocol.PathGiveBack: takeOverBody(repo, 10),
+		// The number is of no task: a signed-in operator is told so.
+		protocol.PathDismissTask: takeOverBody(repo, 10),
 	}
 	worker := e.env.worker("owner", "w", 1)
 	read := e.readToken("owner", true)
@@ -391,6 +393,8 @@ func TestMalformedValuesOfAWriteAreRefusedAsInvalid(t *testing.T) {
 		"NUL in a removal":        {protocol.PathSlots, `{"user":"owner","worker":"box\u0000","slots":null}`},
 		"give-back without slash": {protocol.PathGiveBack, `{"repo":"foo","number":7}`},
 		"give-back with NUL":      {protocol.PathGiveBack, `{"repo":"a/b\u0000","number":7}`},
+		"dismissal without slash": {protocol.PathDismissTask, `{"repo":"foo","number":7}`},
+		"dismissal with NUL":      {protocol.PathDismissTask, `{"repo":"a/b\u0000","number":7}`},
 	} {
 		status, body := e.write(token, tc.path, tc.body)
 		e.outcome(name, status, body, http.StatusBadRequest, protocol.RefusedInvalid, before)

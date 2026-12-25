@@ -4,6 +4,7 @@ import type {
   ReadWaitingJob,
   ReadWorker,
 } from "../data/read";
+import { asksForPerson } from "../tasks/tasks";
 import { dollars, number } from "./format";
 import { handover } from "./reason";
 import { unreadableKey, unreadableWords } from "./unreadable";
@@ -163,8 +164,9 @@ const kinds: Kind[] = [
     tag: "Failed task",
     rows: ({ state }) =>
       (state.tasks ?? [])
-        .filter((t) => t.step === "failed")
+        .filter(asksForPerson)
         .map((t) => ({
+          failedTask: t,
           ...entry(
             `task ${t.repo}#${t.number}`,
             t.repo,

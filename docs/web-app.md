@@ -111,7 +111,7 @@ An item whose merge waits for a red base says **Waits for the red base of owner/
 | **Release** | an open [release](running.md#releases) that only a person brings on (`needs_person`), with what it waits for | on GitHub the pull requests while it waits for the approval, the issues while it waits for fault issues, else its run or candidate, or the repository |
 | **Red base** | a repository whose base branch is [red](read.md#red-bases), with the branch, the commit and, as its age, since when | on GitHub the first failed check, else the commit |
 | **Unreadable repository** | a repository the dispatcher [cannot read](#repositories-that-cannot-be-read), except for `read_failed` and a code the app does not know, with reason, what to do and, as its age, since when | on GitHub the branches for a missing base, else the repository |
-| **Failed task** | a task that ended as `failed`, with the reason; it stays in the list, as the state keeps it | the task on the [page of the tasks](#the-tasks) |
+| **Failed task** | a task that ended as `failed`, with the reason, while it [still asks something of a person](flow.md#failed-tasks): not one that is overtaken, one whose release pull request is settled, or one that was [dismissed](#dismiss-a-failed-task) | the task on the [page of the tasks](#the-tasks) |
 | **Silent worker** | a worker not seen for two minutes while a job waits that it could take: of its user, with tags it has, and held back by neither a pause, the cost limit nor a missing grant. The age is that of its last heartbeat | the [page of the worker](#settings) |
 | **Cost limit** | the [daily cost limit](running.md#daily-cost-limit) is reached | [Settings](#settings), **Cost limit** |
 | **Refused setting** | a worker refused [settings of the store](worker.md#settings-of-the-dispatcher), with each key and reason | the [page of the worker](#settings) |
@@ -317,6 +317,12 @@ It asks first and says what happens next: a review of the pull request, which me
 
 A refusal is shown as a sentence, and the app reads the state anew. A sign-in that ended is renewed and the request sent once more. When no answer comes within 30 s, or the connection breaks, the app sends nothing again by itself: look at the state it then shows.
 
+### Dismiss a failed task
+
+A failed task that [still asks something of a person](flow.md#failed-tasks) has the button **Dismiss** in its row under **Needs you** and on the [page of the tasks](#the-tasks). It is the web form of [`partition task dismiss`](commands.md). It is there when your roles allow it: `partition-operator` for your own tasks, `partition-admin` too for those of other users.
+
+It asks first, since a dismissal cannot be taken back. **Cancel** and Escape send nothing. **Dismiss task** sends [one request](read.md#dismiss-a-failed-task). The task leaves **Needs you**, the number before the title of the tab follows, and the page of the tasks says who dismissed it. A refusal is shown as a sentence.
+
 ### Priority in the web app
 
 The [page of an item](#the-page-of-an-item) has the [priority](running.md#priority-of-an-issue) of its issue as a tag and, for who may change it, the choice **High**, **Normal**, **Low**, and an issue that waits for a blocker has it in its row under **Waiting** of the [control room](#the-control-room). `partition-admin` changes every issue, `partition-operator` those of their own repositories ([rights](read.md#priority-of-an-issue)); who may not, sees the value. A merged, closed or `inactive` item and an answered [report](flow.md#the-report-flow) show their value only.
@@ -421,7 +427,7 @@ The repository filter narrows the sessions and tasks only; slots stay whole, and
 **Tasks** in the navigation (`/tasks`) lists the [tasks](flow.md#tasks), the sessions that deliver no issue. Each has its number, kind, one sentence that says what the kind is for, and its repository; a kind the app does not know has its name only.
 
 - **Running and waiting** are all tasks that have not ended, whatever the period: the worker of a running one, **No worker yet** for a waiting one, and how long ago it was requested.
-- **Ended** are the failed, finished (**Done**) and dropped tasks of the last 7 days, or of 30 days, the newest first; a task without a time comes last. A failed one shows its reason. What a task wrote is linked to GitHub where the log [names it](read.md#tasks), else a finished one says that nothing is recorded. Each shows `partition task show` with its reference, and **Copy** takes the command to the clipboard; run it where `PARTITION_DATABASE_URL` is set to read the report.
+- **Ended** are the failed, finished (**Done**) and dropped tasks of the last 7 days, or of 30 days, the newest first; a task without a time comes last. A failed one shows its reason and, once it [asks nothing anymore](flow.md#failed-tasks), why: **Overtaken by task 5.**, **Dismissed by** the user, or what became of its release pull request; else it has the button [**Dismiss**](#dismiss-a-failed-task). What a task wrote is linked to GitHub where the log [names it](read.md#tasks), else a finished one says that nothing is recorded. Each shows `partition task show` with its reference, and **Copy** takes the command to the clipboard; run it where `PARTITION_DATABASE_URL` is set to read the report.
 
 The period (`?days=30`) and the repository filter are part of the address. `/tasks/<owner>/<repo>/<number>`, where **Failed task** under [what needs you](#what-needs-you) leads, opens one task: it is marked and listed even when it ended before the period. The page shows the state as last read, which for tasks no event of the stream renews: it is read again every 15 s while the page is visible. A task cannot be started in the app; see [Start a task](tasks.md#start-a-task).
 

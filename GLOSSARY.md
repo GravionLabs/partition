@@ -336,6 +336,22 @@ Names: command line `item take`; protocol `/v1/take-over` and the event `item.ta
 
 _Avoid_: cancel, assign, claim
 
+### Dismiss
+
+To dismiss is to say that a failed task asks nothing of a person anymore.
+
+Names: command line `task dismiss`; protocol `/v1/dismiss-task`, the event `task.dismissed` and `dismissed_by`; labels none; web app the button "Dismiss".
+
+_Avoid_: delete, close, acknowledge
+
+### Overtaken
+
+A failed task is overtaken once a newer task for the same work has started or is done.
+
+Names: command line none; protocol `overtaken_by`; labels none; web app "Overtaken by task".
+
+_Avoid_: superseded, replaced
+
 ### Task
 
 A task is a session that delivers no issue.

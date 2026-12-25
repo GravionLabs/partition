@@ -110,6 +110,19 @@ describe('needsYou', () => {
     ]);
   });
 
+  it('leaves out a failed task that is overtaken, dismissed or settled', () => {
+    const found = rows({
+      tasks: [
+        task(1, { overtaken_by: 4 }),
+        task(2, { dismissed_by: 'alice' }),
+        task(3, { settled: 'pull_clean' }),
+        task(4),
+      ],
+    });
+
+    expect(found.map((r) => r.title)).toEqual(['Task 4: observe']);
+  });
+
   it('lists a failed task, and no other one', () => {
     const found = rows({
       tasks: [
