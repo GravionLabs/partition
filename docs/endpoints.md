@@ -1,6 +1,6 @@
 # Endpoints
 
-Every HTTP route of the dispatcher. It has two listeners: that of the workers, which also serves readers and the webhook of GitHub, and, when [`--web-listen`](running.md#web-app) is given, that of the [web app](configuration.md#web-app). A route of one does not exist on the other. Both speak HTTPS only. A test compares this page with the registered routes.
+Every HTTP route of the dispatcher. It has two listeners: that of the workers, which also serves readers and the webhook of GitHub, and, when [`--web-listen`](web-app.md#web-app) is given, that of the [web app](configuration.md#web-app). A route of one does not exist on the other. Both speak HTTPS only. A test compares this page with the registered routes.
 
 "Schema" names a file of [`schema/protocol`](../schema/protocol/); `#request` and `#response` are its two shapes, and `—` says that there is none. The other references: [events](events.md) and [MCP tools](mcp-tools.md).
 

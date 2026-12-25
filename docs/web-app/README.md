@@ -22,7 +22,7 @@ At a width of 400 px the navigation shows icons only, and workers and figures fo
 
 ![An item that needs a person: the reason replaces the steps](item-handover.png)
 
-The app differs from the mock-up in **Hand over to poimen** ([running.md](../running.md#hand-over-to-poimen)): it asks in a dialog first, and it does not open poimen by itself but shows the link **Open in poimen**. A handed-over item has that link and no button. The button stands above **Open on GitHub**, and only for an item and a person that may take it over.
+The app differs from the mock-up in **Hand over to poimen** ([web-app.md](../web-app.md#hand-over-to-poimen)): it asks in a dialog first, and it does not open poimen by itself but shows the link **Open in poimen**. A handed-over item has that link and no button. The button stands above **Open on GitHub**, and only for an item and a person that may take it over.
 
 ## Board
 

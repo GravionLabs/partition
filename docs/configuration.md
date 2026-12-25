@@ -205,7 +205,7 @@ partition settings repo set acme/website --review-every 4 --review-at 02:00 --re
 partition settings repo set acme/website --review-every 0 --by alice   # ends it
 ```
 
-In the store it is `"rhythms":{"project-review":{"every_weeks":4,"at":"02:00","time_zone":"Europe/Berlin"}}` of the repository. The limits of a review are those of [`tasks.project-review`](#tasks); [when it starts](flow.md#reviews-on-a-rhythm) and [how to see the next one](running.md#review-on-a-rhythm) are described there.
+In the store it is `"rhythms":{"project-review":{"every_weeks":4,"at":"02:00","time_zone":"Europe/Berlin"}}` of the repository. The limits of a review are those of [`tasks.project-review`](#tasks); [when it starts](flow.md#reviews-on-a-rhythm) and [how to see the next one](tasks.md#review-on-a-rhythm) are described there.
 
 ### The old names of the labels
 
@@ -382,7 +382,7 @@ partition settings worker alice laptop laptop.yaml --by alice        # of one wo
 partition settings worker alice laptop --clear --by alice
 ```
 
-The [web app](running.md#all-workers-and-the-settings-of-a-worker) shows and changes them too.
+The [web app](web-app.md#all-workers-and-the-settings-of-a-worker) shows and changes them too.
 
 The file has any of these keys, and setting it replaces what was set before:
 
@@ -489,7 +489,7 @@ on:
 
 ## Web app
 
-`partition dispatch --web-listen <host:port> --web-cert <file> --web-key <file>` serves the web app over HTTPS on a listener of its own ([running.md](running.md#web-app)); the three flags go together. The `web` section names the identity provider:
+`partition dispatch --web-listen <host:port> --web-cert <file> --web-key <file>` serves the web app over HTTPS on a listener of its own ([web-app.md](web-app.md#web-app)); the three flags go together. The `web` section names the identity provider:
 
 ```yaml
 web:
