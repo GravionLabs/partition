@@ -443,7 +443,8 @@ func TestTheReadSideShowsTheReleaseOfARepository(t *testing.T) {
 	}
 	r := releases[0]
 	if r.Repo != repo || r.Step != flow.StepBuilding || !r.Open || r.User != "owner" || r.Commit != commitA ||
-		!slices.Equal(r.Items, []int{7}) || r.RunURL == "" || r.Waiting == "" || r.NeedsPerson || r.Candidate != nil {
+		!slices.Equal(r.Items, []int{7}) || r.RunURL == "" || r.Waiting == "" || r.NeedsPerson || r.Candidate != nil ||
+		!slices.Equal(r.Commands, []string{flow.CommandStop}) || r.EndedAt != nil {
 		t.Errorf("release %+v", r)
 	}
 	if other := read.state(guest).Releases; other == nil || len(other) != 0 {
@@ -485,6 +486,10 @@ func TestTheReadSideShowsTheReleaseOfARepository(t *testing.T) {
 	releases = read.state(owner).Releases
 	if len(releases) != 2 || !releases[0].Open || releases[1].Open || releases[1].Number != first || releases[1].Reason == "" {
 		t.Fatalf("after a second start: %+v", releases)
+	}
+	// An ended one says when it ended and takes no command.
+	if at := releases[1].EndedAt; at == nil || at.IsZero() || len(releases[1].Commands) != 0 {
+		t.Errorf("ended: %+v", releases[1])
 	}
 	e.stop()
 	releases = read.state(owner).Releases

@@ -38,6 +38,7 @@ const (
 const missingTag = "gpu"
 
 type loader struct {
+	pool    *pgxpool.Pool
 	store   *store.Store
 	reactor *dispatcher.Reactor
 	tracker *fake.Tracker
@@ -57,7 +58,7 @@ type worker struct {
 }
 
 func newLoader(pool *pgxpool.Pool, settings *config.File, opts Options) (*loader, error) {
-	d := &loader{opts: opts, clock: opts.Now, pulls: 200}
+	d := &loader{pool: pool, opts: opts, clock: opts.Now, pulls: 200}
 	now := func() time.Time { return d.clock }
 	var err error
 	if d.store, err = store.New(pool, store.Options{Now: now, LeaseDuration: lease}); err != nil {
@@ -118,6 +119,7 @@ func (d *loader) load(ctx context.Context) error {
 		func() error { return d.running(ctx, atlas, comet) },
 		func() error { return d.waiting(ctx) },
 		func() error { return d.blockedIssues(ctx) },
+		func() error { return d.releases(ctx) },
 		func() error { return d.redBase(ctx) },
 	} {
 		if err := step(); err != nil {

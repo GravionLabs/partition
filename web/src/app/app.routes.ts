@@ -20,7 +20,7 @@ export const routes: Routes = [
     children: [
       { path: '', component: ControlRoom, title: 'Control room' },
       { path: 'board', component: Board, title: 'Board' },
-      // Workers, items, dashboard, settings and item load their code when they are opened; PageLoad says so.
+      // Workers, items, releases, dashboard, settings and item load their code when they are opened; PageLoad says so.
       {
         path: 'workers',
         loadComponent: () => import('./room/workers-page').then((m) => m.WorkersPage),
@@ -30,6 +30,11 @@ export const routes: Routes = [
         path: 'items',
         loadComponent: () => import('./items/items-page').then((m) => m.ItemsPage),
         title: 'Items',
+      },
+      {
+        path: 'releases',
+        loadComponent: () => import('./releases/releases-page').then((m) => m.ReleasesPage),
+        title: 'Releases',
       },
       {
         path: 'dashboard',
