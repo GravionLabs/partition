@@ -119,6 +119,32 @@ git config hook.other.event post-index-change
 	}
 }
 
+// An event the person has a hook for stays on, so the hook the clone names
+// has to be switched off by its name.
+func TestTheWorkerRunsNoPlantedHookBesideOneOfThePerson(t *testing.T) {
+	for name, hook := range map[string]string{"a name": "planted", "an empty name": ""} {
+		t.Run(name, func(t *testing.T) {
+			p := newPlanted(t)
+			hooks := filepath.Join(p.trace, "my-hooks")
+			if err := os.Mkdir(hooks, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			script(t, filepath.Join(hooks, "post-checkout"), "#!/bin/sh\necho mine >> \"$TRACE/used\"\n")
+			global := filepath.Join(p.trace, "gitconfig")
+			t.Setenv("GIT_CONFIG_GLOBAL", global)
+			git(t, p.trace, "config", "--global", "core.hooksPath", hooks)
+			p.plant(`git config "hook.` + hook + `.command" "$evil"
+git config "hook.` + hook + `.event" post-checkout
+`)
+			if err := os.Remove(filepath.Join(p.trace, "used")); err != nil {
+				t.Fatal(err)
+			}
+			p.succeeds()
+			p.traced("used")
+		})
+	}
+}
+
 // serve serves a copy of the origin over HTTP to who sends the password, and
 // counts the requests.
 func (p planted) serve() (string, *atomic.Int32) {
@@ -231,6 +257,14 @@ git config filter.planted.required true
 `,
 		"process": `git config filter.planted.process "$evil"
 git config filter.planted.required true
+`,
+		"smudge with an empty name": `echo '* filter=' > "$clone/info/attributes"
+git config filter..smudge "$evil"
+git config filter..required true
+`,
+		"process with an empty name": `echo '* filter=' > "$clone/info/attributes"
+git config filter..process "$evil"
+git config filter..required true
 `,
 		// It shows only inside a worktree of a later job.
 		"conditional include": `git config -f "$clone/planted" filter.planted.smudge "$evil"

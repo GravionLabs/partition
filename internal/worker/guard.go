@@ -156,8 +156,9 @@ func newGuard(all []setting, lookup func(string) (string, bool)) guard {
 			continue
 		}
 		section, sub, name := s.split()
+		// An empty name is a name to git too.
 		switch {
-		case section == "filter" && sub != "" && !done["filter."+sub]:
+		case section == "filter" && !done["filter."+sub]:
 			done["filter."+sub] = true
 			// An empty command leaves the files as they are stored. A key
 			// nobody set stays unset: git ignores smudge and clean beside a
@@ -178,7 +179,7 @@ func newGuard(all []setting, lookup func(string) (string, bool)) guard {
 				required = "false"
 			}
 			set("filter."+sub+".required", required)
-		case section == "hook" && sub != "" && (name == "command" || name == "event") && !done["hook."+sub]:
+		case section == "hook" && (name == "command" || name == "event") && !done["hook."+sub]:
 			done["hook."+sub] = true
 			if command, ok := mine["hook."+sub+".command"]; ok {
 				set("hook."+sub+".command", command)
