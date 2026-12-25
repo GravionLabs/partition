@@ -317,7 +317,8 @@ const elsewhere = [
   ...['observe.limits', 'project_review.limits', 'rhythm.noted', 'check.flaky_reported'],
   ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
   // Of the instance, its users and workers, and the demo.
-  ...['dispatcher.started', 'worker.version', 'worker.added', 'worker.token_replaced'],
+  ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
+  ...['worker.added', 'worker.token_replaced'],
   ...['worker.removed', 'worker.slots_limited', 'worker.slots_unlimited', 'dispatch.paused'],
   ...['dispatch.unpaused', 'priority.changed', 'setting.changed', 'demo.loaded', 'demo.blocked'],
 ];

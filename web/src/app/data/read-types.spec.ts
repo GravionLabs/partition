@@ -241,6 +241,8 @@ describe('types of the read side', () => {
       'cost_limit.state',
       'cost_limit.sessions_without_cost',
       'cost_limit.without_cost',
+      'backup.at',
+      'backup.too_old',
     ];
     expect(state.filter((path) => !has('ReadState', path))).toEqual([]);
 

@@ -319,7 +319,19 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		_ = table.Flush() // a buffer takes every write
 		out.WriteByte('\n')
 	}
-	fmt.Fprintf(&out, "Dispatcher: %s\n\n", versionText(state.DispatcherVersion))
+	fmt.Fprintf(&out, "Dispatcher: %s\n", versionText(state.DispatcherVersion))
+	// A dispatcher of an older release says nothing about backups.
+	if b := state.Backup; b != nil {
+		switch {
+		case b.At == nil:
+			out.WriteString("Last backup: none recorded\n")
+		case b.TooOld:
+			fmt.Fprintf(&out, "Last backup: %s  WARNING: older than backup.warn_after\n", since(*b.At))
+		default:
+			fmt.Fprintf(&out, "Last backup: %s\n", since(*b.At))
+		}
+	}
+	out.WriteByte('\n')
 	var paused []string
 	for _, p := range state.Pauses {
 		scope := clean(p.Repo)
