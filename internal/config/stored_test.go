@@ -94,3 +94,36 @@ func TestWithStoredChecksAsTheFileDoes(t *testing.T) {
 		}
 	}
 }
+
+func TestARepositoryNamesProtectedPaths(t *testing.T) {
+	f, err := Load(writeFile(t, fileOnly+"  o/c: {protected_paths: [secret/, Makefile]}\n"), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The list stays when the repositories come from the store.
+	held, err := f.WithStored(Stored{Repos: []Repo{{Repo: "O/C", Base: "main", User: "u"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []*File{f, held} {
+		if got := file.ProtectedPaths("O/C"); !slices.Equal(got, []string{"secret/", "Makefile"}) {
+			t.Errorf("paths %q", got)
+		}
+		if got := file.ProtectedPaths("o/a"); got != nil {
+			t.Errorf("a repository without a list has %q", got)
+		}
+	}
+	for value, want := range map[string]string{
+		"[]":           "protected_paths: names no path",
+		"['.']":        "protected_paths[0]",
+		"[a, ../b]":    "protected_paths[1]",
+		"['*.go']":     "patterns are not read",
+		"['/scripts']": "protected_paths[0]",
+		"['']":         "protected_paths[0]",
+	} {
+		_, err := Load(writeFile(t, fileOnly+"  o/c: {protected_paths: "+value+"}\n"), flow.Builtin())
+		if err == nil || !strings.Contains(err.Error(), "repositories.o/c.") || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", value, err, want)
+		}
+	}
+}

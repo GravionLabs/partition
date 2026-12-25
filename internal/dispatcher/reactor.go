@@ -170,7 +170,7 @@ type ReactorOptions struct {
 	Route func(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
 	// Repositories gives the current repositories and their settings; with it
 	// Route, TaskPolicy, ReleasePolicy, CloseIssues, FlakyIssues,
-	// RedBaseRepos, ProposalRepos and LearnRepos are not used. A decision, and
+	// ProtectedPaths, RedBaseRepos, ProposalRepos and LearnRepos are not used. A decision, and
 	// each other piece of work of a pass, asks once.
 	Repositories func() ReactorRepositories
 	// TaskPolicy gives the policy of a task of a kind in a repository,
@@ -200,6 +200,9 @@ type ReactorOptions struct {
 	// CloseIssues says whether a merge by the dispatcher closes the issue of
 	// the item in this repository; nil closes none.
 	CloseIssues func(repo string) bool
+	// ProtectedPaths are the paths protected in a repository on top of the list
+	// of the binary; nil protects none.
+	ProtectedPaths func(repo string) []string
 	// Closed is called after such a close with the repository, so that its
 	// reader can look for the issues that waited. It must not block. May be nil.
 	Closed func(repo string)
@@ -296,8 +299,9 @@ type Reactor struct {
 	pause         time.Duration
 	log           *slog.Logger
 
-	closeIssues func(repo string) bool
-	closed      func(repo string)
+	closeIssues    func(repo string) bool
+	protectedPaths func(repo string) []string
+	closed         func(repo string)
 	// passed is when ProcessAll last ended without an error.
 	passed atomic.Pointer[time.Time]
 	mu     sync.Mutex
@@ -388,7 +392,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
-		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{}, mergeWaits: map[string]mergeWait{},
+		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, closed: opts.Closed, retries: map[store.ItemRef]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos,
 		syncHost:     opts.Sync, syncRetries: map[string]retry{},
@@ -1338,6 +1342,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 				behind = r.waitsFor(ctx, m.key, ref.Repo, m.Pull, facts, first)
 				return behind != nil
 			}
+			m.listed = r.repositories().ProtectedPaths(ref.Repo)
 			typ, outcome := r.merge(ctx, ref, m.mergeRequest)
 			if behind != nil && typ == "" {
 				r.log.Info("merge waits", "item", ref.String(), "pull", m.Pull, "behind", behind.Item.String())
@@ -1545,6 +1550,9 @@ func (r *Reactor) closeTried(ref store.ItemRef, failure error) {
 type mergeRequest struct {
 	Request int64 `json:"request"`
 	flow.Action
+	// listed are the paths the configuration protects in the repository, read
+	// anew for each merge.
+	listed []string
 	// withdrawn, when set, is asked right before the merge call; a withdrawal
 	// since the request refuses the merge.
 	withdrawn func(ctx context.Context) (bool, error)
@@ -1872,14 +1880,14 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 		o.Reason, o.Error = reason, why
 		return flow.EventMergeRefused, o
 	}
-	if m.Protected != nil && strings.EqualFold(ref.Repo, ownRepo) {
+	if own := strings.EqualFold(ref.Repo, ownRepo); m.Protected != nil && (own || len(m.listed) > 0) {
 		files, why, err := r.host.PullFiles(ctx, ref.Repo, m.Pull, state)
 		if err != nil {
 			o.Error = err.Error()
 			return flow.EventMergeFailed, o
 		}
 		if why == "" {
-			why = protectedChanges(m.Pull, files, m.Protected.Touches)
+			why = protectedChanges(m.Pull, files, m.Protected.Touches, own, m.listed)
 		}
 		if why != "" {
 			o.Reason, o.Error = flow.RefusedProtectedPath, why
