@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { Router } from '@angular/router';
-import type { ReadTrends } from '../data/read';
+import { Router, RouterLink } from '@angular/router';
+import type { ReadReportItem, ReadTrends } from '../data/read';
+import { counted, type Outcome, periodParams, type Range } from '../items/period';
 import { dollars, number } from '../room/format';
 import { span } from '../room/time';
 import { splits, timeNames } from '../room/times';
@@ -11,12 +12,15 @@ interface Column {
   title: string;
   value: (row: Row) => number | string | null;
   text: (row: Row) => string;
+  /** The items the figure counts, when it has a set of them. */
+  outcome?: Outcome;
 }
 
-const count = (title: string, value: (row: Row) => number): Column => ({
+const count = (title: string, value: (row: Row) => number, outcome: Outcome): Column => ({
   title,
   value,
   text: (row) => number(value(row)),
+  outcome,
 });
 
 const duration = (title: string, pick: (row: Row) => number | null | undefined): Column => ({
@@ -30,9 +34,9 @@ const duration = (title: string, pick: (row: Row) => number | null | undefined):
 
 const columns: Column[] = [
   { title: 'Repository', value: (r) => r.repo, text: (r) => r.repo },
-  count('Merged', (r) => r.merged),
-  count('Merged by hand', (r) => r.merged_by_hand),
-  count('Handed over', (r) => r.handovers),
+  count('Merged', (r) => r.merged, 'merged'),
+  count('Merged by hand', (r) => r.merged_by_hand, 'merged_by_hand'),
+  count('Handed over', (r) => r.handovers, 'handed_over'),
   duration(timeNames.lead, (r) => r.median_lead_seconds),
   duration(timeNames.wait, (r) => r.median_waited_for_start_seconds),
   duration(timeNames.delivery, (r) => r.median_start_to_merged_seconds),
@@ -45,9 +49,10 @@ const columns: Column[] = [
   duration('Waiting', (r) => r.waiting_seconds),
 ];
 
-/** The figures of the period per repository; a row sets the filter. */
+/** The figures of the period per repository; a row sets the filter, a count lists its items. */
 @Component({
   selector: 'app-repo-table',
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -82,6 +87,9 @@ const columns: Column[] = [
     }
     tbody tr {
       cursor: pointer;
+    }
+    a {
+      color: var(--h-primary-color);
     }
     tbody button {
       text-decoration: underline;
@@ -153,7 +161,21 @@ const columns: Column[] = [
                 </button>
               </th>
               @for (column of columns().slice(1); track column.title) {
-                <td [attr.data-title]="column.title">{{ column.text(row) }}</td>
+                <td [attr.data-title]="column.title">
+                  @if (column.outcome && column.value(row)) {
+                    <a
+                      routerLink="/items"
+                      [queryParams]="params(row, column.outcome)"
+                      queryParamsHandling="replace"
+                      [attr.aria-label]="name(row, column)"
+                      [attr.title]="name(row, column)"
+                      (click)="$event.stopPropagation()"
+                      >{{ column.text(row) }}</a
+                    >
+                  } @else {
+                    {{ column.text(row) }}
+                  }
+                </td>
               }
             </tr>
           }
@@ -164,6 +186,10 @@ const columns: Column[] = [
 })
 export class RepoTable {
   readonly rows = input.required<Row[]>();
+  /** The period the figures are of. */
+  readonly range = input.required<Range>();
+  /** The items of the report of the period; null while it is not read. */
+  readonly items = input<ReadReportItem[] | null>(null);
   /** Without the two parts of the lead time where the dispatcher sends none. */
   protected readonly columns = computed(() =>
     this.rows().every(splits)
@@ -204,6 +230,24 @@ export class RepoTable {
       column,
       direction: now.column === column ? turned : first,
     });
+  }
+
+  protected params(row: Row, outcome: Outcome) {
+    return periodParams(this.range(), { repo: row.repo, outcome });
+  }
+
+  /** The figure and, as a handover counts more than once per item, how many items it is of. */
+  protected name(row: Row, column: Column): string {
+    const figure = `${column.text(row)} ${column.title.toLowerCase()}`;
+    const items = this.items();
+    const of = counted(
+      (items ?? []).filter((i) => i.repo === row.repo),
+      column.outcome!,
+    ).length;
+    if (!of) {
+      return `${row.repo}: ${figure}, show the items`;
+    }
+    return `${row.repo}: ${figure}, show ${number(of)} ${of === 1 ? 'item' : 'items'}`;
   }
 
   protected filter(repo: string): void {

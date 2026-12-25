@@ -6,12 +6,18 @@ import {
   signal,
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
-import { ActivatedRoute, Router } from "@angular/router";
+import { ActivatedRoute, type Params, Router, RouterLink } from "@angular/router";
 import { HxPageHeader, HxStatCard } from "@gravionlabs/helix-ui";
 import { map } from "rxjs";
 import { Api } from "../data/api";
 import { injectPolled } from "../data/poll";
-import type { ReadTotals, ReadTrends } from "../data/read";
+import type { ReadReport, ReadTotals, ReadTrends } from "../data/read";
+import {
+  counted,
+  dayRange,
+  type Outcome,
+  periodParams,
+} from "../items/period";
 import { Ago } from "../room/ago";
 import { browserZone, dollars, number, shortDay } from "../room/format";
 import { injectNow, injectRepoFilter } from "../room/page";
@@ -22,18 +28,23 @@ import { splits, timeNames, TimesExplained } from "../room/times";
 import { readEvery } from "../room/today";
 import { type Days, noData, periods, quiet, ranges, shares } from "./figures";
 import { RepoTable } from "./repo-table";
-import { TrendChart } from "./trend-chart";
+import { type ItemsLink, TrendChart } from "./trend-chart";
 
 interface Figures {
   trends: ReadTrends;
   totals: ReadTotals;
   before: ReadTotals;
+  /** The items of the period; null when they could not be read, and the links name no number. */
+  report: ReadReport | null;
+  range: Range;
 }
 
 interface Card {
   label: string;
   value: string;
   change: string;
+  /** The items behind a count; a figure without a set of them has none. */
+  link?: ItemsLink & { text: string };
 }
 
 /** A period as a request names it. */
@@ -55,6 +66,7 @@ const cents = (usd: number | null) =>
     FilterSelect,
     RepoFilter,
     RepoTable,
+    RouterLink,
     TimesExplained,
     TrendChart,
   ],
@@ -82,6 +94,13 @@ const cents = (usd: number | null) =>
     }
     h2 {
       font-size: 1.125rem;
+    }
+    .open {
+      margin: 0.5rem 0 0;
+      font-size: 0.875rem;
+    }
+    a {
+      color: var(--h-primary-color);
     }
     app-times-explained {
       margin-bottom: 1rem;
@@ -135,6 +154,17 @@ const cents = (usd: number | null) =>
         @for (card of cards(); track card.label) {
           <hx-stat-card [label]="card.label" [value]="card.value">
             <p class="change">{{ card.change }}</p>
+            @if (card.link; as link) {
+              <p class="open">
+                <a
+                  routerLink="/items"
+                  [queryParams]="link.params"
+                  queryParamsHandling="replace"
+                  [attr.aria-label]="link.name"
+                  >{{ link.text }}</a
+                >
+              </p>
+            }
           </hx-stat-card>
         }
       </div>
@@ -146,12 +176,23 @@ const cents = (usd: number | null) =>
         <app-ago [at]="f.trends.read_at" [now]="now()" />
       </p>
       @if (nothing() !== "empty") {
+        <p>
+          <a
+            routerLink="/items"
+            [queryParams]="periodItems()"
+            queryParamsHandling="replace"
+            >Items of the period</a
+          >
+        </p>
+      }
+      @if (nothing() !== "empty") {
         <div class="charts">
           <app-trend-chart
             heading="Merged and handed over per day (items)"
             unit="items"
             [days]="labels()"
             [series]="deliveries()"
+            [dayLinks]="dayLinks()"
           />
           <app-trend-chart
             heading="Known cost per day (USD)"
@@ -160,12 +201,14 @@ const cents = (usd: number | null) =>
             [format]="dollars"
             [days]="labels()"
             [series]="costs()"
+            [dayLinks]="dayLinks()"
           />
           <app-trend-chart
             heading="Working and waiting time per day (hours)"
             unit="hours"
             [days]="labels()"
             [series]="times()"
+            [dayLinks]="dayLinks()"
           />
           @if (use().length) {
             <app-trend-chart
@@ -174,12 +217,17 @@ const cents = (usd: number | null) =>
               missing="no session"
               [days]="labels()"
               [series]="use()"
+              [dayLinks]="dayLinks()"
             />
           }
         </div>
         @if (f.trends.repos.length) {
           <h2>Per repository</h2>
-          <app-repo-table [rows]="f.trends.repos" />
+          <app-repo-table
+            [rows]="f.trends.repos"
+            [range]="f.range"
+            [items]="f.report?.items ?? null"
+          />
         }
       }
     } @else if (!failed()) {
@@ -250,7 +298,8 @@ export class DashboardPage {
     if (!figures) {
       return [];
     }
-    const { totals, before } = figures;
+    const { totals, before, report, range } = figures;
+    const repo = this.filter.repo();
     const length = this.days();
     const past = `the ${number(length)} days before`;
     const compare = (
@@ -274,6 +323,7 @@ export class DashboardPage {
       label: string,
       pick: (t: ReadTotals) => number | null,
       text: (value: number) => string,
+      outcome?: Outcome,
     ): Card => {
       // A period of which nothing is known has no counts either.
       const now = noData(totals) ? null : pick(totals);
@@ -281,6 +331,14 @@ export class DashboardPage {
         label,
         value: now === null ? "No data" : text(now),
         change: compare(now, pick(before), text),
+        ...(outcome &&
+          now && {
+            link: this.itemsLink(
+              periodParams(range, { repo, outcome }),
+              report && counted(report.items, outcome).length,
+              label,
+            ),
+          }),
       };
     };
     const time = (
@@ -293,8 +351,8 @@ export class DashboardPage {
         (seconds) => span(0, seconds * 1000),
       );
     return [
-      card("Merged", (t) => t.merged, number),
-      card("Handed over", (t) => t.handovers, number),
+      card("Merged", (t) => t.merged, number, "merged"),
+      card("Handed over", (t) => t.handovers, number, "handed_over"),
       time(timeNames.lead, (t) => t.median_lead_seconds),
       ...(splits(totals)
         ? [
@@ -308,11 +366,48 @@ export class DashboardPage {
   protected readonly labels = computed(
     () => this.figures()?.trends.days.map((d) => shortDay(d.day)) ?? [],
   );
+  /** The address of all items of the period. */
+  protected readonly periodItems = computed<Params>(() => {
+    const range = this.figures()?.range;
+    return range ? periodParams(range, { repo: this.filter.repo() }) : {};
+  });
+  /** A day leads to the items of it: the report of that day alone. */
+  protected readonly dayLinks = computed<ItemsLink[]>(() =>
+    (this.figures()?.trends.days ?? []).map((d) => ({
+      params: periodParams(dayRange(d.day), { repo: this.filter.repo() }),
+      name: `Items of ${shortDay(d.day)}`,
+    })),
+  );
   protected readonly deliveries = computed(() => {
-    const days = this.figures()?.trends.days ?? [];
+    const figures = this.figures();
+    const days = figures?.trends.days ?? [];
+    const repo = this.filter.repo();
+    // A count of a day is listed from the whole period, as it was counted there: a merge taken
+    // back later in the period counts on no day.
+    const links = (label: string, outcome: Outcome, values: number[]) =>
+      days.map((d, at) =>
+        values[at]
+          ? this.itemsLink(
+              periodParams(figures!.range, { repo, outcome, day: d.day }),
+              figures!.report &&
+                counted(figures!.report.items, outcome, d.day).length,
+              `${label} on ${shortDay(d.day)}`,
+            )
+          : null,
+      );
+    const merged = days.map((d) => d.merged);
+    const handovers = days.map((d) => d.handovers);
     return [
-      { label: "Merged", values: days.map((d) => d.merged) },
-      { label: "Handed over", values: days.map((d) => d.handovers) },
+      {
+        label: "Merged",
+        values: merged,
+        links: links("Merged", "merged", merged),
+      },
+      {
+        label: "Handed over",
+        values: handovers,
+        links: links("Handed over", "handed_over", handovers),
+      },
     ];
   });
   protected readonly costs = computed(() => [
@@ -343,6 +438,19 @@ export class DashboardPage {
     });
   }
 
+  /** A link whose text names the items, as a handover counts more than once per item. */
+  private itemsLink(
+    params: Params,
+    items: number | null,
+    label: string,
+  ): ItemsLink & { text: string } {
+    // No number without the report, or where it was read at another moment and has none.
+    const text = !items
+        ? "Show the items"
+        : `Show ${number(items)} ${items === 1 ? "item" : "items"}`;
+    return { params, text, name: `${label}: ${text.toLowerCase()}` };
+  }
+
   private async read(
     current: Range,
     before: Range,
@@ -364,14 +472,16 @@ export class DashboardPage {
       return (await response.json()) as T;
     };
     const zone = browserZone();
-    const [trends, totals, earlier] = await Promise.all([
+    const [trends, totals, earlier, report] = await Promise.all([
       get<ReadTrends>("/v1/trends", { ...current, time_zone: zone }),
       get<ReadTotals>("/v1/totals", current),
       get<ReadTotals>("/v1/totals", before),
+      // The figures are shown without it too.
+      get<ReadReport>("/v1/report", current).catch(() => null),
     ]);
     if (!signal.aborted && !repo) {
       this.seen.set(trends.repos.map((r) => r.repo));
     }
-    return { trends, totals, before: earlier };
+    return { trends, totals, before: earlier, report, range: current };
   }
 }

@@ -133,10 +133,11 @@ type Item struct {
 
 	handovers int
 	// reasons are those of the handovers in the period, codes their codes.
-	reasons  []string
-	codes    []string
-	gaveBack int
-	inPeriod bool
+	reasons     []string
+	codes       []string
+	gaveBack    int
+	leaseLosses int
+	inPeriod    bool
 	// takenBack says that a merge of the item was taken back in the period.
 	takenBack bool
 	// handedOverAt are the times of the handovers in the period, open the
@@ -146,6 +147,28 @@ type Item struct {
 	handedOverAt  []time.Time
 	open, working []span
 }
+
+// The methods below tell the read side which items a figure of the report
+// counted, so that it can list them.
+
+// MergedWithin is when the item was merged, for a merge the report counts in
+// its period as that of partition or of a person; nil otherwise, also after a
+// merge that was taken back.
+func (i Item) MergedWithin() *time.Time {
+	if !i.inPeriod || i.Outcome != Merged && i.Outcome != MergedByHand {
+		return nil
+	}
+	return i.MergedAt
+}
+
+// Handovers are the times of the handovers in the period, the oldest first.
+func (i Item) Handovers() []time.Time { return i.handedOverAt }
+
+// TakenBack says whether a merge of the item was taken back in the period.
+func (i Item) TakenBack() bool { return i.takenBack }
+
+// LeaseLosses counts the leases of the item that expired in the period.
+func (i Item) LeaseLosses() int { return i.leaseLosses }
 
 // Worker is one worker that had a session in the period.
 type Worker struct {
@@ -767,6 +790,9 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 	for _, s := range sessions {
 		for _, o := range open {
 			working = append(working, spanOf(s, period.to).clip(o))
+		}
+		if s.Expired {
+			item.leaseLosses++
 		}
 		if s.LeasedAt.Before(period.from) {
 			continue

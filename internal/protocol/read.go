@@ -1042,6 +1042,15 @@ type ReadReportItem struct {
 	CostUSD             *float64 `json:"cost_usd"`
 	SessionsWithoutCost int      `json:"sessions_without_cost"`
 	ReviewRounds        int      `json:"review_rounds"`
+	// MergedAt is when the item was merged, by partition or by hand, for a
+	// merge the period counts; null otherwise.
+	MergedAt *time.Time `json:"merged_at"`
+	// HandedOverAt are the times of the handovers in the period.
+	HandedOverAt []time.Time `json:"handed_over_at"`
+	// Reverted says that a merge of the item was taken back in the period.
+	Reverted    bool `json:"reverted"`
+	Conflicts   int  `json:"conflicts"`
+	LeaseLosses int  `json:"lease_losses"`
 }
 
 // ValidateReadReport checks the report of a period against its schema.

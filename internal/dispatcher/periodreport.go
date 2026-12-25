@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/report"
@@ -89,7 +90,10 @@ func readReport(r report.Report, out protocol.ReadReport) protocol.ReadReport {
 
 	out.Items = []protocol.ReadReportItem{}
 	for _, i := range r.Items {
+		handedOver := append([]time.Time{}, i.Handovers()...)
 		out.Items = append(out.Items, protocol.ReadReportItem{
+			MergedAt: i.MergedWithin(), HandedOverAt: handedOver, Reverted: i.TakenBack(),
+			Conflicts: i.Conflicts, LeaseLosses: i.LeaseLosses(),
 			Repo: i.Repo, Number: i.Number, Outcome: i.Outcome, LeadSeconds: wholeSeconds(i.Lead),
 			Sessions: i.Sessions, CostUSD: i.Cost.USD, SessionsWithoutCost: i.Cost.Unknown,
 			ReviewRounds: i.ReviewRounds,

@@ -11,6 +11,8 @@ import type {
   ReadState,
   ReadTotals,
   ReadTrends,
+  ReadReport,
+  ReadReportItem,
 } from '../app/data/read';
 
 export const origin = 'https://server.example:8444';
@@ -119,6 +121,60 @@ export const trends = (more: Partial<ReadTrends> = {}): ReadTrends => ({
   ...more,
 });
 
+export const reportItem = (more: Partial<ReadReportItem> = {}): ReadReportItem => ({
+  repo: 'acme/shop',
+  number: 1,
+  outcome: 'open',
+  lead_seconds: null,
+  sessions: {},
+  cost_usd: null,
+  sessions_without_cost: 0,
+  review_rounds: 0,
+  merged_at: null,
+  handed_over_at: [],
+  reverted: false,
+  conflicts: 0,
+  lease_losses: 0,
+  ...more,
+});
+
+export const report = (items: ReadReportItem[] = []): ReadReport => ({
+  version: 1,
+  since: '2026-12-16T00:00:00Z',
+  until: '2026-12-23T00:00:00Z',
+  read_at: '2026-12-22T10:00:00Z',
+  merged: 0,
+  merged_by_hand: 0,
+  reverted: 0,
+  handovers: 0,
+  conflicts: 0,
+  repair_sessions: 0,
+  repairs_gave_back: 0,
+  stopped_sessions: 0,
+  lease_losses: 0,
+  faults_after_merge: 0,
+  items_with_fault: 0,
+  median_merge_to_report_seconds: null,
+  faults: [],
+  unknown_causes: [],
+  without_cause: [],
+  bases: [],
+  flaky_checks: [],
+  rates: {
+    first_round_reviews: 0,
+    first_round_approvals: 0,
+    first_round_approval_share: null,
+    review_rounds_per_item: null,
+    new_findings_per_merged_item: null,
+    handover_rate: null,
+    handover_codes: [],
+    faults_per_merged_item: null,
+    cost_usd_per_merged_item: null,
+    cost_per_merged_item_coverage: { known_sessions: 0, sessions: 0 },
+  },
+  items,
+});
+
 export const reachable = (
   repos: (string | Partial<ReadReachable['repositories'][number]>)[],
   more: Partial<ReadReachable> = {},
@@ -182,8 +238,12 @@ export class Dispatcher {
   figures = totals();
   /** What GET /v1/trends answers now. */
   trends = trends();
+  /** What GET /v1/report answers now. */
+  report = report();
   /** The figures of a period that ended before today, when they differ. */
   earlier?: ReadTotals;
+  /** Answers of GET /v1/report that come before the usual one, in order. */
+  readonly reportAnswers: Answer[] = [];
   /** Answers of GET /v1/trends that come before the usual one, in order. */
   readonly trendAnswers: Answer[] = [];
   /** Answers that come before the usual ones, in order. */
@@ -437,6 +497,13 @@ export class Dispatcher {
     if (url.pathname === '/v1/totals') {
       const until = Date.parse(url.searchParams.get('until') ?? '');
       return json(this.earlier && until <= Date.now() ? this.earlier : this.figures);
+    }
+    if (url.pathname === '/v1/report') {
+      const answer = this.reportAnswers.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer ?? json(this.report);
     }
     if (url.pathname === '/v1/trends') {
       const answer = this.trendAnswers.shift();

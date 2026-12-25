@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { HX_CHART_LOADER } from '@gravionlabs/helix-ui/chart';
 import {
@@ -6,6 +6,8 @@ import {
   FakeSession,
   item,
   origin,
+  report,
+  reportItem,
   state,
   totals,
   trendFigures,
@@ -18,6 +20,7 @@ import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
+import { dayRange } from '../items/period';
 import { ranges, shares } from './figures';
 
 interface Config {
@@ -28,6 +31,7 @@ interface Config {
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
+let fixtureOf: ComponentFixture<App>;
 let charts: Config[];
 
 async function settle(ms = 0): Promise<void> {
@@ -64,6 +68,7 @@ async function render(path = '/dashboard'): Promise<void> {
     ],
   });
   const fixture = TestBed.createComponent(App);
+  fixtureOf = fixture;
   element = fixture.nativeElement as HTMLElement;
   document.body.append(element);
   // The code of the page is loaded before the navigation ends.
@@ -474,6 +479,150 @@ describe('the dashboard', () => {
     await settle(60_000);
     expect(clean(page())).toContain('The figures could not be read.');
     expect(cards()).toHaveLength(6);
+  });
+
+  describe('a figure of the dashboard', () => {
+    const merged = (number: number, at: string, repo = 'acme/shop') =>
+      reportItem({ repo, number, outcome: 'merged', merged_at: at });
+    const items = [
+      merged(1, '2026-12-21T12:00:00Z'),
+      merged(2, '2026-12-21T12:00:00Z'),
+      merged(3, '2026-12-22T09:00:00Z', 'acme/app'),
+      reportItem({
+        number: 4,
+        outcome: 'handed over',
+        // Two handovers of one item.
+        handed_over_at: ['2026-12-21T12:00:00Z', '2026-12-22T09:00:00Z'],
+      }),
+    ];
+    const figures = { merged: 3, handovers: 2, cost: { usd: 1, sessions: 1, sessions_with_cost: 1 } };
+
+    beforeEach(() => {
+      dispatcher.report = report(items);
+      dispatcher.figures = totals(figures);
+      dispatcher.trends = trends({
+        days: [
+          day('2026-12-21', { ...figures, merged: 2, handovers: 1, working_seconds: 60 }),
+          day('2026-12-22', { merged: 1, handovers: 1 }),
+        ],
+        repos: [{ repo: 'acme/shop', ...trendFigures({ merged: 2, handovers: 2 }) }],
+      });
+    });
+
+    const link = (name: string) =>
+      page().querySelector<HTMLAnchorElement>(`a[aria-label="${name}"]`)!;
+    const followed = async (a: HTMLAnchorElement) => {
+      a.click();
+      await settle(1);
+      await settle(1);
+    };
+    const address = () => new URL(TestBed.inject(Router).url, origin);
+    const listed = () =>
+      [...element.querySelectorAll('app-period-items [data-item]')]
+        .map((e) => e.getAttribute('data-item'))
+        .sort();
+    const period = () => ranges(Date.now(), 7).current;
+
+    it.each([
+      ['Merged: show 3 items', 'merged', ['acme/app#3', 'acme/shop#1', 'acme/shop#2']],
+      ['Handed over: show 1 item', 'handed_over', ['acme/shop#4']],
+    ])('%s: links to /items with the period and the outcome', async (name, outcome, keys) => {
+      await render();
+      await followed(link(name));
+      expect(address().pathname).toBe('/items');
+      expect(Object.fromEntries(address().searchParams)).toEqual({ ...period(), outcome });
+      expect(listed()).toEqual(keys);
+    });
+
+    it('keeps the repository and drops the days in the address', async () => {
+      await render('/dashboard?days=30&repo=acme/shop');
+      await followed(link('Merged: show 3 items'));
+      expect(Object.fromEntries(address().searchParams)).toEqual({
+        ...ranges(Date.now(), 30).current,
+        outcome: 'merged',
+        repo: 'acme/shop',
+      });
+    });
+
+    it('has no link where there is nothing to list, and none for cost or times', async () => {
+      dispatcher.figures = totals({ ...figures, handovers: 0 });
+      await render();
+      const links = [...page().querySelectorAll('hx-stat-card a')].map(clean);
+      expect(links).toEqual(['Show 3 items']);
+    });
+
+    it('links without a number when the items cannot be read, and shows the figures', async () => {
+      dispatcher.reportAnswers.push(new Error('down'));
+      await render();
+      expect(cards()[0]).toContain('Merged | 3');
+      expect(link('Merged: show the items').textContent).toContain('Show the items');
+    });
+
+    it('links a count of a repository in its row, without filtering the dashboard', async () => {
+      await render();
+      const handed = link('acme/shop: 2 handed over, show 1 item');
+      expect(handed.textContent!.trim()).toBe('2');
+      await followed(handed);
+      expect(Object.fromEntries(address().searchParams)).toEqual({
+        ...period(),
+        outcome: 'handed_over',
+        repo: 'acme/shop',
+      });
+      expect(listed()).toEqual(['acme/shop#4']);
+    });
+
+    it('links a day of a chart to the items of that day, by the keyboard', async () => {
+      await render();
+      const chart = page().querySelector('app-trend-chart')!;
+      // The table of values: its summary and its links take the focus.
+      chart.querySelector('details')!.open = true;
+      const of = chart.querySelector<HTMLAnchorElement>('a[aria-label="Items of Dec 21"]')!;
+      expect(of.getAttribute('href')).toContain('since=');
+      of.focus();
+      expect(document.activeElement).toBe(of);
+      await followed(of);
+      expect(Object.fromEntries(address().searchParams)).toEqual(dayRange('2026-12-21'));
+    });
+
+    it('links every chart by its day, and a count of a day to its items', async () => {
+      await render();
+      for (const chart of page().querySelectorAll('app-trend-chart')) {
+        expect(chart.querySelectorAll('tbody th a')).toHaveLength(2);
+      }
+      await followed(link('Merged on Dec 21: show 2 items'));
+      expect(Object.fromEntries(address().searchParams)).toEqual({
+        ...period(),
+        outcome: 'merged',
+        day: '2026-12-21',
+      });
+      expect(listed()).toEqual(['acme/shop#1', 'acme/shop#2']);
+    });
+
+    it('opens the items of the day of a clicked point of a chart', async () => {
+      await render();
+      const chart = page().querySelector('app-trend-chart')!;
+      const component = TestBed.inject(Router);
+      const pick = chart.querySelector('hx-chart')!;
+      const debug = fixtureOf.debugElement.query((d) => d.nativeElement === pick);
+      debug.triggerEventHandler('dataSelect', { element: { datasetIndex: 1, index: 1 } });
+      await settle(1);
+      await settle(1);
+      expect(Object.fromEntries(new URL(component.url, origin).searchParams)).toEqual({
+        ...period(),
+        outcome: 'handed_over',
+        day: '2026-12-22',
+      });
+      expect(listed()).toEqual(['acme/shop#4']);
+    });
+
+    it('links to all items of the period', async () => {
+      await render();
+      await followed(
+        [...page().querySelectorAll('a')].find((a) => clean(a) === 'Items of the period')!,
+      );
+      expect(Object.fromEntries(address().searchParams)).toEqual(period());
+      expect(listed()).toHaveLength(4);
+    });
   });
 });
 
