@@ -14,7 +14,7 @@ With the [write tools](../SKILL.md#mcp-tools) a signed-in person's agent can do 
 
 ## Slots of a worker
 
-For now ([limit the slots](../../../docs/running.md#limit-the-slots-of-a-worker)): a number from 0 to the maximum of the worker. Running sessions go on.
+For now ([limit the slots](https://github.com/GravionLabs/partition/blob/main/docs/running.md#limit-the-slots-of-a-worker)): a number from 0 to the maximum of the worker. Running sessions go on.
 
 ```sh
 partition slots <user> <worker> <n>
@@ -26,7 +26,7 @@ The maximum itself is `slots` in the configuration of the worker, which only the
 
 ## Schedule
 
-For times that repeat ([schedule of the slots](../../../docs/configuration.md#schedule-of-the-slots)). Setting it replaces the schedule before, so show that one first. A number set by hand comes before the schedule.
+For times that repeat ([schedule of the slots](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#schedule-of-the-slots)). Setting it replaces the schedule before, so show that one first. A number set by hand comes before the schedule.
 
 ```sh
 partition settings schedule <user> <worker> <file> --by <user>
@@ -35,7 +35,7 @@ partition settings schedule <user> <worker> --clear --by <user>
 
 ## Settings of workers
 
-Slots, shares, time limits and paths that the store holds for all workers or one ([settings of the workers](../../../docs/configuration.md#settings-of-the-workers)). Setting a file replaces what was set before, so show that first. A running worker applies them from its next session on and refuses a value it cannot use, such as a path without `root` in its `worker.yaml` ([worker](../../../docs/worker.md#settings-of-the-dispatcher)).
+Slots, shares, time limits and paths that the store holds for all workers or one ([settings of the workers](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#settings-of-the-workers)). Setting a file replaces what was set before, so show that first. A running worker applies them from its next session on and refuses a value it cannot use, such as a path without `root` in its `worker.yaml` ([worker](https://github.com/GravionLabs/partition/blob/main/docs/worker.md#settings-of-the-dispatcher)).
 
 ```sh
 partition settings worker <user> <worker> <file> --by <user>
@@ -45,7 +45,7 @@ partition settings worker <user> <worker> --clear --by <user>
 
 ## Pause
 
-Nothing new starts and nothing is merged; running sessions end ([pause](../../../docs/running.md#pause)). It holds until its unpause, also over a restart.
+Nothing new starts and nothing is merged; running sessions end ([pause](https://github.com/GravionLabs/partition/blob/main/docs/running.md#pause)). It holds until its unpause, also over a restart.
 
 ```sh
 partition pause --reason <text>
@@ -58,7 +58,7 @@ Before an unpause, read who paused and why (`state` or `partition status`). The 
 
 ## Priority of an issue
 
-It changes the order of the queue only ([priority of an issue](../../../docs/running.md#priority-of-an-issue)). The list without arguments only reads.
+It changes the order of the queue only ([priority of an issue](https://github.com/GravionLabs/partition/blob/main/docs/running.md#priority-of-an-issue)). The list without arguments only reads.
 
 ```sh
 partition priority
@@ -69,7 +69,7 @@ partition priority <owner/repo#n> low
 
 ## Daily cost limit
 
-No new session starts once the known cost of the day has reached it ([daily cost limit](../../../docs/running.md#daily-cost-limit)).
+No new session starts once the known cost of the day has reached it ([daily cost limit](https://github.com/GravionLabs/partition/blob/main/docs/running.md#daily-cost-limit)).
 
 ```sh
 partition settings cost-limit <usd> --time-zone <zone> --by <user>
