@@ -194,6 +194,9 @@ type Repo struct {
 	// ReviewProposalsLimit is the most open proposals of project reviews,
 	// which Proposals writes too; nil is DefaultReviewProposalsLimit.
 	ReviewProposalsLimit *int `yaml:"review_proposals_limit" json:"review_proposals_limit,omitempty"`
+	// OpenItemsLimit is how many items may be in work before no new one is
+	// started; 0 starts none and nil is no limit.
+	OpenItemsLimit *int `yaml:"open_items_limit" json:"open_items_limit,omitempty"`
 	// RefineProposals gives the proposals of project reviews the refine label
 	// and pbi, so that the next refine run takes them.
 	RefineProposals bool `yaml:"refine_proposals" json:"refine_proposals,omitempty"`
@@ -331,6 +334,9 @@ const (
 
 	DefaultReviewProposalsLimit = 10
 	MaxReviewProposalsLimit     = 50
+
+	// MaxOpenItemsLimit is the highest OpenItemsLimit.
+	MaxOpenItemsLimit = 100
 )
 
 // FlowSpec is one named policy of flows.
@@ -694,11 +700,14 @@ func (f *File) RefineLabels(repo string) (label string, clears []string) {
 // refine run takes a proposal.
 const refinedProposalLabel = "pbi"
 
-// checkReviewProposals checks the settings of the proposals of project reviews;
-// labels are the accept and skip labels of the repository.
+// checkReviewProposals checks the settings of the proposals of project reviews
+// and the limit of open items; labels are the accept and skip labels of the repository.
 func (r Repo) checkReviewProposals(key string, labels Labels) error {
 	if l := r.ReviewProposalsLimit; l != nil && (*l < 1 || *l > MaxReviewProposalsLimit) {
 		return fmt.Errorf("%s.review_proposals_limit: %d is not between 1 and %d", key, *l, MaxReviewProposalsLimit)
+	}
+	if l := r.OpenItemsLimit; l != nil && (*l < 0 || *l > MaxOpenItemsLimit) {
+		return fmt.Errorf("%s.open_items_limit: %d is not between 0 and %d", key, *l, MaxOpenItemsLimit)
 	}
 	if !r.RefineProposals {
 		return nil

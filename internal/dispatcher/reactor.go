@@ -147,6 +147,13 @@ func InWork() store.InWork {
 	}
 }
 
+// inWorkOf is InWork with the limits of open items of the repositories.
+func inWorkOf(repos ReadRepositories) store.InWork {
+	work := InWork()
+	work.Limits = repos.OpenItemsLimits()
+	return work
+}
+
 // ReactorOptions configure a Reactor.
 type ReactorOptions struct {
 	// Store holds the log, the items and the jobs. Required.

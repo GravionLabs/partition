@@ -203,6 +203,7 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--config` | `partition.yaml` with the `github` section; `--code-scanning-issues` and `--secret-scanning-alerts` ask GitHub with its app for the permission |
 | `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow) or of a [project review](flow.md#reviewing-a-project), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--review-proposals-limit` | the most open proposals of [project reviews](flow.md#findings-of-a-project-review), 1 to 50, default 10. They count neither for the 10 open proposals of the other sources nor against the start of an observation |
+| `--open-items-limit` | how many items may be in work before [no new one is started](running.md#limit-the-items-in-work), 0 to 100; `0` starts none; default no limit |
 | `--refine-proposals` | the proposals of project reviews also get the refine label and `pbi`, so that the next [refine run](flow.md#refine-runs) takes them; default `false`. Refused without `--refine-issues`, and when `pbi` is the accept label, or the plan label with `--plan-issues` |
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `--plan-label` | that label, default `partition:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
@@ -224,7 +225,7 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--learn-time-zone` | the time zone of `--learn-at`, an IANA name |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
 | `--candidate-workflow`, `--release-workflow`, `--release-check`, `--release-start`, `--test`, `--test-needs` | the keys of that section |
-| `--inherit` | takes `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at` or `review-proposals-limit` from the instance or the default again |
+| `--inherit` | takes `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at`, `review-proposals-limit` or `open-items-limit` from the instance or the default again |
 | `--by` | the user who makes the change, for the event; required |
 
 An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `partition:auto` as the accept label, the label `ready` stays free for your own use:

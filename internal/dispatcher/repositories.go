@@ -58,6 +58,9 @@ type ReactorRepositories interface {
 type ReadRepositories interface {
 	// Users maps every repository to its user.
 	Users() map[string]string
+	// OpenItemsLimits is, by repository in lower case, how many items may be in
+	// work before no new one is started, for those with a limit.
+	OpenItemsLimits() map[string]int
 	// Accepted are the repositories that accept new items.
 	Accepted() []string
 	// ReleaseRepositories are those a release can start for.
@@ -152,9 +155,10 @@ type fixedRead struct {
 	releases []string
 }
 
-func (f *fixedRead) Users() map[string]string      { return f.users }
-func (f *fixedRead) Accepted() []string            { return slices.Sorted(maps.Keys(f.users)) }
-func (f *fixedRead) ReleaseRepositories() []string { return f.releases }
+func (f *fixedRead) Users() map[string]string        { return f.users }
+func (f *fixedRead) OpenItemsLimits() map[string]int { return nil }
+func (f *fixedRead) Accepted() []string              { return slices.Sorted(maps.Keys(f.users)) }
+func (f *fixedRead) ReleaseRepositories() []string   { return f.releases }
 
 // SecretScanningRepositories are none: Options set none.
 func (f *fixedRead) SecretScanningRepositories() []string { return nil }

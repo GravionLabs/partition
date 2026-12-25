@@ -978,6 +978,16 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('Refine proposals of project reviews');
   });
 
+  it('saves how many items may be in work, also none', async () => {
+    await openShop();
+
+    await type(box('open_items_limit'), '0');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({ value: { open_items_limit: 0 } });
+  });
+
   it('sets the labels a refine release takes off', async () => {
     await openShop();
 
@@ -1738,6 +1748,9 @@ describe('the values of a repository', () => {
     );
     expect(repositoryField('repos[0].review_proposals_limit: 0 is not between 1 and 50')).toBe(
       'review_proposals_limit',
+    );
+    expect(repositoryField('repos[0].open_items_limit: 101 is not between 0 and 100')).toBe(
+      'open_items_limit',
     );
     expect(repositoryField('repos[0]: the accept label "x" is also a skip label')).toBe('');
   });
