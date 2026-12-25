@@ -37,7 +37,7 @@ Source `dispatcher`, of the repository: they make no item and wake no flow ([a m
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `issue.released` | `dispatcher` | `<repo>#<n>/issue.released/<body sha256>` | `repo`, `issue`, `body_sha256`, `by`, `reason`, `no_accept` | the dispatcher, when a person released a text, as in a [refine run](flow.md#releasing-the-issues-of-a-run) | the source, which counts a mark of the app by it; the reactor |
+| `issue.released` | `dispatcher` | `<repo>#<n>/issue.released/<body sha256>` | `repo`, `issue`, `body_sha256`, `by`, `reason`, `no_accept` | the dispatcher, when a person released a text, as in a [refine run](flow.md#releasing-the-issues-of-a-run) or [in the web app](read.md#hand-an-issue-over) | the source, which counts a mark of the app by it; the reactor |
 | `issue.release_marked` | `dispatcher` | `release_done/<key of the release>` | as `issue.released` | the reactor: mark and accept label are written, or with `no_accept` the mark alone | the reactor |
 | `issue.release_ended` | `dispatcher` | `release_done/<key of the release>` | as `issue.released`, with `ended` | the reactor: they are never written | the reactor |
 
