@@ -514,6 +514,7 @@ The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `
 
 Additions to version 1, which a reader of the first version ignores; a dispatcher of an older version of partition does not send them:
 
+- `backup`: the last good backup of the store with `at` and `too_old`, see [read.md](read.md#backups). `at` is absent without one.
 - `dispatcher_version`, the `version` of a worker and `version_differs`, see [read.md](read.md#versions). A worker without `version` is unknown.
 - `title` of an item: that of its last acceptance. Items accepted before have none.
 - `needs` of a waiting job: the tags a worker must have.
@@ -543,6 +544,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "position": 128,
   "read_at": "2026-12-19T10:01:00Z",
   "dispatcher_version": "0.3.0",
+  "backup": { "at": "2026-12-19T03:00:04Z", "too_old": false },
   "workers": [{
     "user": "alice", "name": "laptop", "version": "0.2.0", "version_differs": true, "tags": ["macos"],
     "slots": 2, "used": 1, "free": 1, "last_seen": "2026-12-19T10:00:50Z",

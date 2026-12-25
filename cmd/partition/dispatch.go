@@ -293,10 +293,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	exchange := &dispatcherExchange{
-		path: binary, config: *configPath, dir: settings.Dir(), pidFile: *pidFile, pool: pool, logger: logger,
+		path: binary, config: *configPath, dir: settings.Dir(), pidFile: *pidFile, pool: pool, store: s, logger: logger,
 	}
+	var backupWarnAfter time.Duration
 	if settings.Backup != nil {
 		exchange.backup = settings.Backup.Command
+		backupWarnAfter = time.Duration(settings.Backup.WarnAfter)
 	}
 	var readerLoop *dispatcher.Loop
 	if source != nil {
@@ -311,6 +313,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
 			ReachableRepositories: reachableRepositories(gh),
 			WorkerListener:        workerListener(pair, *listen),
+			BackupWarnAfter:       backupWarnAfter,
 			Reactor:               reactor.Loop(),
 			Reader:                readerLoop,
 		})

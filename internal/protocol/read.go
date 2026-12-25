@@ -511,6 +511,9 @@ type ReadState struct {
 	// RedBases are the reader's repositories whose base branch is red. A
 	// dispatcher of an older release sends none.
 	RedBases []ReadRedBase `json:"red_bases,omitzero"`
+	// Backup says how old the last good backup is. A dispatcher of an older
+	// release sends none.
+	Backup *ReadBackup `json:"backup,omitempty"`
 }
 
 // ReadRedBase is the base branch of a repository that is red.
@@ -522,6 +525,15 @@ type ReadRedBase struct {
 	Since  time.Time `json:"since"`
 	// URL is that of the first failed check, absent when it has none.
 	URL string `json:"url,omitempty"`
+}
+
+// ReadBackup is the last good backup of the store.
+type ReadBackup struct {
+	// At is when it ended; absent when none is recorded.
+	At *time.Time `json:"at,omitempty"`
+	// TooOld says that it is older than backup.warn_after; false without that
+	// key and without a backup.
+	TooOld bool `json:"too_old"`
 }
 
 // Why no task of a rhythm starts.

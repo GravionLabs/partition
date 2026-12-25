@@ -130,6 +130,9 @@ type State struct {
 	Priorities []IssuePriority
 	// RedBases are those of the reader's repositories, by repository.
 	RedBases []RedBase
+	// LastBackup is when the last good backup ended; nil when none is
+	// recorded. It belongs to no repository: every reader gets it.
+	LastBackup *time.Time
 }
 
 // RedBase is the base of a repository whose newest base event says it is red.
@@ -291,6 +294,24 @@ type LiveLease struct {
 	ExpiresAt      time.Time
 }
 
+// lastBackupTx returns when the last good backup ended, or nil. A failed one
+// and a start without an end are none.
+func lastBackupTx(ctx context.Context, tx pgx.Tx) (*time.Time, error) {
+	// The type is written out, so that the partial index of it is used.
+	var at time.Time
+	err := tx.QueryRow(ctx, `
+		SELECT created_at FROM events
+		WHERE type = 'backup.finished' AND source = $1 AND item_repo IS NULL AND payload->>'result' = $2
+		ORDER BY position DESC LIMIT 1`, SourceDispatcher, BackupDone).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("last backup: %w", err)
+	}
+	return &at, nil
+}
+
 // repoUsersJSON is the map of repositories to users as a query parameter.
 func repoUsersJSON(repoUsers map[string]string) ([]byte, error) {
 	lower := make(map[string]string, len(repoUsers))
@@ -318,6 +339,9 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		now := utc(s.now())
 		limits, err := slotLimitsTx(ctx, tx, now)
 		if err != nil {
+			return err
+		}
+		if state.LastBackup, err = lastBackupTx(ctx, tx); err != nil {
 			return err
 		}
 		schedules, err := schedulesTx(ctx, tx)

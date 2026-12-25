@@ -50,6 +50,15 @@
     "version": {
       "const": 1
     },
+    "backup": {
+      "type": "object",
+      "required": ["too_old"],
+      "properties": {
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "too_old": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
     "position": {
       "type": "integer",
       "minimum": 0
