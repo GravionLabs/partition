@@ -210,6 +210,10 @@ func (f ProjectReview) result(item Item, ev Event, st projectReviewState, policy
 		}
 		st.Report, st.Checked = &r.Report, false
 		st.Security = st.Security || r.Report.HasSecurity()
+		// As in Task, a session that ran may finish, but none is started.
+		if st.Dropping {
+			return f.to(item, ev, st, StepDropped, "")
+		}
 		return f.check(item, ev, st, policy)
 	}
 	var r protocol.ReportCheckResult
@@ -276,7 +280,7 @@ func (f ProjectReview) checked(item Item, ev Event, st projectReviewState, polic
 	report.Security, report.SecurityLost = st.Security, lost
 	st.Report, st.Checked = &report, true
 	// Going back needs a session for the report and one for its check.
-	if refuted > 0 && !st.Returned && item.SessionsUsed+2 <= policy.Budget {
+	if refuted > 0 && !st.Returned && !st.Dropping && item.SessionsUsed+2 <= policy.Budget {
 		st.Marked = marked
 		return f.sendBack(item, ev, st, policy, refuted)
 	}

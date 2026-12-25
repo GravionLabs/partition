@@ -194,3 +194,21 @@ func TestAProjectReviewGivesItsDataWithoutPlaceholders(t *testing.T) {
 		t.Errorf("prompt %q", d.Jobs[0].Prompt)
 	}
 }
+
+// A task taken back while its session runs gets no further session.
+func TestADroppedProjectReviewStartsNoFurtherSession(t *testing.T) {
+	r := newProjectRun(t, 0)
+	r.start()
+	r.send(flow.EventTaskDropped, `{}`)
+	if d := r.result("succeeded", reviewed); d.Step != flow.StepDropped || len(d.Jobs) != 0 {
+		t.Errorf("decision %+v", d)
+	}
+
+	r = newProjectRun(t, 0)
+	r.start()
+	r.result("succeeded", reviewed)
+	r.send(flow.EventTaskDropped, `{}`)
+	if d := r.result("succeeded", refutesFirst); d.Step != flow.StepDone || len(d.Jobs) != 0 {
+		t.Errorf("decision %+v", d)
+	}
+}
