@@ -81,6 +81,20 @@ routes:
 
 The key is known by `default` from v11 on and refused like the one before. What the review is told, and how much it can miss, is in [flow.md](flow.md#the-review-after-a-fix). A binary from before the key refuses it.
 
+A change of a page can be asked to come with a picture of it. `pictures` names the folders and files whose change needs one; [`deploy/partition.example.yaml`](../deploy/partition.example.yaml) switches it on for `web/`:
+
+```yaml
+flows:
+  standard:
+    flow: default
+    pictures: [web/]
+
+routes:
+  - policy: standard
+```
+
+A pull request that changes a file below `web/` is then merged only when its description links a picture on the branch `partition/pictures`. From v13 on the key also holds for work that touches none of these paths: every implement, review and fix job of the policy requires a worker with the tag `browser` ([`tags` of `worker.yaml`](worker.md#configuration)) and waits while none is connected. So give a repository without such pages a policy of its own without the key, with a route before the default. The key is known by `default` from v12 on and refused like the ones before; v12 only judges the merge, and the sessions are told about the pictures from v13 on. The rule as a whole is in [flow.md](flow.md#pictures-of-a-change).
+
 The policies may run different flows. `draft` opens a pull request and hands it over to a person at once, without a review, a fix or a merge ([flow.md](flow.md)):
 
 ```yaml

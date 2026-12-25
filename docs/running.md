@@ -252,6 +252,8 @@ First [create your GitHub App](github-app.md#create-your-app). Then, on `server`
 cp deploy/partition.example.yaml partition.yaml
 ```
 
+The policy of the example has `pictures: [web/]` ([pictures of a change](flow.md#pictures-of-a-change)): its implement, review and fix jobs wait for a worker with the tag `browser`. Give that tag to a machine that has a browser, or remove the key.
+
 In `partition.yaml`, set the id of your app and the file with its private key, which must have mode 0600:
 
 ```yaml

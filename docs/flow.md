@@ -278,7 +278,7 @@ The merge of the solution of a [conflicting release pull request](#a-conflicting
 
 ### Pictures of a change
 
-Tests of behavior do not show how a page looks. From v12 on a policy can name the paths whose change needs pictures, with `pictures` ([configuration.md](configuration.md#keys)); without the key no merge asks for pictures. The [protected paths](#protected-paths) are the other rule of v12.
+Tests of behavior do not show how a page looks. From v12 on a policy can name the paths whose change needs pictures, with `pictures` ([configuration.md](configuration.md#keys)); without the key no merge asks for pictures. [`deploy/partition.example.yaml`](../deploy/partition.example.yaml) switches it on with `pictures: [web/]`. The [protected paths](#protected-paths) are the other rule of v12.
 
 - **The paths** are folders and files of the repository; `web/` stands for every file below it. Patterns are not read. A pull request changes a path when it changes, adds or removes a file of it, or renames one into or out of it.
 - **The picture** is a link in the description of the pull request to a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` file on the branch `partition/pictures` of the same repository, at `github.com/<repo>/blob/` or `/raw/`, or at `raw.githubusercontent.com/<repo>/`. The link names the branch, not a commit of it. A link in an HTML comment does not count. Whether the file is there, and what it shows, is not read: the rule makes sure that somebody looked, and a person can see.
