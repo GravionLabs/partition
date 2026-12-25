@@ -442,3 +442,25 @@ func TestTheShapeOfTheReproduction(t *testing.T) {
 		t.Errorf("the Go type gives %s: %v", data, err)
 	}
 }
+
+func TestTheEffortOfAResultIsOptional(t *testing.T) {
+	body := func(usage string) []byte {
+		return []byte(`{"protocol_version":1,"lease_id":"l","fencing_token":1,"outcome":"failed","summary":"x.","usage":` + usage + `}`)
+	}
+	for usage, want := range map[string]string{
+		`{"effort":"high"}`: "high",
+		`{"turns":1}`:       "",
+		// As a dispatcher that does not know a field of the usage reads it.
+		`{"turns":1,"unknown":"high"}`: "",
+	} {
+		var r ResultRequest
+		if err := Decode(body(usage), &r); err != nil || r.Usage == nil || r.Usage.Effort != want {
+			t.Errorf("%s: %v, %+v", usage, err, r.Usage)
+		}
+	}
+	for _, usage := range []string{`{"effort":""}`, `{"effort":3}`} {
+		if err := Decode(body(usage), &ResultRequest{}); err == nil {
+			t.Errorf("%s: accepted", usage)
+		}
+	}
+}

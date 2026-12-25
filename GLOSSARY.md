@@ -144,6 +144,14 @@ Names: command line "running" in `partition status`; protocol `lease_id`, `lease
 
 _Avoid_: lock, claim, reservation
 
+### Part
+
+A part is one of the stretches the time from accepted to merged of an item is split into: waiting for the first session, the sessions of a role, waiting for a worker of a role, handed over to a person, and without a job or session.
+
+Names: command line the table of the parts of `partition report`; protocol none; labels none; web app none.
+
+_Avoid_: phase, stage
+
 ### Place
 
 A place is the turn of a waiting job among the jobs of its user that a free slot is all they wait for, in the order the claim would take them.
@@ -319,6 +327,14 @@ A tier is the model strength a session runs with, `standard` or `strong`.
 Names: command line `flows.<name>.roles.<role>.tier` in `partition.yaml`; protocol `tier`; labels none; web app none.
 
 _Avoid_: level, model (a harness names a model per tier)
+
+### Effort
+
+Effort is how much a session is to think, as the harness names it, such as `medium` or `high`; a worker may set it per tier.
+
+Names: command line `harnesses[].tiers.<tier>.effort` in `worker.yaml`; protocol `usage.effort`; labels none; web app none.
+
+_Avoid_: thinking budget, reasoning level
 
 ### Version
 

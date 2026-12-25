@@ -135,6 +135,11 @@ const CONTROL_ROOM = 'control-room';
       >
         <ng-container hxStatusBarEnd>
           <hx-status-item>{{ slots() }}</hx-status-item>
+          @if (redBases(); as red) {
+            <hx-status-item tone="error" [title]="red.detail">
+              <i class="pi pi-times-circle" aria-hidden="true"></i>&nbsp;{{ red.words }}
+            </hx-status-item>
+          }
           @if (differing(); as differing) {
             <hx-status-item tone="warn" [title]="differing.detail">
               <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>&nbsp;{{
@@ -178,6 +183,17 @@ export class App {
   protected readonly versions = computed<HxStatusBarVersion[]>(() => {
     const version = this.store.state()?.dispatcher_version;
     return version ? [{ label: 'dispatcher', value: version }] : [];
+  });
+  /** Which bases are red: one by its repository, more by their number; none without one. */
+  protected readonly redBases = computed(() => {
+    const red = this.store.state()?.red_bases ?? [];
+    if (!red.length) {
+      return null;
+    }
+    return {
+      words: red.length === 1 ? `The base of ${red[0].repo} is red` : `${red.length} bases are red`,
+      detail: red.map((b) => `${b.repo}: ${b.branch}`).join(', '),
+    };
   });
   /** The warning about workers that run another version than the dispatcher; none without one. */
   protected readonly differing = computed(() => {

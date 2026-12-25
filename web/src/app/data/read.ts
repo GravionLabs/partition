@@ -57,6 +57,8 @@ export interface ReadItem {
   priority?: 'high' | 'low';
   /** The high issue that makes this one count as high, as `owner/repo#n`. */
   raised_by?: string;
+  /** Its merge waits for the red base of its repository. */
+  waits_for_red_base?: boolean;
 }
 
 /** The answer of GET /v1/me: who the person is to the dispatcher. */
@@ -93,6 +95,16 @@ export interface ReadLease {
   expires_at: string;
 }
 
+export interface ReadRedBase {
+  repo: string;
+  branch: string;
+  /** The head of the base when it was seen red. */
+  commit: string;
+  since: string;
+  /** The link of the first failed check, if it has one. */
+  url?: string;
+}
+
 export interface ReadState {
   version: number;
   position: number;
@@ -117,6 +129,8 @@ export interface ReadState {
   rhythms?: ReadRhythm[];
   /** Absent without a limit for the cost of a day. */
   cost_limit?: ReadCostLimit;
+  /** The bases that are red; a dispatcher of an older release sends none. */
+  red_bases?: ReadRedBase[];
   /** How old the last good backup is. A dispatcher of an older release sends none. */
   backup?: ReadBackup;
 }

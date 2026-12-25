@@ -449,7 +449,7 @@ func TestCompleteFinalizesTheJob(t *testing.T) {
 			e.enqueue(repo, 1)
 			job := e.claim(w, free(1))
 			result := json.RawMessage(`{"number":57,"head_commit":"bcaf42d19b8a11dc86e3bee085f1db4e51448d2d"}`)
-			if err := e.store.Complete(e.ctx, w.WorkerID, job.LeaseRef, Completion{Outcome: outcome, Result: result, Summary: "Done."}); err != nil {
+			if err := e.store.Complete(e.ctx, w.WorkerID, job.LeaseRef, Completion{Outcome: outcome, Result: result, Summary: "Done.", Usage: &protocol.Usage{Effort: "high"}}); err != nil {
 				t.Fatal(err)
 			}
 			if got := e.jobState(job.JobID); got != state {
@@ -463,12 +463,16 @@ func TestCompleteFinalizesTheJob(t *testing.T) {
 			var payload struct {
 				Outcome string          `json:"outcome"`
 				Result  json.RawMessage `json:"result"`
+				Usage   map[string]any  `json:"usage"`
 			}
 			if err := json.Unmarshal(last.Payload, &payload); err != nil {
 				t.Fatal(err)
 			}
 			if last.Type != EventJobResult || payload.Outcome != string(outcome) {
 				t.Errorf("last event %s %s", last.Type, last.Payload)
+			}
+			if payload.Usage["effort"] != "high" {
+				t.Errorf("usage of the event: %v", payload.Usage)
 			}
 			if err := e.store.Complete(e.ctx, w.WorkerID, job.LeaseRef, Completion{Outcome: outcome}); !errors.Is(err, ErrLeaseLost) {
 				t.Errorf("second Complete = %v, want ErrLeaseLost", err)

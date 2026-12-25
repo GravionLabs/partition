@@ -2,6 +2,7 @@ package worker
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,5 +73,37 @@ func TestASessionThatDidNotStartHasNoUsage(t *testing.T) {
 	f.run(j)
 	if r := f.result(); r.Usage != nil {
 		t.Errorf("usage: %+v", r.Usage)
+	}
+}
+
+func TestASessionOfATierWithEffortPassesAndReportsIt(t *testing.T) {
+	for prompt, outcome := range map[string]protocol.Outcome{
+		"usage": protocol.OutcomeSucceeded,
+		// Without a result line the harness says nothing about itself.
+		"exit": protocol.OutcomeFailed,
+	} {
+		f := newFixture(t)
+		f.worker.config.Harnesses[0].Tiers["standard"] = Tier{Model: "tier-model", Effort: "high"}
+		f.run(job(prompt))
+		r := f.result()
+		if r.Outcome != outcome || r.Usage == nil || r.Usage.Effort != "high" {
+			t.Errorf("%s: %s, usage %+v", prompt, r.Outcome, r.Usage)
+		}
+		if args := f.traced("args"); !strings.Contains(args, "\n--effort\nhigh\n") {
+			t.Errorf("%s: arguments:\n%s", prompt, args)
+		}
+	}
+}
+
+func TestASessionOfATierWithoutEffortPassesAndReportsNone(t *testing.T) {
+	f := newFixture(t)
+	// The effort of another tier is not that of the session.
+	f.worker.config.Harnesses[0].Tiers["strong"] = Tier{Effort: "high"}
+	f.run(job("usage"))
+	if r := f.result(); r.Usage == nil || r.Usage.Effort != "" {
+		t.Errorf("usage: %+v", r.Usage)
+	}
+	if args := f.traced("args"); strings.Contains(args, "--effort") {
+		t.Errorf("arguments:\n%s", args)
 	}
 }

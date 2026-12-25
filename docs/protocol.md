@@ -270,9 +270,10 @@ Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has 
 | `duration_ms` | how long the harness ran, measured by the worker |
 | `turns` | turns of the session |
 | `cost_usd` | cost of the session in US dollars, as the harness names it |
+| `effort` | the effort the worker passed to the harness, when [the tier names one](worker.md#configuration); otherwise left out |
 | `models` | one entry per model, also those of subagents: `model`, `input_tokens` (without the cache), `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd` |
 
-A session that was stopped has no final figures. It then reports the duration and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
+A session that was stopped has no final figures. It then reports the duration, the effort it was started with and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
 
 ```json result.request pull_request
 {
@@ -286,6 +287,7 @@ A session that was stopped has no final figures. It then reports the duration an
     "duration_ms": 184200,
     "turns": 41,
     "cost_usd": 1.84,
+    "effort": "medium",
     "models": [
       {
         "model": "claude-opus-5-6",
@@ -528,6 +530,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
 - `priority` and `raised_by` of an item and of a blocked issue, see [read.md](read.md#priorities), absent for a normal one.
+- `red_bases`: the repositories whose base is red, and `waits_for_red_base` of an item whose merge waits for it, see [read.md](read.md#red-bases).
 - `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).

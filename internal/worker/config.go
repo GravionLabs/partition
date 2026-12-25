@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,15 +91,18 @@ type Harness struct {
 	Command string `yaml:"command"`
 	// Args are added to every session, for example the permission mode.
 	Args []string `yaml:"args"`
-	// Tiers says which model and arguments a tier of a job stands for.
+	// Tiers says which model, effort and arguments a tier of a job stands for.
 	Tiers map[string]Tier `yaml:"tiers"`
 }
 
 // Tier is how a session of one tier runs.
 type Tier struct {
 	// Model is used when the job names none.
-	Model string   `yaml:"model"`
-	Args  []string `yaml:"args"`
+	Model string `yaml:"model"`
+	// Effort is passed as --effort and reported with the usage; empty passes
+	// nothing, and the settings of the harness on the machine decide.
+	Effort string   `yaml:"effort"`
+	Args   []string `yaml:"args"`
 }
 
 // Duration is a time.Duration written as a Go duration string, "30s".
@@ -230,8 +235,24 @@ func (c *Config) complete() error {
 		if h.Command == "" {
 			h.Command = h.Harness
 		}
+		// Two levels would leave open which one the session ran with, and so
+		// what it reports.
+		for _, name := range slices.Sorted(maps.Keys(h.Tiers)) {
+			tier := h.Tiers[name]
+			if tier.Effort != "" && (namesEffort(h.Args) || namesEffort(tier.Args)) {
+				return fmt.Errorf("harness %q, tier %q names effort, and --effort is also in args: keep one of the two", h.Harness, name)
+			}
+		}
 	}
 	return nil
+}
+
+// namesEffort says whether the arguments hold the effort flag, with its value
+// as the next argument or in the same one.
+func namesEffort(args []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		return a == effortFlag || strings.HasPrefix(a, effortFlag+"=")
+	})
 }
 
 func (c *Config) checkShares() error {
