@@ -13,11 +13,12 @@ import (
 )
 
 type releaseJob struct {
-	If, Uses    string
-	Needs       []string
-	Permissions map[string]string
-	Outputs     map[string]string
-	Steps       []struct {
+	If, Uses        string
+	Needs           []string
+	Permissions     map[string]string
+	Outputs         map[string]string
+	ContinueOnError bool `yaml:"continue-on-error"`
+	Steps           []struct {
 		Name, ID, If, Uses, Run string
 		ContinueOnError         bool `yaml:"continue-on-error"`
 		With                    map[string]any
@@ -78,6 +79,9 @@ func TestReleaseWorkflowTakesThePictures(t *testing.T) {
 		if s.Name == "Take the pictures" && !s.ContinueOnError {
 			t.Error("a failure to take the pictures fails the run")
 		}
+	}
+	if !pictures.ContinueOnError {
+		t.Error("a failed job pictures fails the run")
 	}
 	release := jobs["release"]
 	if !slices.Contains(release.Needs, "pictures") || !strings.Contains(release.If, "!cancelled()") ||

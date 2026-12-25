@@ -97,6 +97,8 @@ jobs:
   pictures:
     name: Pictures
     needs: [build]
+    # Nothing that fails here fails the run, also not a setup step or the time limit.
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
