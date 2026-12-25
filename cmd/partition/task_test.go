@@ -340,3 +340,56 @@ func TestTaskStartRefusesASync(t *testing.T) {
 		t.Errorf("code %d, stderr %q", code, stderr.String())
 	}
 }
+
+func TestTaskStartProjectReviewGivesWhatIsKnown(t *testing.T) {
+	database := storetest.NewMigratedDatabase(t, store.Migrate)
+	t.Setenv(envDatabaseURL, database)
+	t.Setenv("GH_TOKEN", "gho_secret")
+	fail := false
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case fail || r.URL.Path != "/repos/o/r/issues" || r.Header.Get("Authorization") != "Bearer gho_secret":
+			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Query().Get("state") == "open":
+			fmt.Fprint(w, `[{"number":3,"title":"Open one"}]`)
+		default:
+			fmt.Fprint(w, `[{"number":4,"title":"Declined one","state_reason":"not_planned"}]`)
+		}
+	}))
+	defer hub.Close()
+	old := githubAPIURL
+	githubAPIURL = hub.URL
+	defer func() { githubAPIURL = old }()
+
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"task", "start", "project-review", "o/r"}, &stdout, &stderr); code != 0 ||
+		!strings.Contains(stdout.String(), "of kind project-review") {
+		t.Fatalf("%d %q %q", code, stdout.String(), stderr.String())
+	}
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	var input string
+	if err := pool.QueryRow(ctx, `SELECT payload->>'input' FROM events WHERE type = 'task.requested'`).Scan(&input); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(input, `#3 "Open one"`) || !strings.Contains(input, `#4 "Declined one"`) {
+		t.Errorf("input %q", input)
+	}
+
+	// Without the issues no task starts.
+	fail = true
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"task", "start", "project-review", "o/r", "--cause", "x"}, &stdout, &stderr); code != 1 ||
+		!strings.Contains(stderr.String(), "reading the issues of o/r") || strings.Contains(stderr.String(), "gho_secret") {
+		t.Errorf("%d %q", code, stderr.String())
+	}
+	var tasks int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM events WHERE type = 'task.requested'`).Scan(&tasks); err != nil || tasks != 1 {
+		t.Errorf("%d tasks, %v", tasks, err)
+	}
+}
