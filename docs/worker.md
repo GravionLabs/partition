@@ -173,6 +173,7 @@ The worktrees of a repository share one clone, so a session can write its hooks 
 | `credential.helper`, also for a URL | drops every helper and names yours again |
 | `remote.origin.uploadpack` | fetches with yours, else `git-upload-pack`, and fetches nothing lazily into a partial clone |
 | `ext::` URLs | never allows the `ext` transport, also when your config does |
+| other transports, as `<name>::` URLs or `remote.origin.vcs`, and aliases as their helper (`alias.remote-<name>`) | allows only `file`, `git`, `http`, `https` and `ssh`, plus those your config allows (`protocol.<name>.allow`) and without those it forbids, or what `GIT_ALLOW_PROTOCOL` of your environment lists. So a remote helper of your own needs `protocol.<name>.allow`. For each allowed transport it takes your alias `remote-<name>`, else one that fails |
 | a group of remotes named `origin` | does not fetch; the job fails |
 | `filter.<name>.smudge`, `.clean`, `.process` | applies your filter of that name, else none |
 | `gc.recentObjectsHook` | leaves the automatic maintenance out |

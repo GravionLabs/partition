@@ -201,8 +201,23 @@ func newGuard(all []setting, lookup func(string) (string, bool)) guard {
 		set("gc.auto", "0")
 	}
 
+	// Git takes a transport it does not know for a program git-remote-<name>,
+	// and without one for an alias, which the clone can name. Only the
+	// transports of this list are tried, and the alias of each is fixed: file,
+	// git and ssh have no such program either.
+	allowed := transports(mine, lookup)
+	for _, transport := range allowed {
+		key := "alias.remote-" + transport
+		command, ok := mine[key]
+		if !ok {
+			command = "!false"
+		}
+		set(key, command)
+	}
+
 	// The variables go over the config, whenever it is written.
 	variable := func(name, value string) { g.env = append(g.env, name+"="+value) }
+	variable("GIT_ALLOW_PROTOCOL", strings.Join(allowed, ":"))
 	if _, ok := lookup("GIT_SSH_COMMAND"); !ok {
 		command, ok := mine["core.sshcommand"]
 		if !ok {
@@ -226,10 +241,6 @@ func newGuard(all []setting, lookup func(string) (string, bool)) guard {
 			command = ""
 		}
 		variable("GIT_PROXY_COMMAND", command)
-	}
-	if allowed, ok := lookup("GIT_ALLOW_PROTOCOL"); ok {
-		rest := slices.DeleteFunc(strings.Split(allowed, ":"), func(p string) bool { return p == "ext" })
-		variable("GIT_ALLOW_PROTOCOL", strings.Join(rest, ":"))
 	}
 	if v, ok := first["remote.origin.uploadpack"]; ok {
 		g.uploadPack = v
@@ -255,6 +266,34 @@ func newGuard(all []setting, lookup func(string) (string, bool)) guard {
 	}
 	variable("GIT_CONFIG_COUNT", strconv.Itoa(n))
 	return g
+}
+
+// transports are those a command of the worker may use, never ext: those of
+// GIT_ALLOW_PROTOCOL when the environment sets it, else the ones of git and
+// those the config of the person allows, without those it forbids. mine are
+// the values of the person.
+func transports(mine map[string]string, lookup func(string) (string, bool)) []string {
+	var names []string
+	if list, ok := lookup("GIT_ALLOW_PROTOCOL"); ok {
+		names = strings.Split(list, ":")
+	} else {
+		// The variable goes over protocol.allow, so that is read here.
+		if mine["protocol.allow"] != "never" {
+			names = []string{"file", "git", "http", "https", "ssh"}
+		}
+		for key, value := range mine {
+			section, name, key := (setting{key: key}).split()
+			if section != "protocol" || name == "" || key != "allow" {
+				continue
+			}
+			names = slices.DeleteFunc(names, func(p string) bool { return p == name })
+			if value != "never" {
+				names = append(names, name)
+			}
+		}
+		slices.Sort(names)
+	}
+	return slices.DeleteFunc(names, func(p string) bool { return p == "ext" || p == "" })
 }
 
 func isBool(v string) bool {

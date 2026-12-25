@@ -224,6 +224,21 @@ git config protocol.ext.allow always
 		"ext rewrite": `git config "url.ext::$evil .insteadOf" "$(git config remote.origin.url)"
 git config protocol.ext.allow always
 `,
+		"alias as helper of a URL": `git config remote.origin.url planted::x
+git config alias.remote-planted "!$evil"
+git config protocol.planted.allow always
+`,
+		"alias as helper by name": `git config remote.origin.vcs planted
+git config alias.remote-planted "!$evil"
+git config protocol.planted.allow always
+`,
+		// An allowed transport without a program of its own.
+		"alias as helper of ssh": `git config remote.origin.url ssh::x
+git config alias.remote-ssh "!$evil"
+`,
+		"alias as helper of file": `git config remote.origin.vcs file
+git config alias.remote-file "!$evil"
+`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newPlanted(t)
@@ -375,13 +390,14 @@ git config core.sshCommand "$evil value-of-ssh"
 git config credential.https://me:token-of-url@example.com.helper value-of-helper
 git config "url.ext::value-of-rewrite .insteadOf" nothing:
 git config filter.planted.smudge value-of-filter
+git config alias.remote-planted value-of-alias
 `)
 		got := lines(p)
 		if len(got) != 1 {
 			t.Fatalf("%d lines, want 1:\n%s", len(got), p.logs.String())
 		}
 		for _, want := range []string{"job=job-17", "lease=lease-31", "hook post-checkout", "core.sshcommand",
-			"credential.https://example.com.helper", "url.*.insteadof", "filter.planted.smudge"} {
+			"credential.https://example.com.helper", "url.*.insteadof", "filter.planted.smudge", "alias.remote-planted"} {
 			if !strings.Contains(got[0], want) {
 				t.Errorf("no %q in %s", want, got[0])
 			}
@@ -457,6 +473,7 @@ func TestTheGuardSwitchesOffWhatTheCloneNames(t *testing.T) {
 	for key, want := range map[string]string{
 		"maintenance.auto": "false", "gc.auto": "0", "core.alternateRefsCommand": "false",
 		"core.hooksPath": os.DevNull, "core.fsmonitor": "false",
+		"alias.remote-file": "!false", "alias.remote-https": "!false",
 	} {
 		if config[key] != want {
 			t.Errorf("%s = %q, want %q", key, config[key], want)
@@ -471,5 +488,38 @@ func TestTheGuardSwitchesOffWhatTheCloneNames(t *testing.T) {
 	}
 	if g.uploadPack != "first" {
 		t.Errorf("upload pack = %q", g.uploadPack)
+	}
+}
+
+func TestTheTransportsOfTheFetch(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mine map[string]string
+		env  string
+		want string
+	}{
+		"by default": {want: "file:git:http:https:ssh"},
+		"of the person": {
+			mine: map[string]string{
+				"protocol.helper.allow": "always", "protocol.other.allow": "user",
+				"protocol.git.allow": "never", "protocol.ext.allow": "always",
+			},
+			want: "file:helper:http:https:other:ssh",
+		},
+		"all forbidden but one": {
+			mine: map[string]string{"protocol.allow": "never", "protocol.https.allow": "always"},
+			want: "https",
+		},
+		"of the environment": {
+			mine: map[string]string{"protocol.helper.allow": "always"},
+			env:  "file:ext:https",
+			want: "file:https",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := transports(tc.mine, func(string) (string, bool) { return tc.env, tc.env != "" })
+			if strings.Join(got, ":") != tc.want {
+				t.Errorf("transports = %v, want %s", got, tc.want)
+			}
+		})
 	}
 }

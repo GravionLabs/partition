@@ -143,6 +143,8 @@ func hashFile(path string) (string, error) {
 func runsProgram(s setting) bool {
 	section, sub, name := s.split()
 	switch section {
+	case "alias":
+		return true
 	case "core":
 		return slices.Contains([]string{"hookspath", "fsmonitor", "sshcommand", "askpass", "gitproxy", "alternaterefscommand"}, name)
 	case "credential":
