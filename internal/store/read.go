@@ -253,6 +253,21 @@ type Review struct {
 // all ($1) or as its user ($2), by the map of repositories to users ($3).
 const itemVisible = `($1 OR coalesce(u.name, $3::jsonb ->> lower(i.repo)) = $2)`
 
+// SeesRepo says whether the reader sees what belongs to a repository and to no
+// item: as its user, by the map of repositories to users, or because they see
+// all.
+func (r Reader) SeesRepo(repoUsers map[string]string, name string) bool {
+	if r.All {
+		return true
+	}
+	for repo, user := range repoUsers {
+		if strings.EqualFold(repo, name) {
+			return user == r.User
+		}
+	}
+	return false
+}
+
 // VisibleItems returns the items the reader may see, by the rule of the state.
 func (s *Store) VisibleItems(ctx context.Context, reader Reader, repoUsers map[string]string) (map[ItemRef]bool, error) {
 	users, err := repoUsersJSON(repoUsers)
@@ -503,17 +518,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			state.WaitingJobs[i].judge(queue)
 		}
 		// hidden says that a repository is none of the reader's.
-		hidden := func(name string) bool {
-			if reader.All {
-				return false
-			}
-			for repo, user := range repoUsers {
-				if strings.EqualFold(repo, name) {
-					return user != reader.User
-				}
-			}
-			return true
-		}
+		hidden := func(name string) bool { return !reader.SeesRepo(repoUsers, name) }
 		state.Pauses = slices.DeleteFunc(slices.Clone(pauses), func(p Pause) bool { return p.Repo != "" && hidden(p.Repo) })
 		if day != nil {
 			day.Unknown = slices.DeleteFunc(day.Unknown, func(u UncostedSession) bool { return hidden(u.Repo) })

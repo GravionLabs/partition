@@ -1,0 +1,417 @@
+package dispatcher
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"reflect"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/report"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// Texts no report must hold.
+const (
+	secretFinding = "SECRET-FINDING-TEXT"
+	secretReason  = "SECRET-HANDOVER-REASON"
+)
+
+func reportPath(since, until time.Time, repo string) string {
+	q := url.Values{"since": {since.Format(time.RFC3339)}, "until": {until.Format(time.RFC3339)}}
+	if repo != "" {
+		q.Set("repo", repo)
+	}
+	return protocol.PathReport + "?" + q.Encode()
+}
+
+// reportWorld is a dispatcher with a worker of each of two users.
+type reportWorld struct {
+	*env
+	workers map[string]int64
+	keys    int
+}
+
+func newReportWorld(t *testing.T) *reportWorld {
+	t.Helper()
+	w := &reportWorld{env: newEnv(t, readOptions()), workers: map[string]int64{}}
+	for user, name := range map[string]string{"owner": repo, "guest": otherRepo} {
+		w.must(w.store.CreateUser(w.ctx, user))
+		w.must(w.store.GrantRepo(w.ctx, user, name))
+		token, err := w.store.CreateToken(w.ctx, user, "laptop")
+		w.must(err)
+		id, err := w.store.Authenticate(w.ctx, token)
+		w.must(err)
+		w.workers[user] = id.WorkerID
+		w.must(w.store.RegisterWorker(w.ctx, id.WorkerID, store.Registration{
+			Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"personal"}}}, Slots: 2,
+		}))
+	}
+	return w
+}
+
+func (w *reportWorld) must(err error) {
+	w.t.Helper()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// add appends an event, of an item unless ref is nil.
+func (w *reportWorld) add(ref *store.ItemRef, source, typ, payload string) {
+	w.t.Helper()
+	w.keys++
+	_, _, err := w.store.AppendEvent(w.ctx, store.NewEvent{
+		Source: source, Key: fmt.Sprintf("report/%d", w.keys), Type: typ, Item: ref, Payload: []byte(payload),
+	})
+	w.must(err)
+	w.clock.Advance(time.Minute)
+}
+
+func (w *reportWorld) accept(ref store.ItemRef) {
+	w.t.Helper()
+	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
+		return w.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: flow.StepImplement})
+	}))
+	w.add(&ref, events.SourceGitHub, events.ItemAccepted, `{"number":1}`)
+}
+
+func (w *reportWorld) step(ref store.ItemRef, to string) {
+	w.t.Helper()
+	w.add(&ref, store.SourceDispatcher, flow.EventStepChanged, `{"to":"`+to+`"}`)
+}
+
+// session runs a session of a minute; a negative cost is not known.
+func (w *reportWorld) session(user string, ref store.ItemRef, role string, cost float64, result string) {
+	w.t.Helper()
+	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
+		_, err := w.store.EnqueueJob(ctx, tx, store.JobSpec{User: user, Item: ref, Session: protocol.Session{
+			Role: role, Tier: "standard", Harness: "claude", Prompt: "p", Base: "main", Ref: "main",
+		}})
+		return err
+	}))
+	job, err := w.store.ClaimJob(w.ctx, w.workers[user], store.Capabilities{FreeSlots: 2})
+	w.must(err)
+	if job == nil {
+		w.t.Fatal("no job")
+	}
+	w.clock.Advance(time.Minute)
+	c := store.Completion{Outcome: protocol.OutcomeSucceeded, Summary: "s"}
+	if cost >= 0 {
+		c.Usage = &protocol.Usage{CostUSD: &cost}
+	}
+	if result != "" {
+		c.Result = []byte(result)
+	}
+	w.must(w.store.Complete(w.ctx, w.workers[user], job.LeaseRef, c))
+}
+
+func (w *reportWorld) handover(ref store.ItemRef, code string) {
+	w.t.Helper()
+	w.step(ref, flow.StepHandover)
+	if code != "" {
+		code = `,"code":"` + code + `"`
+	}
+	w.add(&ref, store.SourceDispatcher, EventTrackerWrite,
+		`{"action":{"kind":"handover","reason":"`+secretReason+`"`+code+`}}`)
+}
+
+// repoData appends a red base, a flaky check and the bug issues of a
+// repository: one caused by the item cause and one without a cause.
+func (w *reportWorld) repoData(name string, cause, issue int) {
+	w.t.Helper()
+	w.add(nil, events.SourceGitHub, events.BaseRed, `{"repo":"`+name+`"}`)
+	w.add(nil, events.SourceGitHub, events.BaseGreen, `{"repo":"`+name+`"}`)
+	data, err := json.Marshal(events.FlakyCheck{Repo: name, Check: "verify of " + name, Commit: "abc", FailedAt: w.clock.Now()})
+	w.must(err)
+	w.add(nil, events.SourceGitHub, events.CheckFlaky, string(data))
+	for i, item := range []int{cause, 0} {
+		data, err := json.Marshal(events.Defect{Repo: name, Issue: issue + i, Item: item, CreatedAt: w.clock.Now()})
+		w.must(err)
+		w.add(nil, events.SourceGitHub, events.DefectReported, string(data))
+	}
+}
+
+var (
+	ownMerged, ownHandedOver = store.ItemRef{Repo: repo, Number: 1}, store.ItemRef{Repo: repo, Number: 2}
+	othersMerged             = store.ItemRef{Repo: otherRepo, Number: 3}
+	othersHandedOver         = store.ItemRef{Repo: otherRepo, Number: 4}
+)
+
+// scenario gives owner a merged and a handed-over item and guest the same with
+// other figures.
+func (w *reportWorld) scenario() {
+	w.t.Helper()
+	finding := `{"verdict":"changes_requested","commit":"abc","findings":[{"kind":"test-missing","path":"a.go","text":"` +
+		secretFinding + `"}]}`
+	w.accept(ownMerged)
+	w.session("owner", ownMerged, flow.RoleImplement, 1, `{"number":11,"head_commit":"abc"}`)
+	w.session("owner", ownMerged, flow.RoleReview, 0.5, finding)
+	w.session("owner", ownMerged, flow.RoleReview, -1, `{"verdict":"approve","commit":"abc"}`)
+	w.add(&ownMerged, store.SourceDispatcher, flow.EventMergeDone, `{}`)
+	w.step(ownMerged, flow.StepMerged)
+	w.accept(ownHandedOver)
+	w.handover(ownHandedOver, "merge_failed")
+
+	w.accept(othersMerged)
+	w.session("guest", othersMerged, flow.RoleImplement, 7, `{"number":13,"head_commit":"abc"}`)
+	w.session("guest", othersMerged, flow.RoleReview, 2, `{"verdict":"approve","commit":"abc"}`)
+	w.add(&othersMerged, store.SourceDispatcher, flow.EventPullRead, `{"conflict":true}`)
+	w.add(&othersMerged, store.SourceDispatcher, flow.EventMergeDone, `{}`)
+	w.step(othersMerged, flow.StepMerged)
+	w.accept(othersHandedOver)
+	w.handover(othersHandedOver, "")
+
+	w.repoData(repo, 1, 100)
+	w.repoData(otherRepo, 3, 200)
+}
+
+// report asks for the report of the day of the scenario.
+func (w *reportWorld) report(token, name string) (protocol.ReadReport, string) {
+	w.t.Helper()
+	resp := get(w.t, w.ctx, w.http.Client(), w.http.URL+reportPath(start, start.Add(24*time.Hour), name), token)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		w.t.Fatalf("report: %d %s %v", resp.StatusCode, body, err)
+	}
+	if err := protocol.ValidateReadReport(body); err != nil {
+		w.t.Fatalf("%v\n%s", err, body)
+	}
+	var out protocol.ReadReport
+	w.must(json.Unmarshal(body, &out))
+	return out, string(body)
+}
+
+func number(f *float64) float64 {
+	if f == nil {
+		return -1
+	}
+	return *f
+}
+
+func TestTheReportHasTheCountsRatesAndItemsOfWhatTheReaderMaySee(t *testing.T) {
+	w := newReportWorld(t)
+	w.scenario()
+
+	got, body := w.report(w.readToken("owner", false), "")
+	for name, count := range map[string][2]int{
+		"merged": {got.Merged, 1}, "handovers": {got.Handovers, 1}, "conflicts": {got.Conflicts, 0},
+		"faults": {got.FaultsAfterMerge, 1}, "fault list": {len(got.Faults), 1},
+		"without cause": {len(got.WithoutCause), 1}, "unknown causes": {len(got.UnknownCauses), 0},
+		"bases": {len(got.Bases), 1}, "flaky": {len(got.FlakyChecks), 1}, "items": {len(got.Items), 2},
+	} {
+		if count[0] != count[1] {
+			t.Errorf("owner, %s: %d, want %d", name, count[0], count[1])
+		}
+	}
+	if strings.Contains(body, otherRepo) {
+		t.Errorf("owner sees a repository of another user: %s", body)
+	}
+	r := got.Rates
+	if number(r.FirstRoundApprovalShare) != 0 || r.FirstRoundReviews != 1 || number(r.ReviewRoundsPerItem) != 1 ||
+		number(r.HandoverRate) != 0.5 || number(r.FaultsPerMergedItem) != 1 || number(r.CostPerMergedItemUSD) != 1.5 ||
+		r.CostSessions != (protocol.ReadCoverage{Known: 2, Sessions: 3}) ||
+		!reflect.DeepEqual(r.HandoverCodes, []protocol.ReadReportCode{{Code: "merge_failed", Count: 1}}) ||
+		!reflect.DeepEqual(r.NewFindings, []protocol.ReadReportKind{{Kind: "test-missing", PerMergedItem: 1}}) {
+		t.Errorf("owner, rates: %s", body)
+	}
+	first := got.Items[0]
+	if first.Number != 1 || first.Outcome != report.Merged || first.LeadSeconds == nil || first.CostUSD == nil ||
+		*first.CostUSD != 1.5 || first.SessionsWithoutCost != 1 || first.ReviewRounds != 2 ||
+		!reflect.DeepEqual(first.Sessions, map[string]int{flow.RoleImplement: 1, flow.RoleReview: 2}) {
+		t.Errorf("owner, item: %+v", first)
+	}
+	if other := got.Items[1]; other.Outcome != report.HandedOver || other.LeadSeconds != nil || other.CostUSD != nil {
+		t.Errorf("owner, item handed over: %+v", other)
+	}
+
+	got, body = w.report(w.readToken("guest", false), "")
+	if got.Merged != 1 || got.Conflicts != 1 || len(got.Items) != 2 || len(got.Faults) != 1 || len(got.Bases) != 1 ||
+		len(got.FlakyChecks) != 1 || len(got.WithoutCause) != 1 || strings.Contains(body, repo) {
+		t.Errorf("guest: %s", body)
+	}
+	if number(got.Rates.FirstRoundApprovalShare) != 1 || number(got.Rates.CostPerMergedItemUSD) != 9 ||
+		!reflect.DeepEqual(got.Rates.HandoverCodes, []protocol.ReadReportCode{{Code: "unknown", Count: 1}}) ||
+		len(got.Rates.NewFindings) != 0 {
+		t.Errorf("guest, rates: %s", body)
+	}
+	// A repository of another user has nothing for them.
+	got, body = w.report(w.readToken("guest", false), repo)
+	if got.Merged != 0 || len(got.Items)+len(got.Bases)+len(got.FlakyChecks)+len(got.Faults)+
+		len(got.WithoutCause)+len(got.UnknownCauses) != 0 {
+		t.Errorf("guest, a repository of another: %s", body)
+	}
+
+	for _, secret := range []string{secretFinding, secretReason} {
+		if _, all := w.report(w.readToken("guest", true), ""); strings.Contains(all, secret) {
+			t.Errorf("the report has %s: %s", secret, all)
+		}
+	}
+}
+
+// commandReport is what partition report --format json writes, by its names.
+type commandReport struct {
+	Totals struct {
+		Merged       int `json:"merged"`
+		MergedByHand int `json:"merged_by_hand"`
+		Reverted     int `json:"reverted"`
+		Handovers    int `json:"handovers"`
+		Conflicts    int `json:"conflicts"`
+		Repairs      struct {
+			Sessions int `json:"sessions"`
+			GaveBack int `json:"gave_back"`
+		} `json:"repairs"`
+		Stopped     int `json:"stopped_sessions"`
+		LeaseLosses int `json:"lease_losses"`
+	} `json:"totals"`
+	Defects struct {
+		Faults        int                      `json:"faults"`
+		List          []protocol.ReadReportBug `json:"list"`
+		PerMergedItem *float64                 `json:"faults_per_merged_item"`
+	} `json:"defects"`
+	Bases []protocol.ReadReportBase  `json:"bases"`
+	Flaky []protocol.ReadReportFlaky `json:"flaky_checks"`
+	Rates protocol.ReadReportRates   `json:"rates"`
+	Items []struct {
+		Number  int    `json:"number"`
+		Outcome string `json:"outcome"`
+		Lead    *int64 `json:"lead_seconds"`
+		Rounds  int    `json:"review_rounds"`
+		Cost    struct {
+			USD     *float64 `json:"usd"`
+			Unknown int      `json:"sessions_without_cost"`
+		} `json:"cost"`
+	} `json:"items"`
+}
+
+func TestWhoSeesAllGetsTheNumbersOfTheCommand(t *testing.T) {
+	w := newReportWorld(t)
+	w.scenario()
+	token := w.readToken("owner", true)
+	for _, name := range []string{"", otherRepo} {
+		got, body := w.report(token, name)
+		read, err := report.Read(w.ctx, w.store, start, start.Add(24*time.Hour), name)
+		w.must(err)
+		data, err := json.Marshal(read)
+		w.must(err)
+		var want commandReport
+		w.must(json.Unmarshal(data, &want))
+
+		x := want.Totals
+		if a, b := []int{got.Merged, got.MergedByHand, got.Reverted, got.Handovers, got.Conflicts, got.RepairSessions,
+			got.RepairsGaveBack, got.StoppedSessions, got.LeaseLosses, got.FaultsAfterMerge},
+			[]int{x.Merged, x.MergedByHand, x.Reverted, x.Handovers, x.Conflicts, x.Repairs.Sessions,
+				x.Repairs.GaveBack, x.Stopped, x.LeaseLosses, want.Defects.Faults}; !reflect.DeepEqual(a, b) || got.Merged == 0 {
+			t.Errorf("%q: counts %v, want %v", name, a, b)
+		}
+		if !reflect.DeepEqual(got.Rates, want.Rates) || !reflect.DeepEqual(got.Bases, want.Bases) ||
+			!reflect.DeepEqual(got.FlakyChecks, want.Flaky) || !reflect.DeepEqual(got.Faults, want.Defects.List) ||
+			number(got.Rates.FaultsPerMergedItem) != number(want.Defects.PerMergedItem) {
+			t.Errorf("%q: %s\nwant %s", name, body, data)
+		}
+		if len(got.Items) != len(want.Items) {
+			t.Fatalf("%q: %d items, want %d", name, len(got.Items), len(want.Items))
+		}
+		for i, item := range want.Items {
+			g := got.Items[i]
+			if g.Number != item.Number || g.Outcome != item.Outcome || !reflect.DeepEqual(g.LeadSeconds, item.Lead) ||
+				g.ReviewRounds != item.Rounds || !reflect.DeepEqual(g.CostUSD, item.Cost.USD) ||
+				g.SessionsWithoutCost != item.Cost.Unknown {
+				t.Errorf("%q: item %+v, want %+v", name, g, item)
+			}
+		}
+	}
+}
+
+func TestAFigureOfTheReportWithoutDataIsNull(t *testing.T) {
+	w := newReportWorld(t)
+	_, body := w.report(w.readToken("owner", true), "")
+	for _, field := range []string{
+		"median_merge_to_report_seconds", "first_round_approval_share", "review_rounds_per_item",
+		"new_findings_per_merged_item", "handover_rate", "faults_per_merged_item", "cost_usd_per_merged_item",
+	} {
+		if !strings.Contains(body, `"`+field+`":null`) {
+			t.Errorf("%s is not null: %s", field, body)
+		}
+	}
+}
+
+func TestAPeriodOfTheReportIsAtMost31Days(t *testing.T) {
+	w := newReportWorld(t)
+	token := w.readToken("owner", false)
+	for path, want := range map[string]int{
+		reportPath(start, start.Add(31*24*time.Hour), ""):             http.StatusOK,
+		reportPath(start, start.Add(31*24*time.Hour+time.Second), ""): http.StatusBadRequest,
+		reportPath(start, start, ""):                                  http.StatusBadRequest,
+		protocol.PathReport:                                           http.StatusBadRequest,
+		protocol.PathReport + "?since=2030-01-01&until=2030-01-02":    http.StatusBadRequest,
+	} {
+		resp := get(t, w.ctx, w.http.Client(), w.http.URL+path, token)
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("%s = %d, want %d", path, resp.StatusCode, want)
+		}
+	}
+	resp := get(t, w.ctx, w.http.Client(), w.http.URL+reportPath(start, start.Add(time.Hour), ""), "")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("without a token: %d", resp.StatusCode)
+	}
+}
+
+func TestALinkedPersonReadsTheirReport(t *testing.T) {
+	e := newWebEnv(t)
+	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.LinkAccount(e.ctx, "alice", "account-1"); err != nil {
+		t.Fatal(err)
+	}
+	path := reportPath(start, start.Add(time.Hour), "")
+	resp, body := e.request(http.MethodGet, path, "Bearer "+e.issuer.Token("account-1", e.clock.Now(), nil))
+	if resp.StatusCode != http.StatusOK || protocol.ValidateReadReport([]byte(body)) != nil {
+		t.Errorf("report: %d %s", resp.StatusCode, body)
+	}
+	resp, body = e.request(http.MethodGet, path, "Bearer "+e.issuer.Token("account-2", e.clock.Now(), nil))
+	if resp.StatusCode == http.StatusOK {
+		t.Errorf("a person without a link: %s", body)
+	}
+}
+
+func TestRequestsForOneReportReadTheLogOnce(t *testing.T) {
+	w := newReportWorld(t)
+	var reads atomic.Int32
+	w.server.readReport = func(ctx context.Context, s *store.Store, reader store.Reader, users map[string]string,
+		since, until time.Time, name string) (report.Report, error) {
+		reads.Add(1)
+		// The others come while this one reads.
+		time.Sleep(200 * time.Millisecond)
+		return report.ReadFor(ctx, s, reader, users, since, until, name)
+	}
+	token := w.readToken("owner", false)
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			resp := get(t, w.ctx, w.http.Client(), w.http.URL+reportPath(start, start.Add(time.Hour), ""), token)
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Errorf("status %d", resp.StatusCode)
+			}
+		})
+	}
+	wg.Wait()
+	if n := reads.Load(); n != 1 {
+		t.Errorf("read %d times, want 1", n)
+	}
+}
