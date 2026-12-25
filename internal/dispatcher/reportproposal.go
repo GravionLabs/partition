@@ -33,6 +33,9 @@ type reportFinding struct {
 	// review is set for a finding of a project review: item is then its task
 	// and published the event with which it ended.
 	review *protocol.ProjectFinding
+	// check is set for a point of a release check: item and published are then
+	// as for a review, and finding is empty.
+	check *checkedPoint
 }
 
 // severities are those of a finding, the most severe first.
@@ -125,6 +128,9 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 		}
 	}
 	print := findingFingerprint(found.finding)
+	if found.check != nil {
+		print = checkFingerprint(found.check.point)
+	}
 	record.Fingerprints = []string{print}
 	var completed []events.ProposalIssue
 	// The proposals of project reviews and the others have a limit each.
@@ -169,7 +175,9 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 	}
 	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints}
 	var issue events.NewProposal
-	if review {
+	if found.check != nil {
+		issue = checkIssue(mark, *found, failedBefore)
+	} else if review {
 		// The log knows no file of a task.
 		issue = reviewIssue(mark, *found, failedBefore)
 		issue.Labels = append(issue.Labels, labels...)

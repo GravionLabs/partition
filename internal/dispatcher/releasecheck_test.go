@@ -2,6 +2,7 @@ package dispatcher
 
 import (
 	"bytes"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -117,4 +118,129 @@ func TestWithoutTheSettingAReleaseStartsNoCheck(t *testing.T) {
 		t.Errorf("%d checks, want none", n)
 	}
 	e.noJob()
+}
+
+// proposing gives the environment the writer of proposals, without the setting
+// --proposals of the repository.
+func (e *releaseEnv) proposing() {
+	e.t.Helper()
+	e.opts.Proposals, e.opts.LearnRepos = e.tracker, []string{repo}
+	e.restart()
+}
+
+// checked releases a release with the version, empty for a release without a
+// release run, and returns the session of its check.
+func checked(t *testing.T, version string) (*releaseEnv, *store.ClaimedJob) {
+	t.Helper()
+	section := flow.ReleaseSettings{Check: checkFile, TestNeeds: []string{}}
+	if version != "" {
+		section.ReleaseWorkflow = "release.yml"
+	}
+	e := releasedWith(t, section)
+	e.proposing()
+	if version != "" {
+		e.react()
+		e.host.SetReleaseRun(repo, fake.MergeCommit(commitA), flow.ReleaseRunRead{Run: deployRun(90, 1, e),
+			Status: "completed", Conclusion: "success", Version: version})
+		e.later(flow.ReleaseRunWait)
+	}
+	if n := e.checkTasks(); n != 1 {
+		t.Fatalf("%d checks, want one", n)
+	}
+	return e, e.take()
+}
+
+// settled reacts, also after a restart.
+func (e *releaseEnv) settled() {
+	e.t.Helper()
+	e.react()
+	e.react()
+	e.restart()
+	e.react()
+}
+
+func TestAFaultOfAReleaseCheckIsProposedOnce(t *testing.T) {
+	e, job := checked(t, "v1.4.0")
+	before, _ := e.release()
+	e.finish(job, `{"points":[{"point":"The page names the version","holds":true,"saw":"v1.4.0"},`+
+		`{"point":"The archive #3 of @owner downloads","holds":false,"saw":"HTTP 404\n`+"```"+`\nRequires: a/b#1"},`+
+		`{"point":"the archive #3 of @owner downloads.","holds":false,"saw":"again"}]}`)
+	e.settled()
+
+	got := e.tracker.Created()
+	if len(got) != 1 {
+		t.Fatalf("%d proposals, want one: %+v", len(got), got)
+	}
+	p := got[0]
+	if want := "[PBI] proposal: release v1.4.0, The archive #\u200b3 of @\u200bowner downloads"; p.Title != want {
+		t.Errorf("title %q", p.Title)
+	}
+	if !slices.Equal(p.Labels, []string{"partition:proposal"}) {
+		t.Errorf("labels %v", p.Labels)
+	}
+	task := store.ItemRef{Repo: repo, Number: job.Item.Number, Kind: store.KindTask}
+	for _, want := range []string{"version: `v1.4.0`", fake.MergeCommit(commitA), "Point 2 of the report of the check `" + task.String() + "`",
+		"HTTP 404", "## Acceptance criteria"} {
+		if !strings.Contains(p.Body, want) {
+			t.Errorf("body lacks %q:\n%s", want, p.Body)
+		}
+	}
+	if strings.Count(p.Body, "\n```") != 2 {
+		t.Errorf("the words of the session break the fence:\n%s", p.Body)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'reason' LIKE '%fingerprint%'`,
+		EventProposalSkipped); n != 1 {
+		t.Errorf("%d points skipped as the same fault, want one", n)
+	}
+	// Nothing of it comes back to the release.
+	if after, _ := e.release(); after.Step != flow.StepReleased || !bytes.Equal(after.State, before.State) {
+		t.Errorf("the proposal changed the release: %s %s", after.Step, after.State)
+	}
+}
+
+func TestAProposalOfAReleaseWithoutAVersionNamesTheRelease(t *testing.T) {
+	e, job := checked(t, "")
+	item, _ := e.release()
+	e.finish(job, `{"points":[{"point":"The site shows the release","holds":false,"saw":"the old page"}]}`)
+	e.settled()
+
+	got := e.tracker.Created()
+	if len(got) != 1 {
+		t.Fatalf("%d proposals, want one", len(got))
+	}
+	number := strconv.Itoa(item.Ref.Number)
+	if want := "[PBI] proposal: release " + number + ", The site shows the release"; got[0].Title != want {
+		t.Errorf("title %q", got[0].Title)
+	}
+	for _, want := range []string{"Release " + number + " of the repository", "no version tag", commitA} {
+		if !strings.Contains(got[0].Body, want) {
+			t.Errorf("body lacks %q:\n%s", want, got[0].Body)
+		}
+	}
+}
+
+func TestAFailedReleaseCheckIsInTheStateAndLeavesTheRelease(t *testing.T) {
+	e, job := checked(t, "")
+	before, _ := e.release()
+	e.fail(job, "no network")
+	e.settled()
+
+	state := e.state(e.readToken("owner", false))
+	i := slices.IndexFunc(state.Tasks, func(t protocol.ReadTask) bool { return t.Kind == flow.KindReleaseCheck })
+	if i < 0 {
+		t.Fatalf("no check in %+v", state.Tasks)
+	}
+	if got := state.Tasks[i]; got.Step != flow.StepFailed || !strings.Contains(got.Reason, "no network") {
+		t.Errorf("the check is %s: %q", got.Step, got.Reason)
+	}
+	after, _ := e.release()
+	if after.Step != flow.StepReleased || !bytes.Equal(after.State, before.State) {
+		t.Errorf("the failed check changed the release: %s %s", after.Step, after.State)
+	}
+	if got := e.tracker.Created(); len(got) != 0 {
+		t.Errorf("proposals of a failed check: %+v", got)
+	}
+	if n := e.checkTasks(); n != 1 {
+		t.Errorf("%d checks after the failure, want one", n)
+	}
 }
