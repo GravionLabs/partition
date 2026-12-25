@@ -347,6 +347,12 @@ classDiagram
     DependencyAlerts(repo)
     ReportAlerts(repo, report)
   }
+  class CodeScanningTracker {
+    <<interface>>
+    CodeScanningAlerts(repo)
+    CodeScanningIssues(repo, since)
+    ReportCodeScanning(repo, report)
+  }
   class ReleaseHost {
     <<interface>>
     ReleaseCommits(repo, base, since)
@@ -388,11 +394,13 @@ classDiagram
   PlanTracker <|.. Client
   ProposalTracker <|.. Client
   DependencyTracker <|.. Client
+  CodeScanningTracker <|.. Client
   ReleaseHost <|.. Client
   SyncHost <|.. Client
   PlanTracker <|.. Fake
   ProposalTracker <|.. Fake
   DependencyTracker <|.. Fake
+  CodeScanningTracker <|.. Fake
   ReleaseHost <|.. Fake
   SyncHost <|.. Fake
   Log <|.. Store
