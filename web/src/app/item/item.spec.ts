@@ -320,11 +320,30 @@ describe('ItemPage', () => {
     more.querySelector('summary')!.click();
     expect(more.open).toBe(true);
 
-    // It leaves the handover: the sentence and its detail go without a reload.
-    dispatcher.snapshot = state(17, { items: [working()] });
+    // The entry of the handover in the timeline says the same.
     dispatcher.stream.send({
       ...recorded[0],
       position: 17,
+      type: 'tracker.write',
+      data: {
+        kind: 'handover',
+        code: 'budget_used',
+        reason: 'the budget of 5 worker sessions is used',
+      },
+    });
+    await settle();
+    const entry = element.querySelector('app-item [data-entry="event-17"]')!;
+    expect(entry.querySelector('p:not(.when)')!.textContent).toBe(
+      'Handed over to a person. The budget of worker sessions is used up.',
+    );
+    expect(entry.querySelector('details')!.open).toBe(false);
+    expect(entry.querySelector('app-more')!.textContent).toContain('of 5 worker sessions');
+
+    // It leaves the handover: the sentence and its detail go without a reload.
+    dispatcher.snapshot = state(18, { items: [working()] });
+    dispatcher.stream.send({
+      ...recorded[0],
+      position: 18,
       type: 'item.step_changed',
       data: { from: 'handover', to: 'review' },
     });
