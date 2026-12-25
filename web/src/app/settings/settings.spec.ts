@@ -30,6 +30,11 @@ let element: HTMLElement;
 /** Whether the window is narrow. */
 let narrow = false;
 
+// The route loads the board when it is opened, which no fake time waits for.
+beforeAll(async () => {
+  await import('../room/board');
+});
+
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
   TestBed.tick();

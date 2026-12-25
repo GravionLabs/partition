@@ -5,6 +5,8 @@ import { Session } from '../auth/session';
 import { Api, FETCH } from './api';
 import { StateStore } from './state.store';
 import { Follower, pollEvery } from './follower';
+import { NOTIFICATION, NOTIFY_STORAGE } from '../notify/browser-notification';
+import { Notifications } from '../notify/notifications';
 
 const answer = Dispatcher.answer;
 
@@ -31,6 +33,16 @@ describe('Follower', () => {
         { provide: Session, useValue: session },
         { provide: FETCH, useValue: dispatcher.fetch },
         { provide: BROWSER, useValue: { href: () => `${origin}/`, assign: () => undefined } },
+        // A browser that permits notifications.
+        {
+          provide: NOTIFICATION,
+          useValue: class {
+            static permission = 'granted';
+            static requestPermission = async () => 'granted';
+            close() {}
+          },
+        },
+        { provide: NOTIFY_STORAGE, useValue: undefined },
       ],
     });
     store = TestBed.inject(StateStore);
@@ -177,6 +189,21 @@ describe('Follower', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     await settle();
     expect(dispatcher.stateReads).toBe(reads + 2);
+  });
+
+  it('reads on the interval in a hidden tab while notifications are on only', async () => {
+    const notifications = TestBed.inject(Notifications);
+    await notifications.enable();
+    await start();
+    visibility = 'hidden';
+    const reads = dispatcher.stateReads;
+
+    await wait(pollEvery);
+    expect(dispatcher.stateReads).toBe(reads + 1);
+
+    notifications.disable();
+    await wait(pollEvery);
+    expect(dispatcher.stateReads).toBe(reads + 1);
   });
 
   it('never shows an older state over a newer one', async () => {

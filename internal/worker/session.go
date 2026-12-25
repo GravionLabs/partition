@@ -194,7 +194,9 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 	}
 	// Nothing the session started outlives it.
 	_ = signalGroup(pid, syscall.SIGKILL)
-	end.err, end.duration = err, time.Since(started)
+	ended := time.Now()
+	end.err, end.duration = err, ended.Sub(started)
+	end.usage.commands.stop(ended)
 	if err != nil && end.resetsAt.IsZero() {
 		if reset, ok := parseLimit(stderr.String(), time.Now()); ok {
 			end.resetsAt = reset
@@ -203,8 +205,8 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 	return end
 }
 
-// read takes the tool uses, the limit message and the usage from a line of
-// stream-json.
+// read takes the tool uses, the limit message, the usage and the time of the
+// commands from a line of stream-json.
 func (h harnessRun) read(line []byte, end *harnessEnd) {
 	var msg struct {
 		Type    string `json:"type"`
@@ -222,6 +224,7 @@ func (h harnessRun) read(line []byte, end *harnessEnd) {
 		return
 	}
 	end.usage.read(msg.Type, line)
+	end.usage.commands.read(msg.Type, line, time.Now())
 	h.course.read(line)
 	switch msg.Type {
 	case "assistant":
