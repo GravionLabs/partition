@@ -52,7 +52,8 @@ func (t *Tracker) CreateProposal(_ context.Context, repo string, p events.NewPro
 	number := 500 + len(t.proposals)
 	mark, _ := events.ParseProposalMark(p.Body)
 	t.proposals = append(t.proposals, Proposal{Repo: repo, NewProposal: p,
-		ProposalIssue: events.ProposalIssue{Number: number, Open: true, Mark: mark}})
+		ProposalIssue: events.ProposalIssue{Number: number, Open: true, Mark: mark,
+			IssueTitle: p.Title, CreatedAt: time.Now().UTC()}})
 	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: number}, Kind: WriteProposal, Text: p.Title})
 	return number, nil
 }

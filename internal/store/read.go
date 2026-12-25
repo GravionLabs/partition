@@ -279,6 +279,28 @@ func (s *Store) VisibleItems(ctx context.Context, reader Reader, repoUsers map[s
 	return out, nil
 }
 
+// Why an issue is in the intake: it is a proposal, or it has the accept label
+// and the first check that fails.
+const (
+	IntakeProposal     = "proposal"
+	IntakeSkipped      = "skip_label"
+	IntakeNoMark       = "no_mark"
+	IntakeMarkOutdated = "mark_outdated"
+	IntakeBlocked      = "blocked"
+	IntakeRequires     = "requires"
+)
+
+// HeldIssue is an open issue with the accept label that is not accepted, as
+// its last read found it.
+type HeldIssue struct {
+	Ref       ItemRef
+	Title     string
+	CreatedAt time.Time
+	ReadAt    time.Time
+	// Code is one of the Intake constants, never IntakeProposal.
+	Code string
+}
+
 // BlockedIssue is an issue with the accept label that only open blockers hold
 // back, as the last read of GitHub found it. It is no item and no table holds
 // it: the reader keeps it in memory.

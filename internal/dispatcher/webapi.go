@@ -79,6 +79,11 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 				s.writeFlows(w, r, reader)
 			}
 		})
+		mux.HandleFunc("GET "+protocol.PathIntake, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeIntake(w, r, reader)
+			}
+		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositories, s.repositoriesHandler(opts.Verifier))
 		// The writes of a person (ADR 0007).

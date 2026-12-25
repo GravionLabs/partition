@@ -237,6 +237,26 @@ export interface ReadBlockedIssue {
   raised_by?: string;
 }
 
+/** The open proposals and the issues with the accept label that are not accepted. */
+export interface ReadIntake {
+  version: number;
+  read_at: string;
+  issues: ReadIntakeIssue[];
+  /** Not read completely yet: their issues with the accept label may be missing. */
+  unread_repos: string[];
+}
+
+/** A proposal not read since the start has no title and created_at. */
+export interface ReadIntakeIssue {
+  repo: string;
+  number: number;
+  user: string;
+  title?: string;
+  created_at?: string;
+  read_at: string;
+  code: 'proposal' | 'skip_label' | 'no_mark' | 'mark_outdated' | 'blocked' | 'requires';
+}
+
 /** The figures of a period; a figure without data is null. */
 export interface ReadTotals {
   version: number;

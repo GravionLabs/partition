@@ -498,7 +498,7 @@ The list is in `$defs/kind` of [`result-verdict.schema.json`](../schema/protocol
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token and the resume rule. [read.md](read.md) describes how it behaves, also the [fields of `data` per event type](read.md#data-of-an-event). The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-trends.schema.json`](../schema/protocol/read-trends.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json) and [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token and the resume rule. [read.md](read.md) describes how it behaves, also the [fields of `data` per event type](read.md#data-of-an-event). The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-trends.schema.json`](../schema/protocol/read-trends.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json), [`read-intake.schema.json`](../schema/protocol/read-intake.schema.json) and [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take-over` on the web listener only, has [`take-over.schema.json`](../schema/protocol/take-over.schema.json) and [`take-over-response.schema.json`](../schema/protocol/take-over-response.schema.json).
 
@@ -517,6 +517,7 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | totals | `GET /v1/totals?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [figures of the period](read.md#figures-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
 | trends | `GET /v1/trends?since=<time>&until=<time>&time_zone=<name>&repo=<owner/repo>` | 200, the [trends of the period](read.md#trends-of-a-period); 400 without `since`, a later `until` in RFC 3339 and a time zone, or for more than 31 days; `repo` is optional |
 | flows | `GET /v1/flows` | 200, the [flows and the routes to them](read.md#flows-and-routes), the routes by repository only of those the reader may see |
+| intake | `GET /v1/intake` | 200, the [open proposals and the issues that are not accepted](read.md#intake), each with its code, only of repositories the reader may see |
 
 The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `handover_code`, `last_seen` and `resets_at` are left out when there is none.
 
@@ -528,7 +529,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `needs` of a waiting job: the tags a worker must have.
 - `reason` of a waiting job: why no worker takes it, one of the codes of [read.md](read.md#why-a-job-waits).
 - `place` and `overlaps` of a waiting job, see [read.md](read.md#places-of-the-waiting-jobs): its turn from 1 among the jobs of its user that wait only for a slot, and the item whose overlap put a later job before it. Both are optional and left out when there is none.
-- The exchanges `findings`, `item events`, `totals`, `trends` and `flows`.
+- The exchanges `findings`, `item events`, `totals`, `trends`, `flows` and `intake`.
 - `can_take_over`, `can_give_back` and `inactive` of an item, see [read.md](read.md#what-an-item-is).
 - `handover_code` of an item and `code` in the `data` of the `tracker.write` of a handover: the [kind of its reason](handover.md#reasons-by-code). Both are optional, and absent for a handover recorded without one.
 - `handover_since` of an item: when it was handed over, only in the step `handover`, see [read.md](read.md#what-an-item-is).
