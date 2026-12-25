@@ -74,8 +74,10 @@ pictures=$(mktemp -d)
 cleanup() {
 	status=$?
 	trap - EXIT
-	if ! PARTITION_DEMO_IMAGE=${PARTITION_DEMO_IMAGE:-$built} bash "$repo/scripts/demo.sh" down --volumes --timeout 5 >&2; then
-		echo "screenshots: could not remove the project $project" >&2
+	# Shown only when it fails: what went wrong stays at the end of the output,
+	# which the release workflow quotes.
+	if ! removal=$(PARTITION_DEMO_IMAGE=${PARTITION_DEMO_IMAGE:-$built} bash "$repo/scripts/demo.sh" down --volumes --timeout 5 2>&1); then
+		printf '%s\nscreenshots: could not remove the project %s\n' "$removal" "$project" >&2
 		status=1
 	fi
 	[[ -z "$built" ]] || docker image rm --force "$built" >/dev/null 2>&1 || true
