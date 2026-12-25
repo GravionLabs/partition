@@ -169,10 +169,13 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `--plan-label` | that label, default `partition:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
+| `--refine-issues` | open issues with the refine label can be refined together in a [refine run](flow.md#refine-runs) that a person starts; default `false` |
+| `--refine-label` | that label, default `partition:refine`, compared without case; an empty one, the accept label, a skip label, the plan label, the label of a proposal, and one without `--refine-issues` are refused |
+| `--refine-limit` | the most issues of one run, 1 to 50, default 10; refused without `--refine-issues` |
 | `--old-labels-ended` | ends the changeover of the repository: the [old names of the labels](#the-old-names-of-the-labels) count no more; default `false`, and `--old-labels-ended=false` lets them count again |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
 | `--candidate-workflow`, `--release-workflow`, `--test`, `--test-needs` | the keys of that section |
-| `--inherit` | takes `accept-label`, `skip-labels` or `plan-label` from the instance or the default again |
+| `--inherit` | takes `accept-label`, `skip-labels`, `plan-label`, `refine-label` or `refine-limit` from the instance or the default again |
 | `--by` | the user who makes the change, for the event; required |
 
 An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `partition:auto` as the accept label, the label `ready` stays free for your own use:
@@ -399,7 +402,7 @@ The dispatcher records them in the log when it starts, so a changed value holds 
 
 Routes are for issues and never choose a task flow.
 
-The kind [`refine`](flow.md#refining-an-issue) needs no setting either: a person starts it for one issue.
+The kind [`refine`](flow.md#refining-an-issue) needs no setting either: a person starts it for one issue. For several issues together, switch on [`--refine-issues`](#repositories-and-labels) and start a [refine run](flow.md#refine-runs).
 
 The kind [`plan`](flow.md#planning-an-issue) starts only for a repository that switches it on:
 

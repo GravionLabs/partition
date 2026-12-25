@@ -38,6 +38,8 @@ A task is a session that delivers no issue; it costs money like any session ([st
 
 `--cause <text>` names what the task is for, so that the same cause starts one task. `--needs <tag>` asks for a worker with that tag, such as `browser`. Some kinds write issues on GitHub: say which before you ask for the yes.
 
+`partition refine start <owner/repo>` refines the open PBIs and bugs with the label `partition:refine` in one run, or those named with `--issue <n>`; the repository needs `settings repo set --refine-issues`. `refine show` prints the open run, `refine discard` ends it.
+
 ## Notifications
 
 The dispatcher sends a short message when an item needs a person ([notifications](../../../docs/running.md#notifications)). It is off without `notify.url_file` in `partition.yaml`, which it reads at its start; a change of the file takes a restart of the dispatcher, with a yes of its own.

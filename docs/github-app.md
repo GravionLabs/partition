@@ -115,6 +115,10 @@ With `--plan-issues` on for a repository, the label `partition:plan` (or that of
 
 Once the task is done, the dispatcher removes the label with `DELETE /repos/{repo}/issues/{n}/labels/{name}`, after it has read the issue once more and found the same title and text. The comment is written by the session, not by the app.
 
+## The refine label
+
+With `--refine-issues` on for a repository, the label `partition:refine` (or that of `--refine-label`) collects the open issues of a [refine run](flow.md#refine-runs). Setting it starts nothing: the reader and the webhook do not look for it. `partition refine start` lists the open issues with the label with the login of the person who runs it, `GH_TOKEN` or that of `gh`, as `issue ready` does, and reads the issues named with `--issue` one by one. Neither writes to GitHub, and the label stays.
+
 ## Flaky checks
 
 A check that failed and later passed on the same commit is flaky. The log shows it when the head turns green after it was red: for each check of `failed_checks` one `check.flaky`, once per check and commit, with `repo`, `check`, `url`, `commit`, `pull`, `item` and `failed_at`. It is an event of the repository, not of an item, so it wakes no flow, and no flow decides differently because of it.

@@ -16,6 +16,7 @@ Label names are compared without case, except the prefix `needs:`, which is writ
 | `interactive` | reads | a default skip label: `settings labels --skip`, per repository `--skip-labels` | the issue is not accepted, and an accepted one is taken back |
 | `needs-decision` | reads | as `interactive` | as `interactive` |
 | `partition:plan` | reads and removes | per repository `--plan-issues` switches it on, `--plan-label` names it | asks for a [plan](flow.md#planning-an-issue) of the issue as it is written; needs no accept label |
+| `partition:refine` | reads | per repository `--refine-issues` switches it on, `--refine-label` names it | collects the open PBIs and bugs of a [refine run](flow.md#refine-runs) that a person starts; setting it starts nothing, and the label stays |
 | `needs:<tag>` | reads | fixed prefix; the tags of a worker are in its [`worker.yaml`](worker.md) | only a worker with that tag takes the sessions of the item |
 | `flow:review` | reads | fixed | in the [report flow](flow.md#the-report-flow) the session reviews an application (role `review-app`) instead of researching a question |
 | `agent:handover` | adds and removes | fixed | the item was [handed over](handover.md) to a person |
@@ -118,7 +119,7 @@ A label chooses the [kind of work](../GLOSSARY.md#kind-of-work): through a route
 | Question | a route, as `flow:research` | [`report`](flow.md#the-report-flow) | a session researches, a second checks the findings, the answer is a comment and the issue is closed | nobody: there is no pull request | built |
 | Review of an application | `flow:review`, with a route to the flow | `report` | as a question, with the role `review-app` | nobody | built |
 | Plan of an issue | `partition:plan`, per repository `--plan-issues` | `plan`, a [task](flow.md#planning-an-issue), no item | proposes a better text in a comment | nobody | built |
-| Refinement of an issue | none; `partition task start refine` | `refine`, a [task](flow.md#refining-an-issue), no item | returns a new text and questions, writes nothing | nobody | built |
+| Refinement of an issue | none; `partition task start refine`, or several in a run with `partition:refine`, per repository `--refine-issues`, and `partition refine start` | `refine`, a [task](flow.md#refining-an-issue), no item | returns a new text and questions, writes nothing | nobody | built |
 | Change of documentation only | none yet | none | held to documentation and reviewed cheaper | | planned ([#382](https://github.com/GravionLabs/partition/issues/382), [Not built yet](running.md#not-built-yet)) |
 | Risky change | none yet | none | a second review by another model; a person approves the merge | a person | planned ([#143](https://github.com/GravionLabs/partition/issues/143), [#384](https://github.com/GravionLabs/partition/issues/384), [Not built yet](running.md#not-built-yet)) |
 

@@ -1,0 +1,65 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func refineRepo(change func(*Repo)) Stored {
+	r := Repo{Repo: "o/r", Base: "main", User: "alice", RefineIssues: true}
+	change(&r)
+	return Stored{Repos: []Repo{r}}
+}
+
+func TestRefinementIsOffAndHasDefaults(t *testing.T) {
+	for _, c := range []struct {
+		change func(*Repo)
+		want   Refinement
+		on     bool
+	}{
+		{func(r *Repo) { r.RefineIssues = false }, Refinement{}, false},
+		{func(*Repo) {}, Refinement{Label: "partition:refine", Limit: 10}, true},
+		{func(r *Repo) { r.RefineLabel, r.RefineLimit = new("sharpen"), new(50) }, Refinement{Label: "sharpen", Limit: 50}, true},
+		{func(r *Repo) { r.RefineLimit = new(1) }, Refinement{Label: "partition:refine", Limit: 1}, true},
+		{func(r *Repo) { r.Off = true }, Refinement{}, false},
+	} {
+		f, err := new(File).WithStored(refineRepo(c.change))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, on := f.Refinement("O/R"); got != c.want || on != c.on {
+			t.Errorf("%+v %t, want %+v %t", got, on, c.want, c.on)
+		}
+	}
+}
+
+func TestRefineSettingsAreRefused(t *testing.T) {
+	label := func(name string) func(*Repo) { return func(r *Repo) { r.RefineLabel = new(name) } }
+	for want, change := range map[string]func(*Repo){
+		`refine_label: "Ready" is the accept label`: label("Ready"),
+		`"agent:auto" is the accept label`: func(r *Repo) {
+			r.AcceptLabel, r.RefineLabel = new("partition:auto"), new("agent:auto")
+		},
+		`"interactive" is a skip label`:                   label("interactive"),
+		`"needs-decision" is a skip label`:                label("needs-decision"),
+		`"partition:plan" is the plan label`:              label("partition:plan"),
+		`"agent:plan" is the plan label`:                  label("agent:plan"),
+		`"mine" is the plan label`:                        func(r *Repo) { r.PlanIssues, r.PlanLabel, r.RefineLabel = true, new("mine"), new("mine") },
+		`"partition:proposal" is the label of a proposal`: label("partition:proposal"),
+		`"agent:proposal" is the label of a proposal`:     label("agent:proposal"),
+		`"partition:refine" is the accept label`:          func(r *Repo) { r.AcceptLabel = new("partition:refine") },
+		"refine_label: is empty":                          label(" "),
+		"refine_limit: 0 is not between 1 and 50":         func(r *Repo) { r.RefineLimit = new(0) },
+		"refine_limit: 51 is not between 1 and 50":        func(r *Repo) { r.RefineLimit = new(51) },
+		"refine_label: has no effect without refine_issues: true": func(r *Repo) {
+			r.RefineIssues, r.RefineLabel = false, new("x")
+		},
+		"refine_limit: has no effect without refine_issues: true": func(r *Repo) {
+			r.RefineIssues, r.RefineLimit = false, new(3)
+		},
+	} {
+		if _, err := new(File).WithStored(refineRepo(change)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want %q", err, want)
+		}
+	}
+}

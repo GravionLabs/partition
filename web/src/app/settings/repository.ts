@@ -23,6 +23,10 @@ export interface Repository {
   proposals: boolean;
   plan_issues: boolean;
   plan_label: string | null;
+  /** Absent unless refine runs are on, which the label and the limit need. */
+  refine_issues?: boolean;
+  refine_label?: string | null;
+  refine_limit?: number | null;
   /** Absent unless the old label names agent:<action> no longer count. */
   old_labels_ended?: boolean;
   release: Release | null;
@@ -38,6 +42,7 @@ export const switches = [
   },
   { key: 'proposals', label: 'Proposals from reports' },
   { key: 'plan_issues', label: 'Planning sessions' },
+  { key: 'refine_issues', label: 'Refine runs' },
 ] as const;
 
 export type Switch = (typeof switches)[number]['key'];
@@ -49,6 +54,8 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   instanceSkip: boolean;
   skipLabels: string;
   planLabel: string;
+  refineLabel: string;
+  refineLimit: string;
   releases: boolean;
   candidateWorkflow: string;
   releaseWorkflow: string;
@@ -86,6 +93,9 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   proposals: r.proposals,
   plan_issues: r.plan_issues,
   planLabel: r.plan_label ?? '',
+  refine_issues: r.refine_issues ?? false,
+  refineLabel: r.refine_label ?? '',
+  refineLimit: r.refine_limit?.toString() ?? '',
   releases: r.release !== null,
   candidateWorkflow: r.release?.candidate_workflow ?? '',
   releaseWorkflow: r.release?.release_workflow ?? '',
@@ -113,6 +123,9 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     proposals: d.proposals,
     plan_issues: d.plan_issues,
     plan_label: d.planLabel.trim() || null,
+    refine_issues: d.refine_issues,
+    refine_label: d.refineLabel.trim() || null,
+    refine_limit: d.refineLimit.trim() ? Number(d.refineLimit) : null,
     release: d.releases
       ? {
           candidate_workflow: d.candidateWorkflow.trim(),
@@ -156,6 +169,12 @@ export function describeRepository(r: Repository | null): string[] {
   if (r.plan_label !== null) {
     lines.push(`Plan label ${inForce(r.plan_label, r.old_labels_ended)}`);
   }
+  if (r.refine_label != null) {
+    lines.push(`Refine label ${r.refine_label}`);
+  }
+  if (r.refine_limit != null) {
+    lines.push(`At most ${r.refine_limit} issues in a refine run`);
+  }
   if (r.old_labels_ended) {
     lines.push('The old label names agent:<action> no longer count');
   }
@@ -178,7 +197,7 @@ export function describeRepository(r: Repository | null): string[] {
 /** The keys of a repository that each form of its dialog saves together. */
 export const sections = {
   branch: ['base', 'user'],
-  labels: ['accept_label', 'skip_labels', 'plan_label'],
+  labels: ['accept_label', 'skip_labels', 'plan_label', 'refine_label', 'refine_limit'],
   switched: switches.map((s) => s.key),
   release: ['release'],
 } as const satisfies Record<string, readonly (keyof Repository)[]>;
@@ -225,6 +244,9 @@ export function ownLabels(r: Repository): string[] {
   }
   if (r.plan_label !== null) {
     own.push(`Plan ${inForce(r.plan_label, r.old_labels_ended)}`);
+  }
+  if (r.refine_label != null) {
+    own.push(`Refine ${r.refine_label}`);
   }
   return own;
 }
@@ -278,7 +300,7 @@ export function repositoryField(message: string): string {
     return 'user';
   }
   const key =
-    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|base|user)\b(?=:)/.exec(
+    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|base|user)\b(?=:)/.exec(
       message,
     );
   return key ? key[1] : '';

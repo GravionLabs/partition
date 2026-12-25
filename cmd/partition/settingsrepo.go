@@ -55,13 +55,16 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
 	plan := flags.Bool("plan-issues", false, "the plan label starts a planning session")
 	planLabel := flags.String("plan-label", "", "the plan label")
+	refine := flags.Bool("refine-issues", false, "issues with the refine label are refined together in a run")
+	refineLabel := flags.String("refine-label", "", "the refine label")
+	refineLimit := flags.Int("refine-limit", 0, "the most issues of one refine run, 1 to 50")
 	oldEnded := flags.Bool("old-labels-ended", false, "the old label names agent:<action> no longer count")
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
 	releaseWorkflow := flags.String("release-workflow", "", "the workflow followed after the merge of a release")
 	test := flags.Bool("test", true, "a session tries the candidate")
 	testNeeds := flags.String("test-needs", "", "the tags of a worker that tries a candidate, separated by commas")
-	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label")
+	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit")
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
 		return 2
@@ -102,7 +105,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	if given["inherit"] {
 		inherited = labelList(*inherit)
 		for _, key := range inherited {
-			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label"}, key) || given[key] {
+			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "refine-label", "refine-limit"}, key) || given[key] {
 				return usageError()
 			}
 		}
@@ -149,6 +152,13 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		if given["plan-label"] {
 			r.PlanLabel = planLabel
 		}
+		boolean("refine-issues", &r.RefineIssues, *refine)
+		if given["refine-label"] {
+			r.RefineLabel = refineLabel
+		}
+		if given["refine-limit"] {
+			r.RefineLimit = refineLimit
+		}
 		for _, key := range inherited {
 			switch key {
 			case "accept-label":
@@ -157,6 +167,10 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 				r.SkipLabels = nil
 			case "plan-label":
 				r.PlanLabel = nil
+			case "refine-label":
+				r.RefineLabel = nil
+			case "refine-limit":
+				r.RefineLimit = nil
 			}
 		}
 		section := given["candidate-workflow"] || given["release-workflow"] || given["test"] || given["test-needs"]
