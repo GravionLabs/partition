@@ -373,7 +373,7 @@ func (w *Worker) registration() *protocol.RegisterRequest {
 		req.Version = w.version
 	}
 	if k := w.kept.figures(); k != nil {
-		req.KeptWorktrees, req.KeptBytes = &k.worktrees, &k.bytes
+		req.KeptWorktrees, req.KeptBytes, req.Kept = &k.worktrees, &k.bytes, k.leases
 	}
 	for _, h := range w.config.Harnesses {
 		req.Harnesses = append(req.Harnesses, protocol.Harness{Harness: h.Harness, Accounts: h.Accounts})

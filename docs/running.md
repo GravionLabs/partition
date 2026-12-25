@@ -905,7 +905,15 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Tasks:** the [tasks](tasks.md#start-a-task) that are not done or dropped, with what they do; the done and dropped ones are only counted. Only when there is a task.
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat; when a worker keeps [worktrees of stopped sessions](worker.md#kept-branches), how many and the size of their files (`kept worktrees: 2, 1.4 GB`). A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
-Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions, blocked issues and repositories that cannot be read to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions, blocked issues and repositories that cannot be read to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it.
+
+`--kept` prints, instead of those sections, the [kept worktrees](read.md#kept-worktrees) the workers named: of each the worker, its `<job>-<lease>`, its item, the title and, when its item is merged or ended with its issue closed, `safe to remove`. Under them it names how many a worker keeps without naming them, as an older one does. `--repo` limits the list to the items of one repository, and then names no such number; `--kept` does not go with `--json`.
+
+```sh
+partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex> --kept
+```
+
+When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
 ## Health
 
@@ -1039,6 +1047,13 @@ The notifier runs beside the reaction loop: a receiver that is slow or down hold
 ## Web app
 
 This section is on the page [The web app](web-app.md#web-app).
+
+Its page **Dashboard** (`/dashboard`) has, below the figures of the period, two sections with the figures of [`partition report`](report.md#report) for the same period and repository: [the dashboard](web-app.md#the-dashboard).
+
+- **Quality:** reviews passed at the first try, review rounds per item, new findings per merged item by kind, faults after the merge per merged item, reverted merges and the cost per merged item, with the number of sessions it is known for.
+- **Disturbances:** the handover rate with its three most frequent reasons, conflicts, repair sessions, stopped sessions, lease losses, the time a base was red and flaky checks.
+
+Each figure says what it counts and whether it is better or worse than in the period of the same length before. A figure without data says `No data`, never 0.
 
 Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
 

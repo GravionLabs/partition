@@ -262,7 +262,8 @@ Commands:
                                  with 1 and the failing parts; no token
   status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
     [--repo <owner/repo>]        print handed over items, running sessions,
-    [--json]                     waiting items and workers, with a read token
+    [--json | --kept]            waiting items and workers, with a read token;
+                                 --kept lists the kept worktrees of the workers
   mcp --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
                                  speak MCP over stdio, so a coding agent
                                  reads that state, with a read token

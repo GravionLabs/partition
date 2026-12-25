@@ -3,15 +3,13 @@ title: partition
 template: splash
 vpHero:
   name: partition
-  tagline: "The production line of a software factory: ready GitHub issues become reviewed, merged code, with the coding agents of several machines."
+  tagline: "partition is a software factory: ready GitHub issues become reviewed, merged code, with the coding agents of several machines."
 hero:
   actions:
     - text: How it works
       link: /overview
     - text: Run it
       link: /running
-    - text: What a software factory is
-      link: /software-factory
 ---
 
 A dispatcher holds the state of every issue. [Workers](/glossary#worker) on your machines run the [sessions](/glossary#session): implement, review, fix. The dispatcher merges only the commit its own review approved.
