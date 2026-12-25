@@ -158,7 +158,7 @@ func (s Sync) opened(item Item, ev Event, st taskState, policy Policy) Decision 
 		return s.leave(item, ev, st, "the policy has no prompt for "+RoleSyncReview)
 	}
 	job := Job{
-		Role: RoleSyncReview,
+		Role: RoleSyncReview, PromptVersion: policy.PromptVersions[RoleSyncReview],
 		Prompt: strings.NewReplacer("{repo}", item.Repo, "{pull}", strconv.Itoa(st.Pull), "{head}", st.Head,
 			"{base}", st.Sync.Base, "{release}", st.Sync.Release, "{default}", st.Sync.Default).Replace(prompt),
 		Ref: st.Head, Base: st.Sync.Base, Tier: policy.StrongTier, Harness: policy.Harness,

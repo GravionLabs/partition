@@ -594,6 +594,45 @@ export interface ReadSetting {
   at?: string;
 }
 
+/** One text of a prompt in force. */
+export interface ReadPromptText {
+  source: 'default' | 'file' | 'stored';
+  /** The entries of the configuration that name a file with it. */
+  where?: string[];
+  text: string;
+}
+
+/** A change of a stored prompt; `text` is null for its removal. */
+export interface ReadPromptVersion {
+  version: number;
+  text: string | null;
+  by: string;
+  at: string;
+}
+
+/** The prompt of a role in GET /v1/prompts. */
+export interface ReadPrompt {
+  role: string;
+  placeholders: string[];
+  source: 'default' | 'file' | 'stored';
+  texts: ReadPromptText[];
+  /** What a removal of the stored text brings back. */
+  otherwise?: ReadPromptText[];
+  revision: number;
+  by?: string;
+  at?: string;
+  /** Only when one role is asked for. */
+  versions?: ReadPromptVersion[];
+}
+
+/** The answer of GET /v1/prompts. */
+export interface ReadPrompts {
+  version: number;
+  may_change: boolean;
+  required_role: string;
+  prompts: ReadPrompt[];
+}
+
 /** The answer of GET /v1/github/repositories: what the GitHub App of the instance can reach. */
 export interface ReadReachable {
   version: number;

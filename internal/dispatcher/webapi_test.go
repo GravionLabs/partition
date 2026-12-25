@@ -38,14 +38,14 @@ func newWebEnvWith(t *testing.T, opts Options) *webEnv {
 	var clock *fakeClock
 	verifier, err := webauth.New(webauth.Options{
 		Issuer: issuer.URL, Audience: webauthtest.Audience, KeysURL: issuer.KeysURL, Roots: issuer.Roots(),
-		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand",
+		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand", PromptEditorRole: "quill",
 		Now: func() time.Time { return clock.Now() },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	opts.Web = &WebOptions{
-		Verifier: verifier, Issuer: issuer.URL, IssuerOrigin: "https://idp.test:8443", ClientID: "app",
+		Verifier: verifier, Issuer: issuer.URL, IssuerOrigin: "https://idp.test:8443", ClientID: "app", PromptEditorRole: "quill",
 	}
 	e := newEnv(t, opts)
 	clock = e.clock

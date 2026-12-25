@@ -26,6 +26,10 @@
       {
         "name": "partition-operator",
         "description": "May write"
+      },
+      {
+        "name": "partition-prompt-editor",
+        "description": "Changes the prompts of the sessions"
       }
     ]
   },

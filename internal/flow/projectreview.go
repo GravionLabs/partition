@@ -159,7 +159,7 @@ func (ProjectReview) job(item Item, st projectReviewState, policy Policy, role, 
 		}
 	}
 	job := Job{
-		Role: role, Prompt: prompt, Ref: branch, Base: policy.Base, Tier: policy.Tier, Harness: policy.Harness,
+		Role: role, Prompt: prompt, PromptVersion: policy.PromptVersions[role], Ref: branch, Base: policy.Base, Tier: policy.Tier, Harness: policy.Harness,
 		ResultSchema: protocol.ResultProjectReview, RequiredTags: st.Request.Needs, User: policy.User,
 		Counted: true, Priority: PriorityTask,
 	}
