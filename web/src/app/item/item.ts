@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
@@ -7,6 +8,7 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   signal,
   type Signal,
   untracked,
@@ -18,6 +20,9 @@ import {
   HxButton,
   HxPageHeader,
   HxStatCard,
+  HxTab,
+  HxTabList,
+  HxTabs,
   HxTag,
   type HxMenuItem,
   type HxTagSeverity,
@@ -58,11 +63,23 @@ interface Tag {
 
 const tags = {
   running: { severity: "info", icon: "pi pi-play", value: "Running" },
-  succeeded: { severity: "success", icon: "pi pi-check-circle", value: "Succeeded" },
+  succeeded: {
+    severity: "success",
+    icon: "pi pi-check-circle",
+    value: "Succeeded",
+  },
   failed: { severity: "danger", icon: "pi pi-times-circle", value: "Failed" },
   lost: { severity: "danger", icon: "pi pi-question-circle", value: "Lost" },
-  cancelled: { severity: "secondary", icon: "pi pi-stop-circle", value: "Stopped" },
-  changes: { severity: "warn", icon: "pi pi-pencil", value: "Changes asked for" },
+  cancelled: {
+    severity: "secondary",
+    icon: "pi pi-stop-circle",
+    value: "Stopped",
+  },
+  changes: {
+    severity: "warn",
+    icon: "pi pi-pencil",
+    value: "Changes asked for",
+  },
   approve: { severity: "success", icon: "pi pi-thumbs-up", value: "Approved" },
 } satisfies Record<string, Tag>;
 
@@ -108,6 +125,9 @@ const address = /^(job|event)-\d+$/;
     HxButton,
     HxPageHeader,
     HxStatCard,
+    HxTab,
+    HxTabList,
+    HxTabs,
     HxTag,
     PriorityChoice,
     Prose,
@@ -188,6 +208,15 @@ const address = /^(job|event)-\d+$/;
     }
     h2 {
       font-size: 1.125rem;
+    }
+    /* The tab shows the name already; the heading stays for a screen reader. */
+    .unseen {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
     .summary {
       display: grid;
@@ -300,7 +329,10 @@ const address = /^(job|event)-\d+$/;
         </div>
       </hx-page-header>
       <div class="facts">
-        <hx-tag severity="secondary" [value]="ref().repo + ' #' + ref().number" />
+        <hx-tag
+          severity="secondary"
+          [value]="ref().repo + ' #' + ref().number"
+        />
         @if (item(); as item) {
           <hx-tag severity="secondary" [value]="'step ' + item.step" />
           <hx-tag
@@ -339,7 +371,9 @@ const address = /^(job|event)-\d+$/;
       @if (item()?.step === "handover") {
         <div class="needs">
           <p>
-            <strong>Needs you.</strong>&ngsp;<app-prose [text]="reason().line" />
+            <strong>Needs you.</strong>&ngsp;<app-prose
+              [text]="reason().line"
+            />
             @if (item()?.handover_since; as since) {
               &ngsp;·&ngsp;<app-ago [at]="since" [now]="now()" />
             }
@@ -358,27 +392,7 @@ const address = /^(job|event)-\d+$/;
           </p>
         }
       }
-      @if (drawn(); as drawn) {
-        <app-flow-diagram
-          [flow]="drawn.flow"
-          [current]="drawn.current"
-          [events]="history.events()"
-          (chosen)="choose($event)"
-        />
-        <p class="more" role="status">
-          @if (chosen(); as step) {
-            {{ marks(step) }}
-            <button
-              hx-button
-              type="button"
-              variant="text"
-              (click)="chosen.set('')"
-            >
-              Clear
-            </button>
-          }
-        </p>
-      } @else if (item()?.step !== "handover" && bar().length) {
+      @if (!drawn() && item()?.step !== "handover" && bar().length) {
         <ol class="steps" aria-label="Steps">
           @for (step of bar(); track step.name) {
             <li
@@ -397,126 +411,173 @@ const address = /^(job|event)-\d+$/;
       @if (item()?.step === "merged" && byPerson()) {
         <p>A person merged it after the handover.</p>
       }
-      <section aria-labelledby="timeline">
-        <h2 id="timeline">Timeline</h2>
-        @if (history.status() === "loading") {
-          <p role="status">Reading what happened …</p>
-        } @else if (!entries().length) {
-          <p>Nothing happened yet.</p>
-        }
-        @for (group of days(); track group.day) {
-          <h3>{{ group.day }}</h3>
-          <ol class="timeline">
-            @for (entry of group.entries; track entry.id) {
-              <li
-                [attr.data-entry]="entry.id"
-                [attr.data-step]="entry.step || null"
-                [class.target]="
-                  entry.id === fragment() ||
-                  (entry.kind === 'session' && entry.step === marked())
-                "
-                tabindex="-1"
+      <hx-tabs #tabs [value]="view()" (valueChange)="tab.set($event)">
+        @if (drawn()) {
+          <hx-tab-list aria-label="Views of the item">
+            <hx-tab value="timeline">Timeline</hx-tab>
+            <hx-tab value="flow">Flow</hx-tab>
+          </hx-tab-list>
+          <p class="more" role="status">
+            @if (chosen(); as step) {
+              {{ marks(step) }}
+              <button
+                hx-button
+                type="button"
+                variant="text"
+                (click)="chosen.set('')"
               >
-                <p class="when">
-                  <time [attr.datetime]="entry.time" aria-hidden="true">{{
-                    clock(entry.time)
-                  }}</time>
-                  <app-ago [at]="entry.time" [now]="now()" />
-                  <a
-                    [routerLink]="[]"
-                    [fragment]="entry.id"
-                    [attr.aria-label]="'Link to the entry of ' + clock(entry.time)"
-                    (click)="show(entry.id)"
-                    >Link</a
-                  >
-                </p>
-                @if (entry.kind === "note") {
-                  <p><app-prose [text]="entry.text" /></p>
-                  @if (entry.reason) {
-                    <app-more [text]="entry.reason" />
-                  }
-                  @if (entry.details.length) {
-                    <details>
-                      <summary class="more">
-                        details ({{ number(entry.details.length) }} events)
-                      </summary>
-                      <ol class="details">
-                        @for (detail of entry.details; track detail.id) {
-                          <li
-                            [attr.data-detail]="detail.id"
-                            [class.target]="
-                              detail.id === fragment() && detail.id !== entry.id
-                            "
-                            tabindex="-1"
-                          >
-                            <p class="when">
-                              <time [attr.datetime]="detail.time">{{
-                                clock(detail.time)
-                              }}</time>
-                              <a
-                                [routerLink]="[]"
-                                [fragment]="detail.id"
-                                [attr.aria-label]="
-                                  'Link to the event of ' + clock(detail.time)
-                                "
-                                (click)="show(detail.id)"
-                                >Link</a
+                Clear
+              </button>
+            }
+          </p>
+        }
+        <!-- Without the diagram there is one view, and so no tabs. -->
+        <section
+          [id]="tabs.panelId('timeline')"
+          [attr.role]="drawn() ? 'tabpanel' : null"
+          [attr.aria-labelledby]="drawn() ? tabs.tabId('timeline') : 'timeline'"
+          [hidden]="view() !== 'timeline'"
+        >
+          <h2 id="timeline" [class.unseen]="drawn()">Timeline</h2>
+          @if (history.status() === "loading") {
+            <p role="status">Reading what happened …</p>
+          } @else if (!entries().length) {
+            <p>Nothing happened yet.</p>
+          }
+          @for (group of days(); track group.day) {
+            <h3>{{ group.day }}</h3>
+            <ol class="timeline">
+              @for (entry of group.entries; track entry.id) {
+                <li
+                  [attr.data-entry]="entry.id"
+                  [attr.data-step]="entry.step || null"
+                  [class.target]="
+                    entry.id === fragment() ||
+                    (entry.kind === 'session' && entry.step === marked())
+                  "
+                  tabindex="-1"
+                >
+                  <p class="when">
+                    <time [attr.datetime]="entry.time" aria-hidden="true">{{
+                      clock(entry.time)
+                    }}</time>
+                    <app-ago [at]="entry.time" [now]="now()" />
+                    <a
+                      [routerLink]="[]"
+                      [fragment]="entry.id"
+                      [attr.aria-label]="
+                        'Link to the entry of ' + clock(entry.time)
+                      "
+                      (click)="show(entry.id)"
+                      >Link</a
+                    >
+                  </p>
+                  @if (entry.kind === "note") {
+                    <p><app-prose [text]="entry.text" /></p>
+                    @if (entry.reason) {
+                      <app-more [text]="entry.reason" />
+                    }
+                    @if (entry.details.length) {
+                      <details>
+                        <summary class="more">
+                          details ({{ number(entry.details.length) }} events)
+                        </summary>
+                        <ol class="details">
+                          @for (detail of entry.details; track detail.id) {
+                            <li
+                              [attr.data-detail]="detail.id"
+                              [class.target]="
+                                detail.id === fragment() &&
+                                detail.id !== entry.id
+                              "
+                              tabindex="-1"
+                            >
+                              <p class="when">
+                                <time [attr.datetime]="detail.time">{{
+                                  clock(detail.time)
+                                }}</time>
+                                <a
+                                  [routerLink]="[]"
+                                  [fragment]="detail.id"
+                                  [attr.aria-label]="
+                                    'Link to the event of ' + clock(detail.time)
+                                  "
+                                  (click)="show(detail.id)"
+                                  >Link</a
+                                >
+                              </p>
+                              <p><app-prose [text]="detail.text" /></p>
+                            </li>
+                          }
+                        </ol>
+                      </details>
+                    }
+                  } @else {
+                    <p class="title">
+                      <span>{{ title(entry) }}</span>
+                      @if (tag(entry); as tag) {
+                        <hx-tag
+                          [severity]="tag.severity"
+                          [icon]="tag.icon"
+                          [value]="tag.value"
+                        />
+                      }
+                    </p>
+                    @if (facts(entry); as facts) {
+                      <p class="more">{{ facts }}</p>
+                    }
+                    @if (entry.models.length) {
+                      <ul class="more models" aria-label="Models">
+                        @for (model of entry.models; track $index) {
+                          <li>{{ tokens(model) }}</li>
+                        }
+                      </ul>
+                    }
+                    @if (entry.summary) {
+                      <p><app-prose [text]="entry.summary" /></p>
+                    }
+                    @if (entry.findings.length) {
+                      <ul>
+                        @for (finding of entry.findings; track $index) {
+                          <li>
+                            {{ finding.text }}
+                            @if (finding.path) {
+                              <code
+                                >{{ finding.path
+                                }}{{
+                                  finding.line ? ":" + finding.line : ""
+                                }}</code
                               >
-                            </p>
-                            <p><app-prose [text]="detail.text" /></p>
+                            }
                           </li>
                         }
-                      </ol>
-                    </details>
-                  }
-                } @else {
-                  <p class="title">
-                    <span>{{ title(entry) }}</span>
-                    @if (tag(entry); as tag) {
-                      <hx-tag
-                        [severity]="tag.severity"
-                        [icon]="tag.icon"
-                        [value]="tag.value"
-                      />
+                      </ul>
                     }
-                  </p>
-                  @if (facts(entry); as facts) {
-                    <p class="more">{{ facts }}</p>
+                    @for (other of entry.others; track $index) {
+                      <p class="more">{{ other }}</p>
+                    }
                   }
-                  @if (entry.models.length) {
-                    <ul class="more models" aria-label="Models">
-                      @for (model of entry.models; track $index) {
-                        <li>{{ tokens(model) }}</li>
-                      }
-                    </ul>
-                  }
-                  @if (entry.summary) {
-                    <p><app-prose [text]="entry.summary" /></p>
-                  }
-                  @if (entry.findings.length) {
-                    <ul>
-                      @for (finding of entry.findings; track $index) {
-                        <li>
-                          {{ finding.text }}
-                          @if (finding.path) {
-                            <code
-                              >{{ finding.path
-                              }}{{ finding.line ? ":" + finding.line : "" }}</code
-                            >
-                          }
-                        </li>
-                      }
-                    </ul>
-                  }
-                  @for (other of entry.others; track $index) {
-                    <p class="more">{{ other }}</p>
-                  }
-                }
-              </li>
-            }
-          </ol>
+                </li>
+              }
+            </ol>
+          }
+        </section>
+        @if (view() === "flow" && drawn(); as drawn) {
+          <section
+            [id]="tabs.panelId('flow')"
+            role="tabpanel"
+            [attr.aria-labelledby]="tabs.tabId('flow')"
+          >
+            <app-flow-diagram
+              [flow]="drawn.flow"
+              [current]="drawn.current"
+              [events]="history.events()"
+              [(all)]="disturbances"
+              (chosen)="choose($event)"
+            />
+          </section>
         }
-      </section>
+      </hx-tabs>
     }
   `,
 })
@@ -633,12 +694,21 @@ export class ItemPage {
       ? { flow, current: item.step }
       : undefined;
   });
+  /** The tab the person opened. */
+  protected readonly tab = signal<unknown>("timeline");
+  /** The view that is shown: the timeline also while there is no diagram. */
+  protected readonly view = computed(() =>
+    this.drawn() && this.tab() === "flow" ? "flow" : "timeline",
+  );
+  /** Whether the diagram shows all disturbances, kept while its tab is closed. */
+  protected readonly disturbances = signal(false);
   /** The step a person chose in the diagram. */
   protected readonly chosen = signal("");
   /** Its sessions are marked only while the diagram is there. */
   protected readonly marked = computed(() =>
     this.drawn() ? this.chosen() || null : null,
   );
+  private readonly injector = inject(Injector);
   private readonly wide = injectWide();
   private readonly flows = injectFlows();
   /** The flow of the item in its version, when the dispatcher describes it. */
@@ -685,6 +755,8 @@ export class ItemPage {
       const { repo, number } = this.ref();
       untracked(() => {
         this.chosen.set("");
+        this.tab.set("timeline");
+        this.disturbances.set(false);
         this.history.open(repo, number);
       });
     });
@@ -767,7 +839,7 @@ export class ItemPage {
     return timeOfDay(Date.parse(time));
   }
 
-  /** Brings an entry into view, and opens the details it is folded into. */
+  /** Brings an entry into view, in the tab of the timeline, and opens the details it is folded into. */
   protected show(id: string): boolean {
     if (!address.test(id)) {
       return false;
@@ -784,12 +856,21 @@ export class ItemPage {
     if (folded) {
       folded.open = true;
     }
-    found.scrollIntoView?.({ block: "center" });
-    found.focus({ preventScroll: true });
+    const reveal = () => {
+      found.scrollIntoView?.({ block: "center" });
+      found.focus({ preventScroll: true });
+    };
+    if (this.view() === "timeline") {
+      reveal();
+    } else {
+      // A hidden entry can neither be scrolled to nor take the focus.
+      this.tab.set("timeline");
+      afterNextRender(reveal, { injector: this.injector });
+    }
     return true;
   }
 
-  /** Shows the sessions of a step: they are marked, and the newest is brought into view. */
+  /** Shows the sessions of a step in the timeline: they are marked, and the newest is brought into view. */
   protected choose(step: string): void {
     this.chosen.set(step);
     const newest = this.sessionsOf(step)[0];
