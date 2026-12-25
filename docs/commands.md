@@ -411,6 +411,7 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--fingerprint <sha256:...>` | the pinned certificate of the dispatcher; required |
 | `--repo <owner/repo>` | only the items of this repository |
 | `--json` | print the state as the read side answers it |
+| `--kept` | print the [kept worktrees](worker.md#kept-branches) of the workers and which are safe to remove, instead of the state; not with `--json` |
 
 ### `partition mcp`
 

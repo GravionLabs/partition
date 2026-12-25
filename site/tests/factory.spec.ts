@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { linkTagline } from '../src/lib/tagline';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const component = read('../src/lib/stations.ts') + read('../src/components/Factory.astro');
@@ -112,20 +113,33 @@ describe('the page about the software factory', () => {
     }
   });
 
-  it('is linked from the start page and the README, which draws the same stations', () => {
+  it('is linked from the tagline of the start page and of the README, which are the same', () => {
     const start = read('../src/content/docs/index.md');
-    expect(start).toMatch(/tagline: "The production line of a software factory:/);
-    expect(start).toContain('link: /software-factory');
-    const before = readme.split('## About this project')[0] ?? '';
-    const own = section(before, 'A software factory');
-    expect(own).toContain('partition is the production line of a software factory');
-    expect(own).toContain('](https://gravionlabs.github.io/partition/software-factory)');
-    const diagram = own.split('```mermaid\n')[1]?.split('```')[0] ?? '';
-    const boxes = [...diagram.matchAll(/^\s+([A-Z])(?:\{\{|\[)"([^"<]+)[^"]*"/gm)].filter(([, id]) => id !== 'P');
-    expect(boxes.map(([, , title]) => title)).toEqual(names);
-    const planned = drawn(component).filter((s) => s.planned);
-    for (const station of planned) expect(diagram).toContain(`${station.title}<br/>planned: #${station.issues[0]}`);
-    expect(diagram.match(/class ([A-Z,]+) planned/)?.[1]?.split(',')).toHaveLength(planned.length);
+    const tagline = start.match(/^  tagline: "(.+)"$/m)?.[1] ?? '';
+    expect(tagline).toMatch(/^partition is a software factory: /);
+    expect(start).not.toContain('What a software factory is');
+    const linked = tagline.replace('software factory', '[software factory](https://gravionlabs.github.io/partition/software-factory)');
+    expect(readme.split('\n')).toContain(linked);
+  });
+
+  it('is drawn on the site only: the README links the diagram and holds no copy', () => {
+    expect(readme).toContain('](https://gravionlabs.github.io/partition/software-factory#the-stations)');
+    expect(readme).not.toContain('subgraph');
+    for (const [, block = ''] of readme.matchAll(/```mermaid\n([\s\S]*?)```/g)) expect(block).not.toContain('Ready mark"');
+  });
+
+  it('puts the link into the tagline of the hero, below the base', () => {
+    const hero = '<h1>partition</h1> <p class="tagline" data-astro-cid-x>partition is a software factory: a software factory.</p> <div></div>';
+    expect(linkTagline(hero, '/partition/')).toBe(
+      hero.replace('software factory', '<a href="/partition/software-factory">software factory</a>'),
+    );
+    expect(linkTagline(hero, '/')).toContain('<a href="/software-factory">software factory</a>');
+    expect(() => linkTagline('<p class="tagline">partition</p>', '/')).toThrow('no tagline');
+    expect(() => linkTagline('<div>software factory</div>', '/')).toThrow('no tagline');
+    const component = read('../src/components/Hero.astro');
+    expect(component).toContain('<TaglineLink><HelixHero /></TaglineLink>');
+    // Recognizable without color.
+    expect(component).toMatch(/:global\(\.tagline a\) \{[^}]*text-decoration: underline;/);
   });
 
   it('shows the stations of the same list on the start page', () => {

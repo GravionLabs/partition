@@ -128,7 +128,7 @@ func TestPublishedTextsNameNothingOfOurs(t *testing.T) {
 	for _, path := range filesBelow(t, "../skills") {
 		texts[path] = read(t, path)
 	}
-	for _, path := range append(filesBelow(t, "../deploy"), "../site/src/components/Workflow.astro", "../site/src/components/Loop.astro", "../site/src/components/Factory.astro", "../site/src/components/Stations.astro", "../site/src/lib/stations.ts", "../site/src/components/Picture.astro") {
+	for _, path := range append(filesBelow(t, "../deploy"), "../site/src/components/Workflow.astro", "../site/src/components/Loop.astro", "../site/src/components/Factory.astro", "../site/src/components/Stations.astro", "../site/src/lib/stations.ts", "../site/src/components/Picture.astro", "../site/src/assets/hero.svg", "../site/src/assets/logo.svg") {
 		texts[path] = read(t, path)
 	}
 

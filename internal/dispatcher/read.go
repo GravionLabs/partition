@@ -277,6 +277,19 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
 			KeptWorktrees: w.KeptWorktrees, KeptBytes: w.KeptBytes,
 		}
+		for _, k := range w.Kept {
+			kept := protocol.ReadKept{
+				Job: jobPrefix + strconv.FormatInt(k.JobID, 10), Lease: leasePrefix + strconv.FormatInt(k.LeaseID, 10),
+				Title: k.Title, Ended: k.Ended,
+			}
+			if k.Item != nil {
+				kept.Repo, kept.Number = k.Item.Repo, k.Item.Number
+				if k.Item.Kind != store.KindIssue {
+					kept.Kind = string(k.Item.Kind)
+				}
+			}
+			worker.Kept = append(worker.Kept, kept)
+		}
 		worker.SlotsBy = protocol.SlotsByMaximum
 		if w.Applied != nil {
 			current := *w.Applied == w.Revision

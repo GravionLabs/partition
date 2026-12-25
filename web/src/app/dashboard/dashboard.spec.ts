@@ -6,6 +6,7 @@ import {
   FakeSession,
   item,
   origin,
+  report,
   state,
   totals,
   trendFigures,
@@ -75,7 +76,7 @@ async function render(path = '/dashboard'): Promise<void> {
 const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
 const page = () => element.querySelector('app-dashboard-page')!;
 const cards = () =>
-  [...page().querySelectorAll('hx-stat-card')].map((card) =>
+  [...page().querySelectorAll('.cards:not(app-figure-section .cards) hx-stat-card')].map((card) =>
     [...card.querySelectorAll('.hx-stat-card-label, .hx-stat-card-value, .change')]
       .map(clean)
       .join(' | '),
@@ -461,6 +462,7 @@ describe('the dashboard', () => {
     expect(clean(page())).toContain('The figures could not be read.');
     expect(clean(page())).not.toContain('Nothing happened');
     expect(page().querySelector('hx-stat-card')).toBeNull();
+    expect(page().querySelector('app-figure-section')).toBeNull();
 
     await settle(60_000);
     await settle(1);
@@ -474,6 +476,212 @@ describe('the dashboard', () => {
     await settle(60_000);
     expect(clean(page())).toContain('The figures could not be read.');
     expect(cards()).toHaveLength(6);
+  });
+  /** The cards of a section, by label: value, change, what it counts and reasons. */
+  const section = (title: string) => {
+    const found = [...page().querySelectorAll('app-figure-section')].find(
+      (s) => clean(s.querySelector('h2')!) === title,
+    )!;
+    return Object.fromEntries(
+      [...found.querySelectorAll('hx-stat-card')].map((card) => {
+        const part = (selector: string) => clean(card.querySelector(selector)!);
+        return [
+          part('.hx-stat-card-label'),
+          {
+            value: part('.hx-stat-card-value'),
+            change: part('.change'),
+            counts: part('.counts'),
+            reasons: [...card.querySelectorAll('li')].map(clean),
+          },
+        ];
+      }),
+    );
+  };
+
+  const worked = (more: Parameters<typeof report>[0] = {}) =>
+    report({
+      merged: 4,
+      items: [
+        {
+          repo: 'acme/app',
+          number: 1,
+          outcome: 'merged',
+          lead_seconds: 60,
+          sessions: { implement: 1 },
+          cost_usd: 1,
+          sessions_without_cost: 0,
+          review_rounds: 1,
+        },
+      ],
+      ...more,
+    });
+
+  const measured = () => {
+    dispatcher.report = worked({
+      handovers: 3,
+      conflicts: 2,
+      reverted: 1,
+      repair_sessions: 1,
+      stopped_sessions: 2,
+      lease_losses: 0,
+      faults_after_merge: 1,
+      bases: [
+        { repo: 'acme/app', red_times: 1, red_seconds: 3600, red_at_end: false },
+        { repo: 'acme/shop', red_times: 2, red_seconds: 1800, red_at_end: false },
+      ],
+      flaky_checks: [{ repo: 'acme/app', check: 'verify', commits: ['0123abc'], fix_sessions: 0 }],
+      rates: {
+        first_round_reviews: 4,
+        first_round_approvals: 3,
+        first_round_approval_share: 0.75,
+        review_rounds_per_item: 1.5,
+        new_findings_per_merged_item: [{ kind: 'test-missing', findings_per_merged_item: 0.5 }],
+        handover_rate: 0.3,
+        handover_codes: [
+          { code: 'session_failed', count: 4 },
+          { code: 'unknown', count: 3 },
+          { code: 'a_new_code', count: 2 },
+          { code: 'base_red', count: 1 },
+        ],
+        faults_per_merged_item: 0.25,
+        cost_usd_per_merged_item: 0.75,
+        cost_per_merged_item_coverage: { known_sessions: 3, sessions: 4 },
+      },
+    });
+    dispatcher.earlierReport = worked({
+      conflicts: 2,
+      reverted: 0,
+      lease_losses: 1,
+      rates: {
+        first_round_reviews: 2,
+        first_round_approvals: 1,
+        first_round_approval_share: 0.5,
+        review_rounds_per_item: 1,
+        new_findings_per_merged_item: [{ kind: 'design', findings_per_merged_item: 1 }],
+        handover_rate: 0.5,
+        faults_per_merged_item: 0,
+        cost_usd_per_merged_item: 1,
+        cost_per_merged_item_coverage: { known_sessions: 1, sessions: 2 },
+      },
+    });
+  };
+
+  it('shows the figures of quality, each in words against the period before', async () => {
+    measured();
+    await render();
+    const quality = section('Quality');
+    const rows = Object.entries(quality).map(([label, f]) => [label, f.value, f.change]);
+    const before = 'in the 7 days before.';
+    expect(rows).toEqual([
+      ['Reviews passed at the first try', '75%', `Better: up from 50% ${before}`],
+      ['Review rounds per item', '1.5', `Worse: up from 1 ${before}`],
+      ['Findings per merged item: test-missing', '0.5', `Worse: up from 0 ${before}`],
+      ['Findings per merged item: design', '0', `Better: down from 1 ${before}`],
+      ['Faults after the merge per merged item', '0.25', `Worse: up from 0 ${before}`],
+      ['Reverted merges', '1', `Worse: up from 0 ${before}`],
+      [
+        'Cost per merged item',
+        '$0.75',
+        `Better: down from $1.00 ${before} Then it was known for 1 of 2 sessions.`,
+      ],
+    ]);
+    expect(quality['Reviews passed at the first try'].counts).toContain('approved: 3 of 4.');
+    expect(quality['Faults after the merge per merged item'].counts).toContain(': 1 fault.');
+    for (const figure of Object.values(quality)) {
+      expect(figure.counts.length).toBeGreaterThan(20);
+    }
+  });
+
+  it('says for how many sessions the cost per merged item is known', async () => {
+    measured();
+    await render();
+    expect(section('Quality')['Cost per merged item'].counts).toBe(
+      'The known cost of the sessions of the merged items, divided by their number; ' +
+        'known for 3 of 4 sessions, so it is a lower bound.',
+    );
+  });
+
+  it('shows the disturbances with the most frequent reasons of a handover', async () => {
+    measured();
+    await render();
+    const found = section('Disturbances');
+    const before = 'in the 7 days before.';
+    expect(Object.entries(found).map(([label, f]) => [label, f.value, f.change])).toEqual([
+      ['Handover rate', '30%', `Better: down from 50% ${before}`],
+      ['Conflicts', '2', 'Neither better nor worse: the same as in the 7 days before.'],
+      ['Repair sessions', '1', `Worse: up from 0 ${before}`],
+      ['Stopped sessions', '2', `Worse: up from 0 ${before}`],
+      ['Lease losses', '0', `Better: down from 1 ${before}`],
+      ['Time a base was red', '1.5 h', `Worse: none was seen ${before}`],
+      ['Flaky checks', '1', `Worse: none was seen ${before}`],
+    ]);
+    expect(found['Handover rate'].reasons).toEqual([
+      'A session failed. (4)',
+      'No reason code was recorded. (3)',
+      'a_new_code (2)',
+    ]);
+    expect(found['Handover rate'].counts).toContain('Handovers in the period: 3.');
+    for (const figure of Object.values(found)) {
+      expect(figure.counts.length).toBeGreaterThan(20);
+    }
+  });
+
+  it('says that a figure has no data instead of showing 0', async () => {
+    await render();
+    const all = { ...section('Quality'), ...section('Disturbances') };
+    expect(Object.keys(all)).toContain('Findings per merged item');
+    for (const [label, figure] of Object.entries(all)) {
+      expect(figure.value, label).toBe('No data');
+      expect(figure.change, label).toBe('No comparison: no data for this period.');
+      expect(figure.reasons, label).toEqual([]);
+    }
+  });
+
+  it('has no data for sessions and reviews where none ran, and says so of before', async () => {
+    dispatcher.report = report({ rates: { review_rounds_per_item: 0, handover_rate: 0 } });
+    dispatcher.earlierReport = report();
+    await render();
+    const all = { ...section('Quality'), ...section('Disturbances') };
+    expect(all['Review rounds per item'].value).toBe('No data');
+    expect(all['Stopped sessions'].value).toBe('No data');
+    expect(all['Lease losses'].value).toBe('No data');
+    expect(all['Conflicts'].value).toBe('0');
+    expect(all['Conflicts'].change).toBe(
+      'No comparison: no data for the 7 days before.',
+    );
+  });
+
+  it('reads the report of both periods for the repository', async () => {
+    await render('/dashboard?days=30&repo=acme/shop');
+    const queries = asked('/v1/report');
+    const { current, before } = ranges(Date.now(), 30);
+    // The current period ends now, not at midnight: what is still red is counted up to now.
+    expect(queries.map((q) => [q.get('since'), q.get('until'), q.get('repo')])).toEqual([
+      [current.since, expect.stringMatching(/^2026-12-22T10:00:00/), 'acme/shop'],
+      [before.since, before.until, 'acme/shop'],
+    ]);
+  });
+
+  it('shows skeletons until the report is read, with the text for screen readers', async () => {
+    // An answer that never comes.
+    dispatcher.reportAnswers.push(new Promise<Response>(() => {}) as unknown as Response);
+    await render();
+    const loading = page().querySelector('[role="status"]:has(hx-skeleton)')!;
+    expect(clean(loading.querySelector('.sr-only')!)).toBe('Reading quality and disturbances…');
+    expect(cards()).toHaveLength(6);
+  });
+
+  it('keeps the other figures when the report cannot be read, and reads it again', async () => {
+    dispatcher.reportAnswers.push(Dispatcher.answer({}, 500));
+    await render();
+    expect(clean(page())).toContain('The figures of quality and disturbances could not be read.');
+    expect(page().querySelector('app-figure-section')).toBeNull();
+    expect(cards()).toHaveLength(6);
+
+    await settle(60_000);
+    await settle(1);
+    expect(clean(page())).not.toContain('could not be read');
+    expect(page().querySelectorAll('app-figure-section')).toHaveLength(2);
   });
 });
 

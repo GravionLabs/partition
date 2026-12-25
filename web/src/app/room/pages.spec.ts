@@ -340,7 +340,9 @@ describe('Board, the order of the columns', () => {
 
   it('is the order of today without an answer, with every item', async () => {
     await render(
-      state(1, { items: items('handover', 'moon_phase', 'repair', 'checks', 'implement') }),
+      state(1, {
+        items: items('handover', 'moon_phase', 'repair', 'checks', 'implement'),
+      }),
       '/board',
     );
 
@@ -354,9 +356,14 @@ describe('Board, the order of the columns', () => {
     await render(state(1, { items: items('merge', 'implement') }), '/board');
     expect(stepNames()).toEqual(['implement', 'merge']);
 
-    dispatcher.flows = flows({ default: ['implement', 'merge'], other: ['polish'] });
+    dispatcher.flows = flows({
+      default: ['implement', 'merge'],
+      other: ['polish'],
+    });
     const added = { ...item(3, 'polish'), flow: { name: 'other', version: 1 } };
-    dispatcher.snapshot = state(11, { items: [...items('merge', 'implement'), added] });
+    dispatcher.snapshot = state(11, {
+      items: [...items('merge', 'implement'), added],
+    });
     dispatcher.stream.send(event(11, 'item.accepted', {}, 3));
     await settle(1000);
 
@@ -667,6 +674,61 @@ describe('Workers page: cards', () => {
     expect(one).toContain('1 kept worktree, 512 bytes on disk');
     expect(none).not.toContain('kept');
     expect(silent).not.toContain('kept');
+  });
+
+  it('lists the kept worktrees and marks those of merged and closed items', async () => {
+    await render(
+      state(1, {
+        workers: [
+          of('mac', {
+            kept_worktrees: 5,
+            kept_bytes: 512,
+            kept: [
+              {
+                job: 'job-1',
+                lease: 'lease-2',
+                repo: 'acme/app',
+                number: 3,
+                ended: 'merged',
+              },
+              {
+                job: 'job-4',
+                lease: 'lease-5',
+                repo: 'acme/app',
+                number: 6,
+                ended: 'closed',
+              },
+              { job: 'job-7', lease: 'lease-8', repo: 'acme/app', number: 9 },
+              {
+                job: 'job-10',
+                lease: 'lease-11',
+                repo: 'acme/app',
+                number: 1,
+                kind: 'task',
+              },
+              { job: 'job-12', lease: 'lease-13' },
+            ],
+          }),
+          of('old', { kept_worktrees: 1, kept_bytes: 512 }),
+        ],
+      }),
+      '/workers',
+    );
+
+    const [mac, old] = cards();
+    const rows = [...mac.querySelectorAll('.worktrees li')].map((li) => clean(li));
+    expect(rows.length).toBe(5);
+    expect(rows[0]).toContain('acme/app#3');
+    expect(rows[0]).toContain('job-1-lease-2');
+    expect(rows[0]).toContain('Safe to remove: merged');
+    expect(rows[1]).toContain('Safe to remove: issue closed');
+    expect(rows[2]).toContain('acme/app#9');
+    expect(rows[2]).not.toContain('Safe to remove');
+    expect(rows[3]).toContain('acme/app task 1');
+    expect(rows[4]).toContain('Item unknown');
+    expect(mac.querySelectorAll('.worktrees a').length).toBe(3);
+    expect(mac.querySelector('.worktrees a')?.getAttribute('href')).toBe('/items/acme/app/3');
+    expect(old.querySelector('.worktrees')).toBeNull();
   });
 
   it('lists tasks with the sessions, and counts what others use under a filter', async () => {
