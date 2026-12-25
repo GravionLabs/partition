@@ -19,6 +19,16 @@ The token file must have mode 0600, or the worker refuses to start. The token is
 
 With `--logs-url`, `--logs-key-file` and `--logs-fingerprint` the worker also sends its log lines to the log viewer ([running.md](running.md#send-the-log-lines)). The lines of a job carry `repo`, `item`, `job`, `lease` and `role`, and every line `service` and `worker`, the name of the token. In the viewer, `item = '<owner/repo>#<n>'` finds everything about one item, the lines of the dispatcher too.
 
+## Check the files
+
+After a change of `worker.yaml`, check it before the worker is started or exchanged, as [`partition config check`](configuration.md#checks) does for `partition.yaml`:
+
+```sh
+partition worker --check --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml
+```
+
+It reads the token file, `worker.yaml` and the files of the `--logs-` flags, prints nothing and ends with status 0, or names what is wrong. It contacts nobody, writes no pid file and pulls no job, so it also runs beside a running worker.
+
 ## Exchange for the installed binary
 
 After an [update](running.md#with-partition-update) a worker started with `--pid-file` goes on as the new version without being stopped:
@@ -58,25 +68,33 @@ SIGINT, SIGTERM and SIGHUP work as [below](#stop) also while the worker waits: i
 
 A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`](../deploy/worker.example.yaml).
 
-| Field | Meaning | Default |
-| :-- | :-- | :-- |
-| `name` | sent with `register`, informational | `worker` |
-| `tags` | matched against the `needs:<tag>` labels | none |
-| `slots` | sessions at once | required |
-| `max_slots` | the most `slots` the [dispatcher](#settings-of-the-dispatcher) may send; `slots` may not be above it | none |
-| `root` | the folder below which [paths of the dispatcher](#paths) must lie; `~/` is the home directory | none: each is refused |
-| `shares` | [divides the slots](#shares) among repositories: a list of `repo` (`owner/repo`) and `slots`, at least 1, their sum at most `slots` | none |
-| `lend` | whether a slot of an idle share goes to another repository; only with `shares` | `true` |
-| `repositories` | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory | required |
-| `worktree_dir` | worktree directory inside a clone | `.worktrees` |
-| `dispatcher_fingerprint` | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted | required |
-| `time_limit` | a longer session is stopped and reported `failed`; the session is told the time ([a job](#a-job)); the protocol carries no limit per job | `1h` |
-| `grace` | time running sessions get after SIGINT | `10m` |
-| `harnesses` | see below; only `claude` | required |
-| `session_logs` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer | `on` |
-| `session_logs_except` | repositories, `owner/repo`, whose sessions are not sent; compared without case | none |
-
-A harness has `harness`, `accounts` (exactly one: a job names none), `command` (default: the harness name), `args` (added to every session) and `tiers` (per tier of a job a `model`, used when the job names none, and more `args`).
+| Key | Type | Default | Meaning |
+| :-- | :-- | :-- | :-- |
+| `name` | string | `worker` | sent with `register`, informational |
+| `tags` | list of strings | none | matched against the `needs:<tag>` labels |
+| `slots` | integer | required | sessions at once |
+| `max_slots` | integer | none | the most `slots` the [dispatcher](#settings-of-the-dispatcher) may send; `slots` may not be above it |
+| `root` | string | none | the folder below which [paths of the dispatcher](#paths) must lie; `~/` is the home directory; without it every such path is refused |
+| `shares` | list | none | [divides the slots](#shares) among repositories |
+| `shares[].repo` | string | required | `owner/repo`, each once |
+| `shares[].slots` | integer | required | at least 1; the sum of all is at most `slots` |
+| `lend` | boolean | `true` | whether a slot of an idle share goes to another repository; only with `shares` |
+| `repositories` | string | required | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory |
+| `worktree_dir` | string | `.worktrees` | worktree directory inside a clone |
+| `dispatcher_fingerprint` | string | required | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted |
+| `time_limit` | duration | `1h` | a longer session is stopped and reported `failed`; the session is told the time ([a job](#a-job)); the protocol carries no limit per job |
+| `grace` | duration | `10m` | time running sessions get after SIGINT |
+| `harnesses` | list | required | the coding agents of the machine |
+| `harnesses[].harness` | string | required | only `claude` |
+| `harnesses[].accounts` | list of strings | required | exactly one: a job names none |
+| `harnesses[].command` | string | the harness name | the binary |
+| `harnesses[].args` | list of strings | none | added to every session, for example the permission mode |
+| `harnesses[].tiers` | map | none | what a tier of a job stands for, by name of the tier |
+| `harnesses[].tiers.<tier>` | section | none | one tier |
+| `harnesses[].tiers.<tier>.model` | string | none | the model, used when the job names none |
+| `harnesses[].tiers.<tier>.args` | list of strings | none | more arguments |
+| `session_logs` | string | `on` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer |
+| `session_logs_except` | list of strings | none | repositories, `owner/repo`, whose sessions are not sent; compared without case |
 
 `slots`, `shares`, `lend`, `time_limit`, `grace`, `repositories` and `worktree_dir` hold only as long as the dispatcher sends no value for them: see [settings of the dispatcher](#settings-of-the-dispatcher). `max_slots` and `root` are only in the file.
 

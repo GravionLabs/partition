@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -32,7 +33,7 @@ import (
 
 // Defaults of Options.
 const (
-	DefaultRequestTimeout = 30 * time.Second
+	DefaultRequestTimeout = config.DefaultRequestTimeout
 	DefaultExpireEvery    = 10 * time.Second
 )
 

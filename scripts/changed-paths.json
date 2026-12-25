@@ -8,12 +8,14 @@
     {"paths": ["deploy/compose.test.yaml"], "why": "the database of the gate, also of try-candidate.sh"}
   ],
   "rules": [
-    {"paths": ["**/*.go"], "tests": ["scripts/select"], "why": "the rules are compared with what the Go files and tests read"},
+    {"paths": ["**/*.go"], "tests": ["scripts/select", "docs"], "why": "the rules are compared with what the Go files and tests read; docs/ holds the environment variables and listeners to them"},
     {"paths": ["web/"], "web": true, "changes": ["internal/web"], "why": "the web app is embedded in the binary, and tests of internal/web read its sources"},
     {"paths": ["schema/protocol/"], "web": true, "changes": ["schema"], "why": "a test of web/ holds the types of the web app to these schemas"},
     {"paths": ["docs/", "README.md"], "tests": ["docs"], "why": "tests of docs/ check names, links and the research log"},
     {"paths": ["GLOSSARY.md"], "tests": ["docs"], "why": "tests of docs/ check its terms and the links to them"},
-    {"paths": ["docs/commands.md"], "tests": ["cmd/partition"], "why": "compared with the usage of the binary"},
+    {"paths": ["docs/commands.md"], "tests": ["cmd/partition"], "why": "compared with the usage and the flags of the binary"},
+    {"paths": ["docs/configuration.md"], "tests": ["internal/config", "cmd/partition"], "why": "its table of keys is compared with partition.yaml"},
+    {"paths": ["docs/worker.md"], "tests": ["internal/worker"], "why": "its table of keys is compared with worker.yaml"},
     {"paths": ["docs/running.md"], "tests": ["cmd/partition"], "why": "compared with the sections of status and what config check checks"},
     {"paths": ["docs/protocol.md", "docs/read.md"], "tests": ["internal/protocol"], "why": "compared with the messages of the protocol"},
     {"paths": ["docs/flow.md"], "tests": ["internal/flow"], "why": "compared with the registry and the actions of the flows"},
@@ -36,7 +38,8 @@
     {"paths": ["scripts/try-candidate.sh", "scripts/candidate/"], "tests": ["scripts"], "why": "run by the tests of scripts/"},
     {"paths": ["scripts/check-previous.sh"], "why": "run by hand only, no test uses it"},
     {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check the name of the second machine in it, its links to the glossary and that it names it"},
-    {"paths": [".agents/skills/"], "why": "read by agents, no test uses them"}
+    {"paths": [".agents/skills/"], "why": "read by agents, no test uses them"},
+    {"paths": ["scripts/", ".github/"], "tests": ["docs"], "why": "docs/ compares their environment variables with its reference"}
   ],
   "starts": [
     {"package": "deploy", "runs": "cmd/partition", "why": "its tests run the binary in an image and a demo, with containers and a browser"},
