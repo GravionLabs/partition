@@ -151,7 +151,11 @@ The pages show only. Flows are changed in [`partition.yaml`](configuration.md), 
 
 `https://<server name>:8446/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
 
-The page shows the title, the step, the pull request, the sessions used of the budget, the flow and its version, and links to the issue and the pull request. For the flow `default` the count says that reviews are not counted, as they are no part of the [budget](flow.md). Below it is the way of the item. On a page at least 768 px wide (48rem) it is a diagram of the [flow](flow.md) in the version of the item, drawn from what [`GET /v1/flows`](read.md#flows-and-routes) says about it:
+The header of the page has the title, the way back and the actions of the item. The way back leads to the page of the app you came from, with the parameters of its address, such as the repository filter, and to the control room when you opened the item directly. The title of the browser tab is `#<number> <title> · <owner/repo>`, after the number of what needs you.
+
+The actions are those that apply, each once: **Hand over to poimen**, **Open in poimen**, **Give back to partition**, **Open pull request** and **Open issue**. One of them is the main one: [Hand over to poimen](#hand-over-to-poimen) where you may take the item over; else [Open in poimen](#open-in-poimen) for a handed-over item that has that link; else the pull request, or the issue when there is none. What a write answers stands below the actions.
+
+Below the header, tags say the repository and number, the step, the flow and its version, the [priority](running.md#priority-of-an-issue) and the sessions used of the budget. For the flow `default` the count says that reviews are not counted, as they are no part of the [budget](flow.md). Below them is the way of the item. On a page at least 768 px wide (48rem) it is a diagram of the [flow](flow.md) in the version of the item, drawn from what [`GET /v1/flows`](read.md#flows-and-routes) says about it:
 
 - It shows the steps and ways of the normal way. What is a disturbance, such as a step back from the merge to `fix`, a repair or a handover, is drawn only when the item met it; the switch **Show all disturbances** draws every step and way of the version.
 - Each step is **open**, **current**, **done**, **skipped** or **failed**, told in words and by a symbol. Skipped is what a merged item did not go through, and an optional step the item went past, such as a review that is switched off. Failed is a step the item left, whose last session failed or was lost, or whose merge was refused or failed. The ways the item took are marked too.
@@ -192,7 +196,7 @@ Each sends [one request](read.md#pause-and-unpause), and nothing is sent again b
 
 ### Open in poimen
 
-An item in `handover` has the link **Open in poimen** on its [page](#the-page-of-an-item) and in its row under **Needs you** of the [control room](#the-control-room). An item in another step, one marked [`inactive`](read.md#what-an-item-is) and one of a repository that is not on GitHub as `owner/name` have none. The link is `poimen://task?repo=<owner/name>&issue=<n>&pr=<n>`, `pr` only when the item has a pull request. It sends nothing to the dispatcher and changes nothing there.
+An item in `handover` has the link **Open in poimen** in the header of its [page](#the-page-of-an-item) and in its row under **Needs you** of the [control room](#the-control-room). An item in another step, one marked [`inactive`](read.md#what-an-item-is) and one of a repository that is not on GitHub as `owner/name` have none. The link is `poimen://task?repo=<owner/name>&issue=<n>&pr=<n>`, `pr` only when the item has a pull request. It sends nothing to the dispatcher and changes nothing there.
 
 [poimen](https://github.com/GravionLabs/poimen) shows the item and why it was handed over, and [asks before it does anything](https://github.com/GravionLabs/poimen/blob/main/site/guide/github.md#opening-an-item-from-a-link). It needs:
 
@@ -203,7 +207,7 @@ A browser does not say when no program opens a link: if nothing happens, poimen 
 
 ### Hand over to poimen
 
-The [page](#the-page-of-an-item) of an item in work has the button **Hand over to poimen**. It is there when the flow of the item knows the take-over and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. An item that is new, handed over, merged, closed, `inactive` or an answered [report](flow.md#the-report-flow) has none, and the lists have no button.
+The header of the [page](#the-page-of-an-item) of an item in work has the button **Hand over to poimen**. It is there when the flow of the item knows the take-over and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. An item that is new, handed over, merged, closed, `inactive` or an answered [report](flow.md#the-report-flow) has none, and the lists have no button.
 
 It asks first and names the item: the running session is stopped, changes it had not committed are lost, and partition goes on only when the item is [given back](running.md#give-a-handed-over-item-back), with [Give back to partition](#give-back-to-partition) or on the command line. For a flow whose handover is final the dialog says so. **Cancel**, which has the focus, and Escape send nothing.
 
@@ -213,7 +217,7 @@ A refusal, for example because a merge has begun, is shown as a sentence, and th
 
 ### Give back to partition
 
-A handed-over item has the button **Give back to partition** on its [page](#the-page-of-an-item) and in its row under **Needs you**. It is the web form of [`partition item resume`](running.md#give-a-handed-over-item-back). It is there when the item can be given back (its flow goes on after a handover, and it is not `inactive`) and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. Do [what the reason asks for](handover.md) first.
+A handed-over item has the button **Give back to partition** in the header of its [page](#the-page-of-an-item) and in its row under **Needs you**. It is the web form of [`partition item resume`](running.md#give-a-handed-over-item-back). It is there when the item can be given back (its flow goes on after a handover, and it is not `inactive`) and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. Do [what the reason asks for](handover.md) first.
 
 It asks first and says what happens next: a review of the pull request, which merges it when the review approves, or a new implementation when there is no open one, each with a new budget. **Cancel**, which has the focus, and Escape send nothing. **Give back** sends [one request](read.md#pause-slots-and-giving-back), and the button is locked until the answer. The item leaves **Needs you** once the dispatcher has followed, without a reload.
 
@@ -221,7 +225,7 @@ A refusal is shown as a sentence, and the app reads the state anew. A sign-in th
 
 ### Priority in the web app
 
-The [page of an item](#the-page-of-an-item) has the choice **High**, **Normal**, **Low** of the [priority](running.md#priority-of-an-issue) of its issue, and an issue that waits for a blocker has it in its row under **Waiting** of the [control room](#the-control-room). `partition-admin` changes every issue, `partition-operator` those of their own repositories ([rights](read.md#priority-of-an-issue)); who may not, sees the value. A merged, closed or `inactive` item and an answered [report](flow.md#the-report-flow) show their value only.
+The [page of an item](#the-page-of-an-item) has the [priority](running.md#priority-of-an-issue) of its issue as a tag and, for who may change it, the choice **High**, **Normal**, **Low**, and an issue that waits for a blocker has it in its row under **Waiting** of the [control room](#the-control-room). `partition-admin` changes every issue, `partition-operator` those of their own repositories ([rights](read.md#priority-of-an-issue)); who may not, sees the value. A merged, closed or `inactive` item and an answered [report](flow.md#the-report-flow) show their value only.
 
 The control shows the value of the dispatcher, not what you pressed: it changes when the dispatcher has taken the change, and the line below says what became of it. So it also says a refusal, that no answer came within 30 s (nothing is sent again by itself), and that someone else changed the value. An issue raised by another one says by which; set to low, it still counts as high.
 

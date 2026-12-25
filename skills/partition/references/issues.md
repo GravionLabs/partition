@@ -14,6 +14,8 @@ partition issue ready --check <owner/repo#n>
 
 It writes nothing and names every reason, such as the accept label, the mark, a skip label or an open blocker. It exits with 0 when the issue would be accepted. An issue that would be accepted and still does not run: see [state.md](state.md).
 
+Below `A session that delivers code will miss:` it, and `issue ready` before its question, name the parts the text lacks: a list of acceptance criteria, a `Touches:` line with a path, `Level: low|medium|high`, `Size: S|M|L`. They are warnings, not reasons why the issue is not taken. Tell the person of them before they accept; an issue for a report or a plan needs none of these parts. A changed text needs a new mark.
+
 ## Accept an issue
 
 ```sh

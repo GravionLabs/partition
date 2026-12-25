@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/GravionLabs/partition/internal/restart"
@@ -130,6 +131,7 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if *check {
+		printHeldBack(stdout, config.HeldBack())
 		return 0
 	}
 
@@ -155,4 +157,20 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, "Stopped.")
 	return 0
+}
+
+// printHeldBack writes the names of the variables no session gets, never a
+// value.
+func printHeldBack(out io.Writer, held worker.HeldBack) {
+	if len(held.Names) == 0 {
+		fmt.Fprintln(out, "Held back from sessions: none")
+		return
+	}
+	fmt.Fprintln(out, "Held back from sessions:")
+	for _, name := range held.Names {
+		fmt.Fprintln(out, "  "+name)
+	}
+	if len(held.Logins) > 0 {
+		fmt.Fprintf(out, "Among them %s: %s.\n", strings.Join(held.Logins, ", "), worker.LoginHint)
+	}
 }

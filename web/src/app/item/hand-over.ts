@@ -57,12 +57,10 @@ export const refusals: Record<string, string> = {
     }
   `,
   template: `
-    @if (offered() || sending()) {
-      <p>
-        <button hx-button type="button" [loading]="sending()" (click)="ask()">
-          Hand over to poimen
-        </button>
-      </p>
+    @if (shown()) {
+      <button hx-button type="button" [loading]="sending()" (click)="ask()">
+        Hand over to poimen
+      </button>
     }
     <p #answer role="status" tabindex="-1">{{ message() }}</p>
     <hx-dialog
@@ -109,9 +107,11 @@ export class HandOver {
     const item = this.item();
     return !!item?.can_take_over && !item.inactive && !notInWork.includes(item.step);
   });
-  protected readonly offered = computed(
+  private readonly offered = computed(
     () => this.takeable() && this.me.operates(this.item()?.user),
   );
+  /** Whether the button is there; the page then has no other main action. */
+  readonly shown = computed(() => this.offered() || this.sending());
 
   constructor() {
     // Who the person is, once it matters; a failed read is tried again with the next state.

@@ -314,6 +314,10 @@ type FlowSpec struct {
 	// test fails without the fix, for a flow that knows it; nil asks for
 	// nothing.
 	Reproduction *string `yaml:"reproduction"`
+	// RepeatReview is "changes" when the review after a fix looks at the
+	// findings and what changed since, for a flow that knows it; nil leaves it
+	// a full review.
+	RepeatReview *string `yaml:"repeat_review"`
 }
 
 // Role is one role of a flows entry; what it leaves out stays as the flow has
@@ -799,6 +803,15 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 			return none, fmt.Errorf("%s.reproduction: %q is not %s; leave the key out to ask for nothing", key, *r, flow.ReproductionRequired)
 		}
 		p.Reproduction = *r
+	}
+	if r := spec.RepeatReview; r != nil {
+		if _, ok := fl.(flow.PolicyRepeatReview); !ok {
+			return none, fmt.Errorf("%s.repeat_review: flow %s does not know it", key, named)
+		}
+		if *r != flow.RepeatReviewChanges {
+			return none, fmt.Errorf("%s.repeat_review: %q is not %s; leave the key out for a full review", key, *r, flow.RepeatReviewChanges)
+		}
+		p.RepeatReview = *r
 	}
 	if spec.Budget != nil {
 		if *spec.Budget < 1 || *spec.Budget > maxBudget {
