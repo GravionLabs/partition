@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/refine-response.schema.json",
+  "title": "refine response",
+  "type": "object",
+  "required": ["version", "repo", "number", "label", "added"],
+  "properties": {
+    "version": { "const": 1 },
+    "repo": { "$ref": "common.schema.json#/$defs/name" },
+    "number": { "type": "integer", "minimum": 1 },
+    "label": { "type": "string", "minLength": 1 },
+    "added": { "type": "boolean" }
+  },
+  "additionalProperties": false
+}

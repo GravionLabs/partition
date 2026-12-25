@@ -294,6 +294,95 @@ func ValidatePriorityResponse(data []byte) error {
 	return err
 }
 
+// The paths of the writes of a signed-in person on an issue that is no item
+// (ADR 0014), both POST on the web listener only.
+const (
+	PathReady  = "/v1/ready"
+	PathRefine = "/v1/refine"
+)
+
+// Why a write on an issue is refused, beside RefusedNoRight, RefusedInvalid,
+// RefusedNoRepo, RefusedNoGitHub and RefusedGitHubRead.
+const (
+	RefusedNoIssue       = "no_issue"
+	RefusedPullRequest   = "pull_request"
+	RefusedIssueClosed   = "issue_closed"
+	RefusedCollecting    = "collecting_issue"
+	RefusedAlreadyItem   = "already_item"
+	RefusedIssueChanged  = "issue_changed"
+	RefusedRepositoryOff = "repository_off"
+	RefusedRefinementOff = "refinement_off"
+	RefusedGitHubWrite   = "github_write_failed"
+	RefusedReleaseEnded  = "release_ended"
+)
+
+// Whether the ready mark is on the issue.
+const (
+	MarkWritten = "written"
+	// MarkPending: the release is recorded and the dispatcher writes the mark
+	// later.
+	MarkPending = "pending"
+)
+
+// ReadyRequest asks to mark an issue as ready, with the title and the SHA-256
+// of the body, its line endings as LF, that the person saw.
+type ReadyRequest struct {
+	Repo       string `json:"repo"`
+	Number     int    `json:"number"`
+	Title      string `json:"title"`
+	BodySHA256 string `json:"body_sha256"`
+}
+
+// ReadyResponse is the answer of a ReadyRequest. SkipLabels, Blockers and
+// Requires are what still holds the issue back.
+type ReadyResponse struct {
+	Version    int      `json:"version"`
+	Repo       string   `json:"repo"`
+	Number     int      `json:"number"`
+	Mark       string   `json:"mark"`
+	SkipLabels []string `json:"skip_labels"`
+	Blockers   []string `json:"blockers"`
+	Requires   []string `json:"requires"`
+}
+
+// RefineRequest asks to give an issue to the refinement.
+type RefineRequest struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// RefineResponse is the answer of a RefineRequest. Added is false when the
+// issue had the label already.
+type RefineResponse struct {
+	Version int    `json:"version"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	Label   string `json:"label"`
+	Added   bool   `json:"added"`
+}
+
+// DecodeReady reads the body of a ready mark of the web app.
+func DecodeReady(data []byte) (ReadyRequest, error) {
+	return decodeWrite[ReadyRequest]("ready.schema.json", data)
+}
+
+// ValidateReadyResponse checks the answer of a ready mark.
+func ValidateReadyResponse(data []byte) error {
+	_, err := check("ready-response.schema.json", data)
+	return err
+}
+
+// DecodeRefine reads the body of a handover to the refinement.
+func DecodeRefine(data []byte) (RefineRequest, error) {
+	return decodeWrite[RefineRequest]("refine.schema.json", data)
+}
+
+// ValidateRefineResponse checks the answer of a handover to the refinement.
+func ValidateRefineResponse(data []byte) error {
+	_, err := check("refine-response.schema.json", data)
+	return err
+}
+
 // SlotsRequest asks to limit the slots of a worker, until a time or without
 // end; Slots nil removes the limit.
 type SlotsRequest struct {

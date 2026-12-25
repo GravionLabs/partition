@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker) and to [give an item back](#give-an-item-back). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
 
 ## Read token
 
@@ -347,6 +347,37 @@ The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"l
 | 409 | `withdrawn` | the issue is closed or no longer ready |
 | 409 | `session_running` | a session of the item still runs |
 | 409 | `given_back_already` | it was given back, and the dispatcher has not taken that yet |
+
+## Hand an issue over
+
+`POST /v1/ready` and `POST /v1/refine` of the web listener hand an issue that is no item to partition ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)): as ready, or to the refinement. The rights are those of the [priority of an issue](#priority-of-an-issue): `partition-admin` in every repository, `partition-operator` in their own, nobody else. An operator gets 403 `no_right` also for a repository that is not known; an admin gets 404 `no_repo` for it. Whoever has the role can release an issue, also without write access to the repository on GitHub. Each request names one issue, and `partition mcp` has no tool for either.
+
+**Ready.** `{"repo":"owner/name","number":12,"title":"...","body_sha256":"..."}` releases the text the person saw: the title exactly, and the SHA-256 of the body with LF line endings, in lower case hex. When GitHub has another title or text, the answer is 409 `issue_changed` and nothing is recorded or written. Else the dispatcher records the release with the person, then the app writes the accept label and the [ready mark](github-app.md#a-mark-of-the-app); an issue with the label `interactive` gets no accept label. The answer is
+
+`{"version":1,"repo":"owner/name","number":12,"mark":"written","skip_labels":[],"blockers":["owner/name#3"],"requires":["owner/name@M001"]}`
+
+- `mark` is `written`, or `pending`: the release is recorded, the write failed, and the dispatcher [writes it later](github-app.md#a-mark-of-the-app).
+- `skip_labels`, `blockers` and `requires` are what still holds the issue back: its skip labels and `interactive`, the open issues that block it, and what [`Requires:`](issues.md#lines) lines of it and its Feature name and is not met. The handover removes no skip label. They do not name a [kind of work](issues.md#labels-that-choose-a-kind-of-work) that refuses the issue, nor a [pause](#pauses), during which the issue is accepted and its sessions wait.
+- A repeated call writes nothing twice: a release that waits is finished, and a mark that stands with its accept label is left as it is. A person who removed the accept label and asks again gets it again, with a new record.
+
+**Refine.** `{"repo":"owner/name","number":12}` adds the refine label of the repository with the app and releases nothing; a [refine run](flow.md#refine-runs) collects the issue. The answer is `{"version":1,"repo":"owner/name","number":12,"label":"partition:refine","added":true}`; `added` is `false` when the issue had the label.
+
+A refusal writes nothing, but for `release_ended`:
+
+| Status | Code | Why |
+| :-- | :-- | :-- |
+| 404 | `no_repo` | the repository is not in the store |
+| 404 | `no_github` | the instance has no GitHub App |
+| 404 | `no_issue` | GitHub has no such issue, or it moved |
+| 409 | `already_item` | the issue is an [item](#what-an-item-is) already, also one that was taken back |
+| 409 | `pull_request` | the number is that of a pull request |
+| 409 | `issue_closed` | the issue is closed |
+| 409 | `collecting_issue` | it is the collecting issue of a refine run |
+| 409 | `issue_changed` | ready: the title or the text is not the one that was shown |
+| 409 | `repository_off` | ready: the repository is switched off |
+| 409 | `refinement_off` | refine: the repository does not refine issues or is switched off |
+| 409 | `release_ended` | ready: the issue was closed, moved or edited between the check and the write; the release is recorded and nothing is written |
+| 502 | `github_read_failed`, `github_write_failed` | GitHub did not answer the read, or refused the label of the refinement |
 
 ## Read and change settings
 

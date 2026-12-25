@@ -115,6 +115,9 @@ type Options struct {
 	// SeenProposal gives what was read of a proposal since the start, see
 	// Reactor.SeenProposal; nil knows of none.
 	SeenProposal func(repo string, number int) (SeenProposal, bool)
+	// Issues carries out the writes of a person on an issue, see
+	// Reactor.ReadyIssue; without it they are refused as without a GitHub App.
+	Issues IssueWrites
 	// Web is who signs in to the web app; without it WebHandler serves the
 	// app only.
 	Web *WebOptions
@@ -166,6 +169,7 @@ type Server struct {
 		time.Time, time.Time, string) (report.Report, error)
 	costLogged costLogged
 	// listReachable reads GitHub for reachable; nil without a GitHub App.
+	issueWrites    IssueWrites
 	installation   func(context.Context, string) (github.Installation, error)
 	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
 	reachable      reachableList
@@ -213,6 +217,7 @@ func New(opts Options) (*Server, error) {
 		viewerEvery:  opts.ViewerEvery,
 		flows:        flow.Builtin(),
 
+		issueWrites:    opts.Issues,
 		installation:   opts.Installation,
 		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
