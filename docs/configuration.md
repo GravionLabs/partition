@@ -223,7 +223,7 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--learn-at` | the time of day of that rhythm, `HH:MM` |
 | `--learn-time-zone` | the time zone of `--learn-at`, an IANA name |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
-| `--candidate-workflow`, `--release-workflow`, `--release-check`, `--test`, `--test-needs` | the keys of that section |
+| `--candidate-workflow`, `--release-workflow`, `--release-check`, `--release-start`, `--test`, `--test-needs` | the keys of that section |
 | `--inherit` | takes `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at` or `review-proposals-limit` from the instance or the default again |
 | `--by` | the user who makes the change, for the event; required |
 
@@ -517,6 +517,7 @@ partition settings repo set acme/shop --by alice \
 | :-- | :-- |
 | `--candidate-workflow` | the name of the workflow file that builds a candidate |
 | `--release-workflow` | the name of the workflow file that is followed after the merge |
+| `--release-start` | `person` (default): only `partition release start` starts a release. `milestone`: a [done milestone](flow.md#the-start-by-a-done-milestone) starts one too. `person` alone adds no release section |
 | `--release-check` | the path of a file of the repository, such as `docs/release-check.md`, that says what to [check after a release](flow.md#the-check-after-a-release); default none, and empty removes it |
 | `--test` | `false` when nothing can be tried; default `true` |
 | `--test-needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate) or to [check a release](flow.md#the-check-after-a-release); default none |

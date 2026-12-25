@@ -900,6 +900,17 @@ stateDiagram-v2
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, the rest from its [`release` section](configuration.md#releases). It is stored with the release at its first decision.
 - **Items** go on being delivered and merged meanwhile.
 
+### The start by a done milestone
+
+A person starts a release with `partition release start`. A repository set with [`--release-start milestone`](configuration.md#releases) also gets one when a milestone is done ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`milestone.go`](../internal/flow/milestone.go)). The dispatcher reads the open milestones of every repository with a release section every 5 minutes, writes what holds them as `milestones.judged` and changes nothing on GitHub.
+
+- **Done** is an open milestone that holds at least one Feature and no issue that holds it. A Feature is done when all issues below it are closed, have no open pull request and what was made for them is merged into the base, whether they carry the milestone or not; one with no issue below has to be closed itself. An issue of the milestone below no Feature counts like one below a Feature. An issue closed as not planned or as a duplicate counts as done. A handed-over issue is open. A merged pull request counts when it was merged into the base, a pull request from a fork too, or when the base or the default branch holds its merge commit; an issue with merged pull requests of which none counts holds the milestone. A milestone that cannot be read in full is not done.
+- **The start** happens once per milestone, when its merges are not all on the default branch already and the base has a commit that no release holds. It waits while another release is open, and starts nothing while the instance or the repository is paused or the repository is switched off. A release that ends as `failed` or `stopped` is not started again by its milestone.
+- **The commit** is taken as for every release, and only one that holds the merges the milestone had at the start, those on the default branch already left out, and has green checks.
+- **Before the approval** the release pull request and `release status`, and `release status` also when the last candidate the limit allows has faults, name the issues of the milestone that are not in the candidate, such as one added later.
+
+The cause is in `release.requested`, in the state of the release and on the [read side](read.md).
+
 ### The test of a candidate
 
 With `--test` a candidate is tried by a [task](#tasks) of the kind `candidate`. With `--test=false` there is no task, the release goes on to `preparing` and its summary says that nothing was tried.
