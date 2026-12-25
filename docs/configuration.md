@@ -137,6 +137,8 @@ To go back, remove the route of the trial, or give `trial` the older `version`, 
 
 ## Repositories and labels
 
+Every label partition reads or writes, and which kind of work a label chooses: [What partition reads from an issue](issues.md).
+
 The repositories and the labels are in the store (ADR 0010). A command changes them, and a running dispatcher goes by the change at once. Every change is an event and is checked as `config check` checks the file; a refused change writes nothing.
 
 ```sh
