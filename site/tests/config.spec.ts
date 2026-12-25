@@ -45,8 +45,8 @@ describe('the Astro config', () => {
     expect(config.trailingSlash).toBe('never');
   });
 
-  it('lets the development server read the pictures of docs/ and no more of the repository', async () => {
-    expect((await loadConfig()).vite.server.fs.allow).toEqual(['.', '../docs/images']);
+  it('lets the development server read the site and no more of the repository', async () => {
+    expect((await loadConfig()).vite.server.fs.allow).toEqual(['.']);
   });
 
   it('uses the Helix theme and fails the build on dead links', async () => {
