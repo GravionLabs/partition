@@ -83,7 +83,7 @@ A reason may go on after a semicolon or colon with what a repair session found o
 
 ### `cost_limit`
 
-- The reason says: `the cost limit of $<amount> of the issue is reached`
+- The reason says: `of the issue is reached with a known cost of`
 - What to do: read what the sessions found so far in the log of the item. The limit of an item cannot be raised: ask the rest in a new issue with its own `Cost limit:` line.
 
 ### `budget_used`

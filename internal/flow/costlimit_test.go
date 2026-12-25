@@ -10,7 +10,9 @@ import (
 
 func TestTheCostLimitOfAnIssueEndsTheSessionsOfAReport(t *testing.T) {
 	const report = `"result":{"report":{"summary":"s","findings":[{"severity":"low","title":"t"}]}}`
-	succeeded := func(cost string) string { return `{"outcome":"succeeded","usage":{"cost_usd":` + cost + `},` + report + `}` }
+	succeeded := func(cost string) string {
+		return `{"outcome":"succeeded","usage":{"cost_usd":` + cost + `},` + report + `}`
+	}
 	refuted := `{"outcome":"succeeded","usage":{"cost_usd":1},"result":{"checks":[{"finding":1,"confirmed":false}]}}`
 	for name, c := range map[string]struct {
 		accepted string
