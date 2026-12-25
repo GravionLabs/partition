@@ -20,6 +20,8 @@ const syntheticModel = "<synthetic>"
 // stopped, the messages seen so far give the input; their output tokens are
 // those of a message that had only begun, so they are left out.
 type usageCount struct {
+	// effort is what the worker passed, the harness does not say it.
+	effort   string
 	final    *protocol.Usage
 	messages map[string]messageUsage
 }
@@ -99,6 +101,7 @@ func (u *usageCount) report(duration time.Duration) *protocol.Usage {
 	}
 	ms := duration.Milliseconds()
 	out.DurationMS = &ms
+	out.Effort = u.effort
 	return &out
 }
 

@@ -1,87 +1,79 @@
-import { RouterStateSnapshot, Routes, UrlSegment } from "@angular/router";
-import { dropItemsChoice } from "./items/choice";
-import { PauseFrame } from "./pause/pause-frame";
-import { Board } from "./room/board";
-import { ControlRoom } from "./room/control-room";
+import { RouterStateSnapshot, Routes, UrlSegment } from '@angular/router';
+import { dropItemsChoice } from './items/choice';
+import { PauseFrame } from './pause/pause-frame';
+import { Board } from './room/board';
+import { ControlRoom } from './room/control-room';
 // Its type only: the code of the settings is loaded with its page.
-import type { SettingsPage } from "./settings/settings-page";
+import type { SettingsPage } from './settings/settings-page';
 
 /** `/settings` and everything below it. */
 function settingsPages(segments: UrlSegment[]) {
-  return segments[0]?.path === "settings" ? { consumed: segments } : null;
+  return segments[0]?.path === 'settings' ? { consumed: segments } : null;
 }
 
 /** `/tasks` and `/tasks/:owner/:name/:number`, which opens one of them. */
 function taskPages(segments: UrlSegment[]) {
   const [first, owner, name, number] = segments;
-  if (
-    first?.path !== "tasks" ||
-    (segments.length !== 1 && segments.length !== 4)
-  ) {
+  if (first?.path !== 'tasks' || (segments.length !== 1 && segments.length !== 4)) {
     return null;
   }
-  const posParams: Record<string, UrlSegment> =
-    segments.length === 4 ? { owner, name, number } : {};
+  const posParams: Record<string, UrlSegment> = segments.length === 4 ? { owner, name, number } : {};
   return { consumed: segments, posParams };
 }
 
 export const routes: Routes = [
   // The frame stays while the pages change: it shows the pauses on each.
   {
-    path: "",
+    path: '',
     component: PauseFrame,
     canActivateChild: [dropItemsChoice],
     children: [
-      { path: "", component: ControlRoom, title: "Control room" },
-      { path: "board", component: Board, title: "Board" },
-      // Workers, tasks, items, dashboard, settings and item load their code when they are opened; PageLoad says so.
+      { path: '', component: ControlRoom, title: 'Control room' },
+      { path: 'board', component: Board, title: 'Board' },
+      // Workers, tasks, items, releases, dashboard, settings and item load their code when they are opened; PageLoad says so.
       {
-        path: "workers",
-        loadComponent: () =>
-          import("./room/workers-page").then((m) => m.WorkersPage),
-        title: "Workers",
+        path: 'workers',
+        loadComponent: () => import('./room/workers-page').then((m) => m.WorkersPage),
+        title: 'Workers',
       },
       // One route with and without an opened task, so that the component stays.
       {
         matcher: taskPages,
-        loadComponent: () =>
-          import("./tasks/tasks-page").then((m) => m.TasksPage),
-        title: "Tasks",
+        loadComponent: () => import('./tasks/tasks-page').then((m) => m.TasksPage),
+        title: 'Tasks',
       },
       {
-        path: "items",
-        loadComponent: () =>
-          import("./items/items-page").then((m) => m.ItemsPage),
-        title: "Items",
+        path: 'items',
+        loadComponent: () => import('./items/items-page').then((m) => m.ItemsPage),
+        title: 'Items',
       },
       {
-        path: "dashboard",
-        loadComponent: () =>
-          import("./dashboard/dashboard-page").then((m) => m.DashboardPage),
-        title: "Dashboard",
+        path: 'releases',
+        loadComponent: () => import('./releases/releases-page').then((m) => m.ReleasesPage),
+        title: 'Releases',
+      },
+      {
+        path: 'dashboard',
+        loadComponent: () => import('./dashboard/dashboard-page').then((m) => m.DashboardPage),
+        title: 'Dashboard',
       },
       // One route for every page of the settings, so that the component stays when the page changes.
       {
         matcher: settingsPages,
-        loadComponent: () =>
-          import("./settings/settings-page").then((m) => m.SettingsPage),
-        title: "Settings",
+        loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
+        title: 'Settings',
         // Within the settings the page stays, and its dialogs see to what is typed.
         canDeactivate: [
-          (
-            page: SettingsPage,
-            _: unknown,
-            __: unknown,
-            next: RouterStateSnapshot,
-          ) => /^\/settings\b/.test(next.url) || page.mayLeave(),
+          (page: SettingsPage, _: unknown, __: unknown, next: RouterStateSnapshot) =>
+            /^\/settings\b/.test(next.url) || page.mayLeave(),
         ],
       },
       {
-        path: "items/:owner/:name/:number",
-        loadComponent: () => import("./item/item").then((m) => m.ItemPage),
-        title: "Item",
+        path: 'items/:owner/:name/:number',
+        loadComponent: () => import('./item/item').then((m) => m.ItemPage),
+        title: 'Item',
       },
     ],
   },
-  { path: "**", redirectTo: "" },
+  { path: '**', redirectTo: '' },
 ];
