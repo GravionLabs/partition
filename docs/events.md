@@ -85,7 +85,7 @@ Source `dispatcher`, written by the reaction loop ([flow](flow.md#the-reaction-l
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `item.merge_requested` | `dispatcher` | `merge/<item>/<position>`; after a pause `released/<key of the held one>` | `request`, the action of the flow (`kind`, `pull`, `head`, `method`, `gates`, `sync`), `withdrawn`, `paused` | the reactor | the reactor, take-over |
+| `item.merge_requested` | `dispatcher` | `merge/<item>/<position>`; after a pause `released/<key of the held one>` | `request`, the action of the flow (`kind`, `pull`, `head`, `method`, `gates`, `sync`) | the reactor | the reactor, take-over |
 | `item.merge_held` | `dispatcher` | as `item.merge_requested` | as `item.merge_requested` | the reactor, for a merge during a pause | the reactor, take-over |
 | `item.merge_done` | `dispatcher` | `merged/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `error` | the reactor, after [the merge](github-app.md#the-merge) | flow `default`; the reactor, take-over, releases, report |
 | `item.merge_refused` | `dispatcher` | `refused/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `error` | the reactor: GitHub or a gate refuses the merge | flow `default`; the reactor, report |
@@ -176,7 +176,7 @@ Source `dispatcher`, events of no item.
 | `worker.token_replaced` | `dispatcher` | as `worker.added` | as `worker.added` | as `worker.added`, for a new token | read side |
 | `worker.removed` | `dispatcher` | as `worker.added` | as `worker.added` | as `worker.added`, for a removal | read side |
 | `worker.slots_limited` | `dispatcher` | `slots/<worker id>/<position>` | `user`, `worker`, `worker_id`, `limit`, `until`, `by`, `via` | [`partition slots`](running.md#limit-the-slots-of-a-worker) and `POST /v1/slots` | the store, read side |
-| `worker.slots_unlimited` | `dispatcher` | `slots/<worker id>/<position>` | as `worker.slots_limited` | a person who removes a limit: [`partition slots`](running.md#limit-the-slots-of-a-worker) or `POST /v1/slots` | the store, read side |
+| `worker.slots_unlimited` | `dispatcher` | `slots/<worker id>/<position>` | as `worker.slots_limited` | a person who removes a limit: [`partition slots`](running.md#limit-the-slots-of-a-worker) or `POST /v1/slots`; a person who removes a worker with a limit: `POST /v1/workers` | the store, read side |
 | `dispatch.paused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `reason`, `by`, `via` | [`partition pause`](running.md) and `POST /v1/pause` | the store, read side, report |
 | `dispatch.unpaused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `by`, `via` | `partition unpause` and `POST /v1/unpause` | the store, read side, report |
 | `priority.changed` | `dispatcher` | `priority/<repo>/<number>/<position>` | `repo`, `number`, `old`, `new`, `by`, `via`, `reason` | [`partition priority`](running.md#priority-of-an-issue), `POST /v1/priority`, and the end of a priority at a merge or close | the store, read side |
