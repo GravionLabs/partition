@@ -46,6 +46,21 @@ async function render(): Promise<void> {
 const part = (events: ReadEvent[], position: number) =>
   Dispatcher.answer({ version: 1, repo: 'acme/shop', number: 42, events, position, more: false });
 
+const tabs = () => [...element.querySelectorAll<HTMLElement>('app-item [role="tab"]')];
+const selected = () =>
+  tabs()
+    .filter((t) => t.getAttribute('aria-selected') === 'true')
+    .map((t) => t.textContent!.trim());
+const timelinePanel = () =>
+  element.querySelector<HTMLElement>('app-item [data-entry]')!.closest('section')!;
+
+async function open(name: 'Timeline' | 'Flow'): Promise<void> {
+  tabs()
+    .find((t) => t.textContent!.trim() === name)!
+    .click();
+  await settle();
+}
+
 const diagramElement = () => element.querySelector('app-item hx-flow');
 const bar = () => element.querySelector('app-item .steps');
 const node = (id: string) => element.querySelector<HTMLElement>(`[data-node-id="${id}"]`);
@@ -108,9 +123,54 @@ describe('the diagram of an item', () => {
     vi.unstubAllGlobals();
   });
 
+  it('has a tab of its own beside the timeline, which is shown first', async () => {
+    await render();
+    expect(tabs().map((t) => t.textContent!.trim())).toEqual(['Timeline', 'Flow']);
+    expect(selected()).toEqual(['Timeline']);
+    expect(diagramElement()).toBeNull();
+    expect(timelinePanel().hidden).toBe(false);
+
+    await open('Flow');
+    expect(selected()).toEqual(['Flow']);
+    expect(diagramElement()).not.toBeNull();
+    expect(timelinePanel().hidden).toBe(true);
+    for (const tab of tabs()) {
+      expect(element.querySelector(`#${tab.getAttribute('aria-controls')}`)).not.toBeNull();
+    }
+
+    await open('Timeline');
+    expect(diagramElement()).toBeNull();
+    expect(timelinePanel().hidden).toBe(false);
+  });
+
+  it('starts with the timeline again for another item', async () => {
+    await render();
+    await open('Flow');
+
+    await TestBed.inject(Router).navigateByUrl('/items/acme/shop/41');
+    await settle(1);
+    await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42');
+    await settle(1);
+
+    expect(selected()).toEqual(['Timeline']);
+  });
+
+  it('shows the timeline when the address names an entry', async () => {
+    await render();
+    await open('Flow');
+
+    await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42#job-1');
+    await settle(1);
+
+    expect(selected()).toEqual(['Timeline']);
+    expect(marked()).toEqual(['job-1']);
+  });
+
   it('takes the place of the bar on a wide page', async () => {
     await render();
+    expect(bar()).toBeNull();
 
+    await open('Flow');
     expect(diagramElement()).not.toBeNull();
     expect(bar()).toBeNull();
     expect(node('review')!.getAttribute('data-state')).toBe('current');
@@ -121,31 +181,40 @@ describe('the diagram of an item', () => {
   it('leaves the bar on a narrow page, also one that was wide', async () => {
     wide = false;
     await render();
-    expect(diagramElement()).toBeNull();
+    expect(tabs()).toEqual([]);
     expect(bar()).not.toBeNull();
 
     wide = true;
     resized();
     await settle();
+    await open('Flow');
     expect(diagramElement()).not.toBeNull();
     expect(bar()).toBeNull();
+
+    wide = false;
+    resized();
+    await settle();
+    expect(tabs()).toEqual([]);
+    expect(bar()).not.toBeNull();
+    expect(timelinePanel().hidden).toBe(false);
   });
 
   it('leaves the bar for a flow the dispatcher does not describe', async () => {
     dispatcher.flows = { version: 1, flows: [], routes: [] };
     await render();
 
-    expect(diagramElement()).toBeNull();
+    expect(tabs()).toEqual([]);
     expect(bar()).not.toBeNull();
   });
 
   it('leaves the bar while the flows cannot be read, and asks again', async () => {
     dispatcher.flowReads.push(new TypeError('offline'));
     await render();
-    expect(diagramElement()).toBeNull();
+    expect(tabs()).toEqual([]);
     expect(bar()).not.toBeNull();
 
     await settle(flowsEvery);
+    await open('Flow');
     expect(diagramElement()).not.toBeNull();
   });
 
@@ -153,7 +222,7 @@ describe('the diagram of an item', () => {
     dispatcher.itemParts = { 0: new TypeError('offline') };
     await render();
 
-    expect(diagramElement()).toBeNull();
+    expect(tabs()).toEqual([]);
     expect(bar()).toBeNull();
   });
 
@@ -161,41 +230,55 @@ describe('the diagram of an item', () => {
     dispatcher.snapshot = state(5, { items: [item(42, 'handover')] });
     dispatcher.itemParts = { 0: part([...past, step(5, 'review', 'handover')], 5) };
     await render();
+    await open('Flow');
 
     expect(element.querySelector('app-item .needs')).not.toBeNull();
     expect(node('handover')!.getAttribute('data-state')).toBe('current');
   });
 
-  it('shows all disturbances with the switch', async () => {
+  it('shows all disturbances with the switch, also after a look at the timeline', async () => {
     await render();
-    const toggle = element.querySelector<HTMLInputElement>('app-flow-diagram [role="switch"]')!;
+    await open('Flow');
+    const toggle = () =>
+      element.querySelector<HTMLInputElement>('app-flow-diagram [role="switch"]')!;
 
-    toggle.click();
+    toggle().click();
     await settle();
     expect(node('repair')).not.toBeNull();
     expect(node('closed')).not.toBeNull();
 
-    toggle.click();
+    await open('Timeline');
+    await open('Flow');
+    expect(toggle().checked).toBe(true);
+    expect(node('repair')).not.toBeNull();
+
+    toggle().click();
     await settle();
     expect(node('repair')).toBeNull();
   });
 
-  it('marks the sessions of the step that is chosen, and brings the newest into view', async () => {
+  it('marks the sessions of the step that is chosen in the timeline, and brings the newest into view', async () => {
     const shown: string[] = [];
     HTMLElement.prototype.scrollIntoView = function () {
+      // The browser scrolls to nothing that is hidden.
+      expect(this.closest('[hidden]')).toBeNull();
       shown.push(this.getAttribute('data-entry')!);
     };
     try {
       await render();
+      await open('Flow');
 
       node('implement')!.click();
       await settle();
+      expect(selected()).toEqual(['Timeline']);
       expect(marked()).toEqual(['job-1']);
       expect(shown).toEqual(['job-1']);
       expect(element.textContent).toContain('1 session of the step implement marked');
 
+      await open('Flow');
       node('merge')!.click();
       await settle();
+      expect(selected()).toEqual(['Flow']);
       expect(marked()).toEqual([]);
       expect(element.textContent).toContain('No session ran in the step merge.');
 
@@ -224,6 +307,7 @@ describe('the diagram of an item', () => {
     /** jsdom lays nothing out: the size of the viewport is given by hand. */
     async function laidOut(): Promise<HxFlow> {
       await render();
+      await open('Flow');
       const viewport = element.querySelector<HTMLElement>('.hx-flow-viewport')!;
       Object.defineProperty(viewport, 'clientWidth', { value: 600 });
       Object.defineProperty(viewport, 'clientHeight', { value: 300 });
@@ -317,7 +401,8 @@ describe('the diagram of an item', () => {
     it('does not take a press that only chooses a step as one that moved the view', async () => {
       await laidOut();
       moved(0);
-      node('implement')!.click();
+      // No session ran in this step, so its choice does not lead to the timeline.
+      node('merge')!.click();
       canvas().transform.scale = 1.5;
 
       repair();

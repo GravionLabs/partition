@@ -133,6 +133,8 @@ func TestTakeScreenshots(t *testing.T) {
 	}
 	items := `document.querySelectorAll('app-items-page [data-item]').length > 3`
 	item := `document.querySelectorAll('app-item [data-entry]').length > 3`
+	// The diagram is behind a tab, which is opened as soon as it is there.
+	flow := `(document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null || (document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`
 	// The commands come with the state, the repository without an open release with the settings.
 	releases := `document.querySelectorAll('app-releases-page [data-repo]').length === 2 && document.querySelector('app-releases-page .command') !== null`
 	// The link to the settings comes with the answer of who is signed in.
@@ -153,6 +155,7 @@ func TestTakeScreenshots(t *testing.T) {
 		{"workers-narrow", "/workers", workers, narrowWidth},
 		{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, pictureWidth},
 		{"item-handed-over", "/items/acme/mobile/44", item + ` && document.querySelector('app-item .needs') !== null`, pictureWidth},
+		{"item-flow", "/items/acme/mobile/44", item + " && " + flow, pictureWidth},
 		{"item-merged-by-person", "/items/acme/shop/103",
 			item + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`, pictureWidth},
 	}
