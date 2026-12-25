@@ -483,6 +483,27 @@ const (
 	WaitQueued           = "queued"
 )
 
+// Why the reader cannot read a repository: the code of a ReadUnreadableRepo.
+const (
+	UnreadableBaseBranchMissing = "base_branch_missing"
+	UnreadableNotReachable      = "not_reachable"
+	UnreadableNoPermission      = "no_permission"
+	UnreadableReadFailed        = "read_failed"
+)
+
+// ReadUnreadableRepo is a repository whose last read by the reader of GitHub
+// failed.
+type ReadUnreadableRepo struct {
+	Repo string `json:"repo"`
+	Code string `json:"code"`
+	// Reason is the fixed sentence of the code.
+	Reason string `json:"reason"`
+	// Branch is the missing base branch, only of base_branch_missing.
+	Branch string `json:"branch,omitempty"`
+	// Since is the first failure in a row.
+	Since time.Time `json:"since"`
+}
+
 // ReadState is the answer of GET /v1/state.
 type ReadState struct {
 	Version  int       `json:"version"`
@@ -498,6 +519,9 @@ type ReadState struct {
 	// waits in them is unknown. A dispatcher of an older release sends neither.
 	BlockedIssues []ReadBlockedIssue `json:"blocked_issues,omitzero"`
 	UnreadRepos   []string           `json:"unread_repos,omitzero"`
+	// UnreadableRepos are the reader's repositories whose last read failed. It
+	// is left out when there is none, also by a dispatcher of an older release.
+	UnreadableRepos []ReadUnreadableRepo `json:"unreadable_repos,omitempty"`
 	// Pauses are those that hold, of the instance and of the reader's
 	// repositories. A dispatcher of an older release sends none.
 	Pauses []ReadPause `json:"pauses,omitzero"`
