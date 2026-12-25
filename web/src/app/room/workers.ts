@@ -1,16 +1,17 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { HxTag } from '@gravionlabs/helix-ui';
 import type { ReadWorker } from '../data/read';
 import { number } from './format';
 import { Ago } from './ago';
-import { silent } from './view';
+import { health } from './view';
 
 /**
- * The workers with their slots, tags, last heartbeat and accounts at a limit: the short list beside
+ * The workers with their state, slots, tags, last heartbeat and accounts at a limit: the short list beside
  * the control room. The page of the workers is WorkerCards.
  */
 @Component({
   selector: 'app-workers',
-  imports: [Ago],
+  imports: [Ago, HxTag],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     ul {
@@ -26,7 +27,7 @@ import { silent } from './view';
     p {
       margin: 0.125rem 0;
       font-size: 0.875rem;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
     }
     .slots {
       display: flex;
@@ -42,12 +43,8 @@ import { silent } from './view';
     .slots .on {
       background: var(--h-primary-color);
     }
-    .silent {
-      margin-left: 0.5rem;
-      padding: 0 0.5rem;
-      border: 1px solid currentColor;
-      border-radius: var(--h-border-radius-md);
-      font-size: 0.875rem;
+    hx-tag {
+      margin-left: var(--h-space-2);
     }
   `,
   template: `
@@ -56,9 +53,8 @@ import { silent } from './view';
         @for (w of workers(); track w.user + '/' + w.name) {
           <li>
             <strong>{{ w.name }}</strong>
-            @if (isSilent(w)) {
-              <span class="silent">silent</span>
-            }
+            @let state = healthOf(w);
+            <hx-tag [severity]="state.severity" [icon]="state.icon" [value]="state.value" />
             <div class="slots" aria-hidden="true">
               @for (slot of slots(w); track $index) {
                 <i [class.on]="slot"></i>
@@ -96,8 +92,8 @@ export class Workers {
   protected readonly number = number;
   readonly workers = input.required<ReadWorker[]>();
   readonly now = input.required<number>();
-  protected isSilent(worker: ReadWorker): boolean {
-    return silent(worker, this.now());
+  protected healthOf(worker: ReadWorker) {
+    return health(worker, this.now());
   }
 
   protected slots(worker: ReadWorker): boolean[] {

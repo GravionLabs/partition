@@ -18,6 +18,7 @@ import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import {
   HxButton,
+  HxMessage,
   HxPageHeader,
   HxStatCard,
   HxTab,
@@ -124,6 +125,7 @@ const address = /^(job|event)-\d+$/;
     GiveBack,
     HandOver,
     HxButton,
+  HxMessage,
     HxPageHeader,
     HxStatCard,
     HxTab,
@@ -186,26 +188,18 @@ const address = /^(job|event)-\d+$/;
       flex: 1;
       border-top: 0.375rem solid var(--h-content-border-color);
       padding-top: 0.375rem;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
     }
     .steps .done {
       border-color: var(--h-primary-color);
     }
     .steps .current {
       font-weight: 600;
-      opacity: 1;
+      color: var(--h-text-color);
     }
     .needs {
-      padding: 0.75rem 1rem;
-      border-radius: var(--h-border-radius-md);
-      background: var(--h-amber-100);
-      color: var(--h-amber-900);
-      --h-primary-color: var(--h-amber-900);
-    }
-    :host-context(.app-dark) .needs {
-      background: var(--h-amber-950);
-      color: var(--h-amber-200);
-      --h-primary-color: var(--h-amber-200);
+      display: block;
+      margin-bottom: var(--h-space-3);
     }
     h2 {
       font-size: 1.125rem;
@@ -378,7 +372,8 @@ const address = /^(job|event)-\d+$/;
         <app-priority [target]="item" tagged />
       }
       @if (item()?.step === "handover") {
-        <div class="needs">
+        <!-- The banner of the guide. Not live: its age would be read again with every minute. -->
+        <hx-message class="needs" severity="warn" icon="pi pi-user" aria-live="off">
           <p>
             <strong>Needs you.</strong>&ngsp;<app-prose
               [text]="reason().line"
@@ -390,7 +385,7 @@ const address = /^(job|event)-\d+$/;
           @if (reason().detail; as detail) {
             <app-more [text]="detail" />
           }
-        </div>
+        </hx-message>
         @if (byPerson()) {
           <p>A person merged it after the handover.</p>
         }

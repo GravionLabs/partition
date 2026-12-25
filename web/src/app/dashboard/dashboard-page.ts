@@ -93,7 +93,7 @@ const cents = (usd: number | null) =>
     }
     .note {
       font-size: 0.875rem;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
     }
   `,
   template: `

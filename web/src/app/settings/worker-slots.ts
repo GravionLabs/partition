@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { HxField } from '@gravionlabs/helix-ui';
+import { HxField, HxTag } from '@gravionlabs/helix-ui';
 import type { ReadWorker } from '../data/read';
 import { Ago } from '../room/ago';
 import { exact } from '../room/time';
-import { silent } from '../room/view';
+import { health } from '../room/view';
 import { LimitForm } from './limit-form';
 import { rowStyles } from './setting-form';
 import { allowedNow, decides, slotCount } from './slots';
@@ -11,7 +11,7 @@ import { allowedNow, decides, slotCount } from './slots';
 /** How many sessions may run on one worker, why, and its limit by hand. */
 @Component({
   selector: 'app-worker-slots',
-  imports: [Ago, HxField, LimitForm],
+  imports: [Ago, HxField, HxTag, LimitForm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
@@ -21,11 +21,8 @@ import { allowedNow, decides, slotCount } from './slots';
         padding: 0;
         list-style: none;
       }
-      .silent {
+      hx-tag {
         margin-right: var(--h-space-2);
-        padding: 0 var(--h-space-2);
-        border: 1px solid currentColor;
-        border-radius: var(--h-border-radius-md);
       }
     `,
   ],
@@ -41,8 +38,8 @@ import { allowedNow, decides, slotCount } from './slots';
       </hx-field>
       <hx-field label="Heartbeat" hint="When the worker was last seen" group>
         <span class="heartbeat">
-          @if (isSilent()) {
-            <span class="silent">silent</span>
+          @if (state(); as state) {
+            <hx-tag [severity]="state.severity" [icon]="state.icon" [value]="state.value" />
           }
           @if (w.last_seen) {
             Last heartbeat <app-ago [at]="w.last_seen" [now]="now()" />
@@ -80,9 +77,9 @@ export class WorkerSlots {
   protected readonly count = slotCount;
   protected readonly allowed = allowedNow;
   protected readonly decides = decides;
-  protected readonly isSilent = computed(() => {
+  protected readonly state = computed(() => {
     const worker = this.worker();
-    return !!worker && silent(worker, this.now());
+    return worker && health(worker, this.now());
   });
   protected readonly end = computed(() => {
     const worker = this.worker();

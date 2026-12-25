@@ -40,7 +40,7 @@ const CONTROL_ROOM = 'control-room';
   styles: `
     /* While the connection is lost, what a page shows is old: the content panel says and frames it. */
     :host.stale ::ng-deep .layout-main {
-      box-shadow: inset 0 0 0 2px var(--h-amber-500);
+      box-shadow: inset 0 0 0 2px var(--h-message-warn-outlined-border-color);
     }
     :host.stale ::ng-deep .layout-main::before {
       content: 'Old data: the connection is lost.';
@@ -48,13 +48,9 @@ const CONTROL_ROOM = 'control-room';
       margin-bottom: var(--h-space-4);
       padding: var(--h-space-2) var(--h-space-4);
       border-radius: var(--h-border-radius-md);
-      background: var(--h-amber-100);
-      color: var(--h-amber-900);
+      background: var(--h-message-warn-background);
+      color: var(--h-text-color);
       font-weight: 600;
-    }
-    :host-context(.app-dark).stale ::ng-deep .layout-main::before {
-      background: var(--h-amber-950);
-      color: var(--h-amber-200);
     }
     /* One line does not hold the state, the version and a warning on a narrow window: two do. */
     @media (width < 600px) {
