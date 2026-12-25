@@ -275,6 +275,9 @@ type Action struct {
 	Method string   `json:"method,omitempty"`
 	// Sync is set on the merge of the solution of a conflict.
 	Sync *SyncMerge `json:"sync,omitempty"`
+	// Protected is set on a merge the rule of the protected paths holds for:
+	// default from v12 on.
+	Protected *ProtectedMerge `json:"protected,omitempty"`
 	// Name and At are a timer: the dispatcher appends timer.fired with both
 	// once At has passed, once per item, name and time. A claim and a release
 	// have the name of the claim and its end.
@@ -286,6 +289,14 @@ type Action struct {
 	Task int `json:"task,omitempty"`
 	// Report is what a publish writes.
 	Report *protocol.Report `json:"report,omitempty"`
+}
+
+// ProtectedMerge is what the rule of the protected paths needs of the item. In
+// the repository that has a list of them the dispatcher leaves a protected path
+// to a person unless the accepted text names it.
+type ProtectedMerge struct {
+	// Touches are the paths of the Touches: line of the accepted text.
+	Touches []string `json:"touches,omitempty"`
 }
 
 // NewEvent is an event to append to the log of the item. The dispatcher makes
@@ -453,7 +464,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, Draft{}, Report{}, Task{Kind: KindAnswer},
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, Draft{}, Report{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
 		ProjectReview{}, Release{})

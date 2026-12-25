@@ -65,7 +65,7 @@ func noReview(p *flow.Policy) { p.StepsOff = []string{flow.StepReview} }
 
 // uncommonHandovers are the handovers no fixture of testdata/flow has.
 func uncommonHandovers() []handoverCase {
-	latest := flow.DefaultV11{}
+	latest := flow.DefaultV12{}
 	fix := `{"pull":12,"job":{"role":"fix","prompt":"p","ref":"b","base":"main","tier":"strong","harness":"claude","result_schema":"commits","user":"owner"}}`
 	other := `{"pull":12,"job":{"role":"other","prompt":"p","ref":"b","base":"main","tier":"strong","harness":"claude","result_schema":"commits","user":"owner"}}`
 	return []handoverCase{

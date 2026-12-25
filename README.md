@@ -321,6 +321,7 @@ classDiagram
     <<interface>>
     PullFacts(repo, number)
     NeedsPerson(repo, number, facts)
+    PullFiles(repo, number, facts)
     SyncNeedsPerson(repo, number, facts, sync)
     Merge(repo, number, head, method)
   }

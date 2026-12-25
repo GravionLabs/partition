@@ -247,18 +247,18 @@ func (c *Client) NeedsPerson(ctx context.Context, repo string, number int, facts
 		number, quotedPaths(found)), nil
 }
 
-// workflowChanges returns the files below .github/workflows/ the pull request
-// touches, each once by the name a reason gives it, and left, the old names of
-// those renamed from one workflow name to another; or why no list of them can
-// be had.
-func (c *Client) workflowChanges(ctx context.Context, repo string, number int, facts events.PullState) (found, left []string, why string, err error) {
-	if facts.ChangedFiles > maxFiles {
-		return nil, nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of workflow files cannot be ruled out; a person has to merge it",
-			number, facts.ChangedFiles, maxFiles), nil
-	}
+// pullFile is a file a pull request touches; previous is its old name when it
+// was renamed.
+type pullFile struct {
+	name, previous, status string
+}
+
+// pullFiles returns the files of a pull request with no more than maxFiles of
+// them. A list that is not that of facts is an error, see NeedsPerson.
+func (c *Client) pullFiles(ctx context.Context, repo string, number int, facts events.PullState) ([]pullFile, error) {
 	const route = "/pulls/{number}/files"
-	files := 0
-	err = c.pages(ctx, repo, route, "/pulls/"+strconv.Itoa(number)+"/files?per_page=100", true, func(body []byte) error {
+	var out []pullFile
+	err := c.pages(ctx, repo, route, "/pulls/"+strconv.Itoa(number)+"/files?per_page=100", true, func(body []byte) error {
 		var page []struct {
 			Name     string `json:"filename"`
 			Previous string `json:"previous_filename"`
@@ -268,7 +268,6 @@ func (c *Client) workflowChanges(ctx context.Context, repo string, number int, f
 		if err := json.Unmarshal(body, &page); err != nil {
 			return err
 		}
-		files += len(page)
 		for _, f := range page {
 			// A removed file names a commit of the base.
 			if f.Status != "removed" {
@@ -280,24 +279,71 @@ func (c *Client) workflowChanges(ctx context.Context, repo string, number int, f
 					return fmt.Errorf("the files of #%d are those of commit %q, not of its head %s", number, ref, facts.Head)
 				}
 			}
-			moved := f.Status == "renamed" && strings.HasPrefix(f.Previous, workflowDir)
-			switch {
-			case strings.HasPrefix(f.Name, workflowDir):
-				found = append(found, f.Name)
-				if moved {
-					left = append(left, f.Previous)
-				}
-			case moved:
-				found = append(found, f.Previous)
+			file := pullFile{name: f.Name, status: f.Status}
+			if f.Status == "renamed" {
+				file.previous = f.Previous
 			}
+			out = append(out, file)
 		}
 		return nil
 	})
 	if err != nil {
+		return nil, err
+	}
+	if len(out) != facts.ChangedFiles {
+		return nil, fmt.Errorf("github: /repos/{repo}%s: %d files of #%d, which changes %d", route, len(out), number, facts.ChangedFiles)
+	}
+	return out, nil
+}
+
+// PullFiles returns the paths the pull request touches, a renamed file with its
+// new and its old one, or why no whole list of them can be had: it changes more
+// files than GitHub lists. A list that cannot be read, or that is not that of
+// facts, is an error. It asks for the pages NeedsPerson asked for, which GitHub
+// does not count again while they are unchanged.
+func (c *Client) PullFiles(ctx context.Context, repo string, number int, facts events.PullState) ([]string, string, error) {
+	if facts.ChangedFiles > maxFiles {
+		return nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of protected paths cannot be ruled out; a person has to merge it",
+			number, facts.ChangedFiles, maxFiles), nil
+	}
+	files, err := c.pullFiles(ctx, repo, number, facts)
+	if err != nil {
+		return nil, "", err
+	}
+	var out []string
+	for _, f := range files {
+		out = append(out, f.name)
+		if f.previous != "" {
+			out = append(out, f.previous)
+		}
+	}
+	return out, "", nil
+}
+
+// workflowChanges returns the files below .github/workflows/ the pull request
+// touches, each once by the name a reason gives it, and left, the old names of
+// those renamed from one workflow name to another; or why no list of them can
+// be had.
+func (c *Client) workflowChanges(ctx context.Context, repo string, number int, facts events.PullState) (found, left []string, why string, err error) {
+	if facts.ChangedFiles > maxFiles {
+		return nil, nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of workflow files cannot be ruled out; a person has to merge it",
+			number, facts.ChangedFiles, maxFiles), nil
+	}
+	files, err := c.pullFiles(ctx, repo, number, facts)
+	if err != nil {
 		return nil, nil, "", err
 	}
-	if files != facts.ChangedFiles {
-		return nil, nil, "", fmt.Errorf("github: /repos/{repo}%s: %d files of #%d, which changes %d", route, files, number, facts.ChangedFiles)
+	for _, f := range files {
+		moved := strings.HasPrefix(f.previous, workflowDir)
+		switch {
+		case strings.HasPrefix(f.name, workflowDir):
+			found = append(found, f.name)
+			if moved {
+				left = append(left, f.previous)
+			}
+		case moved:
+			found = append(found, f.previous)
+		}
 	}
 	return found, left, "", nil
 }

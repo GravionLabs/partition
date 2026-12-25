@@ -101,6 +101,10 @@ const (
 	// workflow files. No version treats it on its own: like every reason a
 	// version does not know, it hands the item over at once with the Error.
 	RefusedWorkflowFiles = "workflow_files"
+	// RefusedProtectedPath: only a person merges a pull request that changes a
+	// protected path the accepted text does not cover. Only a merge of default
+	// from v12 on gets it.
+	RefusedProtectedPath = "protected_path"
 )
 
 // MergeOutcome is the payload of the outcomes of a merge action.
@@ -236,7 +240,7 @@ func (p Policy) Prompt(role string) string {
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range append((DefaultV11{}).Roles(), (Report{}).Roles()...) {
+	for _, role := range append((DefaultV12{}).Roles(), (Report{}).Roles()...) {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -467,6 +471,9 @@ type defaultState struct {
 	// found, until a review approves. Only v11 sets it, for a policy that
 	// narrows the review after a fix.
 	SentBack *sentBack `json:"sent_back,omitempty"`
+	// Touches are the paths of the Touches: line of the accepted text. Only
+	// v12 sets them.
+	Touches []string `json:"touches,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -480,6 +487,7 @@ type openedPull struct {
 type (
 	acceptedPayload struct {
 		RequiredTags []string `json:"required_tags"`
+		Paths        []string `json:"paths"`
 	}
 	pullPayload struct {
 		Pull       int    `json:"pull"`
@@ -866,6 +874,7 @@ func (d *decider) accepted() Decision {
 		return d.stay()
 	}
 	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: d.ownBranch()}
+	d.keepTouches(p)
 	return d.start(StepImplement, RoleImplement, d.st.Branch, resultPullRequest, "")
 }
 
@@ -1205,6 +1214,7 @@ func (d *decider) requestMerge() Decision {
 	}
 	return d.to(StepMerge, nil, Action{
 		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: gates, Method: method,
+		Protected: d.protectedMerge(),
 	})
 }
 
@@ -1316,8 +1326,11 @@ func (d *decider) mergeOutcome() Decision {
 		reason += ": " + o.Error
 	}
 	code := CodeMergeRefused
-	if o.Reason == RefusedWorkflowFiles {
+	switch o.Reason {
+	case RefusedWorkflowFiles:
 		code = CodeWorkflowFiles
+	case RefusedProtectedPath:
+		code = CodeProtectedPath
 	}
 	return d.handover(code, reason)
 }
@@ -1598,6 +1611,7 @@ func (d *decider) acceptedAgain() Decision {
 		return d.stay()
 	}
 	d.st.Withdrawn, d.st.RequiredTags = false, p.RequiredTags
+	d.keepTouches(p)
 	return d.startAgain()
 }
 

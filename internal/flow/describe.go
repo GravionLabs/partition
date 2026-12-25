@@ -117,6 +117,9 @@ func (f DefaultV10) Describe() Description { return describeDefault(f.Version())
 // Describe implements Describer.
 func (f DefaultV11) Describe() Description { return describeDefault(f.Version()) }
 
+// Describe implements Describer.
+func (f DefaultV12) Describe() Description { return describeDefault(f.Version()) }
+
 // describeDefault describes every version of the default flow, as decideDefault
 // decides for them.
 func describeDefault(version int) Description {

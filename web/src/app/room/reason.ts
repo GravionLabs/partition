@@ -9,6 +9,7 @@ export const mergeRefusals: Record<string, string> = {
   closed: 'the pull request was closed',
   withdrawn: 'the issue was taken back',
   workflow_files: 'only a person may merge a change to workflow files',
+  protected_path: 'only a person may merge a change to these protected paths',
   gates: 'a gate of the flow does not hold',
   not_the_sync: 'the pull request is not the one that was asked for to merge the branches',
 };
@@ -30,6 +31,7 @@ export const plainReason = (reason: string) =>
  */
 export const handoverSentences: Record<string, string> = {
   workflow_files: 'The pull request changes a workflow file, so a person has to merge it.',
+  protected_path: 'The pull request changes a protected path, so a person has to merge it.',
   merge_refused: 'The merge was refused.',
   merge_failed: 'The merge failed too often.',
   budget_used: 'The budget of worker sessions is used up.',
