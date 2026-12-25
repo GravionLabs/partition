@@ -61,6 +61,8 @@ Two callers exist:
 
 **The same cause starts one task.** The key of `task.requested` is `task/<repo>/<kind>/<cause>`, and `(source, key)` is unique already. A second start finds the key, rolls back and returns the first task. A caller on an event builds the cause from the change itself, for example the red commit, or the issue and the hash of its body. The command has no change to name: without `--cause` it returns the task of that kind and repository that has not ended, else it starts one with its number as the cause, under a lock on repository and kind. The options were a unique column in a table of tasks, which is a second guard beside the log, and no dedupe for the command, which starts two sessions when a command is repeated.
 
+Of `refine` (#601) the task meant without `--cause` is the one of the same issue that has not ended: two issues are two tasks.
+
 A caller may drop a task that no worker has taken yet: it appends `task.dropped`, the flow asks for `drop_job`, and the task ends as `dropped`.
 
 ### Session and result
