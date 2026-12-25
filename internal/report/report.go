@@ -257,6 +257,9 @@ type Report struct {
 	Releases []Release `json:"releases"`
 	// Findings are those of the reviews of the period.
 	Findings Findings `json:"findings"`
+	// CommandTime is that of the sessions of the items that started in the
+	// period and ended in it, by role.
+	CommandTime []CommandTime `json:"command_time"`
 	// Groups are the figures by flow version or model, after GroupBy only.
 	Groups *Groups `json:"groups,omitzero"`
 	Measured
@@ -363,6 +366,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	if out.grouped, err = groupData(records, period); err != nil {
 		return Report{}, err
 	}
+	out.CommandTime = commandTimes(out.grouped.sessions)
 	itemEvents := map[store.ItemRef][]store.Event{}
 	for _, ev := range records.Events {
 		itemEvents[*ev.Item] = append(itemEvents[*ev.Item], ev)
