@@ -280,6 +280,9 @@ type Reactor struct {
 	// not be written, refineRead when its issues were last read.
 	refineRetries map[string]retry
 	refineRead    map[string]time.Time
+	// refineIdle holds, for each run, the numbers of its answers and of their
+	// tasks when there was nothing to do with them.
+	refineIdle map[string]string
 	// proposalRetries holds the wait of each repository whose proposals could
 	// not be read or written, proposalRead when its states were last read.
 	proposalRetries map[string]retry
@@ -337,7 +340,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		marks:           opts.Marks, markRetries: map[string]retry{},
 		refine: opts.Refine, scheduleRetries: map[string]retry{},
 		rhythmHost: opts.Rhythms, rhythmRetries: map[string]retry{},
-		refinements: opts.Refinements, refineRetries: map[string]retry{}, refineRead: map[string]time.Time{},
+		refinements: opts.Refinements, refineRetries: map[string]retry{}, refineRead: map[string]time.Time{}, refineIdle: map[string]string{},
 	}
 	r.repositories = opts.Repositories
 	if r.repositories == nil {
@@ -432,7 +435,8 @@ func (r *Reactor) Run(ctx context.Context) {
 // refine runs and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
 // without an outcome or a close that is not done and whose wait is over, and
-// last writes the collecting issues of the refine runs that are due. An
+// last works the answers of the refine runs in and writes their collecting
+// issues that are due. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
 	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx))
@@ -525,7 +529,7 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", ref, err))
 		}
 	}
-	return errors.Join(failed, r.finishPlans(ctx), r.advanceRefines(ctx), r.showRefines(ctx))
+	return errors.Join(failed, r.finishPlans(ctx), r.advanceRefines(ctx), r.advanceAnswers(ctx), r.showRefines(ctx))
 }
 
 // ProcessItem decides every event of the item after its processed position,

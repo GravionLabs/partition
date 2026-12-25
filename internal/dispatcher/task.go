@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -32,6 +33,8 @@ type TaskRequest struct {
 	// Given is what the test of a candidate is given; only that kind has it.
 	Ref   string
 	Given []flow.GivenItem
+	// Answers is flow.TaskRequest.Answers; only flow.KindRefineAnswers has it.
+	Answers *protocol.AnswerScope
 	// Base and Limit are those of flow.TaskRequest; only flow.KindSync has
 	// them, and there Ref is the branch of the session.
 	Base  string
@@ -66,6 +69,13 @@ func StartTask(ctx context.Context, s *store.Store, flows *flow.Registry, reques
 			return store.ItemRef{}, false, err
 		}
 		task.Given = given
+	}
+	if request.Answers != nil {
+		answers, err := json.Marshal(request.Answers)
+		if err != nil {
+			return store.ItemRef{}, false, err
+		}
+		task.Answers = answers
 	}
 	now := time.Now
 	if request.Now != nil {

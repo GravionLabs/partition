@@ -476,3 +476,11 @@ func TestTaskStartRefineStartsOneTaskPerIssueAndShowsItsResult(t *testing.T) {
 		t.Errorf("show: %q", out)
 	}
 }
+
+func TestTaskStartRefusesTheTaskThatOnlyAnAnswerStarts(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"task", "start", "refine-answers", "o/r"}, &stdout, &stderr); code != 2 ||
+		!strings.Contains(stderr.String(), "started by an answer") {
+		t.Errorf("%d, %q", code, stderr.String())
+	}
+}
