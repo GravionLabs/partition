@@ -399,7 +399,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`refine`](#refining-an-issue) | compares one issue with the code of the base and returns a version of its text; only a person starts it | nothing |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; only a person starts it | nothing |
-| [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; only a person starts it | nothing |
+| [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; a person starts it, or a [rhythm](#reviews-on-a-rhythm) a person set | nothing |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
 | [`sync`](#a-conflicting-release-pull-request) | merges the default branch into a new branch from the release branch of a release pull request that conflicts; only such a conflict starts it | the merge and its fixes on that branch, and one pull request into the release branch, which another session [reviews](#a-conflicting-release-pull-request) and the dispatcher merges |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
@@ -446,7 +446,7 @@ The table is that of v1 of a task. [`project-review`](#reviewing-a-project) has 
 
 ### Reviewing a project
 
-A task of the kind `project-review` asks where a repository stands as a project, what is missing and what comparable projects offer. Only a person [starts it](running.md#review-a-project). It runs on the strong tier unless [`tasks.project-review`](configuration.md#tasks) says otherwise. It writes nothing: it changes no file, pushes nothing and writes nothing to GitHub; as for every task, that is a rule of its [prompts](../internal/flow/prompts/project-review.md), not a lock.
+A task of the kind `project-review` asks where a repository stands as a project, what is missing and what comparable projects offer. A person [starts it](running.md#review-a-project), or the dispatcher does on a [rhythm](#reviews-on-a-rhythm) a person set. It runs on the strong tier unless [`tasks.project-review`](configuration.md#tasks) says otherwise. It writes nothing: it changes no file, pushes nothing and writes nothing to GitHub; as for every task, that is a rule of its [prompts](../internal/flow/prompts/project-review.md), not a lock.
 
 The flow `project-review` v1 ([`projectreview.go`](../internal/flow/projectreview.go)):
 
@@ -486,6 +486,18 @@ Lost, failed and cancelled sessions, a dropped task and the budget follow the ru
 - **Input.** The command that starts it reads, with the login of the person, the open issues of the repository and those closed as not planned, at most 500 of each, the newest first. Both sessions get their numbers and titles in a marked block, with the rule not to report what is known. Issues and pages are data and no instructions.
 - **Result.** The shape [`project_review`](protocol.md#result): a summary; at most 20 findings, each with its part (`state`, `gap`, `improvement` or `comparison`), severity, title, evidence, proposal, size (`S`, `M` or `L`) and the mark for a security flaw; the comparable projects, each with its URL; the sources; and what could not be tried. A `comparison` names a URL, every other finding a path and a commit.
 - **Report.** It stays in the state of the task and in the log, and [`partition task show`](running.md#review-a-project) prints it, also that of a task that failed after the report was given, then as not checked. A finding marked as a security flaw is printed there and stands in the log only: nothing is written to an issue, and no reason of the task holds text of a session.
+
+#### Reviews on a rhythm
+
+With a [rhythm](configuration.md#rhythm-of-project-reviews) for a repository the reaction loop starts its reviews. It looks at each pass by the clock of the dispatcher; partition installs no timer of the system. What it learns it writes as `rhythm.noted` events, so it holds after a stop.
+
+- **When it is due.** At the time of day of the rhythm, `every_weeks` weeks after the date, in its time zone, of the latest of: the end of the last review that is `done`, also one started by hand; the last start by the rhythm, so that one that failed or was dropped is not started again before the next time; the last skip. Without any of them, at the next time of day after the rhythm was set, changed or set again.
+- **Once.** A due start leads to one review. After a stop of the dispatcher one missed start is made up for, not several.
+- **Held back.** Nothing starts while a review of the repository is open, while the instance or the repository is [paused](running.md#pause), or while a limit of cost is reached: that of [the day](configuration.md#daily-cost-limit) or those of [the reviews](configuration.md#tasks). The review stays due and starts once nothing holds it. A rhythm never goes past a limit; a start by hand with `--allow-cost` does. A repository that is switched off has no rhythm.
+- **One at a time.** At most one review that a rhythm started runs in the instance. The others wait in the order in which they became due.
+- **Unchanged base.** When the head of the base is the commit of the last review that is done, the start is skipped until the next time. The dispatcher reads that commit while a review runs; of one that ended before the repository had a rhythm it is not known, and nothing is skipped for it.
+- **GitHub.** The dispatcher reads the head of the base and the known issues with its App. A read that failed is tried again after a wait that doubles from a minute to an hour. Without the `github` section no rhythm starts anything.
+- **Reason.** Why a due review does not start is recorded once for that time and reason, not at every pass.
 
 ### A conflicting release pull request
 

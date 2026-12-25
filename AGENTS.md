@@ -62,6 +62,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/adr/`            | decisions                                    |
 | `GLOSSARY.md`          | the terms of partition, published on the site |
 | `docs/web-app/`        | mock-up of the web app, with pictures        |
+| `docs/STYLEGUIDE.md`   | how the web app looks; extends the guide of Helix |
 | `docs/research-log/`   | findings of the second study, one file each |
 | `docs/research-log.md` | the findings before that folder, closed      |
 | `docs/*_test.go`       | tests of the documents                       |
@@ -104,7 +105,7 @@ CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull re
 - A new term goes into [GLOSSARY.md](GLOSSARY.md), and documents use its words.
 - Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set. Tests that need Postgres skip unless `PARTITION_TEST_DATABASE_URL` is set.
 - Run `scripts/verify.sh --changed` before a commit. Never use `--no-verify`. Everything runs before a merge into `main`, for a release and for a candidate.
-- Work in `web/`: look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
+- Work in `web/`: follow [docs/STYLEGUIDE.md](docs/STYLEGUIDE.md) and the base guide it names; look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
 - A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with.
 - Standard library first. A new dependency is named and justified in the pull request.
 - A migration is compatible with the version before unless there is a reason, and what is removed goes one release later; its first line says it, and the pull request of one marked compatible names a run of `scripts/check-previous.sh` ([store.md](docs/store.md#compatible-migrations)).

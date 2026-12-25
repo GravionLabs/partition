@@ -10,6 +10,8 @@ The rules are in the section "Rules" of [AGENTS.md](../../../AGENTS.md); these a
 
 ## 1. Start from Helix
 
+Read [docs/STYLEGUIDE.md](../../../docs/STYLEGUIDE.md): it names the component for each use, the tag of each state, and the rules for secondary text, spacing, headings, the header of a page and 400 pixels. It extends the guide of Helix, which is read first.
+
 Before writing markup or styles, look for a component or a whole view that does it.
 
 | What | Where |
