@@ -503,7 +503,7 @@ func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry
 	if err != nil {
 		return nil, err
 	}
-	number, err := r.proposer.CreateProposal(ctx, repo, proposalIssue(mark, p.entry, ev, paths, failedBefore))
+	number, err := r.proposer.CreateProposal(ctx, repo, proposalIssue(mark, p.entry, ev, paths, failedBefore, r.repositories().ProtectedPaths(repo)...))
 	if err != nil {
 		return nil, &proposalTrackerError{err}
 	}
@@ -852,7 +852,7 @@ func (r *Reactor) evidencePaths(ctx context.Context, ev grounds) ([]string, erro
 }
 
 // proposalIssue writes the issue of an entry from its template.
-func proposalIssue(mark events.ProposalMark, entry protocol.ReportEntry, ev grounds, paths []string, failedBefore []int) events.NewProposal {
+func proposalIssue(mark events.ProposalMark, entry protocol.ReportEntry, ev grounds, paths []string, failedBefore []int, listed ...string) events.NewProposal {
 	fault := ev.class <= classCheck
 	kind := "improvement"
 	if fault {
@@ -919,7 +919,7 @@ func proposalIssue(mark events.ProposalMark, entry protocol.ReportEntry, ev grou
 		"\nDirection: "+quotedLine(entry.Direction, proposalShort)+
 		"\nSize: "+quotedLine(entry.Size, proposalShort))
 
-	pathSection(&b, paths)
+	pathSection(&b, paths, listed...)
 
 	title := fmt.Sprintf("[PBI] proposal: %s, %s", kind, ev.tokens[0])
 	if more := len(ev.tokens) - 1; more > 0 {
@@ -931,7 +931,7 @@ func proposalIssue(mark events.ProposalMark, entry protocol.ReportEntry, ev grou
 }
 
 // pathSection writes the Touches: line of the files the log knows about.
-func pathSection(b *strings.Builder, paths []string) {
+func pathSection(b *strings.Builder, paths []string, listed ...string) {
 	b.WriteString("\n## Paths\n\n")
 	if len(paths) == 0 {
 		b.WriteString("The log names no file for this evidence, so there is no `Touches:` line. Every path outside `docs/` and " +
@@ -939,7 +939,7 @@ func pathSection(b *strings.Builder, paths []string) {
 	} else {
 		var protected []string
 		for _, p := range paths {
-			if protectedPath(p) {
+			if holdsProtected(p, listed) {
 				protected = append(protected, events.Code(p))
 			}
 		}

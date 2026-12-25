@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "since": "2026-12-21T18:00:00Z",
+  "until": "2026-12-22T19:00:00Z",
+  "read_at": "2026-12-22T18:00:00Z",
+  "merged": 4,
+  "merged_by_hand": 1,
+  "reverted": 0,
+  "handovers": 3,
+  "conflicts": 0,
+  "repair_sessions": 0,
+  "repairs_gave_back": 0,
+  "stopped_sessions": 0,
+  "lease_losses": 0,
+  "faults_after_merge": 0,
+  "items_with_fault": 0,
+  "median_merge_to_report_seconds": null,
+  "faults": [],
+  "unknown_causes": [],
+  "without_cause": [],
+  "bases": [
+    {
+      "repo": "acme/mobile",
+      "red_times": 1,
+      "red_seconds": 4020,
+      "red_at_end": true
+    }
+  ],
+  "flaky_checks": [],
+  "rates": {
+    "first_round_reviews": 7,
+    "first_round_approvals": 5,
+    "first_round_approval_share": 0.7142857142857143,
+    "review_rounds_per_item": 0.6153846153846154,
+    "new_findings_per_merged_item": [
+      {
+        "kind": "criterion-missed",
+        "findings_per_merged_item": 0
+      },
+      {
+        "kind": "test-missing",
+        "findings_per_merged_item": 0.2
+      }
+    ],
+    "handover_rate": 0.23076923076923078,
+    "handover_codes": [
+      {
+        "code": "workflow_files",
+        "count": 2
+      },
+      {
+        "code": "session_failed",
+        "count": 1
+      }
+    ],
+    "faults_per_merged_item": 0,
+    "cost_usd_per_merged_item": 2.3500000000000005,
+    "cost_per_merged_item_coverage": {
+      "known_sessions": 12,
+      "sessions": 12
+    }
+  },
+  "items": [
+    {
+      "repo": "acme/mobile",
+      "number": 41,
+      "outcome": "merged",
+      "lead_seconds": 2460,
+      "sessions": {
+        "fix": 1,
+        "implement": 1,
+        "review": 2
+      },
+      "cost_usd": 3.5100000000000002,
+      "sessions_without_cost": 0,
+      "review_rounds": 2,
+      "merged_at": "2026-12-22T16:00:00Z",
+      "handed_over_at": [],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/mobile",
+      "number": 44,
+      "outcome": "handed over",
+      "lead_seconds": null,
+      "sessions": {
+        "implement": 1,
+        "review": 1
+      },
+      "cost_usd": 2.06,
+      "sessions_without_cost": 0,
+      "review_rounds": 1,
+      "merged_at": null,
+      "handed_over_at": [
+        "2026-12-22T17:20:00Z"
+      ],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/mobile",
+      "number": 45,
+      "outcome": "open",
+      "lead_seconds": null,
+      "sessions": {
+        "fix": 1,
+        "implement": 1,
+        "review": 1
+      },
+      "cost_usd": 2.06,
+      "sessions_without_cost": 0,
+      "review_rounds": 1,
+      "merged_at": null,
+      "handed_over_at": [],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/mobile",
+      "number": 46,
+      "outcome": "open",
+      "lead_seconds": null,
+      "sessions": {},
+      "cost_usd": null,
+      "sessions_without_cost": 0,
+      "review_rounds": 0,
+      "merged_at": null,
+      "handed_over_at": [],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/shop",
+      "number": 101,
+      "outcome": "merged",
+      "lead_seconds": 1500,
+      "sessions": {
+        "implement": 1,
+        "review": 1
+      },
+      "cost_usd": 2.06,
+      "sessions_without_cost": 0,
+      "review_rounds": 1,
+      "merged_at": "2026-12-22T14:30:00Z",
+      "handed_over_at": [],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/shop",
+      "number": 102,
+      "outcome": "merged",
+      "lead_seconds": 1500,
+      "sessions": {
+        "implement": 1,
+        "review": 1
+      },
+      "cost_usd": 2.06,
+      "sessions_without_cost": 0,
+      "review_rounds": 1,
+      "merged_at": "2026-12-22T17:05:00Z",
+      "handed_over_at": [],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/shop",
+      "number": 103,
+      "outcome": "merged by hand",
+      "lead_seconds": 2700,
+      "sessions": {
+        "implement": 1,
+        "review": 1
+      },
+      "cost_usd": 2.06,
+      "sessions_without_cost": 0,
+      "review_rounds": 1,
+      "merged_at": "2026-12-22T17:10:00Z",
+      "handed_over_at": [
+        "2026-12-22T16:50:00Z"
+      ],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/shop",
+      "number": 104,
+      "outcome": "merged",
+      "lead_seconds": 1500,
+      "sessions": {
+        "implement": 1,
+        "review": 1
+      },
+      "cost_usd": 2.06,
+      "sessions_without_cost": 0,
+      "review_rounds": 1,
+      "merged_at": "2026-12-22T17:48:00Z",
+      "handed_over_at": [],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/shop",
+      "number": 110,
+      "outcome": "handed over",
+      "lead_seconds": null,
+      "sessions": {
+        "implement": 2
+      },
+      "cost_usd": 1.04,
+      "sessions_without_cost": 0,
+      "review_rounds": 0,
+      "merged_at": null,
+      "handed_over_at": [
+        "2026-12-22T16:30:00Z"
+      ],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/shop",
+      "number": 111,
+      "outcome": "open",
+      "lead_seconds": null,
+      "sessions": {
+        "implement": 1
+      },
+      "cost_usd": null,
+      "sessions_without_cost": 0,
+      "review_rounds": 0,
+      "merged_at": null,
+      "handed_over_at": [],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/shop",
+      "number": 112,
+      "outcome": "open",
+      "lead_seconds": null,
+      "sessions": {
+        "implement": 1,
+        "review": 1
+      },
+      "cost_usd": 1.42,
+      "sessions_without_cost": 0,
+      "review_rounds": 0,
+      "merged_at": null,
+      "handed_over_at": [],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/shop",
+      "number": 113,
+      "outcome": "open",
+      "lead_seconds": null,
+      "sessions": {},
+      "cost_usd": null,
+      "sessions_without_cost": 0,
+      "review_rounds": 0,
+      "merged_at": null,
+      "handed_over_at": [],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    },
+    {
+      "repo": "acme/shop",
+      "number": 114,
+      "outcome": "open",
+      "lead_seconds": null,
+      "sessions": {},
+      "cost_usd": null,
+      "sessions_without_cost": 0,
+      "review_rounds": 0,
+      "merged_at": null,
+      "handed_over_at": [],
+      "reverted": false,
+      "conflicts": 0,
+      "lease_losses": 0
+    }
+  ]
+}

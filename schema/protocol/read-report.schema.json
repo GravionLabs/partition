@@ -309,7 +309,12 @@
           "sessions",
           "cost_usd",
           "sessions_without_cost",
-          "review_rounds"
+          "review_rounds",
+          "merged_at",
+          "handed_over_at",
+          "reverted",
+          "conflicts",
+          "lease_losses"
         ],
         "properties": {
           "repo": {
@@ -351,6 +356,34 @@
             "minimum": 0
           },
           "review_rounds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "merged_at": {
+            "description": "Set for a merge the period counts, by partition or by hand.",
+            "oneOf": [
+              {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handed_over_at": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          },
+          "reverted": {
+            "type": "boolean"
+          },
+          "conflicts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lease_losses": {
             "type": "integer",
             "minimum": 0
           }

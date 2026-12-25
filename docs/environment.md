@@ -52,9 +52,11 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | `PARTITION_DEMO_IMAGE` | `demo.sh`, `screenshots.sh` and `compose.demo.yaml`: [`demo.sh`](../scripts/demo.sh), [`screenshots.sh`](../scripts/screenshots.sh), [`compose.demo.yaml`](../deploy/compose.demo.yaml) | an image to run instead of building one |
 | `PARTITION_DEMO_BUILD_TAG` | `demo.sh`: [`demo.sh`](../scripts/demo.sh) | the name of the image that is built, default `partition-demo:local` |
 | `PARTITION_DEMO_SINCE_MIDNIGHT` | `compose.demo.yaml`: [`compose.demo.yaml`](../deploy/compose.demo.yaml) | how long ago the day of the demo began; `demo.sh` sets it |
+| `PARTITION_DEMO_CLOCK` | `demo load`, the dispatcher of a demo and `compose.demo.yaml`: [`clock.go`](../internal/demo/clock.go), [`compose.demo.yaml`](../deploy/compose.demo.yaml) | an RFC 3339 time the clock of a demo stands at; empty, the clock of the machine; `screenshots.sh` sets it |
 | `PARTITION_SCREENSHOTS_DIR` | `screenshots.sh`: [`screenshots.sh`](../scripts/screenshots.sh) | where the pictures go, default `docs/images` |
 | `PARTITION_SCREENSHOTS_PROJECT` | `screenshots.sh`: [`screenshots.sh`](../scripts/screenshots.sh) | the Compose project, which must not exist |
 | `PARTITION_CHROME` | `screenshots.sh` and the browser tests: [`screenshots.sh`](../scripts/screenshots.sh), [`browser.go`](../internal/browsertest/browser.go) | the Chrome to drive, else one on the `PATH` |
+| `PARTITION_PICTURES_CLOCK` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the time the clock of the pages starts at; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_ADDRESS` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the address of the demo; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_USER` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the user of the demo; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_PASSWORD` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the password of the demo, made for one run; `screenshots.sh` sets it |

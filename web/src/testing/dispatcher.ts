@@ -13,6 +13,7 @@ import type {
   ReadState,
   ReadTotals,
   ReadTrends,
+  ReadReportItem,
 } from '../app/data/read';
 
 export const origin = 'https://server.example:8444';
@@ -121,6 +122,23 @@ export const trends = (more: Partial<ReadTrends> = {}): ReadTrends => ({
   ...more,
 });
 
+export const reportItem = (more: Partial<ReadReportItem> = {}): ReadReportItem => ({
+  repo: 'acme/shop',
+  number: 1,
+  outcome: 'open',
+  lead_seconds: null,
+  sessions: {},
+  cost_usd: null,
+  sessions_without_cost: 0,
+  review_rounds: 0,
+  merged_at: null,
+  handed_over_at: [],
+  reverted: false,
+  conflicts: 0,
+  lease_losses: 0,
+  ...more,
+});
+
 export const report = (
   more: Partial<Omit<ReadReport, 'rates'>> & { rates?: Partial<ReadReportRates> } = {},
 ): ReadReport => ({
@@ -225,10 +243,10 @@ export class Dispatcher {
   figures = totals();
   /** What GET /v1/trends answers now. */
   trends = trends();
-  /** The figures of a period that ended before today, when they differ. */
-  earlier?: ReadTotals;
   /** What GET /v1/report answers now. */
   report = report();
+  /** The figures of a period that ended before today, when they differ. */
+  earlier?: ReadTotals;
   /** The report of a period that ended before today, when it differs. */
   earlierReport?: ReadReport;
   /** Answers of GET /v1/report that come before the usual one, in order. */

@@ -314,8 +314,9 @@ type Action struct {
 }
 
 // ProtectedMerge is what the rule of the protected paths needs of the item. In
-// the repository that has a list of them the dispatcher leaves a protected path
-// to a person unless the accepted text names it.
+// a repository that has a list of them, of the binary or of partition.yaml, the
+// dispatcher leaves a protected path to a person unless the accepted text names
+// it.
 type ProtectedMerge struct {
 	// Touches are the paths of the Touches: line of the accepted text.
 	Touches []string `json:"touches,omitempty"`

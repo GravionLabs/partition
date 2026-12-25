@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { HxStatCard } from '@gravionlabs/helix-ui';
 import type { Figure } from './quality';
 
 /** A heading with a card per figure. */
 @Component({
   selector: 'app-figure-section',
-  imports: [HxStatCard],
+  imports: [HxStatCard, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -28,6 +29,9 @@ import type { Figure } from './quality';
     }
     ul {
       padding-left: var(--h-space-5);
+    }
+    a {
+      color: var(--h-primary-color);
     }
     .counts {
       color: var(--h-text-muted-color);
@@ -52,6 +56,17 @@ import type { Figure } from './quality';
                 <li>{{ reason }}</li>
               }
             </ul>
+          }
+          @if (figure.link; as link) {
+            <p>
+              <a
+                routerLink="/items"
+                [queryParams]="link.params"
+                queryParamsHandling="replace"
+                [attr.aria-label]="link.name"
+                >{{ link.text }}</a
+              >
+            </p>
           }
         </hx-stat-card>
       }

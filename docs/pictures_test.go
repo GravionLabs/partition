@@ -19,16 +19,14 @@ func takenPictures(t *testing.T) []string {
 	_, list, _ = strings.Cut(list, "}{\n")
 	list, _, _ = strings.Cut(list, "\n}\n")
 	var files []string
-	for _, m := range regexp.MustCompile(`(?s)\t\{"([a-z-]+)",.*?(true|false)\}`).FindAllStringSubmatch(list, -1) {
+	// Each page is taken in both themes and widths (picturesOf).
+	for _, m := range regexp.MustCompile(`(?m)^\t\{"([a-z-]+)", "/`).FindAllStringSubmatch(list, -1) {
 		for _, theme := range []string{"light", "dark"} {
-			files = append(files, m[1]+"-"+theme+".png")
-			if m[2] == "true" {
-				files = append(files, m[1]+"-narrow-"+theme+".png")
-			}
+			files = append(files, m[1]+"-"+theme+".png", m[1]+"-narrow-"+theme+".png")
 		}
 	}
-	// TestPicturesOfNamedPages of deploy counts 40.
-	if !found || len(files) < 40 {
+	// A list that is read only in part would hide a committed picture.
+	if !found || len(files) != 4*strings.Count(list, `", "/`) || len(files) < 60 {
 		t.Fatalf("%d pictures in picturePages: %v", len(files), files)
 	}
 	return files
