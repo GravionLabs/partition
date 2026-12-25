@@ -10,19 +10,22 @@ import {
   signal,
   type Signal,
   untracked,
+  viewChild,
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
-import { ActivatedRoute, RouterLink } from "@angular/router";
+import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import {
   HxButton,
   HxPageHeader,
   HxStatCard,
   HxTag,
+  type HxMenuItem,
   type HxTagSeverity,
 } from "@gravionlabs/helix-ui";
 import { injectFlows } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
+import { PageTitle } from "../page-title";
 import { Ago } from "../room/ago";
 import { injectNow } from "../room/page";
 import { plainReason, Prose } from "../room/reason";
@@ -31,6 +34,7 @@ import { day, span, timeOfDay } from "../room/time";
 import { poimenLink } from "../room/view";
 import { diagram } from "./diagram";
 import { FlowDiagram } from "./flow-diagram";
+import type { ReadItem } from "../data/read";
 import { GiveBack } from "./give-back";
 import { HandOver } from "./hand-over";
 import { ItemEvents } from "./item-events";
@@ -61,6 +65,17 @@ const tags = {
   changes: { severity: "warn", icon: "pi pi-pencil", value: "Changes asked for" },
   approve: { severity: "success", icon: "pi pi-thumbs-up", value: "Approved" },
 } satisfies Record<string, Tag>;
+
+/** The pages of the app by the first part of their address, as the way back names them. */
+const pages: Record<string, string> = {
+  "": "Control room",
+  board: "Board",
+  items: "Items",
+  workers: "Workers",
+  releases: "Releases",
+  dashboard: "Dashboard",
+  settings: "Settings",
+};
 
 /** From this width on the page draws the diagram; below, the bar. */
 export const wideFrom = "(min-width: 48rem)";
@@ -105,14 +120,37 @@ const address = /^(job|event)-\d+$/;
       display: block;
       overflow-wrap: anywhere;
     }
-    a {
+    a:not([hx-button]) {
       color: var(--h-primary-color);
+    }
+    a[hx-button] {
+      text-decoration: none;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--h-space-2);
+    }
+    /* Their buttons stand in the row of actions, and what they answer below it. */
+    app-hand-over,
+    app-give-back {
+      display: contents;
+    }
+    .actions ::ng-deep [role="status"] {
+      flex: 1 0 100%;
+      order: 1;
+      margin: 0;
+    }
+    /* Out of the flow while it says nothing, so that it takes no gap; it stays a live region. */
+    .actions ::ng-deep [role="status"]:empty {
+      position: absolute;
     }
     .facts {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.25rem 1rem;
-      margin: 0 0 1rem;
+      gap: var(--h-space-2);
+      margin: 0 0 var(--h-space-3);
     }
     .steps {
       display: flex;
@@ -205,42 +243,74 @@ const address = /^(job|event)-\d+$/;
     }
   `,
   template: `
-    <p>
-      <a routerLink="/" queryParamsHandling="preserve"
-        >Back to the control room</a
-      >
-    </p>
     @if (history.status() === "none") {
-      <hx-page-header title="No such item" />
+      <hx-page-header title="No such item" [breadcrumb]="trail()" />
       <p>There is no item at this address, or you may not see it.</p>
     } @else {
-      <hx-page-header [title]="item()?.title || '#' + ref().number" />
-      <p class="facts">
-        <a [href]="issueUrl()" target="_blank" rel="noopener noreferrer"
-          >{{ ref().repo }} #{{ ref().number }}</a
-        >
-        @if (item(); as item) {
-          @if (item.pull) {
+      <hx-page-header
+        [title]="item()?.title || '#' + ref().number"
+        [breadcrumb]="trail()"
+      >
+        <!--
+          The one place for the actions of the item: a later one, such as the approval of #384, is
+          added here, and gets its place in the choice of the main action (\`main\`).
+        -->
+        <div hxPageActions class="actions">
+          @for (key of [ref().repo + "#" + ref().number]; track key) {
+            <app-hand-over [item]="item()" (takenOver)="taken.set(key)" />
+          }
+          @if (poimen(); as link) {
             <a
-              [href]="pullUrl(item.pull)"
-              target="_blank"
-              rel="noopener noreferrer"
-              >pull request #{{ item.pull }}</a
+              hx-button
+              [variant]="main() === 'poimen' ? 'filled' : 'outlined'"
+              [severity]="main() === 'poimen' ? 'primary' : 'secondary'"
+              [href]="link"
+              [attr.aria-label]="
+                'Open in poimen: ' + ref().repo + ' #' + ref().number
+              "
+              >Open in poimen</a
             >
           }
-          <span>step {{ item.step }}</span>
-          <span
-            >{{ number(item.sessions_used) }}
-            @if (item.budget) {
-              of {{ number(item.budget) }}
-            }
-            sessions used{{
-              item.flow.name === "default" ? ", reviews not counted" : ""
-            }}</span
+          @for (key of [ref().repo + "#" + ref().number]; track key) {
+            <app-give-back [item]="stored()" />
+          }
+          @if (item()?.pull; as pull) {
+            <a
+              hx-button
+              [variant]="main() === 'pull' ? 'filled' : 'outlined'"
+              [severity]="main() === 'pull' ? 'primary' : 'secondary'"
+              [href]="pullUrl(pull)"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Open pull request #{{ pull }}</a
+            >
+          }
+          <a
+            hx-button
+            [variant]="main() === 'issue' ? 'filled' : 'outlined'"
+            [severity]="main() === 'issue' ? 'primary' : 'secondary'"
+            [href]="issueUrl()"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Open issue</a
           >
-          <span>flow {{ item.flow.name }} v{{ item.flow.version }}</span>
+        </div>
+      </hx-page-header>
+      <div class="facts">
+        <hx-tag severity="secondary" [value]="ref().repo + ' #' + ref().number" />
+        @if (item(); as item) {
+          <hx-tag severity="secondary" [value]="'step ' + item.step" />
+          <hx-tag
+            severity="secondary"
+            [value]="'flow ' + item.flow.name + ' v' + item.flow.version"
+          />
+          <hx-tag
+            [severity]="item.priority === 'high' ? 'warn' : 'secondary'"
+            [value]="priorityWords(item.priority)"
+          />
+          <hx-tag severity="secondary" [value]="used(item)" />
         }
-      </p>
+      </div>
       @if (totals(); as totals) {
         <section class="summary" aria-label="Summary">
           <hx-stat-card label="Known cost" [value]="money(totals.costUsd)">
@@ -261,7 +331,7 @@ const address = /^(job|event)-\d+$/;
         </section>
       }
       @for (item of priority(); track item.repo + "#" + item.number) {
-        <app-priority [target]="item" />
+        <app-priority [target]="item" tagged />
       }
       @if (item()?.step === "handover") {
         <p class="needs">
@@ -273,19 +343,10 @@ const address = /^(job|event)-\d+$/;
         @if (byPerson()) {
           <p>A person merged it after the handover.</p>
         }
-        @if (poimen(); as link) {
-          <p>
-            <a
-              [href]="link"
-              [attr.aria-label]="
-                'Open in poimen: ' + ref().repo + ' #' + ref().number
-              "
-              >Open in poimen</a
-            >
-            <span class="more">
-              poimen has to be installed on this computer: a browser does not
-              say when nothing opens.
-            </span>
+        @if (poimen()) {
+          <p class="more">
+            poimen has to be installed on this computer: a browser does not say
+            when nothing opens.
           </p>
         }
       }
@@ -328,15 +389,6 @@ const address = /^(job|event)-\d+$/;
       @if (item()?.step === "merged" && byPerson()) {
         <p>A person merged it after the handover.</p>
       }
-      @for (key of [ref().repo + "#" + ref().number]; track key) {
-        <app-hand-over [item]="item()" (takenOver)="taken.set(key)" />
-        <app-give-back [item]="stored()" />
-      }
-      <p>
-        <a [href]="issueUrl()" target="_blank" rel="noopener noreferrer"
-          >Open on GitHub</a
-        >
-      </p>
       <section aria-labelledby="timeline">
         <h2 id="timeline">Timeline</h2>
         @if (history.status() === "loading") {
@@ -462,6 +514,7 @@ export class ItemPage {
   private readonly store = inject(StateStore);
   protected readonly now = injectNow();
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly params = toSignal(this.route.paramMap, {
     requireSync: true,
@@ -506,6 +559,25 @@ export class ItemPage {
   protected readonly poimen = computed(() => {
     const item = this.item();
     return item && poimenLink(item);
+  });
+  private readonly handOver = viewChild(HandOver);
+  /** The one main action, by the state of the item. */
+  protected readonly main = computed(() => {
+    if (this.handOver()?.shown()) {
+      return "hand-over";
+    }
+    if (this.poimen()) {
+      return "poimen";
+    }
+    return this.item()?.pull ? "pull" : "issue";
+  });
+  /** The way back to the page the person came from, then the item itself. */
+  protected readonly trail = computed<HxMenuItem[]>(() => {
+    const { repo, number } = this.ref();
+    return [
+      untracked(() => this.back(`/items/${repo}/${number}`)),
+      { label: `#${number}` },
+    ];
   });
   protected readonly entries = computed(() =>
     timeline(this.history.events(), this.history.findings()),
@@ -579,6 +651,17 @@ export class ItemPage {
   );
 
   constructor() {
+    const title = inject(PageTitle);
+    effect(() => {
+      const { repo, number } = this.ref();
+      const item = this.item();
+      title.named.set(
+        this.history.status() === "none"
+          ? "No such item"
+          : `#${number}${item?.title ? ` ${item.title}` : ""} · ${repo}`,
+      );
+    });
+    inject(DestroyRef).onDestroy(() => title.named.set(""));
     // Roles may have changed since another page read them.
     inject(Me).outdate();
     effect(() => {
@@ -619,6 +702,42 @@ export class ItemPage {
         );
       }
     });
+  }
+
+  /**
+   * The page shown before this one, with the parameters of its address; the control room after a
+   * direct visit.
+   */
+  private back(here: string): HxMenuItem {
+    const navigation =
+      this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
+    const from = navigation?.previousNavigation?.finalUrl;
+    const path = from?.toString().split(/[?#]/)[0] ?? "";
+    let label = "Control room";
+    let link = this.router.createUrlTree(["/"], {
+      queryParams: this.route.snapshot.queryParams,
+    });
+    // The same item again, as after a link to one of its entries, is not a way back.
+    if (from && path !== here) {
+      const [, first = "", , , number] = path.split("/");
+      if (Object.hasOwn(pages, first)) {
+        label = first === "items" && number ? `#${number}` : pages[first];
+        link = from;
+      }
+    }
+    // hx-breadcrumb hands this to routerLink, which also takes a UrlTree; it passes no queryParams.
+    return { label, routerLink: link as unknown as string };
+  }
+
+  protected priorityWords(priority: "high" | "low" | undefined): string {
+    const name = priority ?? "normal";
+    return `${name[0].toUpperCase()}${name.slice(1)} priority`;
+  }
+
+  protected used(item: ReadItem): string {
+    const budget = item.budget ? ` of ${number(item.budget)}` : "";
+    const reviews = item.flow.name === "default" ? ", reviews not counted" : "";
+    return `${number(item.sessions_used)}${budget} sessions used${reviews}`;
   }
 
   protected pullUrl(pull: number): string {

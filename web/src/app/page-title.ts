@@ -1,4 +1,4 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterStateSnapshot, TitleStrategy } from '@angular/router';
 
@@ -8,9 +8,12 @@ import { RouterStateSnapshot, TitleStrategy } from '@angular/router';
  */
 @Injectable({ providedIn: 'root' })
 export class PageTitle extends TitleStrategy {
-  readonly page = signal(inject(Title).getTitle() || 'partition');
+  private readonly route = signal(inject(Title).getTitle() || 'partition');
+  /** The name a page gives itself from what it shows, else empty. It goes before that of the route. */
+  readonly named = signal('');
+  readonly page = computed(() => this.named() || this.route());
 
   override updateTitle(snapshot: RouterStateSnapshot): void {
-    this.page.set(this.buildTitle(snapshot) ?? 'partition');
+    this.route.set(this.buildTitle(snapshot) ?? 'partition');
   }
 }

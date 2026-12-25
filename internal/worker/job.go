@@ -155,7 +155,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, even
 	}
 	defer os.RemoveAll(temp)
 	run := harnessRun{
-		harness: harness, session: s, dir: tree.Path, temp: temp,
+		harness: harness, inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
 		resultFile: filepath.Join(temp, "result.json"), eventsDir: filepath.Join(temp, "events"),
 		killAfter: w.timing.killAfter,
 	}

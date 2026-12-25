@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -144,34 +145,11 @@ func (r *Reactor) startTest(ctx context.Context, held store.Held, ref store.Item
 	return answer
 }
 
-var (
-	criteriaHeading = regexp.MustCompile(`(?i)^#{1,6}\s+acceptance criteria\s*:?\s*$`)
-	anyHeading      = regexp.MustCompile(`^#{1,6}\s`)
-	listEntry       = regexp.MustCompile(`^(?:[-*+]|[0-9]+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$`)
-)
-
-// acceptanceCriteria returns the entries of the list below the heading
-// "Acceptance criteria" of an issue, each with its indented lines. An issue
-// without one has a single criterion that stands for the whole of it.
+// acceptanceCriteria returns the acceptance criteria of an issue as the test
+// of a candidate reads them, found by github.AcceptanceCriteria. An issue
+// without a list has a single criterion that stands for the whole of it.
 func acceptanceCriteria(body string) []string {
-	var out []string
-	inside, open := false, false
-	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
-		switch {
-		case criteriaHeading.MatchString(line):
-			inside, open = true, false
-		case !inside:
-		case anyHeading.MatchString(line):
-			inside = false
-		case listEntry.MatchString(line):
-			out = append(out, listEntry.FindStringSubmatch(line)[1])
-			open = true
-		case open && strings.TrimSpace(line) != "" && (line[0] == ' ' || line[0] == '\t'):
-			out[len(out)-1] += " " + line
-		case strings.TrimSpace(line) != "":
-			open = false
-		}
-	}
+	out := github.AcceptanceCriteria(body)
 	for i := range out {
 		out[i] = cut(strings.Join(strings.Fields(clean(out[i])), " "), maxCriterionText)
 	}
