@@ -78,7 +78,15 @@ const CONTROL_ROOM = 'control-room';
       cursor: pointer;
     }
     @media (width < 600px) {
-      .search span,
+      /* The word stays the name of the button: hidden from the eye only. */
+      .search > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
       .search hx-kbd {
         display: none;
       }
@@ -159,7 +167,6 @@ const CONTROL_ROOM = 'control-room';
       <button
         type="button"
         class="search"
-        aria-label="Search"
         aria-haspopup="dialog"
         [attr.aria-keyshortcuts]="searchShortcut.aria"
         (click)="palette()?.open()"
