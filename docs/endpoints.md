@@ -1,0 +1,57 @@
+# Endpoints
+
+Every HTTP route of the dispatcher. It has two listeners: that of the workers, which also serves readers and the webhook of GitHub, and, when [`--web-listen`](running.md#web-app) is given, that of the [web app](configuration.md#web-app). A route of one does not exist on the other. Both speak HTTPS only. A test compares this page with the registered routes.
+
+"Schema" names a file of [`schema/protocol`](../schema/protocol/); `#request` and `#response` are its two shapes, and `—` says that there is none. The other references: [events](events.md) and [MCP tools](mcp-tools.md).
+
+## Listener of the workers
+
+A worker sends its worker token, a reader its [read token](read.md#read-token), each as `Authorization: Bearer <token>`.
+
+| Route | Who may call it | Request | Answer |
+| :-- | :-- | :-- | :-- |
+| `POST /v1/register` | a worker token | [`register`](../schema/protocol/register.schema.json)`#request` | [`register`](../schema/protocol/register.schema.json)`#response` |
+| `POST /v1/pull` | a worker token | [`pull`](../schema/protocol/pull.schema.json)`#request` | [`pull`](../schema/protocol/pull.schema.json)`#response` |
+| `POST /v1/heartbeat` | a worker token | [`heartbeat`](../schema/protocol/heartbeat.schema.json)`#request` | [`heartbeat`](../schema/protocol/heartbeat.schema.json)`#response` |
+| `POST /v1/events` | a worker token | [`events`](../schema/protocol/events.schema.json)`#request` | [`events`](../schema/protocol/events.schema.json)`#response` |
+| `POST /v1/result` | a worker token | [`result`](../schema/protocol/result.schema.json)`#request` | [`result`](../schema/protocol/result.schema.json)`#response` |
+| `GET /v1/state` | a read token | — | [`read-state`](../schema/protocol/read-state.schema.json) |
+| `GET /v1/events` | a read token | — | a stream of [`read-event`](../schema/protocol/read-event.schema.json) |
+| `GET /v1/findings` | a read token | — | [`read-findings`](../schema/protocol/read-findings.schema.json) |
+| `GET /v1/item-events` | a read token | — | [`read-item-events`](../schema/protocol/read-item-events.schema.json) |
+| `GET /v1/totals` | a read token | — | [`read-totals`](../schema/protocol/read-totals.schema.json) |
+| `GET /v1/trends` | a read token | — | [`read-trends`](../schema/protocol/read-trends.schema.json) |
+| `GET /v1/flows` | a read token | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
+| `POST /webhooks/github` | GitHub, with the signature of the [webhook secret](github-app.md#configuration); there is the route only when GitHub is configured | a delivery of GitHub | — |
+
+The exchanges of a worker are described in [the protocol](protocol.md), the reads in [the read side](read.md#exchanges).
+
+## Web listener
+
+A person sends the access token of their sign-in as `Authorization: Bearer <token>`; a worker token and a read token are refused. "A linked person" is one whose account is [linked to a user](configuration.md#web-app). `partition-admin` and `partition-operator` stand for the [roles](configuration.md#web-app) the configuration names. Without a `web` section only `/` and the 404 of `/v1/` exist.
+
+| Route | Who may call it | Request | Answer |
+| :-- | :-- | :-- | :-- |
+| `GET /config.json` | anyone | — | what a sign-in needs |
+| `GET /v1/me` | a signed-in person; an account without a link gets 403 with its `sub` | — | the user and the roles |
+| `GET /v1/state` | a linked person | — | [`read-state`](../schema/protocol/read-state.schema.json) |
+| `GET /v1/events` | a linked person | — | a stream of [`read-event`](../schema/protocol/read-event.schema.json) |
+| `GET /v1/findings` | a linked person | — | [`read-findings`](../schema/protocol/read-findings.schema.json) |
+| `GET /v1/item-events` | a linked person | — | [`read-item-events`](../schema/protocol/read-item-events.schema.json) |
+| `GET /v1/totals` | a linked person | — | [`read-totals`](../schema/protocol/read-totals.schema.json) |
+| `GET /v1/trends` | a linked person | — | [`read-trends`](../schema/protocol/read-trends.schema.json) |
+| `GET /v1/flows` | a linked person | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
+| `GET /v1/settings` | a linked person, who sees [what their role allows](read.md#read-and-change-settings) | — | [`settings`](../schema/protocol/settings.schema.json) |
+| `POST /v1/settings` | `partition-admin`; `partition-operator` for their own [settings](read.md#read-and-change-settings) | [`setting-change`](../schema/protocol/setting-change.schema.json) | [`setting-change-response`](../schema/protocol/setting-change-response.schema.json), [`setting-conflict`](../schema/protocol/setting-conflict.schema.json) with 409 |
+| `GET /v1/github/repositories` | `partition-admin` | — | [`read-repositories`](../schema/protocol/read-repositories.schema.json) |
+| `POST /v1/take-over` | `partition-operator`, for their own items; with `partition-admin` too, for every item | [`take-over`](../schema/protocol/take-over.schema.json) | [`take-over-response`](../schema/protocol/take-over-response.schema.json) |
+| `POST /v1/give-back` | `partition-operator`, for their own items; with `partition-admin` too, for every item | [`give-back`](../schema/protocol/give-back.schema.json) | [`give-back-response`](../schema/protocol/give-back-response.schema.json) |
+| `POST /v1/pause` | `partition-admin`; `partition-operator` for their own repositories | [`pause`](../schema/protocol/pause.schema.json) | [`pause-response`](../schema/protocol/pause-response.schema.json) |
+| `POST /v1/unpause` | as `POST /v1/pause` | [`unpause`](../schema/protocol/unpause.schema.json) | [`pause-response`](../schema/protocol/pause-response.schema.json) |
+| `POST /v1/priority` | as `POST /v1/pause` | [`priority`](../schema/protocol/priority.schema.json) | [`priority-response`](../schema/protocol/priority-response.schema.json) |
+| `POST /v1/slots` | `partition-operator`, for their own workers; with `partition-admin` too, for every worker | [`slots`](../schema/protocol/slots.schema.json) | [`slots-response`](../schema/protocol/slots-response.schema.json) |
+| `POST /v1/workers` | `partition-admin` | [`worker-change`](../schema/protocol/worker-change.schema.json) | [`worker-change-response`](../schema/protocol/worker-change-response.schema.json), [`worker-refused`](../schema/protocol/worker-refused.schema.json) with 409 for running sessions |
+| `/v1/` | every other path under it answers 404 | — | — |
+| `/` | anyone | — | the web app |
+
+The reads and writes of a person are described in [the read side](read.md#a-signed-in-person).

@@ -88,24 +88,7 @@ The repositories read and their labels are in the store ([configuration.md](conf
 
 Source `github` for both paths, so the same change is one event.
 
-| Type | Key | When |
-| :-- | :-- | :-- |
-| `item.accepted` | `<repo>#<n>/ready/<body sha256>`; after a withdrawal `/<position of the withdrawal>` follows | in a repository that is switched on: open, with the accept label and no skip label, the ready mark holds, no open blocker, every [`Requires:`](#requires) line met |
-| `plan.requested` | `<repo>#<n>/plan.requested/<text sha256>/<id of the labeled event>`; `/<position of the request before>` follows, unless it is the first | an open issue has [the plan label](#the-plan-label), with another text or label event than at the last request |
-| `item.withdrawn` | the key of the acceptance with `withdrawn` for `ready` | an accepted item is closed, deleted or transferred, loses the accept label, gets a skip label or its mark no longer holds the body, also in a repository that is switched off; [`partition item revert`](#taking-a-merge-back) writes it too |
-| `pull_request.opened` | `<repo>#<pr>/head/<commit>` | the first head of a pull request the log sees |
-| `pull_request.head_changed` | `<repo>#<pr>/head/<commit>` | every later head |
-| `pull_request.merged` | `<repo>#<pr>/merged` | |
-| `pull_request.closed` | `<repo>#<pr>/closed/<commit>` | closed without a merge |
-| `item.closed` | `<repo>#<n>/issue_closed/<time of the close>` | the issue of an accepted or withdrawn item is closed, also after a withdrawal; with the `reason` of GitHub: `completed`, `not_planned` or `duplicate` |
-| `checks.completed` | `<repo>#<pr>/checks/<commit>/<success or failure>` | every check suite of the head with check runs has completed |
-| `check.flaky` | `<repo>#0/check.flaky/<commit>/<check>` | a check that failed on a commit has passed on the same one ([flaky checks](#flaky-checks)) |
-| `base.red` | `<repo>#0/base.red/<commit>`; `/<position of the base event before>` follows, unless it is the first | the head of the base has a failed check and the base was not red |
-| `base.green` | as `base.red`, with `base.green` | the head of a red base is green again |
-| `release.conflicting` | `<repo>#<pr>/release.conflicting/<head>/<head of the default branch>` | [a release pull request](#conflicts-of-release-pull-requests) conflicts, once per pair of heads |
-| `release.clean` | `<repo>#<pr>/release.clean/<position of the conflict>` | it no longer conflicts, once after a conflict |
-| `defect.reported` | `<repo>#<bug>/defect.reported/<cause, 0 for none>`; after a withdrawal of the pair `/<position of the withdrawal>` follows | a bug issue counts ([bug issues](#bug-issues)) |
-| `defect.withdrawn` | `<repo>#<bug>/defect.withdrawn/<cause>/<position of the report>` | a reported pair counts no more |
+The types, their keys, payloads and when each is written are in the [reference of events](events.md#items-pull-requests-and-repositories).
 
 - **The labels** are compared without case. The accept label is `ready` unless configured; the ready mark is required with any accept label.
 - **The ready mark** is required besides the accept label; see [the ready mark](#the-ready-mark).

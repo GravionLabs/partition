@@ -6,6 +6,8 @@ A job is a flow-agnostic session. The protocol knows no roles of a flow: `role` 
 
 ## Transport
 
+Every route of the dispatcher, with who may call it and its schemas, is in the [reference of endpoints](endpoints.md); the events of the log are in the [reference of events](events.md).
+
 - HTTPS, `POST`, JSON bodies in UTF-8.
 - `Authorization: Bearer <token>` on every request. The token names the user and the worker, so no message carries an identity of its own that could claim another one.
 - A protocol answer, also a refused registration and `lease_lost`, has status 200, except a refused `result`, which has status 409 with the body `lease_lost`. An invalid message has status 400. A missing token has status 401; outside `register`, an unknown or revoked token has status 401 too.
