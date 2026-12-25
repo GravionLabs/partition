@@ -669,6 +669,7 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 | `job.result`, `job.result_refused` | `job`, `lease`, `outcome`, `summary`, `result.number`, `result.head_commit`, `result.branch`, `result.commit`, `result.verdict`, `usage.duration_ms`, `usage.turns`, `usage.cost_usd`, `usage.models.model`, `usage.models.input_tokens`, `usage.models.output_tokens`, `usage.models.cache_read_tokens`, `usage.models.cache_write_tokens`, `usage.models.cost_usd` |
 | `item.step_changed` | `from`, `to` |
 | `item.merge_requested`, `item.merge_done`, `item.merge_refused`, `item.merge_failed`, `item.merge_held` | `pull`, `head`, `commit`, `reason` |
+| `item.merge_waits` | `pull`, `head`, `behind` |
 | `item.pull_read_requested`, `item.pull_read` | `pull`, `head`, `conflict` |
 | `item.conflict_session`, `item.repair_session` | `pull`, `head`, `conflicts`, `repairs`, `budget`, `cause`, `reason` |
 | `item.claimed`, `item.claim_refused`, `item.claim_released` | `name`, `until` |

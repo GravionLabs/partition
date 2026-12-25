@@ -493,6 +493,7 @@ export type ReadEventData = {
   conflicts?: ReadValue;
   repairs?: ReadValue;
   budget?: ReadValue;
+  behind?: ReadValue;
   cause?: ReadValue;
   name?: ReadValue;
   repo?: ReadValue;

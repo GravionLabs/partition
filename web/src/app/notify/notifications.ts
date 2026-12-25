@@ -13,6 +13,7 @@ import { StateStore } from '../data/state.store';
 import type { ReadState } from '../data/read';
 import { injectFolds } from '../room/folds';
 import { needsYou } from '../room/needs';
+import { unreadableKey } from '../room/unreadable';
 import type { Row } from '../room/view';
 import { NOTIFICATION, NOTIFY_STORAGE } from './browser-notification';
 
@@ -61,7 +62,10 @@ export class Notifications {
   /** The key of the row a click asked for; the control room takes it. */
   readonly target = signal<string | null>(null);
 
-  /** The keys of the rows of the last state that was read; null before the first one. */
+  /**
+   * The keys of the rows of the last state that was read, and of the rows seen before of a
+   * repository that still cannot be read; null before the first one.
+   */
   private known: Set<string> | null = null;
 
   constructor() {
@@ -130,7 +134,10 @@ export class Notifications {
     this.permission.set(this.api?.permission);
     const rows = waiting(state);
     const known = this.known;
-    this.known = new Set(rows.map((r) => r.key));
+    // A failure may lose its row for a while, as when a read in between fails for another reason:
+    // it was notified already.
+    const failing = (state.unreadable_repos ?? []).map(unreadableKey);
+    this.known = new Set([...rows.map((r) => r.key), ...failing.filter((k) => known?.has(k))]);
     if (!known || !this.on() || this.document.visibilityState !== 'hidden') {
       return;
     }
