@@ -175,6 +175,8 @@ describe('App', () => {
       ['/board', 'Board'],
       ['/board?repo=acme%2Fshop', 'Board'],
       ['/releases', 'Releases'],
+      ['/flows', 'Flows'],
+      ['/flows/default/10', 'Flows'],
       ['/workers', 'Workers'],
       ['/items', 'Items'],
       ['/tasks', 'Tasks'],
@@ -330,7 +332,7 @@ describe('App', () => {
     expect(packages.filter((name) => /chart/i.test(name))).toEqual([]);
     expect(
       files.filter((file) =>
-        /\/(board|dashboard-page|trend-chart|settings-page|item\/item|items-page|workers-page|releases-page)\.ts$/.test(file),
+        /\/(board|dashboard-page|trend-chart|settings-page|item\/item|items-page|workers-page|releases-page|flows-page|flow-page)\.ts$/.test(file),
       ),
     ).toEqual([]);
   });
@@ -339,6 +341,8 @@ describe('App', () => {
     ['/board', 'app-board'],
     ['/dashboard', 'app-dashboard-page'],
     ['/items', 'app-items-page'],
+    ['/flows', 'app-flows-page'],
+    ['/flows/default', 'app-flow-page'],
     ['/settings', 'app-settings-page'],
     ['/items/GravionLabs/partition/42', 'app-item'],
   ])('loads the page of %s when it is opened', async (path, page) => {

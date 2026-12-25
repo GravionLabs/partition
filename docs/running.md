@@ -53,9 +53,9 @@ scripts/screenshots.sh                   # all pages
 scripts/screenshots.sh board settings    # these pages only
 ```
 
-The pages are `control-room`, `board`, `items`, `releases`, `workers`, `tasks`, `settings`, `item-handed-over` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
+The pages are `control-room`, `board`, `items`, `releases`, `flows`, `workers`, `tasks`, `settings`, `item-handed-over` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, the workers, the tasks, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases, the workers and the tasks also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, a flow, the workers, the tasks, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases, the flow and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
 After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered and commit only their pictures: two changes of different pages then do not meet in a picture. After a conflict in a picture, take the file of the base and retake your own pages. CI does not compare them.
 
@@ -68,7 +68,7 @@ This is the one place that names what partition does not do yet, with the issue 
 | A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | [#470](https://github.com/GravionLabs/partition/issues/470), [#547](https://github.com/GravionLabs/partition/issues/547) |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
 | Work on found faults, and later improvements, without a ready mark by a person, within limits | a person marks every issue as ready, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop) | [#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297) |
-| Accepted lessons reach later sessions | a [`learn` task](tasks.md#learn-from-findings) that a person starts proposes rules for findings that come back; an accepted one takes effect as an ordinary issue, and partition gives no accepted lesson to a session itself, so one counts as far as the repository or the harness reads it | [#153](https://github.com/GravionLabs/partition/issues/153) |
+| Accepted lessons reach later sessions | a [`learn` task](tasks.md#learn-from-findings) that a person starts, or a [rhythm](configuration.md#rhythms-of-observe-and-learn), proposes rules for findings that come back; an accepted one takes effect as an ordinary issue, and partition gives no accepted lesson to a session itself, so one counts as far as the repository or the harness reads it | [#153](https://github.com/GravionLabs/partition/issues/153) |
 | Sorting what users and a running product report | a person reads new issues; signals from operation do not reach the tracker | [#533](https://github.com/GravionLabs/partition/issues/533), [#535](https://github.com/GravionLabs/partition/issues/535) |
 | Breaking an idea down into ready issues | a planning task proposes a better text for one written issue | [#510](https://github.com/GravionLabs/partition/issues/510) |
 | A second coding agent | sessions run with Claude Code only | [#536](https://github.com/GravionLabs/partition/issues/536) |
@@ -217,6 +217,32 @@ A repository starts switched off and is switched on once its user has the grant;
 The subshell with `umask 077` creates each token file at mode 0600 from the start, so no other user can read it, not even for a moment.
 
 `partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `laptop.token` to `laptop` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
+
+### Take a right away
+
+```sh
+partition user revoke alice acme/shop --by alice   # no job of alice for this repository any more
+partition user disable alice --by alice            # switch alice off
+partition user enable alice --by alice             # and on again
+```
+
+`--by` names the user who makes the change. Each change writes one [event](events.md#the-instance-its-users-and-workers); doing it a second time changes nothing and says so. An unknown user, or a grant that never was, is an error.
+
+After `revoke` no job of that user for the repository is handed out; the waiting ones name the reason `not_granted`. `partition user grant` gives the grant back. `revoke` does not switch the repository off.
+
+A switched-off user:
+
+- their workers get no new job, and one that starts is refused as with a revoked token. A worker that runs already stays and pulls without getting a job;
+- their read token and their linked accounts read and change nothing, open streams of theirs end, and `item take` and `item resume` for them are refused;
+- their waiting jobs name the reason `user_disabled`.
+
+`enable` makes the same tokens and accounts work again; a token that was [revoked](#move-a-worker) by itself stays revoked. A worker that ended while its user was off is started again.
+
+After either command, **a session that runs goes on** as during a [pause](#pause): its heartbeats, events and result are taken until its lease ends. To stop one at once, use `partition token revoke <user> <worker>`.
+
+What needs no session goes on too: the checks of an item in flight are followed and an approved head is merged; to stop merges, [pause](#pause) the repository. Items stay with their user: another user with a grant does not take them over. New issues of the repository are still accepted for the user its setting names, and their sessions wait.
+
+A version of partition from before this change does not know that a user is switched off: after [the way back](#update) to it, the user's workers, tokens and accounts work again. A revoked grant stays revoked.
 
 ## 4. Configuration
 
@@ -1010,7 +1036,7 @@ partition item take <user> <owner/repo#n>
 
 It ends the lease of the item, cancels its job, waiting or running, and the item is handed over with the reason `taken over by <user>`: it gets the label `agent:handover` and the comment as every handover does. From the command on partition starts no session of the item and merges nothing of it. A session that runs may go on for up to 30 s, until its worker's next heartbeat, and then stops: **changes it had not committed are lost**, and its result is refused. What it pushed stays, with the branch and the pull request.
 
-The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for an item of another user, one that is handed over, merged or closed, a task or a release, and an item that started before `default` v7 or is on the flow `draft`. A second call says that the item is taken over already. An item that was given back, or whose issue was accepted again, while the dispatcher has not taken that yet, is refused too: ask again once it is in work. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
+The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for a user who is [switched off](#take-a-right-away) or has no grant for the repository, for an item of another user, one that is handed over, merged or closed, a task or a release, and an item that started before `default` v7 or is on the flow `draft`. A second call says that the item is taken over already. An item that was given back, or whose issue was accepted again, while the dispatcher has not taken that yet, is refused too: ask again once it is in work. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
 
 A signed-in person can do the same through the web listener, with the role `partition-operator` ([the call and the roles](read.md#take-an-item-over)); the event then says `"via":"web"`.
 
@@ -1022,7 +1048,7 @@ An item with the label `agent:handover` waits for a person ([handover](../GLOSSA
 partition item resume <user> <owner/repo#n>
 ```
 
-The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself. The command is also refused for an item that is not handed over, is merged, still has a session running, or whose repository the user has no grant for.
+The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself. The command is also refused for an item that is not handed over, is merged, still has a session running, whose repository the user has no grant for, or whose user is [switched off](#take-a-right-away).
 
 ## Take a merge back
 
@@ -1189,6 +1215,7 @@ While paused:
 - running sessions end as usual, with their heartbeats and results;
 - events and new issues come in, and their sessions wait in the queue;
 - [the conflicts of release pull requests](github-app.md#conflicts-of-release-pull-requests) are not read; they are recorded after the pause, and no [session that resolves one](flow.md#a-conflicting-release-pull-request) is started;
+- no task starts on a rhythm ([reviews](flow.md#reviews-on-a-rhythm), [observations and learn tasks](flow.md#observe-and-learn-on-a-rhythm)); it stays due;
 - no timer of a flow fires. A timer that was due fires after the pause;
 - the paused time does not count against a wait of a flow, for checks or for a red base: its end moves by the length of the pause, so no wait ends in a handover because of it.
 
@@ -1261,6 +1288,8 @@ A number set by hand comes before the schedule until it ends or is cleared; then
 ## Start a task
 
 This section is on the page [Tasks](tasks.md#start-a-task).
+
+The dispatcher also starts three kinds by itself, on a rhythm a person set per repository with `partition settings repo set`, within the limits of the kind and of the [day](#daily-cost-limit) and not while [paused](#pause): a [project review](configuration.md#rhythm-of-project-reviews) every few weeks, and an [observation and a `learn` task](configuration.md#rhythms-of-observe-and-learn) every few days or weeks. `partition settings repo show` says when each is due and why none starts.
 
 ## The gate
 

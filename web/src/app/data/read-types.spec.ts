@@ -12,6 +12,7 @@ const messages: Record<string, string> = {
   'read-event.schema.json': 'ReadEvent',
   'read-findings.schema.json': 'ReadFindings',
   'read-flows.schema.json': 'ReadFlows',
+  'read-intake.schema.json': 'ReadIntake',
   'read-item-events.schema.json': 'ReadItemEvents',
   'read-repositories.schema.json': 'ReadReachable',
   'read-state.schema.json': 'ReadState',
@@ -208,6 +209,7 @@ describe('types of the read side', () => {
       'properties.flows.items.properties.versions.items.properties.steps.items',
       'flows[].versions[].steps[].added',
     ],
+    ['read-intake.schema.json', 'properties.issues.items', 'issues[].added'],
   ])('names a property added to %s at "%s"', (file, object, property) => {
     expect(missingFields(file, withAdded(file, object))).toEqual(
       [property].concat(

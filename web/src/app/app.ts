@@ -239,6 +239,12 @@ export class App {
           routerLink: '/releases',
         },
         {
+          label: 'Flows',
+          icon: 'pi pi-sitemap',
+          path: 'flows',
+          routerLink: '/flows',
+        },
+        {
           label: 'Tasks',
           icon: 'pi pi-bolt',
           path: 'tasks',

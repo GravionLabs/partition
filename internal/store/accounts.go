@@ -73,15 +73,20 @@ func (s *Store) AccountUser(ctx context.Context, sub string) (string, error) {
 
 // AccountReader is what a signed-in account may read: what its linked user
 // sees and, with all, what belongs to every user. An account without a link is
-// ErrNotFound.
+// ErrNotFound, one of a user who is switched off ErrUserDisabled.
 func (s *Store) AccountReader(ctx context.Context, sub string, all bool) (Reader, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	r := Reader{All: all}
+	var disabled bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, u.name FROM user_accounts a JOIN users u ON u.id = a.user_id WHERE a.sub = $1`, sub).Scan(&r.UserID, &r.User)
+		SELECT u.id, u.name, u.disabled_at IS NOT NULL FROM user_accounts a JOIN users u ON u.id = a.user_id
+		WHERE a.sub = $1`, sub).Scan(&r.UserID, &r.User, &disabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Reader{}, fmt.Errorf("account %q: %w", sub, ErrNotFound)
+	}
+	if err == nil && disabled {
+		return Reader{}, fmt.Errorf("account %q: %w", sub, ErrUserDisabled)
 	}
 	return r, err
 }

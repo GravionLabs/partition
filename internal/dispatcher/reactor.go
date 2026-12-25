@@ -290,6 +290,9 @@ type Reactor struct {
 	// not be read or written, proposalRead when its states were last read.
 	proposalRetries map[string]retry
 	proposalRead    map[string]time.Time
+	// proposalSeen holds what that read found of each proposal, by repository
+	// in lower case and number, see SeenProposal.
+	proposalSeen map[string]map[int]SeenProposal
 	// planRetries holds the removals of a plan label that failed, by the key
 	// of their request.
 	planRetries map[string]retry
@@ -339,6 +342,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		plans: opts.Plans, planRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
+		proposalSeen:    map[string]map[int]SeenProposal{},
 		reviewProposals: opts.ReviewProposals,
 		marks:           opts.Marks, markRetries: map[string]retry{},
 		refine: opts.Refine, scheduleRetries: map[string]retry{},

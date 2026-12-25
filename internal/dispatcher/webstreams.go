@@ -25,6 +25,7 @@ const DefaultPersonStreams = 8
 const (
 	endedExpired     = streamEnded("token_expired")
 	endedLink        = streamEnded("link_ended")
+	endedDisabled    = streamEnded("user_disabled")
 	endedRoleChanged = streamEnded("role_changed")
 )
 
@@ -149,6 +150,11 @@ func (s *Server) person(w http.ResponseWriter, r *http.Request, verifier *webaut
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": codeNotLinked, "sub": account.Sub})
 		return store.Reader{}, account, false
 	}
+	if errors.Is(err, store.ErrUserDisabled) {
+		rec.set(func(r *record) { r.outcome = codeUserDisabled })
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": codeUserDisabled})
+		return store.Reader{}, account, false
+	}
 	if err != nil {
 		s.internal(w, r, err)
 		return store.Reader{}, account, false
@@ -200,6 +206,9 @@ func (s *Server) personEvents(w http.ResponseWriter, r *http.Request, verifier *
 		now, err := s.store.AccountReader(ctx, account.Sub, reader.All)
 		if errors.Is(err, store.ErrNotFound) || err == nil && now.UserID != reader.UserID {
 			return store.Reader{}, endedLink
+		}
+		if errors.Is(err, store.ErrUserDisabled) {
+			return store.Reader{}, endedDisabled
 		}
 		return now, err
 	})

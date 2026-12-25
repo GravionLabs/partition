@@ -5,6 +5,9 @@
 export interface ReadWorker {
   user: string;
   name: string;
+  /** Set when the user of the worker is switched off. A dispatcher of an older release does not
+   * send it. */
+  user_disabled?: boolean;
   /** Absent when the worker named none: it is unknown. */
   version?: string;
   /** Set when the versions of worker and dispatcher are both known and are not the same. */
@@ -161,7 +164,9 @@ export interface ReadCostLimit {
 export interface ReadRhythm {
   repo: string;
   kind: string;
-  every_weeks: number;
+  /** One of the two is set; a project review has weeks. */
+  every_days?: number;
+  every_weeks?: number;
   at: string;
   time_zone: string;
   /** In the past while a due start is held back. */
@@ -243,6 +248,26 @@ export interface ReadBlockedIssue {
   /** As on an item. */
   priority?: 'high' | 'low';
   raised_by?: string;
+}
+
+/** The open proposals and the issues with the accept label that are not accepted. */
+export interface ReadIntake {
+  version: number;
+  read_at: string;
+  issues: ReadIntakeIssue[];
+  /** Not read completely yet: their issues with the accept label may be missing. */
+  unread_repos: string[];
+}
+
+/** A proposal not read since the start has no title and created_at. */
+export interface ReadIntakeIssue {
+  repo: string;
+  number: number;
+  user: string;
+  title?: string;
+  created_at?: string;
+  read_at: string;
+  code: 'proposal' | 'skip_label' | 'no_mark' | 'mark_outdated' | 'blocked' | 'requires';
 }
 
 /** The figures of a period; a figure without data is null. */
