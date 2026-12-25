@@ -1,11 +1,16 @@
 ---
 // The control room of the web app below the hero of the start page, light or
 // dark as the page is, and its narrow picture on a narrow screen. A picture
-// that is missing fails the build. scripts/screenshots.sh takes them.
-import dark from '../../../docs/images/control-room-dark.png';
-import narrowDark from '../../../docs/images/control-room-narrow-dark.png';
-import narrowLight from '../../../docs/images/control-room-narrow-light.png';
-import light from '../../../docs/images/control-room-light.png';
+// that is missing fails the build. They are those of the latest release
+// (site/pictures.mjs), which scripts/screenshots.sh takes.
+import { picture } from '../lib/pictures';
+
+const [light, dark, narrowLight, narrowDark] = [
+  picture('control-room-light.png', import.meta.env.BASE_URL),
+  picture('control-room-dark.png', import.meta.env.BASE_URL),
+  picture('control-room-narrow-light.png', import.meta.env.BASE_URL),
+  picture('control-room-narrow-dark.png', import.meta.env.BASE_URL),
+];
 
 const pictures = [
   { theme: 'light', wide: light, narrow: narrowLight },

@@ -1,5 +1,7 @@
 # Release on main (model: GravionLabs/pinax). A push to main: the gate and the archives, then the tag
 # v<version> on the pushed commit, a draft release with notes, the archives, and only then is it published.
+# The pictures of the web app, taken from that commit, are attached as one more archive, and the website is
+# deployed with them; without them the release is published all the same, with a warning.
 # A pull request that changes the release files, and a run started by hand, build the archives only.
 # No version is committed and no token besides that of the run is used.
 # A failed run is run again as it is: an existing tag or release is completed, not repeated.
@@ -13,6 +15,8 @@ on:
       - .github/workflows/release.yml
       - .github/workflows/ci.yml
       - scripts/release-archives.sh
+      - scripts/screenshots.sh
+      - scripts/demo.sh
       - GitVersion.yml
       - cliff.toml
   workflow_dispatch:
@@ -89,14 +93,71 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # Takes the pictures from the released commit; it may write neither the release nor the repository.
+  pictures:
+    name: Pictures
+    needs: [build]
+    # Nothing that fails here fails the run, also not a setup step or the time limit.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          package-manager-cache: false
+
+      # A failure here does not fail the run: the release goes on without the archive.
+      - name: Take the pictures
+        id: take
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PARTITION_SCREENSHOTS_DIR: ${{ runner.temp }}/pictures
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          log="$RUNNER_TEMP/screenshots.log"
+          name="partition-pictures-$VERSION.tar.gz"
+          if scripts/screenshots.sh 2>&1 | tee "$log" &&
+            mkdir -p "$RUNNER_TEMP/archive" &&
+            (cd "$PARTITION_SCREENSHOTS_DIR" && tar -czf "$RUNNER_TEMP/archive/$name" -- *.png) &&
+            (cd "$RUNNER_TEMP/archive" && sha256sum "$name" >"$name.sha256"); then
+            exit 0
+          fi
+          why=$(tail -n 15 "$log" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::warning title=No pictures of the web app::Taking them failed: $why"
+          rm -rf "$RUNNER_TEMP/archive"
+          exit 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.take.outcome == 'success'
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/archive/
+          if-no-files-found: error
+
   release:
     name: Release
-    if: github.event_name == 'push'
-    needs: [gate, build]
+    # Also when the job pictures failed: a release does not wait for its pictures.
+    if: >-
+      !cancelled() && github.event_name == 'push' &&
+      needs.gate.result == 'success' && needs.build.result == 'success'
+    needs: [gate, build, pictures]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write # tag, GitHub Release and its assets
+    outputs:
+      pictures: ${{ steps.publish.outputs.pictures }}
     env:
       VERSION: ${{ needs.build.outputs.version }}
       TAG: v${{ needs.build.outputs.version }}
@@ -144,14 +205,44 @@ jobs:
           name: archives
           path: ${{ runner.temp }}/dist
 
+      # Missing when they could not be taken.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/dist
+
       # A published release has all its assets already and is left as it is.
       - name: Attach the archives and publish
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]; then
             echo "Release $TAG is published already."
-            exit 0
+          else
+            gh release upload "$TAG" "$RUNNER_TEMP"/dist/* --clobber
+            gh release edit "$TAG" --draft=false
           fi
-          gh release upload "$TAG" "$RUNNER_TEMP"/dist/* --clobber
-          gh release edit "$TAG" --draft=false
+          # What the release holds, also from an earlier attempt of this run.
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if grep -qxF "partition-pictures-$VERSION.tar.gz" <<<"$assets" &&
+            grep -qxF "partition-pictures-$VERSION.tar.gz.sha256" <<<"$assets"; then
+            echo "pictures=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "pictures=false" >>"$GITHUB_OUTPUT"
+            echo "::warning title=Release without pictures::$TAG has no archive of the pictures of the web app; see the job Pictures."
+          fi
+
+  # A release published with the token of the run starts no workflow, so the website is deployed from here.
+  website:
+    name: Website
+    if: >-
+      !cancelled() && github.event_name == 'push' &&
+      needs.release.result == 'success' && needs.release.outputs.pictures == 'true'
+    needs: [release]
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
