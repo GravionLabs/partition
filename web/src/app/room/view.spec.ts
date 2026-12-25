@@ -1,4 +1,5 @@
 import { item, state } from '../../testing/dispatcher';
+import { needsYou } from './needs';
 import { relative } from './time';
 import { board, poimenLink, repositories, room, silent, waitReason } from './view';
 
@@ -39,7 +40,7 @@ describe('room', () => {
     expect(waitReason({ reason: 'moon_phase' })).toBe('moon_phase');
   });
 
-  it('sorts into needs you, running and waiting, the oldest first', () => {
+  it('sorts into running and waiting, the oldest first', () => {
     const lists = room(
       state(1, {
         items: [
@@ -66,9 +67,6 @@ describe('room', () => {
       '',
     );
 
-    expect(lists.needs.map((r) => [r.number, r.title, r.line])).toEqual([
-      [1, 'One', 'Checks are red.'],
-    ]);
     expect(lists.running.map((r) => [r.number, r.line])).toEqual([
       [2, 'implement on mac'],
       [3, 'implement on mac'],
@@ -83,7 +81,7 @@ describe('room', () => {
       ...item(n, 'handover'),
       handover_since: since,
     });
-    const lists = room(
+    const needs = needsYou(
       state(1, {
         items: [
           handedOver(1),
@@ -92,9 +90,10 @@ describe('room', () => {
         ],
       }),
       '',
+      0,
     );
 
-    expect(lists.needs.map((r) => [r.number, r.since])).toEqual([
+    expect(needs.map((r) => [r.number, r.since])).toEqual([
       [3, '2026-12-22T07:00:00Z'],
       [2, '2026-12-22T09:00:00Z'],
       [1, undefined],
@@ -106,7 +105,7 @@ describe('room', () => {
       items: [item(1, 'handover'), { ...item(2, 'handover'), repo: 'acme/app' }],
     });
 
-    expect(room(s, 'acme/app').needs.map((r) => r.number)).toEqual([2]);
+    expect(needsYou(s, 'acme/app', 0).map((r) => r.number)).toEqual([2]);
     expect(repositories(s, 'acme/gone')).toEqual(['acme/app', 'acme/gone', 'acme/shop']);
   });
 

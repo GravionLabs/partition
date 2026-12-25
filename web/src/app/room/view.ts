@@ -1,6 +1,5 @@
 import type { ReadItem, ReadState, ReadWaitingJob, ReadWorker } from '../data/read';
 import type { PriorityTarget } from '../item/priority';
-import { plainReason } from './reason';
 
 /** A worker not seen for this long is silent, as on the read side. */
 export const silentAfter = 2 * 60_000;
@@ -10,14 +9,18 @@ export interface Row {
   id: string;
   /** Names the item, also when it moves to another list. */
   key: string;
+  /** "" for a row of the instance. */
   repo: string;
+  /** 0 for what has no number of an issue, as a release or a worker. */
   number: number;
   title: string;
   line: string;
+  /** The kind of a row that waits for a person. */
+  tag?: string;
   since?: string;
   /** The page of the item. */
   route?: string[];
-  /** For what is no item yet: the issue on GitHub. */
+  /** For what has no page in the app: its place on GitHub. */
   href?: string;
   /** Opens the handed-over item in poimen. */
   poimen?: string;
@@ -32,7 +35,6 @@ export interface Row {
 }
 
 export interface Room {
-  needs: Row[];
   running: Row[];
   waiting: Row[];
 }
@@ -73,6 +75,8 @@ export function repositories(state: ReadState, selected: string): string[] {
     ...state.waiting_jobs,
     ...state.leases,
     ...(state.blocked_issues ?? []),
+    ...(state.releases ?? []).filter((r) => r.open && r.needs_person),
+    ...(state.tasks ?? []).filter((t) => t.step === 'failed'),
   ].map((entry) => entry.repo);
   return [...new Set([...all, ...(state.unread_repos ?? []), selected])].filter(Boolean).sort();
 }
@@ -114,17 +118,16 @@ const priorityOf = (e?: { priority?: 'high' | 'low'; raised_by?: string }) => ({
   raisedBy: e?.raised_by,
 });
 
-/** The lists of the control room; `repo` narrows them, "" is every repository. */
-export function room(state: ReadState, repo: string): Room {
-  const items = new Map(state.items.map((i) => [`${i.repo}#${i.number}`, i]));
-  const shown = (e: { repo: string }) => !repo || e.repo === repo;
-  const row = (
-    e: { repo: string; number: number },
-    id: string,
-    line: string,
-    since?: string,
-    title = items.get(`${e.repo}#${e.number}`)?.title ?? '',
-  ): Row => ({
+/** The row of an item, or of an entry that names one; `item` is that item, if the state has it. */
+export function itemRow(
+  e: { repo: string; number: number },
+  item: ReadItem | undefined,
+  id: string,
+  line: string,
+  since?: string,
+  title = item?.title ?? '',
+): Row {
+  return {
     id,
     key: `${e.repo}#${e.number}`,
     repo: e.repo,
@@ -133,27 +136,29 @@ export function room(state: ReadState, repo: string): Room {
     line,
     since,
     route: itemPage(e.repo, e.number),
-    ...priorityOf(items.get(`${e.repo}#${e.number}`)),
-  });
+    ...priorityOf(item),
+  };
+}
+
+/**
+ * The running and waiting lists of the control room; what waits for a person is
+ * needsYou (needs.ts). `repo` narrows them, "" is every repository.
+ */
+export function room(state: ReadState, repo: string): Room {
+  const items = new Map(state.items.map((i) => [`${i.repo}#${i.number}`, i]));
+  const shown = (e: { repo: string }) => !repo || e.repo === repo;
+  const row = (
+    e: { repo: string; number: number },
+    id: string,
+    line: string,
+    since?: string,
+    title?: string,
+  ) => itemRow(e, items.get(`${e.repo}#${e.number}`), id, line, since, title);
   // The oldest first: what is new is added at the end of its list.
   const bySince = <T extends { since: string }>(list: T[]) =>
     [...list].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
 
   return {
-    needs: oldestFirst(
-      state.items
-        .filter((i) => i.step === 'handover' && !i.inactive && shown(i))
-        .map((i) => ({
-          ...row(
-            i,
-            `${i.repo}#${i.number}`,
-            plainReason(i.handover_reason || 'No reason was recorded.'),
-            i.handover_since,
-          ),
-          poimen: poimenLink(i),
-          handedOver: i,
-        })),
-    ),
     running: bySince(state.leases.filter(shown)).map((l) =>
       row(l, l.lease, `${l.role} on ${l.worker}`, l.since),
     ),
@@ -231,9 +236,8 @@ function byItem<T extends { repo: string; number: number; since: string }>(list:
 }
 
 /**
- * The rows with the oldest time first; those without one follow in their order.
- * A card of an item without a job has none, and an older dispatcher names none
- * for a handover.
+ * The cards with the oldest time first. Those without one follow in their order:
+ * a card of an item without a job has none.
  */
 function oldestFirst(cards: Row[]): Row[] {
   const at = (card: Row) => (card.since ? Date.parse(card.since) : Number.MAX_VALUE);
