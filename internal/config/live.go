@@ -77,6 +77,11 @@ func (r Repo) clone() Repo {
 	r.SkipLabels = slices.Clone(r.SkipLabels)
 	r.RefineClears = slices.Clone(r.RefineClears)
 	r.Rhythms = maps.Clone(r.Rhythms)
+	if r.CodeScanning != nil {
+		c := *r.CodeScanning
+		c.Days, c.Label = clonePointer(c.Days), clonePointer(c.Label)
+		r.CodeScanning = &c
+	}
 	if r.Release != nil {
 		release := *r.Release
 		release.Test, release.TestNeeds = clonePointer(release.Test), slices.Clone(release.TestNeeds)

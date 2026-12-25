@@ -1,16 +1,9 @@
 package worker
 
-import (
-	"encoding/json"
-	"time"
-)
-
-// shellTool is the name of the shell tool of the harness.
-const shellTool = "Bash"
+import "time"
 
 // commandCount measures how long the shell commands of a session ran, as the
-// worker reads its stream-json output: from a call of the shell tool to its
-// result. Time shared by calls that overlap counts once. Only the ids of the
+// worker reads its events: from a call of the shell tool to its result. Time shared by calls that overlap counts once. Only the ids of the
 // calls are kept, nothing of a command or its output.
 type commandCount struct {
 	// calls says of each call whether it still waits for its result.
@@ -21,33 +14,14 @@ type commandCount struct {
 	total time.Duration
 }
 
-// read takes calls and results from a line of the type, read at the time.
-func (c *commandCount) read(lineType string, line []byte, at time.Time) {
-	if lineType != "assistant" && lineType != "user" {
-		return
-	}
-	var msg struct {
-		Message struct {
-			Content json.RawMessage `json:"content"`
-		} `json:"message"`
-	}
-	var content []struct {
-		Type      string `json:"type"`
-		ID        string `json:"id"`
-		Name      string `json:"name"`
-		ToolUseID string `json:"tool_use_id"`
-	}
-	// The content of a message may be a text, which has neither.
-	if json.Unmarshal(line, &msg) != nil || json.Unmarshal(msg.Message.Content, &content) != nil {
-		return
-	}
-	for _, b := range content {
-		switch {
-		case lineType == "assistant" && b.Type == "tool_use" && b.Name == shellTool && b.ID != "":
-			c.call(b.ID, at)
-		case lineType == "user" && b.Type == "tool_result":
-			c.result(b.ToolUseID, at)
-		}
+// take takes the calls of the shell tool and the results from an event, read at
+// the time.
+func (c *commandCount) take(e agentEvent, at time.Time) {
+	switch {
+	case e.Type == eventStepStarted && e.Shell && e.Call != "":
+		c.call(e.Call, at)
+	case e.Type == eventStepFinished:
+		c.result(e.Call, at)
 	}
 }
 

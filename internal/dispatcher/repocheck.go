@@ -99,7 +99,7 @@ func needs(r config.Repo) []need {
 		feature string
 	}{
 		{r.FlakyIssues, "flaky issues"}, {r.RedBaseIssues, "red base issues"},
-		{r.DependencyIssues, "dependency issues"}, {r.Proposals, "proposals"},
+		{r.DependencyIssues, "dependency issues"}, {r.CodeScanning != nil, "code scanning issues"}, {r.Proposals, "proposals"},
 		{r.PlanIssues, "planning"}, {r.RefineIssues, "refine runs"}, {r.Release != nil, "releases"},
 	} {
 		if f.on {
@@ -118,6 +118,9 @@ func needs(r config.Repo) []need {
 	}
 	if r.DependencyIssues {
 		all = append(all, need{"vulnerability_alerts", "Dependabot alerts", "read", []string{"dependency issues"}})
+	}
+	if r.CodeScanning != nil {
+		all = append(all, need{codeScanningPermission, "Code scanning alerts", "read", []string{"code scanning issues"}})
 	}
 	return all
 }
@@ -381,6 +384,9 @@ func (l *repositoryList) labels() {
 	}
 	if l.Repo.DependencyIssues {
 		written = append(written, []string{"dependencies"})
+	}
+	if c := l.Repo.CodeScanning; c != nil {
+		written = append(written, []string{*c.WithDefaults().Label})
 	}
 	if l.Repo.Proposals && l.Repo.RefineProposals {
 		for _, name := range l.Settings.ReviewProposals(l.Repo.Repo).Labels {

@@ -29,8 +29,8 @@ partition has no app of its own and no default: each instance uses the app of th
 
 | Setting | Value |
 | :-- | :-- |
-| Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts) |
-| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates and of dependency alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
+| Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts); Code scanning alerts, for the [issue of code scanning alerts](#code-scanning-alerts) |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -43,6 +43,8 @@ A token is limited to one repository and to read permissions, and is replaced 10
 **Actions: write** is new with releases. Add it under **Permissions** of the app and accept the request on the installation. Until then a release with a `--candidate-workflow` waits in `building`, and `partition release status` says that the app needs the permission Actions: write.
 
 **Dependabot alerts: read** is new with the [issue of dependency alerts](#dependency-alerts). Add it under **Permissions** of the app and accept the request on the installation. Until then, and where Dependabot alerts are disabled for a repository, no such issue is written, the log says once per start what is missing, and everything else goes on.
+
+**Code scanning alerts: read** (`security_events` in the API) is needed for the [issue of code scanning alerts](#code-scanning-alerts). Add it under **Permissions** of the app and accept the request on the installation. Without it the setting is refused. When it is taken away later, no such issue is written, the log says once per start what is missing, and everything else goes on.
 
 `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` come before `github.app_id` and `github.app_key_file`, each on its own. A key file that others can read is refused. No error and no log line shows the key.
 
@@ -194,6 +196,19 @@ The issue has the label `dependencies` and nothing that marks it as ready: a per
 - A failed read or write is tried again with the next read, an hour later.
 
 The log has the events `dependency.alerts_read`, with `repo` and `at`, before each read, and `dependency.alerts_reported`, with `repo`, `issue` and `alerts`, for what an issue names; both of the source `dispatcher`. The calls are `GET /repos/{repo}/dependabot/alerts?state=open`, and only when an alert is due that the log names no issue for, `GET /repos/{repo}/issues?state=open`, `GET /repos/{repo}/issues?state=all&since=…` and `POST /repos/{repo}/issues`.
+
+## Code scanning alerts
+
+With `--code-scanning-issues` on for a repository ( [configuration.md](configuration.md)) the dispatcher reads the open [code scanning alerts](https://docs.github.com/en/code-security/code-scanning/managing-code-scanning-alerts/about-code-scanning-alerts) of the default branch, at most once an hour and only while the repository is switched on. An alert is due when its severity is at least the configured one (default `high`) and it was created at least the configured number of days ago (default 7). The severity is the security severity of the alert; an alert without one counts as `high` for a rule of severity `error`, `medium` for `warning` and `low` for `note`. The due alerts that no issue counts get **one** issue. While such an issue is open no second one is written; alerts that come later wait for the next.
+
+The issue has the label of the setting (default `security`) and nothing that marks it as ready: a person marks it as ready. A security flaw goes into no public issue, as with a [report](flow.md#the-report-flow):
+
+- Unless GitHub says that the repository is private, the issue holds only the count of the alerts, their severities and a link to the alerts tab: no rule, no file, no line. Without that answer nothing is written.
+- In a private repository it also names each alert with its link, rule, file and line, and has the files in a `Touches:` line. The issue stays as it is when the repository is made public later: look at it, and at the others, before that.
+
+The first line of the body is a mark, `<!-- partition:code-scanning batch=<time> -->`, which names no alert; by it an issue written right before a stop is found again. Only an issue of an app counts. The body is never edited, and the issue gets no comment. An alert that an issue counts is not told again, also after the issue was closed or the alert reopened. A failed read or write is tried again with the next read, an hour later. partition neither fixes nor closes an alert.
+
+The log has the events `code_scanning.read`, with `repo` and `at`, before each read, `code_scanning.due`, with `repo`, `batch`, `alerts` and `at`, before an issue is written, and `code_scanning.reported`, with `issue` besides, once it is; all of the source `dispatcher`, with numbers of alerts and nothing that says where one is. The calls per read are `GET /repos/{repo}/code-scanning/alerts?state=open`, conditional, one per page of 100; only when an alert is due that no issue counts, `GET /repos/{repo}/issues?state=open` and, while a batch has no issue on record, `GET /repos/{repo}/issues?state=all&since=…`; and only for an issue to write, `GET /repos/{repo}`, for whether it is private, and `POST /repos/{repo}/issues`. The write uses the token that writes issues. Switching the setting on also calls `GET /repos/{repo}/installation`, for the permission.
 
 ## Proposals
 

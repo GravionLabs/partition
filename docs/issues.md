@@ -30,6 +30,7 @@ Label names are compared without case, except the prefix `needs:`, which is writ
 | `feature` | reads | fixed | the parent with this label, or with `[Feature]` in its title, adds its `Requires:` lines |
 | `pbi` | reads | fixed | a sub-issue with this label, or with `[PBI]` in its title, counts for the release of a Feature that is required |
 | `dependencies` | adds | fixed | an issue about [dependency updates](github-app.md#dependency-updates) or [alerts](github-app.md#dependency-alerts) |
+| `security` | adds | per repository `--code-scanning-label` names it | the [issue of code scanning alerts](github-app.md#code-scanning-alerts); it releases nothing and cannot be the accept, plan or refine label |
 
 A [route](configuration.md#example) may also name any label, in `label` of an entry of `routes` in `partition.yaml`. It has no default: the person who runs the instance chooses it, and the first route that matches the labels at the acceptance wins. Names that start with `flow:` are a convention for such labels, as `flow:bug` or `flow:research`; partition gives the prefix no meaning of its own beyond the [five labels of a kind](#labels-that-choose-a-kind-of-work).
 
@@ -87,6 +88,7 @@ partition recognizes what it wrote, and what a person accepted, by HTML comments
 | `<!-- partition:dependency pull=<n> head=<commit> -->` | body of an issue and its comments | the issue of a red [dependency update](github-app.md#dependency-updates) and the news of a head |
 | `<!-- partition:dependency pull=<n> end=<news> -->` | comment on that issue | the end of the update: green, merged or closed |
 | `<!-- partition:dependency-alerts numbers=<n>,<n> -->` | body of an issue | the [dependency alerts](github-app.md#dependency-alerts) it names |
+| `<!-- partition:code-scanning batch=<time> -->` | body of an issue | the [issue of code scanning alerts](github-app.md#code-scanning-alerts), found again after a stop |
 | `<!-- partition:release-closed -->` | comment on a release pull request | why partition closed it |
 | `<!-- partition: <event key> -->` | comment on a release pull request | a [conflict](flow.md#a-conflicting-release-pull-request) a person is asked about |
 | `<!-- partition: withdrawal of v<version> -->` | body of an issue or comment | the [withdrawal of a release](running.md#withdraw-a-release) |
