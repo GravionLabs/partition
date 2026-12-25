@@ -15,7 +15,7 @@ var (
 	shellBlock  = regexp.MustCompile("(?ms)^ *```sh\n(.*?)^ *```$")
 	codeSpan    = regexp.MustCompile("`([^`\n]+)`")
 	longFlag    = regexp.MustCompile(`--([a-z][a-z-]*)`)
-	definedFlag = regexp.MustCompile(`\.(?:Bool|String|Int|Duration)(?:Var)?\((?:&\w+, )?"([a-z][a-z-]*)"`)
+	definedFlag = regexp.MustCompile(`\.(?:Bool|String|Int|Duration|Func)(?:Var)?\((?:&\w+, )?"([a-z][a-z-]*)"`)
 )
 
 // usageFlags returns the flags the usage text names for each command.
@@ -162,5 +162,34 @@ func TestSkillProblem(t *testing.T) {
 		if skillProblem(bad, commands, defined) == "" {
 			t.Errorf("%q passes", bad)
 		}
+	}
+}
+
+// A row of a table of the reference: the command and when to use it.
+var whenRow = regexp.MustCompile("(?m)^\\| `partition ([^`]+)` \\| *([^|\n]*?) *\\|$")
+
+func TestTheSkillSaysWhenToUseEveryCommandOfReleasesTasksAndTheNotifier(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile("../../skills/partition/references/releases.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	when := map[string]string{}
+	for _, row := range whenRow.FindAllStringSubmatch(string(content), -1) {
+		when[commandName(row[1])] = row[2]
+	}
+	found := map[string]bool{}
+	for name := range usageFlags() {
+		group, _, _ := strings.Cut(name, " ")
+		if group != "release" && group != "task" && group != "notify" {
+			continue
+		}
+		found[group] = true
+		if when[name] == "" {
+			t.Errorf("the reference does not say when to use `partition %s`", name)
+		}
+	}
+	if len(found) != 3 {
+		t.Errorf("the usage has commands of %v only", found)
 	}
 }
