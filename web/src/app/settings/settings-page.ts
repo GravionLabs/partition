@@ -43,7 +43,11 @@ import { rowStyles } from './setting-form';
 import { Sends } from './setting-save';
 import { nowAndNext } from './slots';
 import { describe, type Schedule } from './values';
+import { WorkerFileKeys } from './worker-file-keys';
+import { WorkerSettings } from './worker-settings';
 import { WorkerSlots } from './worker-slots';
+import { WorkerTable } from './worker-table';
+import type { WorkerValues } from './worker-values';
 import { Workers, type WorkerName } from './workers';
 
 /** Below this width the view shows one column: first the list, then the page. */
@@ -51,6 +55,7 @@ export const narrowBelow = '(max-width: 640px)';
 
 const workersGroup = 'workers';
 const addWorkerPage = 'workers';
+const allWorkersPage = 'all-workers';
 const costPage = 'cost-limit';
 const repositoriesPage = 'repositories';
 const labelsPage = 'labels';
@@ -63,6 +68,9 @@ const repositoryAddress = /^repositories\/([^/]+\/[^/]+)\/settings$/;
 
 /** The item of the slots on the page of the worker whose schedule item is `item`. */
 const slotsItem = (item: string) => `slots ${item}`;
+
+/** The item of the settings on the page of the worker whose schedule item is `item`. */
+const settingsItem = (item: string) => `settings ${item}`;
 
 /** The item of the actions on the page of the worker whose schedule item is `item`. */
 const actionsItem = (item: string) => `actions ${item}`;
@@ -95,6 +103,8 @@ interface WorkerCard extends Card {
   limitWhy: string;
   /** What applies now and what comes next. */
   next: string[];
+  /** The settings of this worker in the store. */
+  values: ReadSetting;
 }
 
 /** Which role the limit of a worker lacks (docs/read.md, "Limit the slots of a worker"). */
@@ -137,7 +147,7 @@ function page(
 }
 
 /**
- * The cost limit of the day, the slots and schedules of the workers, the workers themselves, the repositories and the labels
+ * The cost limit of the day, the settings, slots and schedules of the workers, the workers themselves, the repositories and the labels
  * of the instance, to read and to change, in the settings view of Helix. The address names the page
  * of the view.
  */
@@ -156,7 +166,10 @@ function page(
     RepositorySettings,
     RepositoryTable,
     ScheduleForm,
+    WorkerFileKeys,
+    WorkerSettings,
     WorkerSlots,
+    WorkerTable,
     Workers,
   ],
   providers: [Additions, Sends],
@@ -302,6 +315,24 @@ function page(
               [open]="opened()"
               (opened)="openRepository($event)"
             />
+          } @else if (item.id === 'worker-table') {
+            <app-worker-table [workers]="store.state()?.workers ?? []" [now]="now()" />
+          } @else if (item.id === 'worker-defaults') {
+            @if (cards.defaults; as defaults) {
+              <p>A default holds for each worker without a value of its own.</p>
+              <app-worker-settings
+                [setting]="defaults"
+                [workers]="cards.ownValues"
+                [mayChange]="true"
+                (answered)="take($event)"
+              />
+            } @else {
+              <p>
+                Read-only: only an admin is shown the defaults for all workers, and only an admin
+                changes them.
+              </p>
+            }
+            <app-worker-file-keys />
           } @else if (item.id === 'add-worker') {
             <p>
               A worker is started on its machine: partition starts no process there, and installs
@@ -333,6 +364,18 @@ function page(
                     Remove worker
                   </button>
                 </p>
+              }
+              @if (settingsItem(card.id) === item.id) {
+                <app-worker-settings
+                  [setting]="card.values"
+                  [name]="card.title"
+                  [defaults]="cards.defaults ? $any(cards.defaults.value) : undefined"
+                  [worker]="card.worker"
+                  [mayChange]="card.mayChange"
+                  [why]="card.why"
+                  (answered)="take($event)"
+                />
+                <app-worker-file-keys />
               }
               @if (slotsItem(card.id) === item.id) {
                 <app-worker-slots
@@ -437,6 +480,7 @@ function page(
 })
 export class SettingsPage {
   protected readonly slotsItem = slotsItem;
+  protected readonly settingsItem = settingsItem;
   protected readonly actionsItem = actionsItem;
   protected readonly workers = viewChild.required(Workers);
   private readonly api = inject(Api);
@@ -544,7 +588,7 @@ export class SettingsPage {
       workers.set(`${w.user} / ${w.name}`, [w.user, w.name]);
     }
     for (const s of settings) {
-      if (s.name === 'schedule' && s.value && s.user && s.worker) {
+      if ((s.name === 'schedule' || s.name === 'worker') && s.value && s.user && s.worker) {
         workers.set(`${s.user} / ${s.worker}`, [s.user, s.worker]);
       }
     }
@@ -552,8 +596,22 @@ export class SettingsPage {
     const label = (name: 'accept_label' | 'skip_labels'): ReadSetting =>
       of.get(keyOf({ name })) ?? { name, revision: 0, value: null };
     const accept = of.get(keyOf({ name: 'accept_label' }))?.value;
+    // Only an admin is shown the defaults for all workers.
+    const defaults: ReadSetting | null = admin
+      ? (of.get(keyOf({ name: 'worker_defaults' })) ?? {
+          name: 'worker_defaults',
+          revision: 0,
+          value: null,
+        })
+      : null;
     return {
       admin,
+      defaults,
+      ownValues: [...workers.keys()].sort().map((title) => {
+        const [user, worker] = workers.get(title)!;
+        const own = of.get(keyOf({ name: 'worker', user, worker }))?.value;
+        return { title, values: (own ?? null) as WorkerValues | null };
+      }),
       user: me.user,
       instanceAccept: admin ? ((accept as string | null | undefined) ?? defaultAcceptLabel) : null,
       labels: admin ? [label('accept_label'), label('skip_labels')] : null,
@@ -581,6 +639,7 @@ export class SettingsPage {
           worker,
           limitWhy: limitWhy(me, user),
           next: worker ? nowAndNext(worker, schedule.setting.value as Schedule | null) : [],
+          values: card('worker', user, name).setting,
         };
       }),
     };
@@ -599,6 +658,8 @@ export class SettingsPage {
       return cards
         ? {
             admin: cards.admin,
+            // Without the admin role and without a worker the group is not there.
+            all: cards.admin || cards.schedules.length > 0,
             workers: cards.schedules.map((c) => ({
               id: c.page,
               item: c.id,
@@ -679,6 +740,23 @@ export class SettingsPage {
               'Accept label and skip labels',
             ]),
           ),
+          ...(pages.all
+            ? [
+                this.registry.registerPage(
+                  page(
+                    {
+                      id: allWorkersPage,
+                      group: workersGroup,
+                      title: 'All workers',
+                      order: -1,
+                      wide: true,
+                    },
+                    ['Workers', 'worker-table', 'All workers'],
+                    ['Defaults', 'worker-defaults', 'Defaults for all workers'],
+                  ),
+                ),
+              ]
+            : []),
           // Only an admin adds and removes workers.
           ...(pages.admin
             ? [
@@ -701,6 +779,7 @@ export class SettingsPage {
                 // Wide: an entry of the table takes one line.
                 { id: w.id, group: workersGroup, title: w.title, wide: true },
                 ['Slots', slotsItem(w.item), 'Slots and limit by hand'],
+                ['Settings', settingsItem(w.item), 'Paths, slots and limits'],
                 ['Schedule', w.item, 'Schedule'],
                 ...(pages.admin
                   ? [
@@ -902,7 +981,7 @@ export class SettingsPage {
       this.settings.update((all) =>
         newest(
           (all ?? []).filter(
-            (s) => (s.name !== 'repository' && s.name !== 'schedule') || listed.has(keyOf(s)),
+            (s) => !['repository', 'schedule', 'worker'].includes(s.name) || listed.has(keyOf(s)),
           ),
           read,
         ),

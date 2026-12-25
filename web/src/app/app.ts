@@ -7,6 +7,7 @@ import {
   TemplateRef,
   viewChild,
 } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import {
   HxNavigationState,
   HxWebLayout,
@@ -18,6 +19,9 @@ import { StateStore } from './data/state.store';
 import { Follower } from './data/follower';
 import { Gate } from './gate';
 import { PageLoad } from './page-load';
+import { PageTitle } from './page-title';
+import { needsYou } from './room/needs';
+import { injectNow, injectRepoFilter } from './room/page';
 
 /**
  * The path by which the frame knows the entry of the control room. It is no route: the page is at
@@ -106,8 +110,20 @@ export class App {
     { action: 'darkMode' },
     { action: { id: 'person', template: this.person() } },
   ]);
+  private readonly filter = injectRepoFilter();
+  private readonly now = injectNow();
+  /** The number of entries of "Needs you", as the control room shows it. */
+  private readonly waiting = computed(() => {
+    const state = this.store.state();
+    return state && this.store.view() === 'ready'
+      ? needsYou(state, this.filter.repo(), this.now()).length
+      : 0;
+  });
 
   constructor() {
+    const title = inject(Title);
+    const page = inject(PageTitle).page;
+    effect(() => title.setTitle(this.waiting() ? `(${this.waiting()}) ${page()}` : page()));
     // The frame marks the entry whose `path` starts the path it has stored, which covers the pages
     // below an entry. The start page and an item, which belongs to the control room, have no such
     // start: they are stored as the control room. An effect runs after the frame stored the URL.
