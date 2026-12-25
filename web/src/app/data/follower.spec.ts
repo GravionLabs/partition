@@ -3,15 +3,15 @@ import { Dispatcher, event, FakeSession, item, origin, state } from '../../testi
 import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { Api, FETCH } from './api';
-import { DashboardStore } from './dashboard.store';
-import { Follower } from './follower';
+import { StateStore } from './state.store';
+import { Follower, pollEvery } from './follower';
 
 const answer = Dispatcher.answer;
 
 describe('Follower', () => {
   let dispatcher: Dispatcher;
   let session: FakeSession;
-  let store: DashboardStore;
+  let store: StateStore;
   let follower: Follower;
   let visibility: DocumentVisibilityState;
 
@@ -33,7 +33,7 @@ describe('Follower', () => {
         { provide: BROWSER, useValue: { href: () => `${origin}/`, assign: () => undefined } },
       ],
     });
-    store = TestBed.inject(DashboardStore);
+    store = TestBed.inject(StateStore);
     follower = TestBed.inject(Follower);
   });
 
@@ -47,6 +47,25 @@ describe('Follower', () => {
     void follower.start();
     await settle();
   }
+
+  it.each([
+    ['an error of the dispatcher', () => Dispatcher.answer({}, 500)],
+    ['a refusal', () => Dispatcher.answer({ error: 'no_role' }, 403)],
+    ['no answer', () => new Error('offline')],
+    ['an answer that is none', () => new Response('<html>')],
+  ])('says so while the stream lives when the state is not read: %s', async (_, failed) => {
+    await start();
+    expect(store.stale()).toBe(false);
+
+    dispatcher.states.push(failed());
+    await wait(pollEvery);
+    expect(store.stale()).toBe(true);
+    expect(store.connection()).toBe('live');
+    expect(store.view()).toBe('ready');
+
+    await wait(pollEvery);
+    expect(store.stale()).toBe(false);
+  });
 
   it('reads the state and follows the stream after its position', async () => {
     await start();

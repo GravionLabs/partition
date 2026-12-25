@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { HxSelectButton } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
-import { DashboardStore } from '../data/dashboard.store';
+import { StateStore } from '../data/state.store';
 import { Follower } from '../data/follower';
 import { Me } from '../data/me';
 import type { Priority } from '../data/read';
@@ -113,7 +113,7 @@ interface Answer {
 export class PriorityChoice {
   private readonly api = inject(Api);
   private readonly follower = inject(Follower);
-  private readonly store = inject(DashboardStore);
+  private readonly store = inject(StateStore);
   private readonly me = inject(Me);
   private readonly select = viewChild(HxSelectButton);
 
@@ -130,13 +130,8 @@ export class PriorityChoice {
   protected readonly name = computed(() => `${this.target().repo} #${this.target().number}`);
   protected readonly key = computed(() => `${this.target().repo}#${this.target().number} priority`);
   protected readonly offered = computed(() => {
-    const me = this.me.me();
     const target = this.target();
-    return (
-      !target.fixed &&
-      !!me &&
-      (me.roles.includes('admin') || (me.roles.includes('operator') && target.user === me.user))
-    );
+    return !target.fixed && this.me.changes(target.user);
   });
 
   /** The value the person last saw, and the one their own change leads to. */

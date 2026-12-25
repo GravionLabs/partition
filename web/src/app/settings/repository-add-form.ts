@@ -19,7 +19,7 @@ import type { FieldErrors } from './values';
 type List = { read: ReadReachable } | { failed: string } | null;
 
 /** Why the list was not given, by the value of `error` (docs/read.md). */
-const notListed: Record<string, string> = {
+export const notListed: Record<string, string> = {
   no_github: 'This instance has no GitHub App.',
   github_read_failed: 'The dispatcher could not read GitHub.',
   no_right: 'Only an admin is given the list.',

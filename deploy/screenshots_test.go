@@ -42,7 +42,7 @@ const pageState = `(() => {
 	const text = document.body.innerText;
 	const gate = document.querySelector('app-gate h1')?.textContent.trim();
 	if (gate && gate !== 'partition') return 'error: ' + gate;
-	for (const message of ['Connection lost', 'could not be read', 'cannot be read', 'No such item']) {
+	for (const message of ['Connection lost', 'Not up to date', 'could not be read', 'cannot be read', 'No such item']) {
 		if (text.includes(message)) return 'error: ' + message;
 	}
 	const ready = window.__pending === 0 && document.fonts.status === 'loaded'
@@ -232,6 +232,7 @@ func TestPictureWaitsForDataAndRefusesAnError(t *testing.T) {
 		`<ul><li>one</li></ul><p>The figures could not be read.</p>`,
 		`<ul><li>one</li></ul><p>The settings cannot be read.</p>`,
 		`<span>Connection lost</span><ul><li>one</li></ul>`,
+		`<span>Not up to date</span><ul><li>one</li></ul>`,
 		`<h1>No such item</h1>`,
 	} {
 		open(body)
