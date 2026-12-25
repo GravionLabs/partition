@@ -286,6 +286,34 @@ describe('the diagram of an item', () => {
       expect(view()).toEqual({ x: -20, y: 7, scale: 1.5 });
     });
 
+    const doubleClick = (target: Element) =>
+      target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+
+    it('keeps the view after a double click that zooms', async () => {
+      await laidOut();
+      const before = view().scale;
+      doubleClick(element.querySelector('app-flow-diagram f-flow')!);
+      const zoomed = view();
+      expect(zoomed.scale).toBeGreaterThan(before);
+
+      repair();
+      await settle(10);
+
+      expect(node('repair')).not.toBeNull();
+      expect(view()).toEqual(zoomed);
+    });
+
+    it('does not take a double click on a step as one that moved the view', async () => {
+      await laidOut();
+      doubleClick(node('implement')!.querySelector('.hx-flow-label')!);
+      canvas().transform.scale = 1.5;
+
+      repair();
+      await settle(10);
+
+      expect(view().scale).not.toBe(1.5);
+    });
+
     it('does not take a press that only chooses a step as one that moved the view', async () => {
       await laidOut();
       moved(0);

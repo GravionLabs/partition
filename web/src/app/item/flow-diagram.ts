@@ -58,6 +58,7 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
       (wheel)="touched = true"
       (pointermove)="dragged($event)"
       (click)="clicked($event)"
+      (dblclick)="doubleClicked($event)"
       (keydown)="pressed($event)"
     />
   `,
@@ -117,6 +118,14 @@ export class FlowDiagram {
   protected clicked(event: Event): void {
     // The zoom buttons of hx-flow, by their names.
     if ((event.target as Element).closest('button[aria-label^="Zoom"]')) {
+      this.touched = true;
+    }
+  }
+
+  /** A double click zooms, except on a step. */
+  protected doubleClicked(event: Event): void {
+    const target = event.target as Element;
+    if (target.closest('f-flow') && !target.closest('[fNode]')) {
       this.touched = true;
     }
   }
