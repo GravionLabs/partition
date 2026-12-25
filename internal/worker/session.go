@@ -14,7 +14,6 @@ import (
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
-	"github.com/GravionLabs/partition/internal/restart"
 )
 
 const (
@@ -98,6 +97,7 @@ func instructions(s protocol.Session, resultFile string, deadline time.Time) str
 // harnessRun is one run of the harness.
 type harnessRun struct {
 	harness    Harness
+	inherit    Inherit
 	session    protocol.Session
 	dir        string // the worktree
 	temp       string // holds the result file
@@ -142,14 +142,7 @@ func (h harnessRun) command() *exec.Cmd {
 	cmd.Dir = h.dir
 	// The prompt goes to stdin: it may be long and stays out of the process list.
 	cmd.Stdin = strings.NewReader(h.session.Prompt)
-	env := make([]string, 0, len(os.Environ())+3)
-	for _, v := range os.Environ() {
-		// The database of the dispatcher is not the session's business, nor
-		// is the service of the worker: a process it starts is none.
-		if !strings.HasPrefix(v, "PARTITION_DATABASE_URL=") && !strings.HasPrefix(v, restart.EnvService+"=") {
-			env = append(env, v)
-		}
-	}
+	env, _ := h.inherit.split(os.Environ())
 	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
 	return cmd
 }
