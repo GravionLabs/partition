@@ -9,7 +9,7 @@ A job is a flow-agnostic session. The protocol knows no roles of a flow: `role` 
 Every route of the dispatcher, with who may call it and its schemas, is in the [reference of endpoints](endpoints.md); the events of the log are in the [reference of events](events.md).
 
 - HTTPS, `POST`, JSON bodies in UTF-8.
-- `Authorization: Bearer <token>` on every request. The token names the user and the worker, so no message carries an identity of its own that could claim another one.
+- `Authorization: Bearer <token>` on every request of an exchange. The token names the user and the worker, so no message carries an identity of its own that could claim another one.
 - A protocol answer, also a refused registration and `lease_lost`, has status 200, except a refused `result`, which has status 409 with the body `lease_lost`. An invalid message has status 400. A missing token has status 401; outside `register`, an unknown or revoked token has status 401 too.
 - An answer that is no protocol message is `{"error":"<message>"}`, with status 400 for an invalid message, also a body over 8 MiB, 401 for the token, 500 for a failure of the dispatcher and 503 past `request_timeout`.
 - A worker takes a 401 on `heartbeat`, `events` or `result` as a lost lease, since an unknown or revoked token holds none.
@@ -22,6 +22,8 @@ Every route of the dispatcher, with who may call it and its schemas, is in the [
 | `heartbeat` | `/v1/heartbeat` | [`heartbeat.schema.json`](../schema/protocol/heartbeat.schema.json) |
 | `events` | `/v1/events` | [`events.schema.json`](../schema/protocol/events.schema.json) |
 | `result` | `/v1/result` | [`result.schema.json`](../schema/protocol/result.schema.json) |
+
+The listener also answers [`GET /healthz`](read.md#health), which is no exchange: it takes no token and no body.
 
 ## Rules for every message
 

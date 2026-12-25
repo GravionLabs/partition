@@ -29,8 +29,28 @@ const (
 // and the standing acceptances, the open pull requests with those the log
 // still holds as open, the conflicts of its release pull requests, the checks
 // of its base and its bug issues. A failure of one item does not stop the others; a rate
-// limit stops the whole read.
+// limit stops the whole read. A read without an error is noted for LastRead.
 func (s *Source) Reconcile(ctx context.Context) error {
+	err := s.reconcile(ctx)
+	if err == nil {
+		now := s.client.now()
+		s.lastRead.Store(&now)
+	}
+	return err
+}
+
+// LastRead is when Reconcile last ended without an error, zero before the
+// first time. A read after a Wake does not count: it leaves out repositories.
+// It never waits for a read and starts none.
+func (s *Source) LastRead() time.Time {
+	if at := s.lastRead.Load(); at != nil {
+		return *at
+	}
+	return time.Time{}
+}
+
+// reconcile is one read of Reconcile.
+func (s *Source) reconcile(ctx context.Context) error {
 	ctx, set := s.pin(ctx)
 	var failures []error
 	for _, repo := range set.Repositories() {
