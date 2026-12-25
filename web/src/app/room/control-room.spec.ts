@@ -537,7 +537,7 @@ describe('ControlRoom', () => {
   it('shows the rows of the instance also when nothing else is there', async () => {
     await render(state(1, { cost_limit: instance().cost_limit }));
 
-    expect(text()).not.toContain('Nothing here yet');
+    expect(element.querySelector('app-checklist')).not.toBeNull();
     expect(section('needs')).toContain('The cost limit of the day is reached');
   });
 

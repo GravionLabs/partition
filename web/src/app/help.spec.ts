@@ -147,17 +147,24 @@ describe('"What can I do?" of a handover', () => {
 });
 
 describe('the entry "Help" of the navigation', () => {
-  const help = () =>
-    [...element.querySelectorAll<HTMLElement>('hx-nav-rail a')].find((a) => clean(a) === 'Help');
+  const entry = (name: string) =>
+    [...element.querySelectorAll<HTMLElement>('hx-nav-rail a')].find((a) => clean(a) === name);
+  const openHelp = async () => {
+    entry('Help')!.click();
+    await settle();
+  };
 
   it.each(['click', 'Enter'])('opens the documentation in a new tab on %s', async (how) => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     await render('/board');
+    await openHelp();
 
     if (how === 'click') {
-      help()!.click();
+      entry('Documentation')!.click();
     } else {
-      help()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      entry('Documentation')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
     }
 
     expect(open).toHaveBeenCalledTimes(1);
@@ -165,11 +172,25 @@ describe('the entry "Help" of the navigation', () => {
     expect(TestBed.inject(Router).url).toBe('/board');
   });
 
-  it('is not there with the links off', async () => {
-    await render('/board', '');
+  it('opens the checklist again, also with items', async () => {
+    await render('/');
+    expect(element.querySelector('app-checklist')).toBeNull();
+    await openHelp();
 
-    expect(element.querySelector('hx-nav-rail')?.textContent).toContain('Settings');
-    expect(help()).toBeUndefined();
+    entry('First steps')!.click();
+
+    await vi.waitFor(() =>
+      expect(element.querySelectorAll('app-first-steps app-checklist li')).toHaveLength(6),
+    );
+    expect(TestBed.inject(Router).url).toBe('/first-steps');
+  });
+
+  it('has the checklist alone with the links off', async () => {
+    await render('/board', '');
+    await openHelp();
+
+    expect(entry('First steps')).toBeDefined();
+    expect(entry('Documentation')).toBeUndefined();
   });
 });
 

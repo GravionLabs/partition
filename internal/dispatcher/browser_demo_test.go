@@ -53,6 +53,7 @@ const itemReady = `document.querySelectorAll('app-item [data-entry]').length > 3
 // opens by its address.
 var demoPages = []demoPage{
 	{"", "/", `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`, false},
+	{"first-steps", "/first-steps", `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`, false},
 	{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, false},
 	{"board", "/board?group=repo", `document.querySelectorAll('app-board a').length > 0`, false},
 	{"workers", "/workers", `document.querySelectorAll('app-workers-page li a.settings').length > 0`, false},
