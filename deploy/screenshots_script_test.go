@@ -43,7 +43,7 @@ func TestPicturesOfNamedPages(t *testing.T) {
 		t.Errorf("settings and board: %v", got)
 	}
 	// Without a name all of them.
-	if got := files(t); len(got) != 30 || !slices.Equal(got, files(t, pageNames()...)) {
+	if got := files(t); len(got) != 32 || !slices.Equal(got, files(t, pageNames()...)) {
 		t.Errorf("%d pictures of all pages: %v", len(got), got)
 	}
 	if _, err := picturesOf([]string{"board", "board-narrow"}); err == nil {
