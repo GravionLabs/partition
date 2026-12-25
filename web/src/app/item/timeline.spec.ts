@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { findings, recorded, workerSession } from "../../testing/item-events";
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { findings, recorded, workerSession } from '../../testing/item-events';
 import {
   bookkeeping,
   mergedByPerson,
@@ -8,234 +8,177 @@ import {
   timeline,
   type Note,
   type Session,
-} from "./timeline";
+} from './timeline';
 
 const sessions = () =>
-  timeline(recorded, findings).filter(
-    (e): e is Session => e.kind === "session",
-  );
+  timeline(recorded, findings).filter((e): e is Session => e.kind === 'session');
 
-describe("timeline", () => {
-  it("groups the events by session, the newest first, whatever their order", () => {
+describe('timeline', () => {
+  it('groups the events by session, the newest first, whatever their order', () => {
     const entries = timeline([...recorded].reverse(), findings);
 
     expect(entries.map((e) => e.id)).toEqual([
-      "job-4",
-      "event-12",
-      "job-3",
-      "job-2",
-      "job-1",
-      "event-1",
+      'job-4',
+      'event-12',
+      'job-3',
+      'job-2',
+      'job-1',
+      'event-1',
     ]);
   });
 
-  it("gives each session role, worker, duration, result and cost", () => {
+  it('gives each session role, worker, duration, result and cost', () => {
     const [fix, review, lost, implement] = sessions();
 
     expect(implement).toMatchObject({
-      role: "implement",
-      worker: "mac",
-      outcome: "succeeded",
+      role: 'implement',
+      worker: 'mac',
+      outcome: 'succeeded',
       durationMs: 480_000,
       costUsd: 1.234,
       pull: 57,
       tools: 2,
-      lastTool: "Edit",
+      lastTool: 'Edit',
       others: [],
     });
-    expect(review).toMatchObject({ verdict: "changes", durationMs: 120_000 });
+    expect(review).toMatchObject({ verdict: 'changes', durationMs: 120_000 });
     expect(review.costUsd).toBeUndefined();
     expect(review.findings).toEqual(findings.reviews[0].findings);
-    expect(lost).toMatchObject({ outcome: "lost", worker: "server" });
-    expect(fix).toMatchObject({
-      outcome: "cancelled",
-      others: ["task.started"],
-    });
+    expect(lost).toMatchObject({ outcome: 'lost', worker: 'server' });
+    expect(fix).toMatchObject({ outcome: 'cancelled', others: ['task.started'] });
   });
 
-  it("shows a type it does not know by its name, and leaves bookkeeping out", () => {
-    const notes = timeline(recorded).filter(
-      (e): e is Note => e.kind === "note",
-    );
+  it('shows a type it does not know by its name, and leaves bookkeeping out', () => {
+    const notes = timeline(recorded).filter((e): e is Note => e.kind === 'note');
 
-    expect(notes.map((n) => n.text)).toEqual([
-      "item.something_new",
-      "Accepted.",
-    ]);
-    expect(notes[1].details.map((d) => d.text)).toEqual([
-      "Accepted.",
-      "Step new to implement.",
-    ]);
+    expect(notes.map((n) => n.text)).toEqual(['item.something_new', 'Accepted.']);
+    expect(notes[1].details.map((d) => d.text)).toEqual(['Accepted.', 'Step new to implement.']);
   });
 
-  it("knows every event of a session of the worker", () => {
+  it('knows every event of a session of the worker', () => {
     const entries = timeline(workerSession);
 
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
-      outcome: "succeeded",
+      outcome: 'succeeded',
       tools: 1,
-      lastTool: "Bash",
+      lastTool: 'Bash',
       others: [],
     });
   });
 
-  it("keeps a session without a result running", () => {
+  it('keeps a session without a result running', () => {
     const [running] = timeline(recorded.slice(0, 5)) as Session[];
 
-    expect(running).toMatchObject({
-      outcome: "running",
-      tools: 1,
-      lastTool: "Bash",
-    });
+    expect(running).toMatchObject({ outcome: 'running', tools: 1, lastTool: 'Bash' });
     expect(running.durationMs).toBeUndefined();
   });
 
-  it("says that a merge waits for the end of a pause", () => {
+  it('says that a merge waits for the end of a pause', () => {
     const [entry] = timeline([
-      {
-        ...recorded[0],
-        position: 1,
-        type: "item.merge_held",
-        data: { pull: 57 },
-      },
+      { ...recorded[0], position: 1, type: 'item.merge_held', data: { pull: 57 } },
     ]) as Note[];
 
-    expect(entry.text).toBe(
-      "Merge of pull request #57 waits for the end of the pause.",
-    );
+    expect(entry.text).toBe('Merge of pull request #57 waits for the end of the pause.');
   });
 
-  it("says the merge and the handover with its reason", () => {
+  it('says the merge and the handover with its reason', () => {
     const event = { ...recorded[0] };
     const entries = timeline([
-      { ...event, position: 1, type: "item.merge_done", data: { pull: 57 } },
+      { ...event, position: 1, type: 'item.merge_done', data: { pull: 57 } },
       {
         ...event,
-        time: "2026-12-22T10:05:00Z",
+        time: '2026-12-22T10:05:00Z',
         position: 2,
-        type: "tracker.write",
-        data: { kind: "handover", reason: "the checks failed" },
+        type: 'tracker.write',
+        data: { kind: 'handover', reason: 'the checks failed' },
       },
     ]) as Note[];
 
     expect(entries.map((e) => e.text)).toEqual([
-      "Handed over to a person: the checks failed",
-      "Merged pull request #57.",
+      'Handed over to a person: the checks failed',
+      'Merged pull request #57.',
     ]);
   });
 });
 
 /** An event of the item; each is a minute and a half after the one before. */
-const note = (
-  position: number,
-  type: string,
-  data: Record<string, unknown>,
-) => ({
+const note = (position: number, type: string, data: Record<string, unknown>) => ({
   ...recorded[0],
-  time: new Date(
-    Date.parse(recorded[0].time) + position * 90_000,
-  ).toISOString(),
+  time: new Date(Date.parse(recorded[0].time) + position * 90_000).toISOString(),
   position,
   type,
   data,
 });
 const step = (position: number, from: string, to: string) =>
-  note(position, "item.step_changed", { from, to });
+  note(position, 'item.step_changed', { from, to });
 /** Implemented, reviewed, handed over at the merge and merged by a person. */
 const byHand = [
-  step(1, "new", "implement"),
-  step(2, "implement", "review"),
-  step(3, "review", "merge"),
-  note(4, "item.merge_refused", { pull: 57, reason: "workflow_files" }),
-  step(5, "merge", "handover"),
-  note(6, "pull_request.merged", { pull: 57 }),
-  step(7, "handover", "merged"),
+  step(1, 'new', 'implement'),
+  step(2, 'implement', 'review'),
+  step(3, 'review', 'merge'),
+  note(4, 'item.merge_refused', { pull: 57, reason: 'workflow_files' }),
+  step(5, 'merge', 'handover'),
+  note(6, 'pull_request.merged', { pull: 57 }),
+  step(7, 'handover', 'merged'),
 ];
 
-describe("a merge by a person", () => {
-  const texts = (events: typeof byHand) =>
-    (timeline(events) as Note[]).map((n) => n.text);
+describe('a merge by a person', () => {
+  const texts = (events: typeof byHand) => (timeline(events) as Note[]).map((n) => n.text);
 
-  it("is told apart after a handover, and a refusal is said in plain words", () => {
+  it('is told apart after a handover, and a refusal is said in plain words', () => {
     expect(mergedByPerson(byHand)?.position).toBe(6);
-    expect(texts(byHand)).toContain("A person merged pull request #57.");
+    expect(texts(byHand)).toContain('A person merged pull request #57.');
     expect(texts(byHand)).toContain(
-      "Merge of pull request #57 refused: only a person may merge a change to workflow files",
+      'Merge of pull request #57 refused: only a person may merge a change to workflow files',
     );
   });
 
-  it("keeps a code it does not know as it is recorded", () => {
-    const events = [
-      note(1, "item.merge_refused", { pull: 57, reason: "moon_phase" }),
-    ];
+  it('keeps a code it does not know as it is recorded', () => {
+    const events = [note(1, 'item.merge_refused', { pull: 57, reason: 'moon_phase' })];
 
-    expect(texts(events)).toEqual([
-      "Merge of pull request #57 refused: moon_phase",
-    ]);
+    expect(texts(events)).toEqual(['Merge of pull request #57 refused: moon_phase']);
   });
 
-  it("is not claimed for a merge of partition, also after a give-back", () => {
+  it('is not claimed for a merge of partition, also after a give-back', () => {
     const givenBack = [
       ...byHand.slice(0, 5),
-      step(6, "handover", "merge"),
-      note(7, "pull_request.merged", { pull: 57 }),
-      note(8, "item.merge_done", { pull: 57 }),
-      step(9, "merge", "merged"),
+      step(6, 'handover', 'merge'),
+      note(7, 'pull_request.merged', { pull: 57 }),
+      note(8, 'item.merge_done', { pull: 57 }),
+      step(9, 'merge', 'merged'),
     ];
 
     expect(mergedByPerson(givenBack)).toBeUndefined();
-    expect(texts(givenBack)).toContain("GitHub merged pull request #57.");
+    expect(texts(givenBack)).toContain('GitHub merged pull request #57.');
   });
 });
 
-describe("steps", () => {
+describe('steps', () => {
   const names = (flow: string, current: string) =>
-    steps(flow, current, recorded).map(
-      (s) => s.name + (s.current ? "*" : s.done ? "+" : ""),
-    );
+    steps(flow, current, recorded).map((s) => s.name + (s.current ? '*' : s.done ? '+' : ''));
 
-  it("marks the current step on the main path of the flow", () => {
-    expect(names("default", "review")).toEqual([
-      "implement+",
-      "review*",
-      "fix",
-      "merge",
-    ]);
-    expect(names("default", "merged")).toEqual([
-      "implement+",
-      "review",
-      "fix",
-      "merge",
-    ]);
+  it('marks the current step on the main path of the flow', () => {
+    expect(names('default', 'review')).toEqual(['implement+', 'review*', 'fix', 'merge']);
+    expect(names('default', 'merged')).toEqual(['implement+', 'review', 'fix', 'merge']);
   });
 
-  it("fills only what a merged item went through, and says why not", () => {
-    expect(
-      steps("default", "merged", byHand).map((s) => [
-        s.name,
-        s.done,
-        s.skipped,
-      ]),
-    ).toEqual([
-      ["implement", true, undefined],
-      ["review", true, undefined],
-      ["fix", false, "not needed"],
-      ["merge", true, undefined],
+  it('fills only what a merged item went through, and says why not', () => {
+    expect(steps('default', 'merged', byHand).map((s) => [s.name, s.done, s.skipped])).toEqual([
+      ['implement', true, undefined],
+      ['review', true, undefined],
+      ['fix', false, 'not needed'],
+      ['merge', true, undefined],
     ]);
-    const before = [
-      step(1, "new", "implement"),
-      step(2, "implement", "handover"),
-    ];
+    const before = [step(1, 'new', 'implement'), step(2, 'implement', 'handover')];
     expect(
-      steps("default", "merged", [...before, step(3, "handover", "merged")])[3]
-        .skipped,
-    ).toBe("by a person");
+      steps('default', 'merged', [...before, step(3, 'handover', 'merged')])[3].skipped,
+    ).toBe('by a person');
   });
 
-  it("shows the steps an item went through for another flow or step", () => {
-    expect(names("other", "draft")).toEqual(["implement+", "draft*"]);
-    expect(names("default", "repair")).toEqual(["implement+", "repair*"]);
+  it('shows the steps an item went through for another flow or step', () => {
+    expect(names('other', 'draft')).toEqual(['implement+', 'draft*']);
+    expect(names('default', 'repair')).toEqual(['implement+', 'repair*']);
   });
 });
 
@@ -244,266 +187,159 @@ const together = (events: [string, Record<string, unknown>?][], from = 1) =>
   events.map(([type, data = {}], i) => ({
     ...recorded[0],
     position: from + i,
-    time: new Date(
-      Date.parse(recorded[0].time) + (from + i) * 1000,
-    ).toISOString(),
+    time: new Date(Date.parse(recorded[0].time) + (from + i) * 1000).toISOString(),
     type,
     data,
   }));
 const notes = (events: typeof byHand) => timeline(events) as Note[];
 
 const refused: [string, Record<string, unknown>?][] = [
-  ["item.merge_requested", { pull: 57 }],
-  ["item.merge_refused", { pull: 57, reason: "workflow_files" }],
-  ["item.step_changed", { from: "merge", to: "handover" }],
-  [
-    "tracker.write",
-    { kind: "handover", reason: "the merge was refused: workflow_files" },
-  ],
+  ['item.merge_requested', { pull: 57 }],
+  ['item.merge_refused', { pull: 57, reason: 'workflow_files' }],
+  ['item.step_changed', { from: 'merge', to: 'handover' }],
+  ['tracker.write', { kind: 'handover', reason: 'the merge was refused: workflow_files' }],
 ];
 
-describe("a transition", () => {
-  it("is one entry that holds every event, such as a refused merge", () => {
+describe('a transition', () => {
+  it('is one entry that holds every event, such as a refused merge', () => {
     const entries = notes(together(refused));
 
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
-      id: "event-1",
-      step: "handover",
-      text: "Handed over to a person: the merge was refused: only a person may merge a change to workflow files",
+      id: 'event-1',
+      step: 'handover',
+      text:
+        'Handed over to a person: the merge was refused: only a person may merge a change to workflow files',
     });
-    expect(entries[0].details.map((d) => d.id)).toEqual([
-      "event-1",
-      "event-2",
-      "event-3",
-      "event-4",
-    ]);
+    expect(entries[0].details.map((d) => d.id)).toEqual(['event-1', 'event-2', 'event-3', 'event-4']);
   });
 
-  it("keeps its id when more arrives, and has no details with one event", () => {
-    expect(notes(together(refused.slice(0, 1)))[0]).toMatchObject({
-      id: "event-1",
-      details: [],
-    });
-    expect(notes(together(refused.slice(0, 2)))[0].id).toBe("event-1");
+  it('keeps its id when more arrives, and has no details with one event', () => {
+    expect(notes(together(refused.slice(0, 1)))[0]).toMatchObject({ id: 'event-1', details: [] });
+    expect(notes(together(refused.slice(0, 2)))[0].id).toBe('event-1');
   });
 
-  it("is not broken by bookkeeping, and ends with its handover", () => {
+  it('is not broken by bookkeeping, and ends with its handover', () => {
     const events = together([
       ...refused.slice(0, 2),
-      ["timer.set", { name: "checks" }],
+      ['timer.set', { name: 'checks' }],
       ...refused.slice(2),
-      ["tracker.write_done", { kind: "handover" }],
-      ["tracker.write_failed", { kind: "handover" }],
-      ["item.step_changed", { from: "handover", to: "merge" }],
+      ['tracker.write_done', { kind: 'handover' }],
+      ['tracker.write_failed', { kind: 'handover' }],
+      ['item.step_changed', { from: 'handover', to: 'merge' }],
     ]);
 
     expect(notes(events).map((n) => n.details.length || 1)).toEqual([1, 5]);
   });
 
-  it("ends with a pause, a session, another kind of event or a new beginning", () => {
+  it('ends with a pause, a session, another kind of event or a new beginning', () => {
     const ids = (events: typeof byHand) => timeline(events).map((e) => e.id);
-    const late = together([["item.merge_held"], ["item.merge_requested"]]);
-    late[1].time = "2026-12-22T11:00:00Z";
-    expect(ids(late)).toEqual(["event-2", "event-1"]);
+    const late = together([['item.merge_held'], ['item.merge_requested']]);
+    late[1].time = '2026-12-22T11:00:00Z';
+    expect(ids(late)).toEqual(['event-2', 'event-1']);
 
-    const session = together([
-      ["item.step_changed"],
-      ["job.leased", { job: 1 }],
+    const session = together([['item.step_changed'], ['job.leased', { job: 1 }]]);
+    expect(ids([...session, ...together([['item.step_changed']], 3)])).toEqual([
+      'event-3',
+      'job-1',
+      'event-1',
     ]);
-    expect(ids([...session, ...together([["item.step_changed"]], 3)])).toEqual([
-      "event-3",
-      "job-1",
-      "event-1",
-    ]);
-    expect(
-      ids(together([["item.step_changed"], ["checks.completed"]])),
-    ).toHaveLength(2);
-    expect(
-      ids(together([["item.step_changed"], ["item.resumed"]])),
-    ).toHaveLength(2);
+    expect(ids(together([['item.step_changed'], ['checks.completed']]))).toHaveLength(2);
+    expect(ids(together([['item.step_changed'], ['item.resumed']]))).toHaveLength(2);
   });
 
-  it("gives each entry the step the item was in", () => {
+  it('gives each entry the step the item was in', () => {
     expect(timeline(recorded).map((e) => e.step)).toEqual([
-      "implement",
-      "implement",
-      "implement",
-      "implement",
-      "implement",
-      "implement",
+      'implement',
+      'implement',
+      'implement',
+      'implement',
+      'implement',
+      'implement',
     ]);
   });
 });
 
-describe("a withdrawal", () => {
+describe('a withdrawal', () => {
   const texts = (events: typeof byHand) =>
     notes(events).flatMap((n) => [n.text, ...n.details.map((d) => d.text)]);
 
-  it.each(["pull_request.merged", "item.merge_done"])(
-    "is not said for a merged item (%s), before or after the merge",
+  it.each(['pull_request.merged', 'item.merge_done'])(
+    'is not said for a merged item (%s), before or after the merge',
     (merge) => {
       for (const events of [
-        together([[merge], ["item.withdrawn"], ["item.closed"]]),
-        together([["item.withdrawn"], ["item.closed"], [merge]]),
+        together([[merge], ['item.withdrawn'], ['item.closed']]),
+        together([['item.withdrawn'], ['item.closed'], [merge]]),
       ]) {
-        expect(texts(events)).not.toContain("Withdrawn.");
-        expect(texts(events)).toContain("The issue was closed.");
+        expect(texts(events)).not.toContain('Withdrawn.');
+        expect(texts(events)).toContain('The issue was closed.');
       }
     },
   );
 
-  it("is said for an item withdrawn without a merge", () => {
-    expect(texts(together([["item.withdrawn"], ["item.closed"]]))).toContain(
-      "Withdrawn.",
-    );
-    expect(notes(together([["item.closed"], ["item.withdrawn"]]))[0].text).toBe(
-      "Withdrawn.",
-    );
+  it('is said for an item withdrawn without a merge', () => {
+    expect(texts(together([['item.withdrawn'], ['item.closed']]))).toContain('Withdrawn.');
+    expect(notes(together([['item.closed'], ['item.withdrawn']]))[0].text).toBe('Withdrawn.');
   });
 
-  it("is said before a new acceptance, though that one was merged", () => {
-    const events = together([
-      ["item.withdrawn"],
-      ["item.accepted"],
-      ["pull_request.merged"],
-    ]);
+  it('is said before a new acceptance, though that one was merged', () => {
+    const events = together([['item.withdrawn'], ['item.accepted'], ['pull_request.merged']]);
 
-    expect(texts(events)).toContain("Withdrawn.");
+    expect(texts(events)).toContain('Withdrawn.');
   });
 });
 
 /** The types of docs/events.md that are of no item of an issue. */
 const elsewhere = [
   // Of a repository, not of an item.
-  ...["plan.requested", "refine.labeled", "refine.commented", "check.flaky"],
-  ...["base.red", "base.green"],
-  ...[
-    "release.conflicting",
-    "release.clean",
-    "defect.reported",
-    "defect.withdrawn",
-  ],
-  ...["issue.released", "issue.release_marked", "issue.release_ended"],
+  ...['plan.requested', 'refine.labeled', 'refine.commented', 'check.flaky'],
+  ...['base.red', 'base.green'],
+  ...['release.conflicting', 'release.clean', 'defect.reported', 'defect.withdrawn'],
+  ...['issue.released', 'issue.release_marked', 'issue.release_ended'],
   // Of a release or a task, which are items of their own.
-  ...[
-    "release.merged",
-    "task.sync_left",
-    "release.requested",
-    "release.stop_requested",
-  ],
-  ...[
-    "release.continue_requested",
-    "release.approve_requested",
-    "release.read_requested",
-  ],
-  ...["release.base_read", "release.start_requested", "release.run_started"],
-  ...["release.run_requested", "release.run_read", "release.test_requested"],
-  ...[
-    "release.test_started",
-    "release.test_ended",
-    "release.faults_write_requested",
-  ],
-  ...[
-    "release.faults_written",
-    "release.fault_recorded",
-    "release.faults_read_requested",
-  ],
-  ...["release.faults_read", "release.open_requested", "release.opened"],
-  ...["release.pull_requested", "release.pull_read", "release.merge_requested"],
-  ...[
-    "release.merge_answered",
-    "release.release_run_requested",
-    "release.release_run_read",
-  ],
-  ...["release.sync_stopped", "release.sync_commented", "release.sync_checked"],
-  ...["task.requested", "task.dropped"],
+  ...['release.merged', 'task.sync_left', 'release.requested', 'release.stop_requested'],
+  ...['release.continue_requested', 'release.approve_requested', 'release.read_requested'],
+  ...['release.base_read', 'release.start_requested', 'release.run_started'],
+  ...['release.run_requested', 'release.run_read', 'release.test_requested'],
+  ...['release.test_started', 'release.test_ended', 'release.faults_write_requested'],
+  ...['release.faults_written', 'release.fault_recorded', 'release.faults_read_requested'],
+  ...['release.faults_read', 'release.open_requested', 'release.opened'],
+  ...['release.pull_requested', 'release.pull_read', 'release.merge_requested'],
+  ...['release.merge_answered', 'release.release_run_requested', 'release.release_run_read'],
+  ...['release.sync_stopped', 'release.sync_commented', 'release.sync_checked'],
+  ...['task.requested', 'task.dropped'],
   // What the reactions of a repository record.
-  ...[
-    "proposal.written",
-    "proposal.skipped",
-    "proposal.state",
-    "report.accepted",
-  ],
-  ...[
-    "report.entry_refused",
-    "rules.accepted",
-    "rules.proposal_refused",
-    "plan.started",
-  ],
-  ...[
-    "plan.closed",
-    "refine.requested",
-    "refine.skipped",
-    "refine.ended",
-    "refine.ready",
-  ],
-  ...[
-    "refine.discarded",
-    "refine.closed",
-    "refine.version",
-    "refine.listed",
-    "refine.shown",
-  ],
-  ...["refine.answered"],
-  ...[
-    "observe.limits",
-    "learn.limits",
-    "project_review.limits",
-    "rhythm.noted",
-    "check.flaky_reported",
-  ],
-  ...[
-    "dependency.reported",
-    "dependency.alerts_read",
-    "dependency.alerts_reported",
-  ],
+  ...['proposal.written', 'proposal.skipped', 'proposal.state', 'report.accepted'],
+  ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
+  ...['plan.closed', 'refine.requested', 'refine.skipped', 'refine.ended', 'refine.ready'],
+  ...['refine.discarded', 'refine.closed', 'refine.version', 'refine.listed', 'refine.shown'],
+  ...['refine.answered'],
+  ...['observe.limits', 'learn.limits', 'project_review.limits', 'rhythm.noted', 'check.flaky_reported'],
+  ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
   // Of the instance, its users and workers, and the demo.
-  ...[
-    "dispatcher.started",
-    "backup.started",
-    "backup.finished",
-    "worker.version",
-  ],
-  ...["worker.added", "worker.token_replaced"],
-  ...[
-    "worker.removed",
-    "worker.slots_limited",
-    "worker.slots_unlimited",
-    "dispatch.paused",
-  ],
-  ...[
-    "dispatch.unpaused",
-    "priority.changed",
-    "setting.changed",
-    "demo.loaded",
-    "demo.blocked",
-  ],
+  ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
+  ...['worker.added', 'worker.token_replaced'],
+  ...['worker.removed', 'worker.slots_limited', 'worker.slots_unlimited', 'dispatch.paused'],
+  ...['dispatch.unpaused', 'priority.changed', 'setting.changed', 'demo.loaded', 'demo.blocked'],
 ];
 
-describe("the events of docs/events.md", () => {
+describe('the events of docs/events.md', () => {
   // `ng test` runs in web/.
   const rows = [
-    ...readFileSync(
-      resolve(process.cwd(), "../docs/events.md"),
-      "utf8",
-    ).matchAll(
+    ...readFileSync(resolve(process.cwd(), '../docs/events.md'), 'utf8').matchAll(
       /^\| `([\w.]+)` \| `(github|dispatcher|demo|worker:[^`]*)` \|/gm,
     ),
-  ].map(([, type, source]) => ({
-    type,
-    session: source.startsWith("worker:"),
-  }));
+  ].map(([, type, source]) => ({ type, session: source.startsWith('worker:') }));
   const ofAnItem = rows.filter((r) => !elsewhere.includes(r.type));
 
   /** Whether the timeline words the type or knows that it says nothing. */
   const known = ({ type, session }: (typeof rows)[number]) => {
-    const [event] = together([[type, { job: 1, kind: "handover" }]], 2);
+    const [event] = together([[type, { job: 1, kind: 'handover' }]], 2);
     if (session) {
       // Part of a session, where only an unknown type is shown.
       const entries = timeline([
-        ...together([["job.leased", { job: 1 }]]),
-        { ...event, worker: { user: "alice", name: "mac" } },
+        ...together([['job.leased', { job: 1 }]]),
+        { ...event, worker: { user: 'alice', name: 'mac' } },
       ]) as Session[];
       return entries.length === 1 && !entries[0].others.length;
     }
@@ -512,21 +348,21 @@ describe("the events of docs/events.md", () => {
       return bookkeeping.has(type);
     }
     const [entry] = entries;
-    return entry.kind === "note" ? entry.text !== type : !entry.others.length;
+    return entry.kind === 'note' ? entry.text !== type : !entry.others.length;
   };
 
-  it("are read, and the ones left out are among them", () => {
+  it('are read, and the ones left out are among them', () => {
     expect(rows.length).toBeGreaterThan(100);
     const types = rows.map((r) => r.type);
     expect(elsewhere.filter((type) => !types.includes(type))).toEqual([]);
   });
 
-  it("that can belong to an item have a sentence or are named as bookkeeping", () => {
+  it('that can belong to an item have a sentence or are named as bookkeeping', () => {
     expect(ofAnItem.filter((r) => !known(r)).map((r) => r.type)).toEqual([]);
   });
 
-  it("would fail for a type that is neither", () => {
-    expect(known({ type: "item.something_new", session: false })).toBe(false);
-    expect(known({ type: "something.new", session: true })).toBe(false);
+  it('would fail for a type that is neither', () => {
+    expect(known({ type: 'item.something_new', session: false })).toBe(false);
+    expect(known({ type: 'something.new', session: true })).toBe(false);
   });
 });

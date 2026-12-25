@@ -1,7 +1,7 @@
 /** A repository of the settings (docs/read.md): its value, what a person types, and both as text. */
-import type { ReadRhythm } from "../data/read";
-import { exact } from "../room/time";
-import { inForce } from "./labels";
+import type { ReadRhythm } from '../data/read';
+import { exact } from '../room/time';
+import { inForce } from './labels';
 
 export interface Release {
   candidate_workflow: string;
@@ -53,24 +53,24 @@ export interface Rhythm {
 }
 
 /** The kind of task whose rhythm the dialog sets. */
-export const reviewKind = "project-review";
+export const reviewKind = 'project-review';
 
 export const switches = [
-  { key: "close_issues", label: "Close the issue of a merged item" },
-  { key: "flaky_issues", label: "Issues for flaky checks" },
-  { key: "red_base_issues", label: "Bug issues for a red base" },
+  { key: 'close_issues', label: 'Close the issue of a merged item' },
+  { key: 'flaky_issues', label: 'Issues for flaky checks' },
+  { key: 'red_base_issues', label: 'Bug issues for a red base' },
   {
-    key: "dependency_issues",
-    label: "Issues for red dependency updates and alerts",
+    key: 'dependency_issues',
+    label: 'Issues for red dependency updates and alerts',
   },
-  { key: "proposals", label: "Proposals from reports" },
-  { key: "plan_issues", label: "Planning sessions" },
-  { key: "refine_issues", label: "Refine runs" },
-  { key: "refine_proposals", label: "Refine proposals of project reviews" },
-  { key: "refine_on_label", label: "Refine runs shortly after the label" },
+  { key: 'proposals', label: 'Proposals from reports' },
+  { key: 'plan_issues', label: 'Planning sessions' },
+  { key: 'refine_issues', label: 'Refine runs' },
+  { key: 'refine_proposals', label: 'Refine proposals of project reviews' },
+  { key: 'refine_on_label', label: 'Refine runs shortly after the label' },
 ] as const;
 
-export type Switch = (typeof switches)[number]["key"];
+export type Switch = (typeof switches)[number]['key'];
 
 export type RepositoryDraft = Record<Switch, boolean> & {
   base: string;
@@ -114,40 +114,40 @@ export const newRepository = (base: string, user: string): Repository => ({
 export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   base: r.base,
   user: r.user,
-  acceptLabel: r.accept_label ?? "",
+  acceptLabel: r.accept_label ?? '',
   instanceSkip: r.skip_labels === null,
-  skipLabels: r.skip_labels?.join(", ") ?? "",
+  skipLabels: r.skip_labels?.join(', ') ?? '',
   close_issues: r.close_issues,
   flaky_issues: r.flaky_issues,
   red_base_issues: r.red_base_issues,
   dependency_issues: r.dependency_issues ?? false,
   proposals: r.proposals,
   plan_issues: r.plan_issues,
-  planLabel: r.plan_label ?? "",
+  planLabel: r.plan_label ?? '',
   refine_issues: r.refine_issues ?? false,
-  refineLabel: r.refine_label ?? "",
-  refineLimit: r.refine_limit?.toString() ?? "",
+  refineLabel: r.refine_label ?? '',
+  refineLimit: r.refine_limit?.toString() ?? '',
   refine_proposals: r.refine_proposals ?? false,
-  reviewProposalsLimit: r.review_proposals_limit?.toString() ?? "",
-  refineAt: r.refine_at ?? "",
+  reviewProposalsLimit: r.review_proposals_limit?.toString() ?? '',
+  refineAt: r.refine_at ?? '',
   refine_on_label: r.refine_on_label ?? false,
   releases: r.release !== null,
-  candidateWorkflow: r.release?.candidate_workflow ?? "",
-  releaseWorkflow: r.release?.release_workflow ?? "",
+  candidateWorkflow: r.release?.candidate_workflow ?? '',
+  releaseWorkflow: r.release?.release_workflow ?? '',
   test: r.release?.test !== false,
-  testNeeds: r.release?.test_needs?.join(", ") ?? "",
-  reviewEvery: r.rhythms?.[reviewKind]?.every_weeks?.toString() ?? "",
-  reviewAt: r.rhythms?.[reviewKind]?.at ?? "",
-  reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? "",
+  testNeeds: r.release?.test_needs?.join(', ') ?? '',
+  reviewEvery: r.rhythms?.[reviewKind]?.every_weeks?.toString() ?? '',
+  reviewAt: r.rhythms?.[reviewKind]?.at ?? '',
+  reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? '',
 });
 
 const list = (text: string) =>
   text
-    .split(",")
+    .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
 
-function draftValue(d: RepositoryDraft): Omit<Repository, "on"> {
+function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
   const needs = list(d.testNeeds);
   return {
     base: d.base.trim(),
@@ -159,9 +159,7 @@ function draftValue(d: RepositoryDraft): Omit<Repository, "on"> {
     red_base_issues: d.red_base_issues,
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
-    review_proposals_limit: d.reviewProposalsLimit.trim()
-      ? Number(d.reviewProposalsLimit)
-      : null,
+    review_proposals_limit: d.reviewProposalsLimit.trim() ? Number(d.reviewProposalsLimit) : null,
     refine_proposals: d.refine_proposals,
     plan_issues: d.plan_issues,
     plan_label: d.planLabel.trim() || null,
@@ -194,16 +192,12 @@ function draftValue(d: RepositoryDraft): Omit<Repository, "on"> {
  * The keys a person changed from the value they began at. Only these are sent over what holds, so
  * that a change of someone else to another key stays.
  */
-export function repositoryChanges(
-  from: Repository,
-  draft: RepositoryDraft,
-): Partial<Repository> {
+export function repositoryChanges(from: Repository, draft: RepositoryDraft): Partial<Repository> {
   const before = draftValue(repositoryDraft(from));
   return Object.fromEntries(
     Object.entries(draftValue(draft)).filter(
       ([key, value]) =>
-        JSON.stringify(value) !==
-        JSON.stringify(before[key as keyof typeof before]),
+        JSON.stringify(value) !== JSON.stringify(before[key as keyof typeof before]),
     ),
   );
 }
@@ -212,12 +206,9 @@ export function repositoryChanges(
  * What a change leaves of what holds. A form knows the review rhythm alone, so the rhythms of the
  * other kinds stay as they are.
  */
-export function withChanges(
-  current: Repository,
-  changes: Partial<Repository>,
-): Repository {
+export function withChanges(current: Repository, changes: Partial<Repository>): Repository {
   const next = { ...current, ...changes };
-  if ("rhythms" in changes) {
+  if ('rhythms' in changes) {
     const rhythms = { ...current.rhythms, ...changes.rhythms };
     if (!changes.rhythms?.[reviewKind]) {
       delete rhythms[reviewKind];
@@ -229,18 +220,18 @@ export function withChanges(
 
 export function describeRepository(r: Repository | null): string[] {
   if (!r) {
-    return ["Not added"];
+    return ['Not added'];
   }
   const skip = r.skip_labels;
   const on = switchedOn(r);
   const ended = r.old_labels_ended;
   const lines = [
-    r.on ? "Switched on" : "Switched off",
+    r.on ? 'Switched on' : 'Switched off',
     `User ${r.user}`,
     `Base ${r.base}`,
-    `Accept label ${r.accept_label === null ? "of the instance" : inForce(r.accept_label, r.old_labels_ended)}`,
-    `Skip labels ${skip === null ? "of the instance" : skip.map((l) => inForce(l, ended)).join(", ") || "none"}`,
-    `Switched on for it: ${on.join(", ") || "nothing"}`,
+    `Accept label ${r.accept_label === null ? 'of the instance' : inForce(r.accept_label, r.old_labels_ended)}`,
+    `Skip labels ${skip === null ? 'of the instance' : skip.map((l) => inForce(l, ended)).join(', ') || 'none'}`,
+    `Switched on for it: ${on.join(', ') || 'nothing'}`,
   ];
   if (r.plan_label !== null) {
     lines.push(`Plan label ${inForce(r.plan_label, r.old_labels_ended)}`);
@@ -252,15 +243,13 @@ export function describeRepository(r: Repository | null): string[] {
     lines.push(`At most ${r.refine_limit} issues in a refine run`);
   }
   if (r.review_proposals_limit != null) {
-    lines.push(
-      `At most ${r.review_proposals_limit} open proposals of project reviews`,
-    );
+    lines.push(`At most ${r.review_proposals_limit} open proposals of project reviews`);
   }
   if (r.refine_at != null) {
     lines.push(`Refine runs start at ${r.refine_at}`);
   }
   if (r.old_labels_ended) {
-    lines.push("The old label names agent:<action> no longer count");
+    lines.push('The old label names agent:<action> no longer count');
   }
   const rhythm = r.rhythms?.[reviewKind];
   if (rhythm) {
@@ -275,10 +264,10 @@ export function describeRepository(r: Repository | null): string[] {
       test_needs: needs,
     } = r.release;
     lines.push(
-      `Candidate workflow ${candidate || "none"}, release workflow ${release || "none"}`,
+      `Candidate workflow ${candidate || 'none'}, release workflow ${release || 'none'}`,
       r.release.test === false
-        ? "The candidate is not tried"
-        : `The candidate is tried${needs?.length ? ` by a worker with ${needs.join(", ")}` : ""}`,
+        ? 'The candidate is not tried'
+        : `The candidate is tried${needs?.length ? ` by a worker with ${needs.join(', ')}` : ''}`,
     );
   }
   return lines;
@@ -301,19 +290,19 @@ export function rhythmStatus(status: ReadRhythm | undefined): string[] {
 
 /** The keys of a repository that each form of its dialog saves together. */
 export const sections = {
-  branch: ["base", "user"],
+  branch: ['base', 'user'],
   labels: [
-    "accept_label",
-    "skip_labels",
-    "plan_label",
-    "refine_label",
-    "refine_limit",
-    "refine_at",
-    "review_proposals_limit",
+    'accept_label',
+    'skip_labels',
+    'plan_label',
+    'refine_label',
+    'refine_limit',
+    'refine_at',
+    'review_proposals_limit',
   ],
   switched: switches.map((s) => s.key),
-  release: ["release"],
-  rhythm: ["rhythms"],
+  release: ['release'],
+  rhythm: ['rhythms'],
 } as const satisfies Record<string, readonly (keyof Repository)[]>;
 
 export type Section = keyof typeof sections;
@@ -326,31 +315,25 @@ export function sectionChanges(
 ): Partial<Repository> {
   const keys: readonly string[] = sections[section];
   return Object.fromEntries(
-    Object.entries(repositoryChanges(from, draft)).filter(([key]) =>
-      keys.includes(key),
-    ),
+    Object.entries(repositoryChanges(from, draft)).filter(([key]) => keys.includes(key)),
   );
 }
 
 /** The fields of the release section, which the dispatcher names one by one. */
-const releaseFields = ["candidate_workflow", "release_workflow", "test_needs"];
-const rhythmFields = ["every_weeks", "at", "time_zone"];
+const releaseFields = ['candidate_workflow', 'release_workflow', 'test_needs'];
+const rhythmFields = ['every_weeks', 'at', 'time_zone'];
 
 /** The field of a form a refusal is shown at; none when that form does not have it. */
 export function sectionField(section: Section, field: string): string {
   const fields: readonly string[] =
-    section === "release"
-      ? releaseFields
-      : section === "rhythm"
-        ? rhythmFields
-        : sections[section];
-  return fields.includes(field) ? field : "";
+    section === 'release' ? releaseFields : section === 'rhythm' ? rhythmFields : sections[section];
+  return fields.includes(field) ? field : '';
 }
 
 /** What is switched on for a repository. */
 export function switchedOn(r: Repository): string[] {
   const on: string[] = switches.filter((s) => r[s.key]).map((s) => s.label);
-  return r.release ? [...on, "Releases"] : on;
+  return r.release ? [...on, 'Releases'] : on;
 }
 
 /** The labels of a repository that are not those of the instance. */
@@ -361,7 +344,7 @@ export function ownLabels(r: Repository): string[] {
   }
   if (r.skip_labels !== null) {
     own.push(
-      `Skip ${r.skip_labels.map((l) => inForce(l, r.old_labels_ended)).join(", ") || "none"}`,
+      `Skip ${r.skip_labels.map((l) => inForce(l, r.old_labels_ended)).join(', ') || 'none'}`,
     );
   }
   if (r.plan_label !== null) {
@@ -405,15 +388,13 @@ export function consequences(
     const label = next.accept_label ?? instanceAccept;
     notes.push(
       `partition accepts issues ` +
-        `${label ? `with the label ${inForce(label, next.old_labels_ended)}` : "with the accept label"} ` +
+        `${label ? `with the label ${inForce(label, next.old_labels_ended)}` : 'with the accept label'} ` +
         `and starts agents on the workers of ${next.user}; their work is merged into ` +
         `${next.base} as the flow says.`,
     );
   }
   if (!next.on && current.on) {
-    notes.push(
-      "It accepts no new item and starts no new task. Items in work go on.",
-    );
+    notes.push('It accepts no new item and starts no new task. Items in work go on.');
   }
   return notes;
 }
@@ -421,11 +402,9 @@ export function consequences(
 /** The field a refusal of the check of the dispatcher is about; none for the whole form. */
 export function repositoryField(message: string): string {
   if (/there is no user/.test(message)) {
-    return "user";
+    return 'user';
   }
-  const rhythm = /\.rhythms\.[a-z-]+\.(every_weeks|at|time_zone)(?=:)/.exec(
-    message,
-  );
+  const rhythm = /\.rhythms\.[a-z-]+\.(every_weeks|at|time_zone)(?=:)/.exec(message);
   if (rhythm) {
     return rhythm[1];
   }
@@ -433,15 +412,14 @@ export function repositoryField(message: string): string {
     /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|review_proposals_limit|base|user)\b(?=:)/.exec(
       message,
     );
-  return key ? key[1] : "";
+  return key ? key[1] : '';
 }
 
 /** Whether this is the name of a repository. */
-export const validName = (repo: string) =>
-  /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo);
+export const validName = (repo: string) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo);
 
 /** What goes and what stays when a repository is removed (docs/configuration.md). */
 export const removal = (repo: string) => [
   `partition forgets the settings of ${repo}: base, user, labels, switches and release. It accepts no issue of it and starts no task.`,
-  "What stays: the repository on GitHub with its issues and pull requests, the events, merged items and figures partition recorded, the grants of its users and the clones of the workers. It can be added again and starts switched off.",
+  'What stays: the repository on GitHub with its issues and pull requests, the events, merged items and figures partition recorded, the grants of its users and the clones of the workers. It can be added again and starts switched off.',
 ];
