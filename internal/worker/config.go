@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,6 +85,7 @@ type Share = protocol.Share
 
 // Harness is a coding agent with the one account it is logged in with.
 type Harness struct {
+	// Harness is a registered kind (codingAgents).
 	Harness  string   `yaml:"harness"`
 	Accounts []string `yaml:"accounts"`
 	// Command is the binary; empty is the name of the harness.
@@ -224,7 +227,8 @@ func (c *Config) complete() error {
 		h := &c.Harnesses[i]
 		agent, ok := codingAgents[h.Harness]
 		if !ok {
-			return fmt.Errorf("harness %q is not supported, only %s", h.Harness, harnessClaude)
+			known := strings.Join(slices.Sorted(maps.Keys(codingAgents)), ", ")
+			return fmt.Errorf("harness %q is not a registered kind, known: %s", h.Harness, known)
 		}
 		if seen[h.Harness] {
 			return fmt.Errorf("harness %q is listed twice", h.Harness)

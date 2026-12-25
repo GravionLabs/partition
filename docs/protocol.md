@@ -36,7 +36,7 @@ A new optional field and a new result shape are additive and keep the version. A
 
 ## register
 
-The worker announces its name, its tags, its harnesses with their accounts, its number of slots and its version.
+The worker announces its name, its tags, its harnesses with their accounts, its number of slots and its version. A `harness` is the name of a [kind the worker has registered](worker.md#what-a-harness-has-to-provide).
 
 ```json register.request
 {
