@@ -136,7 +136,7 @@ const CONTROL_ROOM = 'control-room';
     <ng-template #search>
       <button
         type="button"
-        class="layout-topbar-action search"
+        class="search"
         aria-label="Search"
         aria-haspopup="dialog"
         [attr.aria-keyshortcuts]="searchShortcut.aria"

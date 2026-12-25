@@ -37,6 +37,7 @@ export const sequenceWithin = 1500;
       grid-template-columns: max-content minmax(0, 1fr);
       gap: var(--h-space-2) var(--h-space-4);
       margin: 0;
+      padding: var(--h-space-2);
     }
     dt {
       display: flex;
