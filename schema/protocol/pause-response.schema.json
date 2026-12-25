@@ -18,6 +18,9 @@
     "changed": {
       "type": "boolean"
     },
+    "replaced": {
+      "const": true
+    },
     "pauses": {
       "type": "array",
       "items": {

@@ -402,6 +402,8 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		}
 		if p.Kind == protocol.PauseNewItems {
 			reason += " (new items only)"
+		} else {
+			reason += " (everything)"
 		}
 		paused = append(paused, fmt.Sprintf("%s\tsince %s\tby %s\t%s", scope, since(p.Since), clean(p.By), reason))
 	}

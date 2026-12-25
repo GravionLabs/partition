@@ -50,7 +50,7 @@ Read freely. Before each of these, show the person the exact command, or the too
 - **accepting an issue** with `partition issue ready`;
 - **starting a refine run**;
 - **discarding a refine run**;
-- the write tool `pause`: nothing new starts and nothing merges;
+- the write tool `pause`: nothing new starts and nothing merges, or with the kind `new_items` no new item starts;
 - the write tool `unpause`: work and merges go on;
 - the write tool `set_slots`: a worker takes more or fewer sessions;
 - the write tool `give_back`: an item is delivered again, and merged when the review approves;

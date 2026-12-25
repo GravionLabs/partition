@@ -324,7 +324,7 @@ A refusal changes nothing and is `{"error":"<code>"}`. All have 400 `invalid` (n
 | `partition-operator` | their own repositories |
 | none | nothing |
 
-The answer is `{"version":1,"repo":"owner/name","changed":true,"pauses":[...]}`: whether anything changed, and the pauses that hold what was named, those of the instance and of the repository, each with `repo`, `kind`, `reason`, `by` and `since` as in the [state](#pauses). A pause of `all` replaces one of `new_items`. Any other pause of what is paused already and an unpause of what is not have `changed` `false` and write no event. An unpause of a repository leaves a pause of the instance. Pausing a repository that is granted to no user is 404 `no_repo` for an admin; an operator gets 403 `no_right` first, unless the repository is their own.
+The answer is `{"version":1,"repo":"owner/name","changed":true,"pauses":[...]}`: whether anything changed, and the pauses that hold what was named, those of the instance and of the repository, each with `repo`, `kind`, `reason`, `by` and `since` as in the [state](#pauses). A pause of `all` replaces one of `new_items`, and the answer then also has `replaced` `true`. Any other pause of what is paused already and an unpause of what is not have `changed` `false` and write no event. An unpause of a repository leaves a pause of the instance. Pausing a repository that is granted to no user is 404 `no_repo` for an admin; an operator gets 403 `no_right` first, unless the repository is their own.
 
 ### Priority of an issue
 

@@ -60,7 +60,7 @@ func TestPrintStatusNamesThePauses(t *testing.T) {
 	if err := printStatus(&out, state); err != nil {
 		t.Fatal(err)
 	}
-	inOrder(t, out.String(), "Paused (2)", "the instance", "since 2026-12-22 11:00Z (1h0m0s ago)", "by alice", "up[2Jdate",
+	inOrder(t, out.String(), "Paused (2)", "the instance", "since 2026-12-22 11:00Z (1h0m0s ago)", "by alice", "up[2Jdate (everything)",
 		"o/other", "no reason given (new items only)")
 	if one := onlyRepo(state, "o/r"); len(one.Pauses) != 1 || one.Pauses[0].Repo != "" {
 		t.Errorf("only o/r: %+v", one.Pauses)

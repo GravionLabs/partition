@@ -144,8 +144,8 @@ describe('pauses', () => {
       await render(path);
 
       expect(banners().map(text)).toEqual([
-        `Paused: the instanceReason: update of the machinesBy carol, since ${exact(Date.parse(since))}. Unpause`,
-        `Paused: repository acme/shopNo reason was given.By alice, since ${exact(Date.parse(since))}. Unpause`,
+        `Everything paused: the instanceReason: update of the machinesBy carol, since ${exact(Date.parse(since))}. Unpause`,
+        `Everything paused: repository acme/shopNo reason was given.By alice, since ${exact(Date.parse(since))}. Unpause`,
       ]);
     },
   );
@@ -161,7 +161,7 @@ describe('pauses', () => {
     await settle(15_000);
 
     expect(element.querySelector('app-pause [aria-live="polite"]')).toBe(live);
-    expect(live.textContent).toContain('Paused: the instance');
+    expect(live.textContent).toContain('Everything paused: the instance');
     expect(live.querySelector('.pi-pause')).not.toBeNull();
   });
 
@@ -245,6 +245,8 @@ describe('pauses', () => {
     const radio = (value: string) =>
       dialog()!.querySelector<HTMLInputElement>(`input[type="radio"][value="${value}"]`)!;
     expect(radio('new_items').checked).toBe(true);
+    expect(dialog()!.textContent).toContain('Items in work go on: reviews, fixes and merges.');
+    expect(dialog()!.textContent).toContain('nothing is merged. Sessions that run go on.');
     await openScopes();
     expect(options().map(text)).toEqual(['The whole instance', 'bob/tool']);
     options()[0].click();
@@ -254,6 +256,9 @@ describe('pauses', () => {
     await settle(1);
     await choose('acme/shop');
     await type('update');
+    dispatcher.pauses.push(
+      Dispatcher.answer({ version: 1, changed: true, replaced: true, pauses: [] }),
+    );
     await confirmPause();
 
     expect(sent()).toEqual([['/v1/pause', { repo: 'acme/shop', kind: 'all', reason: 'update' }]]);

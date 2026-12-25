@@ -139,6 +139,25 @@ func TestAPauseOfNewItemsLetsStartedOnesGoOn(t *testing.T) {
 	}
 }
 
+func TestTheLimitHoldsAgainAfterAPauseOfNewItems(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(9))
+	busy(e, w, 1, "review")
+	readyToStart(e, 2, 0, 0)
+	rules := atMost(1)
+	e.pauseNewItems(repo)
+	if got := e.reasons(rules); got[2] != protocol.WaitPaused {
+		t.Errorf("reasons under the pause %v", got)
+	}
+	e.unpause(repo)
+	if got := e.reasons(rules); got[2] != protocol.WaitOpenItemsLimit {
+		t.Errorf("reasons after the pause %v", got)
+	}
+	if got := taken(e, w, rules); slices.Contains(got, 2) {
+		t.Errorf("taken after the pause %v, want not 2", got)
+	}
+}
+
 func TestAPauseOfEverythingReplacesOneOfNewItems(t *testing.T) {
 	e := newEnv(t)
 	e.worker("owner", "mac", []string{repo}, claude(1))

@@ -217,6 +217,9 @@ func (s *Server) pauseTool(path string) func(context.Context, json.RawMessage) (
 		}
 		out := changed(map[string]any{"pauses": before}, map[string]any{"pauses": response.Pauses})
 		out.fields["changed"] = response.Changed
+		if response.Replaced {
+			out.fields["replaced"] = true
+		}
 		return out, nil
 	}
 }

@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 // Types of the events of a pause. They are of the dispatcher and of no item;
@@ -31,7 +33,7 @@ const pauseLock = `hashtextextended('partition/pause', 0)`
 // PauseNewItems is the kind of a pause that keeps only issues no session was
 // started of from starting; what was started goes on until it is merged. A
 // pause without a kind stops everything.
-const PauseNewItems = "new_items"
+const PauseNewItems = protocol.PauseNewItems
 
 // Pause is a pause that holds.
 type Pause struct {

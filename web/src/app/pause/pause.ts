@@ -128,7 +128,7 @@ const named = (repo?: string) => repo || 'the instance';
           <div class="pause">
             <div>
               <p>
-                <strong>{{ pause.kind === 'new_items' ? 'New items paused' : 'Paused' }}: {{ pause.repo ? 'repository ' + pause.repo : 'the instance' }}</strong>
+                <strong>{{ pause.kind === 'new_items' ? 'New items paused' : 'Everything paused' }}: {{ pause.repo ? 'repository ' + pause.repo : 'the instance' }}</strong>
               </p>
               <p>{{ pause.reason ? 'Reason: ' + pause.reason : 'No reason was given.' }}</p>
               <p>By {{ pause.by }}, since {{ since(pause) }}.</p>
@@ -398,9 +398,6 @@ export class Pause {
     reason?: string,
     kind?: Kind,
   ): Promise<void> {
-    const replaces = this.pauses().some(
-      (p) => p.kind && this.scopeOf(p.repo).toLowerCase() === this.scopeOf(repo).toLowerCase(),
-    );
     this.sending.set(this.scopeOf(repo));
     const request = new AbortController();
     const unanswered = setTimeout(() => request.abort(), pauseWithin);
@@ -409,6 +406,7 @@ export class Pause {
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
         changed?: boolean;
+        replaced?: boolean;
         pauses?: ReadPause[];
       };
       if (!response.ok) {
@@ -420,7 +418,7 @@ export class Pause {
             : kind === 'new_items'
               ? `Paused new items of ${named(repo)}. Items in work go on.`
               : `Paused ${named(repo)}. Sessions that run go on.` +
-                (replaces ? ' This replaces the pause of new items.' : ''),
+                (body.replaced ? ' This replaces the pause of new items.' : ''),
         );
       } else {
         const done =

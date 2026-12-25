@@ -264,10 +264,12 @@ type PauseRequest struct {
 // PauseResponse is the answer of a pause or unpause: whether anything
 // changed, and the pauses that hold the scope now.
 type PauseResponse struct {
-	Version int         `json:"version"`
-	Repo    string      `json:"repo,omitempty"`
-	Changed bool        `json:"changed"`
-	Pauses  []ReadPause `json:"pauses"`
+	Version int    `json:"version"`
+	Repo    string `json:"repo,omitempty"`
+	Changed bool   `json:"changed"`
+	// Replaced says that a pause of everything replaced one of new items.
+	Replaced bool        `json:"replaced,omitempty"`
+	Pauses   []ReadPause `json:"pauses"`
 }
 
 // PriorityRequest asks to set the priority of an issue: high, normal or low.
