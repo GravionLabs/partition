@@ -1,6 +1,6 @@
 # AGENTS.md
 
-partition delivers ready GitHub issues as reviewed, merged code with the coding agents of several users on several machines: an event-driven multi-user, multi-agent system with one event log and exchangeable flows. The GitHub quota is a constraint, not the goal. It began as research; the second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32), [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md)) ended with a go, [ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md). Design: [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The first study ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in `docs/study-1/`, its code at the tag `study-1`. No work in GravionLabs/skills depends on this repository.
+partition is a software factory: ready GitHub issues become reviewed, merged code, with the coding agents of several machines. It is an event-driven multi-user, multi-agent system with one event log and exchangeable flows. The GitHub quota is a constraint, not the goal. It began as research; the second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32), [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md)) ended with a go, [ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md). Design: [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The first study ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in `docs/study-1/`, its code at the tag `study-1`. No work in GravionLabs/skills depends on this repository.
 
 ## Layout
 
@@ -42,6 +42,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `scripts/demo.sh`      | the demo with invented data, never for operation |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
 | `scripts/screenshots.sh [<page>…]` | pictures of the web app from the demo, of the named pages or all |
+| `docs/architecture.md` | the design: parts, events, jobs, default flow, seams; tests compare it with the code |
 | `docs/protocol.md`     | the worker protocol                          |
 | `docs/read.md`         | the read side: state and event stream        |
 | `docs/store.md`        | the store and its guarantees                 |
