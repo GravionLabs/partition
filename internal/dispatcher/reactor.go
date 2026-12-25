@@ -220,6 +220,9 @@ type ReactorOptions struct {
 	// Marks writes the ready mark of a recorded release (ReleaseIssue); nil
 	// writes none.
 	Marks MarkTracker
+	// Writes is what the writes of the web app on an issue ask of GitHub
+	// (ReadyIssue, GiveToRefinement); nil refuses them.
+	Writes IssueWriteHost
 	// Refine reads the issues of the refine runs that start by themselves; nil
 	// starts none.
 	Refine RefineSource
@@ -323,7 +326,8 @@ type Reactor struct {
 	// for its rhythm.
 	rhythmRetries map[string]retry
 
-	marks MarkTracker
+	marks  MarkTracker
+	writes IssueWriteHost
 	// releaseMu lets one write of a release run at a time; markRetries holds
 	// those that failed, by the key of their record.
 	releaseMu   sync.Mutex
@@ -362,7 +366,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 		proposalSeen:    map[string]map[int]SeenProposal{},
 		reviewProposals: opts.ReviewProposals,
-		marks:           opts.Marks, markRetries: map[string]retry{},
+		marks:           opts.Marks, markRetries: map[string]retry{}, writes: opts.Writes,
 		refine: opts.Refine, scheduleRetries: map[string]retry{},
 		rhythmHost: opts.Rhythms, rhythmRetries: map[string]retry{},
 		refinements: opts.Refinements, refineRetries: map[string]retry{}, refineRead: map[string]time.Time{}, refineIdle: map[string]string{},
