@@ -252,3 +252,29 @@ func TestTheDocumentedReachableRepositoriesAreValid(t *testing.T) {
 		t.Error("a repository with another field is taken")
 	}
 }
+
+func TestTheDocumentedOpenIssuesAreValid(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/read.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(doc), "\n## Open issues\n")
+	section, _, _ = strings.Cut(section, "\n## ")
+	examples := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindAllStringSubmatch(section, -1)
+	if !ok || len(examples) != 2 {
+		t.Fatal("no two examples of the open issues")
+	}
+	for i, validate := range []func([]byte) error{ValidateReadOpenIssues, ValidateReadOpenIssue} {
+		example := examples[i][1]
+		if err := validate([]byte(example)); err != nil {
+			t.Error(err)
+		}
+		if err := validate([]byte(strings.Replace(example, `"title":`, `"user": "x", "title":`, 1))); err == nil {
+			t.Error("another field is taken")
+		}
+	}
+	// An entry of the list has no text of an issue.
+	if err := ValidateReadOpenIssues([]byte(strings.Replace(examples[0][1], `"refine": false`, `"refine": false, "body": "x"`, 1))); err == nil {
+		t.Error("an entry with a body is taken")
+	}
+}
