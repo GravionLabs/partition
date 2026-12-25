@@ -357,6 +357,8 @@ Each change is an event of no item, written with it in one transaction: `worker.
 
 `can_take_over` says that the flow version of the item knows the take-over, `can_give_back` that it goes on when a handed-over item is [given back](running.md#give-a-handed-over-item-back). A display needs to know no flow version for them. They say nothing about the step of the item or the rights of the reader, so a take-over of an item with `can_take_over` can still be refused. An item of a dispatcher of an older version of partition has neither: take both as false.
 
+`handover_reason` is why an item was handed over. `handover_since` is when: the time of the event that handed over an item in the step `handover`, the later one after a give-back and a second handover. An item in another step has no `handover_since`, nor has an item of a dispatcher of an older version of partition.
+
 `title` is that of the issue at its last acceptance (`item.accepted`). An edited title alone accepts nothing again, so it shows at the next acceptance. Items accepted before the event carried titles have none; a display then shows the number.
 
 `budget` is the number of sessions the policy of the item allows, beside the `sessions_used`. An item without a stored policy has none.

@@ -14,10 +14,10 @@ import { NavigationEnd, Router } from '@angular/router';
 import { HxButton, HxDialog, HxField, HxInput, HxMessage, HxSelect } from '@gravionlabs/helix-ui';
 import { filter } from 'rxjs';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
-import { StateStore } from '../data/state.store';
 import { Follower } from '../data/follower';
 import { Me } from '../data/me';
 import type { ReadPause, ReadSetting } from '../data/read';
+import { StateStore } from '../data/state.store';
 import { exact } from '../room/time';
 
 /** A pause or unpause without an answer after this long is taken as lost. */

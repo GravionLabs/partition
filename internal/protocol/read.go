@@ -671,6 +671,9 @@ type ReadItem struct {
 	User           string `json:"user"`
 	Step           string `json:"step"`
 	HandoverReason string `json:"handover_reason,omitempty"`
+	// HandoverSince is when the item was handed over, only for an item in the
+	// step handover. A dispatcher of an older release does not send it.
+	HandoverSince *time.Time `json:"handover_since,omitempty"`
 	// Inactive says why nobody has to do anything for an item that is not
 	// merged, one of the Inactive codes; absent for every other item.
 	Inactive     string `json:"inactive,omitempty"`

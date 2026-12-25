@@ -73,6 +73,7 @@ const kinds: Kind[] = [
             i,
             `${i.repo}#${i.number}`,
             plainReason(i.handover_reason || 'No reason was recorded.'),
+            i.handover_since,
           ),
           poimen: poimenLink(i),
           handedOver: i,

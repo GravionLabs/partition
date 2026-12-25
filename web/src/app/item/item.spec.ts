@@ -132,6 +132,25 @@ describe('ItemPage', () => {
     expect(element.querySelector('app-item .steps')).toBeNull();
   });
 
+  it('shows beside the reason since when the item is handed over', async () => {
+    dispatcher.snapshot = state(16, {
+      items: [
+        {
+          ...merged(),
+          step: 'handover',
+          handover_reason: 'red',
+          handover_since: '2026-12-22T09:00:00Z',
+        },
+      ],
+    });
+    await render();
+
+    const age = element.querySelector('app-item .needs app-ago time')!;
+    expect(age.getAttribute('datetime')).toBe('2026-12-22T09:00:00Z');
+    expect(age.querySelector('[aria-hidden="true"]')!.textContent).toMatch(/ ago$/);
+    expect(age.querySelector('.read')!.textContent).toContain('Dec 22, 2026');
+  });
+
   it('grows a running session live, and shows nothing twice', async () => {
     dispatcher.itemParts = { 0: part(recorded.slice(0, 5), 5) };
     dispatcher.snapshot = state(5, { items: [merged()] });
