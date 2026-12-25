@@ -194,7 +194,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 
 	// Below 640 px the board is one list per step, without sideways scrolling,
 	// also grouped; from 640 px on it has its columns.
-	size := func(width int) {
+	widen := func(width int) {
 		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 			"width": width, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 		})
@@ -205,11 +205,11 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		return !page.querySelector('.board')
 			&& [...page.querySelectorAll('ul')].map((ul) => ul.getAttribute('aria-label')).join() === 'implement,handover'
 			&& document.documentElement.scrollWidth <= innerWidth && main.scrollWidth <= main.clientWidth
-			&& [page, ...page.querySelectorAll('*')].every((n) => n.scrollWidth <= n.clientWidth || getComputedStyle(n).overflowX === 'visible')
+			&& [page, ...page.querySelectorAll('*')].every((n) => !['auto', 'scroll'].includes(getComputedStyle(n).overflowX) || n.scrollWidth <= n.clientWidth)
 			&& [...page.querySelectorAll('li, h2, select')].every((n) => n.getBoundingClientRect().right <= innerWidth + 0.5);
 	})()`
 	for _, width := range []int{375, 639} {
-		size(width)
+		widen(width)
 		b.Call("Page.navigate", map[string]any{"url": app.URL + "/board"})
 		b.Until(fmt.Sprintf("the board at %d px", width), `innerWidth === `+strconv.Itoa(width)+` && document.querySelectorAll('app-board li').length === 200`, 30*time.Second)
 		b.Expect(fmt.Sprintf("one list per step at %d px", width), lists)
@@ -219,17 +219,17 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	tab()
 	tab()
 	b.Expect("the keyboard reaches the next card", `document.activeElement.matches('app-board li:nth-child(2) > a')`)
-	size(640)
+	widen(640)
 	b.Until("the columns at 640 px", `document.querySelector('app-board .board') !== null`, 5*time.Second)
 	b.Expect("the focus stays when the width changes", `document.activeElement.matches('app-board .board li > a[data-key]')`)
-	size(400)
+	widen(400)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board?group=repo"})
 	b.Until("the groups", `document.querySelectorAll('app-board section.group-list > h2').length === 2`, 30*time.Second)
 	b.Expect("no sideways scrolling of the groups", `document.documentElement.scrollWidth <= 400`)
 	b.Screenshot("board-grouped-narrow.png")
 
 	// A cell without a card is a thin line, however high its lane is.
-	size(1280)
+	widen(1280)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board?repo=" + otherRepo})
 	b.Until("the board of one card", `document.querySelectorAll('app-board li').length === 1`, 30*time.Second)
 	b.Expect("an empty cell is thin", `(() => {

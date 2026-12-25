@@ -263,6 +263,16 @@ describe('stepsInOrder', () => {
     ]);
   });
 
+  it('puts an unnamed handover after a step a flow names for a person', () => {
+    const named = flows({ default: [['implement', 'approval']] });
+    named.flows[0].versions[0].steps[1].kind = 'person';
+
+    expect(stepsInOrder(['handover', 'approval'], named, [v('default', 1)])).toEqual([
+      'approval',
+      'handover',
+    ]);
+  });
+
   it('keeps the order of today for what no flow names, handover last', () => {
     const used = [v('unknown', 1)];
 

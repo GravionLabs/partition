@@ -391,6 +391,7 @@ describe('Board, grouped', () => {
     expect(groups()).toEqual(['alice 4', 'bob 1']);
     expect(element.querySelector('app-board #group option:checked')!.textContent).toBe('User');
     expect(element.querySelectorAll('app-board li').length).toBe(5);
+    expect(reachable()).toBe(5);
     expect(element.querySelector('app-board')!.textContent).toContain('Started');
   });
 
@@ -398,10 +399,14 @@ describe('Board, grouped', () => {
     await render(mixed(), '/board?group=moon');
 
     expect(groups()).toEqual(['Running 2', 'Waiting 3']);
+    expect(element.querySelector('app-board #group option:checked')!.textContent).toBe(
+      'Running and waiting',
+    );
   });
 
   it('keeps the focus on a card that changes its column', async () => {
     await render(mixed(), '/board?group=user');
+    expect(groups()).toEqual(['alice 4', 'bob 1']);
     element.querySelector<HTMLAnchorElement>('app-board a[data-key="acme/shop#4"]')!.focus();
 
     dispatcher.stream.send(event(11, 'item.step_changed', { to: 'review' }, 4));
@@ -409,6 +414,12 @@ describe('Board, grouped', () => {
     expect((document.activeElement as HTMLElement).dataset['key']).toBe('acme/shop#4');
   });
 });
+
+/** Every card is a link in the order of the keyboard, the card itself before its link to GitHub. */
+const reachable = () =>
+  [...element.querySelectorAll<HTMLAnchorElement>('app-board li > a')].filter(
+    (a) => a.hasAttribute('href') && a.tabIndex === 0 && !a.closest('[hidden], [inert]'),
+  ).length;
 
 describe('Board, empty cells', () => {
   it('are placeholders without a list', async () => {
@@ -464,6 +475,7 @@ describe('Board, narrow', () => {
     ).toEqual(['acme/app', 'acme/shop']);
     expect(lists()[0]).toBe('review, acme/app');
     expect(element.querySelectorAll('app-board li').length).toBe(5);
+    expect(reachable()).toBe(5);
   });
 
   it('keeps the focus on a card when the state and the width change', async () => {

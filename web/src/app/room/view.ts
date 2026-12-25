@@ -272,9 +272,9 @@ export function stepsInOrder(
     person.add('handover');
   }
   const group = (step: string) => (person.has(step) ? 2 : order.includes(step) ? 0 : 1);
-  return [...steps].sort(
-    (a, b) => group(a) - group(b) || order.indexOf(a) - order.indexOf(b) || byRank(a, b),
-  );
+  // What no flow names has no place of its own and follows those of its group that have one.
+  const place = (step: string) => (order.includes(step) ? order.indexOf(step) : order.length);
+  return [...steps].sort((a, b) => group(a) - group(b) || place(a) - place(b) || byRank(a, b));
 }
 
 /** What an item without a waiting job waits for, by its step. */
