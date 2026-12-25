@@ -78,56 +78,145 @@ type refineRefused struct {
 
 var (
 	releaseAsk  = regexp.MustCompile(`^ {0,3}/release[ \t]+(all|#[1-9][0-9]{0,9}(?:[ \t]+#[1-9][0-9]{0,9})*)[ \t]*$`)
-	listMarker  = regexp.MustCompile(`^[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+`)
-	fenceMarker = regexp.MustCompile("^[ \t]*(`{3,}|~{3,})(.*)$")
+	listMarker  = regexp.MustCompile(`^(?:[-*+]|[0-9]{1,9}[.)])[ \t]+`)
+	fenceMarker = regexp.MustCompile("^(`{3,}|~{3,})(.*)$")
+	tickRuns    = regexp.MustCompile("\\\\.|`+")
 )
 
+// markdownLine is a line without its indentation and list markers.
+type markdownLine struct {
+	// indent is the column of the first character that is not blank.
+	indent int
+	// items are the columns at which the content of its list markers starts.
+	items []int
+	rest  string
+	// code says that four or more blanks follow a marker.
+	code bool
+}
+
+func splitMarkdownLine(line string) markdownLine {
+	column := func(at int, blanks string) int {
+		for _, c := range blanks {
+			if c == '\t' {
+				at += 4 - at%4
+			} else {
+				at++
+			}
+		}
+		return at
+	}
+	rest := strings.TrimLeft(line, " \t")
+	l := markdownLine{indent: column(0, line[:len(line)-len(rest)])}
+	at := l.indent
+	for {
+		m := listMarker.FindString(rest)
+		if m == "" || l.code {
+			break
+		}
+		marker := strings.TrimRight(m, " \t")
+		end := column(at+len(marker), m[len(marker):])
+		if end-at-len(marker) > 4 {
+			l.code, end = true, at+len(marker)+1
+		}
+		at, rest = end, rest[len(m):]
+		l.items = append(l.items, at)
+	}
+	l.rest = rest
+	return l
+}
+
+// openBackticks says that inline code starts in the line and does not end in
+// it.
+func openBackticks(line string) bool {
+	open := ""
+	for _, run := range tickRuns.FindAllString(line, -1) {
+		switch {
+		case open == "" && run[0] == '`':
+			open = run
+		case strings.TrimPrefix(run, `\`) == open:
+			// A backslash escapes nothing within inline code.
+			open = ""
+		}
+	}
+	return open != ""
+}
+
 // releaseAsked returns what the lines `/release all` and `/release #12 #14` of
-// a comment ask for. A line counts when it stands alone, not in a quote, in a
-// code block or in what GitHub does not show.
+// a comment ask for. A line counts when it stands alone, not in a quote, in
+// code or in what GitHub does not show. It does not read all of Markdown: in
+// doubt a line is in a quote or in code, since a release that is missing is
+// asked for again and a wrong one is not taken back.
 func releaseAsked(text string) (all bool, numbers []int) {
-	fence, closing := "", ""
-	quoted := false
+	// fence is the open code block, in the list item whose content starts at
+	// the column fenceBase; items are those columns of the open list items.
+	fence, fenceBase := "", 0
+	var items []int
+	comment, tags := false, map[string]int{}
+	// quoted and ticks hold until the next empty line.
+	quoted, ticks, blank := false, false, true
 	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		trimmed := strings.TrimSpace(line)
-		if closing != "" {
-			if _, after, ok := strings.Cut(strings.ToLower(line), closing); ok {
-				closing = ""
-				if strings.Contains(after, "<!--") {
-					closing = "-->"
+		lower := strings.ToLower(line)
+		hidden := comment || tags["pre"]+tags["code"]+tags["blockquote"] > 0
+		l := splitMarkdownLine(line)
+		if fence != "" {
+			closes := strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, fence[:1]) == ""
+			switch {
+			case closes && l.indent >= fenceBase && l.indent <= fenceBase+3:
+				fence = ""
+				continue
+			case trimmed == "" || l.indent >= fenceBase:
+				continue
+			}
+			// The list item ends here, and its code block with it.
+			fence = ""
+		}
+		if !hidden {
+			if trimmed == "" {
+				quoted, ticks, blank = false, false, true
+				continue
+			}
+			if blank || len(l.items) > 0 || fenceMarker.MatchString(l.rest) {
+				for len(items) > 0 && items[len(items)-1] > l.indent {
+					items = items[:len(items)-1]
 				}
 			}
-			continue
-		}
-		if fence != "" {
-			if strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, fence[:1]) == "" {
-				fence = ""
+			blank = false
+			base := 0
+			if len(items) > 0 {
+				base = items[len(items)-1]
 			}
-			continue
-		}
-		if m := fenceMarker.FindStringSubmatch(listMarker.ReplaceAllString(line, "")); m != nil &&
-			(m[1][0] != '`' || !strings.Contains(m[2], "`")) {
-			fence, quoted = m[1], false
-			continue
-		}
-		switch {
-		case trimmed == "":
-			quoted = false
-			continue
-		case strings.HasPrefix(trimmed, ">"):
-			quoted = true
-			continue
-		case quoted:
-			// A line right below a quote goes on with it.
-			continue
-		}
-		lower := strings.ToLower(line)
-		for _, hidden := range [][2]string{{"<!--", "-->"}, {"<pre", "</pre>"}, {"<code", "</code>"}} {
-			open, end := hidden[0], hidden[1]
-			if i := strings.LastIndex(lower, open); i >= 0 && !strings.Contains(lower[i:], end) {
-				closing = end
+			indented := l.indent > base+3
+			if !indented {
+				items = append(items, l.items...)
+				if len(l.items) > 0 {
+					base = l.items[len(l.items)-1]
+				}
+			}
+			if strings.HasPrefix(l.rest, ">") {
+				quoted = true
+				continue
+			}
+			if m := fenceMarker.FindStringSubmatch(l.rest); m != nil && !indented && !l.code &&
+				(m[1][0] != '`' || !strings.Contains(m[2], "`")) {
+				fence, fenceBase = m[1], base
+				quoted, ticks = false, false
+				continue
 			}
 		}
+		if i := strings.LastIndex(lower, "<!--"); i >= 0 {
+			comment = !strings.Contains(lower[i:], "-->")
+		} else if strings.Contains(lower, "-->") {
+			comment = false
+		}
+		for _, tag := range []string{"pre", "code", "blockquote"} {
+			tags[tag] = max(0, tags[tag]+strings.Count(lower, "<"+tag)-strings.Count(lower, "</"+tag))
+		}
+		// A line right below a quote goes on with it.
+		if hidden || quoted || ticks {
+			continue
+		}
+		ticks = openBackticks(line)
 		m := releaseAsk.FindStringSubmatch(line)
 		if m == nil {
 			continue
