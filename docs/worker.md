@@ -92,6 +92,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `harnesses[].tiers` | map | none | what a tier of a job stands for, by name of the tier |
 | `harnesses[].tiers.<tier>` | section | none | one tier |
 | `harnesses[].tiers.<tier>.model` | string | none | the model, used when the job names none |
+| `harnesses[].tiers.<tier>.effort` | string | none | passed as `--effort` and [reported](protocol.md#result) with the usage; without it nothing is passed, and the settings of the harness of the user on the machine decide, which can differ per machine and per model; with it, `--effort` in the `args` of the tier or the harness is refused |
 | `harnesses[].tiers.<tier>.args` | list of strings | none | more arguments |
 | `session_logs` | string | `on` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer |
 | `session_logs_except` | list of strings | none | repositories, `owner/repo`, whose sessions are not sent; compared without case |

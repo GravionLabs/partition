@@ -270,9 +270,10 @@ Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has 
 | `duration_ms` | how long the harness ran, measured by the worker |
 | `turns` | turns of the session |
 | `cost_usd` | cost of the session in US dollars, as the harness names it |
+| `effort` | the effort the worker passed to the harness, when [the tier names one](worker.md#configuration); otherwise left out |
 | `models` | one entry per model, also those of subagents: `model`, `input_tokens` (without the cache), `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd` |
 
-A session that was stopped has no final figures. It then reports the duration and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
+A session that was stopped has no final figures. It then reports the duration, the effort it was started with and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
 
 ```json result.request pull_request
 {
@@ -286,6 +287,7 @@ A session that was stopped has no final figures. It then reports the duration an
     "duration_ms": 184200,
     "turns": 41,
     "cost_usd": 1.84,
+    "effort": "medium",
     "models": [
       {
         "model": "claude-opus-5-6",
