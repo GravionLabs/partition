@@ -10,9 +10,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/GravionLabs/partition/internal/github"
 )
 
 // issueHub is issue 7 of o/r as GitHub serves it to a person.
@@ -23,6 +26,7 @@ type issueHub struct {
 	comments []map[string]any
 	labels   []map[string]any
 	writes   []string
+	requests []string
 	// shown runs after the first read of the issue.
 	shown func(*issueHub)
 }
@@ -51,6 +55,7 @@ func (h *issueHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Labels []string `json:"labels"`
 	}
 	_ = json.Unmarshal(data, &in)
+	h.requests = append(h.requests, r.Method+" "+r.URL.Path)
 	if r.Method != http.MethodGet {
 		h.writes = append(h.writes, r.Method+" "+r.URL.Path)
 	}
@@ -134,6 +139,72 @@ func TestIssueReadyCheckLeavesAMarkOfAnAppToTheDispatcher(t *testing.T) {
 	if code != 1 || !strings.Contains(out, "may be accepted") || !strings.Contains(out, "only the dispatcher can judge") ||
 		strings.Contains(out, "would not be accepted") || len(h.writes) != 0 {
 		t.Fatalf("%d %q, writes %q", code, out, h.writes)
+	}
+}
+
+// missingWarning is what both commands print for an issue without any part.
+const missingWarning = "A session that delivers code will miss:\n" +
+	"  " + github.MissingCriteria + "\n  " + github.MissingTouches + "\n" +
+	"  " + github.MissingLevel + "\n  " + github.MissingSize + "\n"
+
+const wholeIssue = "## Acceptance criteria\n\n1. It works.\n\nTouches: internal/\nLevel: low\nSize: M\n"
+
+func TestIssueReadyCheckNamesTheMissingPartsAndKeepsItsExitStatus(t *testing.T) {
+	h := newIssueHub(t)
+	code, out := runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
+	// The reasons stand first, the missing parts after them.
+	if code != 1 || !strings.Contains(out, "would not be accepted") || !strings.HasSuffix(out, missingWarning) ||
+		strings.Index(out, "mark:") > strings.Index(out, missingWarning) {
+		t.Fatalf("not accepted: %d %q", code, out)
+	}
+	if code, out = runIssue("", "ready", "--yes", "--label", "ready", "o/r#7"); code != 0 {
+		t.Fatalf("mark: %d %q", code, out)
+	}
+	code, out = runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
+	if code != 0 || !strings.HasSuffix(out, "from --label).\n"+missingWarning) {
+		t.Fatalf("accepted: %d %q", code, out)
+	}
+
+	h.body, h.comments = wholeIssue, nil
+	runIssue("", "ready", "--yes", "--label", "ready", "o/r#7")
+	code, out = runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
+	if code != 0 || strings.Contains(out, "will miss") {
+		t.Fatalf("whole text: %d %q", code, out)
+	}
+}
+
+func TestIssueReadyShowsTheMissingPartsBeforeItAsks(t *testing.T) {
+	h := newIssueHub(t)
+	code, out := runIssue("n\n", "ready", "--label", "ready", "o/r#7")
+	if code != 1 || !strings.Contains(out, missingWarning+"Mark this title and text") || len(h.writes) != 0 {
+		t.Fatalf("asked: %d %q, writes %q", code, out, h.writes)
+	}
+	code, out = runIssue("", "ready", "--yes", "--label", "ready", "o/r#7")
+	if code != 0 || !strings.Contains(out, missingWarning) || len(h.writes) != 2 {
+		t.Fatalf("--yes: %d %q, writes %q", code, out, h.writes)
+	}
+}
+
+// The warnings come from the text that is read already.
+func TestIssueReadyAsksTheAPINothingForTheMissingParts(t *testing.T) {
+	const (
+		issue    = "GET /repos/o/r/issues/7"
+		comments = issue + "/comments"
+		blockers = issue + "/dependencies/blocked_by"
+		parent   = issue + "/parent"
+	)
+	for _, body := range []string{"Do it.", wholeIssue} {
+		h := newIssueHub(t)
+		h.body = body
+		runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
+		if want := []string{issue, comments, blockers, parent}; !slices.Equal(h.requests, want) {
+			t.Errorf("--check of %q asked %q, want %q", body, h.requests, want)
+		}
+		h.requests = nil
+		runIssue("n\n", "ready", "--label", "ready", "o/r#7")
+		if want := []string{"GET /user", "GET /repos/o/r", issue}; !slices.Equal(h.requests, want) {
+			t.Errorf("ready of %q asked %q, want %q", body, h.requests, want)
+		}
 	}
 }
 
