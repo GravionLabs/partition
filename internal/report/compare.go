@@ -29,6 +29,13 @@ type Figures struct {
 	// MedianWait and MedianDelivery split the lead time at the first session.
 	MedianWait     *Seconds `json:"median_waited_for_start_seconds"`
 	MedianDelivery *Seconds `json:"median_start_to_merged_seconds"`
+	// Parts are the parts of the lead time, nil when no item of the period has
+	// them.
+	Parts []PartValues `json:"parts"`
+	// SessionMinutes are the minutes of the sessions of the items with parts
+	// per such item, in all and by role.
+	SessionMinutes       *float64            `json:"session_minutes_per_merged_item"`
+	SessionMinutesByRole map[string]*float64 `json:"session_minutes_per_merged_item_by_role"`
 	// SessionsPerItem and ReviewRoundsPerItem are the sessions and review
 	// rounds in the period of the items merged in it.
 	SessionsPerItem     *float64 `json:"sessions_per_merged_item"`
@@ -140,6 +147,8 @@ func Compare(ctx context.Context, s *store.Store, since, until, otherSince, othe
 		CostUSD:             less(a.CostUSD, b.CostUSD),
 		CostPerItemUSD:      less(a.CostPerItemUSD, b.CostPerItemUSD),
 	}
+	c.Difference.SessionMinutes = less(a.SessionMinutes, b.SessionMinutes)
+	c.compareParts()
 	c.FindingDifferences = findingDifferences(c.Before, c.After)
 	return c, nil
 }
@@ -196,6 +205,13 @@ func side(r Report) Side {
 		LeaseLosses: &losses, LeaseLossesPerItem: per(float64(losses)),
 		Faults: &faults, FaultsPerItem: r.Defects.PerMergedItem,
 		CostUSD: t.Cost.USD,
+		Parts:   partValues(t.Parts), SessionMinutes: t.SessionMinutes,
+	}
+	for role, minutes := range t.SessionMinutesByRole {
+		if out.SessionMinutesByRole == nil {
+			out.SessionMinutesByRole = map[string]*float64{}
+		}
+		out.SessionMinutesByRole[role] = &minutes
 	}
 	if cost.USD != nil {
 		out.CostPerItemUSD = per(*cost.USD)
@@ -276,6 +292,7 @@ func (c Comparison) Markdown(w io.Writer) error {
 	money("Cost per merged item", x.CostPerItemUSD, y.CostPerItemUSD, d.CostPerItemUSD,
 		x.CostPerItemSessions, y.CostPerItemSessions)
 	b.WriteString("\n" + youngPeriod + "\n")
+	c.partsMarkdown(&b)
 
 	// A reason missing in a known period was seen zero times there.
 	counts := func(s Side) map[string]int {

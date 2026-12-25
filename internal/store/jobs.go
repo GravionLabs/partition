@@ -89,6 +89,11 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	if err != nil {
 		return 0, fmt.Errorf("store: enqueue: %w", err)
 	}
+	// The time a job waits is measured with the clock of its leases, not with
+	// that of the database.
+	if _, err := tx.Exec(ctx, `UPDATE river_job SET created_at = $2 WHERE id = $1`, res.Job.ID, utc(s.now())); err != nil {
+		return 0, fmt.Errorf("store: enqueue: %w", err)
+	}
 	return res.Job.ID, nil
 }
 
