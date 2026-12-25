@@ -69,7 +69,7 @@ func newLoader(pool *pgxpool.Pool, settings *config.File, opts Options) (*loader
 	}
 	d.tracker, d.host = fake.NewTracker(d.store), fake.NewCodeHost(d.store)
 	d.reactor, err = dispatcher.NewReactor(dispatcher.ReactorOptions{
-		Store: d.store, Route: settings.Route, Tracker: d.tracker, CodeHost: d.host, Now: now,
+		Store: d.store, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: d.tracker, CodeHost: d.host, Now: now,
 	})
 	return d, err
 }
@@ -107,7 +107,7 @@ func (d *loader) load(ctx context.Context) error {
 			return err
 		}
 	}
-	atlas, comet := worker{name: "atlas", tags: []string{"linux"}, slots: 2, kept: 2, keptBytes: 1_400_000_000},
+	atlas, comet := worker{name: "atlas", tags: []string{"linux"}, slots: 3, kept: 2, keptBytes: 1_400_000_000},
 		worker{name: "comet", tags: []string{"macos"}, slots: 1}
 	for _, w := range []*worker{&atlas, &comet} {
 		if err := d.register(ctx, w); err != nil {
@@ -120,6 +120,7 @@ func (d *loader) load(ctx context.Context) error {
 		func() error { return d.merged(ctx, atlas, comet) },
 		func() error { return d.handedOver(ctx, atlas, comet) },
 		func() error { return d.mergedByPerson(ctx, atlas) },
+		func() error { return d.tasks(ctx, atlas) },
 		func() error { return d.running(ctx, atlas, comet) },
 		func() error { return d.waiting(ctx) },
 		func() error { return d.blockedIssues(ctx) },
@@ -471,6 +472,67 @@ func (d *loader) running(ctx context.Context, atlas, comet worker) error {
 	}
 	d.ago(4 * time.Minute)
 	return start(comet, fix, "Read", "Edit")
+}
+
+// tasks leaves a finished task that wrote an issue, a failed one and one that
+// runs.
+func (d *loader) tasks(ctx context.Context, w worker) error {
+	start := func(kind, repo string) (store.ItemRef, error) {
+		task, _, err := dispatcher.StartTask(ctx, d.store, flow.Builtin(), dispatcher.TaskRequest{
+			Kind: kind, Repo: repo, Now: func() time.Time { return d.clock },
+		})
+		if err != nil {
+			return task, err
+		}
+		return task, d.react(ctx)
+	}
+	end := func(task store.ItemRef, took time.Duration, outcome protocol.Outcome, result any, summary string) error {
+		if err := d.finish(ctx, w, task, took, outcome, result, summary, 0.42); err != nil {
+			return err
+		}
+		return d.react(ctx)
+	}
+
+	d.ago(d.today(3 * time.Hour))
+	finished, err := start(flow.KindObserve, Shop)
+	if err != nil {
+		return err
+	}
+	if err := end(finished, d.today(12*time.Minute), protocol.OutcomeSucceeded,
+		protocol.ReportResult{Entries: []protocol.ReportEntry{}}, "One thing cost more than it should."); err != nil {
+		return err
+	}
+	// As the dispatcher records the issue of an entry of the report.
+	entry := finished.Name() + "/1/1"
+	payload, err := json.Marshal(map[string]any{"repo": Shop, "issue": 116, "entry": entry})
+	if err != nil {
+		return err
+	}
+	if _, _, err := d.store.AppendEvent(ctx, store.NewEvent{
+		Source: store.SourceDispatcher, Key: "proposal/" + Shop + "/" + entry, Type: dispatcher.EventProposalWritten, Payload: payload,
+	}); err != nil {
+		return err
+	}
+
+	d.ago(d.today(2 * time.Hour))
+	failed, err := start(flow.KindLearn, Mobile)
+	if err != nil {
+		return err
+	}
+	if err := end(failed, d.today(6*time.Minute), protocol.OutcomeFailed, nil, "The session reached its limit of turns."); err != nil {
+		return err
+	}
+
+	d.ago(14 * time.Minute)
+	running, err := start(flow.KindProjectReview, Mobile)
+	if err != nil {
+		return err
+	}
+	job, err := d.claim(ctx, w, running)
+	if err != nil {
+		return err
+	}
+	return d.progress(ctx, w, job, "Read", "Grep")
 }
 
 // waiting leaves three jobs no worker has taken. The store's queue has a clock

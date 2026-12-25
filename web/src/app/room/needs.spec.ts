@@ -125,11 +125,9 @@ describe('needsYou', () => {
       ['Failed task', 'Task 1: observe', 0],
       ['Failed task', 'Task 5: observe', 0],
     ]);
-    expect(found[0].line).toBe(
-      "the session failed `partition task show 'acme/shop#task-1'` says more.",
-    );
-    expect(found[1].line).toContain('No reason was recorded.');
-    expect(found[0].href).toBe('https://github.com/acme/shop');
+    expect(found[0].line).toBe('the session failed');
+    expect(found[1].line).toBe('No reason was recorded.');
+    expect(found[0].route).toEqual(['/tasks', 'acme', 'shop', '1']);
   });
 
   it('lists a silent worker while a job waits that it could take', () => {

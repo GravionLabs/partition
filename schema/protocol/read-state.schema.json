@@ -494,6 +494,37 @@
             "type": "integer",
             "minimum": 1
           },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "wrote": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "number"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "issue",
+                    "pull"
+                  ]
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          },
           "flow": {
             "type": "object",
             "required": [

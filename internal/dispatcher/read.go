@@ -327,6 +327,17 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 			Repo: t.Ref.Repo, Number: t.Ref.Number, Kind: t.FlowName, User: t.User, Step: t.Step, Reason: t.Reason,
 			SessionsUsed: t.SessionsUsed, Budget: t.Budget, Flow: protocol.ReadFlow{Name: t.FlowName, Version: t.FlowVersion},
 		}
+		if t.RequestedAt != nil {
+			at := t.RequestedAt.UTC()
+			task.RequestedAt = &at
+		}
+		if t.EndedAt != nil {
+			at := t.EndedAt.UTC()
+			task.EndedAt = &at
+		}
+		for _, w := range t.Wrote {
+			task.Wrote = append(task.Wrote, protocol.ReadWritten{Type: w.Type, Number: w.Number})
+		}
 		if t.Waiting != nil {
 			job := readWaitingJob(*t.Waiting)
 			job.Repo = t.Ref.Repo
