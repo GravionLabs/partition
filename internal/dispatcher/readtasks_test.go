@@ -95,11 +95,14 @@ func TestTheStateSaysWhatATaskWroteAndWhen(t *testing.T) {
 	issues(candidate, 50)
 	// An earlier attempt at the same candidate gave no report.
 	task(flow.KindCandidate, "release-3/2/0", flow.StepFailed)
-	task(flow.KindAnswer, "a", flow.StepDone)
+	// The log names nothing these kinds wrote.
+	for _, kind := range []string{flow.KindAnswer, flow.KindRedBase, flow.KindAcceptance, flow.KindRefineAnswers} {
+		task(kind, "a", flow.StepDone)
+	}
 	task(flow.KindAnswer, "r", flow.StepRunning)
 
 	state := e.state(e.readToken("owner", false))
-	if len(state.Tasks) != 12 {
+	if len(state.Tasks) != 15 {
 		t.Fatalf("%d tasks", len(state.Tasks))
 	}
 	for _, got := range state.Tasks {
