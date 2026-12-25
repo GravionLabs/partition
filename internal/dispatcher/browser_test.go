@@ -776,6 +776,56 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Until("removed", `document.querySelector('app-workers').textContent.includes('Removed owner / laptop.')
 		&& location.pathname === '/settings/workers'`, 10*time.Second)
 	policy("on the workers")
+
+	// The admin changes a path of a worker and is told what follows, then sees
+	// all workers and their defaults.
+	size(1440, 900)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/mac/schedule"})
+	form = `document.querySelector('form[aria-label="Settings of owner / mac"]')`
+	b.Until("the settings of the worker", form+` !== null`, 30*time.Second)
+	typeIn("repositories", "src/{owner}/{repo}")
+	b.Eval(form + `.querySelector('button[type="submit"]').click()`)
+	b.Until("the question before a path changes", dialogs(1), 5*time.Second)
+	b.Expect("what happens to clones and worktrees is said",
+		`document.querySelector('[role="dialog"] .follows').textContent.includes('Nothing at the old one is moved or deleted')`)
+	b.Eval(dialogButton("Change") + `.click()`)
+	b.Until("the own value", dialogs(0)+` && `+form+`.textContent.includes('Own value')`, 10*time.Second)
+	// What is shown of this page and of all workers, without a violation of the
+	// policy and without sideways scrolling.
+	for _, page := range []struct{ name, path, shown string }{
+		{"worker-settings", "/settings/workers/owner/mac/schedule", `app-worker-settings form`},
+		{"all-workers", "/settings/all-workers", `app-worker-table tbody tr`},
+	} {
+		size(1440, 900)
+		b.Call("Page.navigate", map[string]any{"url": app.URL + page.path})
+		shown := `document.querySelector('` + page.shown + `')`
+		b.Until("the page "+page.name, shown+` !== null && document.querySelector('app-worker-file-keys a') !== null`, 30*time.Second)
+		for _, theme := range []string{"light", "dark"} {
+			if theme == "dark" {
+				b.Eval(darkMode)
+			}
+			for _, width := range []int{1440, 400} {
+				size(width, 900)
+				b.Until("the layout", `(document.querySelector('app-settings-page [role="tree"]') === null) === `+
+					strconv.FormatBool(width == 400), 5*time.Second)
+				top := `app-worker-table`
+				if page.name == "worker-settings" {
+					top = `app-worker-settings`
+				}
+				b.Eval(`document.querySelector('` + top + `').scrollIntoView()`)
+				still()
+				if width == 400 {
+					b.Expect("no sideways scrolling of "+page.name+" at 400 px", fits)
+				}
+				b.Screenshot(page.name + "-" + theme + "-" + strconv.Itoa(width) + ".png")
+				b.Eval(`document.querySelector('app-worker-file-keys').scrollIntoView()`)
+				still()
+				b.Screenshot(page.name + "-end-" + theme + "-" + strconv.Itoa(width) + ".png")
+			}
+		}
+		b.Eval(darkMode)
+		policy("on " + page.name)
+	}
 }
 
 // newBrowserApp is a dispatcher with the web app and an issuer that signs in
