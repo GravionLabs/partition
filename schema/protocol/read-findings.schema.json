@@ -31,6 +31,22 @@
               },
               "additionalProperties": false
             }
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["criterion", "met"],
+              "properties": {
+                "criterion": { "type": "string", "minLength": 1 },
+                "met": { "type": "boolean" },
+                "test": { "type": "string", "minLength": 1 },
+                "path": { "type": "string", "minLength": 1 },
+                "symbol": { "type": "string", "minLength": 1 },
+                "note": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false

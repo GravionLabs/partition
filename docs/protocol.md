@@ -599,7 +599,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 }
 ```
 
-The findings of an item: the reviews, the oldest first. `path`, `line` and [`kind`](#kind-of-a-finding) are left out when a finding names none; `line` is that of the reviewed `commit`:
+The findings of an item: the reviews, the oldest first. `path`, `line` and [`kind`](#kind-of-a-finding) are left out when a finding names none; `line` is that of the reviewed `commit`. `evidence` holds the entries of the review's [evidence](#evidence) that name a `criterion` and say whether it is `met`; it is left out when there is none:
 
 ```js
 {
@@ -609,7 +609,8 @@ The findings of an item: the reviews, the oldest first. `path`, `line` and [`kin
   "reviews": [{
     "job": "job-16", "time": "2026-12-19T09:55:00Z", "verdict": "changes",
     "commit": "0123456789abcdef0123456789abcdef01234567",
-    "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27, "kind": "wrong-behavior" }]
+    "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27, "kind": "wrong-behavior" }],
+    "evidence": [{ "criterion": "1 the total counts the discount", "met": false, "test": "TestDiscount", "path": "basket.go", "symbol": "Total", "note": "Fails." }]
   }]
 }
 ```

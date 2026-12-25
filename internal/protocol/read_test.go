@@ -78,8 +78,24 @@ func TestTheDocumentedFindingsAreValid(t *testing.T) {
 	if len(found) != 4 {
 		t.Fatal("no example of the findings or of the events of an item")
 	}
-	if err := ValidateReadFindings([]byte(found[1][1])); err != nil {
+	example := found[1][1]
+	if err := ValidateReadFindings([]byte(example)); err != nil {
 		t.Error(err)
+	}
+	if !strings.Contains(example, `"evidence"`) {
+		t.Error("the example of the findings names no evidence")
+	}
+	for name, body := range map[string]string{
+		"an unknown field of evidence": strings.Replace(example, `"criterion"`, `"code": "x", "criterion"`, 1),
+		"evidence without met":         strings.Replace(example, `"met": false, `, ``, 1),
+		"evidence without a criterion": strings.Replace(example, `"criterion": "1 the total counts the discount", `, ``, 1),
+	} {
+		if body == example {
+			t.Fatalf("%s changes nothing", name)
+		}
+		if err := ValidateReadFindings([]byte(body)); err == nil {
+			t.Errorf("%s is taken", name)
+		}
 	}
 	if err := ValidateReadItemEvents([]byte(found[2][1])); err != nil {
 		t.Error(err)
