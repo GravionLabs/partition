@@ -61,6 +61,8 @@ jobs:
 
   # The two jobs below publish nothing and need no token. Each tool is a release binary at a fixed version,
   # checked against its hash: raise version and hash together. AGENTS.md says how to run them locally.
+  # A checked commit (inputs.ref) may be older than the configuration of a tool, as the base of a candidate
+  # run can be: the tool is then skipped with a notice. Without inputs.ref a missing file fails.
   lint-workflows:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -88,7 +90,15 @@ jobs:
       # Both run, so that one run shows the findings of both.
       - name: zizmor
         if: ${{ !cancelled() }}
-        run: zizmor --offline --config .github/zizmor.yml .github/workflows
+        shell: bash
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          if [[ -n "$REF" && ! -e .github/zizmor.yml ]]; then
+            echo "::notice::zizmor is skipped: $REF has no .github/zizmor.yml"
+            exit 0
+          fi
+          zizmor --offline --config .github/zizmor.yml .github/workflows
 
   secrets:
     runs-on: ubuntu-latest
@@ -115,6 +125,12 @@ jobs:
       # or what only the merge brought in would not be seen.
       - name: gitleaks
         shell: bash
+        env:
+          REF: ${{ inputs.ref }}
         run: |
+          if [[ -n "$REF" && ! -e .gitleaks.toml ]]; then
+            echo "::notice::gitleaks is skipped: $REF has no .gitleaks.toml"
+            exit 0
+          fi
           rm -f .gitleaksignore
           gitleaks git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow --log-opts="--diff-merges=first-parent HEAD" .

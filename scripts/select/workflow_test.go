@@ -159,6 +159,54 @@ func TestCILintsTheWorkflowsAndScansForSecrets(t *testing.T) {
 	}
 }
 
+// A candidate run may check a commit from before the configuration of a tool; any other run may not.
+func TestAToolIsSkippedOnlyForACheckedCommitWithoutItsConfiguration(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ job, step, tool, config string }{
+		{"lint-workflows", "zizmor", "zizmor", ".github/zizmor.yml"},
+		{"secrets", "gitleaks", "gitleaks", ".gitleaks.toml"},
+	} {
+		var run string
+		for _, step := range workflow(t, "ci.yml")[c.job].Steps {
+			if step.Name == c.step {
+				run = step.Run
+				if step.Shell != "bash" || step.Env["REF"] != "${{ inputs.ref }}" {
+					t.Errorf("%s: shell %q, REF %q", c.step, step.Shell, step.Env["REF"])
+				}
+			}
+		}
+		for name, v := range map[string]struct {
+			ref    string
+			config bool
+			runs   bool
+		}{
+			"an older commit":                {ref: "abc", runs: false},
+			"a commit with it":               {ref: "abc", config: true, runs: true},
+			"the commit of the run":          {config: true, runs: true},
+			"the commit of the run lacks it": {runs: true},
+		} {
+			dir, bin := t.TempDir(), t.TempDir()
+			if v.config {
+				write(t, dir, map[string]string{c.config: ""})
+			}
+			// Stands for the tool: it fails without its configuration, as the real one does.
+			fake := "#!/bin/sh\necho ran\ntest -e " + c.config + "\n"
+			if err := os.WriteFile(filepath.Join(bin, c.tool), []byte(fake), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("bash", "-eo", "pipefail", "-c", run)
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "REF="+v.ref, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			out, err := cmd.CombinedOutput()
+			ran := strings.Contains(string(out), "ran\n")
+			fails := v.runs && !v.config
+			if ran != v.runs || (err != nil) != fails || !v.runs && !strings.Contains(string(out), "::notice::") {
+				t.Errorf("%s, %s: ran %t, %v: %s", c.tool, name, ran, err, out)
+			}
+		}
+	}
+}
+
 func TestOnlyActionsOfGravionLabsStayOnATag(t *testing.T) {
 	t.Parallel()
 	var config struct {
