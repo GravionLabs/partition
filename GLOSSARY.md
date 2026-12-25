@@ -336,6 +336,14 @@ Names: command line `harnesses[].tiers.<tier>.effort` in `worker.yaml`; protocol
 
 _Avoid_: thinking budget, reasoning level
 
+### Command time
+
+Command time is how long the shell commands of a session ran, as its worker saw them, time shared by commands that overlap counted once.
+
+Names: command line the table of command time of `partition report`; protocol `usage.command_ms`; labels none; web app none.
+
+_Avoid_: tool time, waiting time
+
 ### Version
 
 A version of partition is one published state of its binary, which a person installs on a machine.

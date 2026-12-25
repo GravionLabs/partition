@@ -237,6 +237,16 @@ badevidence)
 usage) usage_messages; usage_result 0.5; result ;;
 usagefail) usage_result 0.25; exit 1 ;;
 usagebad) usage_result -1; result ;;
+commands)
+  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"sleep"}}]}}'
+  sleep 0.3
+  echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"done"}]}}'
+  usage_result 0.5; result ;;
+commandhang)
+  usage_messages
+  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"sleep"}}]}}'
+  echo started > "$TRACE/started"
+  exec sleep 30 ;;
 usagehang)
   usage_messages
   echo started > "$TRACE/started"
@@ -342,6 +352,8 @@ func newFixture(t *testing.T) *fixture {
 	config := Config{
 		Name: "server", Slots: 1, Repositories: filepath.Join(root, "Source", "{owner}", "{repo}"),
 		Fingerprint: f.dispatcher.fingerprint(),
+		// What the fake harness reads.
+		Inherit: Inherit{Names: []string{"TRACE", "COURSE", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"}},
 		Harnesses: []Harness{{Harness: "claude", Accounts: []string{"personal"}, Command: harness,
 			Args: []string{"--permission-mode", "auto"}, Tiers: map[string]Tier{"standard": {Model: "tier-model"}}}},
 	}

@@ -101,6 +101,10 @@ func loadExample(t *testing.T, dir, text string) (string, error) {
 	case has("harnesses", "dispatcher_fingerprint"):
 		_, err := worker.LoadConfig(write("worker.yaml", text))
 		return "worker.yaml", err
+	case only("inherit"):
+		_, err := worker.LoadConfig(write("worker.yaml", text+"slots: 1\nrepositories: /clones/{owner}/{repo}\n"+
+			"dispatcher_fingerprint: sha256:"+strings.Repeat("0", 64)+"\nharnesses: [{harness: claude, accounts: [personal]}]\n"))
+		return "worker.yaml", err
 	case has("schedule"):
 		return "schedule", loadSchedule(text)
 	case only("slots", "shares", "lend", "time_limit", "grace", "repositories", "worktree_dir") && !isRepositoriesSection(document):

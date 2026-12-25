@@ -14,7 +14,6 @@ import (
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
-	"github.com/GravionLabs/partition/internal/restart"
 )
 
 const (
@@ -98,6 +97,7 @@ func instructions(s protocol.Session, resultFile string, deadline time.Time) str
 // harnessRun is one run of the harness.
 type harnessRun struct {
 	harness    Harness
+	inherit    Inherit
 	session    protocol.Session
 	dir        string // the worktree
 	temp       string // holds the result file
@@ -142,14 +142,7 @@ func (h harnessRun) command() *exec.Cmd {
 	cmd.Dir = h.dir
 	// The prompt goes to stdin: it may be long and stays out of the process list.
 	cmd.Stdin = strings.NewReader(h.session.Prompt)
-	env := make([]string, 0, len(os.Environ())+3)
-	for _, v := range os.Environ() {
-		// The database of the dispatcher is not the session's business, nor
-		// is the service of the worker: a process it starts is none.
-		if !strings.HasPrefix(v, "PARTITION_DATABASE_URL=") && !strings.HasPrefix(v, restart.EnvService+"=") {
-			env = append(env, v)
-		}
-	}
+	env, _ := h.inherit.split(os.Environ())
 	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
 	return cmd
 }
@@ -194,7 +187,9 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 	}
 	// Nothing the session started outlives it.
 	_ = signalGroup(pid, syscall.SIGKILL)
-	end.err, end.duration = err, time.Since(started)
+	ended := time.Now()
+	end.err, end.duration = err, ended.Sub(started)
+	end.usage.commands.stop(ended)
 	if err != nil && end.resetsAt.IsZero() {
 		if reset, ok := parseLimit(stderr.String(), time.Now()); ok {
 			end.resetsAt = reset
@@ -203,8 +198,8 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 	return end
 }
 
-// read takes the tool uses, the limit message and the usage from a line of
-// stream-json.
+// read takes the tool uses, the limit message, the usage and the time of the
+// commands from a line of stream-json.
 func (h harnessRun) read(line []byte, end *harnessEnd) {
 	var msg struct {
 		Type    string `json:"type"`
@@ -222,6 +217,7 @@ func (h harnessRun) read(line []byte, end *harnessEnd) {
 		return
 	}
 	end.usage.read(msg.Type, line)
+	end.usage.commands.read(msg.Type, line, time.Now())
 	h.course.read(line)
 	switch msg.Type {
 	case "assistant":

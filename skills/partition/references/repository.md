@@ -1,6 +1,6 @@
 # Add a repository
 
-On the machine of the dispatcher, with `PARTITION_DATABASE_URL` set ([repositories and labels](../../../docs/configuration.md#repositories-and-labels)). `--by` names the user who makes the change.
+On the machine of the dispatcher, with `PARTITION_DATABASE_URL` set ([repositories and labels](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#repositories-and-labels)). `--by` names the user who makes the change.
 
 ## Before
 
@@ -12,7 +12,7 @@ partition settings labels
 ```
 
 - The owner and name of the repository, the branch the work is meant for, and the user whose workers take the jobs.
-- The GitHub App is [installed](../../../docs/github-app.md#create-your-app) on the repository. The person does that on GitHub.
+- The GitHub App is [installed](https://github.com/GravionLabs/partition/blob/main/docs/github-app.md#create-your-app) on the repository. The person does that on GitHub.
 - A worker of that user runs, and the `gh` login of its machine may push to the repository.
 
 ## Steps
@@ -35,19 +35,19 @@ partition settings labels
    partition settings repo on <owner/repo> --by <user>
    ```
 
-4. Check with `partition settings repo show <owner/repo>`. An issue is delivered only once a person [marked it as ready](../../../docs/running.md#mark-an-issue-as-ready).
+4. Check with `partition settings repo show <owner/repo>`. An issue is delivered only once a person [marked it as ready](https://github.com/GravionLabs/partition/blob/main/docs/running.md#mark-an-issue-as-ready).
 
-Change keys with `partition settings repo set <owner/repo> --base <branch> --by <user>`; every key is [listed](../../../docs/configuration.md#repositories-and-labels). The labels `partition:auto`, `partition:plan` and `partition:proposal` had names with `agent:`, which count too until `partition labels rename --end <owner/repo> --by <user>`; `partition labels rename <owner/repo> --by <user>` renames them on GitHub first, and `--back` returns ([steps](../../../docs/running.md#the-old-names-of-the-labels)) ([old names](../../../docs/configuration.md#the-old-names-of-the-labels)). A running dispatcher takes a new `--release` section within seconds, without a restart. `partition settings repo off <owner/repo> --by <user>` accepts nothing new and lets items in work go on.
+Change keys with `partition settings repo set <owner/repo> --base <branch> --by <user>`; every key is [listed](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#repositories-and-labels). The labels `partition:auto`, `partition:plan` and `partition:proposal` had names with `agent:`, which count too until `partition labels rename --end <owner/repo> --by <user>`; `partition labels rename <owner/repo> --by <user>` renames them on GitHub first, and `--back` returns ([steps](https://github.com/GravionLabs/partition/blob/main/docs/running.md#the-old-names-of-the-labels)) ([old names](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#the-old-names-of-the-labels)). A running dispatcher takes a new `--release` section within seconds, without a restart. `partition settings repo off <owner/repo> --by <user>` accepts nothing new and lets items in work go on.
 
 ## Remove a repository
 
-For one added by mistake or no longer wanted ([repositories and labels](../../../docs/configuration.md#repositories-and-labels)). Switch it off, wait until nothing of it is in work, then:
+For one added by mistake or no longer wanted ([repositories and labels](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#repositories-and-labels)). Switch it off, wait until nothing of it is in work, then:
 
 ```sh
 partition settings repo remove <owner/repo> --by <user>
 ```
 
-A refusal names what is open. The history stays. An admin can also add and remove repositories in the [web app](../../../docs/running.md#repositories).
+A refusal names what is open. The history stays. An admin can also add and remove repositories in the [web app](https://github.com/GravionLabs/partition/blob/main/docs/web-app.md#repositories).
 
 ## Only after a yes
 

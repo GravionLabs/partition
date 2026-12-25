@@ -265,6 +265,15 @@ partition issue ready --check <owner/repo#n>
 
 This writes nothing and says whether the issue would be accepted, and if not every reason: closed, the accept label, a skip label, the mark, an open blocker, a [`Requires:`](#requires) line. It too needs a login with write access, as GitHub tells only such a login who may write. It exits with 0 when the issue would be accepted. The command has no log: when the answer depends on [a mark of an app](#a-mark-of-the-app), it says that only the dispatcher can judge it, and exits with 1.
 
+Both forms of the command, with and without `--check`, also name what the text of the issue lacks, below the line `A session that delivers code will miss:`:
+
+- a list below a heading `Acceptance criteria`, the one the [test of a release candidate](flow.md#the-test-of-a-candidate) reads;
+- a `Touches:` line that names a path;
+- a line `Level: low`, `medium` or `high`;
+- a line `Size: S`, `M` or `L`.
+
+These are rules of form ([what partition reads from an issue](issues.md#lines)): a part that stands only in a code fence or an HTML comment counts as missing. They are warnings, not reasons: what is accepted or marked and the exit status stay the same, and without `--check` they are shown before the question, with `--yes` too. An issue for the [report flow](flow.md#the-report-flow) or for a [plan](flow.md#planning-an-issue) needs none of these parts; the command does not know the routes, so it cannot leave them out. They cost no further request.
+
 Another tool may write the mark too: every comment of that form by such a person counts, whoever wrote the program.
 
 ### A mark of the app
@@ -288,7 +297,7 @@ Repair what is small with a new issue; take back a change that is wrong as a who
 
 ## The base
 
-The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. `partition report` counts them ([running.md](running.md)), and with `--red-base-issues` a red base starts a [task](flow.md#a-red-base-leads-to-a-bug-issue). Webhooks do not read the base.
+The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. `partition report` counts them ([report.md](report.md#report)), and with `--red-base-issues` a red base starts a [task](flow.md#a-red-base-leads-to-a-bug-issue). Webhooks do not read the base.
 
 `base.red` has:
 
@@ -315,7 +324,7 @@ An unchanged base answers all three reads with 304, which costs no quota. A toke
 
 ## Bug issues
 
-The reader records which issues with the label `bug` (compared without case) name the fault of which item, so that [the report](running.md#report) can count the faults that got through. The accept label and the ready mark play no part. Both events belong to the repository, not to an item: they make no item and wake no flow. Webhooks do not record them.
+The reader records which issues with the label `bug` (compared without case) name the fault of which item, so that [the report](report.md#report) can count the faults that got through. The accept label and the ready mark play no part. Both events belong to the repository, not to an item: they make no item and wake no flow. Webhooks do not record them.
 
 A bug issue names its cause in a line `Caused by: #<n>`, where `<n>` is the number of the issue that was delivered, not of its pull request. The line is read like `Requires:`, not in a code fence or an HTML comment; it may be a list item and have backticks, and a line that holds anything but one `#<n>` is no such line. Several lines name several causes. Whether `<n>` is a merged item is judged by the report.
 
@@ -350,7 +359,7 @@ When `pinax` is missing, exits with an error, takes too long or answers somethin
 
 A rate limit answer blocks its quota until the reset: nothing is sent before it, and the reader continues then. Every 10 minutes the dispatcher logs the calls and 304s per route and token, and the new and duplicate events per path.
 
-Once an hour, and when it stops, it also appends the calls since the last such record to the event log: one event `github.calls` of the source `dispatcher`, of no item, with `since` and, per route and token, `calls` and `not_modified`. A token is named as in the log, such as `installation:owner/repo`; the token itself is never recorded. A record without calls is a count of zero. One that cannot be appended goes into the next. [The report](running.md#counted-figures) sums them. The requests of pinax are not among them.
+Once an hour, and when it stops, it also appends the calls since the last such record to the event log: one event `github.calls` of the source `dispatcher`, of no item, with `since` and, per route and token, `calls` and `not_modified`. A token is named as in the log, such as `installation:owner/repo`; the token itself is never recorded. A record without calls is a count of zero. One that cannot be appended goes into the next. [The report](report.md#counted-figures) sums them. The requests of pinax are not among them.
 
 ## The handover
 

@@ -13,6 +13,11 @@ slots: 2
 # which their paths must lie, without it each is refused.
 # max_slots: 4
 # root: ~/Source
+# A session takes over only a default list of variables, such as PATH and HOME
+# (docs/worker.md). inherit adds names, for example of a toolchain that is not
+# at its usual place or of a login that exists only as a variable; all hands
+# over the whole environment, for one release.
+# inherit: [CARGO_HOME, JAVA_HOME, DOCKER_HOST]
 # Divides the slots among repositories; without it any job fills any slot.
 # lend (default true) lets an idle share be used by the others. See
 # docs/worker.md, and update the dispatcher before the workers. With slots: 4:

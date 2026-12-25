@@ -59,6 +59,9 @@ type Config struct {
 	// Root is the folder below which the paths of the dispatcher must lie;
 	// without it each of them is refused.
 	Root string `yaml:"root"`
+	// Inherit names the variables a session takes over beyond the default
+	// (environment.go). The dispatcher cannot send it.
+	Inherit Inherit `yaml:"inherit"`
 	// Harnesses are the coding agents of this machine.
 	Harnesses []Harness `yaml:"harnesses"`
 	// Fingerprint pins the certificate of the dispatcher, "sha256:<64 hex>".
@@ -179,6 +182,9 @@ func (c *Config) complete() error {
 		return errors.New("slots must not be above max_slots")
 	}
 	if err := c.checkShares(); err != nil {
+		return err
+	}
+	if err := c.Inherit.check(); err != nil {
 		return err
 	}
 	switch c.SessionLogs {

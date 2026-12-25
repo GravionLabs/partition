@@ -20,8 +20,10 @@ var (
 	allowedRepositories = []string{"partition", "agent-events", "pinax", "poimen"}
 	repositoryLink      = regexp.MustCompile(`https://github\.com/GravionLabs/([\w-]+)`)
 	siteLink            = regexp.MustCompile(`(https://)?\bgravionlabs\.github\.io/partition\b`)
-	// The command that downloads a release names the repository without a link.
+	// The commands that download a release and install the skill name the
+	// repository without a link.
 	releaseDownload = regexp.MustCompile(`gh release download --repo GravionLabs/partition\b`)
+	skillInstall    = regexp.MustCompile(`npx skills add GravionLabs/partition\b`)
 	// A test in deploy/ imports a package of this module, whose path is the
 	// address of this repository.
 	ownImport = regexp.MustCompile(`"github\.com/GravionLabs/partition/internal/[\w/]+"`)
@@ -42,6 +44,7 @@ func ownNames(text string) []string {
 		})
 		rest = siteLink.ReplaceAllString(rest, "")
 		rest = releaseDownload.ReplaceAllString(rest, "")
+		rest = skillInstall.ReplaceAllString(rest, "")
 		rest = ownImport.ReplaceAllString(rest, "")
 		if ownName.MatchString(rest) {
 			found = append(found, strings.TrimSpace(line))
@@ -150,6 +153,7 @@ func TestOwnNames(t *testing.T) {
 		"[poimen](https://github.com/GravionLabs/poimen), a desktop app",
 		"Documentation: [gravionlabs.github.io/partition](https://gravionlabs.github.io/partition/)",
 		"gh release download --repo GravionLabs/partition --pattern x",
+		"npx skills add GravionLabs/partition --skill partition -g",
 		"repo: acme/shop",
 		`	"github.com/GravionLabs/partition/internal/browsertest"`,
 	} {

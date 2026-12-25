@@ -28,6 +28,8 @@ func keyTypes(t reflect.Type, prefix string, types map[string]string) {
 			typ = typ.Elem()
 		}
 		switch {
+		case typ == reflect.TypeFor[Inherit]():
+			types[key] = "list of strings or `all`"
 		case typ == reflect.TypeFor[Duration]():
 			types[key] = "duration"
 		case typ.Kind() == reflect.Map:

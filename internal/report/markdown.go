@@ -56,6 +56,7 @@ func (r Report) Markdown(w io.Writer) error {
 	}
 
 	t.partsMarkdown(&b)
+	r.commandMarkdown(&b)
 
 	b.WriteString("\n| Item | Outcome | Accepted to merged | Working | Waiting | Sessions | Review rounds | Conflicts | Cost |\n" +
 		"| :-- | :-- | --: | --: | --: | :-- | --: | --: | --: |\n")

@@ -41,13 +41,16 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `scripts/demo.sh`      | the demo with invented data, never for operation |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
-| `scripts/screenshots.sh` | pictures of the web app from the demo        |
+| `scripts/screenshots.sh [<page>…]` | pictures of the web app from the demo, of the named pages or all |
 | `docs/protocol.md`     | the worker protocol                          |
 | `docs/read.md`         | the read side: state and event stream        |
 | `docs/store.md`        | the store and its guarantees                 |
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |
 | `docs/running.md`      | running the dispatcher and workers           |
+| `docs/web-app.md`      | the web app, its certificates and sign-in    |
+| `docs/tasks.md`        | tasks: sessions that deliver no issue        |
+| `docs/report.md`       | the report of a period and its figures       |
 | `docs/commands.md`     | every command and flag, written by hand; tests compare it with usage and flags |
 | `docs/events.md`                       | reference of event types; a test compares it with the sources |
 | `docs/endpoints.md`                    | reference of HTTP routes; a test compares it with the routes |

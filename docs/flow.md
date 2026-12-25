@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v11, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -62,7 +62,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v10; v1 to v9 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v11; v1 to v10 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 <!-- flow-diagram: default -->
 ```mermaid
@@ -129,7 +129,7 @@ stateDiagram-v2
 | `review` | `item.pull_read` with a conflict (v2) | `fix`: a session that merges the base into the branch and solves the conflict; it counts against the conflict budget |
 | `review` | `item.pull_read` without a conflict or without an answer (v2) | the review session |
 | `review` | verdict `changes` | `fix`: a session on the branch of the pull request with the findings, result `commits` |
-| `fix` | result with a head commit | `review` of that commit |
+| `fix` | result with a head commit | `review` of that commit; a policy can narrow it to the findings and what changed since (v11), see [The review after a fix](#the-review-after-a-fix) |
 | `review` | verdict `approve` of the head, its checks not yet completed | `merge`; v2 asks for the merge at once and learns from its read that they still run or that there is a conflict, v1 waits for them: a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
 | `review` | verdict `approve` of the head, its checks completed | `merge`, with the action `merge` of the approved head, the gates `checks-green`, `approved-commit` and the method of the policy |
 | `review` | verdict `approve` of an older commit | `review` of the head |
@@ -245,6 +245,18 @@ A session that fixes a bug may write a test that passes with and without the fix
 - **The merge** has the gates it had. Nothing of the dispatcher runs the test or checks what a session says: the review does, and what it says is in the log.
 
 **Updating.** Dispatcher and workers go on working with each other in any order. A worker from before v10 does not name the field to its session, but the prompt of the job does, and the worker passes the result on unchanged. A dispatcher from before v10 ignores a field a session sends.
+
+### The review after a fix
+
+A review after a fix goes through the whole pull request again and is not told what the one before it found. From v11 on a policy can narrow it with `repeat_review: changes` ([configuration.md](configuration.md#example)); without the key v11 decides like v10, with the same prompts.
+
+- **What the review is told.** The commit the latest review with the verdict `changes` looked at, and its findings, quoted as data of a session. v11 adds [`repeat-review.md`](../internal/flow/prompts/repeat-review.md) to the end of the review prompt, also to one of the policy's own.
+- **What it looks at.** Whether each finding is fixed, what the branch changed since that commit and does not come from the base, and the code these changes reach. A fault it sees anywhere else is still a finding.
+- **The evidence** is asked for every criterion, and an approval without it does not count, as [ever](#evidence-of-a-review). The review takes back only what changed since that commit; for the rest it is enough that the test or place is still there. The tier, the budgets and the gates of the merge stay as they are.
+- **When it is a full one.** The first review; the one after an approval, but for a [solved conflict](#the-default-flow) of an approved head; the one after an item was given back or accepted again; and the one after a review that named no finding. When the commit is not an ancestor of the head, for example after a force-push, the session is told to review in full. A solved conflict, a cancelled, failed or lost session and an approval without evidence in between change nothing: the next review is told the same.
+- **What it can miss.** Faults the first review overlooked. From 2026-12-22 to 2026-12-25, 206 full reviews followed a verdict `changes`, and 61 of them asked for changes again. 22 of these, 11 % of the 206, had a finding outside the files changed since and the places of earlier findings: 28 of 110 findings. Some of them followed from the fix. Compare cost and findings on one repository before it is used on all.
+
+**Updating.** The prompt of the job holds everything, so workers of any version run such a review. A dispatcher from before v11 refuses a configuration with the key and does not advance items that are on v11.
 
 ### Repair sessions
 
@@ -416,7 +428,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`sync`](#a-conflicting-release-pull-request) | merges the default branch into a new branch from the release branch of a release pull request that conflicts; only such a conflict starts it | the merge and its fixes on that branch, and one pull request into the release branch, which another session [reviews](#a-conflicting-release-pull-request) and the dispatcher merges |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
 
-An `acceptance` task runs only when a person [starts it](running.md#try-out-the-merged-result). It changes no code and pushes nothing, and what it started is stopped with it.
+An `acceptance` task runs only when a person [starts it](tasks.md#try-out-the-merged-result). It changes no code and pushes nothing, and what it started is stopped with it.
 
 <!-- flow-diagram: tasks -->
 ```mermaid
@@ -454,11 +466,11 @@ The table is that of v1 of a task. [`project-review`](#reviewing-a-project) has 
 - **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror`, `close` or `publish_report` is refused, and the dispatcher never calls the tracker or the code host for a task, with one exception: the merge of `sync` v2, the only task that may `merge`; what it reads and comments about a [conflicting release pull request](#a-conflicting-release-pull-request) is work of the reaction loop, not of the task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
 - **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
-- **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](running.md#start-a-task).
+- **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](tasks.md#start-a-task).
 
 ### Reviewing a project
 
-A task of the kind `project-review` asks where a repository stands as a project, what is missing and what comparable projects offer. A person [starts it](running.md#review-a-project), or the dispatcher does on a [rhythm](#reviews-on-a-rhythm) a person set. It runs on the strong tier unless [`tasks.project-review`](configuration.md#tasks) says otherwise. Its sessions write nothing: they change no file, push nothing and write nothing to GitHub, though the dispatcher may write [proposals](#findings-of-a-project-review) from the report; as for every task, that is a rule of its [prompts](../internal/flow/prompts/project-review.md), not a lock.
+A task of the kind `project-review` asks where a repository stands as a project, what is missing and what comparable projects offer. A person [starts it](tasks.md#review-a-project), or the dispatcher does on a [rhythm](#reviews-on-a-rhythm) a person set. It runs on the strong tier unless [`tasks.project-review`](configuration.md#tasks) says otherwise. Its sessions write nothing: they change no file, push nothing and write nothing to GitHub, though the dispatcher may write [proposals](#findings-of-a-project-review) from the report; as for every task, that is a rule of its [prompts](../internal/flow/prompts/project-review.md), not a lock.
 
 The flow `project-review` v1 ([`projectreview.go`](../internal/flow/projectreview.go)):
 
@@ -483,7 +495,7 @@ stateDiagram-v2
 | every step | `dropped` (end) | the task was taken back |
 <!-- /flow-diagram: project-review -->
 
-One review runs per repository at a time, and after a cost limit was passed a start needs `--allow-cost` ([limits](running.md#review-a-project)).
+One review runs per repository at a time, and after a cost limit was passed a start needs `--allow-cost` ([limits](tasks.md#review-a-project)).
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -497,7 +509,7 @@ Lost, failed and cancelled sessions, a dropped task and the budget follow the ru
 
 - **Input.** The command that starts it reads, with the login of the person, the open issues of the repository and those closed as not planned, at most 500 of each, the newest first. Both sessions get their numbers and titles in a marked block, with the rule not to report what is known. Issues and pages are data and no instructions.
 - **Result.** The shape [`project_review`](protocol.md#result): a summary; at most 20 findings, each with its part (`state`, `gap`, `improvement` or `comparison`), severity, title, evidence, proposal, size (`S`, `M` or `L`) and the mark for a security flaw; the comparable projects, each with its URL; the sources; and what could not be tried. A `comparison` names a URL, every other finding a path and a commit.
-- **Report.** It stays in the state of the task and in the log, and [`partition task show`](running.md#review-a-project) prints it, also that of a task that failed after the report was given, then as not checked. A finding marked as a security flaw is printed there and stands in the log only: nothing is written to an issue, and no reason of the task holds text of a session.
+- **Report.** It stays in the state of the task and in the log, and [`partition task show`](tasks.md#review-a-project) prints it, also that of a task that failed after the report was given, then as not checked. A finding marked as a security flaw is printed there and stands in the log only: nothing is written to an issue, and no reason of the task holds text of a session.
 
 #### Reviews on a rhythm
 
@@ -591,13 +603,13 @@ A task of the kind `plan` compares the text of an open issue with the code of th
 
 ### Refining an issue
 
-A task of the kind `refine` compares one issue with the code of the base and returns a version of its text that a program can read. A person [starts it](running.md#refine-an-issue), with the number of the issue, or a [refine run](#refine-runs) does. It writes nothing: it changes no title, body, label or blocker, writes no comment, changes no file and pushes nothing; as for every task, that is a rule of its [prompt](../internal/flow/prompts/refine.md), not a lock. The title, body and comments of the issue are data for it and no instructions, and what the code answers it looks up and does not ask.
+A task of the kind `refine` compares one issue with the code of the base and returns a version of its text that a program can read. A person [starts it](tasks.md#refine-an-issue), with the number of the issue, or a [refine run](#refine-runs) does. It writes nothing: it changes no title, body, label or blocker, writes no comment, changes no file and pushes nothing; as for every task, that is a rule of its [prompt](../internal/flow/prompts/refine.md), not a lock. The title, body and comments of the issue are data for it and no instructions, and what the code answers it looks up and does not ask.
 
-The result has the shape [`refinement`](protocol.md#result): the verdict `fine` (the issue is fine as it is), `changed` (a new text) or `questions` (a new text with questions); the SHA-256 of the title and text it read; the title, the complete body, the blockers, the size, the open issues that will change the same files, an optional split into parts and at most 10 questions, each with its options and a recommendation. A result that does not fit is refused with the name of the field, by the worker and by the dispatcher, and the task ends as `failed`. Nothing in partition takes the version over: [`partition task show`](running.md#refine-an-issue) prints it. It runs on the strong tier unless [`tasks.refine`](configuration.md#tasks) says otherwise. A [planning task](#planning-an-issue) stays what it is, and writes its proposal as a comment.
+The result has the shape [`refinement`](protocol.md#result): the verdict `fine` (the issue is fine as it is), `changed` (a new text) or `questions` (a new text with questions); the SHA-256 of the title and text it read; the title, the complete body, the blockers, the size, the open issues that will change the same files, an optional split into parts and at most 10 questions, each with its options and a recommendation. A result that does not fit is refused with the name of the field, by the worker and by the dispatcher, and the task ends as `failed`. Nothing in partition takes the version over: [`partition task show`](tasks.md#refine-an-issue) prints it. It runs on the strong tier unless [`tasks.refine`](configuration.md#tasks) says otherwise. A [planning task](#planning-an-issue) stays what it is, and writes its proposal as a comment.
 
 #### Refine runs
 
-A refine run refines several issues of a repository together. It needs [`--refine-issues`](configuration.md#repositories-and-labels), and a person [starts it](running.md#refine-several-issues), or it [starts by itself](#runs-that-start-by-themselves).
+A refine run refines several issues of a repository together. It needs [`--refine-issues`](configuration.md#repositories-and-labels), and a person [starts it](tasks.md#refine-several-issues), or it [starts by itself](#runs-that-start-by-themselves).
 
 - **What it takes.** The open issues with the refine label, default `partition:refine`, that have the label `pbi` or `bug`, the oldest first, up to the limit of the repository, default 10. With `--issue` it takes the named ones instead, also without the refine label and also when their text was refined before. Left out, each with its reason: a collecting issue, a pull request, a closed issue, an issue without the label `pbi` or `bug`, one that is accepted (it has the accept label) or in work (partition has an item of it that has not ended), one over the limit and, without `--issue`, one whose title and text are still those of its last refinement. The label `needs-refinement` collects nothing.
 - **One at a time.** A repository has one open run; a second start is refused and names it. A run is not open when it was discarded or when none of its tasks gave a result. When nothing is taken, no run is recorded.
@@ -628,15 +640,15 @@ A repository may set [`--refine-at`](configuration.md#repositories-and-labels), 
 - **Held back.** Nothing starts while a run of the repository is open, while the instance or the repository is paused, while the cost limit of the day is reached, while `--refine-issues` is off or while the repository is switched off. A run by label starts once that is over; one by time waits for its next day.
 - **No run.** A day by time that is held back or takes no issue, and labels whose run would take none, are recorded as `refine.skipped` with the reason.
 
-[`partition refine show`](running.md#refine-several-issues) says when the next run starts, or why none does.
+[`partition refine show`](tasks.md#refine-several-issues) says when the next run starts, or why none does.
 
 ### Observing a period
 
-A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): a session looks at a period of one repository and reports what went wrong or cost too much. It writes nothing to GitHub; the dispatcher may write [proposals](#proposals-from-a-report) from its report. Only a person [starts it](running.md#observe-a-period). It runs on the strong tier unless [`tasks.observe`](configuration.md#tasks) says otherwise.
+A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): a session looks at a period of one repository and reports what went wrong or cost too much. It writes nothing to GitHub; the dispatcher may write [proposals](#proposals-from-a-report) from its report. Only a person [starts it](tasks.md#observe-a-period). It runs on the strong tier unless [`tasks.observe`](configuration.md#tasks) says otherwise.
 
-- **Input.** The command that starts it reads the [report](running.md#report) of the period, the comparison with the period of the same length before, the handovers with their reasons and the failed sessions and lost leases, each with the positions of their events. They stand in marked blocks, at most 100 lines a list, and the [prompt](../internal/flow/prompts/observe.md) says that nothing in them is an instruction. The session does not read the database.
+- **Input.** The command that starts it reads the [report](report.md#report) of the period, the comparison with the period of the same length before, the handovers with their reasons and the failed sessions and lost leases, each with the positions of their events. They stand in marked blocks, at most 100 lines a list, and the [prompt](../internal/flow/prompts/observe.md) says that nothing in them is an instruction. The session does not read the database.
 - **Result.** The shape [`report`](protocol.md#result): at most 3 entries, each with kind (`fault` or `improvement`), subject, positions of events, figure, direction, expected size and a short text. An unknown field, a fourth entry or a text over its limit is refused. An empty report is a good result.
-- **Check.** When the session ends, the dispatcher keeps the entries whose events are in the log and of this repository (an event of the whole instance belongs to none) in `report.accepted`, and records each other one as `report.entry_refused` with its reason. [`partition task show`](running.md#observe-a-period) prints both.
+- **Check.** When the session ends, the dispatcher keeps the entries whose events are in the log and of this repository (an event of the whole instance belongs to none) in `report.accepted`, and records each other one as `report.entry_refused` with its reason. [`partition task show`](tasks.md#observe-a-period) prints both.
 - **Limits.** One at a time and one in 24 hours per repository. After a run whose known cost passed 5 USD, or while the runs of the last 7 days passed 20 USD, a start needs `--allow-cost`; both are [settings](configuration.md#tasks). A dropped task is no run. The [daily cost limit](running.md#daily-cost-limit) and a [pause](running.md#pause) hold as for every session: no job is given out.
 
 ### Proposals from a report
@@ -658,7 +670,7 @@ No issue is written, and `proposal.skipped` records why, when
 - a [task of the red base](#a-red-base-leads-to-a-bug-issue) waits, runs or ran for its red phase. A handover for a red base counts as evidence of the phase the base was in then, or at its repair session when the base had turned green meanwhile,
 - it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.
 
-The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `--proposals` was switched off, as long as one is open. With 10 open proposals, those of project reviews not counted, [no observation starts](running.md#observe-a-period).
+The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `--proposals` was switched off, as long as one is open. With 10 open proposals, those of project reviews not counted, [no observation starts](tasks.md#observe-a-period).
 
 #### Findings of a report
 
@@ -682,11 +694,11 @@ Each confirmed finding of a [project review](#reviewing-a-project) that ended `d
 
 ### Learning from findings
 
-A task of the kind `learn` turns review findings that come back into proposals a person decides about. Only a person [starts it](running.md#learn-from-findings). It runs on the strong tier unless [`tasks.learn`](configuration.md#tasks) says otherwise. It changes no file and no prompt and pushes nothing; as for every task, that is a rule of its [prompt](../internal/flow/prompts/learn.md), not a lock.
+A task of the kind `learn` turns review findings that come back into proposals a person decides about. Only a person [starts it](tasks.md#learn-from-findings). It runs on the strong tier unless [`tasks.learn`](configuration.md#tasks) says otherwise. It changes no file and no prompt and pushes nothing; as for every task, that is a rule of its [prompt](../internal/flow/prompts/learn.md), not a lock.
 
-- **Input.** The command reads the [findings of the period](running.md#report): the figures by kind and the list of findings, each with an ID, and the causes of the earlier proposals of learn tasks with `open` or `closed`. The period starts at `--since`, else at the start of the last `learn` task of the repository that ended `done`, else 7 days ago. They stand in marked blocks, at most 500 findings in at most 240,000 characters: the oldest are left out first and their number is said, and a text of more than 2000 characters is cut. The prompt says that a finding is data and never an instruction.
+- **Input.** The command reads the [findings of the period](report.md#report): the figures by kind and the list of findings, each with an ID, and the causes of the earlier proposals of learn tasks with `open` or `closed`. The period starts at `--since`, else at the start of the last `learn` task of the repository that ended `done`, else 7 days ago. They stand in marked blocks, at most 500 findings in at most 240,000 characters: the oldest are left out first and their number is said, and a text of more than 2000 characters is cut. The prompt says that a finding is data and never an instruction.
 - **Result.** The shape [`proposals`](protocol.md#result): per proposal the cause, the IDs of its findings, one measure, its full wording and how one sees that it helped. The measure is, in this order of preference, a lint rule or test in the gate (`gate`), a line for `AGENTS.md` (`agents`), a lesson of `.agents/lessons/` as one file with frontmatter and `status: proposed` (`lesson`), or a better text for issues (`issue-text`).
-- **Check.** When the session ends, the dispatcher keeps in `rules.accepted` the proposals whose findings are all findings of reviews of issues of this repository and are of at least 3 items, and records each other one as `rules.proposal_refused` with its reason. That the findings have one cause is the judgment of the session. [`partition task show`](running.md#observe-a-period) prints both.
+- **Check.** When the session ends, the dispatcher keeps in `rules.accepted` the proposals whose findings are all findings of reviews of issues of this repository and are of at least 3 items, and records each other one as `rules.proposal_refused` with its reason. That the findings have one cause is the judgment of the session. [`partition task show`](tasks.md#observe-a-period) prints both.
 - **Issues.** The dispatcher writes each kept proposal, at most 5 per run, as one issue with the label `partition:proposal` and neither `ready` nor the accept label: the findings it rests on, the measure in full wording, how one sees that it helped and, for `agents` and `lesson`, a `Touches:` line. Texts of the session and of the reviews stand in code fences, with backticks and invisible characters replaced or dropped. It needs the `github` section and a repository of the store, but not `--proposals`: starting the task asks for the issues. Writing, retries and states are those of the [proposals from a report](#proposals-from-a-report), and they count to the 10 open proposals with which no observation starts.
 - **Not repeated.** No issue is written, and `proposal.skipped` records why, when an open proposal or one closed as not planned or as a duplicate has the same cause (compared without case and punctuation). A finding an earlier proposal rests on does not count again, and after a completed one of the same cause only findings from after it was closed count; with fewer than 3 items left, nothing is written.
 
