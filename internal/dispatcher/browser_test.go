@@ -216,7 +216,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board?repo=" + otherRepo})
-	b.Until("the board of one card", `document.querySelectorAll('app-board a').length === 1`, 30*time.Second)
+	b.Until("the board of one card", `document.querySelectorAll('app-board li').length === 1`, 30*time.Second)
 	b.Expect("the columns are as high as the page", `(() => {
 		const main = document.querySelector('.layout-main');
 		const gap = main.getBoundingClientRect().bottom - document.querySelector('app-board section[aria-label="Waiting"] .cell').getBoundingClientRect().bottom;
