@@ -102,6 +102,7 @@ func (r Report) Markdown(w io.Writer) error {
 				cell(k.Kind), k.Sessions, k.Cost, k.LeaseLosses, k.Stopped, k.Done, k.Failed, k.Dropped, k.Open)
 		}
 	}
+	r.Groups.markdown(&b)
 	releasesMarkdown(&b, r.Releases)
 	r.Defects.markdown(&b)
 	r.Findings.markdown(&b)

@@ -13,6 +13,7 @@
     {"paths": ["schema/protocol/"], "web": true, "changes": ["schema"], "why": "a test of web/ holds the types of the web app to these schemas"},
     {"paths": ["internal/protocol/*.go", "internal/dispatcher/*.go", "internal/flow/*.go"], "web": true, "why": "a test of web/ holds the sentences of the app to the codes of the dispatcher"},
     {"paths": ["docs/", "README.md"], "tests": ["docs"], "why": "tests of docs/ check names, links and the research log"},
+    {"paths": ["docs/events.md"], "web": true, "why": "a test of web/ holds the timeline of an item to the event types it lists"},
     {"paths": ["GLOSSARY.md"], "tests": ["docs"], "why": "tests of docs/ check its terms and the links to them"},
     {"paths": ["docs/commands.md"], "tests": ["cmd/partition"], "why": "compared with the usage and the flags of the binary"},
     {"paths": ["docs/configuration.md"], "tests": ["internal/config", "cmd/partition"], "why": "its table of keys is compared with partition.yaml"},
