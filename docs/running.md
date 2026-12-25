@@ -773,7 +773,7 @@ Change over one repository after the other, on `server`, with `PARTITION_DATABAS
    partition labels rename <owner/repo> --by <user>
    ```
 
-   It shows what it will do and does it after a yes, or with `--yes`. A label that has only the old name is renamed on GitHub, so every issue has the new name at once. Where both labels exist, each issue with the old one gets the new one too, also a closed one, and is named. A new label that has neither is created. The accept label and the plan label of the repository are set to the new names when they had an old one, also an accept label that came from the instance, whose own setting stays. No label is deleted, and no issue is withdrawn or accepted again.
+   It shows what it will do and does it after a yes, or with `--yes`. A label that has only the old name is renamed on GitHub, so every issue has the new name at once. Where both labels exist, each issue with the old one gets the new one too, also a closed one, and is named. A new label of which neither name exists is created. The accept label and the plan label of the repository are set to the new names when they had an old one, also an accept label that came from the instance, whose own setting stays. No label is deleted, and no issue is withdrawn or accepted again.
 3. If the command was interrupted, run it again. It does what is left, and after a finished run it says that there is nothing to change.
 4. Where both labels existed, delete the old one on GitHub after step 2: each of its issues has the new one by then.
 5. End the changeover, after which only the new names count in the repository:
