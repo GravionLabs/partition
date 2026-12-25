@@ -22,7 +22,7 @@ Label names are compared without case, except the prefix `needs:`, which is writ
 | `flow:review` | reads | fixed | in the [report flow](flow.md#the-report-flow) the session reviews an application (role `review-app`) instead of researching a question |
 | `agent:handover` | adds and removes | fixed | the item was [handed over](handover.md) to a person |
 | `partition:proposal` | adds and reads | fixed | a [proposal](github-app.md#proposals) partition wrote; it releases nothing and cannot be the accept label |
-| `bug` | adds and reads | fixed | marks a fault. partition and some of its sessions set it on the issues they write, and the [report](running.md#report) reads the cause of a bug issue. It counts as a Bug for a `Requires:` line. It releases nothing |
+| `bug` | adds and reads | fixed | marks a fault. partition and some of its sessions set it on the issues they write, and the [report](report.md#report) reads the cause of a bug issue. It counts as a Bug for a `Requires:` line. It releases nothing |
 | `feature` | reads | fixed | the parent with this label, or with `[Feature]` in its title, adds its `Requires:` lines |
 | `pbi` | reads | fixed | a sub-issue with this label, or with `[PBI]` in its title, counts for the release of a Feature that is required |
 | `dependencies` | adds | fixed | an issue about [dependency updates](github-app.md#dependency-updates) or [alerts](github-app.md#dependency-alerts) |

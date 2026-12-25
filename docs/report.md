@@ -1,0 +1,107 @@
+# The report
+
+## Report
+
+On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:
+
+```sh
+partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo acme/website
+```
+
+A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for a finding of the [research log](research-log/); `--format json` gives the data.
+
+- **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
+- **Flaky checks.** A table names each check that failed and later passed on the same commit in the period, with its repository, the number of commits and the fix sessions of the period that started for the item while such a head was red: work for a head that later passed unchanged. In JSON it is `flaky_checks`. No table means none was seen, not that no check is flaky: only a check that somebody ran again shows it ([github-app.md](github-app.md#flaky-checks)).
+- **Faults that got through.** Of the items merged in the period, by partition or by hand: the faults per merged item, the share of items with a fault and the median time from merge to the creation of the bug issue. A fault is one bug issue that [names](running.md#name-the-cause-of-a-bug) one such item; it counts whenever the bug issue was created, also after the period, so **later periods can still get faults and a young period looks better than it is**. Bug issues created in the period without a cause, or with a number that is no merged item of the repository (*unknown*), are listed apart. Only what somebody wrote down is found. In JSON it is `defects`.
+- **Review findings.** A table names per [kind](protocol.md#kind-of-a-finding) what the reviews that ended in the period found: the findings, the repeated ones, the items with one, the findings per merged item and links to the 3 items with the most. A finding is *repeated*, and not counted as new, when the review of the item before it, also one before the period, had one with the same path and kind; without a path or with the kind `unknown` it is always new. Per merged item counts the new findings in the period of the items merged in it, divided by their number, as review rounds do. A finding without a kind, such as one of a review before [kinds](protocol.md#kind-of-a-finding) were asked for, is `unknown`. No table means no finding. In JSON it is `findings.kinds`.
+- **`--findings`** adds every finding of the period: item, pull request, commit, kind, whether it is repeated, path and text; in JSON `findings.list`. The text is what the session wrote.
+- **Releases.** A table names each release that was open in the period: its step at the end of the period, the version, the number of items, candidates and faults found (the fault issues of its tests) and, once released, the time from the request to the release. Items, candidates, faults and version are those of the release when the report is made. In JSON it is `releases`.
+- **Tasks.** A table of their own names per kind the sessions, their cost, lease losses and stopped sessions, and the tasks done, failed, dropped and open at the end; in JSON it is `tasks`. The items and totals count no task; the figures per worker do.
+- **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. It is split at the start of the first session after that acceptance: *waited for start* before it, *from start to merged* after it (`waited_for_start_seconds` and `start_to_merged_seconds` of an item, and their medians in the totals). The two add up for each item, their medians do not. An item merged by hand or without such a session has neither. Time behind a blocker is before the acceptance and in none of the three. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
+- **Parts.** Where the time from accepted to merged went, for each item partition merged in the period that had a session after its acceptance; an item merged by hand or without one has no parts and counts in none of the figures below. No two parts overlap, and for an item they add up to its accepted to merged (`parts` of an item, `null` without):
+
+  | Part | What it is | Field of `parts` of an item | `part` in the totals |
+  | :-- | :-- | :-- | :-- |
+  | Waiting for the first session | From the acceptance to the start of the first session: the same as *waited for start*. Whatever else happened in this time is in it. | `waited_for_first_session_seconds` | `waited_for_first_session` |
+  | Sessions, per role | The sessions from their lease to their result, their lost lease or their cancelling. | `session_seconds`, by role | `session`, with `role` |
+  | Waiting for a worker, per role | After the first session started: from when a job of the role was asked for until a worker took it, or until it was dropped. | `waited_for_worker_seconds`, by role | `waited_for_worker`, with `role` |
+  | Handed over to a person | After the first session started, the time with a person and without a session, also with a job that waits. | `handed_over_seconds` | `handed_over` |
+  | Without a job or session | The rest, such as the wait for the checks and the merge. | `no_job_seconds` | `no_job` |
+
+  The totals have `items_with_parts`, the number of these items, and in `parts` for each part `mean_seconds` and `median_seconds` over them and `share`, between 0 and 1, of the part in the sum of all parts. An item without a part counts with 0 in it. The roles listed are implement, review and fix, and every other role with time in a part. `session_minutes_per_merged_item` is the minutes of these sessions divided by `items_with_parts`, and `session_minutes_per_merged_item_by_role` the same by role. Without such an item the three are `null`. In Markdown one table lists the parts, and the figures have the session minutes.
+- **Command time.** Per role, how long the shell commands of the sessions ran ([protocol.md](protocol.md#result)): the mean command time per session, the mean duration of the same sessions and the share of the command time in it. It is of the ended sessions of issues that started in the period, and of those only of the ones that reported the figure; the number of the others, such as sessions that were lost or ran on a worker of an older version, is named and they are never counted as 0. Without one that reported it, the means and the share are unknown. In JSON it is `command_time`, one entry per role with `role`, `sessions` (that reported it), `sessions_without_command_time`, `mean_duration_seconds`, `mean_command_seconds` and `command_share`, between 0 and 1. In Markdown a table lists the roles; no table means no such session ended.
+- **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
+- **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
+- **Merged by hand** is an item partition did not merge itself, also one that was handed over before.
+- **Closed** is a handed-over item whose issue was closed; its handovers count as before. A merge a person made of its pull request counts as merged by hand, whether it came before or after the close.
+- **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
+- **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
+- **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
+
+### By flow version or model
+
+`--by flow` and `--by model` add the figures of groups to the report; all other figures stay. A group counts no task.
+
+```sh
+partition report --since 2026-12-15 --by model
+```
+
+**`--by flow`** has one row per flow and version. The flow of an item is the one it is on when the report is made; an item of which none is stored is of the flow `unknown`. The items of a group are those in work in the period, without the ones merged before it.
+
+- **Review rounds per item** and **handover rate** are of all these items: the review rounds in the period, and the share of items handed over in it, divided by their number.
+- **Faults after the merge** are the [faults](running.md#name-the-cause-of-a-bug) of the items merged in the period, also of a merge taken back since; per merged item they are divided by these merges.
+- **Cost per merged item** is that of the sessions of the period of the merged items, divided by their number, with the number of sessions it is known for.
+
+**`--by model`** has one row per role and model, with the tiers of the jobs. It counts the ended sessions of issues that started in the period; a running one has not reported what it used.
+
+- A session that used two models counts for each with its own tokens and cost, and with its whole duration.
+- A session that reported no model is of the model `unknown`.
+- **Cost, tokens and duration** are sums of what is known. The sessions missing in a sum are named, never counted as 0; for tokens each of the four counts names its own, as a session can know one and not another (a stopped one has no output tokens).
+- **Approved at the first round** is, for reviews, of the reviews that were the first of their item to give a verdict, the share that approved.
+
+In JSON the report has `groups`, with `by` (`flow` or `model`) and the list `flows` or `models`:
+
+| List | Fields of an entry |
+| :-- | :-- |
+| `flows` | `flow`, `version`, `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `faults_after_merge`, `faults_per_merged_item`, `cost_usd_per_merged_item`, `cost_per_merged_item_coverage` (`known_sessions`, `sessions`) |
+| `models` | `role`, `model`, `tiers`, `sessions`, `cost_usd`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `duration_seconds`, `sessions_without_cost`, `sessions_without_input_tokens`, `sessions_without_output_tokens`, `sessions_without_cache_read_tokens`, `sessions_without_cache_write_tokens`, `sessions_without_duration`, `first_round_approval_share`; for reviews also `first_round_reviews` and `first_round_approvals` |
+
+Shares are between 0 and 1. A figure that is not known is `null`.
+
+With `--compare`, each period has its own `groups` (absent for a period without data), and `group_differences` has `by` and `flows` or `models`: one entry per group of either period, with `flow` and `version` or `role` and `model`, and after less before of `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `faults_after_merge`, `faults_per_merged_item` and `cost_usd_per_merged_item`, or of `sessions`, `cost_usd`, the four token counts, `duration_seconds` and `first_round_approval_share`. A group that a known period lacks has 0 items or sessions there, and its other figures are unknown. In Markdown a table lists each group with its figures before, after and the difference.
+
+### Compare two periods
+
+`--compare <start>` adds a second period and shows both beside each other, with the difference. It is as long as the first one; `--compare-until <end>` gives it another length. Periods must not overlap; one may end where the other starts. `--repo` and `--format` work as above.
+
+Before and after an update: you updated `server` and the workers on 2026-12-15 at 08:00 UTC, and a week has passed.
+
+```sh
+partition report --since 2026-12-15T08:00 --until 2026-12-22T08:00 --compare 2026-12-08T08:00
+```
+
+The earlier period is shown as *Before*, the later one as *After*, whichever option named it, and the difference is after less before.
+
+- **Per merged item.** Periods differ in size and in work, so compare the figures per merged item. They are of the items merged in the period, by partition or by hand: the sessions and review rounds in the period of those items, their conflicts and cost, and the handovers, lost leases and faults of the period, each divided by their number. The median time from accepted to merged, and those waited for start and from start to merged, are of the items partition merged.
+- **Parts and session minutes.** One table shows mean, median and share of every [part](#report) for both periods with the difference, that of the shares in points; another the session minutes per merged item with parts, in all and by role. A role that a known period lacks has 0 there. A period without an item with parts is unknown. In JSON they are `parts`, `session_minutes_per_merged_item` and `session_minutes_per_merged_item_by_role` of each period and of `difference`.
+- **Command time** is shown per role for both periods with the difference, that of the share in points. A role that a known period lacks has 0 sessions there, and its means and share are unknown. In JSON it is `command_time` of each period and of `difference`.
+- **Handovers** are listed by their reason, with the number in each period.
+- **Review findings** are shown per kind for both periods, with the difference of the findings per merged item, so that one sees whether a kind became rarer. A kind not found in a known period is 0 there. In JSON it is `findings` of each period and `finding_differences`; with `--findings` the list of each period is `finding_list`.
+- **Cost** says for how many of the ended sessions it is known; the sum is a lower bound.
+- **Unknown** is a figure without data in a period, never 0: all of them when the period has no event and no session, those per merged item when nothing was merged. The difference is then unknown too (`null` in JSON).
+- With fewer than 10 merged items in a period the report says that the figures say little (`says_little`). It does not judge whether a difference is chance.
+- Faults can still be added to a period later, so the *After* period looks better than it is.
+
+### Counted figures
+
+A figure without data in the period is shown as `missing` (`null` in JSON), never as 0.
+
+| Figure | How to read it | JSON field |
+| :-- | :-- | :-- |
+| Events by source and type | Every event of the period. With `--repo`, those of its items and of the repository itself. | `events` |
+| Refused results of lost leases | Results that came after their lease had expired. A result resent after it was taken is not one. It is missing only when the period has no event at all. | `refused_results_of_lost_leases` |
+| From a GitHub event as read to the lease | Median and maximum over the sessions started in the period that an event of GitHub caused, directly or through a read of the pull request, a merge or a claim. It begins when the event was read, not when GitHub changed: the interval of the reader is not in it. It has the time in the queue. A session that follows from the result of another one or from a timer is not counted, nor is one whose job was made before this was recorded. | `github_event_to_lease` |
+| Calls of the dispatcher | Per route and token, with those answered `304`. Always of all repositories. The dispatcher records them once an hour and when it stops, so the time they cover, which the report names, can begin before the period and end after it, and lacks what a killed dispatcher had not recorded. | `dispatcher_calls` |
+| Quota per window | The greatest `used` that workers read before each `reset` of `core` and `graphql`: everything the login used, also what is not of partition, and always of all repositories. Windows are not added up over workers, as all machines share the login. A window of 2,500 or more is marked (`high`). One marked *seen in part* (`partial`) reaches out of the period or was not read in its last 6 minutes, so more may have been used. No session, no reading: then partition uses nothing of the quota. A reading that saw nothing used opens no window. | `quota` |
+
+The quota readings of a worker and the calls of a dispatcher are in the report only once both run a version that records them.
