@@ -172,7 +172,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	for path, ready := range map[string]string{
-		"/board":   `document.querySelectorAll('app-board a').length === 200`,
+		"/board":   `document.querySelectorAll('app-board li').length === 200`,
 		"/workers": `document.querySelectorAll('app-workers-page li').length === 1`,
 	} {
 		b.Call("Page.navigate", map[string]any{"url": app.URL + path})
@@ -198,7 +198,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 375, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board"})
-	b.Until("the board at 375 px", `document.querySelectorAll('app-board a').length === 200`, 30*time.Second)
+	b.Until("the board at 375 px", `document.querySelectorAll('app-board li').length === 200`, 30*time.Second)
 	b.Expect("lanes and columns at 375 px", `(() => {
 		const board = document.querySelector('app-board .board');
 		board.scrollLeft = board.scrollWidth;
