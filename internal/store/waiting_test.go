@@ -12,7 +12,7 @@ import (
 
 func (e *env) state() State {
 	e.t.Helper()
-	state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil)
+	state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil, InWork{})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -126,6 +126,13 @@ func TestAWaitingJobNamesWhyNoWorkerTakesIt(t *testing.T) {
 			got := e.state().WaitingJobs[i]
 			if got.Reason != tt.want || !slices.Equal(got.Needs, tt.needs) {
 				t.Errorf("reason %q needs %v, want %q %v", got.Reason, got.Needs, tt.want, tt.needs)
+			}
+			// A job has a place exactly when a free slot is all it waits for. The
+			// worker of "no free slot, at its limit" could not take it then either.
+			placed := tt.name != "no free slot, at its limit" &&
+				(tt.want == protocol.WaitQueued || tt.want == protocol.WaitNoFreeSlot)
+			if (got.Place == 1) != placed || !placed && got.Place != 0 {
+				t.Errorf("place %d, placed %t", got.Place, placed)
 			}
 			// The claim agrees: it gives the job to one of them when it is only
 			// queued.

@@ -24,19 +24,58 @@ type InWork struct {
 // candidate is a job a claim may take.
 type candidate struct {
 	job      int64
+	user     string
 	priority int
 	// old marks a job in the queue for waitingLongest or longer.
 	old   bool
 	item  ItemRef
 	paths []string
-	// overlap is that of paths with the items in work.
-	overlap int
+	// overlap is that of paths with the items in work, and overlaps the first
+	// item it has that weight with.
+	overlap  int
+	overlaps ItemRef
+	// split holds paths as segments.
+	split pathSet
+	// passed says that the overlap put a later job before this one.
+	passed bool
 }
 
 func scanCandidate(row pgx.CollectableRow) (*candidate, error) {
 	c := &candidate{}
-	err := row.Scan(&c.job, &c.priority, &c.old, &c.item.Repo, &c.item.Number, &c.item.Kind, &c.paths)
+	err := row.Scan(&c.job, &c.user, &c.priority, &c.old, &c.item.Repo, &c.item.Number, &c.item.Kind, &c.paths)
+	c.split = splitPaths(c.paths)
 	return c, err
+}
+
+// queuedTx returns the waiting jobs that match the condition on j, in the order
+// without the overlap: by their rank and, within one, by whether they waited for
+// waitingLongest, how many issues wait for them and their age. The claim and the
+// places of the read side both order the jobs with it.
+func queuedTx(ctx context.Context, tx pgx.Tx, where string, args pgx.NamedArgs) ([]*candidate, error) {
+	args["kind"], args["longest"], args["task"], args["aged"] = JobKind, waitingLongest, taskPriority, agedTaskPriority
+	rows, err := tx.Query(ctx, `
+		SELECT j.id, j.args->>'user',
+			CASE WHEN j.priority = @task AND `+jobItemKind+` = 'task' AND j.scheduled_at <= now() - @longest::interval
+				THEN @aged::smallint ELSE j.priority END AS priority,
+			-- The queue time is that of the database, which River sets too.
+			j.scheduled_at <= now() - @longest::interval,
+			j.args->>'repo', (j.args->>'number')::integer, `+jobItemKind+`,
+			coalesce(j.args->'paths', '[]')
+		FROM river_job j
+		WHERE j.kind = @kind AND j.state = 'available' AND `+where+`
+		ORDER BY priority,
+			CASE WHEN j.scheduled_at <= now() - @longest::interval THEN 0 ELSE 1 END,
+			CASE WHEN j.scheduled_at <= now() - @longest::interval THEN 0
+				ELSE coalesce((j.args->>'waiting')::integer, 0) END DESC,
+			j.scheduled_at, j.id`, args)
+	if err != nil {
+		return nil, err
+	}
+	candidates, err := pgx.CollectRows(rows, scanCandidate)
+	if err != nil {
+		return nil, err
+	}
+	return candidates, orderByPriority(ctx, tx, candidates)
 }
 
 // The ranks of the candidates, by which they are compared: twice the job's
@@ -87,54 +126,91 @@ const claimLock = "claim"
 // work change while a job waits. When a job names paths, claims run one at a
 // time until the transaction ends, so two that happen together see each other.
 func orderByOverlap(ctx context.Context, tx pgx.Tx, work InWork, candidates []*candidate) error {
-	var repos []string
-	for _, c := range candidates {
-		if len(c.paths) > 0 && !slices.Contains(repos, c.item.Repo) {
-			repos = append(repos, c.item.Repo)
-		}
-	}
-	if work.Accepted == "" || len(repos) == 0 {
+	repos := overlapRepos(work, candidates)
+	if len(repos) == 0 {
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, claimLock); err != nil {
 		return err
 	}
+	items, err := itemsInWorkTx(ctx, tx, work, repos, false)
+	if err != nil {
+		return err
+	}
+	for _, c := range candidates {
+		for _, item := range items {
+			c.weigh(item)
+		}
+	}
+	slices.SortStableFunc(candidates, compareWithOverlap)
+	return nil
+}
+
+// overlapRepos returns the repositories in which paths are compared: those of
+// the candidates that name paths, none without the rules of the items in work.
+func overlapRepos(work InWork, candidates []*candidate) []string {
+	var repos []string
+	for _, c := range candidates {
+		if work.Accepted != "" && len(c.paths) > 0 && !slices.Contains(repos, c.item.Repo) {
+			repos = append(repos, c.item.Repo)
+		}
+	}
+	return repos
+}
+
+// workItem is an item with paths that is in work, or, not yet started, would
+// be with its first lease.
+type workItem struct {
+	item    ItemRef
+	paths   pathSet
+	started bool
+}
+
+// itemsInWorkTx returns the items in work of the repositories, ordered by
+// repository and number; with unstarted also those no session was started of.
+func itemsInWorkTx(ctx context.Context, tx pgx.Tx, work InWork, repos []string, unstarted bool) ([]workItem, error) {
 	ended := work.Ended
 	if ended == nil {
 		ended = []string{}
 	}
+	const leased = `EXISTS (SELECT 1 FROM leases l WHERE l.item_repo = i.repo AND l.item_number = i.number AND l.item_kind = i.kind)`
 	rows, err := tx.Query(ctx, `
-		SELECT i.repo, i.number, coalesce(a.payload->'paths', '[]')
+		SELECT i.repo, i.number, coalesce(a.payload->'paths', '[]'), `+leased+`
 		FROM items i
 		CROSS JOIN LATERAL (
 			SELECT e.type, e.payload FROM events e
 			WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.type IN ($3, $4)
 			ORDER BY e.position DESC LIMIT 1) a
 		WHERE i.kind = 'issue' AND i.repo = ANY($1) AND i.step <> ALL($2) AND a.type = $3
-		  AND EXISTS (SELECT 1 FROM leases l WHERE l.item_repo = i.repo AND l.item_number = i.number AND l.item_kind = i.kind)`,
-		repos, ended, work.Accepted, work.Withdrawn)
+		  AND ($5 OR `+leased+`)
+		ORDER BY i.repo, i.number`,
+		repos, ended, work.Accepted, work.Withdrawn, unstarted)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	type busy struct {
-		item  ItemRef
-		paths []string
-	}
-	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (busy, error) {
-		var b busy
-		err := row.Scan(&b.item.Repo, &b.item.Number, &b.paths)
-		return b, err
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (workItem, error) {
+		var w workItem
+		var paths []string
+		err := row.Scan(&w.item.Repo, &w.item.Number, &paths, &w.started)
+		w.paths = splitPaths(paths)
+		return w, err
 	})
-	if err != nil {
-		return err
+}
+
+// weigh raises the overlap of the candidate to that with an item in work.
+func (c *candidate) weigh(w workItem) {
+	if w.item.Repo != c.item.Repo || w.item == c.item {
+		return
 	}
-	for _, c := range candidates {
-		for _, b := range items {
-			if b.item.Repo == c.item.Repo && b.item != c.item {
-				c.overlap = max(c.overlap, overlapOf(c.paths, b.paths))
-			}
-		}
+	if weight := c.split.overlap(w.paths); weight > c.overlap {
+		c.overlap, c.overlaps = weight, w.item
 	}
+}
+
+// compareWithOverlap orders two candidates of which the overlap is weighed: by
+// rank, then those that waited for waitingLongest, then the lesser overlap,
+// which does not count for those.
+func compareWithOverlap(a, b *candidate) int {
 	weight := func(c *candidate) int {
 		if c.old {
 			return 0
@@ -147,10 +223,7 @@ func orderByOverlap(ctx context.Context, tx pgx.Tx, work InWork, candidates []*c
 		}
 		return 1
 	}
-	slices.SortStableFunc(candidates, func(a, b *candidate) int {
-		return cmp.Or(cmp.Compare(a.priority, b.priority), cmp.Compare(age(a), age(b)), cmp.Compare(weight(a), weight(b)))
-	})
-	return nil
+	return cmp.Or(cmp.Compare(a.priority, b.priority), cmp.Compare(age(a), age(b)), cmp.Compare(weight(a), weight(b)))
 }
 
 // overlapOf is the greatest weight of a pair of paths of the two lists. A pair
@@ -158,10 +231,27 @@ func orderByOverlap(ctx context.Context, tx pgx.Tx, work InWork, candidates []*c
 // is the number of segments of the shorter one, so a named file or a deep
 // folder counts more than a shared one.
 func overlapOf(a, b []string) int {
+	return splitPaths(a).overlap(splitPaths(b))
+}
+
+// pathSet is a list of paths, each split into its segments, so that many
+// comparisons split each path once.
+type pathSet [][]string
+
+func splitPaths(paths []string) pathSet {
+	set := make(pathSet, len(paths))
+	for i, path := range paths {
+		set[i] = segments(path)
+	}
+	return set
+}
+
+// overlap is overlapOf of two split lists.
+func (a pathSet) overlap(b pathSet) int {
 	weight := 0
 	for _, x := range a {
 		for _, y := range b {
-			short, long := segments(x), segments(y)
+			short, long := x, y
 			if len(short) > len(long) {
 				short, long = long, short
 			}

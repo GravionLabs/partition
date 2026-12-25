@@ -75,6 +75,10 @@ export interface ReadWaitingJob {
   since: string;
   needs?: string[];
   reason?: string;
+  /** Its turn among the jobs of its user a free slot is all it waits for, from 1. */
+  place?: number;
+  /** The item whose overlap put a later job before this one, `owner/repo#n`. */
+  overlaps?: string;
 }
 
 export interface ReadLease {
