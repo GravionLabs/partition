@@ -28,6 +28,8 @@ type ReactorRepositories interface {
 	// CodeScanningRepositories and CodeScanning are those of *config.File.
 	CodeScanningRepositories() []string
 	CodeScanning(repo string) (config.CodeScanning, bool)
+	// SecretScanningRepositories is that of *config.File.
+	SecretScanningRepositories() []string
 	ProposalRepositories() []string
 	// Labels are the accept and skip labels of a repository.
 	Labels(repo string) config.Labels
@@ -72,6 +74,8 @@ type ReadRepositories interface {
 	Refinement(repo string) (config.Refinement, bool)
 	// Rhythms are those of a kind of task, as of ReactorRepositories.
 	Rhythms(kind string) []config.RepoRhythm
+	// SecretScanningRepositories is that of *config.File.
+	SecretScanningRepositories() []string
 }
 
 // fixedReactor are the repositories of ReactorOptions, which do not change.
@@ -117,6 +121,7 @@ func (f fixedReactor) CodeScanning(repo string) (config.CodeScanning, bool) {
 	c, ok := f.r.codeScanningRepos[repo]
 	return c.WithDefaults(), ok
 }
+func (f fixedReactor) SecretScanningRepositories() []string { return f.r.secretRepos }
 func (f fixedReactor) Base(repo string) string {
 	if f.r.dependencyBase == nil {
 		return ""
@@ -147,6 +152,9 @@ func (f *fixedRead) Users() map[string]string        { return f.users }
 func (f *fixedRead) OpenItemsLimits() map[string]int { return nil }
 func (f *fixedRead) Accepted() []string              { return slices.Sorted(maps.Keys(f.users)) }
 func (f *fixedRead) ReleaseRepositories() []string   { return f.releases }
+
+// SecretScanningRepositories are none: Options set none.
+func (f *fixedRead) SecretScanningRepositories() []string { return nil }
 
 // Rhythms are none: Options set none.
 func (f *fixedRead) Rhythms(string) []config.RepoRhythm { return nil }

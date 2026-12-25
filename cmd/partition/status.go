@@ -23,7 +23,7 @@ import (
 	"github.com/GravionLabs/partition/internal/worker"
 )
 
-const statusUsage = "partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...> [--repo <owner/repo>] [--json]"
+const statusUsage = "partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...> [--repo <owner/repo>] [--json | --kept]"
 
 const (
 	statusTimeout = 20 * time.Second
@@ -44,12 +44,13 @@ func statusCommand(args []string, stdout, stderr io.Writer) int {
 	fingerprint := flags.String("fingerprint", "", "the pinned certificate, sha256:<64 hex> (required)")
 	repo := flags.String("repo", "", "only the items of this owner/repo")
 	asJSON := flags.Bool("json", false, "print the state as the read side answers it")
+	kept := flags.Bool("kept", false, "print the kept worktrees of the workers and which are safe to remove")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	// No message repeats an argument: a token may have been typed in its place.
 	switch {
-	case flags.NArg() != 0 || *dispatcher == "" || *tokenFile == "" || *fingerprint == "":
+	case flags.NArg() != 0 || *dispatcher == "" || *tokenFile == "" || *fingerprint == "" || *kept && *asJSON:
 		fmt.Fprintln(stderr, "partition: usage: "+statusUsage)
 		return 2
 	case !fingerprintForm.MatchString(*fingerprint):
@@ -77,10 +78,12 @@ func statusCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	if *repo != "" {
+	if *repo != "" && !*kept {
 		state = onlyRepo(state, *repo)
 	}
 	switch {
+	case *kept:
+		err = printKeptWorktrees(stdout, state, *repo)
 	case *asJSON && *repo == "":
 		_, err = fmt.Fprintf(stdout, "%s\n", bytes.TrimSuffix(body, []byte("\n")))
 	case *asJSON:
@@ -138,9 +141,12 @@ func readStateOf(ctx context.Context, dispatcher, token, fingerprint string) ([]
 }
 
 // onlyRepo keeps the items, jobs and leases of one repository. Workers belong
-// to no repository and stay.
+// to no repository and stay; of their kept worktrees those of it do.
 func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	other := func(name string) bool { return !strings.EqualFold(name, repo) }
+	for i := range state.Workers {
+		state.Workers[i].Kept = slices.DeleteFunc(state.Workers[i].Kept, func(k protocol.ReadKept) bool { return other(k.Repo) })
+	}
 	state.Items = slices.DeleteFunc(state.Items, func(i protocol.ReadItem) bool { return other(i.Repo) })
 	state.WaitingJobs = slices.DeleteFunc(state.WaitingJobs, func(j protocol.ReadWaitingJob) bool { return other(j.Repo) })
 	state.Leases = slices.DeleteFunc(state.Leases, func(l protocol.ReadLease) bool { return other(l.Repo) })
@@ -151,6 +157,53 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	state.Releases = slices.DeleteFunc(state.Releases, func(r protocol.ReadRelease) bool { return other(r.Repo) })
 	return state
+}
+
+// printKeptWorktrees writes the kept worktrees the workers named, and which
+// of them belong to a merged or closed item. With repo, only those of its
+// items.
+func printKeptWorktrees(w io.Writer, state protocol.ReadState, repo string) error {
+	var rows, unnamed []string
+	for _, worker := range state.Workers {
+		name := clean(worker.User) + "/" + clean(worker.Name)
+		for _, k := range worker.Kept {
+			if repo != "" && !strings.EqualFold(k.Repo, repo) {
+				continue
+			}
+			item, safe := "item unknown", ""
+			if k.Repo != "" {
+				prefix := ""
+				if k.Kind != "" {
+					prefix = k.Kind + "-"
+				}
+				item = clean(fmt.Sprintf("%s#%s%d", k.Repo, prefix, k.Number))
+			}
+			switch k.Ended {
+			case protocol.EndedMerged:
+				safe = "safe to remove: merged"
+			case protocol.EndedClosed:
+				safe = "safe to remove: issue closed"
+			}
+			rows = append(rows, fmt.Sprintf("%s\t%s-%s\t%s\t%s\t%s", name, clean(k.Job), clean(k.Lease), item, safe, clean(k.Title)))
+		}
+		// An older worker names none, and a registration names only so many.
+		if n := worker.KeptWorktrees; repo == "" && n != nil && *n > len(worker.Kept) {
+			unnamed = append(unnamed, fmt.Sprintf("%s: %d more, not named; partition worker kept list on its machine lists them",
+				name, *n-len(worker.Kept)))
+		}
+	}
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "Kept worktrees (%d)\n", len(rows))
+	table := tabwriter.NewWriter(&out, 0, 0, 2, ' ', 0)
+	for _, row := range rows {
+		fmt.Fprintf(table, "  %s\n", row)
+	}
+	_ = table.Flush() // a buffer takes every write
+	for _, line := range unnamed {
+		fmt.Fprintf(&out, "%s\n", line)
+	}
+	_, err := w.Write(out.Bytes())
+	return err
 }
 
 // clean makes a text of the dispatcher one line without control characters,

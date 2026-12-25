@@ -87,6 +87,15 @@ Each worker of the state has `follows_settings`: whether it named, at its last r
 
 `kept_worktrees` of a worker of the state is the number of the worktrees it keeps on its machine because a stopped session left commits there that no remote has ([worker.md](worker.md#kept-branches)), and `kept_bytes` the size of their files. Both are those of its last registration; a worker that keeps none has 0. A worker that did not report has neither field: one of an older version of partition, one that has not counted them yet or whose count failed. A dispatcher of an older version of partition sends neither.
 
+`kept` of a worker lists those worktrees, so that a person sees which may be removed. Each entry has the `job` and `lease` of the session that left it and, of the item of that lease, `repo`, `number`, `title` (an issue with a title) and `kind` (`task` or `release`; an issue has none). `ended` says that the kept commits are of no use any more:
+
+| `ended` | The item |
+| :-- | :-- |
+| `merged` | is merged |
+| `closed` | ended with its issue closed: it is in the step `closed` or, a [report](flow.md#the-report-flow), in `done`, or it is handed over or taken back and its issue was closed after its last acceptance and after its merge was last [taken back](flow.md#a-merge-that-is-taken-back), which opens the issue again |
+
+It is absent for every other item, also for a task and a release. An entry has `job` and `lease` alone when the dispatcher does not know the lease, when the lease was not held by a worker of the same user, or when the reader may not see the item. A registration names at most 1000, so `kept_worktrees` can be larger than the list. A worker of an older version names none, and the list is absent. Nothing is removed by the dispatcher: a person removes a worktree with [`partition worker kept remove`](worker.md#kept-branches) on its machine.
+
 ## The past of an item
 
 The stream holds the whole log, so a display of one item does not read its past from it. It asks `GET /v1/item-events?repo=<owner/repo>&number=<n>` instead, which answers with the events of that item, the oldest first, at most 200 at a time (`limit=<n>` asks for fewer). Each is a message of the stream: the same visibility rule, the same named fields. A reader sees the events of the items it sees in the state, a merged item too; for any other item the answer is 404, the same as for one that does not exist.
@@ -209,7 +218,7 @@ The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1
 
 The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 
-Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id` and, when one is configured, `cli_client_id`. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token.
+Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id`, when one is configured, `cli_client_id`, and `docs_url`, the address of the documentation the app links into ([`web.docs_url`](configuration.md#web-app)); it is not there when the links are off. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token.
 
 On this page `partition-admin`, `partition-operator` and `partition-prompt-editor` stand for the roles that [`web.admin_role`, `web.operator_role` and `web.prompt_editor_role`](configuration.md#web-app) name; those are the names of the example, and the last one is also the name without the key. `partition-prompt-editor` is given to a person, not for a repository, and only [changes prompts](#read-and-change-prompts).
 
@@ -406,7 +415,7 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
  "release":{"candidate_workflow":"","release_workflow":"release.yml","test":null,"test_needs":null}}
 ```
 
-`dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label` and `old_labels_ended` may be absent, in a stored value and in a change, and are `false` then; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is. Its keys are `project-review`, [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn), each with `at`, `time_zone` and one of `every_weeks` or, not for `project-review`, `every_days`; `refine_clears` may be absent too, and is then empty; `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). `code_scanning` may be absent or `null`, which writes no [issue of code scanning alerts](github-app.md#code-scanning-alerts); it is an object with `severity` (`low`, `medium`, `high` or `critical`, default `high`), `days` (1 to 365, default 7) and `label` (default `security`), each of which may be absent. A change that switches it on is refused, with `invalid_value`, unless the GitHub App has the permission Code scanning alerts: read. Every other key is required.
+`dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label` and `old_labels_ended` may be absent, in a stored value and in a change, and are `false` then; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is. Its keys are `project-review`, [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn), each with `at`, `time_zone` and one of `every_weeks` or, not for `project-review`, `every_days`; `refine_clears` may be absent too, and is then empty; `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). `code_scanning` may be absent or `null`, which writes no [issue of code scanning alerts](github-app.md#code-scanning-alerts); it is an object with `severity` (`low`, `medium`, `high` or `critical`, default `high`), `days` (1 to 365, default 7) and `label` (default `security`), each of which may be absent. A change that switches it on is refused, with `invalid_value`, unless the GitHub App has the permission Code scanning alerts: read. `secret_scanning` may be absent, and is `false` then; `true` [notifies and counts the secret scanning alerts](github-app.md#secret-scanning-alerts), and a change that switches it on is refused, with `invalid_value`, unless the GitHub App has the permission Secret scanning alerts: read. Every other key is required.
 
 A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). An admin removes a repository with the `value` `null` and the `revision` it has, as [`partition settings repo remove`](configuration.md#repositories-and-labels) does; it is refused with 400 `invalid_value` and a `message` that names what is open while the repository is switched on or has an issue, task or release in work. The answer, as that of a removal of a repository the store does not hold from `revision` 0, has `value` `null` and `revision` 0. `GET` does not list a removed repository, and it is added again from `revision` 0. `release.faults` and every other key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
 
@@ -509,6 +518,12 @@ An item and an entry of `blocked_issues` whose [priority](running.md#priority-of
 An item whose merge waits for the red base of its repository has `waits_for_red_base` `true`: it is in the step `merge`, its flow holds the wait, and the base is in `red_bases`. Every other item has no such field, also one in the same step that waits for something else.
 
 The two events belong to no item, so only a token with `--all` gets them on the stream; the others see the change with the next read of the state.
+
+## Secret scanning alerts
+
+`secret_alerts` of the state counts the open [secret scanning alerts](github-app.md#secret-scanning-alerts) of the reader's repositories that have the setting on and are switched on: each entry has `repo` and `open`, at least 1. A reader sees those of the repositories of its user, with `--all` every one. It says nothing of an alert: no secret, type, place or number. The field is absent when no alert is open, and from a dispatcher of an older version of partition. The count is that of the last read that succeeded, at most an hour old while the reads succeed.
+
+The events `secret_scanning.read` and `secret_scanning.open` belong to no item, so only a token with `--all` gets them on the stream, without the numbers of the alerts; the others see the change with the next read of the state.
 
 ## Issues that wait for a blocker
 

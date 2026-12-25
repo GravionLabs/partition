@@ -132,6 +132,8 @@ var (
 		EventCodeScanningRead:         named("repo at"),
 		EventCodeScanningDue:          named("repo batch alerts at"),
 		EventCodeScanningReported:     named("repo issue batch alerts at"),
+		EventSecretScanningRead:       named("repo at"),
+		EventSecretScanningOpen:       named("repo at new"),
 		EventSyncStopped:              named("repo pull reason budget task proposed"),
 	}
 

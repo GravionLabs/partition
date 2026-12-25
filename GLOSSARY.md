@@ -106,7 +106,7 @@ _Avoid_: error code, reason code, category
 
 ### Harness
 
-A harness is the program that runs the agent of a session, such as Claude Code.
+A harness is the program that runs the agent of a session, such as Claude Code, and a worker runs only a harness of a kind registered in it.
 
 Names: command line `harnesses` in `worker.yaml`; protocol `harness` and `harnesses`; labels none; web app none.
 
@@ -156,7 +156,7 @@ _Avoid_: task, run, work item
 
 A kept worktree is the worktree of a stopped session that stays on the machine of its worker because the session left commits no remote has.
 
-Names: command line `partition worker kept` and "kept worktrees" in `partition status`; protocol `kept_worktrees` and `kept_bytes`; labels none; web app "kept worktree".
+Names: command line `partition worker kept` and "kept worktrees" in `partition status`; protocol `kept_worktrees`, `kept_bytes` and `kept`; labels none; web app "kept worktree".
 
 _Avoid_: leftover, orphaned worktree
 
@@ -194,9 +194,9 @@ _Avoid_: phase, stage
 
 ### Picture
 
-A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request; a policy names the paths whose change needs one.
+A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request; a policy names the paths whose change needs one, and its review names each it looked at.
 
-Names: command line `flows.<name>.pictures` in `partition.yaml`; protocol none; labels none; web app none.
+Names: command line `flows.<name>.pictures` in `partition.yaml`; protocol `pictures` in an entry of `evidence`; labels none; web app none.
 
 _Avoid_: screenshot (those of `scripts/screenshots.sh` are of the web app for the site), attachment
 

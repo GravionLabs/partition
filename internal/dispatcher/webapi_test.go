@@ -344,3 +344,17 @@ func TestTheConfigNamesTheClientOfTheCommandLineWhenThereIsOne(t *testing.T) {
 		t.Errorf("%s, want %s", got, want)
 	}
 }
+
+func TestTheConfigNamesTheDocumentationUnlessTheLinksAreOff(t *testing.T) {
+	for docs, want := range map[string]string{
+		"https://docs.test/p": `{"client_id":"app","docs_url":"https://docs.test/p","issuer":"https://idp.test"}`,
+		"":                    `{"client_id":"app","issuer":"https://idp.test"}`,
+	} {
+		e := newEnv(t, Options{Web: &WebOptions{Issuer: "https://idp.test", ClientID: "app", DocsURL: docs}})
+		recorder := httptest.NewRecorder()
+		e.server.WebHandler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, pathWebConfig, nil))
+		if got := strings.TrimSpace(recorder.Body.String()); got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
+	}
+}

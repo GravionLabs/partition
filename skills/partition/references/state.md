@@ -11,6 +11,7 @@ Without it ([read the state](https://github.com/GravionLabs/partition/blob/main/
 ```sh
 partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
 partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...> --repo <owner/repo> --json
+partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...> --kept   # kept worktrees of the workers, and which are safe to remove
 ```
 
 Whether the dispatcher itself works, without a token ([health](https://github.com/GravionLabs/partition/blob/main/docs/running.md#health)):

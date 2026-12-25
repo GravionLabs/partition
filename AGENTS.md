@@ -1,6 +1,6 @@
 # AGENTS.md
 
-partition delivers ready GitHub issues as reviewed, merged code with the coding agents of several users on several machines: an event-driven multi-user, multi-agent system with one event log and exchangeable flows. The GitHub quota is a constraint, not the goal. It began as research; the second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32), [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md)) ended with a go, [ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md). Design: [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The first study ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in `docs/study-1/`, its code at the tag `study-1`. No work in GravionLabs/skills depends on this repository.
+partition is a software factory: ready GitHub issues become reviewed, merged code, with the coding agents of several machines. It is an event-driven multi-user, multi-agent system with one event log and exchangeable flows. The GitHub quota is a constraint, not the goal. It began as research; the second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32), [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md)) ended with a go, [ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md). Design: [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The first study ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in `docs/study-1/`, its code at the tag `study-1`. No work in GravionLabs/skills depends on this repository.
 
 ## Layout
 
@@ -42,6 +42,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `scripts/demo.sh`      | the demo with invented data, never for operation |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
 | `scripts/screenshots.sh [<page>…]` | pictures of the web app from the demo, of the named pages or all |
+| `docs/architecture.md` | the design: parts, events, jobs, default flow, seams; tests compare it with the code |
 | `docs/protocol.md`     | the worker protocol                          |
 | `docs/read.md`         | the read side: state and event stream        |
 | `docs/store.md`        | the store and its guarantees                 |
@@ -90,7 +91,7 @@ Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -r
 | `go build -o partition ./cmd/partition` | build the binary                                                 |
 | `scripts/build-image.sh <version> <dir>` | build the image from the release archive in `<dir>`             |
 
-`scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet` and `gofmt` run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/`, `schema/protocol/` or a Go file of `internal/protocol`, `internal/dispatcher` or `internal/flow` changes and built when a test needs it; the site in `site/` is tested and built when `site/`, `docs/`, `README.md` or `GLOSSARY.md` changes. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
+`scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet` and `gofmt` run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/`, `schema/protocol/` or a Go file of `internal/protocol`, `internal/dispatcher` or `internal/flow` changes and built when a test needs it; the site in `site/` is tested and built when `site/`, `docs/`, `web/src/app/`, `README.md` or `GLOSSARY.md` changes. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
 
 `scripts/verify.sh` first installs, lints, tests and builds the web app; then, in `site/`, installs, tests and builds the site, whose build fails on a dead link or a missing picture; without Node.js it skips both and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
@@ -101,6 +102,16 @@ In `web/`: `npm ci`, `npm run lint`, `npm test`, `npm run build`, and `npm start
 `helix-ui` and `helix-app` (the frame from its entry `/web`) are pinned to one version and updated together.
 
 `npm test` and `npm run build` in `site/` check the site, also in the gate; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page. The workflow diagram is `site/src/components/Workflow.astro`: it changes with the steps of the default flow.
+
+The jobs `lint-workflows` and `secrets` of `ci.yml` lint the workflow files and scan the history for committed secrets; the gate does not run them. Run them at the root with actionlint 1.7.12, shellcheck, zizmor 1.32.0 and gitleaks 8.30.1 (versions as in `ci.yml`), after a change of a workflow and before a push:
+
+```bash
+actionlint
+zizmor --offline --config .github/zizmor.yml .github/workflows
+gitleaks git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow --log-opts="--diff-merges=first-parent HEAD" .
+```
+
+An exception has its reason in `.github/zizmor.yml` or `.gitleaks.toml`; a `gitleaks:allow` comment and a `.gitleaksignore` count for nothing in CI.
 
 CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after the check `verify` passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a pull request into `main`, `release.yml` and `candidate.yml` run everything. `.agents/config.json` names `scripts/verify.sh --changed` as the gate of a session.
 

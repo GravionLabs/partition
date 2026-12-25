@@ -68,6 +68,7 @@ func TestStatusChecksItsArguments(t *testing.T) {
 		"nothing":                 {[]string{"status"}, 2, "usage: partition status"},
 		"an argument":             {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", good, "more"}, 2, "usage: partition status"},
 		"fingerprint":             {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", secretToken}, 2, "--fingerprint must be"},
+		"kept and json":           {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", good, "--kept", "--json"}, 2, "usage: partition status"},
 		"repository":              {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", good, "--repo", "partition"}, 2, "--repo must be"},
 		"token as the token file": {[]string{"status", "--dispatcher", "https://x", "--token-file", secretToken, "--fingerprint", good}, 1, "token file: stat: "},
 		"token mode":              {[]string{"status", "--dispatcher", "https://x", "--token-file", open, "--fingerprint", good}, 1, "it must have 0600"},
@@ -309,6 +310,12 @@ func TestStatusAgainstTheDispatcher(t *testing.T) {
 		}
 	}
 
+	post(protocol.PathRegister, &protocol.RegisterRequest{Header: header, Name: "server", Tags: []string{"linux"},
+		Harnesses: []protocol.Harness{{Harness: "claude", Accounts: accounts}}, Slots: 1,
+		KeptWorktrees: new(1), KeptBytes: new(int64(1)),
+		Kept: []protocol.KeptLease{{Job: pulled.Job.JobID, Lease: pulled.Job.LeaseID}}}, &registered)
+	inOrder(t, status("--kept"), "Kept worktrees (1)", "owner/server", pulled.Job.JobID+"-"+pulled.Job.LeaseID, "GravionLabs/partition#2")
+
 	// A worker token is not a read token.
 	code, _, stderr := runStatus(t, ts.URL, tokenFileWith(t, workerToken), pin)
 	if code != 1 || !strings.Contains(stderr, "refused the token") || strings.Contains(stderr, workerToken) {
@@ -433,5 +440,44 @@ func TestPrintStatusNamesTheRepositoriesThatCannotBeRead(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "cannot be read") {
 		t.Errorf("status:\n%s", out.String())
+	}
+}
+
+func TestPrintKeptWorktrees(t *testing.T) {
+	state := protocol.ReadState{Workers: []protocol.ReadWorker{
+		{User: "owner", Name: "server", KeptWorktrees: new(5), Kept: []protocol.ReadKept{
+			{Job: "job-1", Lease: "lease-2", Repo: "o/r", Number: 3, Title: "Done\x1b[2J", Ended: protocol.EndedMerged},
+			{Job: "job-4", Lease: "lease-5", Repo: "o/other", Number: 6, Ended: protocol.EndedClosed},
+			{Job: "job-7", Lease: "lease-8", Repo: "o/r", Number: 9},
+			{Job: "job-10", Lease: "lease-11", Repo: "o/r", Number: 1, Kind: "task"},
+			{Job: "job-12", Lease: "lease-13"},
+		}},
+		{User: "owner", Name: "old", KeptWorktrees: new(2)},
+		{User: "owner", Name: "empty", KeptWorktrees: new(0)},
+	}}
+	print := func(repo string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := printKeptWorktrees(&out, state, repo); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	all := print("")
+	inOrder(t, all, "Kept worktrees (5)",
+		"owner/server", "job-1-lease-2", "o/r#3", "safe to remove: merged", "Done[2J",
+		"job-4-lease-5", "o/other#6", "safe to remove: issue closed",
+		"job-7-lease-8", "o/r#9", "job-10-lease-11", "o/r#task-1", "job-12-lease-13", "item unknown",
+		"owner/old: 2 more, not named")
+	if strings.Count(all, "safe to remove") != 2 || strings.Contains(all, "empty") || strings.Contains(all, "\x1b") {
+		t.Errorf("output:\n%s", all)
+	}
+	one := print("O/Other")
+	if !strings.Contains(one, "Kept worktrees (1)") || !strings.Contains(one, "o/other#6") || strings.Contains(one, "o/r#") ||
+		strings.Contains(one, "not named") {
+		t.Errorf("one repository:\n%s", one)
+	}
+	if got := onlyRepo(state, "o/other").Workers[0].Kept; len(got) != 1 || got[0].Number != 6 {
+		t.Errorf("kept worktrees of one repository: %+v", got)
 	}
 }

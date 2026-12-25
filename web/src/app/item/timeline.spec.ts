@@ -369,6 +369,7 @@ const elsewhere = [
   ...['observe.limits', 'learn.limits', 'project_review.limits', 'rhythm.noted', 'check.flaky_reported'],
   ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
   ...['code_scanning.read', 'code_scanning.due', 'code_scanning.reported'],
+  ...['secret_scanning.read', 'secret_scanning.open'],
   // Of the instance, its users and workers, and the demo.
   ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
   ...['worker.added', 'worker.token_replaced'],

@@ -144,8 +144,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v12 (flows.trial).
-New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v12).
+New items of acme/shop: flow default v13 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v13).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
@@ -185,7 +185,8 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--code-scanning-severity` | the lowest severity that counts: `low`, `medium`, `high` (default) or `critical` |
 | `--code-scanning-days` | how many days an alert stays open before it counts, 1 to 365, default 7 |
 | `--code-scanning-label` | the label of that issue, default `security`; an empty one, the accept label, the plan label and the refine label are refused |
-| `--config` | `partition.yaml` with the `github` section; `--code-scanning-issues` asks GitHub with its app for the permission |
+| `--secret-scanning-alerts` | the dispatcher reads the [secret scanning alerts](github-app.md#secret-scanning-alerts), sends a [message](#notifications) for new ones and counts the open ones in the [state](read.md#secret-scanning-alerts); it writes no issue; default off. In the store it is the key `secret_scanning`. Switching it on needs `--config` and the permission Secret scanning alerts: read of the app, else it is refused |
+| `--config` | `partition.yaml` with the `github` section; `--code-scanning-issues` and `--secret-scanning-alerts` ask GitHub with its app for the permission |
 | `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow) or of a [project review](flow.md#reviewing-a-project), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--review-proposals-limit` | the most open proposals of [project reviews](flow.md#findings-of-a-project-review), 1 to 50, default 10. They count neither for the 10 open proposals of the other sources nor against the start of an observation |
 | `--open-items-limit` | how many items may be in work before [no new one is started](running.md#limit-the-items-in-work), 0 to 100; `0` starts none; default no limit |
@@ -309,6 +310,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `web.admin_role` | string | required | the name of the role of admins in that claim |
 | `web.operator_role` | string | required | the name of the role of operators in that claim; it differs from `web.admin_role` |
 | `web.prompt_editor_role` | string | `partition-prompt-editor` | the name of the role that changes [prompts](read.md#read-and-change-prompts) in that claim; it differs from the two above |
+| `web.docs_url` | string | `https://gravionlabs.github.io/partition` | the address of the documentation the web app [links into](running.md#help-in-the-web-app), an `http` or `https` address without user, query and fragment; a slash at its end makes no difference, and an empty value switches the links off. An instance without internet access points it elsewhere |
 | `repositories` | map | none | what stays in the file of a repository the store holds, by `owner/repo` |
 | `repositories.<owner/repo>` | section | none | one repository |
 | `repositories.<owner/repo>.release` | section | none | what stays in the file of its [releases](#releases) |
@@ -326,7 +328,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.conflict_budget` | integer | `5` | sessions per item that solve conflicts with the base; they do not count against `budget`. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
 | `flows.<name>.reproduction` | string | none | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |
 | `flows.<name>.repeat_review` | string | none | `changes`: the review after a fix looks at the findings of the review before and at what the branch changed since ([the review after a fix](flow.md#the-review-after-a-fix)); left out it is a full review. `default` from v11 on; refused for another flow and version |
-| `flows.<name>.pictures` | list of strings | none | the folders and files, such as `web/`, whose change needs a picture linked in the pull request; without one the merge is refused and a session is told why ([pictures of a change](flow.md#pictures-of-a-change)); no patterns. `default` from v12 on; refused for another flow and version, and when empty |
+| `flows.<name>.pictures` | list of strings | none | the folders and files, such as `web/`, whose change needs a picture linked in the pull request; without one the merge is refused and a session is told why; from v13 on the implement, review and fix jobs then require a worker with the tag `browser`, and an approval has to name the pictures ([pictures of a change](flow.md#pictures-of-a-change)); no patterns. `default` from v12 on; refused for another flow and version, and when empty |
 | `flows.<name>.gates` | list of strings | none | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | string | `squash` | `merge`, `squash` or `rebase`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
 | `flows.<name>.checks_timeout_minutes` | integer | `60` | the wait for the checks of an approved head, with review off of the head of the pull request |
@@ -560,7 +562,7 @@ The keys are cached for 10 minutes. An unknown key id reads them again, at most 
 
 | Path of the web listener | Answers |
 | :-- | :-- |
-| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}`, and `"cli_client_id"` when one is set |
+| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}`, `"cli_client_id"` when one is set and `"docs_url"` unless the links into the documentation are off |
 | `GET /v1/me` | `{"user": …, "roles": […]}`, the roles being `admin` and `operator`, whatever the provider calls them. 401 without a good token; 403 `{"error": "account_not_linked", "sub": …}` for an account that is linked to no user |
 
 The listener also serves the [read side to a signed-in person](read.md#a-signed-in-person).
@@ -600,6 +602,7 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | `refinement` | the [collecting issue](github-app.md#the-collecting-issue) of a refine run was written; `number` is that of the collecting issue and `questions` the number of open questions |
 | `worker_silent` | a worker that was not seen for 10 minutes holds a lease or has a job waiting for it; the item is that of the lease, else of the oldest such job |
 | `worker_back` | that worker is seen again |
+| `secret_scanning` | a repository with [`secret_scanning`](github-app.md#secret-scanning-alerts) has new secret scanning alerts; there is no `number`, and `url` is the list of the alerts |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
 | `test` | `partition notify test` |
 

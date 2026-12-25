@@ -13,12 +13,15 @@ import (
 	"github.com/GravionLabs/partition/internal/flow"
 )
 
-// readmeSection returns the section of README.md under a heading.
-func readmeSection(t *testing.T, heading string) string {
+// architecture is the page of the design, where its diagrams are.
+const architecture = "architecture.md"
+
+// architectureSection returns the section of docs/architecture.md under a heading.
+func architectureSection(t *testing.T, heading string) string {
 	t.Helper()
-	_, section, found := strings.Cut(read(t, "../README.md"), "\n## "+heading+"\n")
+	_, section, found := strings.Cut(read(t, architecture), "\n## "+heading+"\n")
 	if !found {
-		t.Fatalf("README.md has no section %q", heading)
+		t.Fatalf("docs/architecture.md has no section %q", heading)
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
 	return section
@@ -36,7 +39,7 @@ func mermaidBlocks(text, kind string) []string {
 	return blocks
 }
 
-// TestStateDiagramIsTheDefaultFlow holds the state diagrams of the README,
+// TestStateDiagramIsTheDefaultFlow holds the state diagrams of docs/architecture.md,
 // together, to the description of the newest default flow: the same ways
 // between the same steps, none more and none less.
 func TestStateDiagramIsTheDefaultFlow(t *testing.T) {
@@ -66,12 +69,12 @@ func TestStateDiagramIsTheDefaultFlow(t *testing.T) {
 
 	drawn := map[string]bool{}
 	edge := regexp.MustCompile(`(?m)^\s*(\[\*\]|\w+) --> (\[\*\]|\w+)`)
-	for _, block := range mermaidBlocks(readmeSection(t, "The default flow"), "stateDiagram-v2") {
+	for _, block := range mermaidBlocks(architectureSection(t, "The default flow"), "stateDiagram-v2") {
 		for _, match := range edge.FindAllStringSubmatch(block, -1) {
 			from, to := match[1], match[2]
 			if to == "[*]" {
 				if !ends[from] {
-					t.Errorf("README.md draws %q as an end", from)
+					t.Errorf("docs/architecture.md draws %q as an end", from)
 				}
 				continue
 			}
@@ -84,25 +87,26 @@ func TestStateDiagramIsTheDefaultFlow(t *testing.T) {
 
 	for way := range want {
 		if !drawn[way] {
-			t.Errorf("README.md does not draw %s of %s v%d", way, latest.Name(), latest.Version())
+			t.Errorf("docs/architecture.md does not draw %s of %s v%d", way, latest.Name(), latest.Version())
 		}
 	}
 	for way := range drawn {
 		if !want[way] {
-			t.Errorf("README.md draws %s, which %s v%d does not describe", way, latest.Name(), latest.Version())
+			t.Errorf("docs/architecture.md draws %s, which %s v%d does not describe", way, latest.Name(), latest.Version())
 		}
 	}
 }
 
-// TestReadmeNamesNoFlowVersion: a version number there goes stale.
-func TestReadmeNamesNoFlowVersion(t *testing.T) {
+// TestNoFlowVersionIsNamed: a version number there goes stale.
+func TestNoFlowVersionIsNamed(t *testing.T) {
 	t.Parallel()
-	text := read(t, "../README.md")
-	if found := regexp.MustCompile("`default`,? v\\d+").FindString(text); found != "" {
-		t.Errorf("README.md names a version of the default flow: %s", found)
+	for _, path := range []string{"../README.md", architecture} {
+		if found := regexp.MustCompile("`default`,? v\\d+").FindString(read(t, path)); found != "" {
+			t.Errorf("%s names a version of the default flow: %s", path, found)
+		}
 	}
-	if !strings.Contains(readmeSection(t, "The default flow"), "](docs/flow.md#the-default-flow)") {
-		t.Error("README.md does not link the versions of the default flow")
+	if !strings.Contains(architectureSection(t, "The default flow"), "](flow.md#the-default-flow)") {
+		t.Error("docs/architecture.md does not link the versions of the default flow")
 	}
 }
 
@@ -164,9 +168,9 @@ func TestClassDiagramHasTheSeams(t *testing.T) {
 			t.Fatalf("the sources have no interface %s", name)
 		}
 	}
-	blocks := mermaidBlocks(readmeSection(t, "Built to change"), "classDiagram")
+	blocks := mermaidBlocks(architectureSection(t, "Built to change"), "classDiagram")
 	if len(blocks) != 1 {
-		t.Fatalf("README.md has %d class diagrams", len(blocks))
+		t.Fatalf("docs/architecture.md has %d class diagrams", len(blocks))
 	}
 	classes := regexp.MustCompile(`(?s)class (\w+) \{\n\s*<<interface>>\n(.*?)\}`)
 	method := regexp.MustCompile(`(?m)^\s*(\w+)\(`)
@@ -175,7 +179,7 @@ func TestClassDiagramHasTheSeams(t *testing.T) {
 		name := class[1]
 		seam, known := seams[name]
 		if !known {
-			t.Errorf("README.md draws the interface %s, which is none of the seams", name)
+			t.Errorf("docs/architecture.md draws the interface %s, which is none of the seams", name)
 			continue
 		}
 		seen[name] = true
@@ -187,26 +191,26 @@ func TestClassDiagramHasTheSeams(t *testing.T) {
 		slices.Sort(drawn)
 		slices.Sort(has)
 		if !slices.Equal(drawn, has) {
-			t.Errorf("README.md draws %s with %v, it has %v", name, drawn, has)
+			t.Errorf("docs/architecture.md draws %s with %v, it has %v", name, drawn, has)
 		}
 	}
 	for name := range seams {
 		if !seen[name] {
-			t.Errorf("README.md does not draw the interface %s", name)
+			t.Errorf("docs/architecture.md does not draw the interface %s", name)
 		}
 		for _, implementation := range []string{"Client", "Fake"} {
 			if name != "Log" && !strings.Contains(blocks[0], "  "+name+" <|.. "+implementation+"\n") {
-				t.Errorf("README.md does not draw that %s implements %s", implementation, name)
+				t.Errorf("docs/architecture.md does not draw that %s implements %s", implementation, name)
 			}
 		}
 	}
 }
 
-func TestReadmeShowsEveryPart(t *testing.T) {
+func TestArchitectureShowsEveryPart(t *testing.T) {
 	t.Parallel()
-	blocks := mermaidBlocks(readmeSection(t, "Architecture"), "flowchart LR")
+	blocks := mermaidBlocks(architectureSection(t, "Architecture"), "flowchart LR")
 	if len(blocks) != 1 {
-		t.Fatalf("README.md has %d pictures of the parts", len(blocks))
+		t.Fatalf("docs/architecture.md has %d pictures of the parts", len(blocks))
 	}
 	for _, part := range []string{"partition dispatch", "store:", "partition worker", "web app", "sign-in", "log viewer", "MCP server", "notifier"} {
 		if !strings.Contains(blocks[0], part) {

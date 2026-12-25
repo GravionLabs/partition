@@ -4,6 +4,7 @@ dist/
 # The pictures of the web app, put there by pictures.mjs.
 /public/pictures/
 # Written by pages.mjs from docs/ and GLOSSARY.md.
+/src/content/docs/architecture.md
 /src/content/docs/glossary.md
 /src/content/docs/running.md
 /src/content/docs/handover.md

@@ -168,7 +168,8 @@ func (s *Store) CreateToken(ctx context.Context, user, worker string) (string, e
 		SELECT id, $2, $3 FROM users WHERE name = $1
 		ON CONFLICT (user_id, name) DO UPDATE SET token_hash = excluded.token_hash, revoked_at = NULL,
 			kept_worktrees = CASE WHEN workers.revoked_at IS NULL THEN workers.kept_worktrees END,
-			kept_bytes = CASE WHEN workers.revoked_at IS NULL THEN workers.kept_bytes END`,
+			kept_bytes = CASE WHEN workers.revoked_at IS NULL THEN workers.kept_bytes END,
+			kept_leases = CASE WHEN workers.revoked_at IS NULL THEN workers.kept_leases END`,
 		user, worker, hash[:])
 	if err != nil {
 		return "", err
@@ -248,6 +249,15 @@ type Registration struct {
 	// worktrees; both are nil when the worker did not report them.
 	KeptWorktrees *int
 	KeptBytes     *int64
+	// Kept names those worktrees by job and lease; it counts only with the
+	// figures.
+	Kept []KeptLease
+}
+
+// KeptLease is the job and lease of the session that left a kept worktree.
+type KeptLease struct {
+	JobID   int64 `json:"job"`
+	LeaseID int64 `json:"lease"`
 }
 
 // RegisterWorker stores the tags, harnesses, slots, version, kept worktrees and
@@ -283,6 +293,13 @@ func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registra
 	} else if *keptWorktrees < 0 || *keptBytes < 0 {
 		return errors.New("store: the kept worktrees must not be negative")
 	}
+	var keptLeases []byte
+	if keptWorktrees != nil && len(reg.Kept) > 0 {
+		var err error
+		if keptLeases, err = json.Marshal(reg.Kept); err != nil {
+			return err
+		}
+	}
 	if reg.Version != "" && !protocol.ValidVersion(reg.Version) {
 		return errors.New("store: a version is a short text without control characters")
 	}
@@ -305,13 +322,13 @@ func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registra
 		err := tx.QueryRow(ctx, `
 			UPDATE workers w SET tags = $2, harnesses = $3, slots = $4, last_seen = $5, version = $6,
 				applied_settings = $7, max_slots = $8, refused_settings = $9,
-				kept_worktrees = $10, kept_bytes = $11,
+				kept_worktrees = $10, kept_bytes = $11, kept_leases = $12,
 				version_changes = w.version_changes + (old.version <> $6)::integer
 			FROM (SELECT id, version FROM workers WHERE id = $1 FOR UPDATE) old, users u
 			WHERE w.id = old.id AND u.id = w.user_id AND w.revoked_at IS NULL
 			RETURNING old.version, w.version_changes, u.name, w.name`,
 			workerID, tags, raw, reg.Slots, utc(s.now()), reg.Version,
-			reg.Revision, maxSlots, refused, keptWorktrees, keptBytes).Scan(&before, &change, &user, &name)
+			reg.Revision, maxSlots, refused, keptWorktrees, keptBytes, keptLeases).Scan(&before, &change, &user, &name)
 		if err != nil || before == reg.Version {
 			return err
 		}
