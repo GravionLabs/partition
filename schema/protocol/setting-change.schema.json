@@ -5,7 +5,7 @@
   "type": "object",
   "required": ["name", "revision", "value"],
   "properties": {
-    "name": { "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels"] },
+    "name": { "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels", "worker_defaults", "worker"] },
     "repo": { "$ref": "setting.schema.json#/$defs/repo" },
     "user": { "$ref": "#/$defs/name" },
     "worker": { "$ref": "#/$defs/name" },
@@ -37,7 +37,24 @@
         "name": { "const": "repository" },
         "user": false,
         "worker": false,
-        "value": { "$ref": "setting.schema.json#/$defs/repository" }
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/repository" }] }
+      }
+    },
+    {
+      "properties": {
+        "name": { "const": "worker_defaults" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/workerDefaults" }] }
+      }
+    },
+    {
+      "required": ["user", "worker"],
+      "properties": {
+        "name": { "const": "worker" },
+        "repo": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/workerSettings" }] }
       }
     },
     {

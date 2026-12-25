@@ -26,6 +26,13 @@ type ReactorRepositories interface {
 	Base(repo string) string
 	DependencyRepositories() []string
 	ProposalRepositories() []string
+	// Labels are the accept and skip labels of a repository.
+	Labels(repo string) config.Labels
+	// ProposalLabels are the names under which a proposal is found.
+	ProposalLabels(repo string) []string
+	// Rhythms are those of a kind of task, of the repositories that start new
+	// tasks.
+	Rhythms(kind string) []config.RepoRhythm
 }
 
 // ReadRepositories is one state of the repositories, as a server asks for
@@ -39,6 +46,8 @@ type ReadRepositories interface {
 	ReleaseRepositories() []string
 	// RouteStarts are the routes of partition.yaml in the order they are tried.
 	RouteStarts() []config.RouteStart
+	// Rhythms are those of a kind of task, as of ReactorRepositories.
+	Rhythms(kind string) []config.RepoRhythm
 }
 
 // fixedReactor are the repositories of ReactorOptions, which do not change.
@@ -56,6 +65,12 @@ func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
 }
 func (f fixedReactor) Accepting(string) bool { return true }
+
+// Rhythms are none: ReactorOptions set none.
+func (f fixedReactor) Rhythms(string) []config.RepoRhythm { return nil }
+func (f fixedReactor) Labels(string) config.Labels {
+	return config.DefaultLabels()
+}
 func (f fixedReactor) DependencyRepositories() []string {
 	return f.r.dependencyRepos
 }
@@ -68,6 +83,9 @@ func (f fixedReactor) Base(repo string) string {
 func (f fixedReactor) Repositories() []string         { return f.r.learnRepos }
 func (f fixedReactor) RedBaseRepositories() []string  { return f.r.redBaseRepos }
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
+func (f fixedReactor) ProposalLabels(string) []string {
+	return config.LabelNames(config.ProposalLabel, false)
+}
 
 // fixedRead are the repositories of Options, which do not change.
 type fixedRead struct {
@@ -78,6 +96,9 @@ type fixedRead struct {
 func (f *fixedRead) Users() map[string]string      { return f.users }
 func (f *fixedRead) Accepted() []string            { return slices.Sorted(maps.Keys(f.users)) }
 func (f *fixedRead) ReleaseRepositories() []string { return f.releases }
+
+// Rhythms are none: Options set none.
+func (f *fixedRead) Rhythms(string) []config.RepoRhythm { return nil }
 
 // RouteStarts are none: Options name no routes.
 func (f *fixedRead) RouteStarts() []config.RouteStart { return nil }

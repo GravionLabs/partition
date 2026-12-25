@@ -76,6 +76,18 @@ func (s *Store) WorkerExistsTx(ctx context.Context, tx Tx, user, worker string) 
 	return workerExists(ctx, tx, user, worker)
 }
 
+// WorkerActiveTx reports whether a user has a worker of that name that is
+// not removed or revoked, in the caller's transaction.
+func (s *Store) WorkerActiveTx(ctx context.Context, tx Tx, user, worker string) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var active bool
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM workers w JOIN users u ON u.id = w.user_id
+			WHERE u.name = $1 AND w.name = $2 AND w.revoked_at IS NULL)`, user, worker).Scan(&active)
+	return active, err
+}
+
 func workerExists(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, user, worker string) (bool, error) {
@@ -131,12 +143,10 @@ func (s *Store) CreateToken(ctx context.Context, user, worker string) (string, e
 	if worker == "" {
 		return "", errors.New("store: a worker needs a name")
 	}
-	secret := make([]byte, 32)
-	if _, err := rand.Read(secret); err != nil {
+	token, hash, err := newToken()
+	if err != nil {
 		return "", err
 	}
-	token := tokenPrefix + base64.RawURLEncoding.EncodeToString(secret)
-	hash := hashToken(token)
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	tag, err := s.pool.Exec(ctx, `
@@ -151,6 +161,16 @@ func (s *Store) CreateToken(ctx context.Context, user, worker string) (string, e
 		return "", fmt.Errorf("user %q: %w", user, ErrNotFound)
 	}
 	return token, nil
+}
+
+// newToken returns a new worker token and the hash that is stored of it.
+func newToken() (string, [32]byte, error) {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return "", [32]byte{}, err
+	}
+	token := tokenPrefix + base64.RawURLEncoding.EncodeToString(secret)
+	return token, hashToken(token), nil
 }
 
 // RevokeToken stops the token of a worker. Revoking twice is no error.
@@ -201,15 +221,40 @@ type Registration struct {
 	Slots     int
 	// Version is empty when the worker names none.
 	Version string
+	// Revision is that of the settings the worker applies; nil is a worker that
+	// does not follow settings.
+	Revision *int64
+	// MaxSlots is the bound of the machine for the slots; 0 is none.
+	MaxSlots int
+	// Refused are the settings the worker did not apply.
+	Refused []protocol.RefusedSetting
 }
 
-// RegisterWorker stores the tags, harnesses, slots and version of a worker and
-// marks it seen. A version that is not the one stored is recorded once as
+// RegisterWorker stores the tags, harnesses, slots, version and what it says
+// about its settings of a worker and marks it seen; what a registration leaves
+// out is none. Its leases stay. A version that is not the one stored is recorded once as
 // EventWorkerVersion, also the change to none. A revoked worker is
 // ErrRevokedToken.
 func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registration) error {
 	if reg.Slots < 0 {
 		return errors.New("store: slots must not be negative")
+	}
+	if reg.MaxSlots < 0 {
+		return errors.New("store: max slots must not be negative")
+	}
+	// NULL for a worker that does not follow settings and for none refused.
+	var maxSlots *int
+	var refused []byte
+	if reg.Revision != nil {
+		if reg.MaxSlots > 0 {
+			maxSlots = &reg.MaxSlots
+		}
+		if len(reg.Refused) > 0 {
+			var err error
+			if refused, err = json.Marshal(reg.Refused); err != nil {
+				return err
+			}
+		}
 	}
 	if reg.Version != "" && !protocol.ValidVersion(reg.Version) {
 		return errors.New("store: a version is a short text without control characters")
@@ -232,11 +277,13 @@ func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registra
 		// The lock makes two registrations at once record a change once.
 		err := tx.QueryRow(ctx, `
 			UPDATE workers w SET tags = $2, harnesses = $3, slots = $4, last_seen = $5, version = $6,
+				applied_settings = $7, max_slots = $8, refused_settings = $9,
 				version_changes = w.version_changes + (old.version <> $6)::integer
 			FROM (SELECT id, version FROM workers WHERE id = $1 FOR UPDATE) old, users u
 			WHERE w.id = old.id AND u.id = w.user_id AND w.revoked_at IS NULL
 			RETURNING old.version, w.version_changes, u.name, w.name`,
-			workerID, tags, raw, reg.Slots, utc(s.now()), reg.Version).Scan(&before, &change, &user, &name)
+			workerID, tags, raw, reg.Slots, utc(s.now()), reg.Version,
+			reg.Revision, maxSlots, refused).Scan(&before, &change, &user, &name)
 		if err != nil || before == reg.Version {
 			return err
 		}

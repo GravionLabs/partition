@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { page, pages, picture } from '../pages.mjs';
+import { page, pages, picture, source } from '../pages.mjs';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const written = new URL('../src/content/docs/page.md', import.meta.url);
@@ -9,7 +9,7 @@ const pictures = (markdown: string) => [...markdown.matchAll(/!\[([^\]]*)\]\(([^
 
 describe('the pictures of docs/', () => {
   it('are linked as files of the repository, not on GitHub, so that they are built below the base', () => {
-    const text = page('# T\n\n![A board.](images/board-light.png) and [a page](running.md)\n', 'D');
+    const text = page('# T\n\n![A board.](images/board-light.png) and [a page](running.md)\n', 'D', 'docs/t.md');
     expect(text).toContain('![A board.](../../../../docs/images/board-light.png) and [a page](/running)');
     expect(picture('https://example.org/a.png')).toBe('https://example.org/a.png');
   });
@@ -17,7 +17,7 @@ describe('the pictures of docs/', () => {
   it('are there, each with a text, on every published page', () => {
     let found = 0;
     for (const [name, description] of Object.entries(pages)) {
-      for (const [, alt = '', link = ''] of pictures(page(read(`../../docs/${name}.md`), description))) {
+      for (const [, alt = '', link = ''] of pictures(page(read(`../../${source(name)}`), description, source(name)))) {
         found++;
         expect(alt.length, link).toBeGreaterThan(20);
         expect(existsSync(new URL(link, written)), link).toBe(true);

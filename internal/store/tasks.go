@@ -21,6 +21,9 @@ type NewTask struct {
 	// Without one the task of the kind and repository that has not ended is
 	// meant, else a new one with its number as the cause.
 	Cause string
+	// PerInput says that without a cause only a task with the same input is
+	// that task: the input names what the task is about.
+	PerInput bool
 	// Input is what the prompt of the task says, Needs the tags its worker
 	// must have.
 	Input string
@@ -29,6 +32,9 @@ type NewTask struct {
 	// its input; both may be empty.
 	Ref   string
 	Given json.RawMessage
+	// Base and Limit are those of the request of a sync task.
+	Base  string
+	Limit int
 	// Requested is the type of the event that starts it, StepNew the step it
 	// starts in and Ended the steps of a task that is over.
 	Requested string
@@ -81,6 +87,9 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			"task:"+ref.Repo+"/"+task.Flow); err != nil {
 			return err
 		}
+		if err := s.refuseRemoved(ctx, tx, ref.Repo); err != nil {
+			return err
+		}
 		if task.Check != nil {
 			if err := task.Check(ctx, tx, ref.Repo); err != nil {
 				return err
@@ -96,8 +105,10 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 				ended = []string{}
 			}
 			err = tx.QueryRow(ctx, `
-				SELECT number FROM items WHERE repo = $1 AND kind = $2 AND flow_name = $3 AND step <> ALL($4)
-				ORDER BY number LIMIT 1`, ref.Repo, KindTask, task.Flow, ended).Scan(&ref.Number)
+				SELECT i.number FROM items i WHERE i.repo = $1 AND i.kind = $2 AND i.flow_name = $3 AND i.step <> ALL($4)
+					AND (NOT $5 OR EXISTS (SELECT 1 FROM events e WHERE e.item_repo = i.repo AND e.item_kind = i.kind
+						AND e.item_number = i.number AND e.type = $6 AND e.payload->>'input' = $7))
+				ORDER BY i.number LIMIT 1`, ref.Repo, KindTask, task.Flow, ended, task.PerInput, task.Requested, task.Input).Scan(&ref.Number)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -116,8 +127,10 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			Needs     []string        `json:"needs,omitempty"`
 			Ref       string          `json:"ref,omitempty"`
 			Given     json.RawMessage `json:"given,omitempty"`
+			Base      string          `json:"base,omitempty"`
+			Limit     int             `json:"limit,omitempty"`
 			AllowCost bool            `json:"allow_cost,omitempty"`
-		}{task.Flow, cause, task.Input, task.Needs, task.Ref, task.Given, task.AllowCost})
+		}{task.Flow, cause, task.Input, task.Needs, task.Ref, task.Given, task.Base, task.Limit, task.AllowCost})
 		if err != nil {
 			return err
 		}
@@ -163,6 +176,42 @@ func (s *Store) OpenTasks(ctx context.Context, repo, flowName, requested string,
 		tasks, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (OpenTask, error) {
 			t := OpenTask{Ref: ItemRef{Kind: KindTask}}
 			err := row.Scan(&t.Ref.Repo, &t.Ref.Number, &t.Cause)
+			return t, err
+		})
+		return err
+	})
+	return tasks, err
+}
+
+// CauseTask is a task with its cause and what it used.
+type CauseTask struct {
+	Ref   ItemRef
+	Cause string
+	Step  string
+	// Sessions is the number of sessions that count, Requested the position of
+	// the event that started it.
+	Sessions  int
+	Requested int64
+}
+
+// CauseTasks returns every task of a flow in a repository whose cause starts
+// with prefix, the oldest first. requested is the type of the event that
+// started them.
+func (s *Store) CauseTasks(ctx context.Context, repo, flowName, requested, prefix string) ([]CauseTask, error) {
+	var tasks []CauseTask
+	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT i.repo, i.number, coalesce(e.payload->>'cause', ''), i.step, i.sessions_used, e.position FROM items i
+			JOIN events e ON e.item_repo = i.repo AND e.item_kind = i.kind AND e.item_number = i.number AND e.type = $4
+			WHERE lower(i.repo) = lower($1) AND i.kind = $2 AND i.flow_name = $3
+				AND starts_with(coalesce(e.payload->>'cause', ''), $5::text)
+			ORDER BY i.number`, repo, KindTask, flowName, requested, prefix)
+		if err != nil {
+			return err
+		}
+		tasks, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (CauseTask, error) {
+			t := CauseTask{Ref: ItemRef{Kind: KindTask}}
+			err := row.Scan(&t.Ref.Repo, &t.Ref.Number, &t.Cause, &t.Step, &t.Sessions, &t.Requested)
 			return t, err
 		})
 		return err

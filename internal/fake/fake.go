@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -33,7 +34,7 @@ func appendEvent(ctx context.Context, log events.Log, typ, key string, item *sto
 // The same pair is one request.
 func (t *Tracker) RequestPlan(ctx context.Context, item store.ItemRef, text string, labelEvent int64) error {
 	return appendEvent(ctx, t.log, events.PlanRequested, events.PlanKey(item.Repo, item.Number, text, labelEvent, 0), nil,
-		events.Plan{Repo: item.Repo, Issue: item.Number, Label: "agent:plan", TextSHA256: text, LabelEvent: labelEvent})
+		events.Plan{Repo: item.Repo, Issue: item.Number, Label: config.DefaultPlanLabel, TextSHA256: text, LabelEvent: labelEvent})
 }
 
 // RemovePlanLabel records the removal of a plan label.
@@ -373,6 +374,9 @@ type pull struct {
 	conflicting bool
 	// person is why a person has to merge it.
 	person string
+	// base and defaultWorkflows are those of OpenSync.
+	base             string
+	defaultWorkflows bool
 }
 
 // Merge is one merge call of the dispatcher.
@@ -386,6 +390,12 @@ type Merge struct {
 // CodeHost holds pull requests and appends their events. It merges like
 // GitHub: only the head it is given, and it appends pull_request.merged.
 type CodeHost struct {
+	// The comments of release pull requests and the commits heads lack.
+	comments       map[string][]string
+	commentFailure error
+	lacking        map[[2]string]bool
+	closedReleases map[string]bool
+
 	log events.Log
 
 	mu         sync.Mutex
@@ -537,6 +547,47 @@ func (h *CodeHost) NeedsPerson(_ context.Context, repo string, number int, _ eve
 		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
 	return p.person, nil
+}
+
+// OpenSync opens a pull request of no item, as the session of a sync does, from
+// branch into base, with the workflow files of the default branch when
+// workflows says so and no other workflow files to leave to a person.
+func (h *CodeHost) OpenSync(repo string, number int, head, branch, base string, workflows bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pulls[pullKey(repo, number)] = &pull{head: head, branch: branch, base: base, defaultWorkflows: workflows}
+}
+
+// SyncChecks completes the checks of a pull request of no item. No event
+// says so, as for the pull request of a sync.
+func (h *CodeHost) SyncChecks(repo string, number int, conclusion string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pulls[pullKey(repo, number)].checks = conclusion
+}
+
+// SyncNeedsPerson refuses another branch or base and a head that lacks a
+// commit, see Lack, and else returns the reason NeedPerson set, unless the pull
+// request was opened with the workflow files of the default branch.
+func (h *CodeHost) SyncNeedsPerson(_ context.Context, repo string, number int, facts events.PullState, sync flow.SyncMerge) (string, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failFiles != nil {
+		return "", "", h.failFiles
+	}
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return "", "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	switch {
+	case p.base != sync.Base || p.branch != sync.Branch:
+		return flow.RefusedNotTheSync, "another pull request", nil
+	case h.lacking[[2]string{sync.Release, facts.Head}] || h.lacking[[2]string{sync.Default, facts.Head}]:
+		return flow.RefusedNotTheSync, "a head of the conflict is left out", nil
+	case p.person != "" && !p.defaultWorkflows:
+		return flow.RefusedWorkflowFiles, p.person, nil
+	}
+	return "", "", nil
 }
 
 // UnknownConflicts makes the next n reads leave open whether the pull request
@@ -947,4 +998,74 @@ func (t *Tracker) NotADependency(repo string, pull int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.notDependency[repo+"#"+strconv.Itoa(pull)] = true
+}
+
+// CommentRelease writes the comment with the mark on a pull request once, see
+// dispatcher.SyncHost.
+func (h *CodeHost) CommentRelease(_ context.Context, repo string, number int, mark, body string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.commentFailure != nil {
+		return h.commentFailure
+	}
+	key := pullKey(repo, number)
+	if slices.ContainsFunc(h.comments[key], func(c string) bool { return strings.HasPrefix(c, mark) }) {
+		return nil
+	}
+	if h.comments == nil {
+		h.comments = map[string][]string{}
+	}
+	h.comments[key] = append(h.comments[key], mark+"\n"+body)
+	return nil
+}
+
+// Comments returns the comments on a pull request.
+func (h *CodeHost) Comments(repo string, number int) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.comments[pullKey(repo, number)])
+}
+
+// FailComments makes every comment on a release pull request fail with err;
+// nil ends it.
+func (h *CodeHost) FailComments(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.commentFailure = err
+}
+
+// Lack makes head not contain the commit, as after a rebase or a squash; every
+// other head contains every commit.
+func (h *CodeHost) Lack(commit, head string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.lacking == nil {
+		h.lacking = map[[2]string]bool{}
+	}
+	h.lacking[[2]string{commit, head}] = true
+}
+
+// SetReleaseOpen closes a release pull request or opens it again; every other
+// one is open.
+func (h *CodeHost) SetReleaseOpen(repo string, number int, open bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closedReleases == nil {
+		h.closedReleases = map[string]bool{}
+	}
+	h.closedReleases[pullKey(repo, number)] = !open
+}
+
+// PullOpen reports whether the release pull request is open.
+func (h *CodeHost) PullOpen(_ context.Context, repo string, number int) (bool, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return !h.closedReleases[pullKey(repo, number)], nil
+}
+
+// Contains reports whether head contains the commit.
+func (h *CodeHost) Contains(_ context.Context, _, commit, head string) (bool, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return !h.lacking[[2]string{commit, head}], nil
 }

@@ -38,10 +38,24 @@ var shapes = map[string]string{
 	protocol.ResultProposals: `{"proposals": [{"cause": "at most 100 characters", "findings": ["<id of a finding>"], ` +
 		`"measure": "gate", "agents", "lesson" or "issue-text", "wording": "at most 2000 characters", ` +
 		`"helped": "at most 500 characters"}]}, none is a good result, and no other field than "summary"`,
+	protocol.ResultRefinement: `{"verdict": "fine", "changed" or "questions", "text_sha256": "<hash of the title and text you read>", ` +
+		`"title": "at most 256 characters", "body": "the complete body, at most 60000 characters", "blockers": ["#12" or "owner/repo#12"], ` +
+		`"size": "S", "M" or "L", "same_files": ["#13"], "parts": [{"title": "...", "body": "...", "blockers": ["#12" or "part 1"]}] ` +
+		`(optional, 2 to 10), "questions": [{"question": "at most 500 characters", "options": ["at most 500 characters"] (2 to 6), ` +
+		`"recommendation": <number of the option, from 1>, "reason": "at most 500 characters"}] (at most 10)} ` +
+		`and no other field than "summary"`,
 	protocol.ResultInvestigation: `{"report": {"summary": "at most 2000 characters", ` +
 		`"sections": [{"title": "at most 100 characters", "text": "at most 1500 characters"}] (at most 6), ` +
 		`"findings": [{"severity": "critical", "high", "medium" or "low", "security": true or false, "title": "at most 100 characters", ` +
 		`"place": "at most 200 characters", "evidence": "at most 600 characters", "proposal": "at most 500 characters"}] (at most 20), ` +
+		`"sources": ["at most 300 characters"] (at most 20), "untried": ["at most 200 characters"] (at most 10)}} ` +
+		`and no other field than "summary"`,
+	protocol.ResultProjectReview: `{"report": {"summary": "at most 2000 characters", ` +
+		`"findings": [{"part": "state", "gap", "improvement" or "comparison", "severity": "critical", "high", "medium" or "low", ` +
+		`"security": true or false, "title": "at most 100 characters", "evidence": "at most 600 characters", ` +
+		`"proposal": "at most 500 characters", "size": "S", "M" or "L", "url": "of a comparison, its page", ` +
+		`"path": "of every other part, at most 200 characters", "commit": "of every other part, the full commit id"}] (at most 20), ` +
+		`"projects": [{"name": "at most 100 characters", "url": "..."}] (at most 10), ` +
 		`"sources": ["at most 300 characters"] (at most 20), "untried": ["at most 200 characters"] (at most 10)}} ` +
 		`and no other field than "summary"`,
 	protocol.ResultReportCheck: `{"checks": [{"finding": <number of the finding>, "confirmed": true or false, ` +

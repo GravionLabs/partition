@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -32,7 +33,7 @@ import (
 
 // Defaults of Options.
 const (
-	DefaultRequestTimeout = 30 * time.Second
+	DefaultRequestTimeout = config.DefaultRequestTimeout
 	DefaultExpireEvery    = 10 * time.Second
 )
 
@@ -89,6 +90,12 @@ type Options struct {
 	// PersonStreams is how many event streams a signed-in person may have
 	// open on the web listener at once.
 	PersonStreams int
+	// ReachableRepositories reads the repositories the GitHub App can reach,
+	// see github.Client.ReachableRepositories; nil without a GitHub App.
+	ReachableRepositories func(context.Context) (protocol.ReachableRepositories, error)
+	// WorkerListener is how a worker reaches this dispatcher, for the steps of
+	// a new worker; without it no worker is added on the web listener.
+	WorkerListener WorkerListener
 	// Web is who signs in to the web app; without it WebHandler serves the
 	// app only.
 	Web *WebOptions
@@ -128,6 +135,10 @@ type Server struct {
 	keptTotals  totalsCache
 	keptTrends  totalsCache
 	costLogged  costLogged
+	// listReachable reads GitHub for reachable; nil without a GitHub App.
+	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
+	reachable      reachableList
+	workerListener WorkerListener
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -157,6 +168,9 @@ func New(opts Options) (*Server, error) {
 		streamWrite:  opts.StreamWriteTimeout,
 		viewerEvery:  opts.ViewerEvery,
 		flows:        flow.Builtin(),
+
+		listReachable:  opts.ReachableRepositories,
+		workerListener: opts.WorkerListener,
 	}
 	if s.repositories == nil {
 		set := &fixedRead{users: opts.RepoUsers, releases: opts.ReleaseRepos}
@@ -702,6 +716,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	// The name in the message is informational: the worker is the token's.
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
+		Revision: req.Revision, MaxSlots: req.MaxSlots, Refused: req.Refused,
 	})
 	if errors.Is(err, store.ErrRevokedToken) {
 		refuse(protocol.ReasonRevokedToken)
@@ -712,7 +727,8 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec.set(func(r *record) { r.outcome = "accepted" })
-	s.reply(w, r, http.StatusOK, &protocol.RegisterResponse{Header: header, Accepted: true, User: id.User, Worker: id.Worker})
+	s.reply(w, r, http.StatusOK, &protocol.RegisterResponse{Header: header, Accepted: true, User: id.User, Worker: id.Worker,
+		Settings: s.workerSettings(r, id)})
 }
 
 func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity) {
@@ -721,9 +737,14 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 		return
 	}
 	rec := recordOf(r.Context())
+	// The settings are read after the claim, and a job is given also without
+	// them.
+	answer := func(job *protocol.Job) {
+		s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header, Job: job, Settings: s.workerSettings(r, id)})
+	}
 	if s.draining.Load() {
 		rec.set(func(r *record) { r.outcome = "draining" })
-		s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header})
+		answer(nil)
 		return
 	}
 	claimed, err := s.store.ClaimJob(r.Context(), id.WorkerID, store.Capabilities{
@@ -740,7 +761,7 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 	}
 	if claimed == nil {
 		rec.set(func(r *record) { r.outcome = "no_job" })
-		s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header})
+		answer(nil)
 		return
 	}
 	job := &protocol.Job{
@@ -755,7 +776,7 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 		r.job, r.outcome = job.JobID, "leased"
 		r.item, r.role, r.lease = claimed.Item.String(), claimed.Session.Role, job.LeaseID
 	})
-	s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header, Job: job})
+	answer(job)
 }
 
 // leaseRef parses the lease of a message; an id this server never issued is
@@ -801,7 +822,8 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, id store.Iden
 	rec := recordOf(r.Context())
 	lost := func() {
 		rec.set(func(r *record) { r.outcome = "lease_lost" })
-		s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusLeaseLost})
+		s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusLeaseLost,
+			Settings: s.workerSettings(r, id)})
 	}
 	ref, ok := leaseRef(req.Lease)
 	if !ok {
@@ -819,7 +841,8 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, id store.Iden
 		return
 	}
 	rec.set(func(r *record) { r.outcome = "ok" })
-	s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires})
+	s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires,
+		Settings: s.workerSettings(r, id)})
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request, id store.Identity) {

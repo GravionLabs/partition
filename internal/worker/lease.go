@@ -18,6 +18,8 @@ var errLeaseLost = errors.New("the lease is lost")
 type lease struct {
 	client *client
 	ref    protocol.Lease
+	// asking takes the settings of an answer, see Worker.asking.
+	asking func() func(*protocol.SentSettings)
 	// onLost stops the session.
 	onLost func()
 
@@ -58,8 +60,15 @@ func (l *lease) send(path string, req, resp protocol.Message, status func() prot
 
 func (l *lease) heartbeat(note string) error {
 	var resp protocol.HeartbeatResponse
-	return l.send(protocol.PathHeartbeat, &protocol.HeartbeatRequest{Header: header, Lease: l.ref, Note: note},
+	answered := func(*protocol.SentSettings) {}
+	if l.asking != nil {
+		answered = l.asking()
+	}
+	err := l.send(protocol.PathHeartbeat, &protocol.HeartbeatRequest{Header: header, Lease: l.ref, Note: note},
 		&resp, func() protocol.LeaseStatus { return resp.Status })
+	// Outside the lock of the sends: a path is checked on the disk.
+	answered(resp.Settings)
+	return err
 }
 
 // keep sends a heartbeat every interval until stop is closed, then flushes

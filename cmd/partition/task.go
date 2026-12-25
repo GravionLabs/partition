@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const taskUsage = "partition task start <kind> <owner/repo> [--cause <text>] [--needs <tag>] [--since <commit or time>] [--allow-cost]; partition task show <owner/repo#task-n>"
+const taskUsage = "partition task start <kind> <owner/repo> (project-review: <owner/repo>...) [--cause <text>] [--needs <tag>] [--issue <n>] [--since <commit or time>] [--allow-cost]; partition task show <owner/repo#task-n>"
 
 // commitForm is what --since takes for a commit; no time has this form.
 var commitForm = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
@@ -50,7 +51,8 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		return nil
 	})
 	sinceText := flags.String("since", "", "acceptance: try the items merged since this commit or time; observe, learn: the start of the period")
-	allowCost := flags.Bool("allow-cost", false, "observe only: start although a cost limit was passed")
+	issue := flags.Int("issue", 0, "refine only: the number of the issue")
+	allowCost := flags.Bool("allow-cost", false, "observe and project-review: start although a cost limit was passed")
 	// Flags may stand before and after the arguments.
 	var names []string
 	for rest := args[1:]; ; rest = flags.Args()[1:] {
@@ -62,21 +64,37 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		names = append(names, flags.Arg(0))
 	}
-	if len(names) != 2 || !repoForm.MatchString(names[1]) {
+	// Only a project review takes several repositories, one task for each.
+	if len(names) < 2 || len(names) > 2 && names[0] != flow.KindProjectReview ||
+		slices.ContainsFunc(names[1:], func(n string) bool { return !repoForm.MatchString(n) }) {
 		return usageError()
 	}
-	kind, repo := names[0], names[1]
+	kind, repos := names[0], names[1:]
+	// repo is the one repository of every other kind.
+	repo := repos[0]
 	observe, learn := kind == flow.KindObserve, kind == flow.KindLearn
 	if kind == flow.KindCandidate {
 		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindCandidate+" is started by a release: partition release start")
+		return 2
+	}
+	if kind == flow.KindSync {
+		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindSync+" is started by a conflict of a release pull request")
 		return 2
 	}
 	if *sinceText != "" && kind != flow.KindAcceptance && !observe && !learn {
 		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindAcceptance+", "+flow.KindObserve+" or "+flow.KindLearn+" takes --since")
 		return 2
 	}
-	if *allowCost && !observe {
-		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindObserve+" takes --allow-cost")
+	if *allowCost && !observe && kind != flow.KindProjectReview {
+		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindObserve+" or "+flow.KindProjectReview+" takes --allow-cost")
+		return 2
+	}
+	if kind == flow.KindRefine && *issue <= 0 {
+		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindRefine+" needs --issue <n>, the number of an issue")
+		return 2
+	}
+	if kind != flow.KindRefine && *issue != 0 {
+		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindRefine+" takes --issue")
 		return 2
 	}
 	if observe && *sinceText == "" {
@@ -115,7 +133,10 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	request := dispatcher.TaskRequest{Kind: kind, Repo: repo, Cause: *cause, Needs: needs}
+	request := dispatcher.TaskRequest{Kind: kind, Repo: repo, Cause: *cause, Needs: needs, AllowCost: *allowCost}
+	if kind == flow.KindRefine {
+		request.Input = "#" + strconv.Itoa(*issue)
+	}
 	if kind == flow.KindAcceptance {
 		var commit string
 		switch {
@@ -134,8 +155,20 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		request.Input = dispatcher.AcceptanceInput(since, merged)
 	}
+	if kind == flow.KindProjectReview {
+		// A repository that is refused does not stop the others.
+		code := 0
+		for _, repo := range repos {
+			request.Repo = repo
+			if request.Input, err = knownIssues(ctx, repo); err != nil {
+				code = fail(fmt.Errorf("reading the issues of %s: %w", repo, err))
+			} else if err = startTask(ctx, s, request, stdout); err != nil {
+				code = fail(fmt.Errorf("%s: %w", repo, err))
+			}
+		}
+		return code
+	}
 	if observe {
-		request.AllowCost = *allowCost
 		if request.Input, err = dispatcher.ObserveInput(ctx, s, repo, since, time.Now()); err != nil {
 			return fail(err)
 		}
@@ -151,25 +184,33 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 			return fail(err)
 		}
 	}
+	if err := startTask(ctx, s, request, stdout); err != nil {
+		return fail(err)
+	}
+	return 0
+}
+
+// startTask starts one task and says which it is.
+func startTask(ctx context.Context, s *store.Store, request dispatcher.TaskRequest, stdout io.Writer) error {
 	ref, started, err := dispatcher.StartTask(ctx, s, flow.Builtin(), request)
 	if err != nil {
-		return fail(err)
+		return err
 	}
 	if !started {
 		fmt.Fprintf(stdout, "%s is that task already; nothing was started.\n", ref)
-		return 0
+		return nil
 	}
-	fmt.Fprintf(stdout, "Started %s of kind %s. The running dispatcher goes on with it.\n", ref, kind)
-	if len(needs) > 0 {
+	fmt.Fprintf(stdout, "Started %s of kind %s. The running dispatcher goes on with it.\n", ref, request.Kind)
+	if needs := request.Needs; len(needs) > 0 {
 		found, err := s.HasWorkerWithTags(ctx, ref.Repo, needs)
 		if err != nil {
-			return fail(err)
+			return err
 		}
 		if !found {
 			fmt.Fprintf(stdout, "No worker for %s has the tags %s: the task waits until one does.\n", ref.Repo, strings.Join(needs, ", "))
 		}
 	}
-	return 0
+	return nil
 }
 
 // taskShowCommand runs partition task show: it prints what an ended task
@@ -207,6 +248,26 @@ func taskShowCommand(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	return 0
+}
+
+// knownIssues reads what is known of a repository with the login of the person,
+// as issue ready does, and returns the input of a project review.
+func knownIssues(ctx context.Context, repo string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, issueTimeout)
+	defer cancel()
+	token, err := personToken(ctx)
+	if err != nil {
+		return "", err
+	}
+	client, err := github.NewPersonClient(token, github.ClientOptions{APIURL: githubAPIURL})
+	if err != nil {
+		return "", err
+	}
+	open, declined, err := client.KnownIssues(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	return dispatcher.ProjectReviewInput(open, declined), nil
 }
 
 // commitTime reads a commit with the login of the person, as issue ready does.

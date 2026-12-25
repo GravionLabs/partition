@@ -58,6 +58,9 @@ func newReactOn(t *testing.T, e *env, opts ReactorOptions, tags ...string) *reac
 	if opts.CodeHost == nil {
 		opts.CodeHost = host
 	}
+	if opts.Sync == nil {
+		opts.Sync = host
+	}
 	if opts.Now == nil {
 		opts.Now = e.clock.Now
 	}

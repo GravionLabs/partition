@@ -46,6 +46,10 @@ const (
 	// instance.
 	SettingAcceptLabel = "accept_label"
 	SettingSkipLabels  = "skip_labels"
+	// SettingWorkerDefaults are the settings of every worker, a setting of the
+	// instance; SettingWorker those of one worker, which count before them.
+	SettingWorkerDefaults = "worker_defaults"
+	SettingWorker         = "worker"
 )
 
 // Why a request about settings is refused: the value of "error" in the
@@ -352,6 +356,79 @@ func DecodeUnpause(data []byte) (PauseRequest, error) {
 	return decodeWrite[PauseRequest]("unpause.schema.json", data)
 }
 
+// PathWorkers takes the changes of workers of an admin, on the web listener.
+const PathWorkers = "/v1/workers"
+
+// The actions of a WorkerChange.
+const (
+	WorkerAdd      = "add"
+	WorkerNewToken = "new_token"
+	WorkerRemove   = "remove"
+)
+
+// Why a change of a worker is refused, beside RefusedNoRight, RefusedInvalid,
+// RefusedTooLarge, RefusedInvalidValue and RefusedNoWorker.
+const (
+	// RefusedWorkerExists: a worker of the name is not removed.
+	RefusedWorkerExists = "worker_exists"
+	// RefusedNoUser: there is no such user.
+	RefusedNoUser = "no_user"
+	// RefusedRunningSessions: the worker runs sessions; see WorkerRefused.
+	RefusedRunningSessions = "running_sessions"
+	// RefusedNoListener: the dispatcher does not know how workers reach it.
+	RefusedNoListener = "no_listener"
+)
+
+// WorkerChange adds a worker, gives it a new token or removes it.
+type WorkerChange struct {
+	Action string `json:"action"`
+	User   string `json:"user"`
+	Worker string `json:"worker"`
+}
+
+// WorkerChangeResponse answers a WorkerChange. Token, Command and Config are
+// those of a new token, which no other answer says again.
+type WorkerChangeResponse struct {
+	Version int    `json:"version"`
+	User    string `json:"user"`
+	Worker  string `json:"worker"`
+	Token   string `json:"token,omitempty"`
+	// Command starts the worker, Config is a worker.yaml to begin with.
+	Command string `json:"command,omitempty"`
+	Config  string `json:"config,omitempty"`
+}
+
+// WorkerRefused refuses the removal of a worker with running sessions.
+type WorkerRefused struct {
+	Error    string          `json:"error"`
+	Sessions []WorkerSession `json:"sessions"`
+}
+
+// WorkerSession is a running session of a worker.
+type WorkerSession struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Kind   string `json:"kind"`
+	Role   string `json:"role"`
+}
+
+// DecodeWorkerChange reads the body of a change of a worker.
+func DecodeWorkerChange(data []byte) (WorkerChange, error) {
+	return decodeWrite[WorkerChange]("worker-change.schema.json", data)
+}
+
+// ValidateWorkerChangeResponse and ValidateWorkerRefused check an answer
+// against its schema.
+func ValidateWorkerChangeResponse(data []byte) error {
+	_, err := check("worker-change-response.schema.json", data)
+	return err
+}
+
+func ValidateWorkerRefused(data []byte) error {
+	_, err := check("worker-refused.schema.json", data)
+	return err
+}
+
 // DecodeSlots reads the body of a limit of slots.
 func DecodeSlots(data []byte) (SlotsRequest, error) {
 	return decodeWrite[SlotsRequest]("slots.schema.json", data)
@@ -428,6 +505,37 @@ type ReadState struct {
 	// Releases are, of each repository, the open release and the last ended
 	// one (ADR 0008). A dispatcher of an older release sends none.
 	Releases []ReadRelease `json:"releases,omitzero"`
+	// Rhythms are those of the reader's repositories. A dispatcher of an older
+	// release sends none, and none without a rhythm.
+	Rhythms []ReadRhythm `json:"rhythms,omitzero"`
+}
+
+// Why no task of a rhythm starts.
+const (
+	RhythmPaused     = "paused"
+	RhythmOpen       = "task_open"
+	RhythmDailyLimit = "daily_cost_limit"
+	RhythmCostLimit  = "cost_limit"
+	RhythmWaiting    = "waiting"
+	RhythmUnread     = "github_unread"
+	RhythmRefused    = "refused"
+)
+
+// ReadRhythm is the rhythm of a kind of task in a repository.
+type ReadRhythm struct {
+	Repo       string `json:"repo"`
+	Kind       string `json:"kind"`
+	EveryWeeks int    `json:"every_weeks"`
+	At         string `json:"at"`
+	TimeZone   string `json:"time_zone"`
+	// NextDue is when the next task is due; in the past while it does not
+	// start.
+	NextDue time.Time `json:"next_due"`
+	// Code, one of the Rhythm codes, and Reason say why none starts.
+	Code   string `json:"code,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	// Skipped says why the last due start was left out.
+	Skipped string `json:"skipped,omitempty"`
 }
 
 // ReadRelease is a release of the state.
@@ -541,10 +649,20 @@ type ReadWorker struct {
 	Version string `json:"version,omitempty"`
 	// VersionDiffers is set when the versions of the worker and of the
 	// dispatcher are both known and are not the same.
-	VersionDiffers bool     `json:"version_differs,omitempty"`
-	Tags           []string `json:"tags"`
-	Slots          int      `json:"slots"`
-	Used           int      `json:"used"`
+	VersionDiffers bool `json:"version_differs,omitempty"`
+	// FollowsSettings says that the worker names the revision of the settings
+	// it applies; one of an older release does not. The four fields after it
+	// are only of a worker that does, and a dispatcher of an older release
+	// sends none of the five.
+	FollowsSettings  bool   `json:"follows_settings"`
+	SettingsRevision *int64 `json:"settings_revision,omitempty"`
+	// SettingsCurrent says whether the applied revision is the one that holds.
+	SettingsCurrent *bool            `json:"settings_current,omitempty"`
+	MaxSlots        int              `json:"max_slots,omitempty"`
+	RefusedSettings []RefusedSetting `json:"refused_settings,omitempty"`
+	Tags            []string         `json:"tags"`
+	Slots           int              `json:"slots"`
+	Used            int              `json:"used"`
 	// Free is what the worker may still take, under its limit if it has one.
 	Free int `json:"free"`
 	// Limit is the number of its slots it may use, absent where its maximum
@@ -584,6 +702,9 @@ type ReadItem struct {
 	User           string `json:"user"`
 	Step           string `json:"step"`
 	HandoverReason string `json:"handover_reason,omitempty"`
+	// HandoverSince is when the item was handed over, only for an item in the
+	// step handover. A dispatcher of an older release does not send it.
+	HandoverSince *time.Time `json:"handover_since,omitempty"`
 	// Inactive says why nobody has to do anything for an item that is not
 	// merged, one of the Inactive codes; absent for every other item.
 	Inactive     string `json:"inactive,omitempty"`
@@ -693,8 +814,13 @@ type ReadTotals struct {
 	MergedByHand int       `json:"merged_by_hand"`
 	Handovers    int       `json:"handovers"`
 	// MedianLeadSeconds is null when partition merged no item in the period.
-	MedianLeadSeconds *int64   `json:"median_lead_seconds"`
-	Cost              ReadCost `json:"cost"`
+	MedianLeadSeconds *int64 `json:"median_lead_seconds"`
+	// MedianWaitedForStartSeconds and MedianStartToMergedSeconds split the
+	// lead time at the first session of each item; null when no merged item
+	// had one.
+	MedianWaitedForStartSeconds *int64   `json:"median_waited_for_start_seconds"`
+	MedianStartToMergedSeconds  *int64   `json:"median_start_to_merged_seconds"`
+	Cost                        ReadCost `json:"cost"`
 }
 
 // ReadCost is the cost of the sessions of a period that ended.
@@ -727,8 +853,13 @@ type ReadTrendFigures struct {
 	MergedByHand int `json:"merged_by_hand"`
 	Handovers    int `json:"handovers"`
 	// MedianLeadSeconds is null when partition merged no item.
-	MedianLeadSeconds *int64   `json:"median_lead_seconds"`
-	Cost              ReadCost `json:"cost"`
+	MedianLeadSeconds *int64 `json:"median_lead_seconds"`
+	// MedianWaitedForStartSeconds and MedianStartToMergedSeconds split the
+	// lead time at the first session of each item; null when no merged item
+	// had one.
+	MedianWaitedForStartSeconds *int64   `json:"median_waited_for_start_seconds"`
+	MedianStartToMergedSeconds  *int64   `json:"median_start_to_merged_seconds"`
+	Cost                        ReadCost `json:"cost"`
 	// WorkingSeconds and WaitingSeconds are null when no item was open.
 	WorkingSeconds *int64 `json:"working_seconds"`
 	WaitingSeconds *int64 `json:"waiting_seconds"`

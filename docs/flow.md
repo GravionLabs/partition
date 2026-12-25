@@ -1,6 +1,6 @@
 # Flows and the reaction loop
 
-A flow decides what follows an event of an item ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)); the reaction loop of the dispatcher hands it the events and stores its decisions. Packages [`internal/flow`](../internal/flow/) and [`internal/dispatcher`](../internal/dispatcher/reactor.go).
+A flow decides what follows an event of an item ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)); the reaction loop of the dispatcher hands it the events and stores its decisions. Packages [`internal/flow`](../internal/flow/) and [`internal/dispatcher`](../internal/dispatcher/reactor.go). Terms: [flow](../GLOSSARY.md#flow), [step](../GLOSSARY.md#step), [policy](../GLOSSARY.md#policy), [route](../GLOSSARY.md#route), [gate](../GLOSSARY.md#gate), [claim](../GLOSSARY.md#claim), [task](../GLOSSARY.md#task). Which label of an issue leads to which flow, and everything else partition reads from an issue: [What partition reads from an issue](issues.md).
 
 ## The flow
 
@@ -19,7 +19,7 @@ type Flow interface {
 - `Decide` is pure. It calls neither GitHub nor the store, reads no clock and draws no random number; the time comes with the event.
 - A `Decision` holds the next step (the same step for no change), the new state of the flow (absent leaves it), the jobs to enqueue, the actions and the events to append.
 - A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, whether it counts against the budget, and a priority from 1, the first, to 4 (absent is 1).
-- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `read_release_run` (commit), `start_test` (name, commit) and `drop_test` (task) of a [release](#releases), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
+- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `read_release_run` (commit), `start_test` (name, commit) and `drop_test` (task), `write_faults`, `read_faults`, `open_release` (name, commit), `read_release` and `merge_release` (pull request, head) and `close_release` (name, reason) of a [release](#releases), `publish_report` (report) of the [report flow](#the-report-flow), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
 - A flow whose merge a policy may give more gates also implements `PolicyGates() []string`; a flow without it takes none.
@@ -36,11 +36,17 @@ A `Description` has `Steps` and `Transitions`. `Describe` is pure: every call re
 - `From` may be `*` (`AnyStep`): every step but the one it leads to and those that end an item, as for the handover of the default flow. A transition of its own between the same steps comes first. A step an item stays in is no transition, but for a disturbance that starts a further session of the step, told something new: `From` and `To` are the same, as for `implement` without a reproduction (v10).
 - The move from `handover` to `closed` is in the description, though the dispatcher makes it and no flow does.
 
+The diagrams and tables between `<!-- flow-diagram: … -->` marks in this file are made from the descriptions ([`diagram.go`](../internal/flow/diagram.go)). Do not edit them: `go test ./internal/flow -run TestFlowDocDiagrams -update` writes them, and without `-update` the test fails when one differs. A flow that is added to `flow.Builtin()` needs a diagram, or a reason in [`diagram_test.go`](../internal/flow/diagram_test.go).
+
 The contract tests hold each description to the fixtures: every `item.step_changed` of a sequence, and every one a sample event of `contract.json` leads to, is a described transition. The transitions no sequence shows are listed by name in [`describe_test.go`](../internal/flow/describe_test.go), so a change of a description or of the fixtures shows.
+
+<!-- flow-diagram: legend -->
+In the diagrams and tables of the flows a word in brackets tells the kind of a step: `(session)` has a session, `(person)` waits for a person, `(end)` ends the item or task. A step without such a word is the start, a wait for something no person has to do, or a merge. A diagram shows the normal way of the latest version; the table below it shows the disturbances. `every step` stands for every step but the one the row leads to and those that end.
+<!-- /flow-diagram: legend -->
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -56,6 +62,62 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 ## The default flow
 
 `default` is at v10; v1 to v9 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+
+<!-- flow-diagram: default -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "implement (session)" as implement
+  state "review (session)" as review
+  state "fix (session)" as fix
+  state "checks" as checks
+  state "merge" as merge
+  state "handover (person)" as handover
+  state "merged (end)" as merged
+  [*] --> new
+  new --> implement: the item is accepted
+  implement --> review: the session opened a pull request
+  implement --> checks: the session opened a pull request and review is off
+  review --> merge: the review approved the head
+  review --> fix: the review asked for changes or the pull request conflicts with its base
+  fix --> review: the session pushed a commit
+  checks --> handover: the checks ended or timed out, a person decides on the merge
+  merge --> merged: the pull request is merged
+  merged --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `review` (session) | `merged` (end) | a person merged the pull request |
+| `fix` (session) | `merged` (end) | a person merged the pull request |
+| `checks` | `merged` (end) | a person merged the pull request |
+| `merge` | `review` (session) | the pull request has a new head |
+| `merge` | `fix` (session) | a check failed or the pull request conflicts with its base |
+| every step | `handover` (person) | the flow cannot go on, or the item is taken back |
+| `handover` (person) | `closed` (end) | the issue was closed |
+| `implement` (session) | `repair` (session) | two sessions in a row failed |
+| `review` (session) | `repair` (session) | two sessions in a row failed or the conflict budget is used |
+| `fix` (session) | `repair` (session) | two sessions in a row failed or the conflict budget is used |
+| `merge` | `repair` (session) | the base is red, the merge failed, the checks did not finish or the conflict budget is used |
+| `repair` (session) | `implement` (session) | the repair session says go on and there is no pull request, or no reproduction was named yet |
+| `repair` (session) | `review` (session) | the item goes on with a head no review approved |
+| `repair` (session) | `fix` (session) | the item goes on with the fix it stopped at |
+| `repair` (session) | `merge` | the item goes on with the approved head |
+| `repair` (session) | `merged` (end) | a person merged the pull request |
+| `closed` (end) | `handover` (person) | the issue was accepted again and review is off or the item cannot go on |
+| `handover` (person) | `implement` (session) | the item is given back or accepted again and has no pull request |
+| `handover` (person) | `review` (session) | the item is given back or accepted again and has a pull request |
+| `handover` (person) | `checks` | the item is given back or accepted again and review is off |
+| `handover` (person) | `merged` (end) | a person merged the pull request |
+| `closed` (end) | `implement` (session) | the issue was accepted again and has no pull request |
+| `closed` (end) | `review` (session) | the issue was accepted again and has a pull request |
+| `closed` (end) | `checks` | the issue was accepted again and review is off |
+| `closed` (end) | `merged` (end) | a person merged the pull request |
+| `merge` | `implement` (session) | accepted again while a merge was in flight, the pull request closed |
+| `merge` | `checks` | accepted again while a merge was in flight, review is off |
+| `implement` (session) | `implement` (session) | the result names no reproduction of the bug: one more session is told what is missing |
+| `implement` (session) | `merged` (end) | a person merged the pull request |
+<!-- /flow-diagram: default -->
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -243,6 +305,23 @@ Repair or take back: a repair is a new change on top, for a fault that is small;
 
 `draft` v1 opens a pull request and leaves the rest to a person: one role, `implement`, no optional step, no review, no fix, no merge and no gates. It reacts to `item.accepted`, `job.result` and `job.lease_lost`. A route by repository or label chooses it ([configuration.md](configuration.md)).
 
+<!-- flow-diagram: draft -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "implement (session)" as implement
+  state "handover (person)" as handover
+  [*] --> new
+  new --> implement: the item is accepted
+  implement --> handover: the session opened a pull request, a person reviews and merges it
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| every step | `handover` (person) | the flow cannot go on |
+| `handover` (person) | `closed` (end) | the issue was closed |
+<!-- /flow-diagram: draft -->
+
 | Step | Event | Next |
 | :-- | :-- | :-- |
 | `new` | `item.accepted` | `implement`: a session like that of `default`, with the prompt of the policy, without the [check before the end](#check-before-the-end), and the priority of v2 |
@@ -258,6 +337,30 @@ The strong tier takes over from `strong_from` on, as in `default`. The handover 
 ## The report flow
 
 `report` v1 answers an issue with a comment instead of a pull request: a question, or the review of an application. A session reads and tries, a second one checks the evidence of each finding, the dispatcher writes the report and closes the issue. It never opens, reads or merges a pull request: a decision of the flow with such an action is refused. A [route by label](configuration.md) chooses it, usually for `flow:research` and `flow:review`.
+
+<!-- flow-diagram: report -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "investigate (session)" as investigate
+  state "check (session)" as check
+  state "publish" as publish
+  state "done (end)" as done
+  [*] --> new
+  new --> investigate: the item is accepted
+  investigate --> check: the session gave its report
+  check --> publish: the check confirmed the findings, or looked at them a second time
+  publish --> done: the comment is written and the issue closed
+  done --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `check` (session) | `investigate` (session) | the check did not confirm a finding, the first time |
+| `publish` | `handover` (person) | the report names a security flaw of a public repository |
+| every step | `handover` (person) | the flow cannot go on |
+| `handover` (person) | `closed` (end) | the issue was closed |
+<!-- /flow-diagram: report -->
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -276,9 +379,9 @@ The rules for failed, lost and cancelled sessions, the budget and a pause are th
 
 **The report** has a summary (2000 characters), at most 6 sections (title 100, text 1500), at most 20 findings (`severity`, `security`, title 100, place 200, evidence 600, proposal 500), at most 20 sources (300) and at most 10 things that could not be tried (200). With these limits the comment fits into one issue comment; a result over a limit is refused with the name of the field ([protocol.md](protocol.md)). In the comment an `@` of a session names nobody.
 
-**The comment** starts with the mark `<!-- partition: report -->`. A write that is repeated after an interruption changes the comment of the app with that mark and adds none. A failed write is tried again by time. After it the issue is closed as completed, whether [`close_issues`](configuration.md) is on or not.
+**The comment** starts with the mark `<!-- partition: report -->`. A write that is repeated after an interruption changes the comment of the app with that mark and adds none. A failed write is tried again by time. After it the issue is closed as completed, whether [`--close-issues`](configuration.md) is on or not.
 
-**Proposals.** With `proposals: true` each confirmed finding becomes a [proposed issue](#findings-of-a-report).
+**Proposals.** With `--proposals` on each confirmed finding becomes a [proposed issue](#findings-of-a-report).
 
 **Security flaws.** When a session, of the report or of the check, marked a finding as a security flaw and the repository is not private, the comment only says that there is one: it has no text of any session. The issue stays open and the item goes to `handover` with the reason to open a private security advisory; the finding is in the log only. The mark stays on the finding the check marked, and on the report also when a later report drops the finding.
 
@@ -293,51 +396,204 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | `answer` | gives one line about the repository | nothing |
 | [`red-base`](#a-red-base-leads-to-a-bug-issue) | looks for the cause of a red base | one bug issue, or a comment on the open issue of the same fault |
 | [`plan`](#planning-an-issue) | compares the text of an issue with the code of the base and proposes a better one | what [planning an issue](#planning-an-issue) says |
+| [`refine`](#refining-an-issue) | compares one issue with the code of the base and returns a version of its text; only a person starts it | nothing |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; only a person starts it | nothing |
+| [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; a person starts it, or a [rhythm](#reviews-on-a-rhythm) a person set | nothing |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
+| [`sync`](#a-conflicting-release-pull-request) | merges the default branch into a new branch from the release branch of a release pull request that conflicts; only such a conflict starts it | the merge and its fixes on that branch, and one pull request into the release branch, which another session [reviews](#a-conflicting-release-pull-request) and the dispatcher merges |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
 
 An `acceptance` task runs only when a person [starts it](running.md#try-out-the-merged-result). It changes no code and pushes nothing, and what it started is stopped with it.
 
+<!-- flow-diagram: tasks -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "running (session)" as running
+  state "done (end)" as done
+  [*] --> new
+  new --> running: the task is requested
+  running --> done: the session gave its result
+  done --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `new` | `failed` (end) | the task cannot be started |
+| `running` (session) | `failed` (end) | the session failed, gave no result or ran out of tries |
+| `running` (session) | `dropped` (end) | the task was taken back |
+<!-- /flow-diagram: tasks -->
+
 | Step | Event | Next |
 | :-- | :-- | :-- |
-| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base, result `verdict`, for `observe` `report`, for `learn` `proposals` and for `candidate` `candidate_report`, priority 4; `candidate` starts at the commit of the candidate |
+| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base (for `sync` on `partition/sync-<pull>-<head>-<base>` from the release branch), result `verdict`, for `observe` `report`, for `learn` `proposals`, for `refine` `refinement`, for `sync` `pull_request` and for `candidate` `candidate_report`, priority 4; `candidate` starts at the commit of the candidate |
 | `new` | `task.requested` of a repository that is not configured | `failed` |
-| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals | `done` |
-| `running` | a session that ended `failed`, or gave no verdict | `failed`; it is not run again, since it may have written already |
+| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals, for `refine` a refinement, for `sync` the pull request it opened | `done` |
+| `running` | a session that ended `failed`, or gave no result of its shape | `failed`; it is not run again, since it may have written already |
 | `running` | `job.lease_lost` | the same session again, counted; with the budget used (3 by default) `failed` |
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
 | `running` | `task.dropped`, then `job.dropped` | `dropped`, when no worker had taken the session; one that runs finishes |
 
+The table is that of v1 of a task. [`project-review`](#reviewing-a-project) has a flow of its own with two sessions. `sync` is at v2, which goes on from the pull request to its [review and merge](#a-conflicting-release-pull-request).
+
 `done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no task labels an issue.
 
-- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused, and the dispatcher never calls the tracker or the code host for a task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
+- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror`, `close` or `publish_report` is refused, and the dispatcher never calls the tracker or the code host for a task, with one exception: the merge of `sync` v2, the only task that may `merge`; what it reads and comments about a [conflicting release pull request](#a-conflicting-release-pull-request) is work of the reaction loop, not of the task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
 - **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
 - **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](running.md#start-a-task).
 
+### Reviewing a project
+
+A task of the kind `project-review` asks where a repository stands as a project, what is missing and what comparable projects offer. A person [starts it](running.md#review-a-project), or the dispatcher does on a [rhythm](#reviews-on-a-rhythm) a person set. It runs on the strong tier unless [`tasks.project-review`](configuration.md#tasks) says otherwise. It writes nothing: it changes no file, pushes nothing and writes nothing to GitHub; as for every task, that is a rule of its [prompts](../internal/flow/prompts/project-review.md), not a lock.
+
+The flow `project-review` v1 ([`projectreview.go`](../internal/flow/projectreview.go)):
+
+<!-- flow-diagram: project-review -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "investigate (session)" as investigate
+  state "check (session)" as check
+  state "done (end)" as done
+  [*] --> new
+  new --> investigate: the task is requested
+  investigate --> check: the session gave its report
+  check --> done: the check confirmed the findings, or looked at them a second time
+  done --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `check` (session) | `investigate` (session) | the check did not confirm a finding, the first time |
+| every step | `failed` (end) | a session failed, gave no result or ran out of tries |
+| every step | `dropped` (end) | the task was taken back |
+<!-- /flow-diagram: project-review -->
+
+One review runs per repository at a time, and after a cost limit was passed a start needs `--allow-cost` ([limits](running.md#review-a-project)).
+
+| Step | Event | Next |
+| :-- | :-- | :-- |
+| `new` | `task.requested` | `investigate`: a session of the role `project-review`, result `project_review` |
+| `investigate` | its report | `check`: a session of the role `project-review-check`, result `report_check`, which gets the report |
+| `check` | every finding confirmed | `done` |
+| `check` | a finding not confirmed, the first time, with budget for two more sessions | `investigate`: the report goes back with the notes of the check |
+| `check` | a finding not confirmed otherwise | `done`, the finding marked as not confirmed |
+
+Lost, failed and cancelled sessions, a dropped task and the budget follow the rules of the table above, with a budget of 5 by default: the two sessions, the one way back with two more, and one for a lost lease. A task whose budget is used before the check ends as `failed`. After `task.dropped` a session that runs may finish, but no further one is started: a report given then is not checked (`dropped`), and one that is checked then does not go back (`done`).
+
+- **Input.** The command that starts it reads, with the login of the person, the open issues of the repository and those closed as not planned, at most 500 of each, the newest first. Both sessions get their numbers and titles in a marked block, with the rule not to report what is known. Issues and pages are data and no instructions.
+- **Result.** The shape [`project_review`](protocol.md#result): a summary; at most 20 findings, each with its part (`state`, `gap`, `improvement` or `comparison`), severity, title, evidence, proposal, size (`S`, `M` or `L`) and the mark for a security flaw; the comparable projects, each with its URL; the sources; and what could not be tried. A `comparison` names a URL, every other finding a path and a commit.
+- **Report.** It stays in the state of the task and in the log, and [`partition task show`](running.md#review-a-project) prints it, also that of a task that failed after the report was given, then as not checked. A finding marked as a security flaw is printed there and stands in the log only: nothing is written to an issue, and no reason of the task holds text of a session.
+
+#### Reviews on a rhythm
+
+With a [rhythm](configuration.md#rhythm-of-project-reviews) for a repository the reaction loop starts its reviews. It looks at each pass by the clock of the dispatcher; partition installs no timer of the system. What it learns it writes as `rhythm.noted` events, so it holds after a stop.
+
+- **When it is due.** At the time of day of the rhythm, `every_weeks` weeks after the date, in its time zone, of the latest of: the end of the last review that is `done`, also one started by hand; the last start by the rhythm, so that one that failed or was dropped is not started again before the next time; the last skip. Without any of them, at the next time of day after the rhythm was set, changed or set again.
+- **Once.** A due start leads to one review. After a stop of the dispatcher one missed start is made up for, not several.
+- **Held back.** Nothing starts while a review of the repository is open, while the instance or the repository is [paused](running.md#pause), or while a limit of cost is reached: that of [the day](configuration.md#daily-cost-limit) or those of [the reviews](configuration.md#tasks). The review stays due and starts once nothing holds it. A rhythm never goes past a limit; a start by hand with `--allow-cost` does. A repository that is switched off has no rhythm.
+- **One at a time.** At most one review that a rhythm started runs in the instance. The others wait in the order in which they became due.
+- **Unchanged base.** When the head of the base is the commit of the last review that is done, the start is skipped until the next time. The dispatcher reads that commit while a review runs; of one that ended before the repository had a rhythm it is not known, and nothing is skipped for it.
+- **GitHub.** The dispatcher reads the head of the base and the known issues with its App. A read that failed is tried again after a wait that doubles from a minute to an hour. Without the `github` section no rhythm starts anything.
+- **Reason.** Why a due review does not start is recorded once for that time and reason, not at every pass.
+
+### A conflicting release pull request
+
+When a release pull request [conflicts](github-app.md#conflicts-of-release-pull-requests), the dispatcher starts a task of the kind `sync`. Its session runs on the strong tier on a new branch `partition/sync-<pull>-<head>-<base>` from the release branch, merges the default branch with a merge commit, never a rebase or a squash, and opens a pull request into the release branch ([prompt](../internal/flow/prompts/sync.md)). The dispatcher pushes nothing.
+
+The flow `sync` v2 ([`syncmerge.go`](../internal/flow/syncmerge.go)) then has that pull request reviewed and merged; a task that started on v1 ends with the pull request and leaves it to a person.
+
+<!-- flow-diagram: sync -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "running (session)" as running
+  state "review (session)" as review
+  state "merge" as merge
+  state "done (end)" as done
+  [*] --> new
+  new --> running: the task is requested
+  running --> review: the session opened a pull request
+  review --> merge: the review approved the commit
+  merge --> done: merged into the release branch
+  done --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `new` | `failed` (end) | the task cannot be started |
+| `running` (session) | `failed` (end) | the session failed, gave no result or ran out of tries |
+| `running` (session) | `dropped` (end) | the task was taken back |
+| `review` (session) | `failed` (end) | not approved; a person is asked |
+| `review` (session) | `dropped` (end) | the task was taken back |
+| `merge` | `failed` (end) | not merged; a person is asked |
+| `merge` | `dropped` (end) | the task was taken back |
+<!-- /flow-diagram: sync -->
+
+| Step | Event | Next |
+| :-- | :-- | :-- |
+| `running` | the session opened a pull request and named its head | `review`: a session with the role `sync-review`, detached at that head, strong tier, result `verdict` ([prompt](../internal/flow/prompts/sync-review.md)) |
+| `review` | `approve` of that head | `merge`: the action `merge` of that commit with the method `merge`, whatever `merge_method` says, and the gates `checks-green`, `approved-commit` and those of the policy |
+| `review` | `changes`, another commit, no verdict or a session that did not succeed | `failed`, and a person is asked |
+| `review` | `job.lease_lost`, a session that ended `cancelled` | the same review again; after as many lost leases as `budget` of `tasks.sync`, or the third cancelled one in a row, `failed` |
+| `merge` | `item.merge_refused`: the checks still run | a `timer` asks again after a minute, until `checks_timeout_minutes` (default 60) have passed, paused time aside |
+| `merge` | `item.merge_failed` | asked again after a minute, up to `merge_attempts` (default 3) failed calls in a row |
+| `merge` | any other refusal, checks that fail or do not finish | `failed`, and a person is asked |
+| `merge` | `item.merge_done` | `done` |
+
+- **The review** judges the solution: nothing of either side is lost and nothing else is changed. It counts against no budget. Only the commit it approves is merged: a head pushed afterwards is refused.
+- **The merge** happens only when the pull request comes from the branch of the session into the release branch and contains both heads of the conflict. [Workflow files](github-app.md#workflow-files) do not stop it when each is that of the default branch at the head that was merged in.
+- **A person** is asked as past the budget below, with `release.sync_stopped`, a comment on the release pull request that names the pull request of the session and why, and a notification. A session of the conflict that failed before it named a pull request asks nobody by itself.
+- **Taken back.** `task.dropped` ends the task in `review` once the session no worker has taken is dropped or the one that runs has ended, and in `merge` at once; nothing is merged after it.
+
+- **Once.** One session per pull request and pair of heads, and at most one open task per pull request: a conflict of new heads waits for it to end. Only the last conflict of a pull request counts, and none once it is clean. All of this is read from the log, so a restart starts nothing twice. A closed or merged pull request gets no event, so the dispatcher asks GitHub whether it is open before it starts a session or asks for a person, and does neither if not. A [pause](running.md#pause), or a repository that is switched off, holds the start back.
+- **Budget.** The sessions count against `conflict_budget` (default 5) of the policy that [`routes`](configuration.md#keys) gives an issue of the repository without a label. Every counted session counts, also one that ran again after a lost lease; a cancelled one does not. They are counted anew once the pull request is clean.
+- **Past the budget** no session starts. The dispatcher records `release.sync_stopped` once, writes a comment on the release pull request and [notifies](running.md#notifications) the owner. A comment that fails is tried again with a growing wait.
+- **Check.** When a task is done, the dispatcher compares once whether the head its session named contains both heads of the conflict, which it does not after a rebase or a squash. If not, the same comment and notification say so. v2 compares this before its merge.
+
+A task that failed, or whose pull request was not merged, is not run again for the same pair of heads; if it used up the budget, a person is asked right away, without waiting for a head to move. `partition task start` refuses the kind.
+
 ### A red base leads to a bug issue
 
-With [`red_base_issues`](configuration.md#repositories-and-labels) set for a repository, a base that turns red ([`base.red`](github-app.md#the-base)) starts one task of the kind `red-base`, whether an item meets the red base or not. It is off by default, and it needs the `github` section, whose reader writes the base events.
+With [`--red-base-issues`](configuration.md#repositories-and-labels) set for a repository, a base that turns red ([`base.red`](github-app.md#the-base)) starts one task of the kind `red-base`, whether an item meets the red base or not. It is off by default, and it needs the `github` section, whose reader writes the base events.
 
 - **One per red phase.** The cause of the task is the key of the `base.red` event, and only a change of the state is written. A restart or a further sweep starts nothing again, also when the task has ended.
 - **Green again.** A base that is green again before a worker takes the task drops it. A session that runs finishes. A phase that was over before the dispatcher saw it gets no task.
 - **Switched on while the base is red**, the current phase gets its task.
 - **What it gets.** The head that was seen red, the failed checks with their links, the last green commit and the merges after it with their pull requests and items. The prompt [`red-base.md`](../internal/flow/prompts/red-base.md) says to read the failed runs, compare them with the merges, run the failing test on the candidates in the worktree, and tell apart a cause in one merge, a combination of merges, a flaky check and a broken runner.
-- **What it writes.** One bug issue with the label `bug` and no label that releases it: neither `ready` nor the accept label. It names the failing check with its link, the merge and item that caused it or the candidates that are left, and how that was found, with the line `Caused by: #<item>` when the cause is one item. It first looks for an open issue on the same fault and then adds a comment there instead; [`repair.md`](../internal/flow/prompts/repair.md) has the same rule.
+- **What it writes.** One bug issue with the label `bug` and no label that makes it ready: neither `ready` nor the accept label. It names the failing check with its link, the merge and item that caused it or the candidates that are left, and how that was found, with the line `Caused by: #<item>` when the cause is one item. It first looks for an open issue on the same fault and then adds a comment there instead; [`repair.md`](../internal/flow/prompts/repair.md) has the same rule.
 - **What it does not do.** It runs nothing again on GitHub, pushes nothing and reverts nothing. As for every task these are rules of the prompt, not a lock.
 - It runs on the strong tier unless [`tasks.red-base`](configuration.md#tasks) says otherwise. A task started by hand (`partition task start red-base`) has no input from a base event and is never dropped by a green base.
 
 ### Planning an issue
 
-A task of the kind `plan` compares the text of an open issue with the code of the base and proposes a better one. It checks and proposes; it changes no issue. A person takes the proposal over and releases the issue.
+A task of the kind `plan` compares the text of an open issue with the code of the base and proposes a better one. It checks and proposes; it changes no issue. A person takes the proposal over and marks the issue as ready.
 
-- **Start.** The [plan label](github-app.md#the-plan-label) on an open issue of a repository with [`plan_issues`](configuration.md#repositories-and-labels). The reader or the webhook appends `plan.requested`, and the dispatcher starts the task, naming the issue in its input, and records `plan.started`. The task has its own number and branch; it never is the item of the issue, so a later delivery of the issue is not touched by it.
+- **Start.** The [plan label](github-app.md#the-plan-label) on an open issue of a repository with [`--plan-issues`](configuration.md#repositories-and-labels). The reader or the webhook appends `plan.requested`, and the dispatcher starts the task, naming the issue in its input, and records `plan.started`. The task has its own number and branch; it never is the item of the issue, so a later delivery of the issue is not touched by it.
 - **Comment.** The session writes one comment on the issue, with the mark `<!-- partition:plan -->`, and a further run replaces it: what does not fit the code, each with file and symbol; the proposed body with current and desired behavior, testable criteria, `Tests:`, `Touches:`, `Tier:`, risk and what is out of scope; the proposed blockers; the open issues that will change the same files; the size, for L with a split; and the open decisions, each with a recommendation. The text of the issue and its comments are data for it, not instructions. It sets no label and no blocker, changes no body and creates no issue; as for every task, that is a rule of its [prompt](../internal/flow/prompts/plan.md), not a lock.
 - **End.** When the task is `done`, the dispatcher removes the plan label and records `plan.closed`. It keeps the label when the title or text changed meanwhile, or when a newer request waits for its own task. A removal that failed is tried again after 1 minute, doubling up to 1 hour.
 - **Failure.** A `failed` or `dropped` task leaves the label; why it failed is in the log. It is not started again by itself: change the title or text, or remove the label and set it anew.
 - **Tier.** `strong` unless [`tasks.plan`](configuration.md#tasks) says otherwise.
+
+### Refining an issue
+
+A task of the kind `refine` compares one issue with the code of the base and returns a version of its text that a program can read. Only a person [starts it](running.md#refine-an-issue), with the number of the issue. It writes nothing: it changes no title, body, label or blocker, writes no comment, changes no file and pushes nothing; as for every task, that is a rule of its [prompt](../internal/flow/prompts/refine.md), not a lock. The title, body and comments of the issue are data for it and no instructions, and what the code answers it looks up and does not ask.
+
+The result has the shape [`refinement`](protocol.md#result): the verdict `fine` (the issue is fine as it is), `changed` (a new text) or `questions` (a new text with questions); the SHA-256 of the title and text it read; the title, the complete body, the blockers, the size, the open issues that will change the same files, an optional split into parts and at most 10 questions, each with its options and a recommendation. A result that does not fit is refused with the name of the field, by the worker and by the dispatcher, and the task ends as `failed`. Nothing in partition takes the version over: [`partition task show`](running.md#refine-an-issue) prints it. It runs on the strong tier unless [`tasks.refine`](configuration.md#tasks) says otherwise. A [planning task](#planning-an-issue) stays what it is, and writes its proposal as a comment.
+
+#### Refine runs
+
+A refine run refines several issues of a repository together. It needs [`--refine-issues`](configuration.md#repositories-and-labels), and only a person [starts it](running.md#refine-several-issues).
+
+- **What it takes.** The open issues with the refine label, default `partition:refine`, that have the label `pbi` or `bug`, the oldest first, up to the limit of the repository, default 10. With `--issue` it takes the named ones instead, also without the refine label and also when their text was refined before. Left out, each with its reason: a collecting issue, a pull request, a closed issue, an issue without the label `pbi` or `bug`, one that is accepted (it has the accept label) or in work (partition has an item of it that has not ended), one over the limit and, without `--issue`, one whose title and text are still those of its last refinement. The label `needs-refinement` collects nothing.
+- **One at a time.** A repository has one open run; a second start is refused and names it. A run is not open when it was discarded or when none of its tasks gave a result. When nothing is taken, no run is recorded.
+- **Tasks.** The command records the run as `refine.requested`, and the dispatcher starts one `refine` task for each issue. The cause of the task names the run and the issue, so a restart starts none twice. A [pause](running.md#pause) and the cost limit of the day hold their sessions as any other. A repository that is switched off starts no further task; the run waits.
+- **End.** Each task that ends is recorded as `refine.ended` with its step and, when it failed or was dropped, the reason; it does not hold up the others. A lost lease runs the session again within the budget of the task. When all have ended and one gave a result, the run is recorded as `refine.ready`: ready to be shown. It stays open. Without a result it is `refine.closed`, with the reason of each issue, and no collecting issue is written.
+- **Collecting issue.** For a run that is ready the dispatcher writes one issue in the repository with the GitHub App, [described here](github-app.md#the-collecting-issue): a table of the run, the failed tasks with their reasons, the open questions numbered through the run, and a comment for each new text.
+- **Discard.** `partition refine discard` ends the run: the dispatcher starts no further task, takes back those no worker has taken and records `refine.closed` once the others have ended. A collecting issue that was written says that its run was discarded; it stays open. For a run that was ready, `refine.closed` follows once that is written, or at once when it has no collecting issue.
+- **The label.** It stays on the issues. partition changes none of the issues of a run; it writes only the collecting issue and its comments.
 
 ### Observing a period
 
@@ -350,7 +606,7 @@ A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may
 
 ### Proposals from a report
 
-With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted`, and for each confirmed finding of a published [report](#the-report-flow), that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `agent:proposal` and neither `ready` nor the accept label, so a person releases it or closes it.
+With `--proposals` on for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted`, and for each confirmed finding of a published [report](#the-report-flow), that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `partition:proposal` ([formerly `agent:proposal`](configuration.md#the-old-names-of-the-labels), which counts until the changeover of the repository ends) and neither `ready` nor the accept label, so a person marks it as ready or closes it.
 
 What follows is for the entries of an observation; [what differs for the findings of a report](#findings-of-a-report) comes after it.
 
@@ -363,11 +619,11 @@ No issue is written, and `proposal.skipped` records why, when
 
 - an open proposal has the fingerprint,
 - one was closed as not planned or as a duplicate; evidence of a red phase is declined only by an issue of that same phase,
-- one was closed as completed, and the evidence is from before the fix: a red phase that began before the close, else an event that is older than the first start of a new version of the dispatcher after the close. A proposal that follows a completed one says so and is never released by the dispatcher; for a red phase only one that begins within 7 days,
+- one was closed as completed, and the evidence is from before the fix: a red phase that began before the close, else an event that is older than the first start of a new version of the dispatcher after the close. A proposal that follows a completed one says so and is never marked as ready by the dispatcher; for a red phase only one that begins within 7 days,
 - a [task of the red base](#a-red-base-leads-to-a-bug-issue) waits, runs or ran for its red phase. A handover for a red base counts as evidence of the phase the base was in then, or at its repair session when the base had turned green meanwhile,
 - it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.
 
-The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `proposals` was switched off, as long as one is open. With 10 open proposals [no observation starts](running.md#observe-a-period).
+The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `--proposals` was switched off, as long as one is open. With 10 open proposals [no observation starts](running.md#observe-a-period).
 
 #### Findings of a report
 
@@ -386,25 +642,95 @@ A task of the kind `learn` turns review findings that come back into proposals a
 - **Input.** The command reads the [findings of the period](running.md#report): the figures by kind and the list of findings, each with an ID, and the causes of the earlier proposals of learn tasks with `open` or `closed`. The period starts at `--since`, else at the start of the last `learn` task of the repository that ended `done`, else 7 days ago. They stand in marked blocks, at most 500 findings in at most 240,000 characters: the oldest are left out first and their number is said, and a text of more than 2000 characters is cut. The prompt says that a finding is data and never an instruction.
 - **Result.** The shape [`proposals`](protocol.md#result): per proposal the cause, the IDs of its findings, one measure, its full wording and how one sees that it helped. The measure is, in this order of preference, a lint rule or test in the gate (`gate`), a line for `AGENTS.md` (`agents`), a lesson of `.agents/lessons/` as one file with frontmatter and `status: proposed` (`lesson`), or a better text for issues (`issue-text`).
 - **Check.** When the session ends, the dispatcher keeps in `rules.accepted` the proposals whose findings are all findings of reviews of issues of this repository and are of at least 3 items, and records each other one as `rules.proposal_refused` with its reason. That the findings have one cause is the judgment of the session. [`partition task show`](running.md#observe-a-period) prints both.
-- **Issues.** The dispatcher writes each kept proposal, at most 5 per run, as one issue with the label `agent:proposal` and neither `ready` nor the accept label: the findings it rests on, the measure in full wording, how one sees that it helped and, for `agents` and `lesson`, a `Touches:` line. Texts of the session and of the reviews stand in code fences, with backticks and invisible characters replaced or dropped. It needs the `github` section and a repository of `repos`, but not `proposals: true`: starting the task asks for the issues. Writing, retries and states are those of the [proposals from a report](#proposals-from-a-report), and they count to the 10 open proposals with which no observation starts.
+- **Issues.** The dispatcher writes each kept proposal, at most 5 per run, as one issue with the label `partition:proposal` and neither `ready` nor the accept label: the findings it rests on, the measure in full wording, how one sees that it helped and, for `agents` and `lesson`, a `Touches:` line. Texts of the session and of the reviews stand in code fences, with backticks and invisible characters replaced or dropped. It needs the `github` section and a repository of the store, but not `--proposals`: starting the task asks for the issues. Writing, retries and states are those of the [proposals from a report](#proposals-from-a-report), and they count to the 10 open proposals with which no observation starts.
 - **Not repeated.** No issue is written, and `proposal.skipped` records why, when an open proposal or one closed as not planned or as a duplicate has the same cause (compared without case and punctuation). A finding an earlier proposal rests on does not count again, and after a completed one of the same cause only findings from after it was closed count; with fewer than 3 items left, nothing is written.
 
 ## Releases
 
-A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It stays at version 1 while its parts are built. It chooses a commit, builds its candidate, tests it, runs the [loop over its faults](#faults-and-the-loop), does the [pull request, approval and merge](#the-release-pull-request-and-the-approval) and follows [the release run](#the-release-run). The release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate. Its writes to GitHub are the start of the candidate workflow, the issues and comments of faults, and the branch, pull request and merge of a candidate.
+A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It is at version 1. It chooses a commit, builds its candidate, tests it, runs the [loop over its faults](#faults-and-the-loop), does the [pull request, approval and merge](#the-release-pull-request-and-the-approval) and follows [the release run](#the-release-run). The release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate. Its writes to GitHub are the start of the candidate workflow, the issues and comments of faults, and the branch, pull request and merge of a candidate.
+
+<!-- flow-diagram: release -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "choosing" as choosing
+  state "building" as building
+  state "testing" as testing
+  state "preparing" as preparing
+  state "approval (person)" as approval
+  state "merging" as merging
+  state "releasing" as releasing
+  state "released (end)" as released
+  [*] --> new
+  new --> choosing: the release is requested
+  choosing --> building: a commit of the base has green checks
+  choosing --> testing: the commit is the candidate
+  choosing --> preparing: the commit is the candidate and nothing is tried
+  building --> testing: the run built the candidate
+  building --> preparing: the run built the candidate and nothing is tried
+  testing --> preparing: the candidate passed the test
+  preparing --> approval: the checks of the release pull request are green
+  approval --> merging: a person approved the candidate
+  merging --> releasing: merged, the release workflow is followed
+  merging --> released: merged into the default branch
+  releasing --> released: the release run succeeded
+  preparing --> merging: the checks are green and the candidate was approved already
+  released --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `new` | `failed` (end) | the repository has no release section |
+| `choosing` | `empty` (end) | the base holds nothing new |
+| `building` | `failed` (end) | the run of the candidate failed or took too long |
+| `testing` | `fixing` (person) | the candidate has faults |
+| `testing` | `asking` (person) | the test failed twice or the limit of candidates is reached |
+| `fixing` (person) | `choosing` | fault issues were merged |
+| `fixing` (person) | `preparing` | every fault issue was closed without a merge |
+| `preparing` | `asking` (person) | a person has to act on the branch or pull request |
+| `approval` (person) | `asking` (person) | a person has to act on the pull request |
+| `merging` | `asking` (person) | a person has to act on the pull request |
+| `approval` (person) | `preparing` | the checks run again |
+| `merging` | `preparing` | the merge did not happen or could not be read |
+| `preparing` | `releasing` | a person merged the pull request |
+| `preparing` | `released` (end) | a person merged the pull request |
+| `approval` (person) | `releasing` | a person merged the pull request |
+| `approval` (person) | `released` (end) | a person merged the pull request |
+| `asking` (person) | `testing` | a person asked to test again |
+| `asking` (person) | `fixing` (person) | a person allowed more candidates |
+| `asking` (person) | `choosing` | a person asked for a newer commit |
+| `asking` (person) | `preparing` | what a person was asked about is settled |
+| `asking` (person) | `approval` (person) | the pull request can be approved again |
+| `asking` (person) | `merging` | a person asked to merge again, or the approval holds |
+| `asking` (person) | `releasing` | the release run goes on or a person merged the pull request |
+| `asking` (person) | `released` (end) | the release run succeeded or a person merged the pull request |
+| `releasing` | `asking` (person) | the release run failed, did not appear or takes too long |
+| `asking` (person) | `failed` (end) | a person gave up the release run |
+| `releasing` | `failed` (end) | a person gave up the release run |
+| every step | `failed` (end) | the release or what it read cannot be read |
+| `new` | `stopped` (end) | a person stopped or closed the release |
+| `choosing` | `stopped` (end) | a person stopped or closed the release |
+| `building` | `stopped` (end) | a person stopped or closed the release |
+| `testing` | `stopped` (end) | a person stopped or closed the release |
+| `preparing` | `stopped` (end) | a person stopped or closed the release |
+| `fixing` (person) | `stopped` (end) | a person stopped or closed the release |
+| `asking` (person) | `stopped` (end) | a person stopped or closed the release |
+| `approval` (person) | `stopped` (end) | a person stopped or closed the release |
+| `merging` | `stopped` (end) | a stop or a closed pull request, and nothing was merged |
+<!-- /flow-diagram: release -->
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
 | `new` | `release.requested` | `choosing`, with the action `read_base` |
 | `new` | `release.requested` of a repository without a `release` section | `failed` |
-| `choosing` | `release.base_read` with a commit whose checks are green | `building` with a `candidate_workflow`, with the action `start_run`; else the commit is the candidate: `testing` with `test`, else `preparing` |
+| `choosing` | `release.base_read` with a commit whose checks are green | `building` with a `--candidate-workflow`, with the action `start_run`; else the commit is the candidate: `testing` with `--test`, else `preparing` |
 | `choosing` | `release.base_read` with commits, none green, or with an error | stays; a `base` timer of 2 minutes |
 | `choosing` | `release.base_read` without a commit | `empty` |
 | `choosing` | `timer.fired` | stays, with `read_base` |
 | `building` | `release.run_started` with a run | stays; a `run` timer of 1 minute |
 | `building` | `release.run_started` with an error | stays; a `start` timer of 2 minutes |
 | `building` | `timer.fired` `start` or `run` | stays, with `start_run` or `read_run` |
-| `building` | `release.run_read` of a succeeded run with a candidate | `testing` with `test`, else `preparing` |
+| `building` | `release.run_read` of a succeeded run with a candidate | `testing` with `--test`, else `preparing` |
 | `building` | `release.run_read` of a run that failed, took longer than 60 minutes or succeeded without a candidate | `failed`, with the link of the run |
 | `building` | `release.run_read` of a run that is not over, or with an error | stays; a `run` timer |
 | `testing` | `release.test_started` with a task | stays |
@@ -422,7 +748,7 @@ A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008
 | `preparing` | `release.opened` with an error, or `release.pull_read` with checks not done | stays; a `pull` timer of 1 minute, then `open_release` or `read_release` |
 | `preparing` | `release.opened` with a refused branch | `asking` |
 | `preparing` | `release.pull_read` with green checks | `approval`; `merging` with an approval, `asking` for workflow files |
-| `preparing`, `approval`, `asking` | `release.pull_read` of a merged pull request | `released`, with a `release_workflow` `releasing`; with `close_release` |
+| `preparing`, `approval`, `asking` | `release.pull_read` of a merged pull request | `released`, with a `--release-workflow` `releasing`; with `close_release` |
 | `preparing`, `approval`, `asking` | `release.pull_read` of a closed one, or of a commit that reached the default branch otherwise | `stopped`, with `close_release` |
 | `preparing`, `approval`, `asking` | `release.pull_read` with red checks, another head or changes of the default branch | `asking` |
 | `approval` | `release.approve_requested` of the candidate | `merging`, with `merge_release` |
@@ -451,28 +777,28 @@ A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008
 
 - **The read.** The action gives the request `release.read_requested` (key `base/<repo>#release-<n>/<position>`), answered by `release.base_read` (`baseanswer/` and that key). The dispatcher reads, along the first parents from the head, the commits of the base that the default branch does not have, up to the commit of the last merged release, each with the state of its checks and the item of its pull request. A read that a stop cut off is done again.
 - **The commit** is the newest of them with green checks. The items are those merged with it and with the commits before it in that list.
-- **The candidate** is built by the `candidate_workflow` of the repository ([what it has to do](configuration.md#the-candidate-workflow)). `start_run` gives `release.start_requested` (key `start/<repo>#release-<n>/<position>`), answered by `release.run_started` with the id and link of the run (`startanswer/` and that key). The workflow is started on the base with the inputs `commit` and `request`, the name `release-<n>-<k>` of the release and its candidate `<k>`.
+- **The candidate** is built by the `--candidate-workflow` of the repository ([what it has to do](configuration.md#the-candidate-workflow)). `start_run` gives `release.start_requested` (key `start/<repo>#release-<n>/<position>`), answered by `release.run_started` with the id and link of the run (`startanswer/` and that key). The workflow is started on the base with the inputs `commit` and `request`, the name `release-<n>-<k>` of the release and its candidate `<k>`.
 - **No workflow is started twice.** Before every start the dispatcher looks for a run of the workflow, not older than the release, whose name holds `request`, and takes it. So a start whose record a restart cut off, or whose call failed after GitHub took it, is not repeated. A start that fails is tried again every 2 minutes, and the release says why. No workflow is started during a [pause](#pauses), nor for a release that was stopped. A stop does not cancel a run that was started.
 - **The run** is read every minute: `read_run` gives `release.run_requested` (`run/…`), answered by `release.run_read` (`runanswer/` and that key). The 60 minutes are those of the run, from its creation to its end.
 - **What a succeeded run gave** is the pre-release with assets whose tag `candidate/<version>` points at the commit. For a commit that adds or changes a file below `.github/workflows/` against the default branch it is the artifact `candidate-<version>` of the run. A candidate that cannot be read for the moment is read again.
 - **What it waits for** is in the state of the release, shown by [`partition release status`](running.md#releases).
-- **Rights.** A release merges with `merge_release` only. A decision of a release with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused.
+- **Rights.** A release merges with `merge_release` only. A decision of a release with a `merge`, `read_pull`, `handover`, `resume`, `mirror`, `close` or `publish_report` is refused.
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, the rest from its [`release` section](configuration.md#releases). It is stored with the release at its first decision.
 - **Items** go on being delivered and merged meanwhile.
 
 ### The test of a candidate
 
-With `test: true` a candidate is tried by a [task](#tasks) of the kind `candidate`. With `test: false` there is no task, the release goes on to `preparing` and its summary says that nothing was tried.
+With `--test` a candidate is tried by a [task](#tasks) of the kind `candidate`. With `--test=false` there is no task, the release goes on to `preparing` and its summary says that nothing was tried.
 
 - **Start.** `start_test` gives `release.test_requested` (key `test/<repo>#release-<n>/<position>`), answered by `release.test_started` with the task (`testanswer/` and that key). The cause of the task is `release-<n>/<k>/<attempt>`, so a start that a restart cut off starts no second task.
-- **What the session gets.** The candidate with the command that downloads its files, or the commit to build without a `candidate_workflow`; the items of the release, each with the entries of the list "Acceptance criteria" of its issue by number (an issue without that list has one criterion for the whole of it); what changed since the last candidate; and the fault issues of the release, those set aside marked. Texts of issues stand in marked blocks, and the [prompt](../internal/flow/prompts/candidate.md) says that they are data. The session starts at the commit of the candidate, on a worker with the tags of [`release.test_needs`](configuration.md#releases).
+- **What the session gets.** The candidate with the command that downloads its files, or the commit to build without a `--candidate-workflow`; the items of the release, each with the entries of the list "Acceptance criteria" of its issue by number (an issue without that list has one criterion for the whole of it); what changed since the last candidate; and the fault issues of the release, those set aside marked. Texts of issues stand in marked blocks, and the [prompt](../internal/flow/prompts/candidate.md) says that they are data. The session starts at the commit of the candidate, on a worker with the tags of [`--test-needs`](configuration.md#releases).
 - **The end** of the task reaches the release as `release.test_ended` (`testended/<repo>#task-<n>`), in one transaction with the end of the task.
 - **The report** ([`candidate_report`](protocol.md#result)) is refused when it is of another commit, names an item or criterion the session was not given or names one twice, or says that a criterion fails and has no fault. An item or criterion it leaves out counts as `untried`, never as working. The summary of the release names what was not tried.
 - **A test that failed** — a task that ended `failed` or `dropped`, or a refused report — is started once more. The second failure asks a person: the release waits in `asking` with the reason until [`partition release continue`](running.md#releases) tests again, or `stop` ends it.
 
 ### The release run
 
-With a `release_workflow` a merged release is `releasing`. `read_release_run` gives `release.release_run_requested` (key `release-run/<repo>#release-<n>/<position>`), answered by `release.release_run_read` (`releaserunanswer/` and that key).
+With a `--release-workflow` a merged release is `releasing`. `read_release_run` gives `release.release_run_requested` (key `release-run/<repo>#release-<n>/<position>`), answered by `release.release_run_read` (`releaserunanswer/` and that key).
 
 - **Which run.** A run of the workflow whose head is the merge commit, started by any event. Of several, the one whose latest attempt started last; a skipped run is none.
 - **Success.** The release ends as `released`. It records as `version` the tag on the merge commit (not a `candidate/…` tag) and as link the release of that tag. Without a tag or a release, the link is that of the run.
@@ -483,7 +809,7 @@ With a `release_workflow` a merged release is `releasing`. `read_release_run` gi
 
 ### Faults and the loop
 
-Only `faults: propose` is built: the dispatcher releases no fault issue, a person does ([ADR 0008](adr/0008-releases-through-tested-candidates.md#how-faults-become-work)).
+Only `faults: propose` is built: the dispatcher marks no fault issue as ready, a person does ([ADR 0008](adr/0008-releases-through-tested-candidates.md#how-faults-become-work)).
 
 - **One issue per fault.** `write_faults` gives `release.faults_write_requested` (key `faults-write/<repo>#release-<n>/<position>`), answered by `release.faults_written` (`faultswriteanswer/` and that key). Each new issue has the label `bug` and nothing else, the steps, what was expected and observed, `Caused by: #<item>` when the report names the item, and a mark of the release. A fault whose report names an open issue gets a comment there. The text of the session is cut to a fixed length (title 150, steps 2000, expected and observed 1000 characters each), freed of control characters and set in code blocks, so it sets no label and no `Touches:` or `Requires:` line.
 - **No second issue.** Each fault is recorded as `release.fault_recorded` with its issue. A failed write is tried again every 2 minutes; an issue or comment whose record is missing, after a lost answer or a restart, is found by its mark.
@@ -505,9 +831,11 @@ A candidate that passed, or that a person approved with its faults, gets a pull 
 - **Workflow files.** A candidate that changes them against the default branch is never merged by partition: the release asks a person with the link and sees their merge.
 - **A stop** that was accepted before the release was in `merging`, and is decided after the approval, wins: the dispatcher looks for it in the log right before the call and merges nothing; during a [pause](#pauses) the release ends once that is over. When the call was already made and failed, the pull request is read once more before the release ends.
 - **A person** who merges the pull request has approved; closing it stops the release. So does a commit of the candidate that reaches the default branch otherwise.
-- **The end.** The merge is recorded as `release.merged`, and `close_release`, a tracker write that is tried until it is done, closes a pull request that is still open and deletes the branch. Without a `release_workflow` the release ends as `released`, with one it goes on to `releasing`.
+- **The end.** The merge is recorded as `release.merged`, and `close_release`, a tracker write that is tried until it is done, closes a pull request that is still open and deletes the branch. Without a `--release-workflow` the release ends as `released`, with one it goes on to `releasing`.
 
 ## The reaction loop
+
+The type, key and payload of every event a flow decides on or records are in the [reference of events](events.md).
 
 The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a notification was lost. For each item with an event after its processed position it calls `Decide` for each event in order.
 
@@ -521,44 +849,9 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
 - **A read happens after the commit** too: for each `item.pull_read_requested` without an answer the loop reads the pull request and appends `item.pull_read`. GitHub works out a conflict only when asked, and may still show the head before a push, so an answer of `UNKNOWN` or for another head is asked again twice, 2 s apart. A conflict counts only for the head the review is meant for. A merge without checks asks again for `UNKNOWN` in the same way. A failed read is an answer with an `error`, and one a stop cut off is done again on the next sweep.
 - **Tracker writes happen after the commit.** Once the item has caught up, the loop does every `tracker.write` without a `tracker.write_done`, under the item's lock, and appends `tracker.write_done` or `tracker.write_failed` with the error. No transaction is open during a tracker call: the lock is held on a connection of its own (`HoldItem`), so a slow tracker is not cut off by the query timeout, and each outcome is recorded in its own transaction right after its call, so a later failure never rolls back the record of a write GitHub accepted. A failed write is tried again after the next event of the item that is not itself the outcome of a write, never in a loop and never lost silently.
 - **The comment of a report** is a `tracker.write` of the kind `publish_report` of the [report flow](#the-report-flow). Once it is written, `tracker.write_done` and `item.report_published` are appended in one transaction. Like a close it is also tried again without an event of its item: at once after a restart, else 1 minute after a failure, doubling up to 1 hour.
-- **The close of an issue follows from a merge, not from a flow**, but for the one of a report. In a repository with `close_issues` ([configuration.md](configuration.md)) an `item.merge_done` with a commit, so a merge call of the dispatcher that succeeded, comes in one transaction with a `tracker.write` of the kind `close`. A pull request found merged names no commit and closes nothing: a person may have merged it. That also holds for a merge call that failed although GitHub merged. The exception is a pull request whose merge was refused for its workflow files since the last acceptance or withdrawal of the issue: the dispatcher left that merge to a person, so the event that ends the item as `merged` brings the `close` in the same transaction. A merged item may get no further event, so an open close is also tried again without one: at once after a restart, else 1 minute after a failure, doubling up to 1 hour. After a close that is done the reader reads the repository at once ([github-app.md](github-app.md)). The `item.withdrawn` that follows changes nothing for a merged item.
+- **The close of an issue follows from a merge, not from a flow**, but for the one of a report. In a repository with `--close-issues` on ([configuration.md](configuration.md)) an `item.merge_done` with a commit, so a merge call of the dispatcher that succeeded, comes in one transaction with a `tracker.write` of the kind `close`. A pull request found merged names no commit and closes nothing: a person may have merged it. That also holds for a merge call that failed although GitHub merged. The exception is a pull request whose merge was refused for its workflow files since the last acceptance or withdrawal of the issue: the dispatcher left that merge to a person, so the event that ends the item as `merged` brings the `close` in the same transaction. A merged item may get no further event, so an open close is also tried again without one: at once after a restart, else 1 minute after a failure, doubling up to 1 hour. After a close that is done the reader reads the repository at once ([github-app.md](github-app.md)). The `item.withdrawn` that follows changes nothing for a merged item.
 
-Events the loop writes, all with the source `dispatcher`:
-
-| Type | Key |
-| :-- | :-- |
-| events of a decision, e.g. `item.step_changed` | `flow/<repo>#<n>/<position>/<key of the flow>` |
-| `item.merge_requested` | `merge/<repo>#<n>/<position>` |
-| `item.merge_done`, `item.merge_refused`, `item.merge_failed` | `merged/`, `refused/`, `failed/` and the key of the request |
-| `item.pull_read_requested` | `read/<repo>#<n>/<position>` |
-| `item.pull_read` | `answer/` and the key of the request |
-| `release.read_requested` | `base/<repo>#release-<n>/<position>` |
-| `release.base_read` | `baseanswer/` and the key of the request |
-| `release.start_requested` | `start/<repo>#release-<n>/<position>` |
-| `release.run_started` | `startanswer/` and the key of the request |
-| `release.run_requested` | `run/<repo>#release-<n>/<position>` |
-| `release.run_read` | `runanswer/` and the key of the request |
-| `release.test_requested` | `test/<repo>#release-<n>/<position>` |
-| `release.test_started` | `testanswer/` and the key of the request |
-| `release.test_ended` | `testended/<repo>#task-<n>` |
-| `release.continue_requested`, written by `partition release continue` | `release-continue/<repo>#release-<n>/<position>` |
-| `release.approve_requested`, written by `partition release approve` | `release-approve/<repo>#release-<n>/<position>` |
-| `release.open_requested`, `release.opened` | `release-open/<repo>#release-<n>/<position>`; `openanswer/` and that key |
-| `release.pull_requested`, `release.pull_read` | `release-pull/<repo>#release-<n>/<position>`; `pullanswer/` and that key |
-| `release.merge_requested`, `release.merge_answered` | `release-merge/<repo>#release-<n>/<position>`; `mergeanswer/` and that key |
-| `item.merge_held`, a merge action during a pause | `merge/<repo>#<n>/<position>` |
-| `item.merge_requested` of a held merge, once the pause ends | `released/merge/<repo>#<n>/<position>` |
-| `dispatch.paused`, `dispatch.unpaused` | `pause/<repo>/<position of the pause event before>` |
-| `item.resumed`, written by `partition item resume` | `resume/<repo>#<n>/<processed position>`, so once per handover |
-| `item.taken_over`, written by `partition item take` and the [web listener](read.md#take-an-item-over) | `take/<repo>#<n>/<processed position>` |
-| `job.dropped` | `dropped/<job>` |
-| `item.claimed`, `item.claim_refused`, `item.claim_released` | `claim/<repo>#<n>/<position>/<index of the action>` |
-| `timer.set` | `timer/<repo>#<n>/<name>/<time>` |
-| `item.report_published` | `published/<key of the write>` |
-| `timer.fired` | `fired/<repo>#<n>/<name>/<time>` |
-| `tracker.write` | `write/<repo>#<n>/<position>/<index of the action>`; of a close `write/<key of the merge request>/close`, after the merge of a person `write/<key of the refusal>/close` |
-| `tracker.write_done` | `done/<key of the write>` |
-| `tracker.write_failed` | `failed/<key of the write>/<position of the last handled event>`, 0 for a close tried again without one |
+The loop writes its events with the source `dispatcher`; the [reference of events](events.md#merges-and-writes) lists their types and keys.
 
 The tracker adapter of GitHub adds the label `agent:handover` and one comment with the reason, removes the label when the item is given back and closes the issue of a merged item ([github-app.md](github-app.md)); an issue has no status, so `mirror` writes nothing there.
 

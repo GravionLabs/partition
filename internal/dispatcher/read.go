@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -133,6 +134,16 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	for i, b := range out.BlockedIssues {
 		out.BlockedIssues[i].Priority, out.BlockedIssues[i].RaisedBy = priorityOf(state.Priorities, b.Repo, b.Number)
 	}
+	out.Rhythms, err = RhythmStatuses(r.Context(), s.store, func(kind string) []config.RepoRhythm {
+		// Each belongs to the user of its repository.
+		return slices.DeleteFunc(set.Rhythms(kind), func(rh config.RepoRhythm) bool {
+			return !reader.All && users[rh.Repo] != reader.User
+		})
+	}, s.now())
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
 	data, err := json.Marshal(out)
 	if err != nil {
 		s.internal(w, r, err)
@@ -239,6 +250,11 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
 		}
 		worker.SlotsBy = protocol.SlotsByMaximum
+		if w.Applied != nil {
+			current := *w.Applied == w.Revision
+			worker.FollowsSettings, worker.SettingsRevision, worker.SettingsCurrent = true, w.Applied, &current
+			worker.MaxSlots, worker.RefusedSettings = w.MaxSlots, w.Refused
+		}
 		if !w.Until.IsZero() {
 			until := w.Until.UTC()
 			worker.SlotsUntil = &until
@@ -268,8 +284,13 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		out.Workers = append(out.Workers, worker)
 	}
 	for _, i := range st.Items {
+		var since *time.Time
+		if i.HandoverSince != nil {
+			at := i.HandoverSince.UTC()
+			since = &at
+		}
 		out.Items = append(out.Items, protocol.ReadItem{
-			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason, Inactive: i.Inactive,
+			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason, HandoverSince: since, Inactive: i.Inactive,
 			SessionsUsed: i.SessionsUsed, Budget: i.Budget, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
 		})
 	}

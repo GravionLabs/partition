@@ -202,9 +202,10 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	b.Expect("workers that are not silent", `document.querySelectorAll('app-workers li').length === 2
 		&& document.querySelector('app-workers .silent') === null`)
 	b.Until("the figures of today", `(() => {
-		const figures = Object.fromEntries([...document.querySelectorAll('app-today dt')]
+		const figures = Object.fromEntries([...document.querySelectorAll('app-today > dl > dt')]
 			.map((n) => [n.textContent.trim(), n.nextElementSibling.textContent.trim()]));
-		return figures['Merged'] === '4' && figures['Merged by hand'] === '1' && figures['Handed over'] === '3' && figures['Median to merge'] !== 'missing';
+		return figures['Merged'] === '4' && figures['Merged by hand'] === '1' && figures['Handed over'] === '3' && ['Accepted to merged', 'Waited for start', 'Start to merged']
+			.every((name) => name in figures && figures[name] !== 'missing');
 	})()`, 30*time.Second)
 	b.Screenshot("demo-control-room.png")
 
@@ -213,7 +214,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 		b.Until(what, script, time.Minute)
 		b.Screenshot("demo-" + strings.ReplaceAll(strings.Trim(path, "/"), "/", "-") + ".png")
 	}
-	open("/board", "the board", `document.querySelectorAll('app-board a').length === 8
+	open("/board", "the board", `document.querySelectorAll('app-board li').length === 8
 		&& document.querySelector('app-board').textContent.includes('Merged items: 5')`)
 	open("/workers", "the workers", `document.querySelectorAll('app-workers-page li').length === 2`)
 	open("/items/acme/shop/103", "an item a person merged",

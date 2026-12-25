@@ -1,8 +1,9 @@
 // The settings on the web listener (ADR 0010, docs/read.md): a signed-in person
 // reads and changes the cost limit of the day, the schedules of the slots, the
-// labels of the instance and the repositories. A change is that of partition
+// settings of the workers, the labels of the instance and the repositories. A change is that of partition
 // settings, with the rights of the roles instead of those of the machine: admin
-// every one of these settings, operator only the schedules of their own workers
+// every one of these settings and the defaults of the workers, operator only
+// the schedules and settings of their own workers
 // and, of their own repositories, what is not the base or the user.
 
 package dispatcher
@@ -41,9 +42,9 @@ func maySee(account webauth.Account, user, owner string, scope store.SettingScop
 	admin := isAdmin(account)
 	switch {
 	case scope == (store.SettingScope{}):
-		return admin && (name == protocol.SettingCostLimit ||
+		return admin && (name == protocol.SettingCostLimit || name == protocol.SettingWorkerDefaults ||
 			name == protocol.SettingAcceptLabel || name == protocol.SettingSkipLabels)
-	case name == protocol.SettingSchedule && scope.Worker != "",
+	case (name == protocol.SettingSchedule || name == protocol.SettingWorker) && scope.Worker != "",
 		name == protocol.SettingRepository && scope.Repo != "":
 		return admin || owner == user
 	}
@@ -126,8 +127,9 @@ func (s *Server) currentSetting(ctx context.Context, scope store.SettingScope, n
 	}, nil
 }
 
-// settingValue checks the value of a change of the cost limit or a schedule as the command of the setting does
-// and returns what is stored.
+// settingValue checks the value of a change of the cost limit, a schedule or the
+// settings of workers as the command of the setting does and returns what is
+// stored.
 func settingValue(name string, raw json.RawMessage) (json.RawMessage, error) {
 	null := json.RawMessage("null")
 	switch name {
@@ -147,6 +149,18 @@ func settingValue(name string, raw json.RawMessage) (json.RawMessage, error) {
 			return nil, err
 		}
 		return store.CostLimitValue(limit.USD, limit.Location.String())
+	case protocol.SettingWorkerDefaults, protocol.SettingWorker:
+		var v *protocol.WorkerValues
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return nil, errShape
+		}
+		if v == nil {
+			return null, nil
+		}
+		if err := config.CheckWorkerValues(*v, name == protocol.SettingWorkerDefaults); err != nil {
+			return nil, err
+		}
+		return json.Marshal(v)
 	default:
 		var v *config.WorkerSchedule
 		if err := json.Unmarshal(raw, &v); err != nil {
@@ -275,7 +289,8 @@ func (s *Server) fromRevision(ctx context.Context, tx store.Tx, scope store.Sett
 	return err
 }
 
-// changeValueSetting changes the cost limit or a schedule.
+// changeValueSetting changes the cost limit, a schedule or the settings of
+// workers.
 func (s *Server) changeValueSetting(ctx context.Context, by string, scope store.SettingScope, change protocol.SettingChange) error {
 	value, err := settingValue(change.Name, change.Value)
 	if errors.Is(err, errShape) {
@@ -287,7 +302,12 @@ func (s *Server) changeValueSetting(ctx context.Context, by string, scope store.
 	_, err = s.store.SetSetting(ctx, scope, change.Name, value, by,
 		func(ctx context.Context, tx store.Tx, old json.RawMessage) error {
 			if scope.Worker != "" {
+				// A removed worker gets no setting again; one that is
+				// left of a revoked token can still be cleared.
 				exists, err := s.store.WorkerExistsTx(ctx, tx, scope.User, scope.Worker)
+				if err == nil && exists && string(value) != "null" {
+					exists, err = s.store.WorkerActiveTx(ctx, tx, scope.User, scope.Worker)
+				}
 				if err != nil {
 					return err
 				}
@@ -309,9 +329,22 @@ func (s *Server) changeValueSetting(ctx context.Context, by string, scope store.
 }
 
 // changeRepositorySetting adds or changes a repository (ADR 0010). Only an
-// admin adds one and changes its base or user; its user changes the rest. A
-// new one starts switched off.
+// admin adds one, changes its base or user and, with the value null, removes
+// it; its user changes the rest. A new one starts switched off.
 func (s *Server) changeRepositorySetting(ctx context.Context, account webauth.Account, user string, change protocol.SettingChange) error {
+	if string(change.Value) == "null" {
+		if !isAdmin(account) {
+			return errNoRight
+		}
+		err := removeRepository(ctx, s.store, change.Repo, user, func(ctx context.Context, tx store.Tx) error {
+			return s.fromRevision(ctx, tx, store.SettingScope{Repo: change.Repo}, change)
+		})
+		// As with the other settings, removing what is not there is done.
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
 	var v storedRepository
 	if err := json.Unmarshal(change.Value, &v); err != nil {
 		return errShape

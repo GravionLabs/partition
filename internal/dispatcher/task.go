@@ -22,7 +22,8 @@ type TaskRequest struct {
 	// Repo is owner/name.
 	Repo string
 	// Cause names the change the task is for; the same cause starts one task.
-	// Empty means the task of the kind and repository that has not ended.
+	// Empty means the task of the kind and repository that has not ended, of
+	// flow.KindRefine the one with the same input.
 	Cause string
 	// Input is what the prompt says, Needs the tags the worker must have.
 	Input string
@@ -31,9 +32,13 @@ type TaskRequest struct {
 	// Given is what the test of a candidate is given; only that kind has it.
 	Ref   string
 	Given []flow.GivenItem
-	// AllowCost starts an observe task past its cost limits, and Now is the
-	// clock of those limits and of the day; nil is time.Now. Only the kind
-	// flow.KindObserve has them.
+	// Base and Limit are those of flow.TaskRequest; only flow.KindSync has
+	// them, and there Ref is the branch of the session.
+	Base  string
+	Limit int
+	// AllowCost starts a task past its cost limits, and Now is the clock of
+	// those limits and, of flow.KindObserve, of the day; nil is time.Now. Only
+	// the kinds flow.KindObserve and flow.KindProjectReview have them.
 	AllowCost bool
 	Now       func() time.Time
 }
@@ -53,7 +58,7 @@ func StartTask(ctx context.Context, s *store.Store, flows *flow.Registry, reques
 	}
 	task := store.NewTask{
 		Repo: request.Repo, Flow: f.Name(), Version: f.Version(), Cause: request.Cause, Input: request.Input,
-		Needs: request.Needs, Ref: request.Ref, Requested: flow.EventTaskRequested, StepNew: flow.StepNew, Ended: flow.TaskSteps(), AllowCost: request.AllowCost,
+		Needs: request.Needs, PerInput: request.Kind == flow.KindRefine, Ref: request.Ref, Base: request.Base, Limit: request.Limit, Requested: flow.EventTaskRequested, StepNew: flow.StepNew, Ended: flow.TaskSteps(), AllowCost: request.AllowCost,
 	}
 	if request.Given != nil {
 		given, err := json.Marshal(request.Given)
@@ -62,12 +67,15 @@ func StartTask(ctx context.Context, s *store.Store, flows *flow.Registry, reques
 		}
 		task.Given = given
 	}
-	if request.Kind == flow.KindObserve {
-		now := time.Now
-		if request.Now != nil {
-			now = request.Now
-		}
+	now := time.Now
+	if request.Now != nil {
+		now = request.Now
+	}
+	switch request.Kind {
+	case flow.KindObserve:
 		task.Check = observeLimits(s, request.AllowCost, now())
+	case flow.KindProjectReview:
+		task.Check = projectReviewLimits(s, request.AllowCost, now())
 	}
 	return s.StartTask(ctx, task)
 }

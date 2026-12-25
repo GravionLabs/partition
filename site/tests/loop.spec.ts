@@ -6,6 +6,7 @@ const component = read('../src/components/Loop.astro');
 const overview = read('../src/content/docs/overview.mdx');
 const running = read('../../docs/running.md');
 const readme = read('../../README.md');
+const workflow = read('../src/components/Workflow.astro');
 
 describe('the loop of self-development', () => {
   it('is in its own section of the overview, linked from the start page', () => {
@@ -37,6 +38,27 @@ describe('the loop of self-development', () => {
     for (const [, issues = ''] of boxes) {
       for (const issue of issues.split(', ')) expect(notBuilt).toContain(`/issues/${issue.slice(1)})`);
     }
+  });
+
+  it('draws the same lines as the README, dashed where it is', () => {
+    const section = readme.split('## How partition develops itself')[1]?.split('\n## ')[0] ?? '';
+    const mermaid = section.split('```mermaid')[1]?.split('```')[0] ?? '';
+    const inReadme = [...mermaid.matchAll(/^ {2}(\w) (-->|-\.->|-- "[^"]*" -->) (\w)$/gm)]
+      .map(([, from, line, to]) => `${from}-${to}${line === '-.->' ? ' dashed' : ''}`);
+    const inComponent = [...component.matchAll(/<path data-edge="(\w-\w)"( class="dash")?/g)]
+      .map(([, edge, dash]) => `${edge}${dash ? ' dashed' : ''}`);
+    expect(inReadme.length).toBeGreaterThan(10);
+    expect(inComponent.sort()).toEqual(inReadme.sort());
+  });
+
+  it('has learning built and only the way of the lessons planned', () => {
+    expect(component).toContain("title: 'Learn from findings', by: 'a session a person starts'");
+    for (const text of [component, overview, running, readme]) expect(text).not.toMatch(/issues\/(104|152)\b|#(104|152)\b/);
+  });
+
+  it('gives a handed-over issue back to implement too, in the way of an issue', () => {
+    expect(workflow).toContain('given back, no pull request');
+    expect(workflow).toContain('<path d="M24 224 V122 H203"');
   });
 
   it('is in the README before the section about the project', () => {

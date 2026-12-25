@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,7 +14,8 @@ import (
 
 // A task is a session that delivers no issue (ADR 0006). Its flow is named
 // after its kind, asks for one session at a time and ends in one of the final
-// steps. It merges nothing and writes to no tracker or code host.
+// steps. It writes to no tracker or code host, and only that of KindSync, from
+// its v2 on, merges (see Sync).
 
 // Kinds of tasks.
 const (
@@ -39,6 +41,18 @@ const (
 	// rules that would keep them from coming back. It writes nothing; the
 	// dispatcher writes them as proposals. Only a person starts it.
 	KindLearn = "learn"
+	// KindSync merges the default branch into a new branch from the release
+	// branch of a release pull request that conflicts, and opens a pull request
+	// into the release branch (#447). Only the dispatcher starts it.
+	KindSync = "sync"
+	// KindProjectReview reviews a repository as a project and returns a report
+	// that a second session checks (see ProjectReview). It writes nothing.
+	// Only a person starts it.
+	KindProjectReview = "project-review"
+	// KindRefine compares one issue with the code of the base and returns a
+	// version of its text as a protocol.Refinement. It writes nothing. Only a
+	// person starts it.
+	KindRefine = "refine"
 )
 
 // The default limits of the known cost of the sessions of KindObserve, past
@@ -48,11 +62,21 @@ const (
 	DefaultObserveWeekCostUSD = 20.0
 )
 
+// The same of KindProjectReview, whose sessions cost more.
+const (
+	DefaultProjectReviewRunCostUSD  = 25.0
+	DefaultProjectReviewWeekCostUSD = 100.0
+)
+
 // MaxReportEntries bounds the entries of the report of an observe task.
 const MaxReportEntries = 3
 
 // MaxRuleProposals bounds the issues written for one learn task.
 const MaxRuleProposals = 5
+
+// DefaultProjectReviewBudget is the budget of KindProjectReview: its two
+// sessions, the one way back with two more, and one for a lost lease.
+const DefaultProjectReviewBudget = 5
 
 // Steps of a task flow besides StepNew.
 const (
@@ -93,7 +117,13 @@ type TaskRequest struct {
 	// Needs are the tags a worker must have.
 	Needs []string `json:"needs,omitempty"`
 	// Ref is the commit the session starts at; empty is the head of the base.
+	// Of KindSync it is the new branch of the session.
 	Ref string `json:"ref,omitempty"`
+	// Base replaces the base of the repository: of KindSync the release branch.
+	Base string `json:"base,omitempty"`
+	// Limit is, of KindSync, the number of sessions left of the conflict
+	// budget; zero sets none.
+	Limit int `json:"limit,omitempty"`
 	// Given is, of KindCandidate, the items and criteria the session was given.
 	Given []GivenItem `json:"given,omitempty"`
 }
@@ -124,6 +154,34 @@ type taskState struct {
 	// Dropping says that the task was taken back; a session that runs may
 	// still finish, but none is started again.
 	Dropping bool `json:"dropping,omitempty"`
+	// Limit is TaskRequest.Limit.
+	Limit int `json:"limit,omitempty"`
+
+	// Only Sync sets the fields below. Sync is what its merge merges, Pull and
+	// Head the pull request of the session and its commit.
+	Sync *SyncMerge `json:"sync,omitempty"`
+	Pull int        `json:"pull,omitempty"`
+	Head string     `json:"head,omitempty"`
+	// Lost counts the lost leases of the review, Failures the failed merge
+	// calls in a row.
+	Lost     int `json:"lost,omitempty"`
+	Failures int `json:"failures,omitempty"`
+	// Request is the position of the event that asked for the merge in flight,
+	// RetryAt when it is asked for again, Deadline the end of the wait for the
+	// checks and Expired that it has passed.
+	Request       int64     `json:"request,omitempty"`
+	RetryAt       time.Time `json:"retry_at,omitzero"`
+	Deadline      time.Time `json:"deadline,omitzero"`
+	Expired       bool      `json:"expired,omitempty"`
+	PausedSeconds int64     `json:"paused_seconds,omitempty"`
+}
+
+// budget is that of the policy, or the lower limit of the request.
+func (s taskState) budget(policy Policy) int {
+	if s.Limit > 0 {
+		return min(s.Limit, policy.Budget)
+	}
+	return policy.Budget
 }
 
 // Name implements Flow.
@@ -144,6 +202,10 @@ func (t Task) resultSchema() string {
 		return protocol.ResultCandidateReport
 	case KindLearn:
 		return protocol.ResultProposals
+	case KindSync:
+		return resultPullRequest
+	case KindRefine:
+		return protocol.ResultRefinement
 	}
 	return resultVerdict
 }
@@ -193,9 +255,9 @@ func (t Task) Decide(item Item, ev Event, policy Policy) Decision {
 		switch {
 		case st.Dropping:
 			return t.end(item, ev, st, StepDropped, "")
-		case item.SessionsUsed >= policy.Budget:
+		case item.SessionsUsed >= st.budget(policy):
 			return t.end(item, ev, st, StepFailed,
-				fmt.Sprintf("the budget of %d sessions is used; last: the lease of the session was lost", policy.Budget))
+				fmt.Sprintf("the budget of %d sessions is used; last: the lease of the session was lost", st.budget(policy)))
 		}
 		job := *st.Job
 		job.Counted = true
@@ -220,13 +282,20 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 		return t.end(item, ev, taskState{}, StepFailed, "the policy has no prompt for "+t.Kind)
 	}
 	name := "task-" + strconv.Itoa(item.Number)
+	base, branch := policy.Base, "agent/"+name
+	if t.Kind == KindSync {
+		if request.Base == "" || request.Ref == "" {
+			return t.end(item, ev, taskState{}, StepFailed, "only a conflict of a release pull request starts this task")
+		}
+		base, branch = request.Base, request.Ref
+	}
 	job := Job{
 		Role: t.Kind,
-		Prompt: strings.NewReplacer("{repo}", item.Repo, "{item}", name, "{base}", policy.Base, "{input}", request.Input).
+		Prompt: strings.NewReplacer("{repo}", item.Repo, "{item}", name, "{base}", base, "{ref}", branch, "{input}", request.Input).
 			Replace(prompt),
 		// Origin has no such branch, so the worktree starts at the head of the
 		// base without touching the local base branch.
-		Ref: "agent/" + name, Base: policy.Base,
+		Ref: branch, Base: base,
 		Tier: policy.Tier, Harness: policy.Harness, ResultSchema: t.resultSchema(),
 		RequiredTags: request.Needs, User: policy.User, Counted: true, Priority: PriorityTask,
 	}
@@ -241,7 +310,7 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 			job.Harness = o.Harness
 		}
 	}
-	return t.to(item, ev, taskState{Job: &job}, StepRunning, job)
+	return t.to(item, ev, taskState{Job: &job, Limit: request.Limit}, StepRunning, job)
 }
 
 // result follows the end of the session.
@@ -270,10 +339,26 @@ func (t Task) result(item Item, ev Event, st taskState) Decision {
 			}
 			return t.end(item, ev, st, StepDone, "")
 		}
+		if t.Kind == KindSync {
+			var r struct {
+				Number     int    `json:"number"`
+				HeadCommit string `json:"head_commit"`
+			}
+			if err := json.Unmarshal(p.Result, &r); err != nil || r.Number <= 0 || r.HeadCommit == "" {
+				return t.end(item, ev, st, StepFailed, "the session gave no pull request")
+			}
+			return t.end(item, ev, st, StepDone, "")
+		}
 		if t.Kind == KindLearn {
 			var r protocol.ProposalsResult
 			if err := json.Unmarshal(p.Result, &r); err != nil || r.Proposals == nil {
 				return t.end(item, ev, st, StepFailed, "the session gave no proposals")
+			}
+			return t.end(item, ev, st, StepDone, "")
+		}
+		if t.Kind == KindRefine {
+			if err := protocol.ValidateResult(protocol.ResultRefinement, p.Result); err != nil {
+				return t.end(item, ev, st, StepFailed, "the session gave no refinement")
 			}
 			return t.end(item, ev, st, StepDone, "")
 		}
@@ -332,13 +417,24 @@ func (Task) decision(item Item, ev Event, st taskState, step, reason string, job
 func DefaultTaskPolicy(user, base, kind string) Policy {
 	p := DefaultPolicy(user, base)
 	p.Budget, p.Prompts = DefaultTaskBudget, map[string]string{}
-	if data, err := prompts.ReadFile("prompts/" + kind + ".md"); err == nil {
-		p.Prompts[kind] = string(data)
+	roles := []string{kind}
+	switch kind {
+	case KindSync:
+		roles = append(roles, RoleSyncReview)
+	case KindProjectReview:
+		roles, p.Budget = append(roles, RoleProjectReviewCheck), DefaultProjectReviewBudget
+	}
+	for _, role := range roles {
+		if data, err := prompts.ReadFile("prompts/" + role + ".md"); err == nil {
+			p.Prompts[role] = string(data)
+		}
 	}
 	// Judging a cause takes the strong tier, as a repair does, a plan replaces
-	// planning by hand, an observation judges the system it is part of, and
-	// learning generalizes from findings.
-	if kind == KindRedBase || kind == KindPlan || kind == KindObserve || kind == KindLearn {
+	// planning by hand, an observation judges the system it is part of,
+	// learning generalizes from findings, solving a conflict takes it too, the
+	// review of a project decides what is proposed, and a refined text is what
+	// later sessions work from.
+	if slices.Contains([]string{KindRedBase, KindPlan, KindObserve, KindLearn, KindSync, KindProjectReview, KindRefine}, kind) {
 		p.Tier = p.StrongTier
 	}
 	return p

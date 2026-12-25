@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { ReadTrends } from '../data/read';
+import { dollars, number } from '../room/format';
 import { span } from '../room/time';
-import { dollars } from './figures';
+import { splits, timeNames } from '../room/times';
 
 type Row = ReadTrends['repos'][number];
 
@@ -15,14 +16,14 @@ interface Column {
 const count = (title: string, value: (row: Row) => number): Column => ({
   title,
   value,
-  text: (row) => String(value(row)),
+  text: (row) => number(value(row)),
 });
 
-const duration = (title: string, value: (row: Row) => number | null): Column => ({
+const duration = (title: string, pick: (row: Row) => number | null | undefined): Column => ({
   title,
-  value,
+  value: (row) => pick(row) ?? null,
   text: (row) => {
-    const seconds = value(row);
+    const seconds = pick(row) ?? null;
     return seconds === null ? 'missing' : span(0, seconds * 1000);
   },
 });
@@ -32,11 +33,13 @@ const columns: Column[] = [
   count('Merged', (r) => r.merged),
   count('Merged by hand', (r) => r.merged_by_hand),
   count('Handed over', (r) => r.handovers),
-  duration('Median to merge', (r) => r.median_lead_seconds),
+  duration(timeNames.lead, (r) => r.median_lead_seconds),
+  duration(timeNames.wait, (r) => r.median_waited_for_start_seconds),
+  duration(timeNames.delivery, (r) => r.median_start_to_merged_seconds),
   {
     title: 'Known cost',
     value: (r) => r.cost.usd,
-    text: (r) => (r.cost.usd === null ? 'missing' : dollars.format(r.cost.usd)),
+    text: (r) => (r.cost.usd === null ? 'missing' : dollars(r.cost.usd)),
   },
   duration('Working', (r) => r.working_seconds),
   duration('Waiting', (r) => r.waiting_seconds),
@@ -124,11 +127,14 @@ const columns: Column[] = [
       <table aria-label="Figures per repository">
         <thead>
           <tr>
-            @for (column of columns; track column.title; let at = $index) {
-              <th scope="col" [attr.aria-sort]="order().column === at ? order().direction : null">
-                <button type="button" (click)="sort(at)">
+            @for (column of columns(); track column.title) {
+              <th
+                scope="col"
+                [attr.aria-sort]="order().column === column.title ? order().direction : null"
+              >
+                <button type="button" (click)="sort(column.title)">
                   {{ column.title }}
-                  @if (order().column === at) {
+                  @if (order().column === column.title) {
                     <span aria-hidden="true">{{
                       order().direction === 'ascending' ? '▲' : '▼'
                     }}</span>
@@ -146,7 +152,7 @@ const columns: Column[] = [
                   {{ row.repo }}
                 </button>
               </th>
-              @for (column of columns.slice(1); track column.title) {
+              @for (column of columns().slice(1); track column.title) {
                 <td [attr.data-title]="column.title">{{ column.text(row) }}</td>
               }
             </tr>
@@ -158,19 +164,24 @@ const columns: Column[] = [
 })
 export class RepoTable {
   readonly rows = input.required<Row[]>();
-  protected readonly columns = columns;
+  /** Without the two parts of the lead time where the dispatcher sends none. */
+  protected readonly columns = computed(() =>
+    this.rows().every(splits)
+      ? columns
+      : columns.filter((c) => c.title !== timeNames.wait && c.title !== timeNames.delivery),
+  );
   protected readonly order = signal<{
-    column: number;
+    column: string;
     direction: 'ascending' | 'descending';
   }>({
-    column: 0,
+    column: columns[0].title,
     direction: 'ascending',
   });
   private readonly router = inject(Router);
 
   protected readonly sorted = computed(() => {
     const { column, direction } = this.order();
-    const { value } = columns[column];
+    const { value } = this.columns().find((c) => c.title === column) ?? columns[0];
     const sign = direction === 'ascending' ? 1 : -1;
     return [...this.rows()].sort((a, b) => {
       const x = value(a);
@@ -185,9 +196,9 @@ export class RepoTable {
   });
 
   /** Names start from A, figures from the largest; the same column again turns around. */
-  protected sort(column: number): void {
+  protected sort(column: string): void {
     const now = this.order();
-    const first = column === 0 ? 'ascending' : 'descending';
+    const first = column === columns[0].title ? 'ascending' : 'descending';
     const turned = now.direction === 'ascending' ? 'descending' : 'ascending';
     this.order.set({
       column,

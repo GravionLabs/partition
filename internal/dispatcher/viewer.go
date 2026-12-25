@@ -129,6 +129,7 @@ var (
 		EventDependencyReported:       named("repo pull head news issue"),
 		EventDependencyAlertsRead:     named("repo at"),
 		EventDependencyAlertsReported: named("repo issue alerts"),
+		EventSyncStopped:              named("repo pull reason budget task proposed"),
 	}
 
 	viewerGitHubFields = map[string]fields{
@@ -140,7 +141,11 @@ var (
 			with("failed_checks", named("name url")).with("merges", named("commit pull item")),
 		events.BaseGreen:  named("repo branch commit"),
 		events.CheckFlaky: named("repo check url commit pull item failed_at"),
+
+		events.ReleaseConflicting: viewerReleaseFields, events.ReleaseClean: viewerReleaseFields,
 	}
+
+	viewerReleaseFields = named("repo pull branch head base_branch base")
 
 	viewerPullFields = named("pull head head_ref base_ref")
 
@@ -269,6 +274,8 @@ func viewerMessage(typ string, data map[string]any) string {
 		}
 	case events.BaseRed, events.BaseGreen:
 		detail = strings.TrimSpace(text(data, "branch") + " of " + text(data, "repo"))
+	case events.ReleaseConflicting, events.ReleaseClean:
+		detail = text(data, "branch") + " into " + text(data, "base_branch") + " of " + text(data, "repo")
 	case events.CheckFlaky:
 		detail = text(data, "check")
 	}

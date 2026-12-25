@@ -1,0 +1,106 @@
+# What partition enforces and what it does not
+
+This page says what partition protects, at which boundaries, and where it does not. It describes the code as it is; it is no audit and promises no more than the sections it links to. What the words mean is in the [glossary](../GLOSSARY.md).
+
+partition is made for people who trust each other, on their own machines in a home LAN, with repositories they trust. An agent session runs with the rights of the person who started the worker.
+
+## Assets
+
+| Asset | Where | What it opens |
+| :-- | :-- | :-- |
+| the store | Postgres of the dispatcher | the event log, items, jobs, leases, users and settings; whoever can write it decides what runs. Of the tokens of workers and readers it holds only hashes |
+| the key of the GitHub App | a file on the machine of the dispatcher | tokens with the permissions of the app on the repositories where it is installed |
+| the tokens of workers and readers | a file on the machine that uses them | taking jobs and sending results (worker), reading state and events (reader) |
+| the logins on a worker machine | `gh`, `claude` and, where a person signed in, `partition login` | everything these logins may do, also outside partition |
+
+## GitHub
+
+Text and events come from GitHub into partition, and partition writes there with its app.
+
+### Enforced
+
+- An issue is accepted only with the **ready mark**: a comment of an owner, member or collaborator with write access that holds the hash of the current body. After an edit of the body the mark no longer holds ([the ready mark](github-app.md#the-ready-mark)).
+- A webhook delivery needs a valid HMAC signature, else it is refused ([the two paths](github-app.md#the-two-paths)).
+- The dispatcher reads with a token limited to one repository and to read permissions, and writes with separate tokens per purpose. A key file that others can read is refused ([settings of the app](github-app.md#settings-of-the-app)).
+- A pull request from a fork belongs to no item ([events](github-app.md#events)).
+- The dispatcher merges the pull request of an item only at the commit its own review session approved, with green checks; a label, a comment or a review on GitHub approves nothing ([gates](flow.md#gates), [the merge](github-app.md#the-merge)).
+- It merges a release only at the commit a person approved on the command line, or sees a person merge it ([the approval](flow.md#the-release-pull-request-and-the-approval)).
+- A pull request that changes a file below `.github/workflows/` is not merged: the merge is refused with the reason code `workflow_files` and a person merges it. The one exception is the solution of a conflict of a release pull request whose workflow files are those of the default branch ([workflow files](github-app.md#workflow-files)).
+
+### Not enforced
+
+- The ready mark covers the body only. The title and the comments of an issue are not hashed, can change after the mark, and a session may read them.
+- Who may set the ready mark is what GitHub says about write access, not a list of partition users.
+- The [plan label](github-app.md#the-plan-label) asks for a session without a ready mark.
+- partition sets up no ruleset and no branch protection. They are the only thing on GitHub that holds a session or a person back from merging.
+
+## Dispatcher
+
+Workers, readers and people reach the dispatcher over the network.
+
+### Enforced
+
+- HTTPS with TLS 1.3 only. The listener needs a named address: one for every interface is refused ([the dispatcher](protocol.md#the-dispatcher)).
+- One token per worker. User and worker come from the token, never from a message, and only the hash of a token is stored ([the dispatcher](protocol.md#the-dispatcher), [transport](protocol.md#transport)).
+- A worker gets a job only of its own user and of a repository granted to that user ([guarantees of the store](store.md#guarantees)).
+- Every lease has a **fencing token**. A heartbeat, event or result with an old token, of another worker or after the lease ended is refused ([guarantees of the store](store.md#guarantees)).
+- Read tokens and worker tokens are refused where the other belongs ([read token](read.md#read-token)).
+- A person signs in to the web app with an access token of the identity provider that is checked for signature, issuer, audience and expiry ([web app](configuration.md#web-app)). Writes need a role ([take an item over](read.md#take-an-item-over)).
+- The database of the compose file listens on loopback only ([database](running.md#1-database-on-server)).
+
+### Not enforced
+
+- The result of a worker is trusted. The dispatcher checks its shape, not its truth: not that the pull request it names belongs to the item, and not that the evidence of a review is what the session did.
+- A review need not run on another worker or for another user than the implementation.
+- Worker and read tokens do not expire. They end when they are revoked or replaced.
+- Whoever can write the database counts as an admin ([settings in the store](configuration.md#settings-in-the-store)).
+- A named address may be a public one. Keeping the dispatcher in the home LAN is the task of the network.
+
+## Worker
+
+A worker takes its jobs from the dispatcher and runs them on the machine of a person.
+
+### Enforced
+
+- The worker trusts only the **pinned certificate** of the dispatcher, the one with the fingerprint of its configuration ([configuration of the worker](worker.md#configuration)).
+- The token file must have mode 0600, else the worker does not start ([start](worker.md#start)).
+- A worker that loses its lease stops the session and sends nothing more under it ([lease](worker.md#lease)).
+- With a log viewer, the course of a session is filtered for known forms of secrets before it is sent ([what is filtered](worker.md#what-is-filtered)). The filter does not know every secret.
+
+### Not enforced
+
+- The worker trusts its dispatcher. The prompt, the repository and the branch of a job are run as they come, with the logins of the person, so whoever controls the dispatcher controls what runs on the worker.
+- The summary and the result of a session are sent to the dispatcher unfiltered. That they hold no secret is only asked of the session.
+
+## Session
+
+A session is a coding agent that reads the text of issues, code and logs, and runs commands.
+
+### Enforced
+
+- Each session runs in a git worktree of its own and is stopped after the time limit of the worker ([a job](worker.md#a-job)).
+- The session does not get the variable `PARTITION_DATABASE_URL` of the worker's environment ([a job](worker.md#a-job)).
+
+### Not enforced
+
+- **The environment of a session**: apart from the database address and the variable of the service, it gets the whole environment of the worker, with every token and key in it.
+- **The logins of a session**: it acts as the person. It can use `gh` to push, merge or set a ready mark, use the sign-in of `partition login`, and read every file the account can read, such as the token file of the worker. Where dispatcher and worker run under one account, that includes the key of the GitHub App and the password of the database.
+- **The network of a session**: partition limits no connection; a session can send what it can read to any host.
+- A worktree is no sandbox. Which commands the agent may run is what the harness and the `args` of the [worker configuration](worker.md#configuration) allow; partition adds no limit.
+- A process that leaves the process group of its session is not stopped with it.
+- Text of others can instruct an agent. Some prompts, such as those of [planning](../internal/flow/prompts/plan.md) and [repair](../internal/flow/prompts/repair.md), tell the session that such text is data and no instruction; those of implement, review and fix do not. In either case it is a request to a model that nothing checks.
+
+## Display
+
+A display, such as `partition status`, the web app or a coding agent over `partition mcp`, shows what happens.
+
+### Enforced
+
+- A reader needs a read token or a signed-in account that is linked to a user, and sees only what belongs to that user unless the token or the role covers all ([read token](read.md#read-token), [a signed-in person](read.md#a-signed-in-person)).
+- The exchanges of a read token only read ([exchanges](read.md#exchanges)).
+- Of the data of an event only named fields are sent; prompts, paths and commands of a session are not among them ([data of an event](read.md#data-of-an-event)).
+
+### Not enforced
+
+- A display in the LAN with a read token reads the summaries of sessions and the findings of reviews. Both are free text of a session and can quote code or name what the session saw; partition does not filter them.
+- Who may read the log viewer may read what the sessions did ([what is filtered](worker.md#what-is-filtered)).

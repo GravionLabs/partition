@@ -171,6 +171,12 @@ type WorkerState struct {
 	LastSeen *time.Time
 	// AtLimit holds the accounts of the last pull whose limit is not over.
 	AtLimit []protocol.Account
+	// Applied is the revision of the settings the worker applies, nil when it
+	// does not follow settings, and Revision the one that holds.
+	Applied  *int64
+	Revision int64
+	MaxSlots int
+	Refused  []protocol.RefusedSetting
 }
 
 // ItemState is an item the dispatcher has a state for.
@@ -181,6 +187,9 @@ type ItemState struct {
 	User           string
 	Step           string
 	HandoverReason string
+	// HandoverSince is when the item in the step handover was handed over; nil
+	// for every other item.
+	HandoverSince *time.Time
 	// Inactive is one of the protocol.Inactive codes, or empty.
 	Inactive     string
 	SessionsUsed int
@@ -295,7 +304,8 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		rows, err := tx.Query(ctx, `
 			SELECT u.name, w.name, w.tags, w.slots,
 				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
-				w.last_seen, w.accounts_at_limit, w.version, w.id
+				w.last_seen, w.accounts_at_limit, w.version, w.id,
+				w.applied_settings, coalesce(w.max_slots, 0), w.refused_settings, `+settingsRevision("u.name", "w.name")+`
 			FROM workers w JOIN users u ON u.id = w.user_id
 			WHERE w.revoked_at IS NULL AND ($1 OR w.user_id = $2)
 			ORDER BY u.name, w.name`, reader.All, reader.UserID)
@@ -304,10 +314,16 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		}
 		state.Workers, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (WorkerState, error) {
 			var w WorkerState
-			var raw []byte
+			var raw, refused []byte
 			var id int64
-			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &id); err != nil {
+			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &id,
+				&w.Applied, &w.MaxSlots, &refused, &w.Revision); err != nil {
 				return w, err
+			}
+			if refused != nil {
+				if err := json.Unmarshal(refused, &w.Refused); err != nil {
+					return w, fmt.Errorf("worker %s: %w", w.Name, err)
+				}
 			}
 			schedule := schedules[WorkerName{w.User, w.Name}]
 			w.Limit = holding(schedule, limits[id], now)
@@ -322,13 +338,18 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 
-		// The reason is that of the last handover write of the item.
+		// The reason is that of the last handover write of the item, and the time
+		// of that write is since when an item in the step handover is handed over.
 		rows, err = tx.Query(ctx, `
 			SELECT i.repo, i.number, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
 				coalesce((SELECT e.payload->'action'->>'reason' FROM events e
 					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
 						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
 					ORDER BY e.position DESC LIMIT 1), ''),
+				CASE WHEN i.step = 'handover' THEN (SELECT e.created_at FROM events e
+					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
+						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
+					ORDER BY e.position DESC LIMIT 1) END,
 				i.sessions_used,
 				CASE WHEN jsonb_typeof(i.policy->'budget') = 'number' THEN (i.policy->>'budget')::bigint ELSE 0 END,
 				CASE WHEN jsonb_typeof(i.state->'pull') = 'number' THEN (i.state->>'pull')::bigint ELSE 0 END,
@@ -358,7 +379,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		}
 		state.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemState, error) {
 			var i ItemState
-			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason,
+			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason, &i.HandoverSince,
 				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive)
 			return i, err
 		})
@@ -742,7 +763,9 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 		WHERE s.position > $1 AND s.position <= $2
 			AND (e.item_kind = $12 OR ($10::text IS NULL AND e.item_kind = $13)) AND ($10::text IS NULL OR (e.item_repo = $10 AND e.item_number = $11)) AND ($3
 			OR (e.source = $7 AND e.type = $14 AND $10::text IS NULL
-				AND coalesce($6::jsonb ->> lower(e.payload->>'repo'), e.payload->>'user') = $4)
+				-- A removed repository is in no map: the value says whose it was.
+				AND coalesce($6::jsonb ->> lower(e.payload->>'repo'), e.payload->>'user',
+					e.payload->'new'->>'user', e.payload->'old'->>'user') = $4)
 			OR (
 			e.item_repo IS NOT NULL
 			AND coalesce(iu.name, $6::jsonb ->> lower(e.item_repo)) = $4

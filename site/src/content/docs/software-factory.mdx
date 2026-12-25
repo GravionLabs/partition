@@ -1,0 +1,65 @@
+---
+title: What a software factory is
+description: The stations from a request to running software, what people and agents do, and where partition stands.
+---
+
+import Factory from '../../components/Factory.astro';
+import ScrollTable from '../../components/ScrollTable.astro';
+
+## The idea
+
+A software factory turns requests into shipped software in a repeatable way: work moves through [stations](/glossary#station), every station has a clear input and output, and what goes wrong is measured and fed back.
+
+A coding agent that finishes one task is a machine. The factory is the line around it: intake, evidence that the work does what was asked, the authority to merge and release, and the way back from operation.
+
+## Where the word comes from
+
+Factories for software were tried long before agents: the software factories of the 1970s and 1980s and the product lines of the 2000s. What is new is who works at the stations.
+
+## The stations
+
+<Factory />
+
+1. **Intake** collects what could be done: ideas, bug reports, alerts, findings and observations.
+2. **Shaping** turns an idea into issues that are ready to be worked on.
+3. **Ready mark** ([glossary](/glossary#ready-mark)) is the decision that an issue, with this text, may be built.
+4. **Build** turns an issue marked as ready into a change on a branch.
+5. **Verify** checks the change against the issue: review, evidence and automatic checks.
+6. **Merge** takes the verified commit, and no other, into the shared code.
+7. **Candidate and test** builds what would be released and tries it.
+8. **Release of software** publishes a version for its users.
+9. **Deployment** brings that version to where it runs.
+10. **Operation** watches the running product and sends what it signals back to intake.
+11. **Learning** turns figures and findings into better rules for the stations before.
+
+## People and agents
+
+A person sets goals, rules and limits and decides at the gates. Agents do the work between the gates.
+
+How far that goes is discussed in public. At one end a person approves at gates ("lights on"); at the other no person writes or reviews code (the "dark factory"). [Dan Shapiro's five levels](https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/) describe the steps between them, and [Simon Willison's notes on a factory without human review](https://simonwillison.net/2026/Feb/7/software-factory/) show what the far end raises as questions.
+
+partition is at the end with gates. Agents write and review the code, and no person has to read a change before it is merged, but a person marks every issue as ready and approves every release of software. Goals, the rules of the merge, rights and limits and the installation also stay with a person ([what stays with a person](/overview#what-stays-with-a-person)).
+
+## Where partition stands
+
+<ScrollTable label="Where partition stands, as a table">
+
+| Station | Works today | Planned | Stays with a person |
+| :-- | :-- | :-- | :-- |
+| Intake | a person writes an issue; when switched on, partition writes [proposals from reports](/flow#proposals-from-a-report) and a [bug issue for a red base](/flow#a-red-base-leads-to-a-bug-issue) | what users and operation report is sorted before a person reads it ([#533](https://github.com/GravionLabs/partition/issues/533)) | which ideas are worth an issue |
+| Shaping | for one written issue only: a [planning task](/flow#planning-an-issue) compares its text with the code and proposes a better one | an idea becomes ready issues ([#510](https://github.com/GravionLabs/partition/issues/510)) | writing the issue and taking a proposed text over |
+| Ready mark | [a person marks the issue as ready](/running#mark-an-issue-as-ready), and the mark holds for that text only | partition marks some proven faults as ready itself, within limits ([#226](https://github.com/GravionLabs/partition/issues/226)) | the ready mark of every issue |
+| Build | a session [implements the issue](/flow#the-default-flow) on a worker and opens a pull request | a second coding agent beside the first ([#536](https://github.com/GravionLabs/partition/issues/536)) | an issue that cannot be finished is [handed over](/handover) |
+| Verify | a second session reviews the exact commit, with [evidence for each criterion](/flow#evidence-of-a-review), and the checks of the repository run | what a session cannot prove to itself is checked another way ([#527](https://github.com/GravionLabs/partition/issues/527)) | the rules of the review and of the checks |
+| Merge | the dispatcher [merges the approved commit](/flow#the-default-flow) once its checks are green | pull requests that are green alone and red together do not break the base ([#240](https://github.com/GravionLabs/partition/issues/240)) | the rules of the merge, and a change that partition does not merge |
+| Candidate and test | for a repository with a [release section](/configuration#releases): a release builds a candidate and a session [tries it](/flow#the-test-of-a-candidate) | partition marks the faults of a candidate as ready itself, within limits ([#297](https://github.com/GravionLabs/partition/issues/297)) | marking the fault issues as ready |
+| Release of software | partition opens the release pull request, merges it after [the approval](/flow#the-release-pull-request-and-the-approval) and [follows the release run](/flow#the-release-run) | a session tries what was published ([#540](https://github.com/GravionLabs/partition/issues/540)) | starting and approving a release |
+| Deployment | nothing: the workflows of a repository publish, and deploying is outside partition | a decision whether partition starts and follows deployments ([#541](https://github.com/GravionLabs/partition/issues/541)) | the deployment |
+| Operation | nothing: partition does not watch a running product | a decision about signals from operation ([#535](https://github.com/GravionLabs/partition/issues/535)) | operating the product and reporting its faults |
+| Learning | the [report](/running#report) has the figures, and a task a person starts [proposes rules for findings that come back](/running#learn-from-findings) | accepted lessons reach later sessions ([#153](https://github.com/GravionLabs/partition/issues/153)) | which proposal becomes a rule |
+
+</ScrollTable>
+
+All that is not built, also beside these stations, is in [one table](/running#not-built-yet).
+
+[How it works](/overview) shows the way of one issue and the loop by which partition develops itself.

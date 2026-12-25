@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -163,7 +164,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.querySelector('#waiting button').click()`)
 	b.Eval(`document.querySelector('app-control-room h2').scrollIntoView({ block: 'center' })`)
 	b.Screenshot("control-room.png")
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	b.Screenshot("control-room-dark.png")
 
 	// The board and the workers, narrow: many columns scroll inside the board.
@@ -171,7 +172,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	for path, ready := range map[string]string{
-		"/board":   `document.querySelectorAll('app-board a').length === 200`,
+		"/board":   `document.querySelectorAll('app-board li').length === 200`,
 		"/workers": `document.querySelectorAll('app-workers-page li').length === 1`,
 	} {
 		b.Call("Page.navigate", map[string]any{"url": app.URL + path})
@@ -197,7 +198,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 375, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board"})
-	b.Until("the board at 375 px", `document.querySelectorAll('app-board a').length === 200`, 30*time.Second)
+	b.Until("the board at 375 px", `document.querySelectorAll('app-board li').length === 200`, 30*time.Second)
 	b.Expect("lanes and columns at 375 px", `(() => {
 		const board = document.querySelector('app-board .board');
 		board.scrollLeft = board.scrollWidth;
@@ -215,7 +216,9 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board?repo=" + otherRepo})
-	b.Until("the board of one card", `document.querySelectorAll('app-board a').length === 1`, 30*time.Second)
+	b.Until("the board of one card", `document.querySelectorAll('app-board li').length === 1`, 30*time.Second)
+	// What is above the page takes height too, so wait for it.
+	b.Until("the pause button", `document.querySelector('app-pause .offer button') !== null`, 30*time.Second)
 	b.Expect("the columns are as high as the page", `(() => {
 		const main = document.querySelector('.layout-main');
 		const gap = main.getBoundingClientRect().bottom - document.querySelector('app-board section[aria-label="Waiting"] .cell').getBoundingClientRect().bottom;
@@ -267,7 +270,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	key("Escape", 27)
 	b.Until("closed by Escape", `document.querySelector('[role="dialog"]') === null`, 5*time.Second)
 	b.Expect("the focus is back", `document.activeElement === `+button)
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	ask()
 	b.Screenshot("hand-over-other-theme.png")
 	tab()
@@ -415,7 +418,31 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("no sideways scrolling of the settings at 400 px", fits)
 	still()
 	b.Screenshot("settings-narrow.png")
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+
+	// The same page limits the slots by hand.
+	limit := `document.querySelector('form[aria-label="Limit of owner / mac"]')`
+	for _, field := range []string{"slots", "until"} {
+		b.Expect("the field "+field, limit+`.querySelector('input[name="`+field+`"]') !== null`)
+	}
+	b.Eval(limit + `.querySelector('input[name="slots"]').select()`)
+	b.Call("Input.insertText", map[string]any{"text": "1"})
+	b.Eval(limit + `.querySelector('button[type="submit"]').click()`)
+	b.Until("the question of the limit", `document.querySelector('[role="dialog"]') !== null`, 5*time.Second)
+	b.Eval(`[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Change').click()`)
+	b.Until("the limit holds", `document.querySelector('app-worker-slots').textContent.includes('Decided by: a limit set by hand')
+		&& document.querySelector('app-worker-slots').textContent.includes('May use now: 1 slot')`, 20*time.Second)
+	b.Expect("no sideways scrolling with the limit at 400 px", fits)
+	// The slots are at the top of the page.
+	top := func() {
+		b.Eval(`document.querySelector('app-worker-slots').scrollIntoView()`)
+		still()
+	}
+	top()
+	b.Screenshot("worker-slots-narrow.png")
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
+	top()
+	b.Screenshot("worker-slots-narrow-other-theme.png")
+	b.Eval(`document.querySelector('app-settings-page form[aria-label="Schedule of owner / mac"]').scrollIntoView()`)
 	still()
 	b.Screenshot("settings-narrow-dark.png")
 	b.Eval(`[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'All settings').click()`)
@@ -436,10 +463,17 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	})()`)
 	still()
 	b.Screenshot("settings-dark.png")
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	still()
 	b.Screenshot("settings.png")
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('app-worker-slots').scrollIntoView()`)
+	still()
+	b.Screenshot("worker-slots.png")
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
+	still()
+	b.Screenshot("worker-slots-other-theme.png")
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	// Mod+F reaches the search, which finds a page by the name of the worker: Cmd
 	// on a Mac, Ctrl elsewhere.
 	mod := 2
@@ -464,6 +498,10 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Page.reload", map[string]any{})
 	b.Until("the page after a reload", shows("General › Repositories"), 30*time.Second)
 	policy("at 1440 px")
+	held, err := e.store.WorkerSlots(e.ctx, "owner", "mac")
+	if err != nil || held.Limit == nil || held.Limit.Slots != 1 {
+		t.Errorf("the limit is not stored: %+v %v", held, err)
+	}
 	stored, err := e.store.ChangedSettings(e.ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -478,8 +516,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		t.Errorf("the schedule is not stored: %+v", stored)
 	}
 
-	// The repositories, narrow: the user of one changes it and switches it on
-	// with the keyboard.
+	// The repositories, narrow: the user of one opens its dialog from the table,
+	// changes it and switches it on, all with the keyboard.
 	if _, _, err := ChangeRepository(e.ctx, e.store, repo, "owner", func(r *config.Repo, _ bool) error {
 		r.Base, r.User = "main", "owner"
 		return nil
@@ -492,56 +530,168 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 			b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": name, "windowsVirtualKeyCode": code, "text": text})
 		}
 	}
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
-	})
+	size(400, 800)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
-	card := `document.querySelector('app-repository-card')`
-	b.Until("the repository", card+` !== null`, 30*time.Second)
-	b.Expect("an operator is offered no new repository, base or user", `document.querySelector('app-repository-add-form') === null
-		&& `+card+`.querySelector('input[name="base"], input[name="user"]') === null`)
-	b.Eval(card + `.querySelector('summary').focus()`)
+	rowOf := func(name string) string {
+		return `document.querySelector('app-repository-table [data-repo="` + name + `"]')?.closest('tr')`
+	}
+	row1 := rowOf(repo)
+	sheet := `document.querySelector('app-repository-settings')`
+	dialogs := func(n int) string {
+		return `document.querySelectorAll('[role="dialog"]').length === ` + strconv.Itoa(n)
+	}
+	// Nothing of the page or of a dialog is wider than the window.
+	fitsRepositories := `document.documentElement.scrollWidth <= 400 &&
+		[...document.querySelectorAll('app-repository-table, app-repository-table .hx-table-scroll, [role="dialog"], [role="dialog"] *:not(.read)')]
+			.every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflowX === 'visible') &&
+		[...document.querySelectorAll('app-repository-table input, app-repository-table button, [role="dialog"] input, [role="dialog"] button')]
+			.every((n) => n.getBoundingClientRect().right <= 400.5)`
+	darkMode := `document.querySelector('hx-dark-mode-action button').click()`
+	// pictures takes what is shown light and dark, at 1440 and 400 px.
+	pictures := func(name string) {
+		for _, theme := range []string{"light", "dark"} {
+			if theme == "dark" {
+				b.Eval(darkMode)
+			}
+			for _, width := range []int{1440, 400} {
+				size(width, 900)
+				still()
+				if width == 400 {
+					b.Expect("no sideways scrolling of the "+name+" at 400 px", fitsRepositories)
+				}
+				b.Screenshot(name + "-" + theme + "-" + strconv.Itoa(width) + ".png")
+			}
+		}
+		b.Eval(darkMode)
+		size(400, 800)
+	}
+	b.Until("the repository", row1+` != null`, 30*time.Second)
+	b.Expect("an operator is offered no new repository", `![...document.querySelectorAll('app-settings-page button')]
+		.some((b) => b.textContent.trim() === 'Add a repository')`)
+	b.Eval(row1 + `.focus()`)
 	key("Enter", 13)
-	b.Until("the form opened by Enter", card+`.querySelector('details').open`, 5*time.Second)
-	b.Eval(card + `.querySelector('input[name="close_issues"]').focus()`)
+	b.Until("the dialog opened by Enter", sheet+` !== null && `+dialogs(1), 5*time.Second)
+	b.Expect("the dialog has an address", `location.pathname === '/settings/repositories/`+repo+`/settings'`)
+	b.Expect("an operator is offered no base or user", sheet+`.querySelector('input[name="base"], input[name="user"]') === null`)
+	key("Escape", 27)
+	b.Until("closed by Escape", dialogs(0), 5*time.Second)
+	b.Expect("the focus is back on the row", `document.activeElement === `+row1)
 	key(" ", 32)
-	confirm := func(button string) {
-		b.Eval(button + `.focus()`)
+	b.Until("the dialog opened by Space", sheet+` !== null && `+dialogs(1), 5*time.Second)
+	// The back button closes the dialog, unless something is typed.
+	b.Eval(sheet + `.querySelector('input[name="accept_label"]').select()`)
+	b.Call("Input.insertText", map[string]any{"text": "go"})
+	b.Eval(`history.back()`)
+	b.Until("the question to discard", dialogs(2)+` && document.body.textContent.includes('What you typed is not saved.')`, 5*time.Second)
+	dialogButton := func(name string) string {
+		return `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === '` + name + `')`
+	}
+	b.Eval(dialogButton("Keep editing") + `.click()`)
+	b.Until("kept", dialogs(1)+` && location.pathname.endsWith('/settings') && location.pathname.includes('/repositories/')`, 5*time.Second)
+	b.Expect("what was typed stays", sheet+`.querySelector('input[name="accept_label"]').value === 'go'`)
+	b.Eval(`history.back()`)
+	b.Until("the question again", dialogs(2), 5*time.Second)
+	b.Eval(dialogButton("Discard") + `.click()`)
+	b.Until("discarded", dialogs(0)+` && location.pathname === '/settings/repositories'`, 5*time.Second)
+	b.Eval(row1 + `.click()`)
+	b.Until("the dialog again", sheet+` !== null && `+dialogs(1), 5*time.Second)
+	b.Eval(sheet + `.querySelector('input[name="close_issues"]').focus()`)
+	key(" ", 32)
+	confirm := func(target string, open int) {
+		b.Eval(target + `.focus()`)
 		b.Eval(`document.activeElement.click()`)
-		b.Until("the question", `document.querySelector('[role="dialog"]') !== null`, 5*time.Second)
+		b.Until("the question", dialogs(open), 5*time.Second)
 		tab()
 		b.Expect("the keyboard reaches Change", `document.activeElement.textContent.trim() === 'Change'`)
 	}
-	confirm(card + `.querySelector('button[type="submit"]')`)
+	confirm(dialogButton("Save switches"), 2)
 	key("Enter", 13)
-	b.Until("the change", card+`.textContent.includes('Switched on for it: Close the issue of a merged item')`, 10*time.Second)
-	confirm(card + `.querySelector('button[aria-label="Switch on ` + repo + `"]')`)
+	b.Until("the change", row1+`.textContent.includes('Close the issue of a merged item') && `+dialogs(1), 10*time.Second)
+	flip := sheet + `.querySelector('input[role="switch"]')`
+	b.Eval(flip + `.focus()`)
+	key(" ", 32)
+	b.Until("the question before switching on", dialogs(2), 5*time.Second)
 	b.Expect("what follows is said", `document.querySelector('[role="dialog"] .follows').textContent.includes('merged into main')`)
 	b.Screenshot("repository-switch-on.png")
+	tab()
 	key("Enter", 13)
-	b.Until("switched on", card+`.querySelector('button[aria-label="Switch off `+repo+`"]') !== null`, 10*time.Second)
-	b.Expect("no sideways scrolling of the repositories at 400 px", `document.documentElement.scrollWidth <= 400 &&
-		[...document.querySelectorAll('app-repository-card input, app-repository-card button')]
-			.every((n) => n.getBoundingClientRect().right <= 400.5)`)
-	b.Screenshot("repository-narrow.png")
+	b.Until("switched on", flip+`.checked && `+dialogs(1), 10*time.Second)
+	// A reload of the address opens the dialog.
+	b.Call("Page.reload", map[string]any{})
+	b.Until("the dialog after a reload", sheet+` !== null && `+dialogs(1), 30*time.Second)
+	pictures("repository-dialog")
+	key("Escape", 27)
+	b.Until("closed", dialogs(0), 5*time.Second)
+	b.Expect("the focus is on the row of the reloaded dialog", `document.activeElement === `+row1)
+	pictures("repository-table")
 
-	// An admin adds one, which starts switched off.
+	// An admin chooses two of those the GitHub App can reach, which start
+	// switched off, and removes one of them again.
+	e.server.listReachable = func(context.Context) (protocol.ReachableRepositories, error) {
+		return protocol.ReachableRepositories{
+			Repositories: []protocol.ReachableRepository{
+				{Repo: repo, DefaultBranch: "main"},
+				{Repo: "acme/new", DefaultBranch: "trunk"},
+				{Repo: "acme/more", DefaultBranch: "main"},
+				{Repo: "acme/an-archived-repository-with-a-rather-long-name", DefaultBranch: "main", Archived: true},
+			},
+			Unread: []protocol.UnreadInstallation{},
+			Missing: protocol.MissingRepositories{
+				Note:       "A repository is missing when the app is not installed for it.",
+				InstallURL: "https://github.example/apps/partition/installations/new",
+				Selected:   []protocol.SelectedInstallation{{Account: "acme", URL: "https://github.example/acme"}},
+			},
+		}, nil
+	}
 	role.Store("boss")
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
-	form = `document.querySelector('form[aria-label="Add a repository"]')`
-	b.Until("the form to add", form+` !== null`, 30*time.Second)
-	typeIn("repo", "acme/new")
-	typeIn("base", "release/next")
+	add := `[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'Add repositories')`
+	b.Until("the button to add", add+` !== undefined`, 30*time.Second)
+	// The pictures are named by the theme they begin in.
+	if light, err := b.Evaluate(`!document.documentElement.classList.contains('app-dark')`); err != nil {
+		t.Fatal(err)
+	} else if light != true {
+		b.Eval(darkMode)
+	}
+	b.Eval(add + `.click()`)
+	form = `document.querySelector('form[aria-label="Add repositories"]')`
+	choice := func(name string) string {
+		return `[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim().startsWith('` + name + `'))`
+	}
+	b.Until("the list", choice("acme/new")+` !== undefined`, 10*time.Second)
+	b.Expect("one partition has cannot be chosen", choice(repo)+`.getAttribute('aria-disabled') === 'true'`)
+	b.Expect("an archived one is marked", choice("acme/an-archived")+`.textContent.includes('(archived)')`)
+	b.Eval(choice("acme/new") + `.click()`)
+	b.Eval(choice("acme/more") + `.click()`)
+	b.Until("the bases", form+`.querySelector('input[name="base acme/new"]')?.value === 'trunk'`, 5*time.Second)
 	typeIn("user", "owner")
-	confirm(form + `.querySelector('button[type="submit"]')`)
+	pictures("repository-add-form")
+	b.Eval(form + `.querySelector('button[type="submit"]').click()`)
+	b.Until("the question", dialogs(2), 5*time.Second)
 	b.Expect("it is said to start off", `document.querySelector('[role="dialog"] .follows').textContent.includes('starts switched off')`)
+	still()
 	b.Screenshot("repository-add.png")
-	key("Enter", 13)
-	b.Until("added", `[...document.querySelectorAll('app-repository-card')]
-		.some((c) => c.textContent.includes('acme/new') && c.textContent.includes('Switched off'))`, 10*time.Second)
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
-	})
+	b.Eval(dialogButton("Add") + `.click()`)
+	results := `[...document.querySelectorAll('ul[aria-label="Result"] li')].map((li) => li.textContent).join()`
+	b.Until("added", dialogs(1)+` && `+results+`.includes('partition user grant owner acme/more')`, 10*time.Second)
+	b.Expect("it is said that they are off", results+`.includes('Added. It is switched off.')`)
+	b.Eval(`document.querySelector('ul[aria-label="Result"]').scrollIntoView()`)
+	pictures("repository-added")
+	key("Escape", 27)
+	b.Until("closed again", dialogs(0), 5*time.Second)
+
+	b.Eval(rowOf("acme/new") + `.click()`)
+	remove := sheet + `?.querySelector('button[name="remove"]')`
+	b.Until("the dialog of the new one", remove+` != null`, 10*time.Second)
+	b.Eval(remove + `.scrollIntoView({ block: 'end' })`)
+	pictures("repository-remove")
+	b.Eval(remove + `.click()`)
+	b.Until("the question to remove", dialogs(2), 5*time.Second)
+	b.Expect("what stays is said", `document.querySelectorAll('[role="dialog"] .follows')[1].textContent.includes('What stays:')`)
+	pictures("repository-remove-question")
+	b.Eval(`[...document.querySelectorAll('[role="dialog"]')].at(-1).querySelector('[hxDialogFooter] button:last-child').click()`)
+	b.Until("removed", dialogs(0)+` && document.querySelector('app-settings-page').textContent.includes('Removed acme/new.') && `+rowOf("acme/new")+` === undefined`, 10*time.Second)
+	size(1280, 800)
 	b.Screenshot("repositories.png")
 	policy("on the repositories")
 
@@ -552,6 +702,130 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	still()
 	b.Screenshot("settings-cost-dark.png")
 	policy("on the cost limit")
+
+	// The labels of the instance: an admin changes the accept label and is told
+	// first what follows.
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/labels"})
+	form = `document.querySelector('form[aria-label="Accept label of the instance"]')`
+	b.Until("the labels", form+` !== null`, 30*time.Second)
+	b.Expect("every control of the labels has a name", named)
+	still()
+	b.Screenshot("labels.png")
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
+	still()
+	b.Screenshot("labels-dark.png")
+	size(400, 800)
+	b.Until("one column", `document.querySelector('app-settings-page [role="tree"]') === null`, 5*time.Second)
+	still()
+	b.Expect("no sideways scrolling of the labels at 400 px", fits)
+	b.Screenshot("labels-narrow-dark.png")
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
+	still()
+	b.Screenshot("labels-narrow.png")
+	b.Eval(`document.querySelector('.hx-settings-scroll').scrollTop = 1e6`)
+	still()
+	b.Expect("the labels with a fixed name are in the flow of the page", `(() => {
+		const list = document.querySelector('app-settings-page dl');
+		const heading = list.previousElementSibling.getBoundingClientRect();
+		return list.getBoundingClientRect().top >= heading.bottom && list.offsetParent !== null;
+	})()`)
+	b.Screenshot("labels-fixed-narrow.png")
+	typeIn("accept_label", "go")
+	confirm(form+`.querySelector('button[type="submit"]')`, 1)
+	b.Expect("what follows is said", `document.querySelector('[role="dialog"] .follows').textContent.includes('without the label go')`)
+	still()
+	b.Screenshot("labels-ask-narrow.png")
+	key("Enter", 13)
+	b.Until("the label changed", `document.querySelector('app-label-form .value').textContent.trim() === 'go'`, 10*time.Second)
+	policy("on the labels")
+
+	// The admin adds a worker, is shown its token once, and removes it again.
+	size(1440, 900)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers"})
+	pageButton := func(name string) string {
+		return `[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === '` + name + `')`
+	}
+	b.Until("the page to add a worker", pageButton("Add worker")+` !== undefined`, 30*time.Second)
+	b.Expect("it is said where the worker starts",
+		`document.querySelector('.hx-settings-main').textContent.includes('partition starts no process there')`)
+	b.Eval(pageButton("Add worker") + `.click()`)
+	form = `document.querySelector('form[aria-label="Add a worker"]')`
+	b.Until("the dialog to add a worker", form+` !== null`, 5*time.Second)
+	typeIn("worker", "laptop")
+	pictures("worker-add")
+	b.Eval(form + `.querySelector('button[type="submit"]').click()`)
+	b.Until("the token", `document.querySelector('pre.token')?.textContent.startsWith('ptn_') === true`, 10*time.Second)
+	b.Expect("the token is in no address and no storage", `!location.href.includes('ptn_') &&
+		!JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes('ptn_')`)
+	pictures("worker-token")
+	b.Eval(dialogButton("Done") + `.click()`)
+	b.Until("the token is gone", dialogs(0)+` && !document.body.textContent.includes('ptn_')`, 5*time.Second)
+	// The next navigation starts a new document, without what these dialogs reported.
+	policy("in the dialogs of a new worker")
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/laptop/schedule"})
+	b.Until("the page of the new worker", pageButton("Remove worker")+` !== undefined`, 30*time.Second)
+	b.Eval(pageButton("New token") + `.click()`)
+	b.Until("the question for a new token", dialogs(1), 5*time.Second)
+	pictures("worker-new-token")
+	b.Eval(dialogButton("Cancel") + `.click()`)
+	b.Until("cancelled", dialogs(0), 5*time.Second)
+	b.Eval(pageButton("Remove worker") + `.click()`)
+	b.Until("the question before removing", dialogs(1), 5*time.Second)
+	pictures("worker-remove")
+	b.Eval(dialogButton("Remove") + `.click()`)
+	b.Until("removed", `document.querySelector('app-workers').textContent.includes('Removed owner / laptop.')
+		&& location.pathname === '/settings/workers'`, 10*time.Second)
+	policy("on the workers")
+
+	// The admin changes a path of a worker and is told what follows, then sees
+	// all workers and their defaults.
+	size(1440, 900)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/mac/schedule"})
+	form = `document.querySelector('form[aria-label="Settings of owner / mac"]')`
+	b.Until("the settings of the worker", form+` !== null`, 30*time.Second)
+	typeIn("repositories", "src/{owner}/{repo}")
+	b.Eval(form + `.querySelector('button[type="submit"]').click()`)
+	b.Until("the question before a path changes", dialogs(1), 5*time.Second)
+	b.Expect("what happens to clones and worktrees is said",
+		`document.querySelector('[role="dialog"] .follows').textContent.includes('Nothing at the old one is moved or deleted')`)
+	b.Eval(dialogButton("Change") + `.click()`)
+	b.Until("the own value", dialogs(0)+` && `+form+`.textContent.includes('Own value')`, 10*time.Second)
+	// What is shown of this page and of all workers, without a violation of the
+	// policy and without sideways scrolling.
+	for _, page := range []struct{ name, path, shown string }{
+		{"worker-settings", "/settings/workers/owner/mac/schedule", `app-worker-settings form`},
+		{"all-workers", "/settings/all-workers", `app-worker-table tbody tr`},
+	} {
+		size(1440, 900)
+		b.Call("Page.navigate", map[string]any{"url": app.URL + page.path})
+		shown := `document.querySelector('` + page.shown + `')`
+		b.Until("the page "+page.name, shown+` !== null && document.querySelector('app-worker-file-keys a') !== null`, 30*time.Second)
+		for _, theme := range []string{"light", "dark"} {
+			if theme == "dark" {
+				b.Eval(darkMode)
+			}
+			for _, width := range []int{1440, 400} {
+				size(width, 900)
+				b.Until("the layout", `(document.querySelector('app-settings-page [role="tree"]') === null) === `+
+					strconv.FormatBool(width == 400), 5*time.Second)
+				top := `app-worker-table`
+				if page.name == "worker-settings" {
+					top = `app-worker-settings`
+				}
+				b.Eval(`document.querySelector('` + top + `').scrollIntoView()`)
+				still()
+				if width == 400 {
+					b.Expect("no sideways scrolling of "+page.name+" at 400 px", fits)
+				}
+				b.Screenshot(page.name + "-" + theme + "-" + strconv.Itoa(width) + ".png")
+				b.Eval(`document.querySelector('app-worker-file-keys').scrollIntoView()`)
+				still()
+				b.Screenshot(page.name + "-end-" + theme + "-" + strconv.Itoa(width) + ".png")
+			}
+		}
+		b.Eval(darkMode)
+		policy("on " + page.name)
+	}
 }
 
 // newBrowserApp is a dispatcher with the web app and an issuer that signs in
@@ -576,9 +850,10 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 		t.Fatal(err)
 	}
 	e := newEnv(t, Options{
-		Blocked:   blocked,
-		RepoUsers: map[string]string{repo: "owner", otherRepo: "owner"},
-		Web:       &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
+		Blocked:        blocked,
+		RepoUsers:      map[string]string{repo: "owner", otherRepo: "owner"},
+		Web:            &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
+		WorkerListener: testListener,
 	})
 	clock = e.clock
 	ctx, cancel := context.WithCancel(e.ctx)
@@ -692,10 +967,10 @@ func TestTheDashboardInABrowser(t *testing.T) {
 	width(1440)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/dashboard"})
 	b.Until("the charts", drawn, 30*time.Second)
-	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page helix-stat-card').length === 4
+	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page hx-stat-card').length === 6
 		&& document.querySelectorAll('app-repo-table tbody tr').length === 2`)
 	picture("dashboard.png", 1440)
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	picture("dashboard-other-theme.png", 1440)
 
 	width(400)
@@ -703,7 +978,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 	b.Until("nothing sideways at 400 px", fits, 10*time.Second)
 	b.Eval(`document.querySelectorAll('app-trend-chart details').forEach((d) => (d.open = false))`)
 	picture("dashboard-narrow-other-theme.png", 400)
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	picture("dashboard-narrow.png", 400)
 
 	b.NoPolicyViolation()
@@ -757,4 +1032,62 @@ func newBrowserIssuer(t *testing.T, signer *webauthtest.Issuer, sub string, role
 	}))
 	t.Cleanup(ts.Close)
 	return ts
+}
+
+// The frame under the content security policy of the web listener: a
+// navigation that was collapsed before the update to helix-app stays
+// collapsed, and the menu of a narrow window opens and leads to a page.
+func TestTheFrameInABrowser(t *testing.T) {
+	if !web.Built() {
+		t.Skip("the binary holds no web app: npm run build in web/")
+	}
+	chrome := browsertest.Chrome(t)
+	e, app, _ := newBrowserApp(t, nil)
+	e.worker("owner", "mac", 1, repo, otherRepo)
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	b := browsertest.Start(t, chrome)
+	b.WatchPolicy()
+	width := func(px int) {
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": px, "height": 900, "deviceScaleFactor": 1, "mobile": false,
+		})
+	}
+	open := func(collapsed bool) {
+		t.Helper()
+		b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
+		b.Until("a new page", `window.old === undefined && document.querySelector('hx-nav-rail aside') !== null`, 30*time.Second)
+		b.Expect("the navigation as it was left", fmt.Sprintf(
+			`document.querySelector('hx-nav-rail aside').classList.contains('helix-nav-rail-collapsed') === %t`, collapsed))
+		b.Eval(`window.old = true`)
+	}
+	toggle := `document.querySelector('.helix-nav-rail-collapse-button').click()`
+
+	width(1440)
+	open(false)
+	// What helix-shell wrote, and nothing of helix-app yet.
+	b.Eval(`localStorage.clear(); localStorage.setItem('helix.nav-rail.collapsed', 'true')`)
+	open(true)
+	b.Until("the old value is taken over", `localStorage.getItem('helix.nav-rail.collapsed') === null`, 5*time.Second)
+	open(true)
+	b.Eval(toggle)
+	b.Until("the open navigation", `!document.querySelector('.helix-nav-rail-collapsed')`, 5*time.Second)
+	open(false)
+	// The dark mode button of Helix.
+	b.Eval(`window.wasDark = document.documentElement.classList.contains('app-dark');
+		document.querySelector('hx-dark-mode-action button').click()`)
+	b.Until("the other theme", `document.documentElement.classList.contains('app-dark') !== window.wasDark`, 5*time.Second)
+	b.NoPolicyViolation()
+
+	width(400)
+	open(false)
+	b.Eval(`document.querySelector('.layout-menu-button').click()`)
+	b.Until("the menu", `document.querySelector('.layout-mobile-active') !== null`, 5*time.Second)
+	b.Eval(`document.querySelector('hx-nav-rail a[href="/board"]').click()`)
+	b.Until("the board without the menu", `location.pathname === '/board'
+		&& document.querySelector('.layout-mobile-active') === null`, 5*time.Second)
+	b.Expect("no sideways scrolling at 400 px", `document.documentElement.scrollWidth <= 400`)
+	b.NoPolicyViolation()
 }

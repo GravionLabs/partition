@@ -186,7 +186,7 @@ func TestADoneReportIsNotInWorkAndATaskWritesNone(t *testing.T) {
 		t.Errorf("ended %v", InWork().Ended)
 	}
 	d := flow.Decision{Actions: []flow.Action{{Kind: flow.ActionPublishReport}}}
-	if err := refuseWrites(store.KindTask, d); err == nil {
+	if err := refuseWrites(store.KindTask, flow.Task{Kind: flow.KindAnswer}, d); err == nil {
 		t.Error("a task may publish a report")
 	}
 }

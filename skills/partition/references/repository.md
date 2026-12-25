@@ -37,8 +37,18 @@ partition settings labels
 
 4. Check with `partition settings repo show <owner/repo>`. An issue is delivered only once a person [marked it as ready](../../../docs/running.md#mark-an-issue-as-ready).
 
-Change keys with `partition settings repo set <owner/repo> --base <branch> --by <user>`; every key is [listed](../../../docs/configuration.md#repositories-and-labels). A `--release` section needs a restart of the dispatcher before a release starts ([update.md](update.md)). No command deletes a repository; `partition settings repo off <owner/repo> --by <user>` accepts nothing new and lets items in work go on.
+Change keys with `partition settings repo set <owner/repo> --base <branch> --by <user>`; every key is [listed](../../../docs/configuration.md#repositories-and-labels). The labels `partition:auto`, `partition:plan` and `partition:proposal` had names with `agent:`, which count too until `partition labels rename --end <owner/repo> --by <user>`; `partition labels rename <owner/repo> --by <user>` renames them on GitHub first, and `--back` returns ([steps](../../../docs/running.md#the-old-names-of-the-labels)) ([old names](../../../docs/configuration.md#the-old-names-of-the-labels)). A running dispatcher takes a new `--release` section within seconds, without a restart. `partition settings repo off <owner/repo> --by <user>` accepts nothing new and lets items in work go on.
+
+## Remove a repository
+
+For one added by mistake or no longer wanted ([repositories and labels](../../../docs/configuration.md#repositories-and-labels)). Switch it off, wait until nothing of it is in work, then:
+
+```sh
+partition settings repo remove <owner/repo> --by <user>
+```
+
+A refusal names what is open. The history stays. An admin can also add and remove repositories in the [web app](../../../docs/running.md#repositories).
 
 ## Only after a yes
 
-Adding a repository, the grant, switching on or off and every change of its keys. Show all commands of the steps with their values first.
+Adding a repository, the grant, switching on or off, removing and every change of its keys. Show all commands of the steps with their values first.

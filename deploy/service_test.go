@@ -310,3 +310,21 @@ func TestAUnitShowsWhyARunFailed(t *testing.T) {
 		}
 	}
 }
+
+// The keys the example only shows in comments load too.
+func TestTheExampleShowsTheBoundsOfTheSettingsOfTheStore(t *testing.T) {
+	example := readFile(t, "worker.example.yaml")
+	for _, line := range []string{"# max_slots: 4", "# root: ~/Source"} {
+		if !strings.Contains(example, "\n"+line+"\n") {
+			t.Fatalf("no %q in the example", line)
+		}
+		example = strings.Replace(example, "\n"+line+"\n", "\n"+strings.TrimPrefix(line, "# ")+"\n", 1)
+	}
+	path := filepath.Join(t.TempDir(), "worker.yaml")
+	if err := os.WriteFile(path, []byte(example), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := worker.LoadConfig(path); err != nil || c.Root == "" || c.MaxSlots == nil || *c.MaxSlots != 4 {
+		t.Errorf("%+v, %v", c, err)
+	}
+}

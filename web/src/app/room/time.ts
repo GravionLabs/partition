@@ -1,3 +1,5 @@
+import { locales, number } from './format';
+
 const units: [number, string][] = [
   [86_400, 'd'],
   [3_600, 'h'],
@@ -9,7 +11,7 @@ const units: [number, string][] = [
 export function span(from: number, now: number): string {
   const seconds = Math.round(Math.abs(now - from) / 1000);
   const [size, unit] = units.find(([size]) => seconds >= size) ?? units[units.length - 1];
-  return `${Math.floor(seconds / size)} ${unit}`;
+  return `${number(Math.floor(seconds / size))} ${unit}`;
 }
 
 /** "5 min ago", "in 2 h"; a time the clocks put just ahead is "now". */
@@ -21,6 +23,6 @@ export function relative(from: number, now: number): string {
   return ahead > 0 ? `in ${span(from, now)}` : `${span(from, now)} ago`;
 }
 
-const format = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'medium' });
-
-export const exact = (time: number) => format.format(time);
+/** Date and time by the locale of the browser, with its 12 or 24 hours. */
+export const exact = (time: number) =>
+  new Intl.DateTimeFormat(locales(), { dateStyle: 'medium', timeStyle: 'medium' }).format(time);

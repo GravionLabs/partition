@@ -1,10 +1,14 @@
 node_modules/
 dist/
 .astro/
-# Written by pages.mjs from docs/.
+# Written by pages.mjs from docs/ and GLOSSARY.md.
+/src/content/docs/glossary.md
 /src/content/docs/running.md
 /src/content/docs/handover.md
+/src/content/docs/issues.md
 /src/content/docs/commands.md
+/src/content/docs/environment.md
+/src/content/docs/ports.md
 /src/content/docs/configuration.md
 /src/content/docs/github-app.md
 /src/content/docs/worker.md
@@ -12,3 +16,7 @@ dist/
 /src/content/docs/protocol.md
 /src/content/docs/store.md
 /src/content/docs/read.md
+/src/content/docs/security.md
+/src/content/docs/events.md
+/src/content/docs/endpoints.md
+/src/content/docs/mcp-tools.md

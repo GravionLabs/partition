@@ -85,9 +85,15 @@ echo '{"verdict":"changes","commit":"` + headA + `","findings":[{"text":"the but
 
 func (e *reactEnv) scripted(job *store.ClaimedJob) (prompt string) {
 	e.t.Helper()
+	return e.scriptedBy(job, acceptanceHarness)
+}
+
+// scriptedBy finishes a job with what the script writes and returns what it got.
+func (e *reactEnv) scriptedBy(job *store.ClaimedJob, harness string) (prompt string) {
+	e.t.Helper()
 	dir := e.t.TempDir()
 	script, trace, result := filepath.Join(dir, "claude"), filepath.Join(dir, "prompt"), filepath.Join(dir, "result.json")
-	if err := os.WriteFile(script, []byte(acceptanceHarness), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte(harness), 0o755); err != nil {
 		e.t.Fatal(err)
 	}
 	cmd := exec.CommandContext(e.ctx, script)

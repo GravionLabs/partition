@@ -61,6 +61,8 @@ Two callers exist:
 
 **The same cause starts one task.** The key of `task.requested` is `task/<repo>/<kind>/<cause>`, and `(source, key)` is unique already. A second start finds the key, rolls back and returns the first task. A caller on an event builds the cause from the change itself, for example the red commit, or the issue and the hash of its body. The command has no change to name: without `--cause` it returns the task of that kind and repository that has not ended, else it starts one with its number as the cause, under a lock on repository and kind. The options were a unique column in a table of tasks, which is a second guard beside the log, and no dedupe for the command, which starts two sessions when a command is repeated.
 
+Of `refine` (#601) the task meant without `--cause` is the one of the same issue that has not ended: two issues are two tasks.
+
 A caller may drop a task that no worker has taken yet: it appends `task.dropped`, the flow asks for `drop_job`, and the task ends as `dropped`.
 
 ### Session and result
@@ -97,10 +99,14 @@ Each kind of task names what it may write, in its flow and its prompt:
 | acceptance (#141) | bug issues, or comments on open ones |
 | learn (#152) | at most 5 issues with proposals |
 | plan (#154) | one comment on the planned issue, replaced on a further run; the dispatcher, not the session, removes the label that asked for it |
+| refine (#601) | nothing; it returns a version of one issue: title, body, blockers and questions |
 | observe (#237) | nothing; it returns a report |
 | candidate (#294) | nothing; it returns a report of what works |
+| project review (#518) | nothing; it returns a report that a second session checks, in a flow of its own with two sessions and the steps `investigate` and `check` in place of `running` |
 
 A new kind adds its row in the pull request that adds it. No task ever sets `ready` or the accept label, or changes the body of an issue.
+
+**Note of 2026-12-24, proposed** (#507, [ADR 0013](0013-issues-are-refined-together.md#what-changes-in-other-adrs)): this stays true of every task and session. The dispatcher, however, may write the version of an issue that a session made and a person released, with the ready mark and the accept label.
 
 ### Order
 

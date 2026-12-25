@@ -16,6 +16,9 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+// DefaultRequestTimeout bounds a request when request_timeout is not set.
+const DefaultRequestTimeout = 30 * time.Second
+
 // DefaultReconcile is the interval of the reconciling reader.
 const DefaultReconcile = 5 * time.Minute
 
@@ -66,6 +69,8 @@ const DefaultAcceptLabel = "ready"
 
 // Labels say which issues of a repository are work for partition.
 type Labels struct {
+	// Previous is the old name of Accept that counts as well, empty without one.
+	Previous string
 	// Accept is the label an accepted issue has.
 	Accept string
 	// Skip are the labels an accepted issue has none of.

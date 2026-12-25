@@ -22,9 +22,14 @@ func TestASettingChangeIsReadStrictly(t *testing.T) {
 		"repository": repositoryChange("o/r", repositoryValue),
 		"with dependency issues": repositoryChange("o/r", strings.Replace(repositoryValue, `"on":false`,
 			`"on":false,"dependency_issues":true`, 1)),
-		"accept label": `{"name":"accept_label","revision":0,"value":"go"}`,
-		"skip labels":  `{"name":"skip_labels","revision":0,"value":[]}`,
-		"default":      `{"name":"skip_labels","revision":2,"value":null}`,
+		"with a rhythm": repositoryChange("o/r", strings.Replace(repositoryValue, `"on":false`,
+			`"on":false,"rhythms":{"project-review":{"every_weeks":4,"at":"02:00","time_zone":"UTC"}}`, 1)),
+		"rhythms removed": repositoryChange("o/r", strings.Replace(repositoryValue, `"on":false`,
+			`"on":false,"rhythms":null`, 1)),
+		"accept label":   `{"name":"accept_label","revision":0,"value":"go"}`,
+		"skip labels":    `{"name":"skip_labels","revision":0,"value":[]}`,
+		"default":        `{"name":"skip_labels","revision":2,"value":null}`,
+		"repository out": repositoryChange("o/r", `null`),
 	} {
 		if _, err := DecodeSettingChange([]byte(body)); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -42,13 +47,14 @@ func TestASettingChangeIsReadStrictly(t *testing.T) {
 		"repository without name": `{"name":"repository","revision":0,"value":` + repositoryValue + `}`,
 		"not a repository":        repositoryChange("o", repositoryValue),
 		"name beyond ASCII":       repositoryChange("o\u017f/r", repositoryValue),
-		"removed repository":      repositoryChange("o/r", `null`),
 		"part of a repository":    repositoryChange("o/r", `{"on":false}`),
 		"faults":                  repositoryChange("o/r", strings.Replace(repositoryValue, `"test":null`, `"faults":"propose","test":null`, 1)),
 		"key of the file":         repositoryChange("o/r", strings.Replace(repositoryValue, `"on"`, `"routes":[],"on"`, 1)),
 		"section of the file":     `{"name":"flows","revision":0,"value":null}`,
-		"label of a repository":   `{"name":"accept_label","repo":"o/r","revision":0,"value":"go"}`,
-		"one label as a list":     `{"name":"accept_label","revision":0,"value":["go"]}`,
+		"rhythm of another kind": repositoryChange("o/r", strings.Replace(repositoryValue, `"on":false`,
+			`"on":false,"rhythms":{"observe":{"every_weeks":4,"at":"02:00","time_zone":"UTC"}}`, 1)),
+		"label of a repository": `{"name":"accept_label","repo":"o/r","revision":0,"value":"go"}`,
+		"one label as a list":   `{"name":"accept_label","revision":0,"value":["go"]}`,
 	} {
 		if _, err := DecodeSettingChange([]byte(body)); err == nil {
 			t.Errorf("%s is taken", name)

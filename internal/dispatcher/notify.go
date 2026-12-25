@@ -48,7 +48,8 @@ type NotifierOptions struct {
 	Logger *slog.Logger
 }
 
-// Notifier tells the owner of handovers and silent workers.
+// Notifier tells the owner of handovers, silent workers, release conflicts
+// and collecting issues.
 type Notifier struct {
 	store  *store.Store
 	sender Sender
@@ -106,6 +107,8 @@ func (n *Notifier) Once(ctx context.Context) error {
 	scan := store.NotifyScan{
 		Now: now, HandoverSince: now.Add(-notifyTries),
 		Handover: notify.ReasonHandover, Silent: notify.ReasonWorkerSilent, Back: notify.ReasonWorkerBack,
+		ReleaseConflict: notify.ReasonReleaseConflict, SyncStopped: EventSyncStopped,
+		Refinement: notify.ReasonRefinement, RefineShown: EventRefineShown,
 	}
 	if now.Sub(n.started) >= workerGone {
 		scan.SilentBefore = now.Add(-workerGone)
@@ -127,6 +130,9 @@ func (n *Notifier) Once(ctx context.Context) error {
 	if sent+len(open) <= notifyLimit {
 		for _, c := range open {
 			m := notify.Item(c.Reason, c.Item.Repo, c.Item.Number)
+			if c.Reason == notify.ReasonRefinement {
+				m = notify.Refinement(c.Item.Repo, c.Item.Number, c.Questions)
+			}
 			if done, err := n.deliver(ctx, m, []string{c.Key}, c.Key, false); !done {
 				return err
 			}

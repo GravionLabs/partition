@@ -9,14 +9,16 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
 const (
-	settingsRepoUsage   = "partition settings repo (add|set|on|off) <owner/repo> [keys] --by <user>, or show [<owner/repo>]"
+	settingsRepoUsage   = "partition settings repo (add|set|on|off|remove) <owner/repo> [keys] --by <user>, or show [<owner/repo>]"
 	settingsLabelsUsage = "partition settings labels [--accept <label>] [--skip <a,b>] [--inherit <accept-label|skip-labels>] [--by <user>], one label at a time"
 )
 
@@ -31,14 +33,13 @@ func labelList(s string) []string {
 	return out
 }
 
-// repoCommand runs partition settings repo. There is no command that deletes a
-// repository: it is switched off (ADR 0010).
+// repoCommand runs partition settings repo.
 func repoCommand(args []string, stdout, stderr io.Writer) int {
 	usageError := func() int {
 		fmt.Fprintln(stderr, "partition: usage: "+settingsRepoUsage)
 		return 2
 	}
-	if len(args) == 0 || !slices.Contains([]string{"add", "set", "on", "off", "show"}, args[0]) {
+	if len(args) == 0 || !slices.Contains([]string{"add", "set", "on", "off", "remove", "show"}, args[0]) {
 		return usageError()
 	}
 	verb := args[0]
@@ -56,12 +57,19 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
 	plan := flags.Bool("plan-issues", false, "the plan label starts a planning session")
 	planLabel := flags.String("plan-label", "", "the plan label")
+	refine := flags.Bool("refine-issues", false, "issues with the refine label are refined together in a run")
+	refineLabel := flags.String("refine-label", "", "the refine label")
+	refineLimit := flags.Int("refine-limit", 0, "the most issues of one refine run, 1 to 50")
+	oldEnded := flags.Bool("old-labels-ended", false, "the old label names agent:<action> no longer count")
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
 	releaseWorkflow := flags.String("release-workflow", "", "the workflow followed after the merge of a release")
 	test := flags.Bool("test", true, "a session tries the candidate")
 	testNeeds := flags.String("test-needs", "", "the tags of a worker that tries a candidate, separated by commas")
-	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label")
+	reviewEvery := flags.Int("review-every", 0, "review the project every so many weeks, 1 to 26; 0 ends the rhythm")
+	reviewAt := flags.String("review-at", "", "the time of day of a review by rhythm, HH:MM")
+	reviewZone := flags.String("review-time-zone", "", "the time zone of --review-at, such as Europe/Berlin")
+	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit")
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
 		return 2
@@ -79,14 +87,30 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		return withStore(stderr, func(ctx context.Context, s *store.Store) error { return showRepositories(ctx, s, words, stdout) })
 	}
-	if len(words) != 1 || *by == "" || ((verb == "on" || verb == "off") && keys != 0) || (verb == "set" && keys == 0) {
+	if len(words) != 1 || *by == "" || ((verb == "on" || verb == "off" || verb == "remove") && keys != 0) || (verb == "set" && keys == 0) {
 		return usageError()
+	}
+	if verb == "remove" {
+		return withStore(stderr, func(ctx context.Context, s *store.Store) error {
+			err := dispatcher.RemoveRepository(ctx, s, words[0], *by)
+			// An unknown user is ErrNotFound too.
+			if errors.Is(err, store.ErrNotFound) {
+				if known, knownErr := s.UserExists(ctx, *by); knownErr == nil && known {
+					return fmt.Errorf("the store does not hold %s", words[0])
+				}
+			}
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "Removed %s. Its history stays. A running dispatcher goes by it at once.\n", words[0])
+			return nil
+		})
 	}
 	inherited := []string{}
 	if given["inherit"] {
 		inherited = labelList(*inherit)
 		for _, key := range inherited {
-			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label"}, key) || given[key] {
+			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "refine-label", "refine-limit"}, key) || given[key] {
 				return usageError()
 			}
 		}
@@ -129,8 +153,16 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
 		boolean("plan-issues", &r.PlanIssues, *plan)
+		boolean("old-labels-ended", &r.OldLabelsEnded, *oldEnded)
 		if given["plan-label"] {
 			r.PlanLabel = planLabel
+		}
+		boolean("refine-issues", &r.RefineIssues, *refine)
+		if given["refine-label"] {
+			r.RefineLabel = refineLabel
+		}
+		if given["refine-limit"] {
+			r.RefineLimit = refineLimit
 		}
 		for _, key := range inherited {
 			switch key {
@@ -140,6 +172,32 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 				r.SkipLabels = nil
 			case "plan-label":
 				r.PlanLabel = nil
+			case "refine-label":
+				r.RefineLabel = nil
+			case "refine-limit":
+				r.RefineLimit = nil
+			}
+		}
+		if given["review-every"] || given["review-at"] || given["review-time-zone"] {
+			rhythm, held := r.Rhythms[flow.KindProjectReview]
+			if given["review-every"] && *reviewEvery == 0 {
+				if given["review-at"] || given["review-time-zone"] {
+					return errors.New("--review-every 0 ends the rhythm; it takes no other key of it")
+				}
+				delete(r.Rhythms, flow.KindProjectReview)
+			} else {
+				if !held && !given["review-every"] {
+					return errors.New("there is no rhythm of reviews: name --review-every")
+				}
+				if given["review-every"] {
+					rhythm.EveryWeeks = *reviewEvery
+				}
+				text("review-at", &rhythm.At, *reviewAt)
+				text("review-time-zone", &rhythm.TimeZone, *reviewZone)
+				if r.Rhythms == nil {
+					r.Rhythms = map[string]config.Rhythm{}
+				}
+				r.Rhythms[flow.KindProjectReview] = rhythm
 			}
 		}
 		section := given["candidate-workflow"] || given["release-workflow"] || given["test"] || given["test-needs"]
@@ -208,6 +266,9 @@ func showRepositories(ctx context.Context, s *store.Store, only []string, stdout
 			return err
 		}
 		fmt.Fprintf(stdout, "%s: %s %s\n", clean(r.Repo), state, clean(string(value)))
+		if err := showRhythms(ctx, s, r, stdout); err != nil {
+			return err
+		}
 	}
 	switch {
 	case shown:
@@ -215,6 +276,30 @@ func showRepositories(ctx context.Context, s *store.Store, only []string, stdout
 		return fmt.Errorf("the store does not hold %s", only[0])
 	default:
 		fmt.Fprintln(stdout, "The store holds no repository.")
+	}
+	return nil
+}
+
+// showRhythms says of each rhythm of r when it is due and why none starts.
+func showRhythms(ctx context.Context, s *store.Store, r config.Repo, stdout io.Writer) error {
+	file := &config.File{Repos: []config.Repo{r}}
+	statuses, err := dispatcher.RhythmStatuses(ctx, s, file.Rhythms, time.Now())
+	if err != nil {
+		return err
+	}
+	for _, st := range statuses {
+		location, err := time.LoadLocation(st.TimeZone)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "  %s every %d weeks: next due %s", st.Kind, st.EveryWeeks, st.NextDue.In(location).Format("2006-01-02 15:04 MST"))
+		if st.Reason != "" {
+			fmt.Fprintf(stdout, "; none starts: %s", clean(st.Reason))
+		}
+		if st.Skipped != "" {
+			fmt.Fprintf(stdout, "; the last one was skipped: %s", clean(st.Skipped))
+		}
+		fmt.Fprintln(stdout)
 	}
 	return nil
 }

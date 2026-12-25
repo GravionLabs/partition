@@ -46,10 +46,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return withdrawCommand(args[2:], os.Stdin, stdout, stderr)
 		}
 		return releaseCommand(args[1:], stdout, stderr)
+	case "refine":
+		return refineCommand(args[1:], stdout, stderr)
 	case "task":
 		return taskCommand(args[1:], stdout, stderr)
 	case "issue":
 		return issueCommand(args[1:], os.Stdin, stdout, stderr)
+	case "labels":
+		return renameLabelsCommand(args[1:], os.Stdin, stdout, stderr)
 	case "settings":
 		return settingsCommand(args[1:], stdout, stderr)
 	case "status":
@@ -140,6 +144,11 @@ Commands:
   settings schedule <user> <worker> [(<file> | --clear) --by <user>]
                                  show, set from a file or clear the schedule of
                                  a worker; it applies from the next claim on
+  settings worker <user> <worker> [(<file> | --clear) --by <user>]
+                                 show, set from a file or clear the settings of
+                                 a worker: slots, shares, time limits, paths
+  settings worker-defaults [(<file> | --clear) --by <user>]
+                                 the same for the defaults of all workers
   settings repo add <owner/repo> --base <branch> --user <name> [keys]
     --by <user>                  add a repository; it starts switched off
   settings repo set <owner/repo> [keys] --by <user>
@@ -147,15 +156,22 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --flaky-issues, --red-base-issues,
                                  --dependency-issues, --proposals,
-                                 --plan-issues, --plan-label, --release,
+                                 --plan-issues, --plan-label,
+                                 --refine-issues, --refine-label,
+                                 --refine-limit, --release,
                                  --candidate-workflow, --release-workflow,
-                                 --test, --test-needs, --inherit
+                                 --test, --test-needs, --inherit,
+                                 --old-labels-ended, --review-every,
+                                 --review-at, --review-time-zone
   settings repo on <owner/repo> --by <user>
                                  switch a repository on; its user needs the
                                  grant
   settings repo off <owner/repo> --by <user>
                                  switch it off: no new item and no new task,
                                  items in work go on
+  settings repo remove <owner/repo> --by <user>
+                                 take it out of the store; it must be off and
+                                 have nothing in work, its history stays
   settings repo show [<owner/repo>]
                                  print the repositories of the store
   settings labels [--accept <label>] [--skip <a,b>] [--inherit <keys>]
@@ -175,20 +191,41 @@ Commands:
                                  the latest and open an issue, with your own
                                  gh login
   task start <kind> <owner/repo> [--cause <text>] [--needs <tag>]
-      [--since <commit or time>] [--allow-cost]
+      [--issue <n>] [--since <commit or time>] [--allow-cost]
                                  start a task, a session that delivers no
                                  issue; the same cause starts one task.
                                  Kinds: answer, red-base, acceptance, which tries
                                  out what was merged since --since, observe,
-                                 which reports what went wrong since --since, and
+                                 which reports what went wrong since --since,
                                  learn, which proposes rules for findings that
-                                 come back since --since
+                                 come back since --since, project-review,
+                                 which reviews a repository as a project and
+                                 takes several <owner/repo>, one task each, and
+                                 refine, which returns a new text of the issue
+                                 --issue names
   task show <owner/repo#task-n>  print the report of an ended task
+  refine start <owner/repo> [--issue <n>]
+                                 refine the open PBIs and bugs with the refine
+                                 label, or the named issues, in one run
+  refine show <owner/repo>       print the open refine run
+  refine discard <owner/repo>    discard the open refine run
   issue ready [--yes] [--label <label>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark
                                  and accept label with your own gh login
   issue ready --check [--label <label>] <owner/repo#n>
                                  say whether it would be accepted, and why not
+  labels rename [--yes] <owner/repo> --by <user>
+                                 show, ask, then change the labels of a
+                                 repository over to partition:<action>, on
+                                 GitHub with your own gh login and in its
+                                 settings
+  labels rename --back [--yes] <owner/repo> --by <user>
+                                 go back to the old names while the changeover
+                                 has not ended
+  labels rename --end [--force] [--yes] <owner/repo> --by <user>
+                                 end the changeover, after which only the new
+                                 names count; open issues with an old label
+                                 stop it unless --force is given
   status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
     [--repo <owner/repo>]        print handed over items, running sessions,
     [--json]                     waiting items and workers, with a read token
@@ -220,7 +257,8 @@ Commands:
     [--reconcile <interval>]     serve the worker protocol over HTTPS and
     [--web-listen <addr>         read GitHub until SIGINT or SIGTERM; the web
     --web-cert <file>            flags serve the web app on a listener of its
-    --web-key <file>]            own
+    --web-key <file>]            own; --pid-file writes the process id for
+    [--pid-file <file>]          partition restart
   notify test --config <file>    send one message to the address of
                                  notify.url_file
   demo load --config <file>      fill an empty database with invented data, for
@@ -243,5 +281,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, priority, slots, settings, config import, report, demo and dispatch commands use the database of
-PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the users when it is set.`
+The db, user, token, item, release, task, pause, unpause, priority, slots, settings, labels, config import, report, demo and dispatch commands use the database of
+PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the repositories of the store and their users when it is set.`

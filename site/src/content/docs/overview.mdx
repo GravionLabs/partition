@@ -13,6 +13,13 @@ import Workflow from '../../components/Workflow.astro';
 | Dispatcher, `partition dispatch` | reads GitHub, runs the flow of each issue, hands out jobs and merges approved commits |
 | Store, Postgres | holds the event log, the state of each issue, the jobs and the leases |
 | Worker, `partition worker` | takes jobs of its user and runs each as a session of Claude Code in a git worktree |
+| [Web app](/running#web-app), optional | shows in a browser what runs, waits and needs a person; served by the dispatcher on a listener of its own |
+| [Sign-in](/running#sign-in-keycloak-on-server), optional | an identity provider, such as Keycloak; the web app and `partition mcp --write` need it |
+| [Log viewer](/running#logs-seq-on-server), optional | Seq takes the log lines of dispatcher and workers and the events |
+| [MCP server](/running#ask-from-a-coding-agent), `partition mcp`, optional | lets a coding agent ask for the state and, signed in with `--write`, make a few changes such as a pause |
+| [Notifier](/running#notifications), optional | part of the dispatcher; sends a short message when an item needs a person or a worker is silent |
+
+What each word means is in the [glossary](/glossary).
 
 There is one dispatcher and one store. Workers run on as many machines as you like and reach the dispatcher over HTTPS, each with a token of its own.
 
@@ -31,22 +38,23 @@ There is one dispatcher and one store. Workers run on as many machines as you li
 
 Before a technical disturbance reaches a person, a **repair** session looks at it: two failed sessions, checks that do not finish, a merge call that keeps failing, a used budget for conflicts, or red checks while those of the base are red too. It lets the issue go on or says that a person has to look. After a repair of a red base the issue waits for the base to turn green.
 
-When the budget of sessions is used up or something needs a decision, the issue is **handed over** to a person, with the reason as a comment. The person repairs what is needed and gives it back, or merges it.
+When the budget of sessions is used up or something needs a decision, the issue is **handed over** to a person ([handover](/glossary#handover)), with the reason as a comment; the web app lists it under **Needs you**. The person repairs what is needed and [gives it back](/glossary#give-back), or merges it.
 
 Which steps run, with which model and which budget, is set per repository or label in the [configuration](/configuration). The rules in full are in [flows](/flow).
 
 ## How partition develops itself
 
-The way of an issue is one part of a loop: what goes wrong or costs too much becomes an issue again. partition delivers its own repository, so the loop can improve partition itself. Only part of it is built.
+The way of an issue is one part of a loop: what goes wrong or costs too much becomes an issue again. partition delivers its own repository, so the loop can improve partition itself. Only part of it is built; [what is not](/running#not-built-yet) is listed in one table.
 
 <Loop />
 
 | Step | Who does it today | Planned, not built |
 | :-- | :-- | :-- |
 | Observe | a person starts a session with [`partition task start observe`](/running#observe-a-period); a person also has [`partition status`](/running#read-the-state), the [report](/running#report) and the logs | |
-| Issue | partition writes the report of that session, and the findings of a [report that answers an issue](/flow#the-report-flow), as [proposals](/flow#proposals-from-a-report), in a repository with `proposals: true`, or a person writes the issue; a person [releases it](/running#mark-an-issue-as-ready) | partition releases some itself, within limits ([#226](https://github.com/GravionLabs/partition/issues/226)) |
+| Issue | partition writes the report of that session, and the findings of a [report that answers an issue](/flow#the-report-flow), as [proposals](/flow#proposals-from-a-report), in a repository with `--proposals` on, or a person writes the issue; a person [marks it as ready](/running#mark-an-issue-as-ready) | partition marks some as ready itself, within limits ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)) |
 | Delivery | partition, as in [the way of an issue](#the-way-of-an-issue) | lessons a person accepted reach later sessions ([#153](https://github.com/GravionLabs/partition/issues/153)) |
-| Candidate and test | the workflows of a repository with a [`release` section](/configuration#releases) [build a candidate](/running#a-release-candidate) and a session [tries it](/flow#the-test-of-a-candidate); its [faults become issues](/flow#faults-and-the-loop), which a person releases | partition releases such faults within limits ([#297](https://github.com/GravionLabs/partition/issues/297)) |
+| Learn | a person starts a session with [`partition task start learn`](/running#learn-from-findings); partition writes its [proposals](/flow#learning-from-findings), which a person marks as ready | |
+| Candidate and test | the workflows of a repository with a [`release` section](/configuration#releases) [build a candidate](/running#a-release-candidate) and a session [tries it](/flow#the-test-of-a-candidate); its [faults become issues](/flow#faults-and-the-loop), which a person marks as ready | partition marks such faults as ready within limits ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)) |
 | Release | a person [approves with one step](/running#releases) and partition does the merge; the workflows of the repository publish and partition [follows that run](/flow#the-release-run) | |
 | Installation | a person runs [`partition update --restart`](/running#update-with-one-command) on each machine, which exchanges the running processes and puts a bad version back | |
 | Compare the figures | a person runs the report on [two periods](/running#compare-two-periods) and judges | |
@@ -55,15 +63,15 @@ The loop is not for partition alone: observing, candidates and releases are for 
 
 ### Learning from findings
 
-Learning is planned and not built ([#104](https://github.com/GravionLabs/partition/issues/104)). Findings that come back are to become a proposed rule, test or lesson ([#152](https://github.com/GravionLabs/partition/issues/152)), and accepted lessons are to reach later sessions ([#153](https://github.com/GravionLabs/partition/issues/153)). Only what a person accepted reaches a prompt or a rule. Today a person reads the findings and changes the rules.
+A person starts [`partition task start learn`](/running#learn-from-findings). Its session reads the review findings of a period, and partition writes what [comes back](/flow#learning-from-findings) as a proposed rule, test, lesson or better issue text, each an issue that is not marked as ready. Only what a person accepted reaches a prompt or a rule. That accepted lessons reach later sessions is planned and not built ([#153](https://github.com/GravionLabs/partition/issues/153)).
 
 ### The steps to more freedom
 
 partition gets more freedom in steps, and a person switches each one on after the one before has been shown to work:
 
-1. **Propose.** partition proposes issues, and a person releases every issue. **This step holds today.**
-2. **Faults.** partition releases proven faults itself, such as a failed check, within limits. Planned ([#226](https://github.com/GravionLabs/partition/issues/226)).
-3. **Improvements.** partition also releases improvements, within limits. Planned ([#226](https://github.com/GravionLabs/partition/issues/226)).
+1. **Propose.** partition proposes issues, and a person marks every issue as ready. **This step holds today.**
+2. **Faults.** partition marks proven faults as ready itself, such as a failed check, within limits. Planned ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)).
+3. **Improvements.** partition also marks improvements as ready, within limits. Planned ([#226](https://github.com/GravionLabs/partition/issues/226)).
 
 ### What stays with a person
 

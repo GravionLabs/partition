@@ -64,6 +64,11 @@ const (
 	ResultInvestigation = "investigation"
 	// ResultReportCheck is what the second session says about that report.
 	ResultReportCheck = "report_check"
+	// ResultProjectReview is the report of a session of the flow
+	// project-review; its check has the shape ResultReportCheck.
+	ResultProjectReview = "project_review"
+	// ResultRefinement is the result of a refine task (see Refinement).
+	ResultRefinement = "refinement"
 )
 
 // Message is a request or response of the protocol.
@@ -105,6 +110,14 @@ type RegisterRequest struct {
 	Slots     int       `json:"slots"`
 	// Version is that of the worker's binary; empty when it names none.
 	Version string `json:"version,omitempty"`
+	// MaxSlots is the bound the machine sets for the slots of the store; 0 is
+	// none.
+	MaxSlots int `json:"max_slots,omitempty"`
+	// Revision is that of the settings the worker applies, 0 before it got
+	// any. A worker that names none does not follow settings.
+	Revision *int64 `json:"revision,omitempty"`
+	// Refused are the keys of the settings the worker did not apply.
+	Refused []RefusedSetting `json:"refused,omitempty"`
 }
 
 // RegisterResponse accepts a worker (User, Worker) or refuses it (Reason).
@@ -114,6 +127,9 @@ type RegisterResponse struct {
 	User     string `json:"user,omitempty"`
 	Worker   string `json:"worker,omitempty"`
 	Reason   string `json:"reason,omitempty"`
+	// Settings are those of an accepted worker; absent when they could not be
+	// read.
+	Settings *SentSettings `json:"settings,omitempty"`
 }
 
 // Account is the limit state of one harness account.
@@ -138,6 +154,8 @@ type PullRequest struct {
 type PullResponse struct {
 	Header
 	Job *Job `json:"job"`
+	// Settings are absent when they could not be read.
+	Settings *SentSettings `json:"settings,omitempty"`
 }
 
 // Job is a leased session.
@@ -183,6 +201,8 @@ type HeartbeatResponse struct {
 	Header
 	Status         LeaseStatus `json:"status"`
 	LeaseExpiresAt *time.Time  `json:"lease_expires_at,omitempty"`
+	// Settings are absent when they could not be read.
+	Settings *SentSettings `json:"settings,omitempty"`
 }
 
 // EventEntry is one agent-events event with an id unique within the lease.

@@ -91,7 +91,11 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 			fmt.Fprintf(stdout, "%s would be accepted (accept label %q, %s).\n", item, labels.Accept, source)
 			return 0
 		}
-		fmt.Fprintf(stdout, "%s would not be accepted (accept label %q, %s):\n", item, labels.Accept, source)
+		verdict := "would not be accepted"
+		if len(reasons) == 1 && reasons[0] == github.ReasonAppMark {
+			verdict = "may be accepted"
+		}
+		fmt.Fprintf(stdout, "%s %s (accept label %q, %s):\n", item, verdict, labels.Accept, source)
 		for _, r := range reasons {
 			fmt.Fprintf(stdout, "  %s\n", r)
 		}
@@ -132,7 +136,7 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 			return 1
 		}
 	}
-	done, err := client.SetReady(ctx, item, shown, labels.Accept, login, time.Now())
+	done, err := client.SetReady(ctx, item, shown, labels.Accepts(), login, time.Now())
 	if err != nil {
 		return fail(err)
 	}
@@ -152,7 +156,7 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 // labelsOf returns the labels of the repository and where they come from: the
 // store with PARTITION_DATABASE_URL, else the flag. A label that is given wins.
 func labelsOf(label, repo string) (config.Labels, string, error) {
-	labels, source := config.DefaultLabels(), "from --label"
+	labels, source, ended := config.DefaultLabels(), "from --label", false
 	if os.Getenv(envDatabaseURL) == "" {
 		if label == "" {
 			return config.Labels{}, "", fmt.Errorf("%s is not set: name the accept label of %s with --label", envDatabaseURL, repo)
@@ -165,10 +169,10 @@ func labelsOf(label, repo string) (config.Labels, string, error) {
 		if _, ok := file.Name(repo); !ok && label == "" {
 			return config.Labels{}, "", fmt.Errorf("repository %s is not in the store; add it with partition settings repo add, or name the label with --label", repo)
 		}
-		labels, source = file.Labels(repo), "from the store"
+		labels, source, ended = file.Labels(repo), "from the store", file.OldLabelsEnded(repo)
 	}
 	if label != "" {
-		labels.Accept, source = label, "from --label"
+		labels, source = labels.WithAccept(label, ended), "from --label"
 	}
 	return labels, source, nil
 }

@@ -1,4 +1,4 @@
-# Slots, pause, priorities, schedules and cost limit
+# Slots, pause, priorities, schedules, settings of workers and cost limit
 
 On the machine of the dispatcher, with `PARTITION_DATABASE_URL` set. All apply without a restart. Look first:
 
@@ -6,7 +6,11 @@ On the machine of the dispatcher, with `PARTITION_DATABASE_URL` set. All apply w
 partition settings show
 partition slots <user> <worker>
 partition settings schedule <user> <worker>
+partition settings worker <user> <worker>
+partition settings worker-defaults
 ```
+
+With the [write tools](../SKILL.md#mcp-tools) a signed-in person's agent can do a part of this from elsewhere: `pause`, `unpause`, `set_slots`, `set_cost_limit` and `set_schedule`. They need the same yes.
 
 ## Slots of a worker
 
@@ -27,6 +31,16 @@ For times that repeat ([schedule of the slots](../../../docs/configuration.md#sc
 ```sh
 partition settings schedule <user> <worker> <file> --by <user>
 partition settings schedule <user> <worker> --clear --by <user>
+```
+
+## Settings of workers
+
+Slots, shares, time limits and paths that the store holds for all workers or one ([settings of the workers](../../../docs/configuration.md#settings-of-the-workers)). Setting a file replaces what was set before, so show that first. A running worker applies them from its next session on and refuses a value it cannot use, such as a path without `root` in its `worker.yaml` ([worker](../../../docs/worker.md#settings-of-the-dispatcher)).
+
+```sh
+partition settings worker <user> <worker> <file> --by <user>
+partition settings worker-defaults <file> --by <user>
+partition settings worker <user> <worker> --clear --by <user>
 ```
 
 ## Pause
@@ -62,8 +76,8 @@ partition settings cost-limit <usd> --time-zone <zone> --by <user>
 partition settings cost-limit --clear --by <user>
 ```
 
-Without `--time-zone` the day is that of UTC, also when the limit before had another zone: read it in `partition settings show` and pass it again.
+Without `--time-zone` the day is that of UTC, also when the limit before had another zone: read it in `partition settings show` and pass it again. The tool `set_cost_limit` without `time_zone` keeps the zone of the limit before, and takes UTC when there is none.
 
 ## Only after a yes
 
-Unpause, and every other change here: it starts or stops work, or spends money. Say what will start or stop with it.
+Unpause, and every other change here, by command or by write tool: it starts or stops work, or spends money. Say what will start or stop with it.

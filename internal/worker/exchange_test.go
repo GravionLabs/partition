@@ -27,7 +27,9 @@ type exchangeRun struct {
 	registration atomic.Int32
 }
 
-func startExchange(t *testing.T) *exchangeRun {
+// startExchange runs a worker with one session; change may set its
+// configuration before the start.
+func startExchange(t *testing.T, change ...func(*Config)) *exchangeRun {
 	t.Helper()
 	f := newFixture(t)
 	r := &exchangeRun{fixture: f, requests: make(chan os.Signal, 1), now: make(chan struct{}), done: make(chan error, 1)}
@@ -37,6 +39,9 @@ func startExchange(t *testing.T) *exchangeRun {
 	f.worker.config.Grace = Duration(time.Millisecond)
 	// The one session leaves a slot free: without the request the worker pulls.
 	f.worker.config.Slots = 2
+	for _, c := range change {
+		c(&f.worker.config)
+	}
 	f.worker.registered = func() error { r.registration.Add(1); return nil }
 	f.worker.exchange = Exchange{
 		Requests: r.requests,
@@ -150,10 +155,11 @@ func TestExchangeThatFailsPullsAgain(t *testing.T) {
 func TestStopWhileItWaitsForTheExchange(t *testing.T) {
 	for name, second := range map[string]bool{"grace": false, "second signal": true} {
 		t.Run(name, func(t *testing.T) {
-			r := startExchange(t)
-			if second {
-				r.worker.config.Grace = Duration(time.Minute)
-			}
+			r := startExchange(t, func(c *Config) {
+				if second {
+					c.Grace = Duration(time.Minute)
+				}
+			})
 			r.ask()
 			r.stop()
 			if second {

@@ -29,6 +29,11 @@ func (h *stubHost) NeedsPerson(context.Context, string, int, events.PullState) (
 	return h.person, h.personErr
 }
 
+func (h *stubHost) SyncNeedsPerson(context.Context, string, int, events.PullState, flow.SyncMerge) (string, string, error) {
+	h.asked++
+	return flow.RefusedWorkflowFiles, h.person, h.personErr
+}
+
 func (h *stubHost) PullFacts(context.Context, string, int) (events.PullState, error) {
 	if h.readErr != nil {
 		return events.PullState{}, h.readErr

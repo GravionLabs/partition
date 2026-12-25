@@ -124,7 +124,10 @@ func (s *Server) writeTotals(w http.ResponseWriter, r *http.Request, reader stor
 			Version: protocol.ReadVersion, Since: since, Until: until, Repo: repo, ReadAt: readAt,
 			Merged: totals.Merged, MergedByHand: totals.MergedByHand, Handovers: totals.Handovers,
 			MedianLeadSeconds: wholeSeconds(totals.MedianLead),
-			Cost:              readCost(totals.Cost),
+
+			MedianWaitedForStartSeconds: wholeSeconds(totals.MedianWait),
+			MedianStartToMergedSeconds:  wholeSeconds(totals.MedianDelivery),
+			Cost:                        readCost(totals.Cost),
 		}
 		return json.Marshal(out)
 	})

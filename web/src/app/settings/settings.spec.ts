@@ -1,24 +1,29 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { Dispatcher, FakeSession, origin, state } from '../../testing/dispatcher';
+import { Dispatcher, FakeSession, origin, reachable, state } from '../../testing/dispatcher';
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
+import { Me } from '../data/me';
 import { Follower } from '../data/follower';
-import type { ReadSetting } from '../data/read';
+import type { ReadSetting, ReadWorker } from '../data/read';
 import {
   newRepository,
   repositoryChanges,
   repositoryDraft,
   repositoryField,
   type Repository,
+  describeRepository,
+  ownLabels,
 } from './repository';
+import { acceptNotes, describeLabels, inForce } from './labels';
 import { saveWithin } from './setting-save';
+import { nowAndNext } from './slots';
 import { narrowBelow } from './settings-page';
-import { costValue, refusedField, scheduleValue } from './values';
+import { costValue, refusedField, scheduleValue, type ScheduleEntry } from './values';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
@@ -37,7 +42,8 @@ const server = 'workers/bob/server/schedule';
 
 /** Goes to a page of the settings by its address. */
 async function open(path: string): Promise<void> {
-  void TestBed.inject(Router).navigateByUrl(path ? `/settings/${path}` : '/settings');
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path ? `/settings/${path}` : '/settings');
   await settle(1);
 }
 
@@ -47,7 +53,10 @@ async function render(path = ''): Promise<void> {
       appConfig.providers,
       { provide: Session, useValue: new FakeSession() },
       { provide: FETCH, useValue: dispatcher.fetch },
-      { provide: BROWSER, useValue: { href: () => origin + '/settings', assign: () => undefined } },
+      {
+        provide: BROWSER,
+        useValue: { href: () => origin + '/settings', assign: () => undefined },
+      },
     ],
   });
   const fixture = TestBed.createComponent(App);
@@ -87,8 +96,9 @@ const cost = (usd: number, revision: number, by = 'bob'): ReadSetting => ({
 
 const page = () => element.querySelector('app-settings-page')!;
 const text = (e: Element = page()) => e.textContent!.replace(/\s+/g, ' ').trim();
+// A form of a dialog is in the overlay, outside the page.
 const form = (label: string) =>
-  page().querySelector<HTMLFormElement>(`form[aria-label="${label}"]`)!;
+  document.querySelector<HTMLFormElement>(`form[aria-label="${label}"]`)!;
 const costForm = () => form('Cost limit of the day');
 const field = (name: string, of: Element = costForm()) =>
   of.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
@@ -103,7 +113,8 @@ const press = async (label: string, of?: ParentNode) => {
   button(label, of).click();
   await settle(1);
 };
-const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+/** The dialog on top. */
+const dialog = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1) ?? null;
 const values = (which: 'old' | 'new') =>
   [...dialog()!.querySelectorAll(`dd.${which}`)].map((e) => text(e));
 const posts = () =>
@@ -120,6 +131,8 @@ const described = (input: HTMLElement) =>
     .join(' ');
 
 function fakeBrowser(): void {
+  // The listbox of Helix scrolls to the option that is picked, which jsdom cannot.
+  Element.prototype.scrollIntoView = () => undefined;
   vi.useFakeTimers({ now: Date.parse('2026-12-22T10:00:00Z') });
   narrow = false;
   window.matchMedia = (query: string) =>
@@ -145,7 +158,15 @@ describe('SettingsPage', () => {
     dispatcher.me = { user: 'alice', roles: ['admin'] };
     dispatcher.snapshot = state(10, {
       workers: [worker('alice', 'mac'), worker('bob', 'server')],
-      cost_limit: { limit_usd: 10, time_zone: 'UTC' },
+      cost_limit: {
+        day: '2026-12-22',
+        time_zone: 'UTC',
+        limit_usd: 10,
+        spent_usd: 0,
+        state: 'below',
+        sessions_without_cost: 0,
+        without_cost: [],
+      },
     });
     dispatcher.settings = [
       cost(10, 3),
@@ -169,7 +190,7 @@ describe('SettingsPage', () => {
   it('shows the cost limit and the schedules, with who changed them and when', async () => {
     await render();
 
-    expect(text(main())).toContain('10 USD a day');
+    expect(text(main())).toContain('$10.00 a day');
     expect(text(main())).toContain('Changed by bob, 1 d ago');
     await open(mac);
     expect(text(main())).toContain('mon, tue 22:00–06:00: 1 slot');
@@ -177,6 +198,20 @@ describe('SettingsPage', () => {
     await open(server);
     expect(text(main())).toContain('No schedule');
     expect(text(main())).toContain('Never changed.');
+  });
+
+  it('takes who the person is from the one store, and stays when it is forgotten', async () => {
+    await render();
+
+    const me = TestBed.inject(Me);
+    expect(me.me()).toEqual(dispatcher.me);
+    expect(main().querySelector('app-cost-limit-form')).not.toBeNull();
+
+    me.forget();
+    TestBed.tick();
+    // Also what only an admin is shown.
+    expect(main().querySelector('app-cost-limit-form')).not.toBeNull();
+    expect(tree()).toContain('alice / mac');
   });
 
   it('has a page for the cost limit, one for the repositories and one per worker', async () => {
@@ -187,7 +222,10 @@ describe('SettingsPage', () => {
       'General',
       'Cost limit',
       'Repositories',
+      'Labels',
       'Workers',
+      'All workers',
+      'Add a worker',
       'alice / mac',
       'bob / server',
     ]);
@@ -235,15 +273,20 @@ describe('SettingsPage', () => {
     await render(server);
 
     expect(text(main())).toContain('No schedule: the maximum of the worker counts');
-    expect(main().querySelector('input, table')).toBeNull();
-    expect([...main().querySelectorAll('button')].map((b) => text(b))).toEqual(['Add entry']);
+    const schedule = () => form('Schedule of bob / server');
+    expect(schedule().querySelector('input, table')).toBeNull();
+    expect(
+      [...main().querySelectorAll('button')]
+        .filter((b) => !b.closest('app-worker-settings'))
+        .map((b) => text(b)),
+    ).toEqual(['Add entry', 'New token', 'Remove worker']);
 
     await press('Add entry');
     expect(main().querySelectorAll('tr.entry')).toHaveLength(1);
     expect(button('Change schedule', main())).not.toBeUndefined();
 
     await press('Remove', main());
-    expect(main().querySelector('input, table')).toBeNull();
+    expect(schedule().querySelector('input, table')).toBeNull();
   });
 
   it('shows the entries of a schedule as rows of one table', async () => {
@@ -364,7 +407,7 @@ describe('SettingsPage', () => {
 
     expect(costForm()).toBeNull();
     expect(controls()).toBeNull();
-    expect(text(main())).toContain('10 USD a day');
+    expect(text(main())).toContain('$10.00 a day');
     expect(text(main())).toContain('only an admin changes the cost limit');
     await open(mac);
     expect(form('Schedule of alice / mac')).not.toBeNull();
@@ -389,8 +432,8 @@ describe('SettingsPage', () => {
     await type(field('usd'), '12.50');
     await press('Change limit');
 
-    expect(values('old')).toEqual(['10 USD a day', 'Time zone UTC']);
-    expect(values('new')).toEqual(['12.5 USD a day', 'Time zone UTC']);
+    expect(values('old')).toEqual(['$10.00 a day', 'Time zone UTC']);
+    expect(values('new')).toEqual(['$12.50 a day', 'Time zone UTC']);
     expect(posts()).toEqual([]);
 
     await press('Cancel', dialog()!);
@@ -494,8 +537,8 @@ describe('SettingsPage', () => {
     await press('Change', dialog()!);
 
     expect(text(dialog()!)).toContain('carol changed this setting meanwhile');
-    expect(values('old')).toEqual(['15 USD a day', 'Time zone UTC']);
-    expect(values('new')).toEqual(['20 USD a day', 'Time zone UTC']);
+    expect(values('old')).toEqual(['$15.00 a day', 'Time zone UTC']);
+    expect(values('new')).toEqual(['$20.00 a day', 'Time zone UTC']);
     expect(posts()).toHaveLength(1);
 
     await press('Change', dialog()!);
@@ -508,7 +551,7 @@ describe('SettingsPage', () => {
     dispatcher.settings = [cost(15, 4, 'carol')];
     await settle(15_000);
 
-    expect(text()).toContain('15 USD a day');
+    expect(text()).toContain('$15.00 a day');
     expect(text()).toContain('changed while you were typing');
     expect(field('usd').value).toBe('20');
   });
@@ -553,12 +596,66 @@ describe('the repositories on the page', () => {
     by,
     at: '2026-12-21T10:00:00Z',
   });
-  const card = () => page().querySelector<HTMLElement>('app-repository-card')!;
-  const settings = () => form('Settings of acme/shop');
-  const addForm = () => form('Add a repository');
-  const box = (name: string) => field(name, settings());
+  const sheet = () => document.querySelector<HTMLElement>('app-repository-settings')!;
+  const branchForm = () => form('Branch and user of acme/shop');
+  const labelsForm = () => form('Labels of acme/shop');
+  const releaseForm = () => form('Release of acme/shop');
+  const addForm = () => form('Add repositories');
+  const box = (name: string) => field(name, sheet());
+  const flip = () => sheet().querySelector<HTMLInputElement>('input[role="switch"]')!;
   const notes = () => [...dialog()!.querySelectorAll('p.follows')].map((p) => text(p));
-  const switchOn = () => press('Switch on', card());
+  const dialogs = () => document.querySelectorAll('[role="dialog"]').length;
+  const names = () => [...page().querySelectorAll('tbody [data-repo]')].map((e) => text(e));
+  const row = (repo: string) =>
+    page().querySelector(`[data-repo="${repo}"]`)!.closest<HTMLElement>('tr')!;
+  const address = () => TestBed.inject(Router).url;
+  const shopAddress = '/settings/repositories/acme/shop/settings';
+  const openShop = () => render('repositories/acme/shop/settings');
+  const switchOn = async () => {
+    flip().click();
+    await settle(1);
+  };
+  const openAdd = () => press('Add repositories');
+  const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  const option = (name: string) => options().find((o) => text(o).startsWith(name))!;
+  const pick = async (...names: string[]) => {
+    for (const name of names) {
+      option(name).click();
+      await settle(1);
+    }
+  };
+  const results = () =>
+    [...document.querySelectorAll('ul[aria-label="Result"] li')].map((li) => text(li));
+  const baseOf = (repo: string) => field(`base ${repo}`, addForm());
+  const chooseName = async (repo: string, base: string) => {
+    await type(field('repo', addForm()), repo);
+    await press('Choose this name', addForm());
+    await type(baseOf(repo), base);
+  };
+  /** Sends the chosen ones and confirms. */
+  const send = async () => {
+    await press('Add the chosen', addForm());
+    await press('Add', dialog()!);
+  };
+  const escape = async () => {
+    dialog()!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        keyCode: 27,
+        bubbles: true,
+      }),
+    );
+    await settle(1);
+  };
+  const closeButton = async () => {
+    dialog()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click();
+    await settle(1);
+  };
+  const two = () =>
+    dispatcher.settings.push({
+      ...shop({ on: true, user: 'bob', accept_label: 'go', skip_labels: [] }, 2),
+      repo: 'acme/api',
+    });
 
   beforeEach(() => {
     fakeBrowser();
@@ -569,197 +666,684 @@ describe('the repositories on the page', () => {
 
   afterEach(tearDown);
 
-  it('lists each repository with user, base, on or off and what is switched on', async () => {
-    dispatcher.settings.push({ ...shop({ on: true, user: 'bob' }, 2), repo: 'acme/api' });
+  it('lists the repositories in one table on the wide page', async () => {
+    two();
     await render('repositories');
 
-    const cards = [...page().querySelectorAll('app-repository-card')].map((c) => text(c));
-    expect(cards).toHaveLength(2);
-    expect(cards[0]).toContain('acme/api');
-    expect(cards[0]).toContain('Switched on');
-    expect(cards[0]).toContain('User bob');
-    expect(cards[1]).toContain('Switched off');
-    expect(cards[1]).toContain('Base main');
-    expect(cards[1]).toContain('Switched on for it: Close the issue of a merged item');
+    expect(page().querySelectorAll('table')).toHaveLength(1);
+    expect(page().querySelector('.hx-settings-page-wide')).not.toBeNull();
+    expect([...page().querySelectorAll('thead tr:first-child th')].map((h) => text(h))).toEqual([
+      'Name',
+      'State',
+      'Base',
+      'User',
+      'Labels',
+      'Switched on for it',
+    ]);
+    const cells = (repo: string) => [...row(repo).querySelectorAll('td')].map((c) => text(c));
+    expect(cells('acme/api')).toEqual([
+      'acme/api',
+      'Switched on',
+      'Basemain',
+      'Userbob',
+      'LabelsAccept goSkip none',
+      'Switched on for itnothing',
+    ]);
+    // The labels of the instance are not named.
+    expect(cells('acme/shop')).toEqual([
+      'acme/shop',
+      'Switched off',
+      'Basemain',
+      'Useralice',
+      '',
+      'Switched on for itClose the issue of a merged item',
+    ]);
     expect(text()).toContain('docs/configuration.md');
     expect(page().querySelector('[name="faults"], [name="routes"]')).toBeNull();
+  });
+
+  it('sorts and filters the table by name', async () => {
+    two();
+    await render('repositories');
+    expect(names()).toEqual(['acme/api', 'acme/shop']);
+    const header = page().querySelector<HTMLElement>('thead th button')!;
+    header.click();
+    await settle();
+    expect(names()).toEqual(['acme/shop', 'acme/api']);
+
+    const filter = page().querySelector<HTMLInputElement>('[aria-label="Filter by name"]')!;
+    await type(filter, 'SHOP');
+    expect(names()).toEqual(['acme/shop']);
+    await type(filter, 'none');
+    expect(names()).toEqual([]);
+    expect(text()).toContain('No repository has such a name.');
+  });
+
+  it('says that there is no repository to see', async () => {
+    dispatcher.settings = [];
+    await render('repositories');
+
+    expect(text(main())).toContain('There is no repository you may see.');
+  });
+
+  it.each([
+    ['a click', (tr: HTMLElement) => tr.click()],
+    [
+      'Enter',
+      (tr: HTMLElement) => tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })),
+    ],
+    ['Space', (tr: HTMLElement) => tr.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))],
+  ])('opens the dialog of a row by %s and puts the focus back on it', async (_, activate) => {
+    two();
+    await render('repositories');
+    const tr = row('acme/shop');
+    expect(tr.getAttribute('tabindex')).toBe('0');
+    tr.focus();
+    activate(tr);
+    await settle(1);
+    expect(address()).toBe(shopAddress);
+    expect(text(dialog()!)).toContain('acme/shop');
+    expect(sheet()).not.toBeNull();
+
+    await closeButton();
+    expect(dialogs()).toBe(0);
+    expect(address()).toBe('/settings/repositories');
+    expect(document.activeElement).toBe(row('acme/shop'));
+
+    // The same row opens it again.
+    activate(row('acme/shop'));
+    await settle(1);
+    expect(address()).toBe(shopAddress);
+    await escape();
+    expect(dialogs()).toBe(0);
+  });
+
+  it('opens the dialog by its address, and focuses the row when it is closed', async () => {
+    two();
+    await openShop();
+
+    expect(crumb()).toBe('General › Repositories');
+    expect(text(dialog()!)).toContain('acme/shop');
+    expect([...sheet().querySelectorAll('h3')].map((h) => text(h))).toEqual([
+      'State',
+      'Branch and user',
+      'Labels',
+      'Switched on for it',
+      'Release',
+      'Review rhythm',
+      'Remove',
+    ]);
+    await closeButton();
+    expect(document.activeElement).toBe(row('acme/shop'));
+  });
+
+  it('says in the dialog that there is no such repository to see', async () => {
+    await render('repositories/acme/gone/settings');
+
+    expect(text(dialog()!)).toContain('There is no repository acme/gone that you may see.');
+    await closeButton();
+    expect(address()).toBe('/settings/repositories');
+  });
+
+  it('closes the dialog with the back button', async () => {
+    await render('repositories');
+    TestBed.inject(Router).setUpLocationChangeListener();
+    row('acme/shop').click();
+    await settle(1);
+    TestBed.inject(Location).back();
+    await settle(1);
+
+    expect(address()).toBe('/settings/repositories');
+    expect(dialogs()).toBe(0);
+  });
+
+  it.each([
+    ['the close button', closeButton],
+    ['Escape', escape],
+  ])('asks before %s closes a dialog with a change that is not saved', async (_, close) => {
+    await openShop();
+    await type(box('accept_label'), 'go');
+    await close();
+    expect(text(dialog()!)).toContain('What you typed is not saved.');
+    await press('Keep editing', dialog()!);
+    expect(dialogs()).toBe(1);
+    expect(box('accept_label').value).toBe('go');
+    expect(address()).toBe(shopAddress);
+
+    await close();
+    await press('Discard', dialog()!);
+    console.log('LEFT', dialogs(), address(), dialog()?.textContent?.slice(0, 200));
+    expect(dialogs()).toBe(0);
+    expect(address()).toBe('/settings/repositories');
+    row('acme/shop').click();
+    await settle(1);
+    expect(box('accept_label').value).toBe('');
+    expect(posts()).toEqual([]);
+  });
+
+  it('asks nothing when what was typed is taken back', async () => {
+    await openShop();
+    await type(box('accept_label'), 'go');
+    await type(box('accept_label'), '');
+    await closeButton();
+
+    expect(dialogs()).toBe(0);
+  });
+
+  it('asks before the back button closes a dialog with a change', async () => {
+    await render('repositories');
+    TestBed.inject(Router).setUpLocationChangeListener();
+    row('acme/shop').click();
+    await settle(1);
+    await type(box('base'), 'next');
+    TestBed.inject(Location).back();
+    await settle(1);
+    expect(text(dialog()!)).toContain('What you typed is not saved.');
+    await press('Keep editing', dialog()!);
+    expect(address()).toBe(shopAddress);
+    expect(box('base').value).toBe('next');
+
+    TestBed.inject(Location).back();
+    await settle(1);
+    await press('Discard', dialog()!);
+    expect(dialogs()).toBe(0);
+    expect(address()).toBe('/settings/repositories');
+  });
+
+  it.each([
+    ['another page of the settings', '/settings/cost-limit'],
+    ['another page of the app', '/board'],
+  ])('goes back from an open dialog to %s', async (_, before) => {
+    await render('repositories');
+    const router = TestBed.inject(Router);
+    router.setUpLocationChangeListener();
+    void router.navigateByUrl(before);
+    await settle(1);
+    void router.navigateByUrl(shopAddress);
+    await settle(1);
+    TestBed.inject(Location).back();
+    await settle(1);
+
+    expect(address()).toBe(before);
+    expect(dialogs()).toBe(0);
+  });
+
+  it('shows the other dialog on the way back from one to another', async () => {
+    two();
+    await render('repositories');
+    const router = TestBed.inject(Router);
+    router.setUpLocationChangeListener();
+    void router.navigateByUrl(shopAddress);
+    await settle(1);
+    void router.navigateByUrl('/settings/repositories/acme/api/settings');
+    await settle(1);
+    TestBed.inject(Location).back();
+    await settle(1);
+
+    expect(address()).toBe(shopAddress);
+    expect(dialogs()).toBe(1);
+    expect(text(dialog()!)).toContain('acme/shop');
+  });
+
+  it('asks before the settings are left with a change that is not saved', async () => {
+    await openShop();
+    await type(box('accept_label'), 'go');
+    const leave = () => void TestBed.inject(Router).navigateByUrl('/board');
+    leave();
+    await settle(1);
+    expect(text(dialog()!)).toContain('What you typed is not saved.');
+    await press('Keep editing', dialog()!);
+    expect(address()).toBe(shopAddress);
+    expect(box('accept_label').value).toBe('go');
+
+    leave();
+    await settle(1);
+    await press('Discard', dialog()!);
+    expect(address()).toBe('/board');
+    expect(dialogs()).toBe(0);
+  });
+
+  it('asks before it closes the dialog to add with something typed', async () => {
+    await render('repositories');
+    await openAdd();
+    await type(field('repo', addForm()), 'acme/new');
+    await closeButton();
+    await press('Keep editing', dialog()!);
+    expect(field('repo', addForm()).value).toBe('acme/new');
+
+    await closeButton();
+    await press('Discard', dialog()!);
+    expect(dialogs()).toBe(0);
+    await openAdd();
+    expect(field('repo', addForm()).value).toBe('');
+    await closeButton();
+    expect(dialogs()).toBe(0);
   });
 
   it('switches the issues of dependency updates, off for a setting without the key', async () => {
     const stored = shop();
     delete (stored.value as Partial<Repository>).dependency_issues;
     dispatcher.settings = [stored];
-    await render('repositories');
+    await openShop();
 
-    const toggle = box('dependency_issues') as HTMLInputElement;
+    const toggle = box('dependency_issues');
     expect(toggle.checked).toBe(false);
-    expect(text(settings())).toContain('Issues for red dependency updates and alerts');
+    expect(text(sheet())).toContain('Issues for red dependency updates and alerts');
     toggle.click();
-    await press('Change repository', card());
+    await press('Save switches', sheet());
     await press('Change', dialog()!);
 
     expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { dependency_issues: true } }]);
-    expect(text(card())).toContain('Switched on for it: Issues for red dependency updates and alerts');
+    expect(text(row('acme/shop'))).toContain('Issues for red dependency updates and alerts');
   });
 
-  it('adds a repository and says that it starts off and what is missing', async () => {
-    dispatcher.settings = [];
-    await render('repositories');
-    expect(text()).toContain('A new repository starts switched off');
-    expect(text()).toContain('partition user grant <user> <owner/name>');
+  it('switches refine runs on and saves their label and limit', async () => {
+    await openShop();
 
-    await type(field('repo', addForm()), 'acme/new');
-    await type(field('base', addForm()), 'release/next');
-    await type(field('user', addForm()), 'alice');
-    await press('Add repository', addForm());
-    expect(notes()[0]).toContain('It starts switched off.');
-    expect(notes()[0]).toContain('partition user grant alice acme/new');
-    expect(posts()).toEqual([]);
+    box('refine_issues').click();
+    await press('Save switches', sheet());
     await press('Change', dialog()!);
+    await type(box('refine_label'), 'refine-me');
+    await type(box('refine_limit'), '25');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({ value: { refine_issues: true } });
+    expect(posts()[1]).toMatchObject({
+      value: { refine_label: 'refine-me', refine_limit: 25 },
+    });
+    expect(text(sheet())).toContain('Refine label: refine-me.');
+  });
+
+  it('saves the fields of one section together and keeps what is typed in another', async () => {
+    await openShop();
+    await type(box('base'), 'next');
+    await type(box('accept_label'), 'go');
+    await type(box('plan_label'), 'plan');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({
+      value: { base: 'main', accept_label: 'go', plan_label: 'plan' },
+    });
+    expect(box('base').value).toBe('next');
+    // The person's own save is no change of someone else.
+    expect(text(sheet())).not.toContain('changed while you were typing');
+    await press('Save branch and user', sheet());
+    await press('Change', dialog()!);
+    expect(posts()[1]).toMatchObject({
+      revision: 6,
+      value: { base: 'next', accept_label: 'go' },
+    });
+    await closeButton();
+    expect(dialogs()).toBe(0);
+  });
+
+  it('says that nothing is changed in a section', async () => {
+    await openShop();
+    await press('Save release', sheet());
+
+    expect(text(releaseForm())).toContain('Nothing is changed yet.');
+    expect(dialogs()).toBe(1);
+  });
+
+  it('lists the reachable repositories to search and choose, those there already marked', async () => {
+    dispatcher.reachable = reachable([
+      { repo: 'ACME/Shop', stored: false },
+      { repo: 'acme/api', stored: true },
+      'acme/new',
+      { repo: 'acme/old', archived: true },
+    ]);
+    await render('repositories');
+    await openAdd();
+
+    expect(options().map((o) => text(o))).toEqual([
+      'ACME/Shop (added already)',
+      'acme/api (added already)',
+      'acme/new',
+      'acme/old (archived)',
+    ]);
+    expect(options().map((o) => o.getAttribute('aria-disabled') === 'true')).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    await pick('ACME/Shop', 'acme/api', 'acme/new');
+    expect(addForm().querySelectorAll('input[name^="base "]')).toHaveLength(1);
+
+    const searched = field('search', dialog()!);
+    await type(searched, 'OLD');
+    expect(options().map((o) => text(o))).toEqual(['acme/old (archived)']);
+    await pick('acme/old');
+    await type(searched, '');
+    // What the search hid stays chosen.
+    expect(option('acme/new').getAttribute('aria-selected')).toBe('true');
+    expect(option('acme/old').getAttribute('aria-selected')).toBe('true');
+    await pick('acme/new');
+    expect(addForm().querySelectorAll('input[name^="base "]')).toHaveLength(1);
+    expect(baseOf('acme/old')).toBeTruthy();
+  });
+
+  it('asks user and base once, the base beginning at each default branch', async () => {
+    dispatcher.settings = [];
+    dispatcher.reachable = reachable([
+      { repo: 'acme/a', default_branch: 'trunk' },
+      { repo: 'acme/b', default_branch: 'develop' },
+    ]);
+    await render('repositories');
+    await openAdd();
+    await pick('acme/a', 'acme/b');
+
+    expect(addForm().querySelectorAll('input[name="user"]')).toHaveLength(1);
+    expect(baseOf('acme/a').value).toBe('trunk');
+    expect(baseOf('acme/b').value).toBe('develop');
+    await type(baseOf('acme/b'), 'release/next');
+    await type(field('user', addForm()), 'alice');
+    await press('Add the chosen', addForm());
+    expect(notes()[0]).toContain('starts switched off');
+    expect(posts()).toEqual([]);
+    await press('Cancel', dialog()!);
+    expect(posts()).toEqual([]);
+    await send();
 
     expect(posts()).toEqual([
       {
         name: 'repository',
-        repo: 'acme/new',
+        repo: 'acme/a',
+        revision: 0,
+        value: newRepository('trunk', 'alice'),
+      },
+      {
+        name: 'repository',
+        repo: 'acme/b',
         revision: 0,
         value: newRepository('release/next', 'alice'),
       },
     ]);
-    expect(text()).toContain('Added acme/new. It is switched off.');
-    expect(text(card())).toContain('Base release/next');
-    expect(field('repo', addForm()).value).toBe('');
+    // Switched off, and what is missing.
+    expect(results()).toHaveLength(2);
+    expect(results()[0]).toContain('acme/a: Added. It is switched off.');
+    expect(results()[0]).toContain('partition user grant alice acme/a');
+    expect(results()[1]).toContain('partition user grant alice acme/b');
+    expect(text(row('acme/b'))).toContain('Switched off');
+    expect(option('acme/a').getAttribute('aria-disabled')).toBe('true');
+    expect(addForm().querySelectorAll('input[name^="base "]')).toHaveLength(0);
+    // Nothing of it is unsent.
+    await closeButton();
+    expect(dialogs()).toBe(0);
+    await openAdd();
+    expect(results()).toEqual([]);
   });
 
-  it('checks a new repository before it asks', async () => {
+  it('adds the others when some are refused, each refusal beside its name', async () => {
+    dispatcher.settings = [];
+    dispatcher.reachable = reachable(['acme/a', 'acme/b', 'acme/c', 'acme/d']);
     await render('repositories');
-    await type(field('repo', addForm()), 'ACME/Shop');
-    await type(field('base', addForm()), 'main');
+    await openAdd();
+    await pick('acme/a', 'acme/b', 'acme/c', 'acme/d');
     await type(field('user', addForm()), 'alice');
-    await press('Add repository', addForm());
-    expect(dialog()).toBeNull();
+    dispatcher.changes.push(
+      answered({ error: 'invalid_value', message: 'there is no user "alice"' }, 400),
+      answered({ setting: { ...shop({}, 1, 'alice'), repo: 'acme/b' } }, 200),
+      new Error('connection reset'),
+      answered(
+        {
+          error: 'changed_since',
+          setting: { ...shop({}, 1, 'carol'), repo: 'acme/d' },
+        },
+        409,
+      ),
+    );
+    // What the dispatcher holds afterwards.
+    dispatcher.settings = ['acme/b', 'acme/d'].map((repo) => ({
+      ...shop(),
+      repo,
+    }));
+    await send();
+
+    expect(posts()).toHaveLength(4);
+    expect(results()).toEqual([
+      'acme/a: there is no user "alice"',
+      expect.stringContaining('acme/b: Added.'),
+      expect.stringContaining('acme/c: No answer came, so it is not known'),
+      'acme/d: carol added it meanwhile. Nothing was changed.',
+    ]);
+    // What was not added stays chosen, but not what partition has now.
+    expect(baseOf('acme/a')).toBeTruthy();
+    expect(baseOf('acme/b')).toBeNull();
+    await press('Add the chosen', addForm());
+    expect([...dialog()!.querySelectorAll('li.new')].map((li) => text(li))).toEqual([
+      'acme/a, base main',
+      'acme/c, base main',
+    ]);
+  });
+
+  it.each([
+    [answered({}, 500), 'The dispatcher failed, so it is not known'],
+    [answered({ error: 'too_large' }, 413), 'The dispatcher refused the change (status 413).'],
+  ])('says of an addition what an unexpected answer means (%#)', async (answer, said) => {
+    dispatcher.settings = [];
+    await render('repositories');
+    await openAdd();
+    await chooseName('acme/new', 'main');
+    await type(field('user', addForm()), 'alice');
+    dispatcher.changes.push(answer);
+    await send();
+
+    expect(results()[0]).toContain(`acme/new: ${said}`);
+    expect(baseOf('acme/new').value).toBe('main');
+  });
+
+  it.each([
+    [answered({ error: 'no_github' }, 404), 'This instance has no GitHub App.'],
+    [answered({ error: 'github_read_failed' }, 502), 'The dispatcher could not read GitHub.'],
+    [answered({ error: 'request timeout' }, 503), 'The dispatcher answered with status 503.'],
+    [new Error('connection reset'), 'No answer came.'],
+  ])('says why the list cannot be read and takes a typed name (%#)', async (answer, why) => {
+    dispatcher.settings = [];
+    dispatcher.lists.push(answer);
+    await render('repositories');
+    await openAdd();
+
+    expect(text(dialog()!)).toContain(`The list of repositories cannot be read. ${why}`.trim());
+    expect(document.querySelector('hx-listbox')).toBeNull();
+    await chooseName('acme/typed', 'main');
+    await type(field('user', addForm()), 'alice');
+    await send();
+    expect(posts()).toMatchObject([{ repo: 'acme/typed', value: newRepository('main', 'alice') }]);
+  });
+
+  it('reads the list again, past what the dispatcher keeps, and names what is not in it', async () => {
+    dispatcher.lists.push(new Error('connection reset'));
+    dispatcher.reachable = reachable(['acme/new'], {
+      unread: [
+        {
+          account: 'globex',
+          url: 'https://github.example/globex',
+          error: 'suspended',
+        },
+      ],
+      missing: {
+        note: 'A repository is missing when.',
+        install_url: 'https://github.example/install',
+        selected: [{ account: 'acme', url: 'https://github.example/acme' }],
+      },
+    });
+    await render('repositories');
+    await openAdd();
+    await press('Read the list again', dialog()!);
+
+    const read = dispatcher.requests.filter((r) => r.url.pathname === '/v1/github/repositories');
+    expect(read.map((r) => r.url.search)).toEqual(['', '?refresh=true']);
+    expect(options().map((o) => text(o))).toEqual(['acme/new']);
+    expect(text(dialog()!)).toContain('The repositories of globex are not in the list: suspended');
+    expect([...dialog()!.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+      'https://github.example/install',
+      'https://github.example/acme',
+    ]);
+  });
+
+  it('checks the chosen ones before it asks', async () => {
+    dispatcher.reachable = reachable(['acme/new']);
+    await render('repositories');
+    await openAdd();
+    await press('Add the chosen', addForm());
+    expect(text(addForm())).toContain('Choose a repository or type a name.');
+
+    await type(field('repo', addForm()), 'ACME/Shop');
+    await press('Add the chosen', addForm());
     expect(text(addForm())).toContain('added already');
     expect(document.activeElement).toBe(field('repo', addForm()));
 
     await type(field('repo', addForm()), 'shop');
-    await type(field('base', addForm()), '');
-    await press('Add repository', addForm());
-    expect(field('repo', addForm()).getAttribute('aria-invalid')).toBe('true');
-    expect(field('base', addForm()).getAttribute('aria-invalid')).toBe('true');
+    await press('Choose this name', addForm());
+    expect(text(addForm())).toContain('as owner/name');
+
+    // A typed name that the list has takes its name and default branch.
+    await type(field('repo', addForm()), 'ACME/NEW');
+    await press('Choose this name', addForm());
+    expect(option('acme/new').getAttribute('aria-selected')).toBe('true');
+    expect(baseOf('acme/new').value).toBe('main');
+    await type(baseOf('acme/new'), ' ');
+    await press('Add the chosen', addForm());
+    expect(baseOf('acme/new').getAttribute('aria-invalid')).toBe('true');
+    expect(field('user', addForm()).getAttribute('aria-invalid')).toBe('true');
+    expect(dialogs()).toBe(1);
     expect(posts()).toEqual([]);
+
+    await press('Leave out', addForm());
+    expect(addForm().querySelectorAll('input[name^="base "]')).toHaveLength(0);
+    expect(option('acme/new').getAttribute('aria-selected')).toBe('false');
   });
 
-  it('puts a refusal of a new repository at its field and focuses it', async () => {
-    dispatcher.settings = [];
-    await render('repositories');
-    const message = 'repos[0].user: "nobody" is not a user';
-    dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
-    await type(field('repo', addForm()), 'acme/new');
-    await type(field('base', addForm()), 'main');
-    await type(field('user', addForm()), 'nobody');
-    await press('Add repository', addForm());
-    await press('Change', dialog()!);
-
-    const user = field('user', addForm());
-    expect(user.value).toBe('nobody');
-    expect(described(user)).toContain(message);
-    expect(document.activeElement).toBe(user);
-  });
-
-  /** Asks for an addition and holds the answer back until the returned function is called. */
+  /** Asks for two additions and holds the answer of the first until the function is called. */
   async function addUnanswered(): Promise<(response: Response) => void> {
     dispatcher.settings = [];
     await render('repositories');
+    await openAdd();
     let answer!: (response: Response) => void;
     dispatcher.changes.push(new Promise<Response>((resolve) => (answer = resolve)));
-    await type(field('repo', addForm()), 'acme/new');
-    await type(field('base', addForm()), 'main');
+    await chooseName('acme/new', 'main');
+    await chooseName('acme/more', 'main');
     await type(field('user', addForm()), 'alice');
-    await press('Add repository', addForm());
-    await press('Change', dialog()!);
+    await send();
     return answer;
   }
 
-  it.each([
-    [
-      'refused at a field',
-      () => answered({ error: 'invalid_value', message: 'user: is not a user' }, 400),
-      'Adding acme/new: The change was refused: user: is not a user',
-    ],
-    [
-      'added by someone else',
-      () => answered({ error: 'changed_since', setting: shop({}, 1, 'carol') }, 409),
-      'Adding acme/new: carol added it meanwhile. Nothing was changed.',
-    ],
-    [
-      'saved',
-      () => answered({ setting: { ...shop({}, 1, 'alice'), repo: 'acme/new' } }, 200),
-      'Added acme/new. It is switched off.',
-    ],
-  ])('says on return that an addition left behind was %s', async (_, response, said) => {
+  it('goes on when the dialog is closed, and says on return what became of each', async () => {
     const answer = await addUnanswered();
-    await open('');
-    answer(response());
+    expect(results()).toEqual(['acme/new: Waiting …', 'acme/more: Waiting …']);
+    // What was sent is on its way, so nothing is asked.
+    await closeButton();
+    expect(dialogs()).toBe(0);
+    answer(answered({ error: 'no_right' }, 403));
     await settle(1);
-    await open('repositories');
+    await openAdd();
 
-    expect(text(main())).toContain(said);
-    expect(dialog()).toBeNull();
+    expect(posts()).toHaveLength(2);
+    expect(results()).toEqual([
+      'acme/new: You may not change this setting.',
+      expect.stringContaining('acme/more: Added.'),
+    ]);
   });
 
-  it('asks no second addition while one is on its way, whatever is typed', async () => {
+  it('asks no second addition while one is on its way', async () => {
     const answer = await addUnanswered();
-    await type(field('repo', addForm()), 'acme/other');
+    await chooseName('acme/other', 'main');
+    await type(field('user', addForm()), 'alice');
     addForm().requestSubmit();
     await settle(1);
-    expect(dialog()).toBeNull();
-    await open('');
-    await open('repositories');
-    await type(field('repo', addForm()), 'acme/other');
-    await type(field('base', addForm()), 'main');
-    await type(field('user', addForm()), 'alice');
-    await press('Add repository', addForm());
-    expect(dialog()).toBeNull();
+    expect(dialogs()).toBe(1);
     expect(posts()).toHaveLength(1);
     answer(answered({ error: 'no_right' }, 403));
     await settle(1);
 
-    expect(text(main())).toContain('Adding acme/new: You may not change this setting.');
+    expect(posts()).toHaveLength(2);
+    expect(baseOf('acme/new')).toBeTruthy();
+    expect(baseOf('acme/other')).toBeTruthy();
   });
 
-  it('reports an addition under the name that was sent', async () => {
-    const answer = await addUnanswered();
-    await type(field('repo', addForm()), 'acme/other');
-    addForm().requestSubmit();
-    answer(answered({ setting: { ...shop({}, 1, 'alice'), repo: 'acme/new' } }, 200));
-    await settle(1);
+  it('removes a repository after it says what stays and goes, and asks', async () => {
+    two();
+    await openShop();
+    expect(text(sheet())).toContain('partition forgets the settings of acme/shop');
+    expect(text(sheet())).toContain('What stays:');
+    await press('Remove', sheet());
+    expect(notes().join(' ')).toContain('What stays:');
+    expect(dialog()!.querySelector('dl')).toBeNull();
+    await press('Cancel', dialog()!);
+    expect(posts()).toEqual([]);
 
-    expect(text(main())).toContain('Added acme/new. It is switched off.');
+    await press('Remove', sheet());
+    await press('Remove', dialog()!);
+
+    expect(posts()).toEqual([{ name: 'repository', repo: 'acme/shop', revision: 5, value: null }]);
+    expect(dialogs()).toBe(0);
+    expect(address()).toBe('/settings/repositories');
+    expect(names()).toEqual(['acme/api']);
+    expect(text(main())).toContain('Removed acme/shop.');
+    expect(document.activeElement).toBe(button('Add repositories'));
   });
 
-  it('does not ask again when someone else added the repository meanwhile', async () => {
+  it('shows what is still open when the removal is refused', async () => {
+    await openShop();
+    const message = 'repository acme/shop is not removed: it is switched on, item 12 is in work';
+    dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
+    await press('Remove', sheet());
+    await press('Remove', dialog()!);
+
+    expect(dialogs()).toBe(1);
+    expect(text(sheet().querySelector('[role="alert"]')!)).toBe(message);
+    expect(names()).toEqual(['acme/shop']);
+  });
+
+  it('asks again when the repository changed before the removal', async () => {
+    await openShop();
+    const theirs = shop({ on: true }, 6, 'carol');
+    dispatcher.changes.push(answered({ error: 'changed_since', setting: theirs }, 409));
+    dispatcher.settings = [theirs];
+    await press('Remove', sheet());
+    await press('Remove', dialog()!);
+
+    expect(text(dialog()!)).toContain('carol changed this setting meanwhile');
+    await press('Remove', dialog()!);
+    expect(posts()[1]).toMatchObject({ revision: 6, value: null });
+    expect(names()).toEqual([]);
+  });
+
+  it('takes a repository that someone else removed out of the list', async () => {
+    await openShop();
+    const gone = {
+      name: 'repository',
+      repo: 'acme/shop',
+      revision: 0,
+      value: null,
+    };
+    dispatcher.changes.push(answered({ error: 'changed_since', setting: gone }, 409));
     dispatcher.settings = [];
-    await render('repositories');
-    await type(field('repo', addForm()), 'acme/shop');
-    await type(field('base', addForm()), 'main');
-    await type(field('user', addForm()), 'alice');
-    await press('Add repository', addForm());
-    dispatcher.changes.push(
-      answered({ error: 'changed_since', version: 1, setting: shop({}, 1, 'carol') }, 409),
-    );
-    dispatcher.settings = [shop({}, 1, 'carol')];
-    await press('Change', dialog()!);
+    await press('Remove', sheet());
+    await press('Remove', dialog()!);
 
-    expect(dialog()).toBeNull();
-    expect(text()).toContain('carol added it meanwhile. Nothing was changed.');
-    expect(posts()).toHaveLength(1);
+    expect(dialogs()).toBe(0);
+    expect(names()).toEqual([]);
+  });
+
+  it('offers neither adding nor removing without the admin role', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+    await openShop();
+
+    expect(button('Add repositories')).toBeUndefined();
+    expect(sheet().querySelector('button[name="remove"]')).toBeNull();
+    expect(text(sheet())).not.toContain('What stays:');
   });
 
   it('says what follows and asks before base or user change', async () => {
     dispatcher.settings = [shop({ on: true })];
-    await render('repositories');
+    await openShop();
     await type(box('base'), 'release/next');
     await type(box('user'), 'bob');
-    await press('Change repository', card());
+    await press('Save branch and user', sheet());
 
     expect(notes().join(' ')).toContain('merged into release/next');
     expect(notes().join(' ')).toContain('keep the base main');
@@ -769,7 +1353,7 @@ describe('the repositories on the page', () => {
     expect(posts()).toEqual([]);
     expect(box('base').value).toBe('release/next');
 
-    await press('Change repository', card());
+    await press('Save branch and user', sheet());
     await press('Change', dialog()!);
     expect(posts()[0]).toMatchObject({
       name: 'repository',
@@ -781,33 +1365,59 @@ describe('the repositories on the page', () => {
   });
 
   it('says what follows and asks before it switches on', async () => {
-    dispatcher.settings.push({ name: 'accept_label', revision: 1, value: 'agent:auto' });
-    await render('repositories');
-    expect(text(card())).toContain('partition user grant alice acme/shop');
+    dispatcher.settings.push({
+      name: 'accept_label',
+      revision: 1,
+      value: 'agent:auto',
+    });
+    await openShop();
+    expect(text(sheet())).toContain('partition user grant alice acme/shop');
     await switchOn();
 
-    expect(notes()[0]).toContain('with the label agent:auto');
+    expect(notes()[0]).toContain('with the label partition:auto or agent:auto');
     expect(notes()[0]).toContain('merged into main');
     expect(posts()).toEqual([]);
     await press('Change', dialog()!);
-    expect(posts()[0]).toMatchObject({ value: { on: true, close_issues: true } });
-    expect(text(card())).toContain('Switched on');
+    expect(posts()[0]).toMatchObject({
+      value: { on: true, close_issues: true },
+    });
+    expect(flip().checked).toBe(true);
+    expect(text(row('acme/shop'))).toContain('Switched on');
+
+    flip().click();
+    await settle(1);
+    expect(notes()[0]).toContain('accepts no new item');
+    await press('Cancel', dialog()!);
+    expect(flip().checked).toBe(true);
+    expect(posts()).toHaveLength(1);
   });
 
-  it('shows a refusal to switch on beside the button', async () => {
-    await render('repositories');
+  it('shows a refusal to switch on beside the switch', async () => {
+    await openShop();
     const message = 'repository acme/shop: it is not switched on before its user has the grant';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     await switchOn();
     await press('Change', dialog()!);
 
-    expect(text(card().querySelector('[role="alert"]')!)).toBe(message);
+    expect(text(sheet().querySelector('section [role="alert"]')!)).toBe(message);
+    expect(flip().checked).toBe(false);
+  });
+
+  it('shows the label names in force in the dialog', async () => {
+    dispatcher.settings = [
+      shop({ accept_label: 'agent:auto', plan_issues: true }),
+      ...dispatcher.settings.filter((s) => s.repo !== 'acme/shop'),
+    ];
+    await openShop();
+    expect(text(labelsForm())).toContain(
+      'In force: Accept label: partition:auto or agent:auto. Plan label: partition:plan or agent:plan.',
+    );
   });
 
   it('keeps what someone else changed and asks again', async () => {
-    await render('repositories');
+    await openShop();
     await type(box('accept_label'), 'go');
-    await press('Change repository', card());
+    await press('Save labels', sheet());
     const theirs = shop({ close_issues: false, base: 'next' }, 6, 'carol');
     dispatcher.changes.push(answered({ error: 'changed_since', version: 1, setting: theirs }, 409));
     dispatcher.settings = [theirs];
@@ -822,53 +1432,117 @@ describe('the repositories on the page', () => {
   });
 
   it('sends only what the person changed over what holds now', async () => {
-    await render('repositories');
+    await openShop();
     await type(box('accept_label'), 'go');
     dispatcher.settings = [shop({ base: 'next' }, 6, 'carol')];
     await settle(15_000);
-    expect(text(card())).toContain('changed while you were typing');
-    await press('Change repository', card());
+    expect(text(labelsForm())).toContain('changed while you were typing');
+    expect(text(labelsForm())).toContain('Base next');
+    await press('Save labels', sheet());
     await press('Change', dialog()!);
 
-    expect(posts()[0]).toMatchObject({ revision: 6, value: { base: 'next', accept_label: 'go' } });
+    expect(posts()[0]).toMatchObject({
+      revision: 6,
+      value: { base: 'next', accept_label: 'go' },
+    });
   });
 
   it('puts a refusal at its field', async () => {
-    await render('repositories');
+    await openShop();
     const message = 'repos[0].release.release_workflow: "x" is not the name of a workflow file';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     box('releases').click();
     await settle();
     await type(box('release_workflow'), 'x');
-    await press('Change repository', card());
+    await press('Save release', sheet());
     await press('Change', dialog()!);
 
     expect(box('release_workflow').getAttribute('aria-invalid')).toBe('true');
     expect(described(box('release_workflow'))).toContain(message);
   });
 
+  it('sets the review rhythm and says when the next one is due and why none starts', async () => {
+    dispatcher.snapshot = state(10, {
+      rhythms: [
+        {
+          repo: 'acme/shop',
+          kind: 'project-review',
+          every_weeks: 4,
+          at: '02:00',
+          time_zone: 'UTC',
+          next_due: '2027-01-19T02:00:00Z',
+          code: 'paused',
+          reason: 'the instance is paused',
+          skipped: 'main has no commit since acme/shop#task-3',
+        },
+      ],
+    });
+    await openShop();
+    expect(text(sheet())).toContain('Next review due');
+    expect(text(sheet())).toContain('None starts: the instance is paused.');
+    expect(text(sheet())).toContain('The last one was skipped: main has no commit since');
+
+    await type(box('every_weeks'), '4');
+    await type(box('at'), '02:00');
+    await type(box('time_zone'), 'Europe/Berlin');
+    const message =
+      'repository acme/shop.rhythms.project-review.time_zone: unknown time zone Europe/Berlin';
+    dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
+    await press('Save rhythm', sheet());
+    await press('Change', dialog()!);
+
+    expect(box('time_zone').getAttribute('aria-invalid')).toBe('true');
+    expect(described(box('time_zone'))).toContain(message);
+  });
+
+  it('focuses the field refused last, not one of an earlier section', async () => {
+    await openShop();
+    const refuse = (message: string) =>
+      dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
+    refuse('repos[0].accept_label: is not a label');
+    await type(box('accept_label'), 'x');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+    expect(document.activeElement).toBe(box('accept_label'));
+
+    refuse('repos[0].release.release_workflow: "x" is not the name of a workflow file');
+    box('releases').click();
+    await settle();
+    await type(box('release_workflow'), 'x');
+    await press('Save release', sheet());
+    await press('Change', dialog()!);
+    expect(document.activeElement).toBe(box('release_workflow'));
+  });
+
   it('lets an operator change their own repository, not base and user', async () => {
     dispatcher.me = { user: 'alice', roles: ['operator'] };
-    await render('repositories');
+    await openShop();
 
-    expect(addForm()).toBeNull();
+    expect(button('Add a repository')).toBeUndefined();
     expect(box('base')).toBeNull();
     expect(box('user')).toBeNull();
     expect(box('accept_label')).not.toBeNull();
-    expect(text(card())).toContain('Only an admin changes the base and the user.');
+    expect(branchForm()).toBeNull();
+    expect(text(sheet())).toContain('Base main');
+    expect(text(sheet())).toContain('Only an admin changes the base and the user.');
   });
 
   it('is read-only without a role', async () => {
     dispatcher.me = { user: 'alice', roles: [] };
-    await render('repositories');
+    await openShop();
 
-    expect(controls()).toBeNull();
-    expect(text(card())).toContain('neither the operator nor the admin role');
+    expect(sheet().querySelector('form, input, button')).toBeNull();
+    expect(text(sheet())).toContain('Switched on for it: Close the issue of a merged item');
+    expect(text(sheet())).toContain('neither the operator nor the admin role');
   });
 
   it('gives every control a name and keeps them in the order of the Tab key', async () => {
-    await render('repositories');
-    const controls = [...main().querySelectorAll<HTMLElement>('input, button, summary')];
+    await openShop();
+    const controls = [
+      ...main().querySelectorAll<HTMLElement>('input, button'),
+      ...dialog()!.querySelectorAll<HTMLElement>('input, button'),
+    ];
+    expect(controls.length).toBeGreaterThan(15);
     for (const control of controls) {
       const name =
         control.getAttribute('aria-label') ||
@@ -884,10 +1558,30 @@ describe('the values of a repository', () => {
   it('sends no key that was not changed', () => {
     const from: Repository = {
       ...newRepository('main', 'alice'),
-      release: { candidate_workflow: '', release_workflow: '', test: null, test_needs: null },
+      release: {
+        candidate_workflow: '',
+        release_workflow: '',
+        test: null,
+        test_needs: null,
+      },
       skip_labels: [],
     };
     expect(repositoryChanges(from, repositoryDraft(from))).toEqual({});
+    const draft = {
+      ...repositoryDraft(from),
+      reviewEvery: '4',
+      reviewAt: ' 02:00 ',
+      reviewZone: 'UTC',
+    };
+    const rhythms = {
+      'project-review': { every_weeks: 4, at: '02:00', time_zone: 'UTC' },
+    };
+    expect(repositoryChanges(from, draft)).toEqual({ rhythms });
+    const set = { ...from, rhythms };
+    expect(repositoryChanges(set, { ...repositoryDraft(set), reviewEvery: '' })).toEqual({
+      rhythms: null,
+    });
+    expect(describeRepository(set)).toContain('Project review every 4 weeks at 02:00 (UTC)');
     expect(repositoryChanges(from, { ...repositoryDraft(from), instanceSkip: true })).toEqual({
       skip_labels: null,
     });
@@ -897,7 +1591,339 @@ describe('the values of a repository', () => {
     expect(repositoryField('repos[0].base: is required')).toBe('base');
     expect(repositoryField('repository a/b: there is no user "x"; add it')).toBe('user');
     expect(repositoryField('repos[1].plan_label: is empty')).toBe('plan_label');
+    expect(repositoryField('repos[0].refine_label: "ready" is the accept label')).toBe(
+      'refine_label',
+    );
+    expect(repositoryField('repos[0].refine_limit: 51 is not between 1 and 50')).toBe(
+      'refine_limit',
+    );
     expect(repositoryField('repos[0]: the accept label "x" is also a skip label')).toBe('');
+  });
+});
+
+describe('SettingsPage, the slots of a worker', () => {
+  const schedule = {
+    time_zone: 'Europe/Berlin',
+    schedule: [{ days: ['tue'], from: '08:00', to: '18:00', slots: 1 }],
+  };
+  const set = (value = schedule): ReadSetting => ({
+    name: 'schedule',
+    user: 'alice',
+    worker: 'mac',
+    revision: 1,
+    value,
+    by: 'alice',
+    at: '2026-12-22T09:00:00Z',
+  });
+  const byHand = {
+    ...worker('alice', 'mac'),
+    used: 1,
+    free: 0,
+    limit: 0,
+    limit_until: '2026-12-22T12:00:00Z',
+    slots_by: 'by_hand' as const,
+    slots_until: '2026-12-22T12:00:00Z',
+  };
+  const limit = () => form('Limit of alice / mac');
+  const input = (name: string) => field(name, limit());
+  const shown = () => text(main());
+  const at = (time: string) =>
+    new Intl.DateTimeFormat('en-US', {
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+    }).format(Date.parse(time));
+  const workers = (...list: ReadWorker[]) => {
+    dispatcher.snapshot = state(10, { workers: list });
+  };
+
+  beforeEach(() => {
+    // The browser is in the zone of the schedule, so no time names a zone.
+    vi.stubEnv('TZ', schedule.time_zone);
+    fakeBrowser();
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+    dispatcher.settings = [set()];
+    workers(worker('alice', 'mac'));
+  });
+
+  afterEach(() => {
+    tearDown();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['the maximum', {}, ['May use now: 2 slots', 'Decided by: the maximum']],
+    [
+      'the schedule',
+      { limit: 1, slots_by: 'schedule' as const },
+      ['May use now: 1 slot', 'Decided by: the schedule'],
+    ],
+    [
+      'a limit by hand',
+      byHand,
+      ['May use now: 0 slots', 'In use: 1 slot', 'Decided by: a limit set by hand, until'],
+    ],
+  ])('shows the slots and that %s decides', async (_, more, lines) => {
+    workers({ ...worker('alice', 'mac'), slots_by: 'maximum', ...more });
+    await render(mac);
+
+    expect(shown()).toContain('Maximum: 2 slots');
+    for (const line of lines) {
+      expect(shown()).toContain(line);
+    }
+  });
+
+  it('sets a limit without an end, after showing old and new value', async () => {
+    await render(mac);
+    dispatcher.states.push(Dispatcher.answer(state(11, { workers: [byHand] }), 200));
+    await type(input('slots'), '0');
+    await press('Set limit', limit());
+
+    expect(values('old')).toEqual(['No limit by hand']);
+    expect(values('new')).toEqual(['0 slots, without an end']);
+    expect(posts()).toEqual([]);
+    await press('Change', dialog()!);
+
+    expect(posts()).toEqual([{ user: 'alice', worker: 'mac', slots: 0 }]);
+    expect(shown()).toContain('The limit is set.');
+    expect(shown()).toContain('May use now: 0 slots');
+    expect(input('slots').value).toBe('');
+  });
+
+  it('sets a limit until a time, up to the maximum', async () => {
+    await render(mac);
+    await type(input('slots'), '2');
+    await type(input('until'), '2026-12-23T06:00');
+    await press('Set limit', limit());
+    await press('Change', dialog()!);
+
+    expect(posts()).toEqual([
+      {
+        user: 'alice',
+        worker: 'mac',
+        slots: 2,
+        until: new Date('2026-12-23T06:00').toISOString(),
+      },
+    ]);
+  });
+
+  it('removes a limit set by hand, and offers that only then', async () => {
+    await render(mac);
+    expect(button('Remove limit', limit())).toBeUndefined();
+
+    workers(byHand);
+    await settle(15_000);
+    await press('Remove limit', limit());
+    expect(values('new')).toEqual(['No limit by hand']);
+    await press('Cancel', dialog()!);
+    expect(posts()).toEqual([]);
+
+    await press('Remove limit', limit());
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([{ user: 'alice', worker: 'mac', slots: null }]);
+    expect(shown()).toContain('The limit is removed.');
+  });
+
+  it.each(['', '-1', '1.5', 'two'])('sends no limit of "%s"', async (slots) => {
+    await render(mac);
+    await type(input('slots'), slots);
+    await press('Set limit', limit());
+
+    expect(dialog()).toBeNull();
+    expect(input('slots').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('does not take a time filled in only in part for no end', async () => {
+    await render(mac);
+    await type(input('slots'), '1');
+    Object.defineProperty(input('until'), 'validity', {
+      value: { badInput: true },
+    });
+    await press('Set limit', limit());
+
+    expect(dialog()).toBeNull();
+    expect(input('until').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it.each([
+    ['slots', 'store: alice/mac takes at most 2 slots, not 3'],
+    ['until', 'store: 2026-12-22T09:00:00Z is not in the future'],
+  ])('puts a refusal at the field %s and keeps the input', async (name, message) => {
+    await render(mac);
+    dispatcher.slots.push(Dispatcher.answer({ error: 'invalid_value', message }, 400));
+    await type(input('slots'), '3');
+    await press('Set limit', limit());
+    await press('Change', dialog()!);
+
+    expect(input(name).getAttribute('aria-invalid')).toBe('true');
+    expect(described(input(name))).toContain(message);
+    expect(document.activeElement).toBe(input(name));
+    expect(input('slots').value).toBe('3');
+  });
+
+  it.each([
+    [Dispatcher.answer({ error: 'no_right' }, 403), 'You may not limit the slots'],
+    [Dispatcher.answer({ error: 'no_worker' }, 404), 'There is no such worker any more.'],
+    [Dispatcher.answer({}, 500), 'The dispatcher failed'],
+    [new TypeError('offline'), 'No answer came'],
+  ])('says what became of a limit that was not taken (%#)', async (answer, said) => {
+    await render(mac);
+    dispatcher.slots.push(answer);
+    await type(input('slots'), '1');
+    await press('Set limit', limit());
+    await press('Change', dialog()!);
+
+    expect(shown()).toContain(said);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('keeps what became of a limit for a page left before the answer', async () => {
+    workers(worker('alice', 'mac'), worker('bob', 'server'));
+    await render(mac);
+    let answer!: (response: Response) => void;
+    dispatcher.slots.push(new Promise<Response>((resolve) => (answer = resolve)));
+    await type(input('slots'), '1');
+    await press('Set limit', limit());
+    await press('Change', dialog()!);
+    await open(server);
+    answer(Dispatcher.answer({ error: 'no_right' }, 403));
+    await settle(1);
+    expect(shown()).not.toContain('You may not limit');
+    await open(mac);
+
+    expect(shown()).toContain('You may not limit the slots');
+  });
+
+  it('says that a limit by hand holds beside the schedule, and which number applies', async () => {
+    workers(byHand);
+    await render(mac);
+
+    expect(shown()).toContain('A limit set by hand holds beside the schedule.');
+    expect(shown()).toContain('While both hold, the number set by hand applies');
+    expect(shown()).toContain('Now: the limit set by hand applies: 0 slots.');
+    expect(shown()).toContain(
+      `the limit ends on ${at('2026-12-22T12:00:00Z')}; then the schedule counts again.`,
+    );
+  });
+
+  it('names the entries, what applies now and what comes next', async () => {
+    workers({
+      ...worker('alice', 'mac'),
+      limit: 1,
+      slots_by: 'schedule',
+      slots_until: '2026-12-22T17:00:00Z',
+    });
+    await render(mac);
+
+    expect(shown()).toContain('tue 08:00–18:00: 1 slot');
+    expect(shown()).toContain('Now: an entry of the schedule applies: 1 slot.');
+    expect(shown()).toContain(
+      `Next: on ${at('2026-12-22T17:00:00Z')} the maximum applies again: 2 slots.`,
+    );
+  });
+
+  it('marks a silent worker with the time of its last heartbeat', async () => {
+    workers({ ...worker('alice', 'mac'), last_seen: '2026-12-22T09:00:00Z' });
+    await render(mac);
+
+    expect(main().querySelector('.silent')).not.toBeNull();
+    expect(shown()).toContain('Last heartbeat 1 h ago');
+    expect(main().querySelector('.heartbeat time')!.getAttribute('datetime')).toBe(
+      '2026-12-22T09:00:00Z',
+    );
+
+    workers({ ...worker('alice', 'mac'), last_seen: '2026-12-22T10:00:10Z' });
+    await settle(15_000);
+    expect(main().querySelector('.silent')).toBeNull();
+  });
+
+  it.each([
+    [['operator'], 'alice', true, true],
+    [['operator', 'admin'], 'bob', true, true],
+    [['admin'], 'bob', 'the operator role is missing; the admin role alone', true],
+    [['admin'], 'alice', 'the operator role is missing; the admin role alone', true],
+    [['operator'], 'bob', 'the admin role is missing', 'the admin role is missing'],
+    [[], 'alice', 'the operator role is missing.', 'neither the operator nor the admin role'],
+    [[], 'bob', 'the operator and admin roles are missing', 'neither the operator nor the admin'],
+  ])(
+    'offers %j on a worker of %s what the roles allow',
+    async (roles, user, ofLimit, ofSchedule) => {
+      dispatcher.me = { user: 'alice', roles };
+      dispatcher.settings = [];
+      workers(worker(user, 'mac'));
+      await render(`workers/${user}/mac/schedule`);
+
+      if (ofLimit === true) {
+        expect(form(`Limit of ${user} / mac`)).not.toBeNull();
+      } else {
+        expect(form(`Limit of ${user} / mac`)).toBeNull();
+        expect(shown()).toContain(ofLimit);
+      }
+      if (ofSchedule === true) {
+        expect(form(`Schedule of ${user} / mac`)).not.toBeNull();
+      } else {
+        expect(form(`Schedule of ${user} / mac`)).toBeNull();
+        expect(shown()).toContain(ofSchedule);
+      }
+    },
+  );
+});
+
+describe('what applies now and next', () => {
+  const next = (more: Partial<ReadWorker>, entries: ScheduleEntry[] | null, zone = 'UTC') =>
+    nowAndNext(
+      { ...worker('a', 'b'), ...more },
+      entries && { time_zone: zone, schedule: entries },
+    ).join(' ');
+  const night = { days: ['sun'], from: '22:00', to: '06:00', slots: 5 };
+
+  beforeEach(() => vi.stubEnv('TZ', 'UTC'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('names both zones where the schedule has another one than the browser', () => {
+    const starts = {
+      slots_by: 'maximum' as const,
+      slots_until: '2026-12-27T21:00:00Z',
+    };
+    expect(next(starts, [night], 'Europe/Berlin')).toContain(
+      'Next: on Dec 27, 2026, 9:00:00 PM in UTC the entry from 22:00 to 06:00 in Europe/Berlin ' +
+        'applies: 2 slots.',
+    );
+    expect(next({ ...starts, slots_by: 'by_hand', limit: 1 }, [night], 'Europe/Berlin')).toContain(
+      'the limit ends on Dec 27, 2026, 9:00:00 PM in UTC;',
+    );
+    // One zone under two names needs no name.
+    expect(next(starts, [night], 'Etc/UTC')).not.toContain(' in ');
+  });
+
+  it('names the entry that starts, never with more than the maximum', () => {
+    expect(next({ slots_by: 'maximum', slots_until: '2026-12-27T22:00:00Z' }, [night])).toContain(
+      'the entry from 22:00 to 06:00 applies: 2 slots.',
+    );
+  });
+
+  it('finds the end of an entry on the next day, also from Sunday to Monday', () => {
+    expect(
+      next({ slots_by: 'schedule', limit: 1, slots_until: '2026-12-28T06:00:00Z' }, [night]),
+    ).toContain('the maximum applies again: 2 slots.');
+  });
+
+  it('names no number for a change no entry explains or a zone it does not know', () => {
+    const until = {
+      slots_by: 'maximum' as const,
+      slots_until: '2026-12-27T03:00:00Z',
+    };
+    expect(next(until, [night])).toContain('another number may apply.');
+    expect(next(until, [night], 'Mars/Base')).toContain('another number may apply.');
+  });
+
+  it('says so when nothing changes by itself', () => {
+    expect(next({ slots_by: 'maximum' }, null)).toBe(
+      'Now: without a schedule the maximum applies: 2 slots. Next: nothing changes by itself.',
+    );
+    expect(next({ slots_by: 'by_hand', limit: 1 }, null)).toContain(
+      'holds until someone removes it; then the maximum counts again.',
+    );
   });
 });
 
@@ -923,5 +1949,747 @@ describe('the values of the settings', () => {
     expect(refusedField('schedule[1].days: names no day')).toBe('1.days');
     expect(refusedField('schedule[1]: overlaps schedule[0] on mon')).toBe('1.entry');
     expect(refusedField('schedule: names no entry')).toBe('');
+  });
+});
+
+describe('SettingsPage, the labels', () => {
+  const accept = (value: string | null, revision = 1, by = 'bob'): ReadSetting => ({
+    name: 'accept_label',
+    revision,
+    value,
+    by,
+    at: '2026-12-22T09:00:00Z',
+  });
+  const skip = (value: string[] | null, revision = 1): ReadSetting => ({
+    name: 'skip_labels',
+    revision,
+    value,
+    by: 'bob',
+    at: '2026-12-22T09:00:00Z',
+  });
+  const repository = (repo: string, label: string | null): ReadSetting => ({
+    name: 'repository',
+    repo,
+    revision: 1,
+    value: { ...newRepository('main', 'alice'), accept_label: label },
+  });
+  const acceptForm = () => form('Accept label of the instance');
+  const skipForm = () => form('Skip labels of the instance');
+  const input = (name: 'accept_label' | 'skip_labels') =>
+    field(name, name === 'accept_label' ? acceptForm() : skipForm());
+  const choose = async (of: HTMLFormElement, choice: 'default' | 'none' | 'own') => {
+    of.querySelector<HTMLInputElement>(`input[type="radio"][value="${choice}"]`)!.click();
+    await settle();
+  };
+  const chosen = (of: HTMLFormElement) =>
+    of.querySelector<HTMLInputElement>('input[type="radio"]:checked')!.value;
+  const submitAccept = () => press('Change accept label');
+  const submitSkip = () => press('Change skip labels');
+  const notes = () => [...dialog()!.querySelectorAll('.follows')].map((e) => text(e));
+
+  beforeEach(() => {
+    fakeBrowser();
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    dispatcher.settings = [];
+  });
+
+  afterEach(tearDown);
+
+  it('is a page of General that the search finds', async () => {
+    await render('labels');
+
+    expect(crumb()).toBe('General › Labels');
+    await search('skip');
+    expect(tree()).toEqual(['General', 'Labels']);
+  });
+
+  it('sets and removes the accept label, from the defaults that were never set', async () => {
+    await render('labels');
+    expect(text(main())).toContain('The default: ready');
+    expect(text(main())).toContain('Never changed.');
+    expect(chosen(acceptForm())).toBe('default');
+
+    await type(input('accept_label'), ' go ');
+    expect(chosen(acceptForm())).toBe('own');
+    await submitAccept();
+    expect(values('old')).toEqual(['The default: ready']);
+    expect(values('new')).toEqual(['go']);
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([{ name: 'accept_label', revision: 0, value: 'go' }]);
+    expect(text(main())).toContain('Saved. It holds at once.');
+    expect(input('accept_label').value).toBe('go');
+
+    await choose(acceptForm(), 'default');
+    await submitAccept();
+    await press('Change', dialog()!);
+    expect(posts()[1]).toEqual({
+      name: 'accept_label',
+      revision: 1,
+      value: null,
+    });
+  });
+
+  it('tells no skip label from the default', async () => {
+    dispatcher.settings = [skip([])];
+    await render('labels');
+    expect(text(main())).toContain('No skip label');
+    expect(chosen(skipForm())).toBe('none');
+
+    await choose(skipForm(), 'default');
+    await submitSkip();
+    expect(values('old')).toEqual(['No skip label']);
+    expect(values('new')).toEqual(['The default: interactive, needs-decision']);
+    await press('Change', dialog()!);
+    expect(chosen(skipForm())).toBe('default');
+
+    await choose(skipForm(), 'none');
+    await submitSkip();
+    await press('Change', dialog()!);
+    await type(input('skip_labels'), ' a, ,b ');
+    await submitSkip();
+    await press('Change', dialog()!);
+    expect(posts().map((p) => p.value)).toEqual([null, [], ['a', 'b']]);
+  });
+
+  it('asks nothing for an empty label and for what is already set', async () => {
+    dispatcher.settings = [accept('go')];
+    await render('labels');
+
+    await submitAccept();
+    expect(described(input('accept_label'))).toContain('Nothing is changed yet.');
+    await type(input('accept_label'), '  ');
+    await submitAccept();
+    expect(described(input('accept_label'))).toContain('Write the label, or choose the default.');
+    await choose(skipForm(), 'own');
+    await submitSkip();
+    expect(described(input('skip_labels'))).toContain('Write a label, or choose no skip label');
+    expect(dialog()).toBeNull();
+  });
+
+  it('says what a new accept label does, and names the repositories that keep their own', async () => {
+    dispatcher.settings = [
+      repository('acme/shop', null),
+      repository('acme/web', 'web-go'),
+      repository('acme/api', 'api-go'),
+    ];
+    await render('labels');
+    await type(input('accept_label'), 'go');
+    await submitAccept();
+
+    expect(notes()).toEqual([
+      'Open issues without the label go are not accepted any more.',
+      'These repositories have a label of their own and stay as they are: ' +
+        'acme/api (api-go), acme/web (web-go).',
+    ]);
+    expect(posts()).toEqual([]);
+  });
+
+  it('warns about the default too, and not when the label stays the same', async () => {
+    dispatcher.settings = [accept('go')];
+    await render('labels');
+    await choose(acceptForm(), 'default');
+    await submitAccept();
+    expect(notes()).toEqual(['Open issues without the label ready are not accepted any more.']);
+    await press('Cancel', dialog()!);
+
+    await type(input('accept_label'), 'GO');
+    await submitAccept();
+    expect(notes()).toEqual([]);
+  });
+
+  it.each(['operator', 'none'])('shows no form to a person with the role %s', async (role) => {
+    dispatcher.me = { user: 'alice', roles: role === 'none' ? [] : [role] };
+    await render('labels');
+
+    expect(controls()).toBeNull();
+    expect(text(main())).toContain('only an admin changes them');
+    expect(text(main())).toContain('agent:handover');
+  });
+
+  it('lists the labels with a fixed name, and says the ready mark is needed', async () => {
+    await render('labels');
+
+    expect([...main().querySelectorAll('dt')].map((e) => text(e))).toEqual(
+      expect.arrayContaining(['agent:handover', 'partition:proposal', 'partition:plan']),
+    );
+    expect([...main().querySelectorAll('dd')].every((e) => text(e).endsWith('.'))).toBe(true);
+    expect(main().querySelector('dl')!.querySelector('input, button')).toBeNull();
+    expect(text(main())).toContain(
+      'Whatever the accept label is, an issue also needs the ready mark',
+    );
+  });
+
+  it('shows a refusal of the dispatcher at the field of its label', async () => {
+    await render('labels');
+    dispatcher.changes.push(
+      answered(
+        {
+          error: 'invalid_value',
+          message: 'repository acme/shop: the accept label "ready" is also a skip label',
+        },
+        400,
+      ),
+    );
+    await type(input('skip_labels'), 'ready');
+    await submitSkip();
+    await press('Change', dialog()!);
+
+    expect(input('skip_labels').getAttribute('aria-invalid')).toBe('true');
+    expect(described(input('skip_labels'))).toContain('is also a skip label');
+    expect(input('skip_labels').value).toBe('ready');
+    expect(input('accept_label').getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('asks again when someone else changed the label meanwhile', async () => {
+    await render('labels');
+    dispatcher.changes.push(
+      answered({ error: 'changed_since', setting: accept('theirs', 1, 'carol') }, 409),
+    );
+    await type(input('accept_label'), 'mine');
+    await submitAccept();
+    await press('Change', dialog()!);
+
+    expect(text(dialog()!)).toContain('carol changed this setting meanwhile.');
+    expect(values('old')).toEqual(['theirs']);
+    expect(values('new')).toEqual(['mine']);
+    await press('Change', dialog()!);
+    expect(posts()[1]).toEqual({
+      name: 'accept_label',
+      revision: 1,
+      value: 'mine',
+    });
+  });
+
+  it('says that the label changed while a person was typing', async () => {
+    await render('labels');
+    await type(input('accept_label'), 'mine');
+    dispatcher.settings = [accept('theirs')];
+    dispatcher.snapshot = state(11);
+    await settle(15_000);
+
+    expect(text(acceptForm())).toContain('The setting changed while you were typing.');
+    expect(input('accept_label').value).toBe('mine');
+  });
+});
+
+describe('SettingsPage, adding and removing workers', () => {
+  beforeEach(() => {
+    fakeBrowser();
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    dispatcher.snapshot = state(10, {
+      workers: [worker('alice', 'mac'), worker('bob', 'server')],
+    });
+  });
+
+  afterEach(tearDown);
+
+  const addForm = () => form('Add a worker');
+  const workers = () => element.querySelector('app-workers')!;
+  const dialogText = () => text(dialog()!);
+
+  async function addWorker(name: string): Promise<void> {
+    await open('workers');
+    await press('Add worker', main());
+    await type(field('worker', addForm()), name);
+    await press('Add worker', addForm());
+  }
+
+  it.each(['operator', 'no role'])('offers nothing of it to %s', async (role) => {
+    dispatcher.me = {
+      user: 'alice',
+      roles: role === 'operator' ? ['operator'] : [],
+    };
+
+    await render(mac);
+
+    expect(tree()).not.toContain('Add a worker');
+    expect(text()).not.toContain('Remove worker');
+    expect(text()).not.toContain('New token');
+  });
+
+  it('says that the worker is started on its machine', async () => {
+    await render('workers');
+
+    expect(text(main())).toContain('partition starts no process there');
+    await open(mac);
+    expect(text(main())).toContain('partition starts and stops no process there');
+  });
+
+  it('asks for the user and the name, and shows the token and the steps once', async () => {
+    await render('workers');
+    const kept = () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]);
+
+    await press('Add worker', main());
+    expect(field('user', addForm()).value).toBe('alice');
+    await press('Add worker', addForm());
+    expect(text(addForm())).toContain('Name the worker.');
+    expect(posts()).toEqual([]);
+    await type(field('worker', addForm()), ' laptop ');
+    await press('Add worker', addForm());
+
+    expect(posts()).toEqual([{ action: 'add', user: 'alice', worker: 'laptop' }]);
+    expect(dialog()!.querySelector('pre.token')!.textContent).toBe('ptn_token-of-laptop');
+    expect(dialog()!.querySelector('pre.command')!.textContent).toBe(
+      'partition worker --token-file laptop.token',
+    );
+    expect(dialog()!.querySelector('pre.config')!.textContent).toContain(
+      'dispatcher_fingerprint: sha256:00ff',
+    );
+    expect(dialogText()).toContain('(umask 077; cat > laptop.token)');
+    expect(dialogText()).toContain('shown only now');
+    expect(dialogText()).toContain('partition starts no process there');
+    expect(kept()).not.toContain('ptn_');
+    expect(TestBed.inject(Location).path()).toBe('/settings/workers');
+
+    // Escape does not lose it; Done does, and it is nowhere then.
+    dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle(1);
+    expect(dialogText()).toContain('ptn_token-of-laptop');
+    await press('Done', dialog()!);
+    expect(document.body.textContent).not.toContain('ptn_');
+    expect(kept()).not.toContain('ptn_');
+  });
+
+  it.each([
+    ['worker_exists', 409, 'alice / mac is a worker already.'],
+    ['no_user', 404, 'There is no user alice.'],
+    ['no_listener', 404, 'no token was made'],
+  ])('says a refusal of an addition in the form: %s', async (error, status, said) => {
+    dispatcher.workerChanges.push(answered({ error }, status));
+    await render('workers');
+
+    await addWorker('mac');
+
+    expect(text(addForm())).toContain(said);
+    expect(document.body.textContent).not.toContain('ptn_');
+  });
+
+  it('offers a new token when the answer with one is lost', async () => {
+    dispatcher.workerChanges.push(new Error('connection reset'));
+    await render('workers');
+
+    await addWorker('laptop');
+
+    expect(text(addForm())).toContain('A token cannot be read again');
+    expect(text(addForm())).toContain('make a new one on its page');
+  });
+
+  it('asks before a new token, and says that the running worker ends', async () => {
+    await render(mac);
+
+    await press('New token', main());
+    expect(dialogText()).toContain('The running worker ends at its next request');
+    await press('Cancel', dialog()!);
+    expect(posts()).toEqual([]);
+    await press('New token', main());
+    await press('Make a new token', dialog()!);
+
+    expect(posts()).toEqual([{ action: 'new_token', user: 'alice', worker: 'mac' }]);
+    expect(dialog()!.querySelector('pre.token')!.textContent).toBe('ptn_token-of-mac');
+  });
+
+  it('names the running sessions of a worker that is not removed', async () => {
+    dispatcher.workerChanges.push(
+      answered(
+        {
+          error: 'running_sessions',
+          sessions: [
+            { repo: 'acme/shop', number: 42, kind: 'issue', role: 'writer' },
+            { repo: 'acme/shop', number: 3, kind: 'release', role: 'reviewer' },
+          ],
+        },
+        409,
+      ),
+    );
+    await render(mac);
+
+    await press('Remove worker', main());
+    await press('Remove', dialog()!);
+
+    expect(text(workers())).toContain(
+      'alice / mac was not removed: it runs writer of acme/shop#42, reviewer of acme/shop#3 (release).',
+    );
+    expect(crumb()).toContain('alice / mac');
+  });
+
+  it('takes a removed worker and its schedule out of the list', async () => {
+    dispatcher.settings = [
+      {
+        name: 'schedule',
+        user: 'alice',
+        worker: 'mac',
+        revision: 2,
+        value: { time_zone: 'UTC', schedule: [] },
+        by: 'alice',
+        at: '2026-12-22T09:00:00Z',
+      },
+    ];
+    await render(mac);
+
+    await press('Remove worker', main());
+    expect(dialogText()).toContain('History and figures stay.');
+    // What the dispatcher holds after the removal.
+    dispatcher.settings = [];
+    dispatcher.snapshot = state(11, { workers: [worker('bob', 'server')] });
+    await press('Remove', dialog()!);
+    await settle(2000);
+
+    expect(posts()).toEqual([{ action: 'remove', user: 'alice', worker: 'mac' }]);
+    expect(tree()).not.toContain('alice / mac');
+    expect(tree()).toContain('bob / server');
+    expect(text(workers())).toContain('Removed alice / mac.');
+    expect(TestBed.inject(Location).path()).toBe('/settings/workers');
+  });
+});
+
+describe('the settings of the workers', () => {
+  const mine = 'Settings of alice / mac';
+  const all = 'Defaults of all workers';
+  const settingsForm = () => form(mine);
+  const following = (more: Partial<ReadWorker> = {}): ReadWorker => ({
+    ...worker('alice', 'mac'),
+    version: '1.2.3',
+    last_seen: '2026-12-22T09:59:30Z',
+    follows_settings: true,
+    settings_revision: 5,
+    settings_current: true,
+    max_slots: 8,
+    ...more,
+  });
+  const setting = (
+    name: 'worker' | 'worker_defaults',
+    value: object | null,
+    revision = 4,
+  ): ReadSetting => ({
+    name,
+    ...(name === 'worker' ? { user: 'alice', worker: 'mac' } : {}),
+    revision,
+    value,
+  });
+  /** The field of a label, with its hint and what stands beside it. */
+  const row = (label: string, of: ParentNode = main()) =>
+    [...of.querySelectorAll('app-worker-settings hx-field')].find(
+      (f) => text(f.querySelector('.hx-field-label')!) === label,
+    )!;
+  const input = (name: string, of: Element = settingsForm()) =>
+    of.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+  const notes = () => [...dialog()!.querySelectorAll('.follows')].map((e) => text(e));
+  const start = async (path = mac, more: Partial<ReadWorker> = {}) => {
+    dispatcher.snapshot = state(10, {
+      workers: [following(more), { ...worker('bob', 'server'), used: 1 }],
+    });
+    await render(path);
+  };
+
+  beforeEach(() => {
+    fakeBrowser();
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    dispatcher.settings = [
+      setting('worker_defaults', {
+        time_limit: '1h',
+        worktree_dir: '.worktrees',
+      }),
+      setting('worker', { slots: 3, repositories: 'src/{owner}/{repo}' }),
+    ];
+  });
+
+  afterEach(tearDown);
+
+  it('has a table of the workers and the defaults on All workers', async () => {
+    await start('all-workers');
+
+    expect(crumb()).toBe('Workers › All workers');
+    const cells = [...main().querySelectorAll('app-worker-table tbody tr')].map((tr) =>
+      [...tr.children].map((c) => text(c)),
+    );
+    expect(cells.map((c) => c.slice(0, 4))).toEqual([
+      ['alice / mac', 'Version1.2.3', 'Slots2 slots', 'Stateidle'],
+      ['bob / server', 'Versionunknown', 'Slots2 slots', 'Statesilent'],
+    ]);
+    expect(cells[0][4]).toContain('30 s ago');
+    expect(cells[1][4]).toBe('Last heartbeat never');
+    expect(input('time_limit', form(all)).value).toBe('1h');
+    expect(text(row('Time limit'))).toContain('Set for all workers');
+    expect(text(row('Grace time'))).toContain('Not set');
+    // Shares are a setting of one worker.
+    expect(row('Shares')).toBeUndefined();
+  });
+
+  it('shows each setting of a worker with where it comes from, and the bound', async () => {
+    await start();
+
+    for (const label of [
+      'Path of the clones',
+      'Worktree directory',
+      'Maximum of the slots',
+      'Shares',
+      'Time limit',
+      'Grace time',
+    ]) {
+      expect(row(label), label).toBeDefined();
+    }
+    expect(input('repositories').value).toBe('src/{owner}/{repo}');
+    expect(text(row('Path of the clones'))).toContain('Own value');
+    expect(text(row('Maximum of the slots'))).toContain('Own value');
+    expect(text(row('Time limit'))).toContain('Default: 1h');
+    expect(text(row('Grace time'))).toContain('Default: not set');
+    expect(text(row('Bound of the machine'))).toContain('8 slots');
+    expect(button('Use the default', row('Time limit'))).toBeUndefined();
+  });
+
+  it('puts one value back to the default and keeps the others and what is typed', async () => {
+    await start();
+    await type(input('grace'), '5m');
+    await press('Use the default', row('Maximum of the slots'));
+    expect(values('new')).toEqual(['Path of the clones: src/{owner}/{repo}']);
+    await press('Change', dialog()!);
+
+    expect(posts()).toEqual([
+      {
+        name: 'worker',
+        user: 'alice',
+        worker: 'mac',
+        revision: 4,
+        value: { repositories: 'src/{owner}/{repo}' },
+      },
+    ]);
+    expect(input('slots').value).toBe('');
+    expect(input('grace').value).toBe('5m');
+    // The person's own save does not make what else they typed stale.
+    expect(text(settingsForm())).not.toContain('changed while you were typing');
+    await press('Use the default', row('Path of the clones'));
+    await press('Change', dialog()!);
+    expect(posts()[1].value).toBeNull();
+  });
+
+  it('sends what was typed with their types, and nothing when nothing changed', async () => {
+    await start();
+    await press('Change settings', settingsForm());
+    expect(text(settingsForm())).toContain('Nothing is changed yet.');
+
+    await type(input('slots'), 'many');
+    await press('Change settings', settingsForm());
+    expect(described(input('slots'))).toContain('Write a whole number of at least 1.');
+    await type(input('slots'), '4');
+    await type(input('shares'), 'acme/shop 2\nacme/app 1');
+    button('Off', row('Lending')).click();
+    await settle();
+    await press('Change settings', settingsForm());
+    await press('Change', dialog()!);
+
+    expect(posts().map((p) => p.value)).toEqual([
+      {
+        slots: 4,
+        repositories: 'src/{owner}/{repo}',
+        shares: [
+          { repo: 'acme/shop', slots: 2 },
+          { repo: 'acme/app', slots: 1 },
+        ],
+        lend: false,
+      },
+    ]);
+  });
+
+  it('shows what the worker applies while it differs, and why it refused a setting', async () => {
+    await start(mac, {
+      slots: 2,
+      refused_settings: [{ key: 'repositories', reason: 'the path does not lie below root' }],
+    });
+
+    expect(text(row('Maximum of the slots'))).toContain('The worker applies: 2 slots');
+    expect(text(row('Path of the clones'))).toContain(
+      'The worker refused it: the path does not lie below root. It keeps the value before.',
+    );
+    expect(text(row('Path of the clones'))).not.toContain('Not applied yet');
+    expect(text(row('Grace time'))).not.toContain('applied');
+  });
+
+  it('shows the registered slots beside the reason it refused the number set', async () => {
+    await start(mac, {
+      slots: 2,
+      refused_settings: [{ key: 'slots', reason: 'above max_slots of worker.yaml' }],
+    });
+
+    const slots = text(row('Maximum of the slots'));
+    expect(slots).toContain('The worker refused it: above max_slots of worker.yaml.');
+    expect(slots).toContain('The worker applies: 2 slots');
+  });
+
+  it('says that a refusal is of earlier settings while the latest are not applied', async () => {
+    await start(mac, {
+      slots: 2,
+      settings_current: false,
+      refused_settings: [
+        { key: 'repositories', reason: 'the path does not lie below root' },
+        { key: 'grace', reason: 'not a duration' },
+      ],
+    });
+
+    expect(text(main())).toContain('has not applied the latest settings');
+    expect(text(row('Maximum of the slots'))).toContain('The worker applies: 2 slots');
+    expect(text(row('Time limit'))).toContain('Not applied yet');
+    const path = text(row('Path of the clones'));
+    expect(path).toContain(
+      'The worker refused a value of earlier settings: the path does not lie below root.',
+    );
+    expect(path).toContain('Not applied yet');
+    expect(path).not.toContain('refused it');
+    // Also for a refused value that was removed since.
+    expect(text(row('Grace time'))).toContain('earlier settings: not a duration.');
+    expect(text(row('Grace time'))).toContain('Not applied yet');
+  });
+
+  it('shows nothing beside a setting the worker applies', async () => {
+    await start(mac, { slots: 3 });
+
+    expect(main().querySelector('app-worker-settings .applied')).toBeNull();
+    expect(text(main())).not.toContain('not applied');
+  });
+
+  it('says what happens to clones and worktrees before a path changes, and asks', async () => {
+    await start();
+    await type(input('grace'), '5m');
+    await press('Change settings', settingsForm());
+    expect(notes()).toEqual([]);
+    await press('Cancel', dialog()!);
+
+    await type(input('worktree_dir'), '.trees');
+    await press('Change settings', settingsForm());
+
+    expect(notes().join()).toContain('Nothing at the old one is moved or deleted');
+    expect(notes().join()).toContain('worktrees');
+    expect(posts()).toEqual([]);
+  });
+
+  it('names the workers a default holds for before it is saved', async () => {
+    await start('all-workers');
+    await type(input('grace', form(all)), '5m');
+    await type(input('slots', form(all)), '2');
+    await press('Change defaults', form(all));
+
+    expect(notes()).toEqual([
+      'Maximum of the slots: the change holds for bob / server.',
+      'Grace time: the change holds for alice / mac, bob / server.',
+    ]);
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([
+      {
+        name: 'worker_defaults',
+        revision: 4,
+        value: {
+          time_limit: '1h',
+          worktree_dir: '.worktrees',
+          grace: '5m',
+          slots: 2,
+        },
+      },
+    ]);
+  });
+
+  it('names the keys of worker.yaml with a link, on both pages', async () => {
+    await start();
+
+    for (const path of [mac, 'all-workers']) {
+      await open(path);
+      const keys = main().querySelector('app-worker-file-keys')!;
+      for (const key of ['name', 'tags', 'max_slots', 'root', 'harnesses', 'session_logs']) {
+        expect(text(keys)).toContain(key);
+      }
+      expect(keys.querySelector('a')!.href).toBe(
+        'https://gravionlabs.github.io/partition/worker#configuration',
+      );
+    }
+  });
+
+  it('is read-only for another worker of an operator, without the defaults', async () => {
+    dispatcher.me = { user: 'bob', roles: ['operator'] };
+    dispatcher.settings = [setting('worker', { slots: 3 })];
+    await start();
+
+    const settings = main().querySelector('app-worker-settings')!;
+    expect(settings.querySelector('form, input, textarea, button')).toBeNull();
+    expect(text(settings)).toContain('the admin role is missing');
+    expect(text(row('Maximum of the slots'))).toContain('3');
+    await open('all-workers');
+    expect(main().querySelector('app-worker-settings')).toBeNull();
+    expect(text(main())).toContain('only an admin changes them');
+  });
+
+  it('puts a refusal of the dispatcher at its field and keeps the input', async () => {
+    await start();
+    const message = 'time_limit: "soon" is not a positive duration such as 30s';
+    dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
+    await type(input('time_limit'), 'soon');
+    await press('Change settings', settingsForm());
+    await press('Change', dialog()!);
+
+    expect(input('time_limit').value).toBe('soon');
+    expect(described(input('time_limit'))).toContain(message);
+  });
+
+  it('asks again over the value of someone else, keeping their other keys', async () => {
+    await start();
+    dispatcher.changes.push(
+      answered(
+        {
+          error: 'conflict',
+          setting: { ...setting('worker', { grace: '1m' }, 9), by: 'carol' },
+        },
+        409,
+      ),
+    );
+    await type(input('slots'), '5');
+    await press('Change settings', settingsForm());
+    await press('Change', dialog()!);
+
+    expect(text(dialog()!)).toContain('carol changed this setting meanwhile');
+    await press('Change', dialog()!);
+    expect(posts()[1]).toMatchObject({
+      revision: 9,
+      value: { grace: '1m', slots: 5 },
+    });
+  });
+});
+
+describe('the names of the labels in force', () => {
+  const repository = (accept: string | null, plan: string | null, ended?: boolean) => ({
+    ...newRepository('main', 'alice'),
+    accept_label: accept,
+    plan_label: plan,
+    old_labels_ended: ended,
+  });
+
+  it('counts the old name until the changeover ends, and only for a renamed label', () => {
+    expect(inForce('Agent:Auto')).toBe('partition:auto or agent:auto');
+    expect(inForce('partition:plan')).toBe('partition:plan or agent:plan');
+    expect(inForce('agent:auto', true)).toBe('partition:auto');
+    expect(inForce('ready')).toBe('ready');
+    expect(inForce('agent:handover')).toBe('agent:handover');
+  });
+
+  it('shows them for a repository', () => {
+    expect(ownLabels(repository('agent:auto', 'partition:plan'))).toEqual([
+      'Accept partition:auto or agent:auto',
+      'Plan partition:plan or agent:plan',
+    ]);
+    expect(ownLabels(repository('agent:auto', 'agent:plan', true))).toEqual([
+      'Accept partition:auto',
+      'Plan partition:plan',
+    ]);
+    expect(describeRepository(repository('agent:auto', null, true))).toContain(
+      'The old label names agent:<action> no longer count',
+    );
+    expect(describeRepository(repository('agent:auto', null))).toContain(
+      'Accept label partition:auto or agent:auto',
+    );
+  });
+
+  it('shows them for the labels of the instance', () => {
+    expect(describeLabels('accept_label', 'agent:auto')).toEqual(['partition:auto or agent:auto']);
+    expect(acceptNotes([], 'agent:auto', 'partition:auto')).toEqual([]);
+    expect(acceptNotes([], null, 'agent:auto')[0]).toContain('partition:auto or agent:auto');
   });
 });

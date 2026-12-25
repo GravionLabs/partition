@@ -1,0 +1,129 @@
+# What partition reads from an issue
+
+This page is for the author of an issue: every label, every line and every mark partition reads, what it does and where the details are. After it, the [kinds of work](#the-kinds-of-work) a label chooses between. Terms: [ready mark](../GLOSSARY.md#ready-mark), [accept label](../GLOSSARY.md#accept-label), [kind of work](../GLOSSARY.md#kind-of-work), [flow](../GLOSSARY.md#flow), [policy](../GLOSSARY.md#policy), [route](../GLOSSARY.md#route).
+
+## When an issue is taken
+
+An issue becomes an [item](../GLOSSARY.md#item) when its repository is switched on, it is open, has the accept label, no skip label and not the label `partition:refinement`, its [ready mark](github-app.md#the-ready-mark) holds for the text of its body, no issue that blocks it is open (the dependencies of GitHub, not a line of the text) and every [`Requires:`](#lines) line is met. A person marks it with `partition issue ready <owner/repo#n>`; `--check` says why an issue would not be accepted. An edit of the body, a skip label, a removed accept label or closing the issue takes it back ([flow.md](flow.md#the-default-flow)). The routes and tags are those of the labels at the acceptance: a label set later changes neither.
+
+## Labels
+
+Label names are compared without case, except the prefix `needs:`, which is written in lower case. The labels `partition:plan` and `partition:proposal` had the names `agent:plan` and `agent:proposal`, and an accept label `partition:auto` had the name `agent:auto`: the old names count until the [changeover of the repository ends](configuration.md#the-old-names-of-the-labels).
+
+| Label | partition | Where it is configured | What it does |
+| :-- | :-- | :-- | :-- |
+| `ready` | reads it; `issue ready` adds it, [`item revert`](github-app.md#taking-a-merge-back) removes it | the default accept label: `settings labels --accept`, per repository `settings repo set --accept-label` ([configuration](configuration.md#repositories-and-labels)) | the issue may be accepted, together with its ready mark. With another accept label, `item revert` removes that one and `ready` |
+| `interactive` | reads | a default skip label: `settings labels --skip`, per repository `--skip-labels` | the issue is not accepted, and an accepted one is taken back |
+| `needs-decision` | reads | as `interactive` | as `interactive` |
+| `partition:plan` | reads and removes | per repository `--plan-issues` switches it on, `--plan-label` names it | asks for a [plan](flow.md#planning-an-issue) of the issue as it is written; needs no accept label |
+| `partition:refine` | reads | per repository `--refine-issues` switches it on, `--refine-label` names it | collects the open PBIs and bugs of a [refine run](flow.md#refine-runs) that a person starts; setting it starts nothing, and the label stays |
+| `partition:refinement` | adds and reads | fixed | marks the [collecting issue](github-app.md#the-collecting-issue) of a refine run; an issue with it is never accepted |
+| `needs:<tag>` | reads | fixed prefix; the tags of a worker are in its [`worker.yaml`](worker.md) | only a worker with that tag takes the sessions of the item |
+| `flow:review` | reads | fixed | in the [report flow](flow.md#the-report-flow) the session reviews an application (role `review-app`) instead of researching a question |
+| `agent:handover` | adds and removes | fixed | the item was [handed over](handover.md) to a person |
+| `partition:proposal` | adds and reads | fixed | a [proposal](github-app.md#proposals) partition wrote; it releases nothing and cannot be the accept label |
+| `bug` | adds and reads | fixed | marks a fault. partition and some of its sessions set it on the issues they write, and the [report](running.md#report) reads the cause of a bug issue. It counts as a Bug for a `Requires:` line. It releases nothing |
+| `feature` | reads | fixed | the parent with this label, or with `[Feature]` in its title, adds its `Requires:` lines |
+| `pbi` | reads | fixed | a sub-issue with this label, or with `[PBI]` in its title, counts for the release of a Feature that is required |
+| `dependencies` | adds | fixed | an issue about [dependency updates](github-app.md#dependency-updates) or [alerts](github-app.md#dependency-alerts) |
+
+A [route](configuration.md#example) may also name any label, in `label` of an entry of `routes` in `partition.yaml`. It has no default: the person who runs the instance chooses it, and the first route that matches the labels at the acceptance wins. Names that start with `flow:` are a convention for such labels, as `flow:bug` or `flow:research`; partition gives the prefix no meaning of its own, and only `flow:review` is read besides the routes.
+
+## Lines
+
+`Touches:`, `Requires:` and `Caused by:` are read on a line of their own, also as a list item, and never in a code fence or an HTML comment. Backticks do not matter.
+
+| Read | Format | Example | What it does |
+| :-- | :-- | :-- | :-- |
+| `Touches:` | `Touches: <path>, <path>`; a remark in brackets after a path is dropped, an entry with a space is no path | `Touches: internal/export/, docs/export.md` | the files the issue plans to change; they keep issues that change the same files from [starting together](flow.md#the-default-flow) |
+| `Requires:` | `Requires: <owner>/<repo>@M<nnn> released` or `Requires: <owner>/<repo>#<n>` | `Requires: acme/tables@M2 released` | the issue [waits](github-app.md#requires) for a closed milestone or a released Feature; the lines of its Feature count too |
+| `Caused by:` | `Caused by: #<n>`, one issue a line | `Caused by: #41` | in a bug issue: the delivered issue that brought the fault in, counted by the [report](github-app.md#bug-issues) |
+| Acceptance criteria | a heading `Acceptance criteria` with a list below it | `## Acceptance criteria` | each entry is one criterion that the [test of a release candidate](flow.md#the-test-of-a-candidate) tries; without the heading the issue is one criterion |
+| Title | `[Feature]`, `[PBI]` or `[Bug]` at its start | `[PBI] fix: the export drops a row` | the kind of an issue for a `Requires:` line, as the labels `feature`, `pbi` and `bug` |
+| Closing keyword | in the body of a pull request: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, then `#<n>`, with or without a colon | `Closes #7` | the pull request [delivers](github-app.md#events) the item `#<n>`; the first one counts, also in a code fence |
+| Branch name | `<type>/<n>-<slug>`, of a pull request without a closing keyword | `feat/7-export` | as the closing keyword |
+
+partition reads no other line. `Tests:`, `Tier:` or `Size:` are text for the session, which reads the whole issue; the parent of an issue is the sub-issue relation of GitHub, not a line.
+
+## Marks
+
+partition recognizes what it wrote, and what a person accepted, by HTML comments, which GitHub does not show. Do not copy one into a text of your own: partition may take it for its own and then not write what belongs there. Some count only from a GitHub App or from somebody who belongs to the repository, and the ready mark only from a person with write access, or from partition's app [with a release record](github-app.md#a-mark-of-the-app).
+
+| Mark | Where | What it is for |
+| :-- | :-- | :-- |
+| `<!-- ready: sha256=<64 hex> -->` | comment on the issue, by a person or partition's app | the [ready mark](github-app.md#the-ready-mark): the text a person accepted |
+| `<!-- partition: closed by #<pr> -->` | comment on the issue | the [close](github-app.md#the-close) after a merge, written once |
+| `<!-- partition:refinement run=… of=… -->` | first line of a collecting issue, by partition's app | finds the [collecting issue](github-app.md#the-collecting-issue) again |
+| `<!-- partition:refinement-comment run=… -->` | first line of a comment of it, by partition's app | writes each comment once |
+| `<!-- partition: report -->` | comment on the issue | the [report](flow.md#the-report-flow) of the report flow, changed instead of repeated |
+| `<!-- partition:plan -->` | comment on the issue, by the planning session | the [plan](flow.md#planning-an-issue), replaced by a further run |
+| `<!-- partition: reverted by #<pr> -->` | comment on the issue | [`item revert`](github-app.md#taking-a-merge-back) gave the issue back |
+| `<!-- partition: revert of #<pr> -->` | body of the revert pull request | the pull request that takes a merge back, found by a second call |
+| `<!-- partition:proposal entry=<entry> fingerprints=<hashes> phase=<hash> -->` | body of an issue | a [proposal](github-app.md#proposals), so that none is written twice |
+| `<!-- partition:fault release=<n> fault=<candidate>/<number> -->` | body of an issue or comment | a [fault of a release](github-app.md#faults-of-releases) |
+| `<!-- partition:flaky-check sha256=<hash> -->` | body of an issue and its comments | the one issue of a [flaky check](github-app.md#flaky-checks) |
+| `<!-- partition:dependency pull=<n> head=<commit> -->` | body of an issue and its comments | the issue of a red [dependency update](github-app.md#dependency-updates) and the news of a head |
+| `<!-- partition:dependency pull=<n> end=<news> -->` | comment on that issue | the end of the update: green, merged or closed |
+| `<!-- partition:dependency-alerts numbers=<n>,<n> -->` | body of an issue | the [dependency alerts](github-app.md#dependency-alerts) it names |
+| `<!-- partition:release-closed -->` | comment on a release pull request | why partition closed it |
+| `<!-- partition: <event key> -->` | comment on a release pull request | a [conflict](flow.md#a-conflicting-release-pull-request) a person is asked about |
+| `<!-- partition: withdrawal of v<version> -->` | body of an issue or comment | the [withdrawal of a release](running.md#withdraw-a-release) |
+| `<!-- partition: withdrawn -->` | text of a release | `partition update` refuses the release |
+| `<!-- partition: end of the withdrawal -->` | text of a release | the end of the note of a withdrawal |
+
+The comment of a [handover](handover.md) has no mark.
+
+## An example
+
+A bug fix that shows its test fails without the fix, in a repository with the accept label `ready` and the route `{label: "flow:bug", policy: bug}` to a policy with [`reproduction: required`](configuration.md#example).
+
+Title: `[PBI] fix: the export drops the last row`
+
+Labels: `ready`, `bug`, `flow:bug`, `needs:docker`
+
+```markdown
+## Current behavior
+
+The export of a table holds one row less than the table.
+
+## Acceptance criteria
+
+1. The export holds every row.
+2. The export of an empty table holds the header only.
+
+Touches: `internal/export/`, docs/export.md
+Requires: acme/tables@M2 released
+Caused by: #41
+```
+
+partition reads it so, once a person has marked it as ready:
+
+| Read | Value |
+| :-- | :-- |
+| Tags of the sessions | `docker` |
+| Files it plans to change | `internal/export/`, `docs/export.md` |
+| Waits for | the closed milestone `M2` of `acme/tables` |
+| Cause of the fault | `#41` |
+| Criteria for a release candidate | 2 |
+| Route | `flow:bug` |
+
+Its pull request says `Closes #<n>`.
+
+## The kinds of work
+
+A label chooses the [kind of work](../GLOSSARY.md#kind-of-work): through a route it chooses the policy, and the policy names the flow. Labels in the table without a fixed name are examples of a route.
+
+| Kind | Label | Flow | What differs from the default | Who merges | Built or planned |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| Delivery | none: the default route | [`default`](flow.md#the-default-flow) | nothing | partition, after the review approved the commit and the checks are green; a person when it changes [workflow files](github-app.md#workflow-files) | built |
+| Bug fix with a reproduction | a route, as `flow:bug` | `default` | `reproduction: required`: the session [names a test that fails without the fix](flow.md#reproduction-of-a-bug), the review checks it | as a delivery | built |
+| Without a review | a route | `default` | `steps: {review: off}`: no review and no fix session | a person | built |
+| Draft | a route, as `draft` | [`draft`](flow.md#the-draft-flow) | one session opens a pull request | a person | built |
+| Question | a route, as `flow:research` | [`report`](flow.md#the-report-flow) | a session researches, a second checks the findings, the answer is a comment and the issue is closed | nobody: there is no pull request | built |
+| Review of an application | `flow:review`, with a route to the flow | `report` | as a question, with the role `review-app` | nobody | built |
+| Plan of an issue | `partition:plan`, per repository `--plan-issues` | `plan`, a [task](flow.md#planning-an-issue), no item | proposes a better text in a comment | nobody | built |
+| Refinement of an issue | none; `partition task start refine`, or several in a run with `partition:refine`, per repository `--refine-issues`, and `partition refine start` | `refine`, a [task](flow.md#refining-an-issue), no item | returns a new text and questions, writes nothing; the dispatcher shows those of a run in a [collecting issue](github-app.md#the-collecting-issue) | nobody | built |
+| Change of documentation only | none yet | none | held to documentation and reviewed cheaper | | planned ([#382](https://github.com/GravionLabs/partition/issues/382), [Not built yet](running.md#not-built-yet)) |
+| Risky change | none yet | none | a second review by another model; a person approves the merge | a person | planned ([#143](https://github.com/GravionLabs/partition/issues/143), [#384](https://github.com/GravionLabs/partition/issues/384), [Not built yet](running.md#not-built-yet)) |
+
+What a person starts by command and no label asks for, such as an observation or a release, is in [flow.md](flow.md#tasks).

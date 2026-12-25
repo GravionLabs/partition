@@ -55,15 +55,15 @@ func jobAttrs(job protocol.Job) []slog.Attr {
 	}
 }
 
-// runJob runs one leased job from the worktree to the result. ctx ends when
-// the worker stops its sessions.
-func (w *Worker) runJob(ctx context.Context, job protocol.Job) {
+// runJob runs one leased job from the worktree to the result, with the
+// settings in force at its start. ctx ends when the worker stops it.
+func (w *Worker) runJob(ctx context.Context, job protocol.Job, in inForce) {
 	log := w.jobLog(job).With("job", job.JobID, "lease", job.LeaseID)
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	l := &lease{
-		client: w.client,
-		ref:    protocol.Lease{LeaseID: job.LeaseID, FencingToken: job.FencingToken},
+		client: w.client, asking: w.asking,
+		ref: protocol.Lease{LeaseID: job.LeaseID, FencingToken: job.FencingToken},
 		onLost: func() {
 			log.Warn("lease lost, the session is stopped and nothing more is sent")
 			cancel(errLeaseLost)
@@ -94,7 +94,7 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job) {
 		"partition": map[string]string{"job": job.JobID, "lease": job.LeaseID, "item": s.Item},
 	})
 
-	end, tree := w.session(ctx, job, events, note)
+	end, tree := w.session(ctx, job, in, events, note)
 	if tree != nil {
 		// The result goes first, so a slow cleanup does not hold the lease.
 		defer w.repos.remove(context.Background(), tree)
@@ -124,7 +124,7 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job) {
 
 // session prepares the worktree, runs the harness and reads the result. The
 // worktree is nil when none was made.
-func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog, note *progressNote) (result ending, tree *worktree) {
+func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, events *eventLog, note *progressNote) (result ending, tree *worktree) {
 	s := job.Session
 	log := w.jobLog(job).With("job", job.JobID)
 	harness, ok := w.harness(s.Harness)
@@ -135,7 +135,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog
 		return failed("The worker does not know the result schema of the job."), nil
 	}
 	var err error
-	tree, err = w.repos.prepare(ctx, job)
+	tree, err = w.repos.prepare(ctx, job, in.places)
 	if err != nil {
 		if errors.Is(context.Cause(ctx), errShutdown) {
 			return ending{outcome: protocol.OutcomeCancelled, summary: "The worker stopped before the session started."}, nil
@@ -188,7 +188,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog
 	events.flush()
 
 	// The session is told the very time it is stopped at.
-	run.deadline = time.Now().Add(time.Duration(w.config.TimeLimit))
+	run.deadline = time.Now().Add(in.timeLimit)
 	limited, stop := context.WithDeadlineCause(ctx, run.deadline, errTimeLimit)
 	defer stop()
 	readLast := w.watchQuota(log, events)

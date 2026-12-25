@@ -17,7 +17,7 @@ const nodes: Node[] = [
   <div class="scroll" tabindex="0" role="group" aria-label="Workflow diagram">
     <svg viewBox="-4 0 624 550" role="img" aria-labelledby="workflow-title workflow-text">
       <title id="workflow-title">The way of an issue</title>
-      <desc id="workflow-text">A ready issue is implemented, then reviewed. Findings lead to a fix and a new review. An approved commit is merged when its checks are green; a red check or a conflict leads to a fix. Before a technical disturbance reaches a person, a repair session looks at it: it lets the issue go on or hands it over. Implement, review, fix, merge and repair can hand the issue over to a person, who gives it back to the review or merges it.</desc>
+      <desc id="workflow-text">A ready issue is implemented, then reviewed. Findings lead to a fix and a new review. An approved commit is merged when its checks are green; a red check or a conflict leads to a fix. Before a technical disturbance reaches a person, a repair session looks at it: it lets the issue go on or hands it over. Implement, review, fix, merge and repair can hand the issue over to a person, who gives it back, to the review or without a pull request to implement, or merges it.</desc>
       <defs>
         <marker id="wf-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 10 5 0 10z"></path></marker>
       </defs>
@@ -33,6 +33,7 @@ const nodes: Node[] = [
         <path d="M480 460 V430 H370 V412" marker-end="url(#wf-arrow)"></path>
         <path class="dash" d="M535 514 V524 a12 12 0 0 1 -12 12 H36 a12 12 0 0 1 -12 -12 V282" marker-end="url(#wf-arrow)"></path>
         <path d="M120 253 H203" marker-end="url(#wf-arrow)"></path>
+        <path d="M24 224 V122 H203" marker-end="url(#wf-arrow)"></path>
         <path class="dash" d="M205 139 H72 a12 12 0 0 0 -12 12 V224" marker-end="url(#wf-arrow)"></path>
         <path class="dash" d="M205 383 H72 a12 12 0 0 1 -12 -12 V282" marker-end="url(#wf-arrow)"></path>
       </g>
@@ -47,7 +48,8 @@ const nodes: Node[] = [
         <text x="425" y="447" text-anchor="middle">go on</text>
         <text x="280" y="530" text-anchor="middle">needs a person</text>
         <text x="162" y="243" text-anchor="middle">given back</text>
-        <text x="72" y="128">cannot go on</text>
+        <text x="32" y="112">given back, no pull request</text>
+        <text x="72" y="156">cannot go on</text>
         <text x="72" y="402">cannot go on</text>
       </g>
       {nodes.map((n) => (

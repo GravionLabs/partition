@@ -65,7 +65,8 @@ async function render(path = '/dashboard'): Promise<void> {
   const fixture = TestBed.createComponent(App);
   element = fixture.nativeElement as HTMLElement;
   document.body.append(element);
-  void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
   await settle(1);
 }
@@ -73,8 +74,8 @@ async function render(path = '/dashboard'): Promise<void> {
 const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
 const page = () => element.querySelector('app-dashboard-page')!;
 const cards = () =>
-  [...page().querySelectorAll('helix-stat-card')].map((card) =>
-    [...card.querySelectorAll('.helix-stat-card__label, .helix-stat-card__value, .change')]
+  [...page().querySelectorAll('hx-stat-card')].map((card) =>
+    [...card.querySelectorAll('.hx-stat-card-label, .hx-stat-card-value, .change')]
       .map(clean)
       .join(' | '),
   );
@@ -110,7 +111,13 @@ const busy = () =>
     repos: [
       {
         repo: 'acme/app',
-        ...trendFigures({ merged: 1, handovers: 3, median_lead_seconds: 600 }),
+        ...trendFigures({
+          merged: 1,
+          handovers: 3,
+          median_lead_seconds: 600,
+          median_waited_for_start_seconds: 60,
+          median_start_to_merged_seconds: 540,
+        }),
       },
       {
         repo: 'acme/shop',
@@ -154,6 +161,8 @@ describe('the dashboard', () => {
       merged: 6,
       handovers: 3,
       median_lead_seconds: 3600,
+      median_waited_for_start_seconds: 600,
+      median_start_to_merged_seconds: 2400,
       cost: { usd: 3.5, sessions: 6, sessions_with_cost: 5 },
     });
     dispatcher.earlier = totals({
@@ -172,12 +181,12 @@ describe('the dashboard', () => {
 
   it('is in the navigation', async () => {
     await render('/');
-    const link = [...element.querySelectorAll<HTMLAnchorElement>('helix-nav-rail a')].find((a) =>
+    const link = [...element.querySelectorAll<HTMLAnchorElement>('hx-nav-rail a')].find((a) =>
       (a.textContent + (a.getAttribute('title') ?? '')).includes('Dashboard'),
     )!;
     link.click();
-    await settle(1);
-    expect(page()).not.toBeNull();
+    // The code of the page is loaded first.
+    await vi.waitFor(() => expect(page()).not.toBeNull());
   });
 
   it('takes period and repository from the address', async () => {
@@ -212,9 +221,42 @@ describe('the dashboard', () => {
     expect(cards()).toEqual([
       'Merged | 6 | Up 2 from 4 in the 7 days before.',
       'Handed over | 3 | Unchanged from the 7 days before.',
-      'Median time to merge | 1 h | No change to show: no data for the 7 days before.',
+      'Accepted to merged | 1 h | No change to show: no data for the 7 days before.',
+      'Waited for start | 10 min | No change to show: no data for the 7 days before.',
+      'Start to merged | 40 min | No change to show: no data for the 7 days before.',
       'Known cost | $3.50 | Down $1.50 from $5.00 in the 7 days before.',
     ]);
+  });
+
+  it('explains the three times', async () => {
+    await render();
+    const explained = page().querySelector('app-times-explained')!;
+    expect(clean(explained)).toContain('Time behind a blocker is before the acceptance');
+    expect(clean(explained)).toContain('Medians do not add up');
+    expect(explained.querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('shows the present time only with a dispatcher that does not split it', async () => {
+    const older = <T extends object>(figures: T): T => {
+      const out: Record<string, unknown> = { ...figures } as Record<string, unknown>;
+      delete out['median_waited_for_start_seconds'];
+      delete out['median_start_to_merged_seconds'];
+      return out as T;
+    };
+    dispatcher.figures = older(dispatcher.figures);
+    dispatcher.earlier = older(dispatcher.earlier!);
+    dispatcher.trends = { ...dispatcher.trends, repos: dispatcher.trends.repos.map(older) };
+    await render();
+
+    expect(cards().map((c) => c.split(' | ')[0])).toEqual([
+      'Merged',
+      'Handed over',
+      'Accepted to merged',
+      'Known cost',
+    ]);
+    expect(page().textContent).not.toContain('Waited for start');
+    expect(page().textContent).not.toContain('Start to merged');
+    expect(page().querySelector('app-times-explained')).toBeNull();
   });
 
   it('says where a period lacks data instead of a change', async () => {
@@ -224,7 +266,9 @@ describe('the dashboard', () => {
     expect(cards()).toEqual([
       'Merged | 1 | No change to show: no data for the 7 days before.',
       'Handed over | 0 | No change to show: no data for the 7 days before.',
-      'Median time to merge | No data | No change to show: no data for this period.',
+      'Accepted to merged | No data | No change to show: no data for this period.',
+      'Waited for start | No data | No change to show: no data for this period.',
+      'Start to merged | No data | No change to show: no data for this period.',
       'Known cost | No data | No change to show: no data for this period.',
     ]);
   });
@@ -262,6 +306,24 @@ describe('the dashboard', () => {
     expect(clean(table.querySelector('tbody td')!)).toBe('$1.53');
     const chart = charts.find((c) => c.data.datasets[0]['label'] === 'Known cost')!;
     expect(chart.data.datasets[0]['data']).toEqual([1.53]);
+  });
+
+  it('writes days, amounts and figures as the locale of the browser does', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
+    await render();
+
+    // Intl separates the sign with a space that does not break.
+    const plain = (text: string) => text.replace(/\s/g, ' ');
+    expect(plain(cards().at(-1)!)).toBe(
+      'Known cost | 3,50 $ | Down 1,50 $ from 5,00 $ in the 7 days before.',
+    );
+    const [, cost, times] = [...page().querySelectorAll('app-trend-chart table')];
+    expect(plain(clean(cost.querySelector('tbody tr')!))).toContain('21. Dez.');
+    expect(plain(clean(cost.querySelector('tbody td')!))).toBe('1,50 $');
+    expect(clean(times.querySelector('tbody td')!)).toBe('1,5');
+    const chart = charts.find((c) => c.data.datasets[0]['label'] === 'Known cost')!;
+    expect(chart.options).toMatchObject({ locale: 'de-DE' });
+    vi.restoreAllMocks();
   });
 
   it('charts each day, with units and the values as a table', async () => {
@@ -324,7 +386,9 @@ describe('the dashboard', () => {
       Merged: 'acme/shop',
       'Merged by hand': 'acme/shop',
       'Handed over': 'acme/app',
-      'Median to merge': 'acme/app',
+      'Accepted to merged': 'acme/app',
+      'Waited for start': 'acme/app',
+      'Start to merged': 'acme/app',
       'Known cost': 'acme/shop',
       Working: 'acme/shop',
       Waiting: 'acme/shop',
@@ -397,12 +461,12 @@ describe('the dashboard', () => {
     await render();
     expect(clean(page())).toContain('The figures could not be read.');
     expect(clean(page())).not.toContain('Nothing happened');
-    expect(page().querySelector('helix-stat-card')).toBeNull();
+    expect(page().querySelector('hx-stat-card')).toBeNull();
 
     await settle(60_000);
     await settle(1);
     expect(clean(page())).not.toContain('could not be read');
-    expect(cards()).toHaveLength(4);
+    expect(cards()).toHaveLength(6);
   });
 
   it('keeps what was read when a later read fails', async () => {
@@ -410,7 +474,7 @@ describe('the dashboard', () => {
     dispatcher.trendAnswers.push(new Error('offline'));
     await settle(60_000);
     expect(clean(page())).toContain('The figures could not be read.');
-    expect(cards()).toHaveLength(4);
+    expect(cards()).toHaveLength(6);
   });
 });
 

@@ -27,7 +27,8 @@ const (
 
 // Reconcile reads every repository once: the open issues with its accept label
 // and the standing acceptances, the open pull requests with those the log
-// still holds as open, the checks of its base and its bug issues. A failure of one item does not stop the others; a rate
+// still holds as open, the conflicts of its release pull requests, the checks
+// of its base and its bug issues. A failure of one item does not stop the others; a rate
 // limit stops the whole read.
 func (s *Source) Reconcile(ctx context.Context) error {
 	ctx, set := s.pin(ctx)
@@ -164,8 +165,8 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 		return err
 	}
 	// Issues to plan need no accept label; pinax is not asked for them.
-	if label := set.PlanLabel(repo); accepting && label != "" {
-		planned, err := s.listLabeled(ctx, repo, label)
+	if names := set.PlanLabels(repo); accepting && len(names) > 0 {
+		planned, err := s.listLabeled(ctx, repo, names...)
 		if err != nil {
 			return err
 		}
@@ -254,20 +255,23 @@ func (s *Source) listOpen(ctx context.Context, repo string) (map[int]bool, error
 // with REST.
 func (s *Source) listCandidates(ctx context.Context, repo string) (map[int]bool, error) {
 	_, set := s.pin(ctx)
-	return s.listLabeled(ctx, repo, set.Labels(repo).Accept)
+	return s.listLabeled(ctx, repo, set.Labels(repo).Accepts()...)
 }
 
-// listLabeled reads the open issues of the repository with the label.
-func (s *Source) listLabeled(ctx context.Context, repo, label string) (map[int]bool, error) {
-	ready, err := list[issue](ctx, s.client, repo, "/issues",
-		"/issues?state=open&labels="+url.QueryEscape(label)+"&per_page=100")
-	if err != nil {
-		return nil, err
-	}
+// listLabeled reads the open issues of the repository with any of the names of
+// a label, one list per name: GitHub lists those that have all it is asked for.
+func (s *Source) listLabeled(ctx context.Context, repo string, names ...string) (map[int]bool, error) {
 	numbers := map[int]bool{}
-	for _, i := range ready {
-		if i.PullRequest == nil {
-			numbers[i.Number] = true
+	for _, name := range names {
+		found, err := list[issue](ctx, s.client, repo, "/issues",
+			"/issues?state=open&labels="+url.QueryEscape(name)+"&per_page=100")
+		if err != nil {
+			return nil, err
+		}
+		for _, i := range found {
+			if i.PullRequest == nil {
+				numbers[i.Number] = true
+			}
 		}
 	}
 	return numbers, nil
@@ -327,7 +331,7 @@ func (s *Source) reconcilePulls(ctx context.Context, repo string) error {
 	s.mu.Lock()
 	s.open[repo] = still
 	s.mu.Unlock()
-	return errors.Join(headsErr, goneErr)
+	return errors.Join(headsErr, goneErr, s.reconcileReleases(ctx, repo, open))
 }
 
 // wait is the time to the next reconcile: the interval, or after a rate limit

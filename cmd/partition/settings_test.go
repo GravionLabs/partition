@@ -200,6 +200,38 @@ func TestRepositoryCommands(t *testing.T) {
 	}
 }
 
+func TestTheReviewRhythmOfARepository(t *testing.T) {
+	database(t)
+	repo := func(code int, verb string, args []string, want ...string) {
+		t.Helper()
+		ran(t, code, append([]string{"settings", "repo", verb}, args...), want...)
+	}
+	repo(0, "add", []string{"o/r", "--base", "main", "--user", "alice", "--by", "alice"}, "switched off")
+	ran(t, 0, []string{"user", "grant", "alice", "o/r"})
+	repo(0, "on", []string{"o/r", "--by", "alice"}, "switched on")
+	set := func(code int, want string, keys ...string) {
+		t.Helper()
+		repo(code, "set", append(append([]string{"o/r"}, keys...), "--by", "alice"), want)
+	}
+	set(1, "name --review-every", "--review-at", "02:00")
+	set(1, "time_zone: is required", "--review-every", "4", "--review-at", "02:00")
+	set(1, "not between 1 and 26", "--review-every", "27", "--review-at", "02:00", "--review-time-zone", "UTC")
+	set(0, "Changed", "--review-every", "4", "--review-at", "02:00", "--review-time-zone", "UTC")
+	repo(0, "show", nil, `"every_weeks":4`, "project-review every 4 weeks: next due", "02:00 UTC")
+	// One key of it, the others stay.
+	set(0, "Changed", "--review-at", "03:00")
+	repo(0, "show", nil, `"every_weeks":4`, "03:00 UTC")
+	ran(t, 0, []string{"pause", "--repo", "o/r", "--reason", "why"})
+	repo(0, "show", nil, "none starts: the repository is paused")
+	set(1, "takes no other key", "--review-every", "0", "--review-at", "03:00")
+	set(0, "Changed", "--review-every", "0")
+	var out bytes.Buffer
+	if code := run([]string{"settings", "repo", "show"}, &out, &out); code != 0 ||
+		strings.Contains(out.String(), "rhythms") || strings.Contains(out.String(), "next due") {
+		t.Errorf("the rhythm stays: %d\n%s", code, out.String())
+	}
+}
+
 func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
@@ -216,6 +248,33 @@ func TestDispatcherWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 	d.serves(1)
 	d.says("level=WARN", "names o/gone, which the store does not hold")
 	d.stop()
+}
+
+func TestRemovingARepository(t *testing.T) {
+	database(t)
+	path := filepath.Join(t.TempDir(), "partition.yaml")
+	content := exchangeConfig + "repositories: {o/r: {release: {faults: propose}}}\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	remove := func(code int, args []string, want ...string) {
+		t.Helper()
+		ran(t, code, append([]string{"settings", "repo", "remove"}, args...), want...)
+	}
+	remove(2, []string{"o/r"}, "usage:")
+	remove(2, []string{"o/r", "--base", "main", "--by", "alice"}, "usage:")
+	remove(1, []string{"o/r", "--by", "alice"}, "does not hold o/r")
+	remove(1, []string{"nope", "--by", "alice"}, "not a repository")
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"}, "switched off")
+	remove(1, []string{"o/r", "--by", "nobody"}, "nobody")
+	ran(t, 0, []string{"user", "grant", "alice", "o/r"})
+	ran(t, 0, []string{"settings", "repo", "on", "o/r", "--by", "alice"}, "switched on")
+	remove(1, []string{"o/r", "--by", "alice"}, "it is switched on")
+	ran(t, 0, []string{"settings", "repo", "off", "o/r", "--by", "alice"}, "switched off")
+	remove(0, []string{"O/R", "--by", "alice"}, "Removed")
+	ran(t, 0, []string{"settings", "repo", "show"}, "holds no repository")
+	ran(t, 0, []string{"config", "check", path}, "names o/r, which the store does not hold", "passes all checks")
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"}, "switched off")
 }
 
 const scheduleFile = `time_zone: Europe/Berlin

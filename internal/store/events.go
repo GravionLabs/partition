@@ -137,6 +137,12 @@ func (s *Store) appendEvent(ctx context.Context, tx pgx.Tx, ev NewEvent) (int64,
 	if ev.Item != nil {
 		repo, number, kind = &ev.Item.Repo, &ev.Item.Number, ev.Item.Kind
 	}
+	// The one event that brings an item of a repository into the store.
+	if ev.Source == SourceGitHub && ev.Type == EventItemAccepted && ev.Item != nil {
+		if err := s.refuseRemoved(ctx, tx, ev.Item.Repo); err != nil {
+			return 0, false, err
+		}
+	}
 	var position int64
 	err := tx.QueryRow(ctx, `
 		INSERT INTO events (source, key, type, item_repo, item_number, item_kind, payload, created_at)
@@ -299,6 +305,24 @@ func scanRef(row pgx.CollectableRow) (ItemRef, error) {
 	var ref ItemRef
 	err := row.Scan(&ref.Repo, &ref.Number, &ref.Kind)
 	return ref, err
+}
+
+// OpenRecords returns the events of the dispatcher of the type and of no item
+// that have no outcome yet: no event of the dispatcher whose key is the prefix
+// followed by theirs. In order.
+func (s *Store) OpenRecords(ctx context.Context, typ, outcomePrefix string) ([]Event, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
+		FROM events r
+		WHERE r.type = $1 AND r.source = $2 AND r.item_repo IS NULL
+			AND NOT EXISTS (SELECT 1 FROM events o WHERE o.source = $2 AND o.key = $3::text || r.key)
+		ORDER BY position`, typ, SourceDispatcher, outcomePrefix)
+	if err != nil {
+		return nil, fmt.Errorf("store: open records: %w", err)
+	}
+	return pgx.CollectRows(rows, scanEvent)
 }
 
 // EventsAfter returns the events of an item after a position, in order.

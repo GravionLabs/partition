@@ -1,6 +1,14 @@
 import { signal } from '@angular/core';
 import { Renewal, Session, Start } from '../app/auth/session';
-import type { ReadEvent, ReadSetting, ReadState, ReadTotals, ReadTrends } from '../app/data/read';
+import type {
+  ReadEvent,
+  ReadEventData,
+  ReadReachable,
+  ReadSetting,
+  ReadState,
+  ReadTotals,
+  ReadTrends,
+} from '../app/data/read';
 
 export const origin = 'https://server.example:8444';
 
@@ -55,7 +63,7 @@ export const item = (number: number, step = 'implement') => ({
 export function event(
   position: number,
   type: string,
-  data: Record<string, unknown> = {},
+  data: ReadEventData = {},
   number = 42,
 ): ReadEvent {
   return {
@@ -77,6 +85,8 @@ export const totals = (more: Partial<ReadTotals> = {}): ReadTotals => ({
   merged_by_hand: 0,
   handovers: 0,
   median_lead_seconds: null,
+  median_waited_for_start_seconds: null,
+  median_start_to_merged_seconds: null,
   cost: { usd: null, sessions: 0, sessions_with_cost: 0 },
   ...more,
 });
@@ -86,6 +96,8 @@ export const trendFigures = (more: Partial<ReadTrends['days'][number]> = {}) => 
   merged_by_hand: 0,
   handovers: 0,
   median_lead_seconds: null,
+  median_waited_for_start_seconds: null,
+  median_start_to_merged_seconds: null,
   cost: { usd: null, sessions: 0, sessions_with_cost: 0 },
   working_seconds: null,
   waiting_seconds: null,
@@ -101,6 +113,28 @@ export const trends = (more: Partial<ReadTrends> = {}): ReadTrends => ({
   days: [],
   repos: [],
   workers: [],
+  ...more,
+});
+
+export const reachable = (
+  repos: (string | Partial<ReadReachable['repositories'][number]>)[],
+  more: Partial<ReadReachable> = {},
+): ReadReachable => ({
+  version: 1,
+  repositories: repos.map((r) => ({
+    repo: '',
+    default_branch: 'main',
+    archived: false,
+    stored: false,
+    ...(typeof r === 'string' ? { repo: r } : r),
+  })),
+  unread: [],
+  missing: {
+    note: 'A repository is missing when the app is not installed for it.',
+    install_url: 'https://github.example/apps/partition/installations/new',
+    selected: [],
+  },
+  read_at: '2026-12-22T10:00:00Z',
   ...more,
 });
 
@@ -159,12 +193,26 @@ export class Dispatcher {
   me = { user: 'alice', roles: ['operator'] };
   /** What GET /v1/settings answers now. */
   settings: ReadSetting[] = [];
+  /** Answers of GET /v1/settings that come before the usual one, in order. */
+  readonly settingsReads: Answer[] = [];
+  /** What GET /v1/github/repositories answers now. */
+  reachable = reachable([]);
+  /** Answers of GET /v1/github/repositories that come before the usual one, in order. */
+  readonly lists: Answer[] = [];
   /** Answers of POST /v1/settings, in order; without one the change is done. */
   readonly changes: Answer[] = [];
+  /** Answers of POST /v1/workers, in order; without one the change is done. */
+  readonly workerChanges: Answer[] = [];
+  /** Answers of POST /v1/slots, in order; without one the change is done. */
+  readonly slots: Answer[] = [];
   /** Answers of POST /v1/priority, in order; without one the change is done. */
   readonly priorities: Answer[] = [];
   /** Answers of POST /v1/take-over, in order; without one the take-over is done. */
   readonly takeOvers: Answer[] = [];
+  /** Answers of POST /v1/give-back, in order; without one the give-back is done. */
+  readonly giveBacks: Answer[] = [];
+  /** Answers of POST /v1/pause and /v1/unpause, in order; without one the change is done. */
+  readonly pauses: Answer[] = [];
   readonly streams: Stream[] = [];
   /** Every request with its token. */
   readonly requests: { url: URL; authorization: string; init: RequestInit }[] = [];
@@ -199,12 +247,65 @@ export class Dispatcher {
     if (url.pathname === '/v1/me') {
       return json(this.me);
     }
+    if (url.pathname === '/v1/pause' || url.pathname === '/v1/unpause') {
+      const answer = this.pauses.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      if (answer) {
+        // As fetch does, an answer that is still out fails when the request is aborted.
+        const aborted = new Promise<never>((_, reject) =>
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+        );
+        return Promise.race([answer, aborted]);
+      }
+      const { repo } = JSON.parse(String(init.body));
+      return json({ version: 1, repo, changed: true, pauses: [] });
+    }
     if (url.pathname === '/v1/take-over') {
       const answer = this.takeOvers.shift();
       if (answer instanceof Error) {
         throw answer;
       }
       return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), step: 'handover' });
+    }
+    if (url.pathname === '/v1/give-back') {
+      const answer = this.giveBacks.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      if (answer) {
+        // As fetch does, an answer that is still out fails when the request is aborted.
+        const aborted = new Promise<never>((_, reject) =>
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+        );
+        return Promise.race([answer, aborted]);
+      }
+      return json({ version: 1, ...JSON.parse(String(init.body)) });
+    }
+    if (url.pathname === '/v1/slots') {
+      const answer = this.slots.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      const { user, worker } = JSON.parse(String(init.body));
+      return answer ?? json({ version: 1, user, worker, max: 2, used: 0, limit: null });
+    }
+    if (url.pathname === '/v1/workers') {
+      const answer = this.workerChanges.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      const { action, user, worker } = JSON.parse(String(init.body));
+      const token =
+        action === 'remove'
+          ? {}
+          : {
+              token: `ptn_token-of-${worker}`,
+              command: `partition worker --token-file ${worker}.token`,
+              config: `name: '${worker}'\ndispatcher_fingerprint: sha256:00ff\n`,
+            };
+      return answer ?? json({ version: 1, user, worker, ...token });
     }
     if (url.pathname === '/v1/priority') {
       const answer = this.priorities.shift();
@@ -223,9 +324,20 @@ export class Dispatcher {
         })
       );
     }
+    if (url.pathname === '/v1/github/repositories') {
+      const answer = this.lists.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer ?? json(this.reachable);
+    }
     if (url.pathname === '/v1/settings') {
       if (init.method !== 'POST') {
-        return json({ version: 1, settings: this.settings });
+        const answer = this.settingsReads.shift();
+        if (answer instanceof Error) {
+          throw answer;
+        }
+        return answer ?? json({ version: 1, settings: this.settings });
       }
       const answer = this.changes.shift();
       if (answer instanceof Error) {
@@ -235,18 +347,28 @@ export class Dispatcher {
         return answer;
       }
       const change = JSON.parse(String(init.body));
+      const others = (s: ReadSetting) =>
+        s.name !== change.name || s.worker !== change.worker || s.repo !== change.repo;
+      // As the dispatcher answers a removed repository.
+      if (change.name === 'repository' && change.value === null) {
+        this.settings = this.settings.filter(others);
+        return json({
+          version: 1,
+          setting: {
+            name: change.name,
+            repo: change.repo,
+            revision: 0,
+            value: null,
+          },
+        });
+      }
       const setting = {
         ...change,
         revision: change.revision + 1,
         by: this.me.user,
         at: '2026-12-22T10:00:00Z',
       };
-      this.settings = [
-        ...this.settings.filter(
-          (s) => s.name !== setting.name || s.worker !== setting.worker || s.repo !== setting.repo,
-        ),
-        setting,
-      ];
+      this.settings = [...this.settings.filter(others), setting];
       return json({ version: 1, setting });
     }
     if (url.pathname === '/v1/totals') {

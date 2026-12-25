@@ -50,7 +50,7 @@ func ownNames(text string) []string {
 	return found
 }
 
-// publishedPages returns the files of docs/ that site/pages.mjs publishes.
+// publishedPages returns the files that site/pages.mjs publishes, from docs/.
 func publishedPages(t *testing.T) []string {
 	t.Helper()
 	script := read(t, "../site/pages.mjs")
@@ -61,12 +61,30 @@ func publishedPages(t *testing.T) []string {
 	}
 	var names []string
 	for _, match := range regexp.MustCompile(`(?m)^\s*'?([\w-]+)'?:`).FindAllStringSubmatch(list, -1) {
+		if match[1] == "glossary" {
+			names = append(names, glossaryPath)
+			continue
+		}
 		names = append(names, match[1]+".md")
 	}
 	if len(names) == 0 {
 		t.Fatal("site/pages.mjs publishes no page")
 	}
 	return names
+}
+
+// ownPages returns the own pages of the site. The pages written from the
+// published files lie beside them.
+func ownPages(t *testing.T, published []string) []string {
+	t.Helper()
+	var own []string
+	for _, path := range filesBelow(t, "../site/src/content/docs") {
+		// The written glossary has another name than its source.
+		if name := filepath.Base(path); !slices.Contains(published, name) && name != "glossary.md" {
+			own = append(own, path)
+		}
+	}
+	return own
 }
 
 func read(t *testing.T, path string) string {
@@ -101,16 +119,13 @@ func TestPublishedTextsNameNothingOfOurs(t *testing.T) {
 	for _, page := range pages {
 		texts[page] = read(t, page)
 	}
-	// The own pages of the site; the pages written from docs/ lie beside them.
-	for _, path := range filesBelow(t, "../site/src/content/docs") {
-		if !slices.Contains(pages, filepath.Base(path)) {
-			texts[path] = read(t, path)
-		}
+	for _, path := range ownPages(t, pages) {
+		texts[path] = read(t, path)
 	}
 	for _, path := range filesBelow(t, "../skills") {
 		texts[path] = read(t, path)
 	}
-	for _, path := range append(filesBelow(t, "../deploy"), "../site/src/components/Workflow.astro", "../site/src/components/Loop.astro", "../site/src/components/Picture.astro") {
+	for _, path := range append(filesBelow(t, "../deploy"), "../site/src/components/Workflow.astro", "../site/src/components/Loop.astro", "../site/src/components/Factory.astro", "../site/src/components/Picture.astro") {
 		texts[path] = read(t, path)
 	}
 

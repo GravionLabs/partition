@@ -262,6 +262,8 @@ type Action struct {
 	Head   string   `json:"head,omitempty"`
 	Gates  []string `json:"gates,omitempty"`
 	Method string   `json:"method,omitempty"`
+	// Sync is set on the merge of the solution of a conflict.
+	Sync *SyncMerge `json:"sync,omitempty"`
 	// Name and At are a timer: the dispatcher appends timer.fired with both
 	// once At has passed, once per item, name and time. A claim and a release
 	// have the name of the claim and its end.
@@ -440,7 +442,8 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 func Builtin() *Registry {
 	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, Draft{}, Report{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
-		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Release{})
+		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindSync}, Sync{},
+		ProjectReview{}, Release{})
 	if err != nil {
 		panic(err)
 	}

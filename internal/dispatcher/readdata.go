@@ -52,6 +52,9 @@ var (
 			with("step", named("name n total")).
 			with("partition", named("job lease item"))
 
+	pullFields  = named("pull head head_ref base_ref")
+	checkFields = named("pull head conclusion")
+
 	dispatcherFields = map[string]fields{
 		"job.leased": jobFields, "job.lease_lost": jobFields, "job.dropped": jobFields,
 		"job.result": resultFields, "job.result_refused": resultFields,
@@ -61,7 +64,9 @@ var (
 		"item.merge_held": mergeFields,
 		"dispatch.paused": named("repo reason by"), "dispatch.unpaused": named("repo by"),
 		"worker.slots_limited": named("user worker limit until by"), "worker.slots_unlimited": named("user worker by"),
-		"setting.changed":          named("repo user worker name old new by"),
+		"worker.added": named("user worker by"), "worker.token_replaced": named("user worker by"),
+		"worker.removed":           named("user worker by"),
+		"setting.changed":          named("repo user worker name old new removed by"),
 		"priority.changed":         named("repo number old new by reason"),
 		"item.pull_read_requested": readFields, "item.pull_read": readFields,
 		"item.conflict_session": fixFields, "item.repair_session": fixFields,
@@ -84,9 +89,9 @@ func fieldsOf(source, typ string) fields {
 		case typ == "item.accepted" || typ == "item.withdrawn":
 			return itemFields
 		case strings.HasPrefix(typ, "pull_request."):
-			return named("pull head head_ref base_ref")
+			return pullFields
 		case typ == "checks.completed":
-			return named("pull head conclusion")
+			return checkFields
 		}
 	}
 	return nil

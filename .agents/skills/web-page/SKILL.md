@@ -10,17 +10,19 @@ The rules are in the section "Rules" of [AGENTS.md](../../../AGENTS.md); these a
 
 ## 1. Start from Helix
 
+Read [docs/STYLEGUIDE.md](../../../docs/STYLEGUIDE.md): it names the component for each use, the tag of each state, and the rules for secondary text, spacing, headings, the header of a page and 400 pixels. It extends the guide of Helix, which is read first.
+
 Before writing markup or styles, look for a component or a whole view that does it.
 
 | What | Where |
 | :-- | :-- |
 | Docs | <https://gravionlabs.github.io/helix/>, components at <https://gravionlabs.github.io/helix/components/> |
 | Demo | <https://gravionlabs.github.io/helix/demo/>: the areas "UI Kit" (components, forms) and "App" (whole views, such as settings) |
-| Sources of both | GravionLabs/helix: `docs/` (`components/`, `HELIX-SHELL.md`, `THEMING.md`, `UX-RULES.md`) and `apps/helix-demo/src/app/pages/`; read only |
+| Sources of both | GravionLabs/helix: `docs/` (`components/`, `MIGRATION-helix-shell.md`, `THEMING.md`, `UX-RULES.md`) and `apps/helix-demo/src/app/pages/`; read only |
 
-- The web app uses `@gravionlabs/helix-ui` (components and tokens) and `@gravionlabs/helix-shell` (frame, page header, form field). Both have **one version**, pinned in `web/package.json`, and are updated together.
+- The web app uses `@gravionlabs/helix-ui` (components, tokens, page header, stat card) and `@gravionlabs/helix-app` (the frame from its entry `/web`, the settings view from the main entry). Both have **one version**, pinned in `web/package.json`, and are updated together.
 - The published docs and demo show the latest Helix, which may be newer than that version. What the app has is what is in `web/node_modules/@gravionlabs/` after `npm ci`.
-- Other Helix packages, such as `helix-app` with its settings view, are not dependencies. A new one is named and justified in the pull request.
+- Other Helix packages are not dependencies. A new one is named and justified in the pull request.
 - Take color, space and font from tokens: `var(--h-text-color)`, `var(--h-text-muted-color)`, `var(--h-content-border-color)`, `var(--h-space-4)`, `var(--h-font-size-sm)`, `var(--h-font-family-sans)`. `docs/THEMING.md` of Helix lists them.
 - When Helix lacks something, say in the pull request what is missing. Do not copy its source or rebuild it quietly.
 
@@ -29,7 +31,7 @@ Before writing markup or styles, look for a component or a whole view that does 
 The policy is `Policy` in `internal/web/web.go`: no inline script, and styles only from the app's own files or a `<style>` element with the nonce of the response.
 
 - No `style="…"` attribute in a template, and no `setAttribute('style', …)`: the browser blocks them. Use a class in the `styles` of the component.
-- A component that brings static `style` attributes is blocked too: the dark mode button of `helix-shell` does, so `web/src/app/app.ts` has its own.
+- A component that brings static `style` attributes is blocked too.
 - `ng serve` (`npm start`) does not send the policy. Look at the page as the binary serves it, as below.
 
 ## 3. Take the pictures

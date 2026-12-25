@@ -1,0 +1,150 @@
+---
+// The stations of a software factory (software-factory.mdx) and where partition stands.
+//
+// A dashed box or line is planned and not built, and its box names the open issue. Whoever
+// builds a station makes it solid here, and changes the table of software-factory.mdx, the
+// Mermaid diagram of README.md and "Not built yet" of docs/running.md.
+//
+// The marks do not rest on color: solid works today, dashed is planned, six corners mean
+// that a person decides.
+interface Station { title: string; by: string; person?: boolean; planned?: boolean }
+const groups: { name: string; stations: Station[] }[] = [
+  {
+    name: 'Before the line',
+    stations: [
+      { title: 'Intake', by: 'ideas, bug reports, findings' },
+      { title: 'Shaping', by: 'planned: #510', planned: true },
+      { title: 'Ready mark', by: 'a person accepts the text', person: true },
+    ],
+  },
+  {
+    name: 'The production line',
+    stations: [
+      { title: 'Build', by: 'a session implements' },
+      { title: 'Verify', by: 'review, evidence, checks' },
+      { title: 'Merge', by: 'the approved commit' },
+    ],
+  },
+  {
+    name: 'After the line',
+    stations: [
+      { title: 'Candidate and test', by: 'a session tries it' },
+      { title: 'Release of software', by: 'a person approves', person: true },
+      { title: 'Deployment', by: 'planned: #541', planned: true },
+      { title: 'Operation', by: 'planned: #535', planned: true },
+      { title: 'Learning', by: 'figures, findings, lessons' },
+    ],
+  },
+];
+
+const x = 70;
+const w = 220;
+const h = 54;
+let y = 84;
+const headings: { name: string; y: number }[] = [];
+const nodes = groups.flatMap((group) => {
+  headings.push({ name: group.name, y: y - 10 });
+  const placed = group.stations.map((station) => {
+    const node = { ...station, y };
+    y += h + 30;
+    return node;
+  });
+  y += 20;
+  return placed;
+});
+const at = (title: string) => nodes.find((n) => n.title === title)!.y;
+const intake = at('Intake');
+const build = at('Build');
+const verify = at('Verify');
+const merge = at('Merge');
+const candidate = at('Candidate and test');
+const operation = at('Operation');
+const learning = at('Learning');
+const legend = learning + h + 30;
+// An arrow from each station down to the next; dashed when it touches a planned one.
+const chain = nodes.slice(0, -2).map((n, i) => ({
+  from: n.y + h,
+  to: nodes[i + 1]!.y - 2,
+  dash: Boolean(n.planned || nodes[i + 1]!.planned),
+}));
+const hexagon = (left: number, top: number, width: number, height: number, tip: number) =>
+  `M${left} ${top + height / 2} l${tip} ${-height / 2} h${width - 2 * tip} l${tip} ${height / 2} l${-tip} ${height / 2} h${2 * tip - width} z`;
+---
+
+<figure>
+  <svg viewBox={`0 0 360 ${legend + 90}`} role="img" aria-labelledby="factory-title factory-text">
+    <title id="factory-title">The stations of a software factory</title>
+    <desc id="factory-text">Work moves through the stations intake, shaping, ready mark, build, verify, merge, candidate and test, release of software, deployment and operation. Changes requested by verify go back to build. Faults of a candidate and faults and feedback from operation go back to intake. Merge feeds learning, which sends proposals back to intake and accepted lessons to build. A person sets goals, rules and limits and decides about the ready mark of an issue and the release of software. Planned and not built: shaping, deployment, operation, and accepted lessons that reach build.</desc>
+    <defs>
+      <marker id="factory-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 10 5 0 10z"></path></marker>
+    </defs>
+    <g class="node person">
+      <path class="box" d={hexagon(x, 4, w, h, 14)} />
+      <text class="title" x={x + w / 2} y="28" text-anchor="middle">A person</text>
+      <text class="by" x={x + w / 2} y="46" text-anchor="middle">sets goals, rules and limits</text>
+    </g>
+    <g class="line">
+      {chain.map((c) => (
+        <path class:list={{ dash: c.dash }} d={`M180 ${c.from} V${c.to}`} marker-end="url(#factory-arrow)"></path>
+      ))}
+      {/* Changes: verify back to build. */}
+      <path d={`M290 ${verify + 27} H306 V${build + 27} H292`} marker-end="url(#factory-arrow)"></path>
+      {/* Faults of a candidate: back to intake. */}
+      <path d={`M290 ${candidate + 27} H322 V${intake + 27} H292`} marker-end="url(#factory-arrow)"></path>
+      {/* Merge to learning. */}
+      <path d={`M290 ${merge + 27} H342 V${learning + 27} H292`} marker-end="url(#factory-arrow)"></path>
+      {/* Proposals: learning back to intake. */}
+      <path d={`M70 ${learning + 40} H18 V${intake + 14} H68`} marker-end="url(#factory-arrow)"></path>
+      {/* Faults and feedback: operation back to intake, planned. */}
+      <path class="dash" d={`M70 ${operation + 27} H34 V${intake + 40} H68`} marker-end="url(#factory-arrow)"></path>
+      {/* Accepted lessons: learning back to build, planned. */}
+      <path class="dash" d={`M70 ${learning + 14} H52 V${build + 27} H68`} marker-end="url(#factory-arrow)"></path>
+    </g>
+    <g class="label">
+      <text transform={`translate(302 ${(build + verify) / 2 + 27}) rotate(-90)`} text-anchor="middle">changes</text>
+      <text transform={`translate(318 ${(verify + merge) / 2 + 27}) rotate(-90)`} text-anchor="middle">faults</text>
+      <text transform={`translate(354 ${(merge + learning) / 2}) rotate(-90)`} text-anchor="middle">learn</text>
+      <text transform={`translate(13 ${(intake + learning) * 0.6}) rotate(-90)`} text-anchor="middle">proposals</text>
+      <text transform={`translate(30 ${(intake + operation) / 2}) rotate(-90)`} text-anchor="middle">faults and feedback</text>
+      <text transform={`translate(48 ${(build + learning) / 2}) rotate(-90)`} text-anchor="middle">accepted lessons</text>
+    </g>
+    <g class="heading">
+      {headings.map((g) => <text x="190" y={g.y}>{g.name}</text>)}
+    </g>
+    {nodes.map((n) => (
+      <g class:list={['node', { person: n.person, planned: n.planned }]}>
+        {n.person
+          ? <path class="box" d={hexagon(x, n.y, w, h, 14)} />
+          : <rect class="box" x={x} y={n.y} width={w} height={h} rx="10" />}
+        <text class="title" x={x + w / 2} y={n.y + 24} text-anchor="middle">{n.title}</text>
+        <text class="by" x={x + w / 2} y={n.y + 42} text-anchor="middle">{n.by}</text>
+      </g>
+    ))}
+    <g class="legend">
+      <g class="node"><rect class="box" x="80" y={legend} width="40" height="20" rx="5" /></g>
+      <text x="132" y={legend + 15}>works today</text>
+      <g class="node planned"><rect class="box" x="80" y={legend + 30} width="40" height="20" rx="5" /></g>
+      <text x="132" y={legend + 45}>planned</text>
+      <g class="node person"><path class="box" d={hexagon(80, legend + 60, 40, 20, 8)} /></g>
+      <text x="132" y={legend + 75}>a person decides</text>
+    </g>
+  </svg>
+  <figcaption>The stations of a software factory and the ways back. Dashed is planned, six corners mean that a person decides.</figcaption>
+</figure>
+
+<style>
+  figure { margin: 24px 0; }
+  svg { display: block; width: 100%; max-width: 420px; font-family: var(--vp-font-family-base); }
+  .line path { fill: none; stroke: var(--vp-c-text-2); stroke-width: 1.8; }
+  .line .dash, .planned .box { stroke-dasharray: 5 5; }
+  .tip { fill: var(--vp-c-text-2); }
+  .label { font-size: 12px; fill: var(--vp-c-text-2); }
+  .heading { font-size: 13px; font-weight: 600; fill: var(--vp-c-text-2); }
+  .box { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-text-2); stroke-width: 1.8; }
+  .planned .box { fill: none; }
+  .person .box { fill: var(--vp-c-warning-soft); stroke: var(--vp-c-warning-1); }
+  .title { font-size: 16px; font-weight: 600; fill: var(--vp-c-text-1); }
+  .by { font-size: 12.5px; fill: var(--vp-c-text-2); }
+  .legend text { font-size: 13px; fill: var(--vp-c-text-1); }
+  figcaption { margin-top: 10px; font-size: 14px; color: var(--vp-c-text-2); }
+</style>

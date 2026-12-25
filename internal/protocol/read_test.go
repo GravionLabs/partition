@@ -134,6 +134,16 @@ func TestInvalidReadMessagesAreRefused(t *testing.T) {
 			t.Errorf("%s is taken", name)
 		}
 	}
+	for _, data := range []string{`{"limit":0}`, `{"limit":2}`, `{"removed":true}`} {
+		if err := ValidateReadEvent([]byte(strings.Replace(event, `"data":{}`, `"data":`+data, 1))); err != nil {
+			t.Errorf("%s: %v", data, err)
+		}
+	}
+	for _, data := range []string{`{"limit":"1"}`, `{"limit":-1}`, `{"limit":1.5}`, `{"removed":"true"}`} {
+		if err := ValidateReadEvent([]byte(strings.Replace(event, `"data":{}`, `"data":`+data, 1))); err == nil {
+			t.Errorf("%s is taken", data)
+		}
+	}
 	const state = `{"version":1,"position":0,"read_at":"2026-12-19T10:00:00Z","workers":[],"items":[],"waiting_jobs":[],"leases":[]}`
 	if err := ValidateReadState([]byte(state)); err != nil {
 		t.Fatal(err)
@@ -159,5 +169,23 @@ func TestTheDocumentedFlowsAreValid(t *testing.T) {
 	// A route has no field beside those named, so none for a prompt or a path.
 	if err := ValidateReadFlows([]byte(strings.Replace(example[1], `"gates": []}`, `"gates": [], "prompt": "x"}`, 1))); err == nil {
 		t.Error("a route with another field is taken")
+	}
+}
+
+func TestTheDocumentedReachableRepositoriesAreValid(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/read.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(doc), "\n## Repositories the GitHub App can reach\n")
+	example := regexp.MustCompile("(?ms)^```json\n(.*?)^```$").FindStringSubmatch(section)
+	if !ok || example == nil {
+		t.Fatal("no example of the repositories")
+	}
+	if err := ValidateReachableRepositories([]byte(example[1])); err != nil {
+		t.Error(err)
+	}
+	if err := ValidateReachableRepositories([]byte(strings.Replace(example[1], `"stored":true`, `"stored":true,"token":"x"`, 1))); err == nil {
+		t.Error("a repository with another field is taken")
 	}
 }

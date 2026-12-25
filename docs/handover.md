@@ -1,6 +1,6 @@
 # When an item is handed to you
 
-partition hands an item over when a person has to decide or act. From then on it starts nothing for the item: no session runs and nothing is merged until you do something. This page leads through one example, an item whose pull request changes a workflow file, then the [other ways out](#other-ways-out) and the [common reasons](#common-reasons). The pictures are from the [demo](running.md#a-demo): every name in them is invented.
+partition hands an item over when a person has to decide or act. From then on it starts nothing for the item: no session runs and nothing is merged until you do something. This page leads through one example, an item whose pull request changes a workflow file, then the [other ways out](#other-ways-out) and the [common reasons](#common-reasons). The pictures are from the [demo](running.md#a-demo): every name in them is invented. Here the words are those of the glossary: [handover](../GLOSSARY.md#handover), [take over](../GLOSSARY.md#take-over) and [give back](../GLOSSARY.md#give-back) (`partition item resume`).
 
 ## The example: a change to a workflow file
 
@@ -17,7 +17,7 @@ The pull request passed its review and its checks. The dispatcher still does not
 
 Open the item in the web app. The reason stands on top, and below it the [timeline](running.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, that the merge was asked for and refused.
 
-![The page of the handed-over item acme/mobile #44 in the step handover: a box "Needs you" says that only a person may merge a change to workflow files, above a timeline with the refused merge, the approving review and the implement session.](images/item-handed-over-light.png)
+![The page of the handed-over item acme/mobile #44 in the step handover: a box "Needs you" says that only a person may merge a change to workflow files, then the button Give back to partition, above a timeline with the refused merge, the approving review and the implement session.](images/item-handed-over-light.png)
 
 The recorded reason names up to three of the files, such as ``the merge was refused: workflow_files: pull request #205 changes `.github/workflows/build.yml`; workflows run with the secrets of the repository, so a person has to merge it``. The web app says `workflow_files` in plain words. On the machine of the dispatcher, [`partition item show`](running.md#see-the-findings-of-an-item) prints the reviews with their findings and the commit each one is of.
 
@@ -34,7 +34,7 @@ Merge the pull request on GitHub with your own account. Do not give the item bac
 
 ### How it ends
 
-The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](running.md#report) counts it as merged by hand. Where `close_issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue; else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
+The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](running.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue; else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
 
 ![The page of the item acme/shop #103 in the step merged: it says that a person merged it after the handover, and the timeline shows the handover followed by the merge of pull request #206 by a person.](images/item-merged-by-person-light.png)
 
@@ -50,7 +50,7 @@ When the change needs work, not your judgment: repair it on the branch of its pu
 partition item resume <user> <owner/repo#n>
 ```
 
-The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](running.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](running.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
+Or use the button **Give back to partition** on the page of the item or in its row under **Needs you** in the web app ([give back in the web app](running.md#give-back-to-partition)). The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](running.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](running.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
 
 ### Take over an item in work
 

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -206,7 +208,7 @@ func TestTheEventLogIsAppendOnly(t *testing.T) {
 		}
 		if !strings.HasPrefix(name, "Append") && name != "EventsAfter" && name != "EventsAfterTx" && name != "NextEventTx" &&
 			name != "EventByKey" && name != "RepoEventsSince" && name != "ViewerEvents" && name != "ReadItemEvents" && name != "IssueEvents" &&
-			name != "TaskEventsSince" && name != "IssueEventsSince" {
+			name != "TaskEventsSince" && name != "IssueEventsSince" && name != "RefineRunEvents" {
 			t.Errorf("method %s touches events and neither appends nor reads", name)
 		}
 	}
@@ -322,5 +324,32 @@ func TestEveryTransactionHasATimeout(t *testing.T) {
 	})
 	if err == nil {
 		t.Error("MarkProcessed on a locked table ended without an error")
+	}
+}
+
+func TestRefineRunEventsReturnsThoseOfOneRunInOrder(t *testing.T) {
+	e := newEnv(t)
+	for i, ev := range []struct{ typ, payload string }{
+		{"refine.version", `{"repo":"O/R","run":1}`},
+		{"refine.version", `{"repo":"o/r","run":2}`},
+		{"refine.version", `{"repo":"o/other","run":1}`},
+		{"refine.ended", `{"repo":"o/r","run":1}`},
+		{"refine.shown", `{"repo":"o/r","run":1}`},
+	} {
+		if _, _, err := e.store.AppendEvent(e.ctx, NewEvent{Source: SourceDispatcher, Key: fmt.Sprint("k", i),
+			Type: ev.typ, Payload: []byte(ev.payload)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := e.store.RefineRunEvents(e.ctx, SourceDispatcher, "o/r", 1, "refine.version", "refine.shown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, ev := range all {
+		keys = append(keys, ev.Key)
+	}
+	if !slices.Equal(keys, []string{"k0", "k4"}) {
+		t.Errorf("%q", keys)
 	}
 }

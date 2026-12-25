@@ -92,9 +92,12 @@ func readFigures(f report.TrendFigures) protocol.ReadTrendFigures {
 	return protocol.ReadTrendFigures{
 		Merged: f.Merged, MergedByHand: f.MergedByHand, Handovers: f.Handovers,
 		MedianLeadSeconds: wholeSeconds(f.MedianLead),
-		Cost:              readCost(f.Cost),
-		WorkingSeconds:    wholeSeconds(f.Working),
-		WaitingSeconds:    wholeSeconds(f.Waiting),
+
+		MedianWaitedForStartSeconds: wholeSeconds(f.MedianWait),
+		MedianStartToMergedSeconds:  wholeSeconds(f.MedianDelivery),
+		Cost:                        readCost(f.Cost),
+		WorkingSeconds:              wholeSeconds(f.Working),
+		WaitingSeconds:              wholeSeconds(f.Waiting),
 	}
 }
 

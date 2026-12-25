@@ -24,7 +24,7 @@ func nextJob(prompt string) protocol.Job {
 
 func (f *fixture) prepare(j protocol.Job) *worktree {
 	f.t.Helper()
-	tree, err := f.worker.repos.prepare(context.Background(), j)
+	tree, err := f.worker.repos.prepare(context.Background(), j, f.worker.inForce().places)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func (f *fixture) prepare(j protocol.Job) *worktree {
 // refused prepares j, wants it to fail and returns the cause.
 func (f *fixture) refused(j protocol.Job) string {
 	f.t.Helper()
-	tree, err := f.worker.repos.prepare(context.Background(), j)
+	tree, err := f.worker.repos.prepare(context.Background(), j, f.worker.inForce().places)
 	if err == nil {
 		f.t.Fatalf("prepared %s", tree.Path)
 	}
@@ -151,7 +151,7 @@ func TestTheNextSessionStartsAfterACancelledOneWithUnpushedCommits(t *testing.T)
 		}
 		// Also when a remote has the commits by now, the changes stay.
 		git(t, f.clone, "push", "-q", "origin", keptBranch+":refs/heads/rescued")
-		f.worker.repos.sweep(context.Background())
+		f.worker.repos.sweep(context.Background(), f.worker.inForce().places)
 	}
 	if n := f.logged("worktree kept"); n != 1 {
 		t.Errorf("reported %d times", n)
@@ -425,7 +425,7 @@ exec git "$@"
 					f.remove(tree)
 				} else {
 					f.die()
-					_, _ = f.worker.repos.prepare(context.Background(), nextJob("ok"))
+					_, _ = f.worker.repos.prepare(context.Background(), nextJob("ok"), f.worker.inForce().places)
 				}
 				f.worker.repos.git = "git"
 				f.die()
@@ -474,7 +474,7 @@ func TestADecisionToKeepOutlivesTheWorker(t *testing.T) {
 		t.Fatalf("marker %+v, %v", marker, err)
 	}
 	git(t, tree.Path, "push", "-q", "origin", "HEAD:refs/heads/feat/new")
-	f.worker.repos.sweep(context.Background())
+	f.worker.repos.sweep(context.Background(), f.worker.inForce().places)
 	if read(t, filepath.Join(tree.Path, "file")) != "changed" || exists(tree.Path+markerSuffix) {
 		t.Error("the change is gone or the marker is still there")
 	}

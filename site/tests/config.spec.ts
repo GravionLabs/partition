@@ -68,3 +68,14 @@ describe('the base of the links', () => {
     expect(withBase('#section', '/repo/')).toBe('#section');
   });
 });
+
+describe('the sidebar', () => {
+  it('groups the references under Reference', async () => {
+    const config = await loadConfig();
+    const { sidebar } = config.integrations[0]!.options as unknown as { sidebar: unknown[] };
+
+    expect(sidebar.at(-1)).toEqual({ label: 'Reference', items: ['events', 'endpoints', 'mcp-tools'] });
+    expect(sidebar).not.toContain('events');
+    expect(sidebar).toContain('store');
+  });
+});

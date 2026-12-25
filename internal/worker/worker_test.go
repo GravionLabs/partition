@@ -573,7 +573,7 @@ func TestOnlyFreeSlotsArePulled(t *testing.T) {
 
 func TestAFailedCleanupIsTriedAgainAtTheNextStart(t *testing.T) {
 	f := newFixture(t)
-	tree, err := f.worker.repos.prepare(context.Background(), job("ok"))
+	tree, err := f.worker.repos.prepare(context.Background(), job("ok"), f.worker.inForce().places)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -591,7 +591,7 @@ func TestAFailedCleanupIsTriedAgainAtTheNextStart(t *testing.T) {
 		t.Errorf("result: %+v", r)
 	}
 	git(t, f.clone, "worktree", "unlock", tree.Path)
-	f.worker.repos.sweep(context.Background())
+	f.worker.repos.sweep(context.Background(), f.worker.inForce().places)
 	if exists(tree.Path) || exists(tree.Path+markerSuffix) {
 		t.Error("not cleaned up")
 	}

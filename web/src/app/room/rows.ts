@@ -1,6 +1,10 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { HxButton, HxTag } from '@gravionlabs/helix-ui';
+import { Me } from '../data/me';
+import type { ReadItem } from '../data/read';
+import { mayGiveBack } from '../item/give-back';
 import { PriorityChoice } from '../item/priority';
 import { Ago } from './ago';
 import { PriorityMark } from './priority-mark';
@@ -8,12 +12,13 @@ import { Prose } from './reason';
 import type { Row } from './view';
 
 /**
- * One list of items; a row is one link, so the whole row opens the item. What
- * is no item yet opens its issue on GitHub.
+ * One list; a row is one link, so the whole row opens its page: an item, or what
+ * helps with another entry that waits for a person. What has no page in the app
+ * opens GitHub.
  */
 @Component({
   selector: 'app-rows',
-  imports: [Ago, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink],
+  imports: [Ago, HxButton, HxTag, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -55,6 +60,9 @@ import type { Row } from './view';
       font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
+    .kind {
+      margin-right: 0.5rem;
+    }
     .line {
       display: block;
       font-size: 0.875rem;
@@ -63,6 +71,10 @@ import type { Row } from './view';
     app-ago {
       font-size: 0.875rem;
       opacity: 0.8;
+    }
+    .give-back {
+      margin-left: 4.75rem;
+      padding-bottom: 0.75rem;
     }
     app-priority {
       margin-left: 4.75rem;
@@ -81,6 +93,7 @@ import type { Row } from './view';
         grid-column: 2;
       }
       a.poimen,
+      .give-back,
       app-priority {
         margin-left: 4rem;
       }
@@ -88,11 +101,14 @@ import type { Row } from './view';
   `,
   template: `
     <ng-template #content let-row="row">
-      <span class="number">#{{ row.number }}</span>
+      <span class="number">{{ row.number ? '#' + row.number : '' }}</span>
       <span>
+        @if (row.tag) {
+          <hx-tag class="kind" severity="secondary" [value]="row.tag" />
+        }
         <strong>{{ row.title || 'No title' }}</strong>
         <span class="line">
-          @if (repos()) {
+          @if (repos() && row.repo) {
             {{ row.repo }} ·
           }
           <app-prose [text]="row.line" />
@@ -132,6 +148,21 @@ import type { Row } from './view';
                 >Open in poimen</a
               >
             }
+            @if (row.handedOver && mayGiveBack(row.handedOver, me)) {
+              <div class="give-back" [attr.data-key]="row.key + ' give-back'">
+                <button
+                  hx-button
+                  type="button"
+                  variant="outlined"
+                  size="small"
+                  [attr.aria-label]="'Give back to partition: ' + row.repo + ' #' + row.number"
+                  [loading]="sending() === row.key"
+                  (click)="giveBack.emit(row.handedOver)"
+                >
+                  Give back to partition
+                </button>
+              </div>
+            }
             @if (row.change) {
               <app-priority [target]="row.change" />
             }
@@ -149,4 +180,10 @@ export class Rows {
   readonly now = input.required<number>();
   /** Whether each row names its repository. */
   readonly repos = input(false);
+  /** The key of the item whose give-back is on its way. */
+  readonly sending = input('');
+  readonly giveBack = output<ReadItem>();
+
+  protected readonly me = inject(Me);
+  protected readonly mayGiveBack = mayGiveBack;
 }

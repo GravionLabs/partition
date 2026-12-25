@@ -31,6 +31,8 @@ func (r Report) Markdown(w io.Writer) error {
 		{"With a person at the end", fmt.Sprint(t.HandedOver)},
 		{"Open at the end", fmt.Sprint(t.Open)},
 		{"Median time from accepted to merged", optional(t.MedianLead)},
+		{"Median time waited for start", optional(t.MedianWait)},
+		{"Median time from start to merged", optional(t.MedianDelivery)},
 		{"Sessions", sessions(t.Sessions)},
 		{"Stopped sessions", fmt.Sprint(t.Stopped)},
 		{"Conflicts", fmt.Sprint(t.Conflicts)},

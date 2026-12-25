@@ -331,3 +331,148 @@ func TestTaskStartLearn(t *testing.T) {
 		time.Now().Add(-40*24*time.Hour).UTC().Format(time.RFC3339))
 	given(40, "ancient fault", "recent fault")
 }
+
+// A sync task comes from a conflict of a release pull request only.
+func TestTaskStartRefusesASync(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"task", "start", "sync", "o/r"}, &stdout, &stderr); code != 2 ||
+		!strings.Contains(stderr.String(), "started by a conflict") {
+		t.Errorf("code %d, stderr %q", code, stderr.String())
+	}
+}
+
+func TestTaskStartProjectReviewGivesWhatIsKnown(t *testing.T) {
+	database := storetest.NewMigratedDatabase(t, store.Migrate)
+	t.Setenv(envDatabaseURL, database)
+	t.Setenv("GH_TOKEN", "gho_secret")
+	fail := false
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case fail || r.URL.Path != "/repos/o/r/issues" || r.Header.Get("Authorization") != "Bearer gho_secret":
+			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Query().Get("state") == "open":
+			fmt.Fprint(w, `[{"number":3,"title":"Open one"}]`)
+		default:
+			fmt.Fprint(w, `[{"number":4,"title":"Declined one","state_reason":"not_planned"}]`)
+		}
+	}))
+	defer hub.Close()
+	old := githubAPIURL
+	githubAPIURL = hub.URL
+	defer func() { githubAPIURL = old }()
+
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"task", "start", "project-review", "o/r"}, &stdout, &stderr); code != 0 ||
+		!strings.Contains(stdout.String(), "of kind project-review") {
+		t.Fatalf("%d %q %q", code, stdout.String(), stderr.String())
+	}
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	var input string
+	if err := pool.QueryRow(ctx, `SELECT payload->>'input' FROM events WHERE type = 'task.requested'`).Scan(&input); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(input, `#3 "Open one"`) || !strings.Contains(input, `#4 "Declined one"`) {
+		t.Errorf("input %q", input)
+	}
+
+	// Without the issues no task starts.
+	fail = true
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"task", "start", "project-review", "o/r", "--cause", "x"}, &stdout, &stderr); code != 1 ||
+		!strings.Contains(stderr.String(), "reading the issues of o/r") || strings.Contains(stderr.String(), "gho_secret") {
+		t.Errorf("%d %q", code, stderr.String())
+	}
+	var tasks int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM events WHERE type = 'task.requested'`).Scan(&tasks); err != nil || tasks != 1 {
+		t.Errorf("%d tasks, %v", tasks, err)
+	}
+}
+
+func TestTaskStartProjectReviewStartsOneTaskPerRepository(t *testing.T) {
+	database := storetest.NewMigratedDatabase(t, store.Migrate)
+	t.Setenv(envDatabaseURL, database)
+	t.Setenv("GH_TOKEN", "gho_secret")
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/o/gone/issues" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		fmt.Fprint(w, `[]`)
+	}))
+	defer hub.Close()
+	old := githubAPIURL
+	githubAPIURL = hub.URL
+	defer func() { githubAPIURL = old }()
+
+	cmd := func(wantCode int, args ...string) (string, string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(append([]string{"task", "start"}, args...), &stdout, &stderr); code != wantCode {
+			t.Fatalf("%v = %d, want %d; stdout %q, stderr %q", args, code, wantCode, stdout.String(), stderr.String())
+		}
+		return stdout.String(), stderr.String()
+	}
+	// A name that is none starts nothing.
+	cmd(2, "project-review", "o/a", "nonsense")
+	// Only a project review takes several.
+	cmd(2, "learn", "o/a", "o/b")
+
+	out, _ := cmd(0, "project-review", "o/a", "o/b")
+	for _, want := range []string{"Started o/a#task-1 of kind project-review", "Started o/b#task-2 of kind project-review"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in %q", want, out)
+		}
+	}
+	// A review that runs and issues that cannot be read do not stop the others,
+	// also with the flag for costs.
+	out, errs := cmd(1, "project-review", "o/a", "o/gone", "o/c", "--allow-cost")
+	for _, want := range []string{"o/a: o/a#task-1 still reviews o/a", "reading the issues of o/gone"} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("no %q in %q", want, errs)
+		}
+	}
+	if !strings.Contains(out, "Started o/c#task-") || strings.Contains(out, "o/a#") || strings.Contains(errs, "gho_secret") {
+		t.Errorf("%q %q", out, errs)
+	}
+}
+
+func TestTaskStartRefineStartsOneTaskPerIssueAndShowsItsResult(t *testing.T) {
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
+	t.Setenv(envDatabaseURL, url)
+	cmd := func(wantCode int, args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode {
+			t.Fatalf("partition %s = %d, want %d; stderr %q", strings.Join(args, " "), code, wantCode, stderr.String())
+		}
+		return stdout.String() + stderr.String()
+	}
+	for _, args := range [][]string{
+		{"task", "start", "refine", "o/r"}, {"task", "start", "refine", "o/r", "--issue", "0"},
+		{"task", "start", "refine", "o/r", "--issue", "-1"}, {"task", "start", "answer", "o/r", "--issue", "12"},
+	} {
+		if out := cmd(2, args...); !strings.Contains(out, "--issue") {
+			t.Errorf("%v: %q", args, out)
+		}
+	}
+	if out := cmd(0, "task", "start", "refine", "o/r", "--issue", "12"); !strings.Contains(out, "Started o/r#task-1 of kind refine") {
+		t.Errorf("first: %q", out)
+	}
+	if out := cmd(0, "task", "start", "refine", "o/r", "--issue", "13"); !strings.Contains(out, "Started o/r#task-2") {
+		t.Errorf("another issue: %q", out)
+	}
+	for n, want := range map[string]string{"12": "o/r#task-1 is that task already", "13": "o/r#task-2 is that task already"} {
+		if out := cmd(0, "task", "start", "refine", "o/r", "--issue", n); !strings.Contains(out, want) {
+			t.Errorf("issue %s again: %q", n, out)
+		}
+	}
+	if out := cmd(1, "task", "show", "o/r#task-1"); !strings.Contains(out, "has not ended") {
+		t.Errorf("show: %q", out)
+	}
+}

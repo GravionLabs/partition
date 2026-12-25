@@ -1,5 +1,7 @@
 /** A repository of the settings (docs/read.md): its value, what a person types, and both as text. */
-import type { FieldErrors } from './values';
+import type { ReadRhythm } from '../data/read';
+import { exact } from '../room/time';
+import { inForce } from './labels';
 
 export interface Release {
   candidate_workflow: string;
@@ -23,16 +25,37 @@ export interface Repository {
   proposals: boolean;
   plan_issues: boolean;
   plan_label: string | null;
+  /** Absent unless refine runs are on, which the label and the limit need. */
+  refine_issues?: boolean;
+  refine_label?: string | null;
+  refine_limit?: number | null;
+  /** Absent unless the old label names agent:<action> no longer count. */
+  old_labels_ended?: boolean;
   release: Release | null;
+  /** By kind of task; absent or null without a rhythm. */
+  rhythms?: Record<string, Rhythm> | null;
 }
+
+export interface Rhythm {
+  every_weeks: number;
+  at: string;
+  time_zone: string;
+}
+
+/** The kind of task whose rhythm the dialog sets. */
+export const reviewKind = 'project-review';
 
 export const switches = [
   { key: 'close_issues', label: 'Close the issue of a merged item' },
   { key: 'flaky_issues', label: 'Issues for flaky checks' },
   { key: 'red_base_issues', label: 'Bug issues for a red base' },
-  { key: 'dependency_issues', label: 'Issues for red dependency updates and alerts' },
+  {
+    key: 'dependency_issues',
+    label: 'Issues for red dependency updates and alerts',
+  },
   { key: 'proposals', label: 'Proposals from reports' },
   { key: 'plan_issues', label: 'Planning sessions' },
+  { key: 'refine_issues', label: 'Refine runs' },
 ] as const;
 
 export type Switch = (typeof switches)[number]['key'];
@@ -44,11 +67,17 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   instanceSkip: boolean;
   skipLabels: string;
   planLabel: string;
+  refineLabel: string;
+  refineLimit: string;
   releases: boolean;
   candidateWorkflow: string;
   releaseWorkflow: string;
   test: boolean;
   testNeeds: string;
+  /** Empty is no rhythm. */
+  reviewEvery: string;
+  reviewAt: string;
+  reviewZone: string;
 };
 
 /** A repository that was just added: switched off, with nothing switched on. */
@@ -81,11 +110,17 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   proposals: r.proposals,
   plan_issues: r.plan_issues,
   planLabel: r.plan_label ?? '',
+  refine_issues: r.refine_issues ?? false,
+  refineLabel: r.refine_label ?? '',
+  refineLimit: r.refine_limit?.toString() ?? '',
   releases: r.release !== null,
   candidateWorkflow: r.release?.candidate_workflow ?? '',
   releaseWorkflow: r.release?.release_workflow ?? '',
   test: r.release?.test !== false,
   testNeeds: r.release?.test_needs?.join(', ') ?? '',
+  reviewEvery: r.rhythms?.[reviewKind]?.every_weeks.toString() ?? '',
+  reviewAt: r.rhythms?.[reviewKind]?.at ?? '',
+  reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? '',
 });
 
 const list = (text: string) =>
@@ -108,12 +143,24 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     proposals: d.proposals,
     plan_issues: d.plan_issues,
     plan_label: d.planLabel.trim() || null,
+    refine_issues: d.refine_issues,
+    refine_label: d.refineLabel.trim() || null,
+    refine_limit: d.refineLimit.trim() ? Number(d.refineLimit) : null,
     release: d.releases
       ? {
           candidate_workflow: d.candidateWorkflow.trim(),
           release_workflow: d.releaseWorkflow.trim(),
           test: d.test,
           test_needs: needs.length ? needs : null,
+        }
+      : null,
+    rhythms: d.reviewEvery.trim()
+      ? {
+          [reviewKind]: {
+            every_weeks: Number(d.reviewEvery),
+            at: d.reviewAt.trim(),
+            time_zone: d.reviewZone.trim(),
+          },
         }
       : null,
   };
@@ -138,20 +185,33 @@ export function describeRepository(r: Repository | null): string[] {
     return ['Not added'];
   }
   const skip = r.skip_labels;
-  const on: string[] = switches.filter((s) => r[s.key]).map((s) => s.label);
-  if (r.release) {
-    on.push('Releases');
-  }
+  const on = switchedOn(r);
+  const ended = r.old_labels_ended;
   const lines = [
     r.on ? 'Switched on' : 'Switched off',
     `User ${r.user}`,
     `Base ${r.base}`,
-    `Accept label ${r.accept_label ?? 'of the instance'}`,
-    `Skip labels ${skip === null ? 'of the instance' : skip.join(', ') || 'none'}`,
+    `Accept label ${r.accept_label === null ? 'of the instance' : inForce(r.accept_label, r.old_labels_ended)}`,
+    `Skip labels ${skip === null ? 'of the instance' : skip.map((l) => inForce(l, ended)).join(', ') || 'none'}`,
     `Switched on for it: ${on.join(', ') || 'nothing'}`,
   ];
   if (r.plan_label !== null) {
-    lines.push(`Plan label ${r.plan_label}`);
+    lines.push(`Plan label ${inForce(r.plan_label, r.old_labels_ended)}`);
+  }
+  if (r.refine_label != null) {
+    lines.push(`Refine label ${r.refine_label}`);
+  }
+  if (r.refine_limit != null) {
+    lines.push(`At most ${r.refine_limit} issues in a refine run`);
+  }
+  if (r.old_labels_ended) {
+    lines.push('The old label names agent:<action> no longer count');
+  }
+  const rhythm = r.rhythms?.[reviewKind];
+  if (rhythm) {
+    lines.push(
+      `Project review every ${rhythm.every_weeks} weeks at ${rhythm.at} (${rhythm.time_zone})`,
+    );
   }
   if (r.release) {
     const {
@@ -169,6 +229,81 @@ export function describeRepository(r: Repository | null): string[] {
   return lines;
 }
 
+/** When the next review is due, and why none starts. */
+export function rhythmStatus(status: ReadRhythm | undefined): string[] {
+  if (!status) {
+    return [];
+  }
+  const lines = [`Next review due ${exact(Date.parse(status.next_due))}.`];
+  if (status.reason) {
+    lines.push(`None starts: ${status.reason}.`);
+  }
+  if (status.skipped) {
+    lines.push(`The last one was skipped: ${status.skipped}.`);
+  }
+  return lines;
+}
+
+/** The keys of a repository that each form of its dialog saves together. */
+export const sections = {
+  branch: ['base', 'user'],
+  labels: ['accept_label', 'skip_labels', 'plan_label', 'refine_label', 'refine_limit'],
+  switched: switches.map((s) => s.key),
+  release: ['release'],
+  rhythm: ['rhythms'],
+} as const satisfies Record<string, readonly (keyof Repository)[]>;
+
+export type Section = keyof typeof sections;
+
+/** What the person changed of one form. */
+export function sectionChanges(
+  section: Section,
+  from: Repository,
+  draft: RepositoryDraft,
+): Partial<Repository> {
+  const keys: readonly string[] = sections[section];
+  return Object.fromEntries(
+    Object.entries(repositoryChanges(from, draft)).filter(([key]) => keys.includes(key)),
+  );
+}
+
+/** The fields of the release section, which the dispatcher names one by one. */
+const releaseFields = ['candidate_workflow', 'release_workflow', 'test_needs'];
+const rhythmFields = ['every_weeks', 'at', 'time_zone'];
+
+/** The field of a form a refusal is shown at; none when that form does not have it. */
+export function sectionField(section: Section, field: string): string {
+  const fields: readonly string[] =
+    section === 'release' ? releaseFields : section === 'rhythm' ? rhythmFields : sections[section];
+  return fields.includes(field) ? field : '';
+}
+
+/** What is switched on for a repository. */
+export function switchedOn(r: Repository): string[] {
+  const on: string[] = switches.filter((s) => r[s.key]).map((s) => s.label);
+  return r.release ? [...on, 'Releases'] : on;
+}
+
+/** The labels of a repository that are not those of the instance. */
+export function ownLabels(r: Repository): string[] {
+  const own: string[] = [];
+  if (r.accept_label !== null) {
+    own.push(`Accept ${inForce(r.accept_label, r.old_labels_ended)}`);
+  }
+  if (r.skip_labels !== null) {
+    own.push(
+      `Skip ${r.skip_labels.map((l) => inForce(l, r.old_labels_ended)).join(', ') || 'none'}`,
+    );
+  }
+  if (r.plan_label !== null) {
+    own.push(`Plan ${inForce(r.plan_label, r.old_labels_ended)}`);
+  }
+  if (r.refine_label != null) {
+    own.push(`Refine ${r.refine_label}`);
+  }
+  return own;
+}
+
 /** What is missing before the repository can be switched on. */
 export const missing = (repo: string, user: string) =>
   `Before it can be switched on, ${user} needs the grant: on server, run ` +
@@ -179,12 +314,9 @@ export const missing = (repo: string, user: string) =>
 export function consequences(
   repo: string,
   instanceAccept: string | null,
-  current: Repository | null,
+  current: Repository,
   next: Repository,
 ): string[] {
-  if (!current) {
-    return [`It starts switched off. ${missing(repo, next.user)}`];
-  }
   const notes: string[] = [];
   if (next.base !== current.base) {
     notes.push(
@@ -203,7 +335,8 @@ export function consequences(
   if (next.on && !current.on) {
     const label = next.accept_label ?? instanceAccept;
     notes.push(
-      `partition accepts issues ${label ? `with the label ${label}` : 'with the accept label'} ` +
+      `partition accepts issues ` +
+        `${label ? `with the label ${inForce(label, next.old_labels_ended)}` : 'with the accept label'} ` +
         `and starts agents on the workers of ${next.user}; their work is merged into ` +
         `${next.base} as the flow says.`,
     );
@@ -219,23 +352,22 @@ export function repositoryField(message: string): string {
   if (/there is no user/.test(message)) {
     return 'user';
   }
+  const rhythm = /\.rhythms\.[a-z-]+\.(every_weeks|at|time_zone)(?=:)/.exec(message);
+  if (rhythm) {
+    return rhythm[1];
+  }
   const key =
-    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|base|user)\b(?=:)/.exec(
+    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|base|user)\b(?=:)/.exec(
       message,
     );
   return key ? key[1] : '';
 }
 
-export const nameErrors = (repo: string, base: string, user: string): FieldErrors => {
-  const errors: FieldErrors = {};
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
-    errors['repo'] = 'Write the repository as owner/name.';
-  }
-  if (!base) {
-    errors['base'] = 'Write the branch the work is merged into.';
-  }
-  if (!user) {
-    errors['user'] = 'Write the user whose workers take the jobs.';
-  }
-  return errors;
-};
+/** Whether this is the name of a repository. */
+export const validName = (repo: string) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo);
+
+/** What goes and what stays when a repository is removed (docs/configuration.md). */
+export const removal = (repo: string) => [
+  `partition forgets the settings of ${repo}: base, user, labels, switches and release. It accepts no issue of it and starts no task.`,
+  'What stays: the repository on GitHub with its issues and pull requests, the events, merged items and figures partition recorded, the grants of its users and the clones of the workers. It can be added again and starts switched off.',
+];

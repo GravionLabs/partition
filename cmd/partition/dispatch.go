@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/restart"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/webauth"
@@ -209,10 +211,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	for _, warning := range repos.Current().UnknownNames() {
 		logger.Warn("config " + *configPath + ": " + warning)
 	}
-	run, week := settings.ObserveCostLimits()
-	if err := dispatcher.RecordObserveLimits(ctx, s, dispatcher.ObserveLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
-		fmt.Fprintf(stderr, "partition: %v\n", err)
-		return 1
+	for _, kind := range []string{flow.KindObserve, flow.KindProjectReview} {
+		run, week := settings.TaskCostLimits(kind)
+		if err := dispatcher.RecordCostLimits(ctx, s, kind, dispatcher.CostLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
 	}
 	var source *github.Source
 	if gh != nil {
@@ -222,6 +226,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		source.UseRepositories(func() github.Repositories { return repos.Current() })
 		source.UseItems(s)
+		source.UsePauses(s)
 		if gh.pinaxDir != "" {
 			if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {
 				fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -258,16 +263,26 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var plans dispatcher.PlanTracker
 	var proposals dispatcher.ProposalTracker
 	var releases dispatcher.ReleaseHost
+	var sync dispatcher.SyncHost
+	var refinements dispatcher.RefinementTracker
+	var marks dispatcher.MarkTracker
+	var rhythms dispatcher.RhythmHost
 	if gh != nil {
+		rhythms = gh.client
+		marks = gh.client
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
 		dependencies = gh.client
 		proposals = gh.client
 		releases = gh.client
+		sync = gh.client
+		refinements = gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
-		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases,
-		Issues: issues, Dependencies: dependencies, Plans: plans, Proposals: proposals,
+		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync,
+		Issues: issues, Dependencies: dependencies, Plans: plans, Proposals: proposals, Marks: marks,
+		Rhythms:     rhythms,
+		Refinements: refinements,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -285,7 +300,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		server, err := dispatcher.New(dispatcher.Options{
 			Store: s, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
 			Logger: logger, Blocked: blocked, BlockedOf: blockedOf, Web: webOptions,
-			Repositories: func() dispatcher.ReadRepositories { return repos.Current() },
+			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
+			ReachableRepositories: reachableRepositories(gh),
+			WorkerListener:        workerListener(pair, *listen),
 		})
 		if err != nil {
 			return nil, err
@@ -455,6 +472,36 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, "Stopped. Open leases expire unless their workers report again.")
 	return 0
+}
+
+// reachableRepositories is how the dispatcher lists the repositories of the
+// GitHub App; nil without one.
+func reachableRepositories(gh *githubSettings) func(context.Context) (protocol.ReachableRepositories, error) {
+	if gh == nil {
+		return nil
+	}
+	return gh.client.ReachableRepositories
+}
+
+// workerListener is how a worker reaches the dispatcher: under the name of
+// its certificate, which a worker pins, at the port of --listen.
+func workerListener(pair tls.Certificate, listen string) dispatcher.WorkerListener {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil || len(pair.Certificate) == 0 {
+		return dispatcher.WorkerListener{}
+	}
+	if leaf, err := x509.ParseCertificate(pair.Certificate[0]); err == nil {
+		switch {
+		case len(leaf.DNSNames) > 0:
+			host = leaf.DNSNames[0]
+		case len(leaf.IPAddresses) > 0:
+			host = leaf.IPAddresses[0].String()
+		}
+	}
+	return dispatcher.WorkerListener{
+		URL:         "https://" + net.JoinHostPort(host, port),
+		Fingerprint: dispatcher.Fingerprint(pair.Certificate[0]),
+	}
 }
 
 // loadWeb makes the sign-in of the web section.

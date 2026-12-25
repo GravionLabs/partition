@@ -79,12 +79,14 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 			}
 		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
+		mux.HandleFunc("GET "+protocol.PathRepositories, s.repositoriesHandler(opts.Verifier))
 		// The writes of a person (ADR 0007).
 		mux.HandleFunc("POST "+protocol.PathTakeOver, s.takeOverHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathSettings, s.changeSettingHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathPause, s.pauseHandler(opts.Verifier, true))
 		mux.HandleFunc("POST "+protocol.PathUnpause, s.pauseHandler(opts.Verifier, false))
 		mux.HandleFunc("POST "+protocol.PathPriority, s.priorityHandler(opts.Verifier))
+		mux.HandleFunc("POST "+protocol.PathWorkers, s.workerHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathSlots, s.slotsHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathGiveBack, s.giveBackHandler(opts.Verifier))
 	}

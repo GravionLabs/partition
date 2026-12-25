@@ -1,0 +1,305 @@
+# Glossary
+
+The words of partition. Use them in documents, issues, pull requests and prompts. Each term has one sentence, the names the command line, the protocol, the labels and the web app use for it, and the words to avoid. A new term belongs here.
+
+## Release, ready mark and version
+
+"Release" has meant three things. Each has a word of its own:
+
+| What is meant | Word |
+| :-- | :-- |
+| A person accepts the text of an issue | [ready mark](#ready-mark): a person *marks an issue as ready*; a [release record](#release-record) when the dispatcher writes the mark for them |
+| The software of a repository is published | [release](#release) |
+| partition itself is published and installed | [version](#version) of partition |
+
+Some commands and documents still say "release" for the first and the third; the names of commands, endpoints, labels and the web app stay as they are. The flow action `release` is a fourth use: it ends a [claim](#claim).
+
+## Terms
+
+### Accept label
+
+The accept label is the label an issue needs, together with its ready mark, to be accepted.
+
+Names: command line `--accept-label` and `settings labels`; protocol `accept_label`; labels `ready` unless another one is set; web app "Accept label".
+
+_Avoid_: ready label, approval label
+
+### Changeover
+
+The changeover is the time in which the old names `agent:<action>` of the labels of a repository count as the new names `partition:<action>`, until a person ends it.
+
+Names: command line `labels rename`, `settings repo set --old-labels-ended`; protocol `old_labels_ended`; labels `partition:auto`, `partition:plan`, `partition:proposal`; web app none, the names in force are shown in the settings.
+
+_Avoid_: migration, transition
+
+### Candidate
+
+A candidate is the commit of a release, and what is built from it, that is tried before a person approves the release.
+
+Names: command line `release status` and `release approve`; protocol `candidate`; labels none; web app "Candidate workflow" in the settings.
+
+_Avoid_: release candidate for any other build, snapshot
+
+### Claim
+
+A claim is a name that only one item of a repository holds at a time, until a given time.
+
+Names: command line none; protocol none, the events are `item.claimed`, `item.claim_refused` and `item.claim_released`; labels none; web app none.
+
+_Avoid_: lock, lease, taking a job (which is a lease)
+
+### Fencing token
+
+A fencing token is the growing number of a lease, by which the dispatcher refuses a worker whose lease no longer holds.
+
+Names: command line none; protocol `fencing_token`; labels none; web app none.
+
+_Avoid_: lease token, token alone (tokens of workers and persons are something else)
+
+### Flow
+
+A flow is the code that decides what follows an event of an item.
+
+Names: command line `flows` in `partition.yaml`; protocol `flow`, and `/v1/flows`; labels `flow:<name>` where a route names one; web app none.
+
+_Avoid_: workflow (a file of GitHub Actions), pipeline, process
+
+### Gate
+
+A gate is a named condition that a merge must meet.
+
+Names: command line `flows.<name>.gates` in `partition.yaml`; protocol `gates` of `/v1/flows`; labels none; web app none. "The gate" of a repository also means its check script, such as `scripts/verify.sh`: say "check script" where both could be meant.
+
+_Avoid_: check (a run on the code host), rule
+
+### Give back
+
+To give back is to let partition go on with an item that was handed over.
+
+Names: command line `item resume`; protocol `/v1/give-back`, the event `item.resumed` and the MCP tool `give_back`; labels none, `agent:handover` is removed; web app the button "Give back to partition", and "Given back to partition" in the timeline.
+
+_Avoid_: resume (only as the name of the command), retry, unpause
+
+### Handover
+
+A handover is the passing of an item to a person, who has to decide or act.
+
+Names: command line "Handed over" in `partition status`; protocol the step `handover`; labels `agent:handover`; web app "Handover" under "Needs you" and "Handed over" (`needs_person` of a release means that a release waits for a person).
+
+_Avoid_: escalation, parked, blocked (an item that waits for a blocker)
+
+### Harness
+
+A harness is the program that runs the agent of a session, such as Claude Code.
+
+Names: command line `harnesses` in `worker.yaml`; protocol `harness` and `harnesses`; labels none; web app none.
+
+_Avoid_: agent, model, tool
+
+### Item
+
+An item is an issue as partition delivers it, with its state in the dispatcher.
+
+Names: command line `partition item`; protocol `item` and `items`; labels none; web app "item".
+
+_Avoid_: ticket, card, task (a session without an issue)
+
+### Job
+
+A job is one session that the dispatcher queues for a worker.
+
+Names: command line "waiting" and "running" in `partition status`; protocol `job` and `job_id`; labels none; web app none, it shows waiting and running sessions.
+
+_Avoid_: task, run, work item
+
+### Kind of work
+
+A kind of work is what an issue asks for, such as a delivery or a report, and decides which flow and policy it takes.
+
+Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them (named kinds with labels of their own are planned, [#380](https://github.com/GravionLabs/partition/issues/380)); web app none.
+
+_Avoid_: issue type, category
+
+### Lease
+
+A lease is the right of one worker to run a job, for a limited time that its heartbeats extend.
+
+Names: command line "running" in `partition status`; protocol `lease_id`, `lease_expires_at` and `lease_lost`; labels none; web app none.
+
+_Avoid_: lock, claim, reservation
+
+### Policy
+
+A policy is the settings a flow decides by, such as its steps, tiers, budget and gates.
+
+Names: command line `flows.<name>` in `partition.yaml`; protocol `policy` of a route in `/v1/flows`; labels none; web app none.
+
+_Avoid_: profile, configuration (the whole file), flow
+
+### Proposal
+
+A proposal is an issue that partition wrote and that nobody has marked as ready.
+
+Names: command line `settings repo set --proposals`; protocol the events `proposal.written` and `proposal.skipped`; labels `partition:proposal`; web app "Proposals from reports" in the settings.
+
+_Avoid_: suggestion, draft
+
+### Read side
+
+The read side is the state and the event stream that a display reads.
+
+Names: command line `token create-read` and `partition mcp`; protocol `/v1/state` and `/v1/events`, with a read token; labels none; web app none, it is a reader of it.
+
+_Avoid_: API alone, dashboard
+
+### Ready mark
+
+A ready mark is the comment by which a person accepts the current text of an issue, written by that person or, with a [release record](#release-record), by partition's app for them.
+
+Names: command line `issue ready`; protocol none; labels none, it goes with the accept label; web app "ready mark".
+
+_Avoid_: release (of an issue), approval
+
+### Release record
+
+A release record is the event in which the dispatcher records that a person released the text of an issue, so that a ready mark of partition's app counts for it.
+
+Names: command line none; protocol none; labels none; web app none. In the log `issue.released`.
+
+_Avoid_: release alone
+
+### Release
+
+A release is the publishing of the software of a repository, from a chosen commit to the published result.
+
+Names: command line `partition release`; protocol `releases`; labels none; web app "Releases".
+
+_Avoid_: release for the ready mark or for a version of partition, deployment
+
+### Route
+
+A route is the rule that chooses the policy of an item by its repository or a label.
+
+Names: command line `routes` in `partition.yaml`; protocol `routes` of `/v1/flows`; labels the one a route names; web app none.
+
+_Avoid_: mapping, rule alone
+
+### Session
+
+A session is one run of a coding agent on a worker, which does one job.
+
+Names: command line "running" in `partition status`; protocol `session` and the events of a session; labels none; web app "session" (its sign-in also speaks of a session).
+
+_Avoid_: run (of a workflow), agent, task
+
+### Share
+
+A share is the number of slots of a worker that are kept for one repository.
+
+Names: command line `shares` in `worker.yaml` and in the settings of a worker; protocol `shares` of the settings and `repos` of a pull; labels none; web app none.
+
+_Avoid_: quota, limit
+
+### Slot
+
+A slot is room for one session at a time on a worker.
+
+Names: command line `partition slots`; protocol `slots` and `free_slots`, and `/v1/slots`; labels none; web app "Slots".
+
+_Avoid_: thread, capacity
+
+### Station
+
+A station is one stage of the line from an idea to software in operation, such as intake, build or merge.
+
+Names: command line none; protocol none; labels none; web app none.
+
+_Avoid_: stage, step (of a flow)
+
+### Step
+
+A step is the place an item has in its flow.
+
+Names: command line "step" in `partition item show`; protocol `step`; labels none; web app "step".
+
+_Avoid_: status, state (all of what is stored of an item), station
+
+### Take over
+
+To take over is for a person to stop the delivery of an item in work and have it handed over to them.
+
+Names: command line `item take`; protocol `/v1/take-over` and the event `item.taken_over`; labels `agent:handover` afterwards; web app "Hand over to poimen".
+
+_Avoid_: cancel, assign, claim
+
+### Task
+
+A task is a session that delivers no issue.
+
+Names: command line `partition task`; protocol `tasks`; labels none; web app none.
+
+_Avoid_: item, job
+
+### Project review
+
+A project review is a task that reports where a repository stands as a project, what is missing and what comparable projects offer; a second session checks the report.
+
+Names: command line `task start project-review`; protocol `project_review`; labels none; web app none.
+
+_Avoid_: project audit, `flow:review` (which reviews an application for an issue)
+
+### Rhythm
+
+A rhythm is how often, set per repository, the dispatcher starts a task of a kind by itself: every so many weeks at a time of day of a time zone.
+
+Names: command line `settings repo set --review-every`; protocol `rhythms` and `rhythm.noted`; labels none; web app "Review rhythm".
+
+_Avoid_: schedule (which is that of the slots of a worker), timer, cron
+
+### Refinement
+
+A refinement is what a `refine` task returns for one issue: a verdict, the title, body and blockers it should have, and the questions a person has to decide.
+
+Names: command line `task start refine`; protocol `refinement`; labels none; web app none.
+
+_Avoid_: plan (which is the comment of a planning task), review
+
+### Collecting issue
+
+A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run.
+
+Names: command line none; protocol `refine.listed`, `refine.shown` and the reason `refinement`; labels `partition:refinement`; web app none.
+
+_Avoid_: summary issue, refinement issue
+
+### Refine run
+
+A refine run is the refinement of several issues of one repository together, with one `refine` task for each.
+
+Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switch "Refine runs" and the fields "Refine label" and "Issues of a refine run".
+
+_Avoid_: batch, refinement (which is the result for one issue)
+
+### Tier
+
+A tier is the model strength a session runs with, `standard` or `strong`.
+
+Names: command line `flows.<name>.roles.<role>.tier` in `partition.yaml`; protocol `tier`; labels none; web app none.
+
+_Avoid_: level, model (a harness names a model per tier)
+
+### Version
+
+A version of partition is one published state of its binary, which a person installs on a machine.
+
+Names: command line `partition version` and `partition update`; protocol `version` of a worker; labels none; web app none. A flow and the software of a repository have versions too: say whose version is meant.
+
+_Avoid_: release of partition
+
+### Worker
+
+A worker is the process on a machine that runs jobs of its user as sessions.
+
+Names: command line `partition worker`; protocol `worker`, and `/v1/register`; labels `needs:<tag>` asks for a worker with that tag; web app "Workers".
+
+_Avoid_: runner, agent, executor

@@ -30,7 +30,7 @@ func TestSetReposSwitchesOffWhatIsLeftOut(t *testing.T) {
 	}
 	// What items in work need stays; what starts something new does not.
 	if after.Users()["o/a"] != "u" || after.Base("o/a") != "main" || !after.CloseIssues("o/a") ||
-		after.PlanLabel("o/a") != "" || len(after.ReleaseRepositories()) != 0 {
+		len(after.PlanLabels("o/a")) != 0 || len(after.ReleaseRepositories()) != 0 {
 		t.Errorf("o/a switched off: %+v", after.Repos)
 	}
 	if _, err := after.TaskPolicy("o/a", flow.KindObserve); err == nil {
@@ -43,7 +43,7 @@ func TestSetReposSwitchesOffWhatIsLeftOut(t *testing.T) {
 	}
 	plan = "other"
 	back := live.Current()
-	if !back.Accepting("o/a") || back.PlanLabel("o/a") != "plan" || len(back.Repos) != 2 {
+	if !back.Accepting("o/a") || !slices.Equal(back.PlanLabels("o/a"), []string{"plan"}) || len(back.Repos) != 2 {
 		t.Errorf("o/a switched on again: %+v", back.Repos)
 	}
 }

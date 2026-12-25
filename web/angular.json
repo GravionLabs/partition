@@ -21,9 +21,9 @@
               "node_modules/primeicons/primeicons.css",
               "node_modules/@gravionlabs/helix-ui/tokens.css",
               "node_modules/@gravionlabs/helix-ui/styles.css",
-              "node_modules/@gravionlabs/helix-shell/styles.css",
-              "node_modules/@gravionlabs/helix-shell/globals.css",
-              "node_modules/@gravionlabs/helix-app/styles.css"
+              "node_modules/@gravionlabs/helix-app/styles.css",
+              "node_modules/@gravionlabs/helix-app/web.css",
+              "node_modules/@gravionlabs/helix-app/web-globals.css"
             ]
           },
           "configurations": {
@@ -35,7 +35,7 @@
               },
               "outputHashing": "all",
               "budgets": [
-                { "type": "initial", "maximumWarning": "1.5MB", "maximumError": "2MB" },
+                { "type": "initial", "maximumWarning": "1.33MB", "maximumError": "1.35MB" },
                 { "type": "anyComponentStyle", "maximumWarning": "8kB", "maximumError": "16kB" }
               ]
             },
