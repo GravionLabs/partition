@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts); Code scanning alerts, for the [issue of code scanning alerts](#code-scanning-alerts); Secret scanning alerts, for the [notice of secret scanning alerts](#secret-scanning-alerts) |
-| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -38,7 +38,7 @@ partition has no app of its own and no default: each instance uses the app of th
 
 The app must be installed on every configured repository and on every repository a `Requires:` line names.
 
-A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else; a [release](flow.md#the-release-pull-request-and-the-approval) creates and deletes its branch, opens, comments on and closes its pull request and merges it with that third one. The start of a candidate workflow uses a fourth that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows.
+A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else, which also [deletes the branch of a merged pull request](#the-branch-of-a-merged-pull-request); a [release](flow.md#the-release-pull-request-and-the-approval) creates and deletes its branch, opens, comments on and closes its pull request and merges it with that third one. The start of a candidate workflow uses a fourth that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows.
 
 **Actions: write** is new with releases. Add it under **Permissions** of the app and accept the request on the installation. Until then a release with a `--candidate-workflow` waits in `building`, and `partition release status` says that the app needs the permission Actions: write.
 
@@ -407,6 +407,20 @@ With `--close-issues` on for a repository ([configuration.md](configuration.md))
 `Close(item, pull)` reads the issue and leaves it alone when it is closed already, gone or transferred. Else it writes one comment that names the pull request, then closes the issue as completed. The comment starts with the mark `<!-- partition: closed by #<pr> -->`; a repeat after a failed close finds it and writes no second one. Both reads are conditional.
 
 After the close the reader reads this repository once, items and pull requests, so an issue that waited only for this one is accepted without waiting for the interval. The reaction loop does not wait for that read. Closes before the read begins share it, and the interval goes on as before. During a rate limit nothing is read; the read after the reset covers it. Each such read is logged as `reading at once`, and its calls are in the counts.
+
+## The branch of a merged pull request
+
+After the pull request of an item is merged, by the dispatcher or by a person, the dispatcher deletes its branch, unless `--delete-branches=false` is set for the repository ([configuration.md](configuration.md)). Leave GitHub's setting `delete_branch_on_merge` off: it also deletes `release/next` when its release pull request is merged.
+
+`DeleteMergedBranch(repo, pr, base)` reads the pull request and keeps the branch, and says why, when it is:
+
+- in another repository,
+- the default branch or the `base` of the repository,
+- protected, by a branch protection or a ruleset,
+- the base or the head of another open pull request,
+- or no longer at the head that was merged.
+
+Else it deletes the ref (`DELETE /repos/{repo}/git/refs/heads/{branch}`) with the token of the merge, so no token gets a new right. GitHub deletes a ref without a condition on its commit, so the ref is read right before. A branch that is gone already counts as done. GitHub restores a deleted branch from the page of its pull request.
 
 ## The code host
 

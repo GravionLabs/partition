@@ -440,6 +440,11 @@ type CodeHost struct {
 	// first.
 	failMerge   error
 	mergeAnyway bool
+	// deletions are the calls of DeleteMergedBranch; failDelete, when set,
+	// fails them, and keepBranches is why each keeps the branch.
+	deletions    []BranchDeletion
+	failDelete   error
+	keepBranches string
 	// faults are the issues of the faults of releases; failFaults, when set,
 	// fails their writes, and lose lets a create succeed and fail after.
 	faults     []*FaultIssue
@@ -1255,4 +1260,50 @@ func (t *Tracker) ReportCodeScanning(_ context.Context, repo string, r events.Co
 	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.Number}, Kind: WriteCodeScanningIssue,
 		Text: repo + " " + r.Label + " " + strings.Join(numbers, ",")})
 	return issue.Number, nil
+}
+
+// BranchDeletion is one call of DeleteMergedBranch.
+type BranchDeletion struct {
+	Repo string
+	Pull int
+	Base string
+}
+
+// FailBranchDeletions makes DeleteMergedBranch fail with err; nil takes it
+// back.
+func (h *CodeHost) FailBranchDeletions(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failDelete = err
+}
+
+// KeepBranches makes DeleteMergedBranch keep every branch, saying why; empty
+// takes it back.
+func (h *CodeHost) KeepBranches(why string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.keepBranches = why
+}
+
+// BranchDeletions returns the calls that did not fail, in order.
+func (h *CodeHost) BranchDeletions() []BranchDeletion {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.deletions)
+}
+
+// DeleteMergedBranch records the call and names the branch of the pull
+// request.
+func (h *CodeHost) DeleteMergedBranch(_ context.Context, repo string, number int, base string) (string, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	switch {
+	case !ok:
+		return "", "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	case h.failDelete != nil:
+		return p.branch, "", h.failDelete
+	}
+	h.deletions = append(h.deletions, BranchDeletion{Repo: repo, Pull: number, Base: base})
+	return p.branch, h.keepBranches, nil
 }

@@ -18,6 +18,7 @@ type ReactorRepositories interface {
 	ReleaseRepositories() []string
 	StartsByMilestone(repo string) bool
 	CloseIssues(repo string) bool
+	DeleteBranches(repo string) bool
 	FlakyIssues(repo string) bool
 	// Accepting says whether new tasks start for the repository.
 	Accepting(repo string) bool
@@ -96,6 +97,9 @@ func (f fixedReactor) StartsByMilestone(repo string) bool {
 	return slices.Contains(f.r.milestoneRepos, repo)
 }
 func (f fixedReactor) CloseIssues(repo string) bool { return f.r.closeIssues(repo) }
+func (f fixedReactor) DeleteBranches(repo string) bool {
+	return f.r.deleteBranches != nil && f.r.deleteBranches(repo)
+}
 func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
 }

@@ -28,7 +28,7 @@ const eventRestartWaiting = "item.restart_waiting"
 
 // timed says whether a failed write of the kind is tried again by time.
 func timed(kind string) bool {
-	return kind == writeClose || kind == writeUnmark || kind == flow.ActionCloseRelease || kind == flow.ActionPublishReport
+	return kind == writeClose || kind == writeDeleteBranch || kind == writeUnmark || kind == flow.ActionCloseRelease || kind == flow.ActionPublishReport
 }
 
 // closeHistory is what the log of an item says about the closes of its issue.

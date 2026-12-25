@@ -148,6 +148,9 @@ type Repo struct {
 	// CloseIssues makes a merge by the dispatcher close the issue. GitHub does
 	// it itself only when Base is the default branch.
 	CloseIssues bool `yaml:"close_issues" json:"close_issues"`
+	// DeleteBranches makes the dispatcher delete the branch of a merged pull
+	// request of an item; nil is true.
+	DeleteBranches *bool `yaml:"delete_branches" json:"delete_branches,omitempty"`
 	// FlakyIssues makes the dispatcher create an issue for a flaky check.
 	FlakyIssues bool `yaml:"flaky_issues" json:"flaky_issues"`
 	// RedBaseIssues makes a base that turns red start a task whose session
@@ -1128,6 +1131,13 @@ func (f *File) Base(repo string) string {
 func (f *File) CloseIssues(repo string) bool {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	return i >= 0 && f.Repos[i].CloseIssues
+}
+
+// DeleteBranches reports whether the dispatcher deletes the branch of a merged
+// pull request in a repository; false for one that is not listed.
+func (f *File) DeleteBranches(repo string) bool {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	return i >= 0 && (f.Repos[i].DeleteBranches == nil || *f.Repos[i].DeleteBranches)
 }
 
 // FlakyIssues reports whether the dispatcher creates issues for the flaky
