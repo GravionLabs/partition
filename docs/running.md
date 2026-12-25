@@ -52,7 +52,7 @@ The pictures in `docs/images/` are taken from the demo, so they show invented na
 scripts/screenshots.sh
 ```
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the control room, the board, the list of items, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room and the list of items also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the control room, the board, the list of items, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board and the list of items also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
 Take the pictures again, and commit them, after every change of the web app (`web/`) or of the data of the demo (`internal/demo/`). CI does not compare them.
 
@@ -670,6 +670,8 @@ compose up -d
 compose logs -f dispatcher
 ```
 
+The compose file checks the [health](#health) of the dispatcher every 10 s with `partition health` in the container, as the image has no shell; `compose ps` shows the result.
+
 The [workers](#6-start-the-workers) connect to `https://<server name>:8443` as to the binary. To [read the state](#read-the-state) from the container, put a read token into the directory:
 
 ```sh
@@ -831,6 +833,17 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
 Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+
+## Health
+
+`GET /healthz` of the dispatcher says whether it works, not only whether it runs: [what is checked](read.md#health). It needs no token. `partition health` asks it and ends with 0, or with 1 and the failing parts, for example `partition: failing: reader`; also when nothing answers within `--timeout` (10 s). A person or a monitor asks a dispatcher that [runs as a service](#run-as-services), on `server` or from another machine, with the certificate of [step 2](#2-certificate-on-server) or with its fingerprint:
+
+```sh
+partition health --dispatcher https://<server name>:8443 --cert /home/<you>/.config/partition/dispatcher.crt
+curl --cacert dispatcher.crt https://<server name>:8443/healthz
+```
+
+The unit of the dispatcher does not use the check: a restart brings back neither a database nor GitHub. Only [the compose file](#the-dispatcher-in-a-container) does, so `docker compose ps` shows `healthy` or `unhealthy`; it restarts nothing.
 
 ## Ask from a coding agent
 
@@ -1166,11 +1179,17 @@ The page **Labels** has the two [labels of the instance](configuration.md#settin
 
 ### The board
 
-**Board** in the navigation shows the open items by step, in two swimlanes across all columns: **Running** above, the items of which a session holds a lease, and **Waiting** below, every other open item, also one in `checks`, `merge` or `handover`. A lane has its name and the number of its cards, which stay in view while the board scrolls sideways; a lane without a card says so.
+**Board** in the navigation shows the open items by step, in two swimlanes across all columns: **Running** above, the items of which a session holds a lease, and **Waiting** below, every other open item, also one in `checks`, `merge` or `handover`. A lane has its name and the number of its cards, which stay in view while the board scrolls sideways; a lane without a card says so. A cell without a card is a thin line.
 
-There is one column per step that has an item, whose header has both numbers, such as `implement: 4 running, 13 waiting`, in the order of the flow (`new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`), and `handover` last. A step the app does not know, as of another flow, gets a column under its name before `handover`. A card has number and title, and the repository when more than one is shown; it opens the [page of the item](#the-page-of-an-item), and the small icon beside it opens the issue on GitHub in a new tab. A running card names its worker and when the session started. A waiting card says [why its job waits](read.md#why-a-job-waits) and since when it is queued; without a job it says what its step waits for, such as the checks, the merge or a person.
+There is one column per step that has an item, whose header has the name of the step and both numbers, such as `implement`, `4 running, 13 waiting`. The order comes from the [flows](read.md#flows-and-routes) and versions the items on the board follow; steps of kind `person`, such as `handover`, come last. Several flows are merged: they are taken by name, the latest version first, and a step the earlier ones do not name stands after the step before it in its own flow, before the first step they share if there is none, and at the end if they share none. A step no flow names gets a column before those for a person. As long as the app has no answer of `GET /v1/flows`, the order is `new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`, then every other step by name, and `handover`.
 
-In **Running** the first started card is on top, in **Waiting** the one that waits longest, with [high priorities above and low ones below](#priority-in-the-web-app) in each column. The state does not say since when an item without a job waits, so such cards follow those with a job, by repository and number. Merged items get no card, only their count, which as **Merged items** links to the [list of them](#all-items), and so do answered [reports](flow.md#the-report-flow), items whose issue was [closed or taken back](read.md#what-an-item-is) or whose repository is no longer configured. The repository filter narrows cards and all numbers. Many columns scroll sideways inside the board.
+**Group by** replaces the two lanes with one per **Repository** or per **User**, each with its name as a heading; in a cell the running cards stand above the waiting ones. The choice is in the address (`?group=repo`, `?group=user`).
+
+Below 640 px the board is one list per step, the running cards above the waiting ones, and nothing scrolls sideways; grouped, the lists of each group follow its heading.
+
+A card has number and title, and the repository when more than one is shown and the board is not grouped by it; it opens the [page of the item](#the-page-of-an-item), and the small icon beside it opens the issue on GitHub in a new tab. A running card names its worker and when the session started. A waiting card says [why its job waits](read.md#why-a-job-waits) and since when it is queued; without a job it says what its step waits for, such as the checks, the merge or a person.
+
+In **Running** the first started card is on top, in **Waiting** the one that waits longest, with [high priorities above and low ones below](#priority-in-the-web-app) in each column. The state does not say since when an item without a job waits, so such cards follow those with a job, by repository and number. Merged items get no card, only their count, which as **Merged items** links to the [list of them](#all-items), and so do answered [reports](flow.md#the-report-flow), items whose issue was [closed or taken back](read.md#what-an-item-is) or whose repository is no longer configured. The repository filter narrows cards and all numbers. From 640 px on, many columns scroll sideways inside the board.
 
 ### The workers
 
@@ -1819,7 +1838,7 @@ partition refine show acme/website
 partition refine discard acme/website
 ```
 
-`refine start` begins a [refine run](flow.md#refine-runs) with the open PBIs and bugs that have the label `partition:refine`, or with the named issues, and prints what it took and what it left out, with the reason. It needs `PARTITION_DATABASE_URL` and your GitHub login (`GH_TOKEN` or `gh auth login`); the running dispatcher starts the tasks. `refine show` prints the open run with the state of each issue, and when the next run [starts by itself](flow.md#runs-that-start-by-themselves) or why none does; `partition task show` prints the result of one task. When all tasks have ended, the dispatcher writes the results and questions into one [collecting issue](github-app.md#the-collecting-issue), and `refine show` names it. `refine discard` ends the run, so that a new one can start.
+`refine start` begins a [refine run](flow.md#refine-runs) with the open PBIs and bugs that have the label `partition:refine`, or with the named issues, and prints what it took and what it left out, with the reason. It needs `PARTITION_DATABASE_URL` and your GitHub login (`GH_TOKEN` or `gh auth login`); the running dispatcher starts the tasks. `refine show` prints the open run with the state of each issue, and when the next run [starts by itself](flow.md#runs-that-start-by-themselves) or why none does; `partition task show` prints the result of one task. When all tasks have ended, the dispatcher writes the results and questions into one [collecting issue](github-app.md#the-collecting-issue), and `refine show` names it. Answer its questions in a comment there, in your own words; a session [works the answers in](flow.md#answers-in-the-collecting-issue) about 2 minutes after your last one. `refine discard` ends the run, so that a new one can start.
 
 ### Review a project
 

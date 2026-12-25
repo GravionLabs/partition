@@ -104,6 +104,14 @@ Names: command line `harnesses` in `worker.yaml`; protocol `harness` and `harnes
 
 _Avoid_: agent, model, tool
 
+### Health
+
+The health of the dispatcher says of each of its parts, the store, the reaction loop and the reader of GitHub, whether it is `ok` or `failing`.
+
+Names: command line `health`; protocol `GET /healthz` with the parts `store`, `reactor` and `reader`; labels none; web app none.
+
+_Avoid_: liveness, status (that is `partition status`, the state of the items)
+
 ### Item
 
 An item is an issue as partition delivers it, with its state in the dispatcher.
@@ -284,9 +292,17 @@ _Avoid_: plan (which is the comment of a planning task), review
 
 A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run.
 
-Names: command line none; protocol `refine.listed`, `refine.shown` and the reason `refinement`; labels `partition:refinement`; web app none.
+Names: command line none; protocol `refine.listed`, `refine.shown`, `refine.commented`, `refine.answered` and the reason `refinement`; labels `partition:refinement`; web app none.
 
 _Avoid_: summary issue, refinement issue
+
+### Answer
+
+An answer is a comment in a collecting issue, of an author with write access, that holds more than release lines; a `refine-answers` task works it into the proposed texts.
+
+Names: command line none; protocol `refine.commented`, `refine.answered` and the result shape `refine_answers`; labels none; web app none.
+
+_Avoid_: reply, feedback
 
 ### Refine run
 

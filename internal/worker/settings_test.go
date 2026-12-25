@@ -270,8 +270,11 @@ func TestANewTimeLimitDoesNotChangeARunningSession(t *testing.T) {
 	f.queue("owner/repo", 1)
 	// The next session is stopped at the new limit, the running one is not.
 	f.idleResults(1)
-	f.release("repo")
-	f.release("repo")
+	// The stopped session may have ended before it left its marker, so every
+	// marker there is gets released.
+	for range f.started()["repo"] {
+		f.release("repo")
+	}
 	f.idleResults(2)
 	f.dispatcher.snapshot(func() {
 		first, second := f.dispatcher.results[0], f.dispatcher.results[1]

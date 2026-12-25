@@ -1,7 +1,16 @@
 import { item, state } from '../../testing/dispatcher';
 import { needsYou } from './needs';
 import { relative } from './time';
-import { board, poimenLink, repositories, room, silent, waitReason } from './view';
+import type { ReadFlows } from '../data/read';
+import {
+  board,
+  poimenLink,
+  repositories,
+  room,
+  silent,
+  stepsInOrder,
+  waitReason,
+} from './view';
 
 const lease = (number: number, since: string) => ({
   job: `job-${number}`,
@@ -203,6 +212,76 @@ describe('board', () => {
 
     expect(numbers(column.running)).toEqual([2]);
     expect(numbers(column.waiting)).toEqual([3]);
+  });
+});
+
+describe('stepsInOrder', () => {
+  const flows = (named: Record<string, string[][]>): ReadFlows => ({
+    version: 1,
+    flows: Object.entries(named).map(([name, versions]) => ({
+      name,
+      latest: versions.length,
+      versions: versions.map((steps, i) => ({
+        version: i + 1,
+        steps: steps.map((step) => ({ name: step, kind: 'wait' as const })),
+        transitions: [],
+      })),
+    })),
+    routes: [],
+  });
+  const all = flows({
+    default: [
+      ['implement', 'checks', 'merge'],
+      ['implement', 'repair', 'checks', 'merge'],
+    ],
+    report: [['triage', 'implement', 'publish']],
+  });
+  const v = (name: string, version: number) => ({ name, version });
+
+  it('merges the flows of the items, the latest version first', () => {
+    const steps = ['merge', 'publish', 'checks', 'triage', 'repair', 'implement'];
+    const used = [v('report', 1), v('default', 1), v('default', 2), v('default', 2)];
+
+    expect(stepsInOrder(steps, all, used)).toEqual([
+      'triage',
+      'implement',
+      'publish',
+      'repair',
+      'checks',
+      'merge',
+    ]);
+  });
+
+  it('takes the version the items follow', () => {
+    expect(stepsInOrder(['checks', 'repair'], all, [v('default', 1)])).toEqual([
+      'checks',
+      'repair',
+    ]);
+    expect(stepsInOrder(['checks', 'repair'], all, [v('default', 2)])).toEqual([
+      'repair',
+      'checks',
+    ]);
+  });
+
+  it('puts an unnamed handover after a step a flow names for a person', () => {
+    const named = flows({ default: [['implement', 'approval']] });
+    named.flows[0].versions[0].steps[1].kind = 'person';
+
+    expect(stepsInOrder(['handover', 'approval'], named, [v('default', 1)])).toEqual([
+      'approval',
+      'handover',
+    ]);
+  });
+
+  it('keeps the order of today for what no flow names, handover last', () => {
+    const used = [v('unknown', 1)];
+
+    expect(stepsInOrder(['handover', 'zebra', 'merge', 'checks'], all, used)).toEqual([
+      'checks',
+      'merge',
+      'zebra',
+      'handover',
+    ]);
   });
 });
 

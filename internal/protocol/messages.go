@@ -69,6 +69,9 @@ const (
 	ResultProjectReview = "project_review"
 	// ResultRefinement is the result of a refine task (see Refinement).
 	ResultRefinement = "refinement"
+	// ResultRefineAnswers is the result of the task that works the answers of
+	// a person into the texts of a refine run (see RefinementAnswers).
+	ResultRefineAnswers = "refine_answers"
 )
 
 // Message is a request or response of the protocol.

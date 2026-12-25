@@ -9,7 +9,7 @@ A job is a flow-agnostic session. The protocol knows no roles of a flow: `role` 
 Every route of the dispatcher, with who may call it and its schemas, is in the [reference of endpoints](endpoints.md); the events of the log are in the [reference of events](events.md).
 
 - HTTPS, `POST`, JSON bodies in UTF-8.
-- `Authorization: Bearer <token>` on every request. The token names the user and the worker, so no message carries an identity of its own that could claim another one.
+- `Authorization: Bearer <token>` on every request of an exchange. The token names the user and the worker, so no message carries an identity of its own that could claim another one.
 - A protocol answer, also a refused registration and `lease_lost`, has status 200, except a refused `result`, which has status 409 with the body `lease_lost`. An invalid message has status 400. A missing token has status 401; outside `register`, an unknown or revoked token has status 401 too.
 - An answer that is no protocol message is `{"error":"<message>"}`, with status 400 for an invalid message, also a body over 8 MiB, 401 for the token, 500 for a failure of the dispatcher and 503 past `request_timeout`.
 - A worker takes a 401 on `heartbeat`, `events` or `result` as a lost lease, since an unknown or revoked token holds none.
@@ -22,6 +22,8 @@ Every route of the dispatcher, with who may call it and its schemas, is in the [
 | `heartbeat` | `/v1/heartbeat` | [`heartbeat.schema.json`](../schema/protocol/heartbeat.schema.json) |
 | `events` | `/v1/events` | [`events.schema.json`](../schema/protocol/events.schema.json) |
 | `result` | `/v1/result` | [`result.schema.json`](../schema/protocol/result.schema.json) |
+
+The listener also answers [`GET /healthz`](read.md#health), which is no exchange: it takes no token and no body.
 
 ## Rules for every message
 
@@ -413,6 +415,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
 | `refinement` | `verdict` (`fine`, `changed` or `questions`), `text_sha256`, `title` (256 characters, one line), `body` (60,000), `blockers` (at most 20, each `#<n>` or `<owner>/<repo>#<n>`), `size` (`S`, `M` or `L`), `same_files` (at most 50 issues), optional `parts` (2 to 10; each `title`, `body`, `blockers`, also `part <n>` for an earlier one) and `questions` (at most 10; each `question` (500), `options` (2 to 6, 500 each), `recommendation` (the number of an option) and `reason` (500)) |
+| `refine_answers` | `questions` (each `number`, `state` `answered` or `open`, and `text`, one line of at most 500 characters: the decision, or what is unclear), `issues` (each `issue` and the complete `title`, `body`, `blockers`, `size`, `same_files` and optional `parts`, with the limits of `refinement`) and `new_questions` (each `issue` and a question as in `refinement`) |
 | `investigation` | `report` with `summary` (2000 characters), `sections` (at most 6; `title` 100, `text` 1500), `findings` (at most 20; `severity` `critical`, `high`, `medium` or `low`, `security`, `title` 100, `place` 200, `evidence` 600, `proposal` 500), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
 | `project_review` | `report` with `summary` (2000 characters), `findings` (at most 20; `part` `state`, `gap`, `improvement` or `comparison`, `severity`, `security`, `title` 100, `evidence` 600, `proposal` 500, `size` `S`, `M` or `L`; a `comparison` has a `url` (300), every other part a `path` (200) and a full `commit`), `projects` (at most 10; `name` 100, `url` 300), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
 | `report_check` | `checks`, at most 20; each `finding` (its number, from 1), `confirmed` and, optional, `security` and `note` (200) |
@@ -422,7 +425,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 `proposals` is the result of the [learn task](flow.md#learning-from-findings). Like `report` it refuses any field it does not name ([`result-proposals.schema.json`](../schema/protocol/result-proposals.schema.json)), and a worker of an earlier version ends such a session as `failed`.
 
-`report` is the result of the [watching session](flow.md#observing-a-period). Like the six other strict shapes of the ten, `investigation`, `report_check`, `project_review`, `proposals`, `refinement` and `candidate_report`, it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
+`report` is the result of the [watching session](flow.md#observing-a-period). Like the seven other strict shapes of the eleven, `investigation`, `report_check`, `project_review`, `proposals`, `refinement`, `refine_answers` and `candidate_report`, it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
 
 `investigation` and `report_check` are the results of the sessions of the [report flow](flow.md#the-report-flow). Both refuse any field they do not name ([`result-investigation.schema.json`](../schema/protocol/result-investigation.schema.json), [`result-report_check.schema.json`](../schema/protocol/result-report_check.schema.json)); a result over a limit is refused with the path of the field. A `summary` beside `report` or `checks` is that of the result file, which a worker takes out. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`, so the workers are updated first.
 
@@ -437,6 +440,8 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 - a `recommendation` of no option, and a part that waits for itself or a later part.
 
 `text_sha256` is the SHA-256 of the title, a line feed and the body, with LF line endings. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`.
+
+`refine_answers` is the result of the task that works [the answers](flow.md#answers-in-the-collecting-issue) of a person into the texts of a refine run. It refuses any field it does not name ([`result-refine_answers.schema.json`](../schema/protocol/result-refine_answers.schema.json)). Beyond the schema, the texts are held to the rules of a `refinement`, each time with the name of the field, and no question or issue is named twice. The dispatcher also holds it to what the task was given: an entry for every open question, the text of every issue with an answered one, and no other issue than those of the run that have an answered question or are named in an answer.
 
 ### Reproduction
 

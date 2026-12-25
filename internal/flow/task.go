@@ -54,6 +54,10 @@ const (
 	// version of its text as a protocol.Refinement. It writes nothing. Only a
 	// person starts it.
 	KindRefine = "refine"
+	// KindRefineAnswers works the answers of a person into the texts of a
+	// refine run and returns a protocol.RefinementAnswers. It writes nothing.
+	// Only the dispatcher starts it.
+	KindRefineAnswers = "refine-answers"
 )
 
 // The default limits of the known cost of the sessions of KindObserve, past
@@ -127,6 +131,8 @@ type TaskRequest struct {
 	Limit int `json:"limit,omitempty"`
 	// Given is, of KindCandidate, the items and criteria the session was given.
 	Given []GivenItem `json:"given,omitempty"`
+	// Answers is, of KindRefineAnswers, what the result is held to.
+	Answers *protocol.AnswerScope `json:"answers,omitempty"`
 }
 
 // TaskFlow marks a flow of a task. No route gives it to an issue.
@@ -157,6 +163,8 @@ type taskState struct {
 	Dropping bool `json:"dropping,omitempty"`
 	// Limit is TaskRequest.Limit.
 	Limit int `json:"limit,omitempty"`
+	// Answers is TaskRequest.Answers.
+	Answers *protocol.AnswerScope `json:"answers,omitempty"`
 
 	// Only Sync sets the fields below. Sync is what its merge merges, Pull and
 	// Head the pull request of the session and its commit.
@@ -207,6 +215,8 @@ func (t Task) resultSchema() string {
 		return resultPullRequest
 	case KindRefine:
 		return protocol.ResultRefinement
+	case KindRefineAnswers:
+		return protocol.ResultRefineAnswers
 	}
 	return resultVerdict
 }
@@ -284,6 +294,9 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 	}
 	name := "task-" + strconv.Itoa(item.Number)
 	base, branch := policy.Base, "agent/"+name
+	if t.Kind == KindRefineAnswers && request.Answers == nil {
+		return t.end(item, ev, taskState{}, StepFailed, "only an answer in a collecting issue starts this task")
+	}
 	if t.Kind == KindSync {
 		if request.Base == "" || request.Ref == "" {
 			return t.end(item, ev, taskState{}, StepFailed, "only a conflict of a release pull request starts this task")
@@ -311,7 +324,7 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 			job.Harness = o.Harness
 		}
 	}
-	return t.to(item, ev, taskState{Job: &job, Limit: request.Limit}, StepRunning, job)
+	return t.to(item, ev, taskState{Job: &job, Limit: request.Limit, Answers: request.Answers}, StepRunning, job)
 }
 
 // result follows the end of the session.
@@ -360,6 +373,23 @@ func (t Task) result(item Item, ev Event, st taskState) Decision {
 		if t.Kind == KindRefine {
 			if err := protocol.ValidateResult(protocol.ResultRefinement, p.Result); err != nil {
 				return t.end(item, ev, st, StepFailed, "the session gave no refinement")
+			}
+			return t.end(item, ev, st, StepDone, "")
+		}
+		if t.Kind == KindRefineAnswers {
+			var r protocol.RefinementAnswers
+			err := protocol.ValidateResult(protocol.ResultRefineAnswers, p.Result)
+			if err == nil {
+				err = json.Unmarshal(p.Result, &r)
+			}
+			if err == nil && st.Answers == nil {
+				err = errors.New("the task does not say what it was given")
+			}
+			if err == nil {
+				err = r.CheckScope(*st.Answers)
+			}
+			if err != nil {
+				return t.end(item, ev, st, StepFailed, "the result of the session is refused: "+err.Error())
 			}
 			return t.end(item, ev, st, StepDone, "")
 		}
@@ -435,7 +465,7 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 	// learning generalizes from findings, solving a conflict takes it too, the
 	// review of a project decides what is proposed, and a refined text is what
 	// later sessions work from.
-	if slices.Contains([]string{KindRedBase, KindPlan, KindObserve, KindLearn, KindSync, KindProjectReview, KindRefine}, kind) {
+	if slices.Contains([]string{KindRedBase, KindPlan, KindObserve, KindLearn, KindSync, KindProjectReview, KindRefine, KindRefineAnswers}, kind) {
 		p.Tier = p.StrongTier
 	}
 	return p

@@ -6,8 +6,9 @@ import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
-import type { ReadState } from '../data/read';
+import type { ReadFlows, ReadState } from '../data/read';
 import { Follower } from '../data/follower';
+import { narrowBelow } from './board';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
@@ -35,8 +36,11 @@ async function render(snapshot: ReadState, path: string): Promise<void> {
   element = fixture.nativeElement as HTMLElement;
   // Focus needs the element in the page.
   document.body.append(element);
-  void TestBed.inject(Router).navigateByUrl(path);
+  const navigated = TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
+  // A page is loaded on its first visit, which may take longer than that.
+  await navigated;
+  await settle();
 }
 
 const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
@@ -137,11 +141,11 @@ describe('Board', () => {
     await render(full(), '/board');
 
     expect(columns().map((c) => c.heading)).toEqual([
-      'implement: 0 running, 1 waiting',
-      'review: 1 running, 0 waiting',
-      'merge: 1 running, 0 waiting',
-      'moon_phase: 0 running, 1 waiting',
-      'handover: 0 running, 1 waiting',
+      'implement 0 running, 1 waiting',
+      'review 1 running, 0 waiting',
+      'merge 1 running, 0 waiting',
+      'moon_phase 0 running, 1 waiting',
+      'handover 0 running, 1 waiting',
     ]);
     expect(lanes()).toEqual(['Running 2', 'Waiting 3']);
     expect(element.querySelector('app-board')!.textContent).toContain('Merged items: 2');
@@ -158,7 +162,7 @@ describe('Board', () => {
 
     expect(columns()).toEqual([
       {
-        heading: 'handover: 0 running, 1 waiting',
+        heading: 'handover 0 running, 1 waiting',
         running: [],
         waiting: ['#1 No title Waits for a person.'],
       },
@@ -174,7 +178,7 @@ describe('Board', () => {
 
     expect(columns()).toEqual([
       {
-        heading: 'moon_phase: 0 running, 1 waiting',
+        heading: 'moon_phase 0 running, 1 waiting',
         running: [],
         waiting: ['#3 T <b>x</b> Waits in the step moon_phase.'],
       },
@@ -194,7 +198,7 @@ describe('Board', () => {
     // The card moves to another column: the focus goes with it.
     dispatcher.stream.send(event(11, 'item.step_changed', { to: 'review' }, 4));
     await settle();
-    expect(columns()[0].heading).toBe('review: 1 running, 1 waiting');
+    expect(columns()[0].heading).toBe('review 1 running, 1 waiting');
     expect((document.activeElement as HTMLElement).dataset['key']).toBe('acme/shop#4');
   });
 
@@ -273,6 +277,222 @@ describe('Board', () => {
 
     expect(element.querySelector('app-board')!.textContent).toContain('No open item.');
     expect(element.querySelector('app-board')!.textContent).toContain('Merged items: 1');
+  });
+});
+
+/** The answer of GET /v1/flows with one version of each named flow; `!` marks a person step. */
+const flows = (named: Record<string, string[]>): ReadFlows => ({
+  version: 1,
+  flows: Object.entries(named).map(([name, steps]) => ({
+    name,
+    latest: 1,
+    versions: [
+      {
+        version: 1,
+        steps: steps.map((step) => ({
+          name: step.replace('!', ''),
+          kind: step.endsWith('!') ? ('person' as const) : ('session' as const),
+        })),
+        transitions: [],
+      },
+    ],
+  })),
+  routes: [],
+});
+
+const headings = () => [...element.querySelectorAll('app-board h2.step')].map(clean);
+const items = (...steps: string[]) => steps.map((step, i) => item(i + 1, step));
+const stepNames = () => headings().map((h) => h.split(' ')[0]);
+
+describe('Board, the order of the columns', () => {
+  it('is that of the flow, a step of a new flow in its place and persons last', async () => {
+    dispatcher.flows = flows({
+      novel: ['new', 'implement', 'polish', 'approval!', 'checks', 'repair', 'merge', 'handover!'],
+    });
+    const novel = { name: 'novel', version: 1 };
+    const found = items('handover', 'approval', 'merge', 'repair', 'checks', 'polish', 'implement');
+    await render(state(1, { items: found.map((i) => ({ ...i, flow: novel })) }), '/board');
+
+    expect(stepNames()).toEqual([
+      'implement',
+      'polish',
+      'checks',
+      'repair',
+      'merge',
+      'approval',
+      'handover',
+    ]);
+    expect(headings()[0]).toBe('implement 0 running, 1 waiting');
+  });
+
+  it('gives a step no flow names a column, before those for a person', async () => {
+    dispatcher.flows = flows({ default: ['implement', 'merge', 'handover!'] });
+    await render(state(1, { items: items('handover', 'moon_phase', 'merge') }), '/board');
+
+    expect(stepNames()).toEqual(['merge', 'moon_phase', 'handover']);
+  });
+
+  it('is the order of today without an answer, with every item', async () => {
+    await render(
+      state(1, { items: items('handover', 'moon_phase', 'repair', 'checks', 'implement') }),
+      '/board',
+    );
+
+    expect(dispatcher.requests.some((r) => r.url.pathname === '/v1/flows')).toBe(true);
+    expect(stepNames()).toEqual(['implement', 'checks', 'repair', 'moon_phase', 'handover']);
+    expect(element.querySelectorAll('app-board li').length).toBe(5);
+  });
+
+  it('reads the flows again when an item follows another version', async () => {
+    dispatcher.flows = flows({ default: ['implement', 'merge'] });
+    await render(state(1, { items: items('merge', 'implement') }), '/board');
+    expect(stepNames()).toEqual(['implement', 'merge']);
+
+    dispatcher.flows = flows({ default: ['implement', 'merge'], other: ['polish'] });
+    const added = { ...item(3, 'polish'), flow: { name: 'other', version: 1 } };
+    dispatcher.snapshot = state(11, { items: [...items('merge', 'implement'), added] });
+    dispatcher.stream.send(event(11, 'item.accepted', {}, 3));
+    await settle(1000);
+
+    expect(dispatcher.requests.filter((r) => r.url.pathname === '/v1/flows').length).toBe(2);
+    expect(stepNames()).toEqual(['implement', 'merge', 'polish']);
+  });
+});
+
+describe('Board, grouped', () => {
+  const mixed = () => {
+    const s = full();
+    s.items = s.items.map((i) => (i.number === 4 ? { ...i, user: 'bob' } : i));
+    return s;
+  };
+  const groups = () => [...element.querySelectorAll('app-board .lane-name h2')].map(clean);
+  const choose = async (value: string) => {
+    const select = element.querySelector<HTMLSelectElement>('app-board #group')!;
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+    await settle();
+  };
+
+  it('has a heading per repository, and keeps the choice in the address', async () => {
+    await render(mixed(), '/board');
+    expect(groups()).toEqual(['Running 2', 'Waiting 3']);
+
+    await choose('repo');
+    expect(TestBed.inject(Router).url).toBe('/board?group=repo');
+    expect(groups()).toEqual(['acme/app 1', 'acme/shop 4']);
+    expect(element.querySelector('app-board .repo')).toBeNull();
+    expect(element.querySelector('app-board ul[aria-label="review, acme/app"]')).not.toBeNull();
+
+    await choose('');
+    expect(TestBed.inject(Router).url).toBe('/board');
+    expect(groups()).toEqual(['Running 2', 'Waiting 3']);
+  });
+
+  it('has a heading per user, from the address, and shows every card once', async () => {
+    await render(mixed(), '/board?group=user');
+
+    expect(groups()).toEqual(['alice 4', 'bob 1']);
+    expect(element.querySelector('app-board #group option:checked')!.textContent).toBe('User');
+    expect(element.querySelectorAll('app-board li').length).toBe(5);
+    expect(reachable()).toBe(5);
+    expect(element.querySelector('app-board')!.textContent).toContain('Started');
+  });
+
+  it('ignores a word it does not know', async () => {
+    await render(mixed(), '/board?group=moon');
+
+    expect(groups()).toEqual(['Running 2', 'Waiting 3']);
+    expect(element.querySelector('app-board #group option:checked')!.textContent).toBe(
+      'Running and waiting',
+    );
+  });
+
+  it('keeps the focus on a card that changes its column', async () => {
+    await render(mixed(), '/board?group=user');
+    expect(groups()).toEqual(['alice 4', 'bob 1']);
+    element.querySelector<HTMLAnchorElement>('app-board a[data-key="acme/shop#4"]')!.focus();
+
+    dispatcher.stream.send(event(11, 'item.step_changed', { to: 'review' }, 4));
+    await settle();
+    expect((document.activeElement as HTMLElement).dataset['key']).toBe('acme/shop#4');
+  });
+});
+
+/** Every card is a link in the order of the keyboard, the card itself before its link to GitHub. */
+const reachable = () =>
+  [...element.querySelectorAll<HTMLAnchorElement>('app-board li > a')].filter(
+    (a) => a.hasAttribute('href') && a.tabIndex === 0 && !a.closest('[hidden], [inert]'),
+  ).length;
+
+describe('Board, empty cells', () => {
+  it('are placeholders without a list', async () => {
+    await render(state(1, { items: [item(1, 'checks')] }), '/board');
+
+    expect(cell('Running', 0).classList).toContain('empty');
+    expect(cell('Running', 0).children.length).toBe(0);
+    expect(cell('Waiting', 0).classList).not.toContain('empty');
+  });
+});
+
+describe('Board, narrow', () => {
+  let resize: (narrow: boolean) => Promise<void>;
+
+  beforeEach(() => {
+    const media = {
+      matches: true,
+      listeners: new Set<() => void>(),
+      addEventListener: (_: string, listener: () => void) => media.listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => media.listeners.delete(listener),
+    };
+    const other = window.matchMedia;
+    window.matchMedia = (query: string) =>
+      query === narrowBelow ? (media as unknown as MediaQueryList) : other(query);
+    resize = async (narrow) => {
+      media.matches = narrow;
+      media.listeners.forEach((listener) => listener());
+      await settle();
+    };
+  });
+
+  const lists = () =>
+    [...element.querySelectorAll('app-board ul')].map((ul) => ul.getAttribute('aria-label'));
+
+  it('is one list per step, the running cards first', async () => {
+    const s = full();
+    s.items = [item(1, 'review'), item(2, 'review'), item(3, 'implement')];
+    s.leases = [lease(2)];
+    await render(s, '/board');
+
+    expect(element.querySelector('app-board .board')).toBeNull();
+    expect(lists()).toEqual(['implement', 'review']);
+    expect(headings()).toEqual(['implement 0 running, 1 waiting', 'review 1 running, 1 waiting']);
+    const review = element.querySelector('app-board ul[aria-label="review"]')!;
+    expect([...review.querySelectorAll('.number')].map(clean)).toEqual(['#2', '#1']);
+  });
+
+  it('lists the steps of each group below its heading', async () => {
+    await render(full(), '/board?group=repo');
+
+    expect(
+      [...element.querySelectorAll('app-board section.group-list > h2')].map(clean),
+    ).toEqual(['acme/app', 'acme/shop']);
+    expect(lists()[0]).toBe('review, acme/app');
+    expect(element.querySelectorAll('app-board li').length).toBe(5);
+    expect(reachable()).toBe(5);
+  });
+
+  it('keeps the focus on a card when the state and the width change', async () => {
+    await render(full(), '/board');
+    const focused = () => (document.activeElement as HTMLElement).dataset['key'];
+    element.querySelector<HTMLAnchorElement>('app-board a[data-key="acme/shop#4"]')!.focus();
+
+    dispatcher.stream.send(event(11, 'item.step_changed', { to: 'review' }, 4));
+    await settle();
+    expect(focused()).toBe('acme/shop#4');
+
+    await resize(false);
+    expect(element.querySelector('app-board .board')).not.toBeNull();
+    expect(focused()).toBe('acme/shop#4');
   });
 });
 
@@ -533,7 +753,7 @@ describe('Filter', () => {
     link('Board').click();
     await settle();
     expect(TestBed.inject(Router).url).toBe('/board?repo=acme%2Fapp');
-    expect(columns().map((c) => c.heading)).toEqual(['review: 1 running, 0 waiting']);
+    expect(columns().map((c) => c.heading)).toEqual(['review 1 running, 0 waiting']);
     expect(lanes()).toEqual(['Running 1', 'Waiting 0 Nothing is waiting.']);
     expect(element.querySelector('app-board')!.textContent).toContain('Merged items: 1');
 

@@ -32,6 +32,8 @@ type NewTask struct {
 	// its input; both may be empty.
 	Ref   string
 	Given json.RawMessage
+	// Answers is what the request of a task that works in answers is held to.
+	Answers json.RawMessage
 	// Base and Limit are those of the request of a sync task.
 	Base  string
 	Limit int
@@ -130,7 +132,8 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			Base      string          `json:"base,omitempty"`
 			Limit     int             `json:"limit,omitempty"`
 			AllowCost bool            `json:"allow_cost,omitempty"`
-		}{task.Flow, cause, task.Input, task.Needs, task.Ref, task.Given, task.Base, task.Limit, task.AllowCost})
+			Answers   json.RawMessage `json:"answers,omitempty"`
+		}{task.Flow, cause, task.Input, task.Needs, task.Ref, task.Given, task.Base, task.Limit, task.AllowCost, task.Answers})
 		if err != nil {
 			return err
 		}

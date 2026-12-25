@@ -44,6 +44,13 @@ var shapes = map[string]string{
 		`(optional, 2 to 10), "questions": [{"question": "at most 500 characters", "options": ["at most 500 characters"] (2 to 6), ` +
 		`"recommendation": <number of the option, from 1>, "reason": "at most 500 characters"}] (at most 10)} ` +
 		`and no other field than "summary"`,
+	protocol.ResultRefineAnswers: `{"questions": [{"number": <number of the question>, "state": "answered" or "open", ` +
+		`"text": "the decision in one sentence, or what is unclear; one line, at most 500 characters"}], ` +
+		`"issues": [{"issue": <number>, "title": "at most 256 characters", "body": "the complete body, at most 60000 characters", ` +
+		`"blockers": ["#12" or "owner/repo#12"], "size": "S", "M" or "L", "same_files": ["#13"], ` +
+		`"parts": [{"title": "...", "body": "...", "blockers": ["#12" or "part 1"]}] (optional, 2 to 10)}], ` +
+		`"new_questions": [{"issue": <number>, "question": "at most 500 characters", "options": ["at most 500 characters"] (2 to 6), ` +
+		`"recommendation": <number of the option, from 1>, "reason": "at most 500 characters"}]} and no other field than "summary"`,
 	protocol.ResultInvestigation: `{"report": {"summary": "at most 2000 characters", ` +
 		`"sections": [{"title": "at most 100 characters", "text": "at most 1500 characters"}] (at most 6), ` +
 		`"findings": [{"severity": "critical", "high", "medium" or "low", "security": true or false, "title": "at most 100 characters", ` +
