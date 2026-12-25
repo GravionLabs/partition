@@ -160,12 +160,8 @@ func checkRefinement(data []byte) error {
 		at := "parts/" + strconv.Itoa(i) + "/"
 		texts = append(texts, [2]string{at + "title", p.Title}, [2]string{at + "body", p.Body})
 		bodies = append(bodies, [2]string{at + "body", p.Body})
-		for _, b := range p.Blockers {
-			if n, ok := strings.CutPrefix(b, "part "); ok {
-				if number, err := strconv.Atoi(n); err != nil || number > i {
-					return fmt.Errorf("%sblockers: %q is not an earlier part", at, b)
-				}
-			}
+		if err := checkPartBlockers(at, i, p.Blockers); err != nil {
+			return err
 		}
 	}
 	for i, q := range r.Questions {
@@ -196,6 +192,19 @@ func checkRefinement(data []byte) error {
 	for _, b := range bodies {
 		if missing := missingFromBody(b[1]); missing != "" {
 			return fmt.Errorf("%s: lacks %s", b[0], missing)
+		}
+	}
+	return nil
+}
+
+// checkPartBlockers refuses a part that waits for itself or a later one; i
+// counts the part from 0, at is its field.
+func checkPartBlockers(at string, i int, blockers []string) error {
+	for _, b := range blockers {
+		if n, ok := strings.CutPrefix(b, "part "); ok {
+			if number, err := strconv.Atoi(n); err != nil || number > i {
+				return fmt.Errorf("%sblockers: %q is not an earlier part", at, b)
+			}
 		}
 	}
 	return nil

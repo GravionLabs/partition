@@ -50,3 +50,21 @@ func (s *Store) RefineRunEvents(ctx context.Context, source, repo string, run in
 	}
 	return pgx.CollectRows(rows, scanEvent)
 }
+
+// CollectingIssues returns the numbers of the collecting issues of the refine
+// runs of a repository that are not closed. listed and closed are the types of
+// the events of source that record the collecting issue and the end of a run.
+func (s *Store) CollectingIssues(ctx context.Context, source, repo, listed, closed string) ([]int, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT (l.payload->>'collecting')::integer FROM events l
+		WHERE l.source = $1 AND l.type = $3 AND l.item_repo IS NULL AND lower(l.payload->>'repo') = lower($2)
+			AND NOT EXISTS (SELECT 1 FROM events c WHERE c.source = $1 AND c.type = $4 AND c.item_repo IS NULL
+				AND lower(c.payload->>'repo') = lower($2) AND c.payload->>'run' = l.payload->>'run')
+		ORDER BY l.position`, source, repo, listed, closed)
+	if err != nil {
+		return nil, fmt.Errorf("store: collecting issues: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int])
+}
