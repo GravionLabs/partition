@@ -313,7 +313,7 @@ const elsewhere = [
   ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
   ...['plan.closed', 'refine.requested', 'refine.skipped', 'refine.ended', 'refine.ready'],
   ...['refine.discarded', 'refine.closed', 'refine.version', 'refine.listed', 'refine.shown'],
-  ...['refine.answered'],
+  ...['refine.answered', 'refine.release_asked', 'refine.released', 'refine.release_answered'],
   ...['observe.limits', 'learn.limits', 'project_review.limits', 'rhythm.noted', 'check.flaky_reported'],
   ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
   // Of the instance, its users and workers, and the demo.

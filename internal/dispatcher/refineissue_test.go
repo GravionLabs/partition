@@ -20,6 +20,10 @@ import (
 type shownEnv struct {
 	*refineEnv
 	to *fake.Refinements
+	// marks writes the releases; nil releases nothing.
+	marks MarkTracker
+	// clears are the labels of others a release takes off.
+	clears []string
 }
 
 // newShownEnv is a run over PBIs of the numbers, started and not yet worked on.
@@ -57,11 +61,14 @@ func (e *shownEnv) closedPayload() []byte {
 func (e *shownEnv) restart() {
 	e.t.Helper()
 	r, err := NewReactor(ReactorOptions{Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")),
-		Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now, TaskPolicy: configured, Refinements: e.to})
+		Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now, TaskPolicy: configured, Refinements: e.to, Marks: e.marks})
 	if err != nil {
 		e.t.Fatal(err)
 	}
 	e.reactor = r
+	if e.marks != nil {
+		e.releasing(e.clears...)
+	}
 	e.react()
 }
 

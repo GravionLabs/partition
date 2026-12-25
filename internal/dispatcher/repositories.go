@@ -38,6 +38,8 @@ type ReactorRepositories interface {
 	Name(repo string) (string, bool)
 	Refinement(repo string) (config.Refinement, bool)
 	RefineTrigger(repo string) (config.RefineTrigger, bool)
+	// RefineLabels are the labels a release of a refine run takes off.
+	RefineLabels(repo string) (string, []string)
 	// Rhythms are those of a kind of task, of the repositories that start new
 	// tasks.
 	Rhythms(kind string) []config.RepoRhythm
@@ -78,6 +80,9 @@ func (f fixedReactor) Name(repo string) (string, bool) {
 }
 func (f fixedReactor) Refinement(string) (config.Refinement, bool) {
 	return config.Refinement{}, false
+}
+func (f fixedReactor) RefineLabels(string) (string, []string) {
+	return config.DefaultRefineLabel, nil
 }
 func (f fixedReactor) RefineTrigger(string) (config.RefineTrigger, bool) {
 	return config.RefineTrigger{}, false

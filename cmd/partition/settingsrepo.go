@@ -81,6 +81,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	refineLimit := flags.Int("refine-limit", 0, "the most issues of one refine run, 1 to 50")
 	refineAt := flags.String("refine-at", "", `the time of day a refine run starts at, such as "07:00 Europe/Berlin"`)
 	refineOnLabel := flags.Bool("refine-on-label", false, "a refine run starts 10 minutes after the last refine label was set")
+	refineClears := flags.String("refine-clears", "", "labels a release of a refine run takes off, separated by commas; empty for none")
 	oldEnded := flags.Bool("old-labels-ended", false, "the old label names agent:<action> no longer count")
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
@@ -204,6 +205,9 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 			r.RefineAt = refineAt
 		}
 		boolean("refine-on-label", &r.RefineOnLabel, *refineOnLabel)
+		if given["refine-clears"] {
+			r.RefineClears = labelList(*refineClears)
+		}
 		for _, key := range inherited {
 			switch key {
 			case "accept-label":

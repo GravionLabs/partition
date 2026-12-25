@@ -254,6 +254,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--refine-limit <n>` | the most issues of one refine run, 1 to 50, default 10 |
 | `--refine-at <"HH:MM zone">` | the time of day at which a refine run starts by itself, such as `"07:00 Europe/Berlin"`; default none |
 | `--refine-on-label` | a refine run starts 10 minutes after the last refine label was set; default `false` |
+| `--refine-clears <a,b>` | labels of others that a release of a refine run takes off; default none, and empty for none |
 | `--release` | make releases; `--release=false` removes the release section |
 | `--candidate-workflow <file>` | the workflow that builds a candidate |
 | `--release-workflow <file>` | the workflow followed after the merge of a release |
