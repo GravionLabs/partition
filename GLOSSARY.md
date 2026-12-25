@@ -124,7 +124,7 @@ _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
 The intake is what waits before it can be an item: the open proposals and the issues with the accept label that are not accepted.
 
-Names: command line none; protocol `/v1/intake`, with the codes `proposal`, `skip_label`, `no_mark`, `mark_outdated`, `blocked` and `requires`; labels none; web app none.
+Names: command line none; protocol `/v1/intake`, with the codes `proposal`, `skip_label`, `no_mark`, `mark_outdated`, `blocked`, `requires` and `kind_refused`; labels none; web app none.
 
 _Avoid_: backlog, inbox
 
@@ -156,7 +156,7 @@ _Avoid_: leftover, orphaned worktree
 
 A kind of work is what an issue asks for, such as a delivery or a report, and decides which flow and policy it takes.
 
-Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them (named kinds with labels of their own are planned, [#380](https://github.com/GravionLabs/partition/issues/380)); web app none.
+Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them, `flow:risky`, `flow:bug` and `flow:docs` (named kinds with labels of their own are planned, [#380](https://github.com/GravionLabs/partition/issues/380)); web app none.
 
 _Avoid_: issue type, category
 

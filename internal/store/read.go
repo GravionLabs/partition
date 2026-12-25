@@ -321,6 +321,7 @@ const (
 	IntakeMarkOutdated = "mark_outdated"
 	IntakeBlocked      = "blocked"
 	IntakeRequires     = "requires"
+	IntakeKind         = "kind_refused"
 )
 
 // HeldIssue is an open issue with the accept label that is not accepted, as

@@ -474,6 +474,7 @@ Each entry of `issues` has `repo`, `number`, the `user` of the repository, `titl
 | `skip_label` | has a skip label |
 | `no_mark` | has no ready mark that counts |
 | `mark_outdated` | has a ready mark for another text |
+| `kind_refused` | is [refused by its kind of work](issues.md#labels-that-choose-a-kind-of-work); a comment on the issue says why |
 | `blocked` | has an open blocker |
 | `requires` | has a `Requires:` line that is not met, of its own or of its Feature |
 | `proposal` | is an open proposal without the accept label, which waits for a person |

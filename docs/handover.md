@@ -81,6 +81,11 @@ A reason may go on after a semicolon or colon with what a repair session found o
 - The reason says: `the merge of #<n> failed <n> times`
 - What to do: read the last error, often a permission of the app or a rule of the repository; repair it and give back, or merge yourself.
 
+### `cost_limit`
+
+- The reason says: `the cost limit of $<amount> of the issue is reached`
+- What to do: read what the sessions found so far in the log of the item. The limit of an item cannot be raised: ask the rest in a new issue with its own `Cost limit:` line.
+
 ### `budget_used`
 
 - The reason says: `the budget of <n> worker sessions is used`

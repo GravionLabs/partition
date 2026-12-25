@@ -271,7 +271,8 @@ func (s *Source) released(ctx context.Context, repo string, number int) releases
 // ObserveItem reads an issue and appends what follows: item.withdrawn when a
 // standing acceptance no longer holds (closed, accept label gone, a skip label,
 // mark no longer for the body), item.closed when the issue of an accepted or
-// withdrawn item is closed, item.accepted when the mark holds and nothing holds it back. A
+// withdrawn item is closed, item.accepted when the mark holds and nothing holds it back. An
+// issue its kind of work refuses is not accepted and gets one comment. A
 // blocker that appears after the acceptance does not withdraw it. An issue that
 // only open blockers hold back appends nothing and is listed by Blocked. An
 // open issue with the accept label that is not accepted is listed by HeldOf
@@ -335,6 +336,17 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 			ready, reason = false, store.IntakeMarkOutdated
 		}
 	}
+	// An acceptance that stands for this text is not judged again: a label set
+	// later changes nothing.
+	refusal := ""
+	if ready && !(last.standing && last.hash == current) {
+		if refusal, err = s.refusal(ctx, set, store.ItemRef{Repo: repo, Number: number}, i); err != nil {
+			return err
+		}
+		if refusal != "" {
+			ready, reason = false, store.IntakeKind
+		}
+	}
 	item := &store.ItemRef{Repo: repo, Number: number}
 	if last.standing && (!ready || last.hash != current) {
 		last.withdrawal, err = s.emitAt(ctx, via, events.ItemWithdrawn, events.WithdrawalOf(last.key), item,
@@ -355,6 +367,9 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 			s.hold(ctx, repo, number, i, reason)
 		} else {
 			s.unhold(ctx, repo, number)
+		}
+		if refusal != "" && set.Accepting(repo) {
+			return s.client.sayRefused(ctx, repo, number, current, refusal)
 		}
 		return nil
 	}
@@ -402,7 +417,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	}
 	if err := s.emit(ctx, via, events.ItemAccepted, key, item, events.Item{
 		Number: number, BodySHA256: current, Title: i.Title, RequiredTags: i.requiredTags(), Labels: i.labelNames(), Waiting: waiting,
-		Paths: parseTouches(i.Body),
+		Paths: parseTouches(i.Body), CostLimitUSD: parseCostLimit(i.Body),
 	}); err != nil {
 		return err
 	}
