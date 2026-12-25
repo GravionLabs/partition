@@ -223,7 +223,7 @@ describe('ControlRoom', () => {
     const age = row(2).querySelector('app-ago time')!;
     expect(age.getAttribute('datetime')).toBe('2026-12-22T07:00:00Z');
     expect(age.querySelector('[aria-hidden="true"]')!.textContent).toBe('3 h ago');
-    expect(age.querySelector('.read')!.textContent).toContain('3 h ago, Dec 22, 2026');
+    expect(age.querySelector('.read')!.textContent).toContain('3 h ago, 22.12.2026');
   });
 
   it('opens a handed-over item in poimen from its row, without writing anything', async () => {

@@ -1,4 +1,4 @@
-import { locales, number } from './format';
+import { dateParts, number } from './format';
 
 const units: [number, string][] = [
   [86_400, 'd'],
@@ -23,14 +23,42 @@ export function relative(from: number, now: number): string {
   return ahead > 0 ? `in ${span(from, now)}` : `${span(from, now)} ago`;
 }
 
-/** Date and time by the locale of the browser, with its 12 or 24 hours. */
-export const exact = (time: number) =>
-  new Intl.DateTimeFormat(locales(), { dateStyle: 'medium', timeStyle: 'medium' }).format(time);
+const twoDigits = {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+} as const;
+/** `h23`: midnight is 00, not 24. */
+const clock = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
 
-/** The time of day alone, as `exact` writes it. */
-export const timeOfDay = (time: number) =>
-  new Intl.DateTimeFormat(locales(), { timeStyle: 'short' }).format(time);
+/** Date and time in the time zone of the browser: "25.12.2026, 17:17:44". */
+export function exact(time: number): string {
+  const part = dateParts(time, { ...twoDigits, ...clock, second: '2-digit' });
+  return `${part('day')}.${part('month')}.${part('year')}, ${part('hour')}:${part('minute')}:${part('second')}`;
+}
 
-/** The day alone, in the time zone of the browser. */
-export const day = (time: number) =>
-  new Intl.DateTimeFormat(locales(), { dateStyle: 'full' }).format(time);
+/** The time of day alone: "17:17". */
+export function timeOfDay(time: number): string {
+  const part = dateParts(time, clock);
+  return `${part('hour')}:${part('minute')}`;
+}
+
+/** The day alone, with its weekday: "Friday, 25.12.2026". */
+export function day(time: number): string {
+  const part = dateParts(time, { ...twoDigits, weekday: 'long' });
+  return `${part('weekday')}, ${part('day')}.${part('month')}.${part('year')}`;
+}
+
+/** The weekday ("mon") and time of day ("17:17") of an instant in a zone, as a schedule writes them. */
+export function wallClock(at: number, timeZone: string): { day: string; time: string } | undefined {
+  try {
+    const part = dateParts(at, { timeZone, weekday: 'short', ...clock });
+    return {
+      day: part('weekday').toLowerCase(),
+      time: `${part('hour')}:${part('minute')}`,
+    };
+  } catch {
+    // A zone the browser does not know.
+    return undefined;
+  }
+}

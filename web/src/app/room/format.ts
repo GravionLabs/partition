@@ -1,27 +1,28 @@
 /**
- * Numbers, amounts, days and time zones as the browser writes them: by its languages. The texts
- * around them are US English.
+ * Numbers, amounts, days and time zones. Every browser gets them as US English writes them, days as
+ * `dd.mm.yyyy` and times with 24 hours, whatever its language. Only this file and time.ts format
+ * (formats.spec.ts).
  */
 
-/** The languages of the browser that Intl takes; none leaves its default. */
-export function locales(): string[] {
-  return navigator.languages.filter((tag) => {
-    try {
-      return !!Intl.getCanonicalLocales(tag).length;
-    } catch {
-      return false;
-    }
-  });
-}
+/** The language of every format, also of what a component of the library writes itself. */
+export const locale = 'en-US';
 
-export const number = (value: number) => new Intl.NumberFormat(locales()).format(value);
+export const number = (value: number) => new Intl.NumberFormat(locale).format(value);
 
-/** An amount in US dollars, with the sign the locale uses for them. */
+/** An amount in US dollars: "$3.56". */
 export const dollars = (usd: number) =>
-  new Intl.NumberFormat(locales(), {
-    style: 'currency',
-    currency: 'USD',
-  }).format(usd);
+  new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(usd);
+
+/** A share of one as a whole percentage: "25%". */
+export const percent = (share: number) =>
+  new Intl.NumberFormat(locale, {
+    style: 'percent',
+    maximumFractionDigits: 0,
+  }).format(share);
+
+/** A number with at most `digits` digits after the point. */
+export const decimal = (value: number, digits: number) =>
+  new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
 
 /** A size in bytes in the unit a person reads it in, as `partition worker kept list` writes it. */
 export function bytes(value: number): string {
@@ -31,7 +32,7 @@ export function bytes(value: number): string {
     value /= 1000;
     unit++;
   }
-  return new Intl.NumberFormat(locales(), {
+  return new Intl.NumberFormat(locale, {
     style: 'unit',
     unit: units[unit],
     unitDisplay: unit ? 'short' : 'long',
@@ -39,13 +40,24 @@ export function bytes(value: number): string {
   }).format(value);
 }
 
-/** "Dec 21" of a day written as `YYYY-MM-DD`, whatever the zone of the browser. */
-export const shortDay = (day: string) =>
-  new Intl.DateTimeFormat(locales(), {
-    month: 'short',
-    day: 'numeric',
+/** The named parts of an instant in US English, in the zone of the options or of the browser. */
+export function dateParts(
+  time: number,
+  options: Intl.DateTimeFormatOptions,
+): (type: Intl.DateTimeFormatPartTypes) => string {
+  const parts = new Intl.DateTimeFormat(locale, options).formatToParts(time);
+  return (type) => parts.find((p) => p.type === type)?.value ?? '';
+}
+
+/** "21.12." of a day written as `YYYY-MM-DD`, whatever the zone of the browser. */
+export function shortDay(day: string): string {
+  const part = dateParts(Date.parse(day), {
+    month: '2-digit',
+    day: '2-digit',
     timeZone: 'UTC',
-  }).format(Date.parse(day));
+  });
+  return `${part('day')}.${part('month')}.`;
+}
 
 export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
@@ -53,7 +65,7 @@ export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZon
 export function sameZone(a: string, b: string): boolean {
   const canonical = (timeZone: string) => {
     try {
-      return new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
+      return new Intl.DateTimeFormat(locale, { timeZone }).resolvedOptions().timeZone;
     } catch {
       // A zone the browser does not know.
       return timeZone;

@@ -7,7 +7,7 @@ import {
   input,
 } from '@angular/core';
 import { HxChart } from '@gravionlabs/helix-ui/chart';
-import { locales, number } from '../room/format';
+import { locale, number } from '../room/format';
 
 export interface Series {
   label: string;
@@ -141,7 +141,7 @@ export class TrendChart {
   protected readonly options = computed(() => ({
     animation: false,
     // The ticks and the values of the tooltips.
-    locale: locales()[0],
+    locale,
     scales: {
       y: {
         beginAtZero: true,

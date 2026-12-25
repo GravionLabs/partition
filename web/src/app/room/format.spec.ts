@@ -1,19 +1,53 @@
-import { bytes, dollars, locales, number, sameZone, shortDay } from './format';
-import { exact, span } from './time';
+import { bytes, decimal, dollars, number, percent, sameZone, shortDay } from './format';
+import { day, exact, span, timeOfDay, wallClock } from './time';
 
-/** A browser with these languages, in UTC. */
-function browser(...languages: string[]): void {
+/** A browser with these languages, in this time zone. */
+function browser(languages: string[], zone = 'UTC'): void {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages);
-  vi.stubEnv('TZ', 'UTC');
+  vi.spyOn(navigator, 'language', 'get').mockReturnValue(languages[0] ?? '');
+  vi.stubEnv('TZ', zone);
 }
 
-/** Intl separates with spaces that do not break. */
-const plain = (text: string) => text.replace(/\s/g, ' ');
+describe.each([
+  ['en-US', ['en-US']],
+  ['de-DE', ['de-DE']],
+  ['no language', []],
+])('the formats in a browser with %s', (_, languages) => {
+  const evening = Date.parse('2026-12-25T17:17:44Z');
 
-describe('the formats of the browser', () => {
+  beforeEach(() => browser(languages));
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+  });
+
+  it('writes the heading of a day', () => {
+    expect(day(evening)).toBe('Friday, 25.12.2026');
+  });
+
+  it('writes a date and time', () => {
+    expect(exact(evening)).toBe('25.12.2026, 17:17:44');
+  });
+
+  it('writes a time of day', () => {
+    expect(timeOfDay(evening)).toBe('17:17');
+  });
+
+  it('writes a day of a chart', () => {
+    expect(shortDay('2026-12-25')).toBe('25.12.');
+  });
+
+  it('writes an amount', () => {
+    expect(dollars(3.56)).toBe('$3.56');
+    expect(dollars(1234.5)).toBe('$1,234.50');
+  });
+
+  it('writes numbers, percentages and spans', () => {
+    expect(number(12345.6)).toBe('12,345.6');
+    expect(decimal(1234.567, 2)).toBe('1,234.57');
+    expect(percent(0.254)).toBe('25%');
+    expect(span(0, 1500 * 86_400_000)).toBe('1,500 d');
   });
 
   it.each([
@@ -23,45 +57,37 @@ describe('the formats of the browser', () => {
     [1_400_000_000, '1.4 GB'],
     [2_500_000_000_000_000, '2,500 TB'],
   ])('writes %i bytes as %s', (value, text) => {
-    browser('en-US');
-
-    expect(plain(bytes(value))).toBe(text);
+    expect(bytes(value)).toBe(text);
   });
 
-  const evening = Date.parse('2026-12-24T21:14:44Z');
+  it('writes day and month with two digits, and midnight as 00:00', () => {
+    const midnight = Date.parse('2027-01-05T00:00:00Z');
 
-  it.each([
-    ['en-US', 'Dec 24, 2026, 9:14:44 PM', 'Dec 24', '12,345.6', '$1,234.50', '1,500 d'],
-    ['de-DE', '24.12.2026, 21:14:44', '24. Dez.', '12.345,6', '1.234,50 $', '1.500 d'],
-  ])('writes dates, numbers and dollars as %s does', (tag, date, day, count, usd, days) => {
-    browser(tag);
-
-    expect(plain(exact(evening))).toBe(date);
-    expect(plain(shortDay('2026-12-24'))).toBe(day);
-    expect(number(12345.6)).toBe(count);
-    expect(plain(dollars(1234.5))).toBe(usd);
-    expect(span(0, 1500 * 86_400_000)).toBe(days);
+    expect(day(midnight)).toBe('Tuesday, 05.01.2027');
+    expect(exact(midnight)).toBe('05.01.2027, 00:00:00');
+    expect(timeOfDay(midnight)).toBe('00:00');
+    expect(shortDay('2027-01-05')).toBe('05.01.');
+    expect(wallClock(midnight, 'UTC')).toEqual({ day: 'tue', time: '00:00' });
   });
 
-  it('writes US dollars with the sign the locale uses for them', () => {
-    browser('en-CA');
+  it('keeps times in the time zone of the browser, a day of a chart as it is written', () => {
+    browser(languages, 'Europe/Berlin');
 
-    expect(plain(dollars(2))).toBe('US$2.00');
+    expect(exact(evening)).toBe('25.12.2026, 18:17:44');
+    expect(timeOfDay(evening)).toBe('18:17');
+    expect(day(Date.parse('2026-12-25T23:30:00Z'))).toBe('Saturday, 26.12.2026');
+
+    browser(languages, 'America/New_York');
+    expect(shortDay('2026-12-25')).toBe('25.12.');
   });
+});
 
-  it('passes over a language Intl does not take, and keeps to its default without one', () => {
-    browser('en-US@posix', 'de-DE');
-    expect(locales()).toEqual(['de-DE']);
-    expect(number(1.5)).toBe('1,5');
+it('knows one time zone under two names', () => {
+  expect(sameZone('Etc/UTC', 'UTC')).toBe(true);
+  expect(sameZone('Europe/Berlin', 'UTC')).toBe(false);
+  expect(sameZone('Mars/Base', 'UTC')).toBe(false);
+});
 
-    browser('');
-    expect(locales()).toEqual([]);
-    expect(number(1.5)).toBe(new Intl.NumberFormat().format(1.5));
-  });
-
-  it('knows one time zone under two names', () => {
-    expect(sameZone('Etc/UTC', 'UTC')).toBe(true);
-    expect(sameZone('Europe/Berlin', 'UTC')).toBe(false);
-    expect(sameZone('Mars/Base', 'UTC')).toBe(false);
-  });
+it('has no time of a zone the browser does not know', () => {
+  expect(wallClock(0, 'Mars/Base')).toBeUndefined();
 });

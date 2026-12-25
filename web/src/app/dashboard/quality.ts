@@ -4,7 +4,7 @@
  */
 
 import type { ReadReport } from '../data/read';
-import { dollars, locales, number } from '../room/format';
+import { decimal, dollars, number, percent } from '../room/format';
 import { handoverSentences } from '../room/reason';
 import { span } from '../room/time';
 import { type Better, judge, type Way } from './figures';
@@ -49,11 +49,7 @@ function ran(r: ReadReport): boolean {
 const reviewed = (r: ReadReport) =>
   r.rates.first_round_reviews > 0 || (r.rates.review_rounds_per_item ?? 0) > 0;
 
-const percent = (share: number) =>
-  new Intl.NumberFormat(locales(), { style: 'percent', maximumFractionDigits: 0 }).format(share);
-
-const ratio = (value: number) =>
-  new Intl.NumberFormat(locales(), { maximumFractionDigits: 2 }).format(value);
+const ratio = (value: number) => decimal(value, 2);
 
 const noneSeen = 'None seen';
 
@@ -65,8 +61,7 @@ const redTime = (seconds: number) => {
   if (seconds < 3600) {
     return span(0, seconds * 1000);
   }
-  const hours = new Intl.NumberFormat(locales(), { maximumFractionDigits: 1 });
-  return `${hours.format(seconds / 3600)} h`;
+  return `${decimal(seconds / 3600, 1)} h`;
 };
 
 const seen = (count: number) => (count ? number(count) : noneSeen);
