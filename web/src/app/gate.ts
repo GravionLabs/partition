@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { HxButton } from '@gravionlabs/helix-ui';
 import { Session } from './auth/session';
 import { StateStore } from './data/state.store';
 import { Follower } from './data/follower';
@@ -6,6 +7,7 @@ import { Follower } from './data/follower';
 /** The views of a person who sees no state: each says what happened and what helps. */
 @Component({
   selector: 'app-gate',
+  imports: [HxButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     main {
@@ -19,15 +21,6 @@ import { Follower } from './data/follower';
       display: flex;
       flex-wrap: wrap;
       gap: 0.5rem;
-    }
-    button {
-      font: inherit;
-      color: inherit;
-      background: transparent;
-      border: 1px solid var(--h-content-border-color);
-      border-radius: var(--h-border-radius-md);
-      padding: 0.5rem 1rem;
-      cursor: pointer;
     }
     code {
       user-select: all;
@@ -44,14 +37,14 @@ import { Follower } from './data/follower';
           <h1>Sign in</h1>
           <p>partition shows what you may see after you sign in.</p>
           <div class="actions">
-            <button type="button" (click)="follower.signIn()">Sign in</button>
+            <button hx-button type="button" (click)="follower.signIn()">Sign in</button>
           </div>
         }
         @case ('ended') {
           <h1>Your session ended</h1>
           <p>Sign in again to go on.</p>
           <div class="actions">
-            <button type="button" (click)="follower.signIn()">Sign in again</button>
+            <button hx-button type="button" (click)="follower.signIn()">Sign in again</button>
           </div>
         }
         @case ('unlinked') {
@@ -65,9 +58,9 @@ import { Follower } from './data/follower';
             <code class="sub">{{ store.sub() }}</code>
           </p>
           <div class="actions">
-            <button type="button" (click)="copy()">{{ copied() ? 'Copied' : 'Copy id' }}</button>
-            <button type="button" (click)="follower.retry()">Try again</button>
-            <button type="button" (click)="session.signOut()">Sign out</button>
+            <button hx-button type="button" severity="secondary" (click)="copy()">{{ copied() ? 'Copied' : 'Copy id' }}</button>
+            <button hx-button type="button" (click)="follower.retry()">Try again</button>
+            <button hx-button type="button" severity="secondary" (click)="session.signOut()">Sign out</button>
           </div>
         }
         @case ('unreachable') {
@@ -77,7 +70,7 @@ import { Follower } from './data/follower';
             stays, ask whether both run on <code>server</code>.
           </p>
           <div class="actions">
-            <button type="button" (click)="follower.retry()">Try now</button>
+            <button hx-button type="button" (click)="follower.retry()">Try now</button>
           </div>
         }
       }
