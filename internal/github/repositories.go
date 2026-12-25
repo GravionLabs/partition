@@ -24,8 +24,9 @@ type Repositories interface {
 	// Base is the branch a pull request must go into to deliver an item;
 	// empty lets every branch.
 	Base(repo string) string
-	// PlanLabel asks for a plan; empty asks for none.
-	PlanLabel(repo string) string
+	// PlanLabels are the names of the label that asks for a plan, the one
+	// partition writes first; none asks for no plan.
+	PlanLabels(repo string) []string
 }
 
 // UseRepositories makes the source ask current for its repositories, instead of
@@ -63,7 +64,13 @@ func (f fixed) Name(repo string) (string, bool) {
 
 func (f fixed) Accepting(string) bool            { return true }
 func (f fixed) Labels(repo string) config.Labels { return f.s.labels(repo) }
-func (f fixed) PlanLabel(repo string) string     { return f.s.planLabel(repo) }
+
+func (f fixed) PlanLabels(repo string) []string {
+	if label := f.s.planLabel(repo); label != "" {
+		return []string{label}
+	}
+	return nil
+}
 
 func (f fixed) Base(repo string) string {
 	if f.s.base == nil {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,12 +25,13 @@ func (c *Client) ownMark(co comment) bool {
 		(strconv.FormatInt(co.App.ID, 10) == c.appID || co.App.ClientID == c.appID)
 }
 
-// WriteReleaseMark writes the accept label and then, with the app, the ready
+// WriteReleaseMark writes the accept label, the first of the names unless the
+// issue has one of them, and then, with the app, the ready
 // mark of the release recorded at the position. A mark of this record that is
 // there already says that both were written: nothing is added, so a label a
 // person removed since stays off. An issue that is closed, gone or has another
 // text than released gets nothing; the error is then events.ErrReleaseEnded.
-func (c *Client) WriteReleaseMark(ctx context.Context, item store.ItemRef, bodySHA256, label string, record int64) error {
+func (c *Client) WriteReleaseMark(ctx context.Context, item store.ItemRef, bodySHA256 string, accept []string, record int64) error {
 	i, err := c.issue(ctx, item.Repo, item.Number)
 	if errors.Is(err, ErrNotFound) {
 		return fmt.Errorf("%w: the issue is gone", events.ErrReleaseEnded)
@@ -58,9 +60,9 @@ func (c *Client) WriteReleaseMark(ctx context.Context, item store.ItemRef, bodyS
 	}
 	n := strconv.Itoa(item.Number)
 	// The label comes first, so that the mark says that both are there.
-	if !i.hasLabel(label) {
+	if !slices.ContainsFunc(accept, i.hasLabel) {
 		if err := c.post(ctx, item.Repo, "/issues/{n}/labels", "/issues/"+n+"/labels",
-			map[string]any{"labels": []string{label}}); err != nil {
+			map[string]any{"labels": accept[:1]}); err != nil {
 			return err
 		}
 	}

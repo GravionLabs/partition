@@ -28,6 +28,8 @@ type ReactorRepositories interface {
 	ProposalRepositories() []string
 	// Labels are the accept and skip labels of a repository.
 	Labels(repo string) config.Labels
+	// ProposalLabels are the names under which a proposal is found.
+	ProposalLabels(repo string) []string
 }
 
 // ReadRepositories is one state of the repositories, as a server asks for
@@ -73,6 +75,9 @@ func (f fixedReactor) Base(repo string) string {
 func (f fixedReactor) Repositories() []string         { return f.r.learnRepos }
 func (f fixedReactor) RedBaseRepositories() []string  { return f.r.redBaseRepos }
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
+func (f fixedReactor) ProposalLabels(string) []string {
+	return config.LabelNames(config.ProposalLabel, false)
+}
 
 // fixedRead are the repositories of Options, which do not change.
 type fixedRead struct {

@@ -22,7 +22,7 @@ type MarkTracker interface {
 	// WriteReleaseMark writes the mark and the accept label; a repeated call
 	// of one record repeats nothing. events.ErrReleaseEnded says that they
 	// can never be written.
-	WriteReleaseMark(ctx context.Context, item store.ItemRef, bodySHA256, label string, record int64) error
+	WriteReleaseMark(ctx context.Context, item store.ItemRef, bodySHA256 string, accept []string, record int64) error
 }
 
 // ReleaseIssue records that the person by released the text with the SHA-256
@@ -97,7 +97,7 @@ func (r *Reactor) writeRelease(ctx context.Context, record store.Event) error {
 	}
 	ctx, set := r.pin(ctx)
 	item := store.ItemRef{Repo: release.Repo, Number: release.Issue}
-	written := r.marks.WriteReleaseMark(ctx, item, release.BodySHA256, set.Labels(release.Repo).Accept, record.Position)
+	written := r.marks.WriteReleaseMark(ctx, item, release.BodySHA256, set.Labels(release.Repo).Accepts(), record.Position)
 	outcome := events.IssueReleaseMarked
 	if errors.Is(written, events.ErrReleaseEnded) {
 		outcome, release.Ended = events.IssueReleaseEnded, written.Error()

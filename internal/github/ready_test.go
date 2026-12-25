@@ -89,7 +89,7 @@ func setReady(t *testing.T, c *Client) Marked {
 	if err != nil {
 		t.Fatal(err)
 	}
-	done, err := c.SetReady(context.Background(), item7, shown, "ready", "owner", time.Now())
+	done, err := c.SetReady(context.Background(), item7, shown, []string{"ready"}, "owner", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestSetReadyWritesNothingWhenTheIssueChanged(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.set("/issues/7", now)
-			_, err = c.SetReady(context.Background(), item7, shown, "ready", "owner", time.Now())
+			_, err = c.SetReady(context.Background(), item7, shown, []string{"ready"}, "owner", time.Now())
 			if !errors.Is(err, ErrChanged) {
 				t.Errorf("err = %v", err)
 			}

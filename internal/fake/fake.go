@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -33,7 +34,7 @@ func appendEvent(ctx context.Context, log events.Log, typ, key string, item *sto
 // The same pair is one request.
 func (t *Tracker) RequestPlan(ctx context.Context, item store.ItemRef, text string, labelEvent int64) error {
 	return appendEvent(ctx, t.log, events.PlanRequested, events.PlanKey(item.Repo, item.Number, text, labelEvent, 0), nil,
-		events.Plan{Repo: item.Repo, Issue: item.Number, Label: "agent:plan", TextSHA256: text, LabelEvent: labelEvent})
+		events.Plan{Repo: item.Repo, Issue: item.Number, Label: config.DefaultPlanLabel, TextSHA256: text, LabelEvent: labelEvent})
 }
 
 // RemovePlanLabel records the removal of a plan label.

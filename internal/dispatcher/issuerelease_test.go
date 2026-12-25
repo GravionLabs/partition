@@ -21,7 +21,7 @@ type marks struct {
 	calls []string
 }
 
-func (m *marks) WriteReleaseMark(ctx context.Context, item store.ItemRef, hash, label string, record int64) error {
+func (m *marks) WriteReleaseMark(ctx context.Context, item store.ItemRef, hash string, accept []string, record int64) error {
 	open, err := m.store.OpenRecords(ctx, events.IssueReleased, events.ReleaseOutcomePrefix)
 	if err != nil {
 		return err
@@ -30,7 +30,7 @@ func (m *marks) WriteReleaseMark(ctx context.Context, item store.ItemRef, hash, 
 	for _, ev := range open {
 		recorded = recorded || ev.Position == record
 	}
-	m.calls = append(m.calls, fmt.Sprintf("%s %s %s recorded=%t", item, hash[:4], label, recorded))
+	m.calls = append(m.calls, fmt.Sprintf("%s %s %s recorded=%t", item, hash[:4], strings.Join(accept, ","), recorded))
 	return m.fail
 }
 

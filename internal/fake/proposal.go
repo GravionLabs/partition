@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -21,8 +22,9 @@ type Proposal struct {
 	events.ProposalIssue
 }
 
-// Proposals returns the proposals of a repository.
-func (t *Tracker) Proposals(_ context.Context, repo string, known []int) ([]events.ProposalIssue, error) {
+// Proposals returns the proposals of a repository: those with one of the names
+// of the label and the mark, and those of known.
+func (t *Tracker) Proposals(_ context.Context, repo string, names []string, known []int) ([]events.ProposalIssue, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.fail != nil {
@@ -30,7 +32,10 @@ func (t *Tracker) Proposals(_ context.Context, repo string, known []int) ([]even
 	}
 	var out []events.ProposalIssue
 	for _, p := range t.proposals {
-		if p.Repo == repo && (p.Mark.Entry != "" || slices.Contains(known, p.Number)) {
+		named := slices.ContainsFunc(p.Labels, func(l string) bool {
+			return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, l) })
+		})
+		if p.Repo == repo && (named && p.Mark.Entry != "" || slices.Contains(known, p.Number)) {
 			out = append(out, p.ProposalIssue)
 		}
 	}

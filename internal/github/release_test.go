@@ -218,24 +218,24 @@ func TestWriteReleaseMarkWritesLabelThenMarkOnce(t *testing.T) {
 
 	// Cut off between the label and the mark, then finished.
 	a.fail = "/issues/7/comments"
-	if err := c.WriteReleaseMark(ctx, item7, hash7, "ready", 4); err == nil || errors.Is(err, events.ErrReleaseEnded) {
+	if err := c.WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 4); err == nil || errors.Is(err, events.ErrReleaseEnded) {
 		t.Fatalf("err = %v", err)
 	}
 	a.fail = ""
-	if err := c.WriteReleaseMark(ctx, item7, hash7, "ready", 4); err != nil {
+	if err := c.WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 4); err != nil {
 		t.Fatal(err)
 	}
 	equal(t, a.writes, "POST /issues/7/labels", "POST /issues/7/comments")
 
 	// A person removes the label; the written release adds nothing again.
 	a.labels, a.writes = nil, nil
-	if err := c.WriteReleaseMark(ctx, item7, hash7, "ready", 4); err != nil {
+	if err := c.WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 4); err != nil {
 		t.Fatal(err)
 	}
 	equal(t, a.writes)
 
 	// A new release of the same text is written anew.
-	if err := c.WriteReleaseMark(ctx, item7, hash7, "ready", 9); err != nil {
+	if err := c.WriteReleaseMark(ctx, item7, hash7, []string{"ready"}, 9); err != nil {
 		t.Fatal(err)
 	}
 	equal(t, a.writes, "POST /issues/7/labels", "POST /issues/7/comments")
@@ -246,6 +246,16 @@ func TestWriteReleaseMarkWritesLabelThenMarkOnce(t *testing.T) {
 	equal(t, gitHubEvents(log), accepted(hash7))
 }
 
+func TestWriteReleaseMarkLeavesAnOldNameOfTheAcceptLabel(t *testing.T) {
+	f := newFake(t)
+	a := &appWrites{body: body7, state: "open", labels: []string{"agent:auto"}}
+	a.serve(f)
+	if err := newAppClient(t, f).WriteReleaseMark(context.Background(), item7, hash7, []string{"partition:auto", "agent:auto"}, 4); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, a.writes, "POST /issues/7/comments")
+}
+
 func TestWriteReleaseMarkWritesNothingForAnotherIssueThanReleased(t *testing.T) {
 	for name, a := range map[string]*appWrites{
 		"changed": {body: "changed", state: "open"},
@@ -254,7 +264,7 @@ func TestWriteReleaseMarkWritesNothingForAnotherIssueThanReleased(t *testing.T) 
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
 			a.serve(f)
-			err := newAppClient(t, f).WriteReleaseMark(context.Background(), item7, hash7, "ready", 4)
+			err := newAppClient(t, f).WriteReleaseMark(context.Background(), item7, hash7, []string{"ready"}, 4)
 			if !errors.Is(err, events.ErrReleaseEnded) {
 				t.Errorf("err = %v", err)
 			}
@@ -262,7 +272,7 @@ func TestWriteReleaseMarkWritesNothingForAnotherIssueThanReleased(t *testing.T) 
 		})
 	}
 	t.Run("gone", func(t *testing.T) {
-		err := newAppClient(t, newFake(t)).WriteReleaseMark(context.Background(), item7, hash7, "ready", 4)
+		err := newAppClient(t, newFake(t)).WriteReleaseMark(context.Background(), item7, hash7, []string{"ready"}, 4)
 		if !errors.Is(err, events.ErrReleaseEnded) {
 			t.Errorf("err = %v", err)
 		}
