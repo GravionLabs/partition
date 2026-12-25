@@ -396,7 +396,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | `answer` | gives one line about the repository | nothing |
 | [`red-base`](#a-red-base-leads-to-a-bug-issue) | looks for the cause of a red base | one bug issue, or a comment on the open issue of the same fault |
 | [`plan`](#planning-an-issue) | compares the text of an issue with the code of the base and proposes a better one | what [planning an issue](#planning-an-issue) says |
-| [`refine`](#refining-an-issue) | compares one issue with the code of the base and returns a version of its text; only a person starts it | nothing |
+| [`refine`](#refining-an-issue) | compares one issue with the code of the base and returns a version of its text; a person starts it, or a [run by time or by label](#runs-that-start-by-themselves) | nothing |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; only a person starts it | nothing |
 | [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; only a person starts it | nothing |
