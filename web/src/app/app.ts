@@ -63,6 +63,7 @@ const CONTROL_ROOM = 'control-room';
       display: none;
     }
     .search {
+      position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -78,17 +79,17 @@ const CONTROL_ROOM = 'control-room';
       cursor: pointer;
     }
     @media (width < 600px) {
-      /* The word stays the name of the button: hidden from the eye only. */
-      .search > span {
+      .search hx-kbd {
+        display: none;
+      }
+      /* Out of sight, but still the name of the button. */
+      .search span {
         position: absolute;
         width: 1px;
         height: 1px;
         overflow: hidden;
         clip-path: inset(50%);
         white-space: nowrap;
-      }
-      .search hx-kbd {
-        display: none;
       }
     }
     /* One line does not hold the state, the version and a warning on a narrow window: two do. */
