@@ -208,6 +208,10 @@ type WorkerState struct {
 	Revision int64
 	MaxSlots int
 	Refused  []protocol.RefusedSetting
+	// KeptWorktrees and KeptBytes are those of the last registration, nil when
+	// it named none.
+	KeptWorktrees *int
+	KeptBytes     *int64
 }
 
 // ItemState is an item the dispatcher has a state for.
@@ -410,7 +414,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
 				w.last_seen, w.accounts_at_limit, w.version, w.id,
 				w.applied_settings, coalesce(w.max_slots, 0), w.refused_settings, `+settingsRevision("u.name", "w.name")+`,
-				u.disabled_at IS NOT NULL
+				u.disabled_at IS NOT NULL, w.kept_worktrees, w.kept_bytes
 			FROM workers w JOIN users u ON u.id = w.user_id
 			WHERE w.revoked_at IS NULL AND ($1 OR w.user_id = $2)
 			ORDER BY u.name, w.name`, reader.All, reader.UserID)
@@ -422,7 +426,8 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			var raw, refused []byte
 			var id int64
 			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &id,
-				&w.Applied, &w.MaxSlots, &refused, &w.Revision, &w.UserDisabled); err != nil {
+				&w.Applied, &w.MaxSlots, &refused, &w.Revision, &w.UserDisabled,
+				&w.KeptWorktrees, &w.KeptBytes); err != nil {
 				return w, err
 			}
 			if refused != nil {

@@ -269,6 +269,9 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 			version += "  DIFFERS"
 		}
 		slots := slotsText(worker)
+		if n := worker.KeptWorktrees; n != nil && *n > 0 && worker.KeptBytes != nil {
+			seen += fmt.Sprintf("  kept worktrees: %d, %s", *n, bytesText(*worker.KeptBytes))
+		}
 		workers = append(workers, fmt.Sprintf("%s/%s\t%s\ttags %s\t%s\t%s",
 			clean(worker.User), clean(worker.Name), version, tags, slots, seen))
 	}

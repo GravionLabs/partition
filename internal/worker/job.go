@@ -97,7 +97,10 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job, in inForce) {
 	end, tree := w.session(ctx, job, in, events, note)
 	if tree != nil {
 		// The result goes first, so a slow cleanup does not hold the lease.
-		defer w.repos.remove(context.Background(), tree)
+		defer func() {
+			w.repos.remove(context.Background(), tree)
+			w.recountKept()
+		}()
 	}
 	if l.lost.Load() {
 		return
@@ -136,6 +139,8 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, even
 	}
 	var err error
 	tree, err = w.repos.prepare(ctx, job, in.places)
+	// It may have cleaned up what an earlier session left.
+	w.recountKept()
 	if err != nil {
 		if errors.Is(context.Cause(ctx), errShutdown) {
 			return ending{outcome: protocol.OutcomeCancelled, summary: "The worker stopped before the session started."}, nil

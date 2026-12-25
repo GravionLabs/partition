@@ -145,7 +145,7 @@ The store of the dispatcher can hold [settings of workers](configuration.md#sett
 - **One place.** A key the dispatcher sends a value for does not count in `worker.yaml`; the log names those (`keys of worker.yaml do not count`). A key it sends no value for has that of the file, also after the value was removed. A dispatcher that sends no settings changes nothing.
 - **From the next session on.** A session keeps what was in force at its start: its paths, its time limit and its grace. New `shares` and `lend` hold for the next pull. With more `slots` the worker pulls more; with fewer the running sessions end and no new one starts until there is room. `grace` is that of each running session when the worker [stops](#stop).
 - **The worker checks each value.** A value it cannot use is refused, the one before stays and the other keys still apply: `slots` above `max_slots`, `shares` whose sum is above the slots, a path without `root`, one that does not lie below `root` after symbolic links are resolved, or one that cannot be written to; for `repositories` this holds too for the folders of owners and the clones of the path that are already there. The log names it, and `refused_settings` of the [state](read.md#settings-of-the-workers) says why. A refused value is checked again with the next change or start. Shares that were in force stay as they are when `slots` get fewer than their sum: they never lead to more sessions than the slots.
-- **It registers again** after a change, with its slots, the applied revision and what it refused. Its leases stay. A registration that fails is tried again; sessions and pulls go on.
+- **It registers again** after a change, with its slots, the applied revision, what it refused and its [kept worktrees](#kept-branches). Its leases stay. A registration that fails is tried again; sessions and pulls go on.
 
 ### Paths
 
@@ -233,6 +233,8 @@ What a stopped session committed and did not push stays on the machine and does 
 - When HEAD and the branch of the session differ, or the name is taken, a further branch ends with `-2` and so on. No kept branch is ever overwritten.
 - Unpushed commits on a local branch without a worktree of partition are kept under the job and lease of the session that needs the branch.
 - The kept branch is made before anything else moves, so a worker that dies in between loses no commit; the next cleanup goes on.
+
+The worker tells the dispatcher how many worktrees it keeps and how much disk their files use, so that [`partition status`](running.md#read-the-state) and the web app show it. It counts them after the cleanup at its start, after the cleanup of each session, after a change of its paths and every 15 minutes, the last so that a worktree a person removed leaves the figures. When one changed it registers again; its leases stay. The count runs beside pulls, heartbeats and the preparation of worktrees and takes no lock of a clone. A worktree that disappears meanwhile is left out; one whose session still runs or whose cleanup is still to come is not counted. A count that fails is logged (`kept worktrees not counted`), and the worker then reports neither figure until a later one succeeds.
 
 To see and remove them, on the machine of the worker:
 

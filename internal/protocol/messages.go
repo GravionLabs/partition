@@ -121,6 +121,11 @@ type RegisterRequest struct {
 	Revision *int64 `json:"revision,omitempty"`
 	// Refused are the keys of the settings the worker did not apply.
 	Refused []RefusedSetting `json:"refused,omitempty"`
+	// KeptWorktrees is the number of the kept worktrees of the worker and
+	// KeptBytes the size of their files. Both are nil until the worker counted
+	// them and after a count that failed.
+	KeptWorktrees *int   `json:"kept_worktrees,omitempty"`
+	KeptBytes     *int64 `json:"kept_bytes,omitempty"`
 }
 
 // RegisterResponse accepts a worker (User, Worker) or refuses it (Reason).

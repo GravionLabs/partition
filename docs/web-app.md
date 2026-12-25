@@ -316,6 +316,7 @@ In **Running** the first started card is on top, in **Waiting** the one that wai
 - **one tag** for the health of the worker. The first that applies counts: **Silent** (not heard for two minutes), **At its limit** (an account of it is), **Other version** ([than the dispatcher](read.md#versions)), else **Live**.
 - its user, tags, last heartbeat and version; a worker that names no version has **Version unknown**, and a version that differs from that of the dispatcher is said to, whatever the tag is.
 - its slots as a bar, filled when in use, outlined when free and dashed when held back, with the three numbers. A [limit](running.md#limit-the-slots-of-a-worker) is named with who decides it, the schedule or a limit set by hand, and until when.
+- how many [worktrees of stopped sessions](worker.md#kept-branches) it keeps and the size of their files, as **2 kept worktrees, 1.4 GB on disk**; only while it keeps any.
 - each account at its limit, with the time it is free again.
 - its sessions (issue, role, since when; a session opens the [page of its item](#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab) and the [tasks](flow.md#tasks) that run on it (number, repository, kind, since when).
 - each setting it [refused](worker.md#settings-of-the-dispatcher), with the reason.
