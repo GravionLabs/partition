@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -110,14 +111,39 @@ func (r *Reactor) openRelease(ctx context.Context, held store.Held, ref store.It
 			(now.item.Step != flow.StepPreparing && now.item.Step != flow.StepAsking) {
 			return flow.ReleaseOpened{}, errors.New("the release does not open this pull request any more")
 		}
+		var policy flow.Policy
+		if err := json.Unmarshal(now.item.Policy, &policy); err != nil {
+			return flow.ReleaseOpened{}, err
+		}
+		left, err := r.notInCandidate(ctx, ref.Repo, policy.Base, now.state.Milestone, q.Commit)
+		if err != nil {
+			return flow.ReleaseOpened{}, err
+		}
+		now.state.Left = left
 		title, body := releaseText(ref, now.state)
-		return r.releaseHost.OpenRelease(ctx, ref.Repo, q.Name, q.Commit, title, body)
+		opened, err := r.releaseHost.OpenRelease(ctx, ref.Repo, q.Name, q.Commit, title, body)
+		opened.Left = left
+		return opened, err
 	}()
 	answer.Request, answer.Branch = q.Request, q.Name
 	if err != nil {
 		answer.Error = err.Error()
 	}
 	return answer
+}
+
+// notInCandidate names the issues of the milestone of a release that are not
+// in the candidate at the commit, none for a release without one.
+func (r *Reactor) notInCandidate(ctx context.Context, repo, base string, m *flow.ReleaseMilestone, commit string) ([]string, error) {
+	if m == nil {
+		return nil, nil
+	}
+	left, err := r.leftOfMilestone(ctx, repo, base, m.Number, commit)
+	// A milestone that was deleted has no issues left to name.
+	if err != nil && !errors.Is(err, github.ErrNotFound) {
+		return nil, fmt.Errorf("the milestone cannot be read: %w", err)
+	}
+	return left, nil
 }
 
 // releaseText is the title and body of the pull request of a candidate. What a
@@ -137,6 +163,12 @@ func releaseText(ref store.ItemRef, st flow.ReleaseState) (string, string) {
 		ref, st.Commit)
 	if len(items) > 0 {
 		body += "\nItems:\n" + strings.Join(items, "\n") + "\n"
+	}
+	if m := st.Milestone; m != nil {
+		body += fmt.Sprintf("\nStarted by the milestone `%s`.\n", strings.ReplaceAll(m.Title, "`", "'"))
+		if len(st.Left) > 0 {
+			body += "Issues of the milestone that are not in this candidate: " + strings.Join(st.Left, ", ") + ".\n"
+		}
 	}
 	if st.Summary != "" {
 		body += "\n```text\n" + strings.ReplaceAll(st.Summary, "```", "'''") + "\n```\n"

@@ -8,6 +8,7 @@ import type { Outcome } from '../items/period';
 import { dollars, locales, number } from '../room/format';
 import { handoverSentences } from '../room/reason';
 import { span } from '../room/time';
+import { type Better, judge, type Way } from './figures';
 import type { ItemsLink } from './trend-chart';
 
 export interface Figure {
@@ -15,6 +16,8 @@ export interface Figure {
   value: string;
   /** Better or worse than the period before, in words. */
   change: string;
+  /** The direction of the change; none where there is nothing to compare or it reads the same. */
+  way?: Way;
   /** What the figure counts. */
   counts: string;
   /** The most frequent reasons of the handovers. */
@@ -80,7 +83,7 @@ interface Spec {
   pick: (r: ReadReport) => number | null;
   text: (value: number) => string;
   /** Which way is better. */
-  better: 'higher' | 'lower';
+  better: Better;
   counts: (r: ReadReport) => string;
   outcome?: Outcome;
 }
@@ -97,6 +100,7 @@ function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): 
   const value = spec.pick(now);
   const then = spec.pick(before);
   let change: string;
+  let way: Way | undefined;
   if (value === null) {
     change = 'No comparison: no data for this period.';
   } else if (then === null) {
@@ -105,8 +109,9 @@ function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): 
     // What reads the same is not called better or worse.
     change = `Neither better nor worse: the same as in ${past}.`;
   } else {
-    const word = value > then === (spec.better === 'higher') ? 'Better' : 'Worse';
-    const way = value > then ? 'up' : 'down';
+    const judged = judge(value, then, spec.better);
+    const { word } = judged;
+    way = judged.way;
     const from = spec.text(then);
     change =
       from === noneSeen
@@ -117,6 +122,7 @@ function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): 
     label: spec.label,
     value: value === null ? noValue : spec.text(value),
     change,
+    way,
     counts: spec.counts(now),
     ...(spec.outcome && { outcome: spec.outcome }),
   };

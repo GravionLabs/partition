@@ -252,7 +252,10 @@ func (r *Reactor) writeFaults(ctx context.Context, held store.Held, ref store.It
 			}
 			answer.Faults = append(answer.Faults, written)
 		}
-		return nil
+		// The faults may end in the question to a person, who approves this
+		// candidate without another one.
+		answer.Left, err = r.notInCandidate(ctx, ref.Repo, release.policy.Base, st.Milestone, st.Commit)
+		return err
 	}()
 	if err != nil {
 		answer.Error = err.Error()

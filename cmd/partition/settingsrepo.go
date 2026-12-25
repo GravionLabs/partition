@@ -94,6 +94,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
 	releaseWorkflow := flags.String("release-workflow", "", "the workflow followed after the merge of a release")
+	releaseStart := flags.String("release-start", "", "who starts a release: person, or milestone for a done milestone too")
 	releaseCheck := flags.String("release-check", "", "the file with the instructions of the check after a release; empty for none")
 	test := flags.Bool("test", true, "a session tries the candidate")
 	testNeeds := flags.String("test-needs", "", "the tags of a worker that tries a candidate, separated by commas")
@@ -308,7 +309,12 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 				return err
 			}
 		}
-		section := given["candidate-workflow"] || given["release-workflow"] || given["release-check"] || given["test"] || given["test-needs"]
+		if given["release-start"] && *releaseStart != config.StartPerson && *releaseStart != config.StartMilestone {
+			return fmt.Errorf("--release-start is %s or %s", config.StartPerson, config.StartMilestone)
+		}
+		// person is the default: it alone gives no repository a release section.
+		section := given["candidate-workflow"] || given["release-workflow"] || given["release-check"] || given["test"] || given["test-needs"] ||
+			given["release-start"] && *releaseStart == config.StartMilestone
 		if given["release"] && !*release {
 			if section {
 				return errors.New("--release=false removes the release section; it takes no key of it")
@@ -325,6 +331,9 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		text("candidate-workflow", &r.Release.CandidateWorkflow, *candidate)
 		text("release-workflow", &r.Release.ReleaseWorkflow, *releaseWorkflow)
 		text("release-check", &r.Release.Check, *releaseCheck)
+		if given["release-start"] {
+			r.Release.Start = *releaseStart
+		}
 		if given["test"] {
 			r.Release.Test = test
 		}

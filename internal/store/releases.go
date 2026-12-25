@@ -23,6 +23,12 @@ type NewRelease struct {
 	Requested string
 	StepNew   string
 	Ended     []string
+	// Milestone is the number of the milestone that starts it, zero for none:
+	// one starts at most one release. Payload is that of the request and State
+	// the first state of the release; both may be nil.
+	Milestone int
+	Payload   json.RawMessage
+	State     json.RawMessage
 }
 
 // StartRelease starts a release in one transaction: it takes a number, appends
@@ -54,6 +60,17 @@ func (s *Store) StartRelease(ctx context.Context, release NewRelease) (ref ItemR
 		}
 		var repo string
 		var number int
+		if release.Milestone > 0 {
+			err := tx.QueryRow(ctx, milestoneReleaseQuery, ref.Repo, KindRelease, SourceDispatcher, release.Requested,
+				release.Milestone).Scan(&repo, &number)
+			if err == nil {
+				ref.Repo, ref.Number = repo, number
+				return nil
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
 		err = tx.QueryRow(ctx, `
 			SELECT repo, number FROM items WHERE lower(repo) = lower($1) AND kind = $2 AND step <> ALL($3)`,
 			ref.Repo, KindRelease, release.Ended).Scan(&repo, &number)
@@ -69,17 +86,60 @@ func (s *Store) StartRelease(ctx context.Context, release NewRelease) (ref ItemR
 		}
 		if _, _, err := s.appendEvent(ctx, tx, NewEvent{
 			Source: SourceDispatcher, Key: "release/" + ref.Repo + "/" + strconv.Itoa(ref.Number),
-			Type: release.Requested, Item: &ref,
+			Type: release.Requested, Item: &ref, Payload: release.Payload,
 		}); err != nil {
 			return err
 		}
 		started = true
-		return s.PutItem(ctx, tx, Item{Ref: ref, FlowName: release.Flow, FlowVersion: release.Version, Step: release.StepNew})
+		return s.PutItem(ctx, tx, Item{Ref: ref, FlowName: release.Flow, FlowVersion: release.Version, Step: release.StepNew, State: release.State})
 	})
 	if err != nil {
 		return ItemRef{}, false, err
 	}
 	return ref, started, nil
+}
+
+const milestoneReleaseQuery = `
+	SELECT item_repo, item_number FROM events
+	WHERE lower(item_repo) = lower($1) AND item_kind = $2 AND source = $3 AND type = $4
+		AND payload->'milestone'->>'number' = $5::int::text
+	LIMIT 1`
+
+// MilestoneReleased reports whether the milestone started a release, which the
+// event of the type requested records.
+func (s *Store) MilestoneReleased(ctx context.Context, repo, requested string, milestone int) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var itemRepo string
+	var number int
+	err := s.pool.QueryRow(ctx, milestoneReleaseQuery, repo, KindRelease, SourceDispatcher, requested, milestone).
+		Scan(&itemRepo, &number)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("store: release of a milestone: %w", err)
+	}
+	return true, nil
+}
+
+// LastRepoNote returns the position and payload of the last event of the type
+// whose payload names the repository, zero and nil when there is none.
+func (s *Store) LastRepoNote(ctx context.Context, typ, repo string) (int64, json.RawMessage, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var position int64
+	var payload []byte
+	err := s.pool.QueryRow(ctx, `
+		SELECT position, payload FROM events WHERE source = $1 AND type = $2 AND lower(payload->>'repo') = lower($3)
+		ORDER BY position DESC LIMIT 1`, SourceDispatcher, typ, repo).Scan(&position, &payload)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil, nil
+	}
+	if err != nil {
+		return 0, nil, fmt.Errorf("store: last note: %w", err)
+	}
+	return position, payload, nil
 }
 
 // LatestRelease returns the newest release of a repository, which is the open

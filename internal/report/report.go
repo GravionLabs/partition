@@ -204,6 +204,12 @@ type Totals struct {
 	// StartToMerged of these items that have them. Medians do not add up.
 	MedianWait     *Seconds `json:"median_waited_for_start_seconds"`
 	MedianDelivery *Seconds `json:"median_start_to_merged_seconds"`
+	// P85Lead, P85Wait and P85Delivery are the 85th percentiles of what the
+	// three medians are of. Only the read side sends them; partition report
+	// does not print them.
+	P85Lead     *Seconds `json:"-"`
+	P85Wait     *Seconds `json:"-"`
+	P85Delivery *Seconds `json:"-"`
 	// PartItems are the items with Parts, those the figures of Parts and the
 	// session minutes are of.
 	PartItems int `json:"items_with_parts"`
@@ -550,6 +556,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	}
 	out.Totals.MedianLead = median(leads)
 	out.Totals.MedianWait, out.Totals.MedianDelivery = median(waits), median(deliveries)
+	out.Totals.P85Lead, out.Totals.P85Wait, out.Totals.P85Delivery = p85(leads), p85(waits), p85(deliveries)
 	out.Totals.addParts(out.Items)
 	if n := out.Totals.Merged + out.Totals.MergedByHand; n > 0 {
 		per := float64(mergedConflicts) / float64(n)
@@ -890,16 +897,25 @@ func buildWorker(name string, slots int, sessions []store.SessionRecord, period 
 	return w
 }
 
-func median(all []time.Duration) *Seconds {
+func median(all []time.Duration) *Seconds { return percentile(all, 50) }
+
+func p85(all []time.Duration) *Seconds { return percentile(all, 85) }
+
+// percentile is the value below which percent of the sorted durations lie,
+// between the two values around that place in proportion, so the 50th is the
+// median. It sorts all, and is nil without one.
+func percentile(all []time.Duration, percent int) *Seconds {
 	if len(all) == 0 {
 		return nil
 	}
 	slices.Sort(all)
-	mid := len(all) / 2
-	m := all[mid]
-	if len(all)%2 == 0 {
-		m = (all[mid-1] + all[mid]) / 2
+	// The place is (len-1) * percent/100, in whole numbers and hundredths.
+	place := (len(all) - 1) * percent
+	low, part := place/100, place%100
+	v := all[low]
+	if part > 0 {
+		v += (all[low+1] - v) * time.Duration(part) / 100
 	}
-	s := Seconds(m)
+	s := Seconds(v)
 	return &s
 }
