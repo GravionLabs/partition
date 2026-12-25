@@ -52,6 +52,8 @@ type Browser struct {
 	session string
 	// open are the requests of the page without an end, by their id.
 	open map[string]request
+	// failed names the last requests that ended with an error, and why.
+	failed []string
 }
 
 // request is a request the page sent.
@@ -68,6 +70,7 @@ type networkEvent struct {
 		Method string `json:"method"`
 		URL    string `json:"url"`
 	} `json:"request"`
+	ErrorText string `json:"errorText"`
 }
 
 // follow keeps the open requests from the events that come between the answers.
@@ -92,12 +95,17 @@ func (b *Browser) follow(method string, params json.RawMessage) {
 			r.answered = true
 			b.open[event.RequestID] = r
 		}
-	case "Network.loadingFinished", "Network.loadingFailed":
+	case "Network.loadingFailed":
+		b.failed = append(b.failed, b.open[event.RequestID].what+": "+event.ErrorText)
+		b.failed = b.failed[max(0, len(b.failed)-20):]
+		delete(b.open, event.RequestID)
+	case "Network.loadingFinished":
 		delete(b.open, event.RequestID)
 	}
 }
 
-// openRequests names the requests without an end, the oldest first.
+// openRequests names the requests without an end, the oldest first, and the
+// last ones that failed.
 func (b *Browser) openRequests() string {
 	open := slices.SortedFunc(maps.Values(b.open), func(x, y request) int { return x.at.Compare(y.at) })
 	lines := []string{fmt.Sprintf("%d requests without an end", len(open))}
@@ -108,7 +116,8 @@ func (b *Browser) openRequests() string {
 		}
 		lines = append(lines, fmt.Sprintf("%s: %s for %s", r.what, state, time.Since(r.at).Round(time.Millisecond)))
 	}
-	return strings.Join(lines, "\n")
+	lines = append(lines, fmt.Sprintf("%d failed requests", len(b.failed)))
+	return strings.Join(append(lines, b.failed...), "\n")
 }
 
 // Start starts the Chrome of the path and closes it when the test ends.
