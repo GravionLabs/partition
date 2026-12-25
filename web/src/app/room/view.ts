@@ -79,6 +79,7 @@ export function repositories(state: ReadState, selected: string): string[] {
     ...(state.blocked_issues ?? []),
     ...(state.releases ?? []).filter((r) => r.open && r.needs_person),
     ...(state.tasks ?? []).filter((t) => t.step === 'failed'),
+    ...(state.red_bases ?? []),
   ].map((entry) => entry.repo);
   return [...new Set([...all, ...(state.unread_repos ?? []), selected])].filter(Boolean).sort();
 }
@@ -168,9 +169,16 @@ export function room(state: ReadState, repo: string): Room {
   // The jobs with a place, in the order they start in; the places of several
   // users are alike, and then the oldest is first.
   const placed = jobs.filter((j) => j.place).sort((a, b) => a.place! - b.place!);
+  // An item that waits for a red base has no job; one with a job or a session is listed by that.
+  const busy = new Set([...state.leases, ...state.waiting_jobs].map((e) => `${e.repo}#${e.number}`));
+  const blockedByBase = state.items
+    .filter((i) => i.waits_for_red_base && shown(i) && !busy.has(`${i.repo}#${i.number}`))
+    .sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number)
+    .map((i) => row(i, `red-base-${i.repo}#${i.number}`, redBaseWait(i.repo)));
   // Everything else keeps the order by priority and age.
   const rest = byPriority([
     ...jobs.filter((j) => !j.place).map(jobRow),
+    ...blockedByBase,
     ...(state.blocked_issues ?? []).filter(shown).map((b) => ({
       ...row(
         b,
@@ -236,6 +244,9 @@ const stepWaits: Record<string, string> = {
   handover: 'Waits for a person.',
 };
 
+/** What an item whose merge waits for a red base says. */
+export const redBaseWait = (repo: string) => `Waits for the red base of ${repo}.`;
+
 /** The entries of each item, the oldest first. */
 function byItem<T extends { repo: string; number: number; since: string }>(list: T[]) {
   const found = new Map<string, T[]>();
@@ -299,9 +310,11 @@ export function board(state: ReadState, repo: string): Board {
       continue;
     }
     const job = jobs.get(key)?.[0];
-    const words = Object.hasOwn(stepWaits, i.step)
-      ? stepWaits[i.step]
-      : `Waits in the step ${i.step}.`;
+    const words = i.waits_for_red_base
+      ? redBaseWait(i.repo)
+      : Object.hasOwn(stepWaits, i.step)
+        ? stepWaits[i.step]
+        : `Waits in the step ${i.step}.`;
     column.waiting.push(job ? card(waitReason(job), job.since) : card(words));
   }
   return {

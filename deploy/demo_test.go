@@ -195,7 +195,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	rows := func(section string, n int) {
 		b.Expect(section, fmt.Sprintf(`document.querySelectorAll('section[aria-labelledby="%s"] app-rows a:not(.poimen)').length === %d`, section, n))
 	}
-	rows("needs", 2)
+	rows("needs", 3)
 	rows("running", 3)
 	rows("waiting", 5)
 	b.Expect("blocked issues", `document.querySelector('#waiting-list').textContent.includes('Blocked by acme/shop#111.')`)

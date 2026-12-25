@@ -377,6 +377,14 @@ A handed-over item whose issue is closed moves to the step `closed` ([flow.md](f
 
 An item and an entry of `blocked_issues` whose [priority](running.md#priority-of-an-issue) is not normal have `priority`, `high` or `low`; one that counts as high because it blocks a high issue also has `raised_by`, that issue as `owner/repo#n`. Both fields are absent else, also from a dispatcher of an older version of partition, and a client that does not know them goes on. A reader is named only priorities and raising issues of the repositories of its user. A change is the event `priority.changed` of no item, whose `data` has `repo`, `number`, `old`, `new`, `by` and, for an end without a person, `reason`; as with [pauses](#pauses) only a token with `--all` gets it on the stream; the others read the state again.
 
+## Red bases
+
+`red_bases` of the state lists the reader's repositories whose base branch is red: the newest of `base.red` and `base.green` of the repository ([github-app.md](github-app.md)) says it. A reader sees those of the repositories of its user, with `--all` every one. It is an empty list when none is red, and a dispatcher of an older version of partition sends none. Each has `repo`, `branch`, `commit` (the head of the base when it was seen red), `since` (when) and `url`, the link of the first failed check, absent when that has none.
+
+An item whose merge waits for the red base of its repository has `waits_for_red_base` `true`: it is in the step `merge`, its flow holds the wait, and the base is in `red_bases`. Every other item has no such field, also one in the same step that waits for something else.
+
+The two events belong to no item, so only a token with `--all` gets them on the stream; the others see the change with the next read of the state.
+
 ## Issues that wait for a blocker
 
 An issue with an open blocker is not accepted, so it is no item and has no job. `blocked_issues` lists those that only open blockers hold back: open, with the accept label, no skip label, a ready mark that holds and every `Requires:` line met. Each has its `repo`, `number`, `title`, the `user` of the repository, the open `blockers` as `owner/repo#n` and `read_at`, the time of the read that found it. A reader sees those of the repositories of its user, with `--all` every one. Both readers, `rest` and `pinax`, give the same list.

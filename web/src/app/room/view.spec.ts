@@ -311,3 +311,36 @@ describe('poimenLink', () => {
     );
   });
 });
+
+describe('an item that waits for a red base', () => {
+  const waits = () =>
+    state(1, {
+      items: [{ ...item(1, 'merge'), waits_for_red_base: true }, item(2, 'merge')],
+    });
+
+  it('says so in Waiting, with the repository; another item in the step does not', () => {
+    expect(room(waits(), '').waiting.map((r) => [r.number, r.line])).toEqual([
+      [1, 'Waits for the red base of acme/shop.'],
+    ]);
+    expect(board(waits(), '').columns[0].waiting.map((c) => [c.number, c.line])).toEqual([
+      [1, 'Waits for the red base of acme/shop.'],
+      [2, 'Waits for the merge.'],
+    ]);
+  });
+
+  it('is listed once when it has a job, and not for another repository', () => {
+    const job = {
+      job: 'job-1',
+      repo: 'acme/shop',
+      number: 1,
+      user: 'alice',
+      role: 'repair',
+      since: '2026-12-22T10:00:00Z',
+    };
+
+    expect(room({ ...waits(), waiting_jobs: [job] }, '').waiting.map((r) => r.id)).toEqual([
+      'job-1',
+    ]);
+    expect(room(waits(), 'acme/other').waiting).toEqual([]);
+  });
+});
