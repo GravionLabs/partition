@@ -343,4 +343,5 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--compare-until <time>` | the end of the second period, excluded |
 | `--repo <owner/repo>` | only the items of this repository |
 | `--findings` | also list every finding of the reviews |
+| `--by <group>` | also the figures [by `flow` version or by role and `model`](running.md#by-flow-version-or-model) |
 | `--format <format>` | `markdown` or `json`, default `markdown` |

@@ -211,7 +211,7 @@ Commands:
     [--login-file <file>]        mode 0600
   logout [--login-file <file>]   end that sign-in and remove its file
   report --since <time> [--until <time>] [--repo <owner/repo>]
-    [--compare <time> [--compare-until <time>]] [--findings]
+    [--compare <time> [--compare-until <time>]] [--findings] [--by flow|model]
     [--format markdown|json]     print time, sessions, outcome, cost and the
                                  review findings of the
                                  items of a period
