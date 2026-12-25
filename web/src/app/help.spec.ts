@@ -228,6 +228,16 @@ describe('the panel of the name in the top bar', () => {
     expect(clean(panel())).toBe('Alice Doe Sign out');
   });
 
+  it('opens with the focus on the name, so that a second Enter does not sign out', async () => {
+    await render('/');
+
+    await open();
+
+    await vi.waitFor(() => expect(panel()!.contains(document.activeElement)).toBe(true));
+    expect(clean(document.activeElement)).toBe('Alice Doe');
+    expect(document.activeElement).not.toBe(signOut());
+  });
+
   it('closes on Escape and gives the focus back to the button', async () => {
     await render('/');
     await open();

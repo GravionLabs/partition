@@ -1043,7 +1043,7 @@ Its page **Intake** (`/intake`) lists, per repository, the open proposals and th
 
 ### Help in the web app
 
-- **Your name in the top bar** is a button. It opens a panel with your name, the user of partition your account is linked to, each of your roles with a line on what it may do, and **Sign out**. Without a role it says that you only see what is yours. Until the dispatcher has answered who you are, the panel has the name and **Sign out**. Enter and Space open and close it, and Escape closes it and gives the focus back to the button.
+- **Your name in the top bar** is a button. It opens a panel with your name, the user of partition your account is linked to, each of your roles with a line on what it may do, and **Sign out**. Without a role it says that you only see what is yours. Until the dispatcher has answered who you are, the panel has the name and **Sign out**. Enter and Space open it with the focus on your name, and Escape closes it and gives the focus back to the button.
 - **A document the app names** is a link to its page of the documentation, which opens in a new tab.
 - **What can I do?** of a handover, under **Needs you** and on the page of the item, opens the section of [the guide](handover.md#reasons-by-code) for its code. A handover without a code, such as one recorded before there were codes, leads to the top of the guide.
 - **Help** in the navigation opens the documentation in a new tab.

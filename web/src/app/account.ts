@@ -32,7 +32,8 @@ const roleLines: Record<string, string> = {
     }
   `,
   template: `
-    <p><strong>{{ session.name() }}</strong></p>
+    <!-- The first focus is on the name: on "Sign out" a second Enter would sign out. -->
+    <p tabindex="-1" cdkFocusInitial><strong>{{ session.name() }}</strong></p>
     @if (me.me(); as me) {
       <p>User of partition: {{ me.user }}</p>
       @if (roles().length) {
