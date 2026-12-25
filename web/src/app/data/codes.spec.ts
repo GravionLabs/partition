@@ -268,10 +268,20 @@ const branches: Record<string, (app: string) => string> = {
 const notSent: string[] = [
   // /v1/open-issue: no page reads it yet.
   "no_issue",
+  // /v1/ready and /v1/refine: the app does not hand an issue over yet (#659).
+  "pull_request",
+  "issue_closed",
+  "collecting_issue",
+  "already_item",
+  "issue_changed",
+  "repository_off",
+  "refinement_off",
+  "github_write_failed",
+  "release_ended",
 ];
 
-/** Files that refuse reads no page makes yet; the page brings their sentences. */
-const notRead = ["openissues.go"];
+/** Files that refuse requests no page makes yet; the page brings their sentences. */
+const notRead = ["openissues.go", "webissue.go"];
 
 describe("the codes of the dispatcher", () => {
   const waits = constants("internal/protocol", "Wait[A-Z]\\w*");
