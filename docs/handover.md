@@ -104,7 +104,7 @@ A reason may go on after a semicolon or colon with what a repair session found o
 ### `result_unusable`
 
 - The reason says: `session cannot be read`, `session named no pull request`, `session named no head commit`, `session gave no report`, `session gave no check`
-- What to do: look at the branch and at the worker; give back. An item of the flow `report` cannot be given back: accept its issue again once the cause is repaired.
+- What to do: look at the branch and at the worker; give back. An item of the flow `draft` or `report` cannot be given back.
 
 ### `criteria_unproven`
 
@@ -154,7 +154,7 @@ A reason may go on after a semicolon or colon with what a repair session found o
 ### `switched_off`
 
 - The reason says: `review is off; no`, `review is off; the dispatcher does not merge`
-- What to do: the item needs a session or a merge that the policy switches off with the review: do that work yourself, then merge or close the pull request; or switch the review on and give the item back.
+- What to do: the item needs a session or a merge that its policy switches off with the review: do that work yourself, then merge or close the pull request. The item keeps the policy it was accepted with.
 
 ### `person_merges`
 
@@ -164,12 +164,12 @@ A reason may go on after a semicolon or colon with what a repair session found o
 ### `state_unreadable`
 
 - The reason says: `the state of the item cannot be read`
-- What to do: see the item with [`partition item show`](running.md#see-the-findings-of-an-item) and report it as a fault of partition; finish the pull request yourself.
+- What to do: see the item with [`partition item show`](running.md#see-the-findings-of-an-item), report it as a fault of partition and finish the work yourself.
 
 ### `no_prompt`
 
 - The reason says: `the policy has no prompt for the`
-- What to do: give the role a prompt in the [configuration](configuration.md) of the repository, then give back.
+- What to do: finish the work yourself, and give the role a prompt in the [configuration](configuration.md) of the repository for the items accepted from then on; this one keeps the policy it was accepted with.
 
 ### `no_verdict`
 
