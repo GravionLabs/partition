@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // keptMachine is a machine with one clone and a configuration of its worker.
@@ -178,16 +179,45 @@ func TestWorkerKeptRemoveOlderThan(t *testing.T) {
 	_, errs := m.kept("", 1, "remove", "job-3-lease-4", "--yes")
 	inOrder(t, errs, "job-3-lease-4 of owner/repo is not removed", "names a live process")
 
+	// The newest commit counts, here that of HEAD above an old kept branch.
+	moved := m.keep("job-7-lease-8", "2020-01-02T00:00:00Z")
+	t.Setenv("GIT_COMMITTER_DATE", "2099-01-02T00:00:00Z")
+	m.git(moved, "commit", "-q", "--allow-empty", "-m", "later")
+	if err := os.Unsetenv("GIT_COMMITTER_DATE"); err != nil {
+		t.Fatal(err)
+	}
+
 	out, errs := m.kept("", 0, "remove", "--older-than", "720h", "--yes")
 	inOrder(t, errs, "job-3-lease-4 of owner/repo is not removed", "names a live process")
 	inOrder(t, out, "Removed the worktree "+old)
-	for path, want := range map[string]bool{old: false, busy: true, young: true} {
+	for path, want := range map[string]bool{old: false, busy: true, young: true, moved: true} {
 		if _, err := os.Stat(path); (err == nil) != want {
 			t.Errorf("%s: %v", path, err)
 		}
 	}
-	if got := m.branches(); got != "partition/kept/job-3-lease-4\npartition/kept/job-5-lease-6" {
+	if got := m.branches(); got != "partition/kept/job-3-lease-4\npartition/kept/job-5-lease-6\npartition/kept/job-7-lease-8" {
 		t.Errorf("branches: %q", got)
+	}
+
+	out, _ = m.kept("", 0, "remove", "--older-than", "1000000h", "--yes")
+	if out != "Nothing to remove.\n" {
+		t.Errorf("nothing old enough: %q", out)
+	}
+}
+
+func TestAgeAndSizeOfAKeptEntry(t *testing.T) {
+	t.Parallel()
+	for d, want := range map[time.Duration]string{
+		-time.Minute: "0m", 119 * time.Minute: "119m", 2 * time.Hour: "2h", 47 * time.Hour: "47h", 48 * time.Hour: "2d",
+	} {
+		if got := ageText(d); got != want {
+			t.Errorf("ageText(%s) = %q, want %q", d, got, want)
+		}
+	}
+	for n, want := range map[int64]string{999: "999 B", 1500: "1.5 kB", 2_000_000: "2.0 MB", 3_000_000_000_000_000: "3000.0 TB"} {
+		if got := bytesText(n); got != want {
+			t.Errorf("bytesText(%d) = %q, want %q", n, got, want)
+		}
 	}
 }
 
