@@ -38,7 +38,8 @@ const server = 'workers/bob/server/schedule';
 
 /** Goes to a page of the settings by its address. */
 async function open(path: string): Promise<void> {
-  void TestBed.inject(Router).navigateByUrl(path ? `/settings/${path}` : '/settings');
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path ? `/settings/${path}` : '/settings');
   await settle(1);
 }
 
