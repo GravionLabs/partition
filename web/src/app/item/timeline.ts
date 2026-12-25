@@ -15,8 +15,12 @@ export interface Session {
   outcome: Outcome;
   /** The result came after the lease had ended and was not taken. */
   refused: boolean;
+  /** When the session ended, in milliseconds; absent while it runs. */
+  endedAt?: number;
   durationMs?: number;
   costUsd?: number;
+  turns?: number;
+  models: ModelTokens[];
   summary: string;
   verdict?: string;
   pull?: number;
@@ -25,6 +29,13 @@ export interface Session {
   findings: ReadFinding[];
   /** The types of events the app does not know, by name. */
   others: string[];
+}
+
+/** The tokens of one model in a session; an absent figure is not known. */
+export interface ModelTokens {
+  model: string;
+  inputTokens?: number;
+  outputTokens?: number;
 }
 
 /** An event of the item that is no part of a session. */
@@ -49,6 +60,16 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const number = (value: unknown) => (typeof value === 'number' ? value : undefined);
 const object = (value: unknown) =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+
+const models = (value: unknown): ModelTokens[] =>
+  (Array.isArray(value) ? value : []).map((entry) => {
+    const model = object(entry);
+    return {
+      model: text(model['model']) || 'unnamed model',
+      inputTokens: number(model['input_tokens']),
+      outputTokens: number(model['output_tokens']),
+    };
+  });
 
 const because = (reason: unknown) => (text(reason) ? `: ${text(reason)}` : '.');
 
@@ -150,6 +171,7 @@ function sessionOf(sessions: Map<string, Session>, event: ReadEvent, job: string
       outcome: 'running',
       refused: false,
       summary: '',
+      models: [],
       tools: 0,
       lastTool: '',
       findings: [],
@@ -162,6 +184,7 @@ function sessionOf(sessions: Map<string, Session>, event: ReadEvent, job: string
 
 function end(session: Session, event: ReadEvent, outcome: Outcome): void {
   session.outcome = outcome;
+  session.endedAt = Date.parse(event.time);
   session.durationMs ??= Date.parse(event.time) - Date.parse(session.time);
 }
 
@@ -176,6 +199,12 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
   for (const event of inOrder(events)) {
     const data = event.data;
     const job = data['job'];
+    // A job that is dropped while a worker has it ends that session: no other event does.
+    const dropped = event.type === 'job.dropped' && sessions.get(String(job));
+    if (dropped) {
+      end(dropped, event, 'cancelled');
+      continue;
+    }
     const inSession =
       (typeof job === 'number' || typeof job === 'string') &&
       (event.worker || (event.type.startsWith('job.') && event.type !== 'job.dropped'));
@@ -211,6 +240,8 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
         const result = object(data['result']);
         session.durationMs = number(usage['duration_ms']);
         session.costUsd = number(usage['cost_usd']);
+        session.turns = number(usage['turns']);
+        session.models = models(usage['models']);
         session.summary = text(data['summary']);
         session.verdict = text(result['verdict']) || undefined;
         session.pull = number(result['number']);

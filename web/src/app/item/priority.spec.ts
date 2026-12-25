@@ -33,7 +33,8 @@ async function render(snapshot: ReadState, path = '/items/acme/shop/42'): Promis
   const fixture = TestBed.createComponent(App);
   element = fixture.nativeElement as HTMLElement;
   document.body.append(element);
-  void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
 }
 

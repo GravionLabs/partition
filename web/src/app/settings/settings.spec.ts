@@ -15,7 +15,10 @@ import {
   repositoryDraft,
   repositoryField,
   type Repository,
+  describeRepository,
+  ownLabels,
 } from './repository';
+import { acceptNotes, describeLabels, inForce } from './labels';
 import { saveWithin } from './setting-save';
 import { nowAndNext } from './slots';
 import { narrowBelow } from './settings-page';
@@ -38,7 +41,8 @@ const server = 'workers/bob/server/schedule';
 
 /** Goes to a page of the settings by its address. */
 async function open(path: string): Promise<void> {
-  void TestBed.inject(Router).navigateByUrl(path ? `/settings/${path}` : '/settings');
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path ? `/settings/${path}` : '/settings');
   await settle(1);
 }
 
@@ -1056,7 +1060,10 @@ describe('the repositories on the page', () => {
       ),
     );
     // What the dispatcher holds afterwards.
-    dispatcher.settings = ['acme/b', 'acme/d'].map((repo) => ({ ...shop(), repo }));
+    dispatcher.settings = ['acme/b', 'acme/d'].map((repo) => ({
+      ...shop(),
+      repo,
+    }));
     await send();
 
     expect(posts()).toHaveLength(4);
@@ -1331,7 +1338,7 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('partition user grant alice acme/shop');
     await switchOn();
 
-    expect(notes()[0]).toContain('with the label agent:auto');
+    expect(notes()[0]).toContain('with the label partition:auto or agent:auto');
     expect(notes()[0]).toContain('merged into main');
     expect(posts()).toEqual([]);
     await press('Change', dialog()!);
@@ -1358,6 +1365,17 @@ describe('the repositories on the page', () => {
 
     expect(text(sheet().querySelector('section [role="alert"]')!)).toBe(message);
     expect(flip().checked).toBe(false);
+  });
+
+  it('shows the label names in force in the dialog', async () => {
+    dispatcher.settings = [
+      shop({ accept_label: 'agent:auto', plan_issues: true }),
+      ...dispatcher.settings.filter((s) => s.repo !== 'acme/shop'),
+    ];
+    await openShop();
+    expect(text(labelsForm())).toContain(
+      'In force: Accept label: partition:auto or agent:auto. Plan label: partition:plan or agent:plan.',
+    );
   });
 
   it('keeps what someone else changed and asks again', async () => {
@@ -1994,7 +2012,7 @@ describe('SettingsPage, the labels', () => {
     await render('labels');
 
     expect([...main().querySelectorAll('dt')].map((e) => text(e))).toEqual(
-      expect.arrayContaining(['agent:handover', 'agent:proposal', 'agent:plan']),
+      expect.arrayContaining(['agent:handover', 'partition:proposal', 'partition:plan']),
     );
     expect([...main().querySelectorAll('dd')].every((e) => text(e).endsWith('.'))).toBe(true);
     expect(main().querySelector('dl')!.querySelector('input, button')).toBeNull();
@@ -2224,5 +2242,45 @@ describe('SettingsPage, adding and removing workers', () => {
     expect(tree()).toContain('bob / server');
     expect(text(workers())).toContain('Removed alice / mac.');
     expect(TestBed.inject(Location).path()).toBe('/settings/workers');
+  });
+});
+
+describe('the names of the labels in force', () => {
+  const repository = (accept: string | null, plan: string | null, ended?: boolean) => ({
+    ...newRepository('main', 'alice'),
+    accept_label: accept,
+    plan_label: plan,
+    old_labels_ended: ended,
+  });
+
+  it('counts the old name until the changeover ends, and only for a renamed label', () => {
+    expect(inForce('Agent:Auto')).toBe('partition:auto or agent:auto');
+    expect(inForce('partition:plan')).toBe('partition:plan or agent:plan');
+    expect(inForce('agent:auto', true)).toBe('partition:auto');
+    expect(inForce('ready')).toBe('ready');
+    expect(inForce('agent:handover')).toBe('agent:handover');
+  });
+
+  it('shows them for a repository', () => {
+    expect(ownLabels(repository('agent:auto', 'partition:plan'))).toEqual([
+      'Accept partition:auto or agent:auto',
+      'Plan partition:plan or agent:plan',
+    ]);
+    expect(ownLabels(repository('agent:auto', 'agent:plan', true))).toEqual([
+      'Accept partition:auto',
+      'Plan partition:plan',
+    ]);
+    expect(describeRepository(repository('agent:auto', null, true))).toContain(
+      'The old label names agent:<action> no longer count',
+    );
+    expect(describeRepository(repository('agent:auto', null))).toContain(
+      'Accept label partition:auto or agent:auto',
+    );
+  });
+
+  it('shows them for the labels of the instance', () => {
+    expect(describeLabels('accept_label', 'agent:auto')).toEqual(['partition:auto or agent:auto']);
+    expect(acceptNotes([], 'agent:auto', 'partition:auto')).toEqual([]);
+    expect(acceptNotes([], null, 'agent:auto')[0]).toContain('partition:auto or agent:auto');
   });
 });

@@ -33,7 +33,8 @@ async function render(path = '/items/acme/shop/42'): Promise<void> {
   });
   const fixture = TestBed.createComponent(App);
   element = fixture.nativeElement as HTMLElement;
-  void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
 }
 
@@ -149,6 +150,91 @@ describe('ItemPage', () => {
     dispatcher.stream.send({ ...recorded[6], position: 8 });
     await settle();
     expect(page()).toContain('Implement on mac, succeeded');
+  });
+
+  const cards = () =>
+    [...element.querySelectorAll('app-item hx-stat-card')].map((c) =>
+      c.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+
+  it('starts with the figures of the item in total', async () => {
+    dispatcher.snapshot = state(16, { items: [merged()], read_at: '2026-12-22T11:00:00Z' });
+    await render();
+
+    expect(cards()).toEqual([
+      'Known cost$1.23 known for 1 of 4 sessions',
+      'Time worked14 min',
+      'Time waited46 min',
+      'Sessions41 implement · 2 review · 1 fix',
+      'Review rounds1',
+    ]);
+  });
+
+  it('shows the models, tokens and turns of a session', async () => {
+    const usage = {
+      turns: 12,
+      models: [
+        { model: 'claude-large', input_tokens: 1500, output_tokens: 300 },
+        { model: 'claude-small', output_tokens: 0 },
+      ],
+    };
+    dispatcher.itemParts = {
+      0: part(
+        recorded.map((e) => (e.position === 7 ? { ...e, data: { ...e.data, usage } } : e)),
+        16,
+      ),
+    };
+    await render();
+
+    const implement = element.querySelector('[data-entry="job-1"]')!;
+    expect(implement.textContent).toContain('12 turns');
+    expect([...implement.querySelectorAll('.models li')].map((li) => li.textContent)).toEqual([
+      'claude-large: tokens in 1,500, out 300',
+      'claude-small: tokens in unknown, out 0',
+    ]);
+  });
+
+  it('writes the tokens of a session as the locale of the browser does', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
+    const usage = { models: [{ model: 'claude-large', input_tokens: 1500, output_tokens: 300 }] };
+    dispatcher.itemParts = {
+      0: part(
+        recorded.map((e) => (e.position === 7 ? { ...e, data: { ...e.data, usage } } : e)),
+        16,
+      ),
+    };
+    await render();
+
+    expect(page()).toContain('claude-large: tokens in 1.500, out 300');
+    vi.restoreAllMocks();
+  });
+
+  it('renews the time of a running session without a reload', async () => {
+    dispatcher.itemParts = { 0: part(recorded.slice(0, 5), 5) };
+    dispatcher.snapshot = state(5, {
+      items: [merged()],
+      read_at: '2026-12-22T11:00:00Z',
+    });
+    await render();
+    // Leased at 10:01.
+    expect(page()).toContain('running for 59 min');
+    expect(cards()[1]).toBe('Time worked59 min');
+
+    await settle(2 * 60_000);
+    expect(page()).toContain('running for 1 h');
+    expect(cards()[1]).toBe('Time worked1 h');
+  });
+
+  it('says that a cost is unknown, and never shows it as 0', async () => {
+    const free = recorded.map((e) =>
+      e.type === 'job.result' ? { ...e, data: { ...e.data, usage: undefined } } : e,
+    );
+    dispatcher.itemParts = { 0: part(free, 16) };
+    await render();
+
+    expect(cards()[0]).toBe('Known costunknown known for 0 of 4 sessions');
+    expect(element.querySelector('[data-entry="job-1"]')!.textContent).toContain('cost unknown');
+    expect(page()).not.toContain('$0');
   });
 
   it('says the same for an item that does not exist and one of another', async () => {

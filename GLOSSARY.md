@@ -24,6 +24,14 @@ Names: command line `--accept-label` and `settings labels`; protocol `accept_lab
 
 _Avoid_: ready label, approval label
 
+### Changeover
+
+The changeover is the time in which the old names `agent:<action>` of the labels of a repository count as the new names `partition:<action>`, until a person ends it.
+
+Names: command line `settings repo set --old-labels-ended`; protocol `old_labels_ended`; labels `partition:auto`, `partition:plan`, `partition:proposal`; web app none, the names in force are shown in the settings.
+
+_Avoid_: migration, transition
+
 ### Candidate
 
 A candidate is the commit of a release, and what is built from it, that is tried before a person approves the release.
@@ -132,7 +140,7 @@ _Avoid_: profile, configuration (the whole file), flow
 
 A proposal is an issue that partition wrote and that nobody has marked as ready.
 
-Names: command line `settings repo set --proposals`; protocol the events `proposal.written` and `proposal.skipped`; labels `agent:proposal`; web app "Proposals from reports" in the settings.
+Names: command line `settings repo set --proposals`; protocol the events `proposal.written` and `proposal.skipped`; labels `partition:proposal`; web app "Proposals from reports" in the settings.
 
 _Avoid_: suggestion, draft
 

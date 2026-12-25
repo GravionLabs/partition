@@ -75,7 +75,9 @@ github:
 #   partition settings repo on acme/shop --by alice
 # The labels of the instance, with the defaults ready and
 # interactive,needs-decision:
-#   partition settings labels --accept agent:auto --by alice
+#   partition settings labels --accept partition:auto --by alice
+# The old names agent:<action> of the labels partition:<action> count too until
+# partition settings repo set <owner/repo> --old-labels-ended ends that.
 # A file that still has repos, github.accept_label or github.skip_labels is
 # refused; take it over with `partition config import`.
 
