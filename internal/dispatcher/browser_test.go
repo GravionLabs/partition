@@ -217,6 +217,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	})
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board?repo=" + otherRepo})
 	b.Until("the board of one card", `document.querySelectorAll('app-board li').length === 1`, 30*time.Second)
+	// What is above the page takes height too, so wait for it.
+	b.Until("the pause button", `document.querySelector('app-pause .offer button') !== null`, 30*time.Second)
 	b.Expect("the columns are as high as the page", `(() => {
 		const main = document.querySelector('.layout-main');
 		const gap = main.getBoundingClientRect().bottom - document.querySelector('app-board section[aria-label="Waiting"] .cell').getBoundingClientRect().bottom;

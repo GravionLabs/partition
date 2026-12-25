@@ -10,6 +10,18 @@ import { Pause } from './pause';
   selector: 'app-pause-frame',
   imports: [Pause, RouterOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    /* The page takes what the pause leaves, so one that fills the height still ends with it. */
+    :host {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      height: 100%;
+    }
+    router-outlet {
+      display: none;
+    }
+  `,
   template: `
     <app-pause />
     <router-outlet />
