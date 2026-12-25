@@ -110,6 +110,13 @@ func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
+// Ping asks the database for the cheapest answer, within the query timeout.
+func (s *Store) Ping(ctx context.Context) error {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	return s.pool.Ping(ctx)
+}
+
 // InTx runs fn in one transaction bounded by the query timeout. fn's error
 // rolls the transaction back.
 func (s *Store) InTx(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error {

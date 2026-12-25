@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
@@ -46,6 +47,9 @@ type Source struct {
 	base func(repo string) string
 	// planLabel gives the plan label of a repository, see UsePlanLabels.
 	planLabel func(repo string) string
+
+	// lastRead is when Reconcile last ended without an error.
+	lastRead atomic.Pointer[time.Time]
 
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex

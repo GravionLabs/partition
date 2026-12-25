@@ -64,6 +64,8 @@ Each uses the code of its command, changes nothing when refused, and its event n
 - The tools that change something exist only with `partition mcp --write` and a sign-in: pause and unpause, the slots of a worker, giving an item back, the cost limit and the schedules. Repositories and labels are left out: with them an agent could get issues accepted or releases run, which cannot be taken back.
 - An agent reads text of others, which could ask it to change something. So each tool changes one thing and is marked as changing, for the harness to ask the person. That question is the guard; partition cannot enforce it.
 
+**Amendment of 2026-12-25** (Proposed, issue #576): the web app also hands an issue to partition, as ready or to the refinement. Rights, the mark and what stays at the command line are in [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md).
+
 ## Consequences
 
 - One browser tab answers what `psql` answers today.

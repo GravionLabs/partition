@@ -13,6 +13,12 @@ partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:..
 partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...> --repo <owner/repo> --json
 ```
 
+Whether the dispatcher itself works, without a token ([health](../../../docs/running.md#health)):
+
+```sh
+partition health --dispatcher <url> --fingerprint <sha256:...>
+```
+
 On the machine of the dispatcher:
 
 ```sh
