@@ -115,6 +115,13 @@ func TestTheChangeOfTheNameOfThePlanLabelAsksForNoSecondPlan(t *testing.T) {
 		"asked again after partition took it off": {
 			[]m{old, event(2, "unlabeled", "agent:plan", "Bot", time.Hour), event(3, "labeled", "partition:plan", "User", time.Hour+time.Minute)},
 			[]string{"partition:plan"}, 2},
+		// A rename of the label writes no event.
+		"asked again after partition took the renamed label off": {
+			[]m{old, event(2, "unlabeled", "partition:plan", "Bot", time.Hour), event(3, "labeled", "partition:plan", "User", 2*time.Hour)},
+			[]string{"partition:plan"}, 2},
+		"a person exchanges the renamed label back": {
+			[]m{old, event(2, "unlabeled", "partition:plan", "User", time.Hour), event(3, "labeled", "agent:plan", "User", time.Hour+time.Minute)},
+			[]string{"agent:plan"}, 1},
 		"the same name set again": {
 			[]m{old, event(2, "unlabeled", "agent:plan", "User", time.Hour), event(3, "labeled", "agent:plan", "User", time.Hour+time.Minute)},
 			[]string{"agent:plan"}, 2},

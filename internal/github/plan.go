@@ -71,7 +71,9 @@ const swapWindow = 10 * time.Minute
 // labelEvent returns the id of the event of the issue that set the label under
 // one of its names and since which the issue has had it, 0 when GitHub names
 // none. Adding another name to the label, or exchanging one name for another, is
-// the same setting; setting a name again that was taken off is a new one.
+// the same setting; setting a name again that was taken off is a new one. A
+// label renamed on GitHub has no event and its older events keep the old name,
+// so a name taken off that no event set is that of the setting so far.
 func (c *Client) labelEvent(ctx context.Context, repo string, number int, names []string) (int64, error) {
 	type event struct {
 		ID        int64     `json:"id"`
@@ -109,6 +111,9 @@ func (c *Client) labelEvent(ctx context.Context, repo string, number int, names 
 			}
 			on[name], gone = true, ""
 		case "unlabeled":
+			if !on[name] {
+				clear(on)
+			}
 			delete(on, name)
 			// partition takes the label off once it has planned: what comes
 			// after asks anew.

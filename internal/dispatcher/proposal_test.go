@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/fake"
 	"github.com/GravionLabs/partition/internal/flow"
@@ -28,9 +30,22 @@ type lateProposals struct {
 	// cut makes one issue be written and then fail, as when the dispatcher
 	// stops before its record.
 	cut bool
+	// labels, when set, are those of the next issue, as an older version
+	// wrote it.
+	labels []string
+	// asked are the names the proposals were last looked for under.
+	asked []string
+}
+
+func (l *lateProposals) Proposals(ctx context.Context, repo string, names []string, known []int) ([]events.ProposalIssue, error) {
+	l.asked = names
+	return l.Tracker.Proposals(ctx, repo, names, known)
 }
 
 func (l *lateProposals) CreateProposal(ctx context.Context, repo string, p events.NewProposal) (int, error) {
+	if l.labels != nil {
+		p.Labels, l.labels = l.labels, nil
+	}
 	n, err := l.Tracker.CreateProposal(ctx, repo, p)
 	if l.cut {
 		l.cut = false
@@ -394,6 +409,41 @@ func TestAStopBetweenTheWriteAndItsRecordWritesNoSecondProposal(t *testing.T) {
 	e.created(1)
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventProposalWritten); n != 1 {
 		t.Errorf("%d records", n)
+	}
+}
+
+// endedLabels are the fixed repositories with the label names of a file.
+type endedLabels struct {
+	ReactorRepositories
+	file *config.File
+}
+
+func (r endedLabels) ProposalLabels(repo string) []string { return r.file.ProposalLabels(repo) }
+
+func TestAProposalUnderTheOldNameIsFoundUntilTheChangeoverEnds(t *testing.T) {
+	for name, c := range map[string]struct {
+		ended bool
+		asked []string
+		want  int
+	}{
+		"not ended": {false, []string{"partition:proposal", "agent:proposal"}, 1},
+		"ended":     {true, []string{"partition:proposal"}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newProposeEnv(t, ReactorOptions{})
+			file := &config.File{Repos: []config.Repo{{Repo: repo, OldLabelsEnded: c.ended}}}
+			set := endedLabels{fixedReactor{e.reactor}, file}
+			e.reactor.repositories = func() ReactorRepositories { return set }
+			// An issue under the old name that the log has no record of.
+			e.issues.labels, e.issues.cut = []string{"agent:proposal"}, true
+			e.report(entryJSON("fault", "a", "t", e.handedOver(7, "stuck")))
+			e.created(1)
+			clear(e.reactor.proposalRetries)
+			e.created(c.want)
+			if !slices.Equal(e.issues.asked, c.asked) {
+				t.Errorf("asked for %v, want %v", e.issues.asked, c.asked)
+			}
+		})
 	}
 }
 
