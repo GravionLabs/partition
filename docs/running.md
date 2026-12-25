@@ -52,7 +52,7 @@ The pictures in `docs/images/` are taken from the demo, so they show invented na
 scripts/screenshots.sh
 ```
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the control room, the board, the list of items, the releases, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the control room, the board, the list of items, the releases, a flow, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases, the flow and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
 Take the pictures again, and commit them, after every change of the web app (`web/`) or of the data of the demo (`internal/demo/`). CI does not compare them.
 
@@ -974,7 +974,7 @@ The notifier runs beside the reaction loop: a receiver that is slow or down hold
 
 ## Web app
 
-The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room), a [board](#the-board), a [list of all items](#all-items), the [releases](#the-releases), the [workers](#the-workers), the [dashboard](#the-dashboard) and the [page of an item](#the-page-of-an-item) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers). Make the certificate where `ca.crt` and `ca.key` are, then start the dispatcher with the web flags:
+The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room), a [board](#the-board), a [list of all items](#all-items), the [releases](#the-releases), the [flows](#the-flows), the [workers](#the-workers), the [dashboard](#the-dashboard) and the [page of an item](#the-page-of-an-item) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers). Make the certificate where `ca.crt` and `ca.key` are, then start the dispatcher with the web flags:
 
 ```sh
 partition cert server --cert web.crt --key web.key
@@ -1104,6 +1104,20 @@ Below it, **Last ended release** has when it ended and how: **Released**, **Stop
 ![The releases of the demo: a repository whose release waits for approval, with its candidate, items and the commands to copy, and below it its last released one; and a repository without an open release, whose last one failed.](images/releases-light.png)
 
 The same page [in the dark theme](images/releases-dark.png), and at 400 px [light](images/releases-narrow-light.png) and [dark](images/releases-narrow-dark.png).
+
+### The flows
+
+**Flows** in the navigation (`/flows`) lists the [flows](flow.md) the dispatcher has, from [`GET /v1/flows`](read.md#flows-and-routes), in three groups: the flows that deliver issues, the task flows and the flow of a release, each with what it is for. A dispatcher that is newer than the app may have a flow the app has no description of; it is listed under **Other flows**.
+
+A flow opens at `/flows/<name>` in its latest version; `/flows/<name>/<version>` is one version, and both addresses can be linked to. **Version** chooses another. The page shows:
+
+- the diagram of the version: the steps of the normal way and those a policy may switch off, which are marked **optional**, with their ways; **Draw all disturbances** adds every other step and way;
+- the steps as text, with their kind and roles, and **A policy may switch it off** where that is so, and the transitions with their causes, the disturbances folded away under **Disturbances**;
+- the [routes](configuration.md#repositories-and-labels) that lead to the flow, of the repositories you may see: repository or label, policy, the version new items start on, the steps switched off and the additional gates. No route leads to a task flow or to the flow of a release.
+
+The pages show only. Flows are changed in [`partition.yaml`](configuration.md), and the pages say so and link to its documentation.
+
+![The flow default of the demo: its diagram with the optional steps marked, its steps and transitions as text, and the routes to it.](images/flows-light.png)
 
 ### The page of an item
 

@@ -13,6 +13,13 @@ const anyStep = '*';
 /** The ends in which an item did what it was for: what it did not go through was skipped. */
 const succeeded = new Set(['merged', 'done', 'released']);
 
+/** The steps a transition leads from: its own, or for `*` every one but its target and the ends. */
+export function fromSteps(flow: ReadFlowVersion, from: string, to: string): string[] {
+  return from === anyStep
+    ? flow.steps.filter((s) => s.name !== to && s.kind !== 'end').map((s) => s.name)
+    : [from];
+}
+
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const pair = (from: string, to: string) => JSON.stringify([from, to]);
 
@@ -151,11 +158,7 @@ export function diagram(
   normal.forEach((t) => add(t.from, t.to));
   if (all) {
     for (const { from, to } of flow.transitions) {
-      const froms =
-        from === anyStep
-          ? flow.steps.filter((s) => s.name !== to && s.kind !== 'end').map((s) => s.name)
-          : [from];
-      froms.forEach((f) => add(f, to));
+      fromSteps(flow, from, to).forEach((f) => add(f, to));
     }
   }
   went.taken.forEach((t) => add(t.from, t.to));
