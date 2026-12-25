@@ -53,6 +53,8 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `GET /v1/open-issue` | a linked person | — | [`read-open-issue`](../schema/protocol/read-open-issue.schema.json) |
 | `GET /v1/settings` | a linked person, who sees [what their role allows](read.md#read-and-change-settings) | — | [`settings`](../schema/protocol/settings.schema.json) |
 | `POST /v1/settings` | `partition-admin`; `partition-operator` for their own [settings](read.md#read-and-change-settings) | [`setting-change`](../schema/protocol/setting-change.schema.json) | [`setting-change-response`](../schema/protocol/setting-change-response.schema.json), [`setting-conflict`](../schema/protocol/setting-conflict.schema.json) with 409 |
+| `GET /v1/prompts` | a linked person | — | [`read-prompts`](../schema/protocol/read-prompts.schema.json) |
+| `POST /v1/prompts` | `partition-prompt-editor` ([prompts](read.md#read-and-change-prompts)) | [`prompt-change`](../schema/protocol/prompt-change.schema.json) | [`prompt-change-response`](../schema/protocol/prompt-change-response.schema.json), also with 409 |
 | `GET /v1/github/repositories` | `partition-admin` | — | [`read-repositories`](../schema/protocol/read-repositories.schema.json) |
 | `POST /v1/take-over` | `partition-operator`, for their own items; with `partition-admin` too, for every item | [`take-over`](../schema/protocol/take-over.schema.json) | [`take-over-response`](../schema/protocol/take-over-response.schema.json) |
 | `POST /v1/give-back` | `partition-operator`, for their own items; with `partition-admin` too, for every item | [`give-back`](../schema/protocol/give-back.schema.json) | [`give-back-response`](../schema/protocol/give-back-response.schema.json) |

@@ -25,6 +25,14 @@ type stubHost struct {
 	// pictures and picturesErr answer MissingPictures.
 	pictures    string
 	picturesErr error
+	// files, filesCut and filesErr answer PullFiles.
+	files    []string
+	filesCut string
+	filesErr error
+}
+
+func (h *stubHost) PullFiles(context.Context, string, int, events.PullState) ([]string, string, error) {
+	return h.files, h.filesCut, h.filesErr
 }
 
 func (h *stubHost) NeedsPerson(context.Context, string, int, events.PullState) (string, error) {

@@ -144,8 +144,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v11 (flows.trial).
-New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v11).
+New items of acme/shop: flow default v12 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v12).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
@@ -307,6 +307,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `web.roles_claim` | string | required | the claim of the access token that lists the roles: the name of a claim, else a path joined by dots, such as `realm_access.roles` |
 | `web.admin_role` | string | required | the name of the role of admins in that claim |
 | `web.operator_role` | string | required | the name of the role of operators in that claim; it differs from `web.admin_role` |
+| `web.prompt_editor_role` | string | `partition-prompt-editor` | the name of the role that changes [prompts](read.md#read-and-change-prompts) in that claim; it differs from the two above |
 | `repositories` | map | none | what stays in the file of a repository the store holds, by `owner/repo` |
 | `repositories.<owner/repo>` | section | none | one repository |
 | `repositories.<owner/repo>.release` | section | none | what stays in the file of its [releases](#releases) |
@@ -345,6 +346,8 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `routes[].label` | string | none | an item matches when its issue has this label at acceptance, compared without case; without it every label matches |
 
 The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, `report` has `research`, `review-app` and `check-report` (their prompts take `{repo}`, `{item}`, `{base}` and, for `check-report`, `{findings}`, the report, which is appended when the prompt leaves it out); for `draft` and `report` the keys about conflicts, checks, the base and the merge have no effect. The first route that matches wins, so the default goes last.
+
+A prompt [stored in the web app](read.md#read-and-change-prompts) takes precedence over `prompt` of `flows` and `tasks` and over the default, for the whole instance.
 
 A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 
@@ -546,6 +549,7 @@ web:
   roles_claim: realm_access.roles
   admin_role: partition-admin
   operator_role: partition-operator
+  prompt_editor_role: partition-prompt-editor
 ```
 
 The values are those of your provider; partition only checks its tokens. An access token is taken from the `Authorization` header only. It needs an RS256 signature of a key of `keys_url` named by its `kid`, the `issuer`, the `audience`, an expiry and a `sub`; clocks may differ by 30 s. Give the provider an audience of its own for access tokens, different from `client_id`, so that an ID token does not pass as one.

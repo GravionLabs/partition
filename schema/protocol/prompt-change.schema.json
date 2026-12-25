@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/prompt-change.schema.json",
+  "title": "prompt change request",
+  "type": "object",
+  "required": ["role", "revision", "text"],
+  "properties": {
+    "role": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^\\P{Cc}+$" },
+    "revision": { "type": "integer", "minimum": 0 },
+    "text": { "type": ["string", "null"] }
+  },
+  "additionalProperties": false
+}

@@ -200,6 +200,14 @@ Names: command line `flows.<name>` in `partition.yaml`; protocol `policy` of a r
 
 _Avoid_: profile, configuration (the whole file), flow
 
+### Protected path
+
+A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it, and some of them never.
+
+Names: command line none; protocol the reason `protected_path` and `protected` of the action `merge`; labels none; web app "The pull request changes a protected path, so a person has to merge it."
+
+_Avoid_: forbidden path, locked file
+
 ### Proposal
 
 A proposal is an issue that partition wrote and that nobody has marked as ready.

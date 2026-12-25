@@ -249,6 +249,29 @@ func (c *Client) NeedsPerson(ctx context.Context, repo string, number int, facts
 		number, quotedPaths(found)), nil
 }
 
+// PullFiles returns the paths the pull request touches, a renamed file with its
+// new and its old one, or why no whole list of them can be had: it changes more
+// files than GitHub lists. A list that cannot be read, or that is not that of
+// facts, is an error. It asks for the pages NeedsPerson asked for, which GitHub
+// does not count again while they are unchanged.
+func (c *Client) PullFiles(ctx context.Context, repo string, number int, facts events.PullState) ([]string, string, error) {
+	if facts.ChangedFiles > maxFiles {
+		return nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of protected paths cannot be ruled out; a person has to merge it",
+			number, facts.ChangedFiles, maxFiles), nil
+	}
+	var out []string
+	err := c.changedFiles(ctx, repo, number, facts, func(f changedName) {
+		out = append(out, f.Name)
+		if f.Status == "renamed" {
+			out = append(out, f.Previous)
+		}
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return out, "", nil
+}
+
 // workflowChanges returns the files below .github/workflows/ the pull request
 // touches, each once by the name a reason gives it, and left, the old names of
 // those renamed from one workflow name to another; or why no list of them can
