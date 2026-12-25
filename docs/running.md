@@ -944,7 +944,7 @@ Every page has the status bar of the app at its foot. It says whether what you s
 - **Reconnecting**: a stream ended and the next one is being opened.
 - **Connection lost, state from …**: the dispatcher does not answer. The age says up to when the shown state is known to be current. The bar turns red, and the content of the page is framed and begins with **Old data: the connection is lost.** until the stream is back. The app tries again by itself.
 
-Beside it stand the slots in use of all slots of the workers you see, silent ones included, and the version of the dispatcher. A worker that [runs another version](read.md#versions) than the dispatcher is named in a warning; pointing at it shows its version.
+Beside it stand the slots in use of all slots of the workers you see, silent ones included, and the version of the dispatcher. A worker that [runs another version](read.md#versions) than the dispatcher is named in a warning; pointing at it shows its version. On a narrow window the bar takes two lines.
 
 ### The control room
 

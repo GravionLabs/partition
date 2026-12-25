@@ -49,6 +49,21 @@ const CONTROL_ROOM = 'control-room';
       color: var(--h-amber-900);
       font-weight: 600;
     }
+    :host-context(.app-dark).stale ::ng-deep .layout-main::before {
+      background: var(--h-amber-950);
+      color: var(--h-amber-200);
+    }
+    /* One line does not hold the state, the version and a warning on a narrow window: two do. */
+    @media (width < 600px) {
+      :host ::ng-deep .layout-wrapper {
+        --helix-status-bar-height: 3rem;
+      }
+      :host ::ng-deep .hx-status-bar,
+      :host ::ng-deep .hx-status-bar .hx-status-end {
+        flex-wrap: wrap;
+        align-content: center;
+      }
+    }
     .announce {
       position: absolute;
       width: 1px;

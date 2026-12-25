@@ -587,6 +587,14 @@ describe('ControlRoom', () => {
     expect(oldMarked()).toBe(false);
   });
 
+  // jsdom lays nothing out: the rules are read, and the page is looked at in a browser.
+  it('gives the status bar two lines on a narrow window', async () => {
+    await render(full());
+
+    const styles = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
+    expect(styles).toMatch(/@media \(width < 600px\)[\s\S]*\.hx-status-bar[^}]*flex-wrap: wrap/);
+  });
+
   it('shows the slots in use of all workers and the version of the dispatcher', async () => {
     await render({ ...full(), dispatcher_version: 'v1.4.0' });
 
