@@ -22,6 +22,8 @@ export interface Repository {
   red_base_issues: boolean;
   /** Absent in a setting stored before the key, which is off. */
   dependency_issues?: boolean;
+  /** Absent or null without issues of code scanning alerts; the dialog does not set it. */
+  code_scanning?: { severity?: string; days?: number; label?: string } | null;
   proposals: boolean;
   /** The most open proposals of project reviews; absent or null is the default. */
   review_proposals_limit?: number | null;

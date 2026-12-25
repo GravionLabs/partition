@@ -155,6 +155,9 @@ type Repo struct {
 	// update pull request of a bot whose checks are red, and one for the
 	// dependency alerts that stayed open.
 	DependencyIssues bool `yaml:"dependency_issues" json:"dependency_issues"`
+	// CodeScanning is the section code_scanning; nil writes no issue of code
+	// scanning alerts.
+	CodeScanning *CodeScanning `yaml:"code_scanning" json:"code_scanning,omitempty"`
 	// PlanIssues makes the plan label start a planning session.
 	PlanIssues bool `yaml:"plan_issues" json:"plan_issues"`
 	// PlanLabel is that label; nil is DefaultPlanLabel.
@@ -553,6 +556,9 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, err
 		}
 		if err := r.checkReviewProposals(key, labels); err != nil {
+			return nil, err
+		}
+		if err := r.checkCodeScanning(key, labels); err != nil {
 			return nil, err
 		}
 		if r.Release != nil {

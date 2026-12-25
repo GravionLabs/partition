@@ -252,6 +252,11 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--flaky-issues` | create an issue for a flaky check; default `false` |
 | `--red-base-issues` | look into a base that turns red; default `false` |
 | `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
+| `--code-scanning-issues` | write an issue for code scanning alerts that stayed open; `false` removes it; default off; needs `--config` to switch on |
+| `--code-scanning-severity` | the lowest severity that counts; default `high` |
+| `--code-scanning-days` | days an alert stays open before it counts; default 7 |
+| `--code-scanning-label` | the label of that issue; default `security` |
+| `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` |
 | `--proposals` | write proposals as issues; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
 | `--refine-proposals` | proposals of project reviews get the refine label and `pbi`; default `false` |

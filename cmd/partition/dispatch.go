@@ -266,6 +266,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var closed func(repo string)
 	var issues dispatcher.IssueTracker
 	var dependencies dispatcher.DependencyTracker
+	var scanning dispatcher.CodeScanningTracker
 	var plans dispatcher.PlanTracker
 	var proposals dispatcher.ProposalTracker
 	var releases dispatcher.ReleaseHost
@@ -279,6 +280,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		marks, refine = gh.client, gh.client
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
 		dependencies = gh.client
+		scanning = gh.client
 		proposals = gh.client
 		releases = gh.client
 		sync = gh.client
@@ -287,7 +289,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
 		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync,
-		Issues: issues, Dependencies: dependencies, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
+		Issues: issues, Dependencies: dependencies, CodeScanning: scanning, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
 		Rhythms:     rhythms,
 		Refinements: refinements,
 	})
@@ -317,6 +319,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			Held:         held, SeenProposal: reactor.SeenProposal,
 			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
 			ReachableRepositories: reachableRepositories(gh),
+			Installation:          installations(gh),
 			WorkerListener:        workerListener(pair, *listen),
 			BackupWarnAfter:       backupWarnAfter,
 			Reactor:               reactor.Loop(),
@@ -494,6 +497,14 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 
 // reachableRepositories is how the dispatcher lists the repositories of the
 // GitHub App; nil without one.
+// installations reads installations of the app; nil without one.
+func installations(gh *githubSettings) func(context.Context, string) (github.Installation, error) {
+	if gh == nil {
+		return nil
+	}
+	return gh.client.Installation
+}
+
 func reachableRepositories(gh *githubSettings) func(context.Context) (protocol.ReachableRepositories, error) {
 	if gh == nil {
 		return nil
