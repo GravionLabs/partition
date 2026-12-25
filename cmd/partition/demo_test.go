@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +18,7 @@ import (
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/report"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/store/storetest"
@@ -183,6 +187,51 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	blocked, err := demo.Blocked(ctx, s)
 	if err != nil || len(blocked) != 2 {
 		t.Errorf("blocked issues: %+v, %v", blocked, err)
+	}
+
+	// The intake has a proposal and an issue without a mark, each with its
+	// title, as the dispatcher of the demo serves it.
+	intake, err := demo.LoadIntake(ctx, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, _, err := loadSettings(config, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repos, err := dispatcher.NewStoredRepositories(ctx, s, stored, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := dispatcher.New(dispatcher.Options{
+		Store: s, Held: intake.HeldOf, SeenProposal: intake.SeenProposal,
+		Repositories: func() dispatcher.ReadRepositories { return repos.Current() },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.CreateReadToken(ctx, demo.User, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodGet, protocol.PathIntake, nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	answer := httptest.NewRecorder()
+	server.Handler().ServeHTTP(answer, request)
+	var listed protocol.ReadIntake
+	if err := json.Unmarshal(answer.Body.Bytes(), &listed); err != nil || answer.Code != http.StatusOK {
+		t.Fatalf("intake: %d %s", answer.Code, answer.Body)
+	}
+	var entries []string
+	for _, i := range listed.Issues {
+		if i.Title == "" || i.CreatedAt == nil {
+			t.Errorf("%s#%d has no title or age", i.Repo, i.Number)
+		}
+		entries = append(entries, fmt.Sprintf("%s#%d %s", i.Repo, i.Number, i.Code))
+	}
+	wantIntake := []string{"acme/mobile#47 blocked", "acme/shop#115 blocked", "acme/shop#116 proposal", "acme/shop#117 no_mark"}
+	if !slices.Equal(entries, wantIntake) || len(listed.UnreadRepos) != 0 {
+		t.Errorf("intake: %v, unread %v", entries, listed.UnreadRepos)
 	}
 
 	// The dispatcher of the demo has no tracker and no code host; it finds

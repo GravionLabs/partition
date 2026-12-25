@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
@@ -35,6 +36,7 @@ const (
 	source        = "demo"
 	eventLoaded   = "demo.loaded"
 	eventBlocked  = "demo.blocked"
+	eventIntake   = "demo.intake"
 	keyLoaded     = "loaded"
 	keepSeenEvery = 30 * time.Second
 )
@@ -60,6 +62,65 @@ type blocked struct {
 	Number   int      `json:"number"`
 	Title    string   `json:"title"`
 	Blockers []string `json:"blockers"`
+}
+
+// intake is the payload of eventIntake: an issue of the intake, with the code
+// of the reason it is not accepted.
+type intake struct {
+	Repo    string    `json:"repo"`
+	Number  int       `json:"number"`
+	Title   string    `json:"title"`
+	Code    string    `json:"code"`
+	Created time.Time `json:"created_at"`
+}
+
+// Intake is what the intake of the demo holds beyond its log: in operation the
+// reader of GitHub and the reaction loop keep it in memory.
+type Intake struct {
+	held      []store.HeldIssue
+	proposals map[store.ItemRef]dispatcher.SeenProposal
+}
+
+// LoadIntake reads the intake of a loaded demo.
+func LoadIntake(ctx context.Context, s *store.Store) (Intake, error) {
+	out := Intake{proposals: map[store.ItemRef]dispatcher.SeenProposal{}}
+	evs, err := s.RepoEventsSince(ctx, source, eventIntake, time.Time{})
+	if err != nil {
+		return out, err
+	}
+	for _, ev := range evs {
+		var i intake
+		if err := json.Unmarshal(ev.Payload, &i); err != nil {
+			return out, fmt.Errorf("demo: event %d: %w", ev.Position, err)
+		}
+		ref := store.ItemRef{Repo: i.Repo, Number: i.Number}
+		if i.Code == store.IntakeProposal {
+			out.proposals[ref] = dispatcher.SeenProposal{Title: i.Title, CreatedAt: i.Created, ReadAt: ev.Time}
+			continue
+		}
+		out.held = append(out.held, store.HeldIssue{
+			Ref: ref, Title: i.Title, CreatedAt: i.Created, ReadAt: ev.Time, Code: i.Code,
+		})
+	}
+	return out, nil
+}
+
+// HeldOf returns the issues of the repositories that are not accepted; every
+// repository of the demo counts as read.
+func (i Intake) HeldOf(repos []string) ([]store.HeldIssue, []string) {
+	var out []store.HeldIssue
+	for _, h := range i.held {
+		if slices.Contains(repos, h.Ref.Repo) {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+// SeenProposal returns what was read of a proposal of the demo.
+func (i Intake) SeenProposal(repo string, number int) (dispatcher.SeenProposal, bool) {
+	seen, ok := i.proposals[store.ItemRef{Repo: repo, Number: number}]
+	return seen, ok
 }
 
 // Loaded reports whether the database holds the data of a demo.

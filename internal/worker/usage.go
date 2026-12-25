@@ -1,7 +1,6 @@
 package worker
 
 import (
-	"encoding/json"
 	"maps"
 	"slices"
 	"time"
@@ -12,11 +11,8 @@ import (
 // maxModels is the most models a result names (schema/protocol).
 const maxModels = 20
 
-// syntheticModel marks a message the harness wrote itself, such as an error.
-const syntheticModel = "<synthetic>"
-
-// usageCount collects what a session used from its stream-json output. The
-// result line has the final figures. Without one, as when the session was
+// usageCount collects what a session used. The final figures are those the
+// coding agent gives at its end. Without them, as when the session was
 // stopped, the messages seen so far give the input; their output tokens are
 // those of a message that had only begun, so they are left out.
 type usageCount struct {
@@ -33,55 +29,7 @@ type messageUsage struct {
 }
 
 type tokenUsage struct {
-	Input      *int64 `json:"input_tokens"`
-	CacheRead  *int64 `json:"cache_read_input_tokens"`
-	CacheWrite *int64 `json:"cache_creation_input_tokens"`
-}
-
-// read takes the usage from a line of the type.
-func (u *usageCount) read(lineType string, line []byte) {
-	switch lineType {
-	case "assistant":
-		var msg struct {
-			Message struct {
-				ID    string      `json:"id"`
-				Model string      `json:"model"`
-				Usage *tokenUsage `json:"usage"`
-			} `json:"message"`
-		}
-		if json.Unmarshal(line, &msg) != nil || msg.Message.ID == "" || msg.Message.Model == "" || msg.Message.Model == syntheticModel || msg.Message.Usage == nil {
-			return
-		}
-		if u.messages == nil {
-			u.messages = map[string]messageUsage{}
-		}
-		// A message comes in several lines, one per block, each with its usage.
-		u.messages[msg.Message.ID] = messageUsage{msg.Message.Model, *msg.Message.Usage}
-	case "result":
-		var msg struct {
-			Turns  *int64   `json:"num_turns"`
-			Cost   *float64 `json:"total_cost_usd"`
-			Models map[string]struct {
-				Input      *int64   `json:"inputTokens"`
-				Output     *int64   `json:"outputTokens"`
-				CacheRead  *int64   `json:"cacheReadInputTokens"`
-				CacheWrite *int64   `json:"cacheCreationInputTokens"`
-				Cost       *float64 `json:"costUSD"`
-			} `json:"modelUsage"`
-		}
-		if json.Unmarshal(line, &msg) != nil {
-			return
-		}
-		final := &protocol.Usage{Turns: msg.Turns, CostUSD: msg.Cost}
-		for _, name := range slices.Sorted(maps.Keys(msg.Models)) {
-			m := msg.Models[name]
-			final.Models = append(final.Models, protocol.ModelUsage{
-				Model: name, InputTokens: m.Input, OutputTokens: m.Output,
-				CacheReadTokens: m.CacheRead, CacheWriteTokens: m.CacheWrite, CostUSD: m.Cost,
-			})
-		}
-		u.final = final
-	}
+	Input, CacheRead, CacheWrite *int64
 }
 
 // report returns the usage of a session that ran for the duration, or nil

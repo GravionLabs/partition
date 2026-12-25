@@ -10,7 +10,7 @@
 #        screenshots.sh --check   take all pages, write nothing to docs/images/
 #                                 and fail when a committed picture differs; the
 #                                 gate runs it (scripts/verify.sh)
-# The pages are control-room, board, items, releases, flow-list, flows,
+# The pages are control-room, board, items, releases, intake, flow-list, flows,
 # dashboard, workers, tasks, settings, item-handed-over, item-flow and
 # item-merged-by-person; each is taken light and dark, wide and narrow.
 # Without a page all are taken. No other file of the target is written.
@@ -28,7 +28,7 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 # The pages of picturePages in deploy/screenshots_test.go; a test compares them.
-pages="control-room board items releases flow-list flows dashboard workers tasks settings item-handed-over item-flow item-merged-by-person"
+pages="control-room board items releases intake flow-list flows dashboard workers tasks settings item-handed-over item-flow item-merged-by-person"
 check=
 if [[ "${1:-}" == --check ]]; then
 	[[ $# -eq 1 ]] || { echo "screenshots: --check takes no page" >&2; exit 2; }

@@ -41,7 +41,7 @@ The policy is `Policy` in `internal/web/web.go`: no inline script, and styles on
 scripts/screenshots.sh board settings   # writes their pictures in docs/images/
 ```
 
-Name the pages whose look your change altered: `control-room`, `board`, `items`, `releases`, `flow-list`, `flows`, `dashboard`, `workers`, `tasks`, `settings`, `item-handed-over`, `item-flow`, `item-merged-by-person`. `scripts/screenshots.sh --check`, which the gate runs, names those that differ. Each is taken light and dark, at 1280 and at 400 pixels, and no other file is written. Without a name all are taken, for a change that alters the look of all, such as one of the frame of the app.
+Name the pages whose look your change altered: `control-room`, `board`, `items`, `releases`, `intake`, `flow-list`, `flows`, `dashboard`, `workers`, `tasks`, `settings`, `item-handed-over`, `item-flow`, `item-merged-by-person`. `scripts/screenshots.sh --check`, which the gate runs, names those that differ. Each is taken light and dark, at 1280 and at 400 pixels, and no other file is written. Without a name all are taken, for a change that alters the look of all, such as one of the frame of the app.
 
 The script builds the image of a demo with invented data from this tree, starts it in a project of its own, signs in, takes the named pages with the Chrome of a pinned image and removes the project again. It needs Docker with Compose, Go and Node.js. More in [running.md](../../../docs/running.md#pictures-of-the-web-app).
 

@@ -112,10 +112,11 @@ func viewport(b *browsertest.Browser, width, height int) {
 
 // What says that a page shows its data.
 const (
-	roomData  = `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
-	boardData = `document.querySelectorAll('app-board a').length > 0`
-	itemsData = `document.querySelectorAll('app-items-page [data-item]').length > 3`
-	itemData  = `document.querySelectorAll('app-item [data-entry]').length > 3`
+	roomData   = `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
+	boardData  = `document.querySelectorAll('app-board a').length > 0`
+	itemsData  = `document.querySelectorAll('app-items-page [data-item]').length > 3`
+	itemData   = `document.querySelectorAll('app-item [data-entry]').length > 3`
+	intakeData = `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`
 	// The diagram is behind a tab, which is opened as soon as it is there. A
 	// narrow page has neither: the app draws the diagram from 48rem on.
 	flowData = `(!matchMedia('(min-width: 48rem)').matches || document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null || (document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`
@@ -140,6 +141,7 @@ var picturePages = []struct {
 	{"board", "/board", boardData},
 	{"items", "/items", itemsData},
 	{"releases", "/releases", releasesData},
+	{"intake", "/intake", intakeData},
 	{"flow-list", "/flows", flowListData},
 	{"flows", "/flows/default", flowsData},
 	{"dashboard", "/dashboard", dashboardData},

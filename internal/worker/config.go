@@ -1,6 +1,6 @@
 // Package worker is the headless worker of the worker protocol
 // (docs/protocol.md, docs/worker.md). It registers with its user's token,
-// pulls jobs, runs each session with claude -p in a git worktree, keeps the
+// pulls jobs, runs each session with a coding agent in a git worktree, keeps the
 // lease with heartbeats, reports the session's events and sends the result.
 package worker
 
@@ -8,11 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -28,9 +26,6 @@ const (
 	DefaultTimeLimit   = time.Hour
 	DefaultGrace       = 10 * time.Minute
 )
-
-// harnessClaude is the only harness this worker runs.
-const harnessClaude = "claude"
 
 // Config is the file of partition worker --config. It holds no secret: the
 // token has a file of its own.
@@ -102,7 +97,7 @@ type Harness struct {
 type Tier struct {
 	// Model is used when the job names none.
 	Model string `yaml:"model"`
-	// Effort is passed as --effort and reported with the usage; empty passes
+	// Effort is passed to the harness and reported with the usage; empty passes
 	// nothing, and the settings of the harness on the machine decide.
 	Effort string   `yaml:"effort"`
 	Args   []string `yaml:"args"`
@@ -227,7 +222,8 @@ func (c *Config) complete() error {
 	seen := map[string]bool{}
 	for i := range c.Harnesses {
 		h := &c.Harnesses[i]
-		if h.Harness != harnessClaude {
+		agent, ok := codingAgents[h.Harness]
+		if !ok {
 			return fmt.Errorf("harness %q is not supported, only %s", h.Harness, harnessClaude)
 		}
 		if seen[h.Harness] {
@@ -241,24 +237,11 @@ func (c *Config) complete() error {
 		if h.Command == "" {
 			h.Command = h.Harness
 		}
-		// Two levels would leave open which one the session ran with, and so
-		// what it reports.
-		for _, name := range slices.Sorted(maps.Keys(h.Tiers)) {
-			tier := h.Tiers[name]
-			if tier.Effort != "" && (namesEffort(h.Args) || namesEffort(tier.Args)) {
-				return fmt.Errorf("harness %q, tier %q names effort, and --effort is also in args: keep one of the two", h.Harness, name)
-			}
+		if err := agent.check(*h); err != nil {
+			return err
 		}
 	}
 	return nil
-}
-
-// namesEffort says whether the arguments hold the effort flag, with its value
-// as the next argument or in the same one.
-func namesEffort(args []string) bool {
-	return slices.ContainsFunc(args, func(a string) bool {
-		return a == effortFlag || strings.HasPrefix(a, effortFlag+"=")
-	})
 }
 
 func (c *Config) checkShares() error {
