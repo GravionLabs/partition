@@ -447,7 +447,7 @@ describe('ControlRoom', () => {
     ).toEqual([
       ['Handover', '/items/acme/shop/1'],
       ['Release', 'https://github.com/acme/shop/pulls'],
-      ['Failed task', 'https://github.com/acme/shop'],
+      ['Failed task', '/tasks/acme/shop/2'],
       ['Silent worker', '/settings/workers/alice/mac/schedule'],
       ['Cost limit', '/settings/cost-limit'],
       ['Refused setting', '/settings/workers/alice/mac/schedule'],

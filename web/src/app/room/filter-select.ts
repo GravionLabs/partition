@@ -35,6 +35,7 @@ export interface FilterOption {
       }
       label {
         flex: 0 0 6rem;
+        white-space: normal;
       }
       hx-select {
         flex: 1;

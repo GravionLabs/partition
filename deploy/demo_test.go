@@ -191,11 +191,11 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	signInDemo(b, address, user, password)
 	// The control room: what needs a person, runs and waits, workers, figures.
-	b.Until("the control room", `document.querySelectorAll('app-rows a:not(.poimen)').length === 12`, time.Minute)
+	b.Until("the control room", `document.querySelectorAll('app-rows a:not(.poimen)').length === 13`, time.Minute)
 	rows := func(section string, n int) {
 		b.Expect(section, fmt.Sprintf(`document.querySelectorAll('section[aria-labelledby="%s"] app-rows a:not(.poimen)').length === %d`, section, n))
 	}
-	rows("needs", 4)
+	rows("needs", 5)
 	rows("running", 3)
 	rows("waiting", 5)
 	b.Expect("blocked issues", `document.querySelector('#waiting-list').textContent.includes('Blocked by acme/shop#111.')`)
@@ -222,6 +222,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 		&& document.querySelector('app-releases-page').textContent.includes('Open release: none')`)
 	open("/workers", "the workers", `document.querySelectorAll('app-workers-page li').length === 2
 		&& document.querySelectorAll('app-workers-page li hx-tag').length === 2`)
+	open("/tasks", "the tasks", `document.querySelectorAll('app-tasks-page li[data-task]').length === 3`)
 	open("/items/acme/shop/103", "an item a person merged",
 		`document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`)
 	open("/items/acme/mobile/41", "the page of an item", `document.querySelectorAll('app-item [data-entry]').length > 3`)
@@ -277,7 +278,7 @@ func screenshots(t *testing.T, env []string, image, running string) {
 	}
 	left(running + "-pictures")
 	var want []string
-	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "releases", "releases-narrow", "flows", "flows-narrow", "workers", "workers-narrow", "settings", "item-handed-over", "item-flow", "item-merged-by-person"} {
+	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "releases", "releases-narrow", "flows", "flows-narrow", "workers", "workers-narrow", "tasks", "tasks-narrow", "settings", "item-handed-over", "item-flow", "item-merged-by-person"} {
 		for _, theme := range []string{"dark", "light"} {
 			want = append(want, page+"-"+theme+".png")
 		}
