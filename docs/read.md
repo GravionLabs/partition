@@ -52,6 +52,24 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 
 The events `backup.started` and `backup.finished` belong to no item, so the stream sends them to a reader with `--all` only; others see the new time with their next read of the state.
 
+## Health
+
+`GET /healthz`, on the listener of the workers and on the web listener, says whether the dispatcher works. It takes **no token**, so its answer holds nothing but the names of the parts and `ok` or `failing`: no address, no version, no count.
+
+```json
+[{"name":"store","state":"ok"},{"name":"reactor","state":"ok"},{"name":"reader","state":"failing"}]
+```
+
+The status is 200 when every part is `ok`, else 503.
+
+| Part | Is `failing` when |
+| :-- | :-- |
+| `store` | the database does not answer a read within 2 s, or within half of `request_timeout` when that is less |
+| `reactor` | the reaction loop ended no pass without an error within three sweeps (90 s); an item that fails in every pass makes it so |
+| `reader` | the reader of GitHub ended no read of all repositories without an error within three of its intervals (`github.reconcile`), also when only one repository cannot be read or a rate limit lasts that long; a read at once after a webhook does not count. Without GitHub in the configuration there is no such part |
+
+After a start the `reactor` and the `reader` are `ok` until their time is over. An answer is given again for 5 s, so many requests cost one read of the store; a request never starts a pass of a loop or waits for one. A failed read of the store is logged. [`partition health`](running.md#health) asks this route.
+
 ## Versions
 
 The state names the version of the dispatcher (`dispatcher_version`) and of each worker (`version`), as each worker sent it at its last registration. A worker that sent none, one of an older version of partition, has no `version`: it is unknown. `version_differs` is true for a worker whose version is known and is not that of the dispatcher; an unknown one is not marked. Nothing is refused because of a version. `partition status` shows the same ([running.md](running.md#read-the-state)).

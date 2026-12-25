@@ -300,6 +300,10 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		exchange.backup = settings.Backup.Command
 		backupWarnAfter = time.Duration(settings.Backup.WarnAfter)
 	}
+	var readerLoop *dispatcher.Loop
+	if source != nil {
+		readerLoop = &dispatcher.Loop{LastGood: source.LastRead, Every: gh.interval}
+	}
 	// serve serves until ctx ends, or until a request for the exchange passed
 	// its checks: then it returns what is to do.
 	serve := func(resumed bool) (*exchangePlan, error) {
@@ -310,6 +314,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			ReachableRepositories: reachableRepositories(gh),
 			WorkerListener:        workerListener(pair, *listen),
 			BackupWarnAfter:       backupWarnAfter,
+			Reactor:               reactor.Loop(),
+			Reader:                readerLoop,
 		})
 		if err != nil {
 			return nil, err

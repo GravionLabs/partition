@@ -105,6 +105,9 @@ type Options struct {
 	// ViewerEvery is how often RunViewer looks for events without a
 	// notification.
 	ViewerEvery time.Duration
+	// Reactor is the reaction loop and Reader the reader of GitHub, as GET
+	// /healthz judges them; a nil one is no part of the answer.
+	Reactor, Reader *Loop
 }
 
 // Server serves the worker protocol and the read side.
@@ -146,6 +149,14 @@ type Server struct {
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
+
+	// What GET /healthz judges. started is when the server was made.
+	reactorLoop, readerLoop *Loop
+	pingStore               func(context.Context) error
+	started                 time.Time
+	healthMu                sync.Mutex
+	healthParts             []protocol.HealthPart
+	healthAt                time.Time
 }
 
 // New returns a server with the five exchanges mounted.
@@ -176,6 +187,10 @@ func New(opts Options) (*Server, error) {
 
 		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
+
+		reactorLoop: opts.Reactor,
+		readerLoop:  opts.Reader,
+		pingStore:   opts.Store.Ping,
 	}
 	if s.repositories == nil {
 		set := &fixedRead{users: opts.RepoUsers, releases: opts.ReleaseRepos}
@@ -207,6 +222,8 @@ func New(opts Options) (*Server, error) {
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
+	s.started = s.now()
+	s.mux.HandleFunc("GET "+protocol.PathHealth, s.healthz)
 	s.mux.HandleFunc("POST "+protocol.PathRegister, s.register)
 	s.mux.HandleFunc("POST "+protocol.PathPull, s.authenticated(s.pull))
 	s.mux.HandleFunc("POST "+protocol.PathHeartbeat, s.authenticated(s.heartbeat))

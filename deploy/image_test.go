@@ -245,6 +245,15 @@ routes:
 	}
 
 	container := strings.TrimSpace(compose("ps", "--quiet", "dispatcher"))
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(500 * time.Millisecond) {
+		status := strings.TrimSpace(run("docker", "inspect", "--format", "{{.State.Health.Status}}", container))
+		if status == "healthy" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the container is %s: %s", status, run("docker", "inspect", "--format", "{{json .State.Health}}", container))
+		}
+	}
 	if got := strings.TrimSpace(run("docker", "inspect", "--format", "{{.Config.User}}", container)); got != user {
 		t.Errorf("the container runs as %q, want %q", got, user)
 	}
@@ -296,6 +305,22 @@ func checkImageContent(t *testing.T, run func(string, ...string) string, image, 
 	for _, want := range []string{"usr/local/bin/partition", "etc/ssl/certs/ca-certificates.crt", "usr/share/zoneinfo/Europe/Berlin"} {
 		if !found[want] {
 			t.Errorf("the image lacks %s", want)
+		}
+	}
+}
+
+// The image has no shell: the health check of the compose file is the binary
+// itself, which trusts the certificate the dispatcher serves.
+func TestDispatcherComposeChecksItsHealth(t *testing.T) {
+	compose := readFile(t, "compose.dispatcher.yaml")
+	for _, want := range []string{
+		"--listen=dispatcher:8443",
+		"--cert=/etc/partition/dispatcher.crt\n",
+		`test: ["CMD", "/usr/local/bin/partition", "health", "--dispatcher=https://dispatcher:8443", "--cert=/etc/partition/dispatcher.crt", "--timeout=5s"]`,
+		"timeout: 10s",
+	} {
+		if !strings.Contains(compose, want) {
+			t.Errorf("compose.dispatcher.yaml lacks %q", want)
 		}
 	}
 }

@@ -684,6 +684,8 @@ compose up -d
 compose logs -f dispatcher
 ```
 
+The compose file checks the [health](#health) of the dispatcher every 10 s with `partition health` in the container, as the image has no shell; `compose ps` shows the result.
+
 The [workers](#6-start-the-workers) connect to `https://<server name>:8443` as to the binary. To [read the state](#read-the-state) from the container, put a read token into the directory:
 
 ```sh
@@ -845,6 +847,17 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
 Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+
+## Health
+
+`GET /healthz` of the dispatcher says whether it works, not only whether it runs: [what is checked](read.md#health). It needs no token. `partition health` asks it and ends with 0, or with 1 and the failing parts, for example `partition: failing: reader`; also when nothing answers within `--timeout` (10 s). A person or a monitor asks a dispatcher that [runs as a service](#run-as-services), on `server` or from another machine, with the certificate of [step 2](#2-certificate-on-server) or with its fingerprint:
+
+```sh
+partition health --dispatcher https://<server name>:8443 --cert /home/<you>/.config/partition/dispatcher.crt
+curl --cacert dispatcher.crt https://<server name>:8443/healthz
+```
+
+The unit of the dispatcher does not use the check: a restart brings back neither a database nor GitHub. Only [the compose file](#the-dispatcher-in-a-container) does, so `docker compose ps` shows `healthy` or `unhealthy`; it restarts nothing.
 
 ## Ask from a coding agent
 

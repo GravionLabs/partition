@@ -56,6 +56,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return renameLabelsCommand(args[1:], os.Stdin, stdout, stderr)
 	case "settings":
 		return settingsCommand(args[1:], stdout, stderr)
+	case "health":
+		return healthCommand(args[1:], stdout, stderr)
 	case "status":
 		return statusCommand(args[1:], stdout, stderr)
 	case "mcp":
@@ -233,6 +235,9 @@ Commands:
                                  end the changeover, after which only the new
                                  names count; open issues with an old label
                                  stop it unless --force is given
+  health --dispatcher <url> (--fingerprint <sha256:...> | --cert <file>)
+    [--timeout <d>]              end with 0 when the dispatcher works, else
+                                 with 1 and the failing parts; no token
   status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
     [--repo <owner/repo>]        print handed over items, running sessions,
     [--json]                     waiting items and workers, with a read token

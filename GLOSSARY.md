@@ -104,6 +104,14 @@ Names: command line `harnesses` in `worker.yaml`; protocol `harness` and `harnes
 
 _Avoid_: agent, model, tool
 
+### Health
+
+The health of the dispatcher says of each of its parts, the store, the reaction loop and the reader of GitHub, whether it is `ok` or `failing`.
+
+Names: command line `health`; protocol `GET /healthz` with the parts `store`, `reactor` and `reader`; labels none; web app none.
+
+_Avoid_: liveness, status (that is `partition status`, the state of the items)
+
 ### Item
 
 An item is an issue as partition delivers it, with its state in the dispatcher.
