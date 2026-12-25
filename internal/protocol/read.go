@@ -508,9 +508,23 @@ type ReadState struct {
 	// Rhythms are those of the reader's repositories. A dispatcher of an older
 	// release sends none, and none without a rhythm.
 	Rhythms []ReadRhythm `json:"rhythms,omitzero"`
+	// RedBases are the reader's repositories whose base branch is red. A
+	// dispatcher of an older release sends none.
+	RedBases []ReadRedBase `json:"red_bases,omitzero"`
 	// Backup says how old the last good backup is. A dispatcher of an older
 	// release sends none.
 	Backup *ReadBackup `json:"backup,omitempty"`
+}
+
+// ReadRedBase is the base branch of a repository that is red.
+type ReadRedBase struct {
+	Repo   string `json:"repo"`
+	Branch string `json:"branch"`
+	// Commit is the head of the base when it was seen red.
+	Commit string    `json:"commit"`
+	Since  time.Time `json:"since"`
+	// URL is that of the first failed check, absent when it has none.
+	URL string `json:"url,omitempty"`
 }
 
 // ReadBackup is the last good backup of the store.
@@ -737,6 +751,10 @@ type ReadItem struct {
 	// an older release sends neither.
 	Priority string `json:"priority,omitempty"`
 	RaisedBy string `json:"raised_by,omitempty"`
+	// WaitsForRedBase says that the merge of the item waits for the red base of
+	// its repository; absent for every other item. A dispatcher of an older
+	// release does not send it.
+	WaitsForRedBase bool `json:"waits_for_red_base,omitempty"`
 }
 
 // ReadFlow is the flow an item runs on.

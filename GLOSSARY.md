@@ -144,6 +144,14 @@ Names: command line "running" in `partition status`; protocol `lease_id`, `lease
 
 _Avoid_: lock, claim, reservation
 
+### Part
+
+A part is one of the stretches the time from accepted to merged of an item is split into: waiting for the first session, the sessions of a role, waiting for a worker of a role, handed over to a person, and without a job or session.
+
+Names: command line the table of the parts of `partition report`; protocol none; labels none; web app none.
+
+_Avoid_: phase, stage
+
 ### Place
 
 A place is the turn of a waiting job among the jobs of its user that a free slot is all they wait for, in the order the claim would take them.

@@ -191,11 +191,11 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	signInDemo(b, address, user, password)
 	// The control room: what needs a person, runs and waits, workers, figures.
-	b.Until("the control room", `document.querySelectorAll('app-rows a:not(.poimen)').length === 10`, time.Minute)
+	b.Until("the control room", `document.querySelectorAll('app-rows a:not(.poimen)').length === 11`, time.Minute)
 	rows := func(section string, n int) {
 		b.Expect(section, fmt.Sprintf(`document.querySelectorAll('section[aria-labelledby="%s"] app-rows a:not(.poimen)').length === %d`, section, n))
 	}
-	rows("needs", 2)
+	rows("needs", 3)
 	rows("running", 3)
 	rows("waiting", 5)
 	b.Expect("blocked issues", `document.querySelector('#waiting-list').textContent.includes('Blocked by acme/shop#111.')`)
