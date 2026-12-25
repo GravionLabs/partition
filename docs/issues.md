@@ -4,7 +4,7 @@ This page is for the author of an issue: every label, every line and every mark 
 
 ## When an issue is taken
 
-An issue becomes an [item](../GLOSSARY.md#item) when it is open, has the accept label and no skip label, its [ready mark](github-app.md#the-ready-mark) holds for the text of its body, no issue that blocks it is open (the dependencies of GitHub, not a line of the text) and every [`Requires:`](#lines) line is met. A person marks it with `partition issue ready <owner/repo#n>`; `--check` says why an issue would not be accepted. An edit of the body, a skip label, a removed accept label or closing the issue takes it back ([flow.md](flow.md#the-default-flow)). The routes and tags are those of the labels at the acceptance: a label set later changes neither.
+An issue becomes an [item](../GLOSSARY.md#item) when its repository is switched on, it is open, has the accept label and no skip label, its [ready mark](github-app.md#the-ready-mark) holds for the text of its body, no issue that blocks it is open (the dependencies of GitHub, not a line of the text) and every [`Requires:`](#lines) line is met. A person marks it with `partition issue ready <owner/repo#n>`; `--check` says why an issue would not be accepted. An edit of the body, a skip label, a removed accept label or closing the issue takes it back ([flow.md](flow.md#the-default-flow)). The routes and tags are those of the labels at the acceptance: a label set later changes neither.
 
 ## Labels
 
