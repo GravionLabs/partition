@@ -192,7 +192,8 @@ func TestWithBothLabelsTheIssuesGetTheOtherAndNoneIsDeleted(t *testing.T) {
 	}
 	// The way back gives the old label to those that have only the new one.
 	h.issues[6] = &hubIssue{state: "open", labels: []string{"partition:auto"}}
-	equal(t, texts(steps(t, c, true)), "add agent:auto to #6, which has partition:auto")
+	equal(t, texts(steps(t, c, true)), "add agent:auto to #6, which has partition:auto",
+		"rename the label partition:plan to agent:plan", "rename the label partition:proposal to agent:proposal")
 }
 
 func TestNoIssueIsWithdrawnOrAcceptedAgainByTheRename(t *testing.T) {
