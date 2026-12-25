@@ -1,6 +1,10 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { HxButton } from '@gravionlabs/helix-ui';
+import { Me } from '../data/me';
+import type { ReadItem } from '../data/read';
+import { mayGiveBack } from '../item/give-back';
 import { PriorityChoice } from '../item/priority';
 import { Ago } from './ago';
 import { PriorityMark } from './priority-mark';
@@ -13,7 +17,7 @@ import type { Row } from './view';
  */
 @Component({
   selector: 'app-rows',
-  imports: [Ago, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink],
+  imports: [Ago, HxButton, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -64,6 +68,10 @@ import type { Row } from './view';
       font-size: 0.875rem;
       opacity: 0.8;
     }
+    .give-back {
+      margin-left: 4.75rem;
+      padding-bottom: 0.75rem;
+    }
     app-priority {
       margin-left: 4.75rem;
       padding-bottom: 0.5rem;
@@ -81,6 +89,7 @@ import type { Row } from './view';
         grid-column: 2;
       }
       a.poimen,
+      .give-back,
       app-priority {
         margin-left: 4rem;
       }
@@ -132,6 +141,21 @@ import type { Row } from './view';
                 >Open in poimen</a
               >
             }
+            @if (row.handedOver && mayGiveBack(row.handedOver, me.me())) {
+              <div class="give-back" [attr.data-key]="row.key + ' give-back'">
+                <button
+                  hx-button
+                  type="button"
+                  variant="outlined"
+                  size="small"
+                  [attr.aria-label]="'Give back to partition: ' + row.repo + ' #' + row.number"
+                  [loading]="sending() === row.key"
+                  (click)="giveBack.emit(row.handedOver)"
+                >
+                  Give back to partition
+                </button>
+              </div>
+            }
             @if (row.change) {
               <app-priority [target]="row.change" />
             }
@@ -149,4 +173,10 @@ export class Rows {
   readonly now = input.required<number>();
   /** Whether each row names its repository. */
   readonly repos = input(false);
+  /** The key of the item whose give-back is on its way. */
+  readonly sending = input('');
+  readonly giveBack = output<ReadItem>();
+
+  protected readonly me = inject(Me);
+  protected readonly mayGiveBack = mayGiveBack;
 }

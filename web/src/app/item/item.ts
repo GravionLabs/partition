@@ -7,6 +7,7 @@ import { Me } from '../data/me';
 import { plainReason, Prose } from '../room/reason';
 import { exact, span } from '../room/time';
 import { poimenLink } from '../room/view';
+import { GiveBack } from './give-back';
 import { HandOver } from './hand-over';
 import { ItemEvents } from './item-events';
 import { PriorityChoice } from './priority';
@@ -23,7 +24,7 @@ const outcomes: Record<Session['outcome'], string> = {
 /** The page of one item: what it is, where it stands and what happened to it. */
 @Component({
   selector: 'app-item',
-  imports: [HandOver, HxPageHeader, PriorityChoice, Prose, RouterLink],
+  imports: [GiveBack, HandOver, HxPageHeader, PriorityChoice, Prose, RouterLink],
   providers: [ItemEvents, Me],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -168,6 +169,7 @@ const outcomes: Record<Session['outcome'], string> = {
       }
       @for (key of [ref().repo + '#' + ref().number]; track key) {
         <app-hand-over [item]="item()" (takenOver)="taken.set(key)" />
+        <app-give-back [item]="stored()" />
       }
       <p>
         <a [href]="issueUrl()" target="_blank" rel="noopener noreferrer">Open on GitHub</a>
