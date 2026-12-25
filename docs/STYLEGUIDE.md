@@ -91,6 +91,17 @@ A worker has one tag; the first that applies counts: silent, at its limit, other
 
 A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `secondary`, except "High priority", which is `warn`.
 
+## Accessibility
+
+`internal/dispatcher/browser_demo_test.go` holds every route of the app to this, on the data of the demo, and runs in the gate when `web/` changes. It needs Chrome, Postgres, the built app and `npm ci` in `web/`, and is skipped without one of them. A new route gets its page there.
+
+- axe-core finds nothing of the impact serious or critical, light and dark, wide and at 400 px. An exception is in `axeOff` of that test, as narrow as it can be, with its reason.
+- Tab alone, and the arrows within tabs, a tree or a group of radio buttons, reaches every control, and the focus shows on each.
+- With `prefers-reduced-motion: reduce` nothing moves.
+- A link within a sentence or in a cell of a table is underlined.
+
+What Helix does not bring for this is in `web/src/app/accessibility.css`.
+
 ## Secondary text
 
 Secondary text (repository, times, hints, counts beside a heading) has the color `--h-text-muted-color`, never an `opacity`. An opacity also fades links, tags and focus rings in it, and its contrast depends on what lies behind.

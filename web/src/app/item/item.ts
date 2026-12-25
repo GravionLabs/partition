@@ -186,14 +186,12 @@ const address = /^(job|event)-\d+$/;
       flex: 1;
       border-top: 0.375rem solid var(--h-content-border-color);
       padding-top: 0.375rem;
-      opacity: 0.8;
     }
     .steps .done {
       border-color: var(--h-primary-color);
     }
     .steps .current {
       font-weight: 600;
-      opacity: 1;
     }
     .needs {
       padding: 0.75rem 1rem;

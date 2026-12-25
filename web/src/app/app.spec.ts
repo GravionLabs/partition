@@ -157,6 +157,7 @@ describe('App', () => {
     TestBed.tick();
 
     expect(button).not.toBeNull();
+    expect(button?.getAttribute('aria-label')).toBe('Toggle dark mode');
     expect(dark()).toBe(!before);
   });
 

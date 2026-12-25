@@ -94,6 +94,8 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js 
 
 `scripts/verify.sh` first installs, lints, tests and builds the web app; then, in `site/`, installs, tests and builds the site, whose build fails on a dead link or a missing picture; without Node.js it skips both and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
+The accessibility check is `internal/dispatcher/browser_demo_test.go`: axe-core, the keyboard and reduced motion on every route of the demo ([STYLEGUIDE.md](docs/STYLEGUIDE.md#accessibility)). It is part of `go test` and of the gate when `web/` changes.
+
 In `web/`: `npm ci`, `npm run lint`, `npm test`, `npm run build`, and `npm start` for a development server. The build writes to `internal/web/static/app/`, which is not committed; `go build` afterwards embeds it, and a binary built without it says on its start page that the app is missing. The types of the read side in `web/src/app/data/read.ts` are renewed by hand: after a change of a `schema/protocol/read-*.schema.json`, or of a schema one refers to, run `npm test` in `web/`; `read-types.spec.ts` names every property without a typed field (`workers[].version`). Add the field there; a new `read-*` schema also gets its type in that spec.
 
 `helix-ui` and `helix-app` (the frame from its entry `/web`) are pinned to one version and updated together.
