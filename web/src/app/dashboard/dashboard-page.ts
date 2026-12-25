@@ -11,7 +11,7 @@ import { HxPageHeader, HxStatCard } from "@gravionlabs/helix-ui";
 import { map } from "rxjs";
 import { Api } from "../data/api";
 import { injectPolled } from "../data/poll";
-import type { ReadTotals, ReadTrends } from "../data/read";
+import type { ReadReport, ReadTotals, ReadTrends } from "../data/read";
 import { Ago } from "../room/ago";
 import { browserZone, dollars, number, shortDay } from "../room/format";
 import { injectNow, injectRepoFilter } from "../room/page";
@@ -20,7 +20,9 @@ import { RepoFilter } from "../room/repo-filter";
 import { span } from "../room/time";
 import { splits, timeNames, TimesExplained } from "../room/times";
 import { readEvery } from "../room/today";
+import { FigureSection } from "./figure-section";
 import { type Days, noData, periods, quiet, ranges, shares } from "./figures";
+import { disturbances, quality } from "./quality";
 import { RepoTable } from "./repo-table";
 import { TrendChart } from "./trend-chart";
 
@@ -50,6 +52,7 @@ const cents = (usd: number | null) =>
   selector: "app-dashboard-page",
   imports: [
     Ago,
+    FigureSection,
     HxPageHeader,
     HxStatCard,
     FilterSelect,
@@ -145,6 +148,21 @@ const cents = (usd: number | null) =>
         {{ note() }} Figures from
         <app-ago [at]="f.trends.read_at" [now]="now()" />
       </p>
+      @if (reportFailed()) {
+        <p role="alert">
+          The figures of quality and disturbances could not be read. They are
+          asked for again every minute.
+        </p>
+      }
+      @if (sections(); as s) {
+        <app-figure-section heading="Quality" [figures]="s.quality" />
+        <app-figure-section
+          heading="Disturbances"
+          [figures]="s.disturbances"
+        />
+      } @else if (!reportFailed()) {
+        <p role="status">Reading quality and disturbances…</p>
+      }
       @if (nothing() !== "empty") {
         <div class="charts">
           <app-trend-chart
@@ -216,6 +234,40 @@ export class DashboardPage {
   });
   protected readonly figures = this.polled.value;
   protected readonly failed = this.polled.failed;
+  /** Read apart from the other figures, so that a failure of one leaves the others. */
+  private readonly report = injectPolled<{ now: ReadReport; before: ReadReport }>(
+    readEvery,
+    () => {
+      const days = this.days();
+      const repo = this.filter.repo();
+      const { current, before } = ranges(Date.now(), days);
+      return {
+        key: `${current.since} ${days} ${repo}`,
+        read: async (signal) => {
+          // Up to now: the report counts a base that is red until the end of its period.
+          const upToNow = { ...current, until: new Date().toISOString() };
+          const [now, then] = await Promise.all(
+            [upToNow, before].map((range) =>
+              this.get<ReadReport>("/v1/report", range, repo, signal),
+            ),
+          );
+          return { now, before: then };
+        },
+      };
+    },
+  );
+  protected readonly reportFailed = this.report.failed;
+  protected readonly sections = computed(() => {
+    const report = this.report.value();
+    if (!report) {
+      return null;
+    }
+    const days = this.days();
+    return {
+      quality: quality(report.now, report.before, days),
+      disturbances: disturbances(report.now, report.before, days),
+    };
+  });
   /** The repositories of the last answers, also those without an item now. */
   private readonly seen = signal<string[]>([]);
   protected readonly repos = computed(() =>
@@ -343,31 +395,39 @@ export class DashboardPage {
     });
   }
 
+  private async get<T>(
+    path: string,
+    query: Record<string, string>,
+    repo: string,
+    signal: AbortSignal,
+  ): Promise<T> {
+    const named: Record<string, string> = repo ? { repo } : {};
+    const response = await this.api.get(
+      `${path}?${new URLSearchParams({ ...query, ...named })}`,
+      signal,
+    );
+    if (!response.ok) {
+      throw new Error(`${path}: ${response.status}`);
+    }
+    return (await response.json()) as T;
+  }
+
   private async read(
     current: Range,
     before: Range,
     repo: string,
     signal: AbortSignal,
   ): Promise<Figures> {
-    const named: Record<string, string> = repo ? { repo } : {};
-    const get = async <T>(
-      path: string,
-      query: Record<string, string>,
-    ): Promise<T> => {
-      const response = await this.api.get(
-        `${path}?${new URLSearchParams({ ...query, ...named })}`,
-        signal,
-      );
-      if (!response.ok) {
-        throw new Error(`${path}: ${response.status}`);
-      }
-      return (await response.json()) as T;
-    };
     const zone = browserZone();
     const [trends, totals, earlier] = await Promise.all([
-      get<ReadTrends>("/v1/trends", { ...current, time_zone: zone }),
-      get<ReadTotals>("/v1/totals", current),
-      get<ReadTotals>("/v1/totals", before),
+      this.get<ReadTrends>(
+        "/v1/trends",
+        { ...current, time_zone: zone },
+        repo,
+        signal,
+      ),
+      this.get<ReadTotals>("/v1/totals", current, repo, signal),
+      this.get<ReadTotals>("/v1/totals", before, repo, signal),
     ]);
     if (!signal.aborted && !repo) {
       this.seen.set(trends.repos.map((r) => r.repo));

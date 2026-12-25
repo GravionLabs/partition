@@ -125,6 +125,8 @@ const (
 	// The link to the settings comes with the answer of who is signed in.
 	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
 	tasksData   = `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`
+	// The sections of the report and the charts are read apart.
+	dashboardData = `document.querySelectorAll('app-dashboard-page app-figure-section').length === 2 && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
 )
 
 // picturePages are the pages scripts/screenshots.sh takes; it names them too. A
@@ -137,6 +139,7 @@ var picturePages = []struct {
 	{"board", "/board", boardData, true},
 	{"items", "/items", itemsData, true},
 	{"releases", "/releases", releasesData, true},
+	{"dashboard", "/dashboard", dashboardData, true},
 	{"intake", "/intake", intakeData, true},
 	{"flows", "/flows/default", flowsData, true},
 	{"workers", "/workers", workersData, true},

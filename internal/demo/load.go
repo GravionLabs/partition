@@ -243,16 +243,12 @@ func (d *loader) implement(ctx context.Context, w worker, item store.ItemRef, su
 
 // review ends a review of the push: with findings it asks for changes, without
 // it approves.
-func (d *loader) review(ctx context.Context, w worker, item store.ItemRef, pull, push int, findings ...string) error {
+func (d *loader) review(ctx context.Context, w worker, item store.ItemRef, pull, push int, findings ...protocol.Finding) error {
 	result := map[string]any{"verdict": "approve", "commit": head(pull, push), "findings": []any{},
 		"evidence": []any{map[string]any{"criterion": "1", "met": true, "test": "TestAcceptance"}}}
 	summary := "Approved: every acceptance criterion is met."
 	if len(findings) > 0 {
-		list := []any{}
-		for _, f := range findings {
-			list = append(list, map[string]any{"text": f})
-		}
-		result = map[string]any{"verdict": "changes", "commit": head(pull, push), "findings": list}
+		result = map[string]any{"verdict": "changes", "commit": head(pull, push), "findings": findings}
 		summary = "Changes requested."
 	}
 	if err := d.finish(ctx, w, item, reviewTook, protocol.OutcomeSucceeded, result, summary, 0.64); err != nil {
@@ -279,18 +275,19 @@ func (d *loader) merged(ctx context.Context, atlas, comet worker) error {
 		title   string
 		w       worker
 		before  time.Duration
-		finding string
+		finding protocol.Finding
 	}{
-		{store.ItemRef{Repo: Shop, Number: 101}, "Show the delivery date in the cart", atlas, 3*time.Hour + 30*time.Minute, ""},
+		{store.ItemRef{Repo: Shop, Number: 101}, "Show the delivery date in the cart", atlas, 3*time.Hour + 30*time.Minute, protocol.Finding{}},
 		{store.ItemRef{Repo: Mobile, Number: 41}, "Remember the chosen language", comet, 2 * time.Hour,
-			"The language is lost after an update of the app; add a test for that."},
-		{store.ItemRef{Repo: Shop, Number: 102}, "Round prices to the minor unit of the currency", atlas, 55 * time.Minute, ""},
-		{store.ItemRef{Repo: Shop, Number: 104}, "Link the invoice from the order page", atlas, 12 * time.Minute, ""},
+			protocol.Finding{Kind: protocol.KindTestMissing,
+				Text: "The language is lost after an update of the app; add a test for that."}},
+		{store.ItemRef{Repo: Shop, Number: 102}, "Round prices to the minor unit of the currency", atlas, 55 * time.Minute, protocol.Finding{}},
+		{store.ItemRef{Repo: Shop, Number: 104}, "Link the invoice from the order page", atlas, 12 * time.Minute, protocol.Finding{}},
 	} {
 		// The sessions before the merge: implement and review, and with a finding
 		// a fix and a second review.
 		took := implementTook + reviewTook
-		if m.finding != "" {
+		if m.finding.Text != "" {
 			took += fixTook + reviewTook
 		}
 		d.ago(d.today(m.before) + took)
@@ -302,7 +299,7 @@ func (d *loader) merged(ctx context.Context, atlas, comet worker) error {
 			return err
 		}
 		push := 1
-		if m.finding != "" {
+		if m.finding.Text != "" {
 			if err := d.review(ctx, m.w, m.item, pull, push, m.finding); err != nil {
 				return err
 			}
@@ -468,7 +465,8 @@ func (d *loader) running(ctx context.Context, atlas, comet worker) error {
 	if err != nil {
 		return err
 	}
-	if err := d.review(ctx, comet, fix, pull, 1, "The settings screen still shows no offline state."); err != nil {
+	if err := d.review(ctx, comet, fix, pull, 1,
+		protocol.Finding{Kind: protocol.KindCriterionMissed, Text: "The settings screen still shows no offline state."}); err != nil {
 		return err
 	}
 	d.ago(4 * time.Minute)
