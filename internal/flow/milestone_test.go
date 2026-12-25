@@ -1,7 +1,9 @@
 package flow
 
 import (
+	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -60,5 +62,35 @@ func TestTheMergesOfAMilestone(t *testing.T) {
 	}}}}
 	if got := m.Merges("o/r"); !reflect.DeepEqual(got, []string{"a", "b"}) {
 		t.Errorf("%v", got)
+	}
+}
+
+func TestAMergeIntoAnotherBranchHolds(t *testing.T) {
+	i := MilestoneIssue{Repo: "o/r", Number: 2, Closed: true, Completed: true, Elsewhere: 10}
+	want := []Holding{{Repo: "o/r", Number: 2, Why: HoldsElsewhere, Pull: 10}}
+	if got := IssueHolding(i); !slices.Equal(got, want) {
+		t.Errorf("%+v", got)
+	}
+	i.Completed = false
+	if got := IssueHolding(i); len(got) != 0 {
+		t.Errorf("closed as not planned: %+v", got)
+	}
+}
+
+func TestANewCommitOfAReleaseForgetsWhatTheLastLacked(t *testing.T) {
+	state, err := json.Marshal(ReleaseState{Left: []string{"#8"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := json.Marshal(BaseRead{Commits: []ReleaseCommit{{Commit: "abc", Checks: "success"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := Policy{User: "u", Release: &ReleaseSettings{CandidateWorkflow: "c.yml"}}
+	d := Release{}.Decide(Item{Repo: "o/r", Number: 1, Step: StepChoosing, State: state},
+		Event{Source: "dispatcher", Type: EventBaseRead, Payload: read}, policy)
+	var st ReleaseState
+	if err := json.Unmarshal(d.State, &st); err != nil || st.Commit != "abc" || len(st.Left) != 0 {
+		t.Errorf("%+v, %v", st, err)
 	}
 }

@@ -30,6 +30,10 @@ type MilestoneIssue struct {
 	HandedOver bool
 	// OpenPull is an open pull request that was made for it, zero for none.
 	OpenPull int
+	// Elsewhere is a pull request made for it that was merged into another
+	// branch than the base and never reached it, while nothing else of the
+	// issue did; zero for none.
+	Elsewhere int
 	// Merges are the merge commits of what was made for it in its repository.
 	Merges []string
 	Below  []MilestoneIssue
@@ -37,9 +41,10 @@ type MilestoneIssue struct {
 
 // Why an issue holds a milestone.
 const (
-	HoldsOpen     = "open"
-	HoldsHandover = "handed over"
-	HoldsPull     = "pull request open"
+	HoldsOpen      = "open"
+	HoldsHandover  = "handed over"
+	HoldsPull      = "pull request open"
+	HoldsElsewhere = "merged into another branch"
 )
 
 // Holding is an issue that keeps a Feature or a milestone from being done.
@@ -60,20 +65,29 @@ func IssueHolding(i MilestoneIssue) []Holding {
 	switch {
 	case i.Closed && !i.Completed:
 	case !i.Closed && i.Feature && len(i.Below) > 0:
-		if i.OpenPull > 0 {
-			out = append(out, Holding{Repo: i.Repo, Number: i.Number, Why: HoldsPull, Pull: i.OpenPull})
-		}
+		out = append(out, i.holdingPull()...)
 	case !i.Closed && i.HandedOver:
 		out = append(out, Holding{Repo: i.Repo, Number: i.Number, Why: HoldsHandover})
 	case !i.Closed:
 		out = append(out, Holding{Repo: i.Repo, Number: i.Number, Why: HoldsOpen})
-	case i.OpenPull > 0:
-		out = append(out, Holding{Repo: i.Repo, Number: i.Number, Why: HoldsPull, Pull: i.OpenPull})
+	default:
+		out = append(out, i.holdingPull()...)
 	}
 	for _, below := range i.Below {
 		out = append(out, IssueHolding(below)...)
 	}
 	return out
+}
+
+// holdingPull is what a pull request of the issue holds.
+func (i MilestoneIssue) holdingPull() []Holding {
+	switch {
+	case i.OpenPull > 0:
+		return []Holding{{Repo: i.Repo, Number: i.Number, Why: HoldsPull, Pull: i.OpenPull}}
+	case i.Elsewhere > 0:
+		return []Holding{{Repo: i.Repo, Number: i.Number, Why: HoldsElsewhere, Pull: i.Elsewhere}}
+	}
+	return nil
 }
 
 // HasFeature reports whether the milestone holds a Feature.

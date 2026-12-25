@@ -68,7 +68,12 @@ func (r *Reactor) startMilestones(ctx context.Context) error {
 }
 
 func (r *Reactor) judgeMilestones(ctx context.Context, set ReactorRepositories, repo string) error {
-	read, err := r.releaseHost.Milestones(ctx, repo)
+	policy, err := set.ReleasePolicy(repo)
+	if err != nil {
+		r.log.Warn("the milestones cannot be read", "repo", repo, "error", err)
+		return nil
+	}
+	read, err := r.releaseHost.Milestones(ctx, repo, policy.Base)
 	if err != nil {
 		r.log.Warn("the milestones cannot be read", "repo", repo, "error", err)
 		return nil
@@ -107,7 +112,7 @@ func (r *Reactor) judgeMilestones(ctx context.Context, set ReactorRepositories, 
 		if released {
 			continue
 		}
-		started, err := r.startByMilestone(ctx, set, repo, m)
+		started, err := r.startByMilestone(ctx, repo, policy.Base, m)
 		if err != nil || started {
 			return err
 		}
@@ -117,15 +122,16 @@ func (r *Reactor) judgeMilestones(ctx context.Context, set ReactorRepositories, 
 
 // startByMilestone starts the release of a done milestone, unless its merges
 // are on the default branch already or the base holds nothing new.
-func (r *Reactor) startByMilestone(ctx context.Context, set ReactorRepositories, repo string, m flow.Milestone) (bool, error) {
+func (r *Reactor) startByMilestone(ctx context.Context, repo, base string, m flow.Milestone) (bool, error) {
 	warn := func(err error) (bool, error) {
 		r.log.Warn("a done milestone cannot be checked", "repo", repo, "milestone", m.Number, "error", err)
 		return false, nil
 	}
 	merges := m.Merges(repo)
+	// Those the default branch does not have yet: only they can be waited for.
+	var lacking []string
 	unknown := slices.DeleteFunc(slices.Clone(merges), func(c string) bool { return r.onDefault[repo+"@"+c] })
 	if len(merges) > 0 {
-		var lacking []string
 		if len(unknown) > 0 {
 			var err error
 			if lacking, err = r.releaseHost.Lacking(ctx, repo, "", unknown); err != nil {
@@ -141,11 +147,7 @@ func (r *Reactor) startByMilestone(ctx context.Context, set ReactorRepositories,
 			return false, nil
 		}
 	}
-	policy, err := set.ReleasePolicy(repo)
-	if err != nil {
-		return warn(err)
-	}
-	commits, err := r.releaseCommits(ctx, repo, policy.Base)
+	commits, err := r.releaseCommits(ctx, repo, base)
 	if err != nil {
 		return warn(err)
 	}
@@ -157,7 +159,7 @@ func (r *Reactor) startByMilestone(ctx context.Context, set ReactorRepositories,
 	if err != nil {
 		return false, err
 	}
-	cause.Merges = merges
+	cause.Merges = lacking
 	state, err := json.Marshal(flow.ReleaseState{Milestone: &cause})
 	if err != nil {
 		return false, err
@@ -215,10 +217,10 @@ func (r *Reactor) noteMilestones(ctx context.Context, repo string, read []flow.M
 }
 
 // leftOfMilestone names the issues of the milestone that are not in the
-// candidate at the commit: unfinished ones and those with a merge the commit
-// does not hold.
-func (r *Reactor) leftOfMilestone(ctx context.Context, repo string, number int, commit string) ([]string, error) {
-	m, err := r.releaseHost.Milestone(ctx, repo, number)
+// candidate at the commit: unfinished ones and those with a merge that neither
+// the default branch nor the commit holds.
+func (r *Reactor) leftOfMilestone(ctx context.Context, repo, base string, number int, commit string) ([]string, error) {
+	m, err := r.releaseHost.Milestone(ctx, repo, base, number)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +242,12 @@ func (r *Reactor) leftOfMilestone(ctx context.Context, repo string, number int, 
 	}
 	var lacking []string
 	if merges := m.Merges(repo); len(merges) > 0 {
-		if lacking, err = r.releaseHost.Lacking(ctx, repo, commit, merges); err != nil {
+		if lacking, err = r.releaseHost.Lacking(ctx, repo, "", merges); err != nil {
+			return nil, err
+		}
+	}
+	if len(lacking) > 0 {
+		if lacking, err = r.releaseHost.Lacking(ctx, repo, commit, lacking); err != nil {
 			return nil, err
 		}
 	}

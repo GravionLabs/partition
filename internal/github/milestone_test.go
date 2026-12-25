@@ -53,6 +53,7 @@ func connection(total int, nodes ...m) m {
 func TestTheMilestonesAreReadWithTheIssuesBelowThem(t *testing.T) {
 	pullOf := func(number int, state, body, sha string) m {
 		return m{"number": number, "title": "x", "state": state, "merged": state == "MERGED", "body": body,
+			"baseRefName": "release/next",
 			"mergeCommit": m{"oid": sha}, "repository": m{"nameWithOwner": repo},
 			"headRepository": m{"nameWithOwner": repo}}
 	}
@@ -69,7 +70,7 @@ func TestTheMilestonesAreReadWithTheIssuesBelowThem(t *testing.T) {
 		connection(2, issueNode(1, "[Feature] one", "OPEN", "", 2), issueNode(5, "[PBI] five", "CLOSED", "NOT_PLANNED", 0)),
 		connection(2, done, open))
 	c := newAppClient(t, f)
-	got, err := c.Milestones(context.Background(), repo)
+	got, err := c.Milestones(context.Background(), repo, "release/next")
 	want := []flow.Milestone{{Number: 3, Title: "M3", Issues: []flow.MilestoneIssue{
 		{Repo: repo, Number: 1, Feature: true, Below: []flow.MilestoneIssue{
 			{Repo: repo, Number: 2, Closed: true, Completed: true, Merges: []string{sha1}},
@@ -93,18 +94,18 @@ func TestAnIncompleteMilestoneCarriesWhy(t *testing.T) {
 	} {
 		f := newFake(t)
 		f.milestoneAnswers(answers[0], answers[1])
-		got, err := newAppClient(t, f).Milestones(context.Background(), repo)
+		got, err := newAppClient(t, f).Milestones(context.Background(), repo, "release/next")
 		if err != nil || len(got) != 1 || got[0].Error == "" || got[0].Done() {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
 	}
 	f := newFake(t)
 	f.graphql = `{"errors":[{"type":"FORBIDDEN","message":"no"}]}`
-	if _, err := newAppClient(t, f).Milestones(context.Background(), repo); err == nil {
+	if _, err := newAppClient(t, f).Milestones(context.Background(), repo, "release/next"); err == nil {
 		t.Error("a failed list is no error")
 	}
 	f.graphql = `{"data":{"repository":{"milestone":null}}}`
-	if _, err := newAppClient(t, f).Milestone(context.Background(), repo, 3); !errors.Is(err, ErrNotFound) {
+	if _, err := newAppClient(t, f).Milestone(context.Background(), repo, "release/next", 3); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a deleted milestone: %v", err)
 	}
 }
@@ -132,5 +133,70 @@ func TestWhatARefLacksIsCompared(t *testing.T) {
 	got, err := newAppClient(t, f).Lacking(context.Background(), repo, "", []string{sha1, sha2, sha3})
 	if err != nil || !reflect.DeepEqual(got, []string{sha2, sha3}) {
 		t.Errorf("%v, %v", got, err)
+	}
+}
+
+// A merge counts when it was made into the base or reached it or the default
+// branch, also from a fork; an open pull request of a fork does not.
+func TestTheMergesOfAnIssueAreJudgedByTheBase(t *testing.T) {
+	merged := func(number int, base, head, sha string) m {
+		return m{"number": number, "title": "x", "state": "MERGED", "merged": true, "body": "Closes #2",
+			"baseRefName": base, "mergeCommit": m{"oid": sha}, "repository": m{"nameWithOwner": repo},
+			"headRepository": m{"nameWithOwner": head}}
+	}
+	for name, tc := range map[string]struct {
+		pulls     []m
+		holds     map[string]bool // by ref: whether it holds sha2
+		merges    []string
+		elsewhere int
+	}{
+		"a fork into the base": {pulls: []m{merged(10, "release/next", "someone/fork", sha1)}, merges: []string{sha1}},
+		"into another branch":  {pulls: []m{merged(10, "some/other-branch", repo, sha2)}, elsewhere: 10},
+		"that reached the base": {pulls: []m{merged(10, "some/other-branch", repo, sha2)},
+			holds: map[string]bool{"release/next": true}, merges: []string{sha2}},
+		"into the default branch": {pulls: []m{merged(10, "main", repo, sha2)},
+			holds: map[string]bool{"main": true}, merges: []string{sha2}},
+		"another one into the base": {pulls: []m{merged(10, "some/other-branch", repo, sha2), merged(11, "release/next", repo, sha1)},
+			merges: []string{sha1}},
+	} {
+		node := issueNode(2, "[PBI] two", "CLOSED", "COMPLETED", 0)
+		var sources []m
+		for _, p := range tc.pulls {
+			sources = append(sources, m{"source": p})
+		}
+		node["timelineItems"] = m{"pageInfo": m{}, "nodes": sources}
+		f := newFake(t)
+		f.milestoneAnswers(connection(1, node), nil)
+		queries := f.override
+		f.override = func(w http.ResponseWriter, r *http.Request) bool {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/repos/"+repo):
+				_ = json.NewEncoder(w).Encode(m{"default_branch": "main"})
+			case strings.Contains(r.URL.Path, "/compare/"+sha2+"..."):
+				status := "diverged"
+				if tc.holds[strings.TrimPrefix(r.URL.Path[strings.Index(r.URL.Path, "..."):], "...")] {
+					status = "ahead"
+				}
+				_ = json.NewEncoder(w).Encode(m{"status": status})
+			default:
+				return queries(w, r)
+			}
+			return true
+		}
+		got, err := newAppClient(t, f).Milestone(context.Background(), repo, "release/next", 3)
+		if err != nil || len(got.Issues) != 1 || !reflect.DeepEqual(got.Issues[0].Merges, tc.merges) ||
+			got.Issues[0].Elsewhere != tc.elsewhere {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+	f := newFake(t)
+	open := merged(10, "release/next", "someone/fork", sha1)
+	open["state"], open["merged"] = "OPEN", false
+	node := issueNode(2, "[PBI] two", "CLOSED", "COMPLETED", 0)
+	node["timelineItems"] = m{"pageInfo": m{}, "nodes": []m{{"source": open}}}
+	f.milestoneAnswers(connection(1, node), nil)
+	got, err := newAppClient(t, f).Milestone(context.Background(), repo, "release/next", 3)
+	if err != nil || len(got.Issues) != 1 || got.Issues[0].OpenPull != 0 {
+		t.Errorf("an open one of a fork: %+v, %v", got, err)
 	}
 }

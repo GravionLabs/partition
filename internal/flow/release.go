@@ -543,7 +543,8 @@ func (r Release) choose(item Item, ev Event, policy Policy, st ReleaseState) Dec
 		st.Candidate, st.Run, st.Report, st.Summary = nil, nil, nil, ""
 	}
 	st.Commit = read.Commits[green].Commit
-	st.Items = nil
+	// What an earlier candidate lacked says nothing about this one.
+	st.Items, st.Left = nil, nil
 	for _, c := range slices.Backward(read.Commits[green:]) {
 		if c.Item > 0 && !slices.Contains(st.Items, c.Item) {
 			st.Items = append(st.Items, c.Item)

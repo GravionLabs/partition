@@ -82,9 +82,9 @@ type ReleaseHost interface {
 	FindCandidate(ctx context.Context, repo, commit string, run int64) (*flow.Candidate, error)
 	// Milestones returns the open milestones with their issues and those below
 	// them; one that could not be read in full carries its error.
-	Milestones(ctx context.Context, repo string) ([]flow.Milestone, error)
+	Milestones(ctx context.Context, repo, base string) ([]flow.Milestone, error)
 	// Milestone returns one milestone, open or closed.
-	Milestone(ctx context.Context, repo string, number int) (flow.Milestone, error)
+	Milestone(ctx context.Context, repo, base string, number int) (flow.Milestone, error)
 	// Lacking returns those of the commits that ref does not hold; an empty ref
 	// is the default branch.
 	Lacking(ctx context.Context, repo, ref string, commits []string) ([]string, error)

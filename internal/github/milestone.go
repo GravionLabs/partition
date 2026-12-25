@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -48,6 +49,7 @@ type issuePull struct {
 	Merged      bool   `json:"merged"`
 	Body        string `json:"body"`
 	HeadRef     string `json:"headRefName"`
+	BaseRef     string `json:"baseRefName"`
 	MergeCommit *struct {
 		OID string `json:"oid"`
 	} `json:"mergeCommit"`
@@ -60,14 +62,19 @@ type issuePull struct {
 }
 
 // closes reports whether the pull request was made for the issue: it names it
-// as its item or in its title.
+// as its item or in its title. The head of another repository counts once it
+// is merged: a person accepted it.
 func (p issuePull) closes(repo string, number int) bool {
 	rest := pull{Body: p.Body}
 	rest.Head.Ref = p.HeadRef
-	if p.Head != nil {
+	head := p.Head
+	if p.Merged {
+		head = p.Repository
+	}
+	if head != nil {
 		rest.Head.Repo = &struct {
 			FullName string `json:"full_name"`
-		}{p.Head.NameWithOwner}
+		}{head.NameWithOwner}
 	}
 	item := rest.item(repo)
 	return item != nil && item.Number == number
@@ -108,8 +115,9 @@ type issueConnection struct {
 var errIncomplete = errors.New("github: the answer about a milestone is incomplete")
 
 // Milestones returns the open milestones of the repository with their issues
-// and those below them. A milestone that cannot be read in full carries why.
-func (c *Client) Milestones(ctx context.Context, repo string) ([]flow.Milestone, error) {
+// and those below them; base is the one of the repository, on which the merges
+// are judged. A milestone that cannot be read in full carries why.
+func (c *Client) Milestones(ctx context.Context, repo, base string) ([]flow.Milestone, error) {
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok {
 		return nil, errors.New("github: a repository is owner/name")
@@ -140,7 +148,7 @@ func (c *Client) Milestones(ctx context.Context, repo string) ([]flow.Milestone,
 		}
 		list := data.Repository.Milestones
 		for _, n := range list.Nodes {
-			m, err := c.Milestone(ctx, repo, n.Number)
+			m, err := c.Milestone(ctx, repo, base, n.Number)
 			if err != nil {
 				m = flow.Milestone{Number: n.Number, Title: n.Title, Error: err.Error()}
 			}
@@ -154,16 +162,16 @@ func (c *Client) Milestones(ctx context.Context, repo string) ([]flow.Milestone,
 }
 
 // Milestone returns one milestone, open or closed.
-func (c *Client) Milestone(ctx context.Context, repo string, number int) (flow.Milestone, error) {
+func (c *Client) Milestone(ctx context.Context, repo, base string, number int) (flow.Milestone, error) {
 	out := flow.Milestone{Number: number}
 	nodes, title, err := c.issueNodes(ctx, repo, "milestoneIssues", milestoneIssuesQuery, number)
 	if err != nil {
 		return out, err
 	}
 	out.Title = title
-	seen := map[string]bool{}
+	read := &milestoneRead{repo: repo, base: base, seen: map[string]bool{}}
 	for _, n := range nodes {
-		i, err := c.milestoneIssue(ctx, n, seen, 0)
+		i, err := c.milestoneIssue(ctx, read, n, 0)
 		if err != nil {
 			return out, err
 		}
@@ -222,7 +230,29 @@ func (c *Client) issueNodes(ctx context.Context, repo, name, query string, numbe
 	return nil, "", errIncomplete
 }
 
-func (c *Client) milestoneIssue(ctx context.Context, n *milestoneNode, seen map[string]bool, depth int) (flow.MilestoneIssue, error) {
+// milestoneRead is one read of a milestone: its repository and base, and the
+// issues above the one that is read.
+type milestoneRead struct {
+	repo, base string
+	seen       map[string]bool
+}
+
+// mergedInto reports whether the merge of the pull request reached the base or
+// the default branch: it was merged into the base, or one of both holds it.
+func (c *Client) mergedInto(ctx context.Context, read *milestoneRead, p issuePull) (bool, error) {
+	if p.BaseRef == read.base {
+		return true, nil
+	}
+	for _, ref := range []string{read.base, ""} {
+		lacking, err := c.Lacking(ctx, read.repo, ref, []string{p.MergeCommit.OID})
+		if err != nil || len(lacking) == 0 {
+			return err == nil, err
+		}
+	}
+	return false, nil
+}
+
+func (c *Client) milestoneIssue(ctx context.Context, read *milestoneRead, n *milestoneNode, depth int) (flow.MilestoneIssue, error) {
 	if n == nil || n.Repository.NameWithOwner == "" || n.Closing.PageInfo.HasNextPage || n.Timeline.PageInfo.HasNextPage {
 		return flow.MilestoneIssue{}, errIncomplete
 	}
@@ -232,15 +262,11 @@ func (c *Client) milestoneIssue(ctx context.Context, n *milestoneNode, seen map[
 		Repo: repo, Number: n.Number, Feature: raw.isKind("feature"), Closed: raw.State == "closed",
 		Completed: raw.completed(), HandedOver: raw.hasLabel(HandoverLabel),
 	}
+	var pulls []issuePull
 	add := func(p issuePull) {
-		if p.Repository == nil || !strings.EqualFold(p.Repository.NameWithOwner, repo) {
-			return
-		}
-		switch {
-		case p.State == "OPEN":
-			out.OpenPull = p.Number
-		case p.Merged && p.MergeCommit != nil:
-			out.Merges = append(out.Merges, p.MergeCommit.OID)
+		if p.Repository != nil && strings.EqualFold(p.Repository.NameWithOwner, repo) &&
+			!slices.ContainsFunc(pulls, func(o issuePull) bool { return o.Number == p.Number }) {
+			pulls = append(pulls, p)
 		}
 	}
 	for _, p := range n.Closing.Nodes {
@@ -254,21 +280,46 @@ func (c *Client) milestoneIssue(ctx context.Context, n *milestoneNode, seen map[
 			add(*p)
 		}
 	}
+	elsewhere := 0
+	for _, p := range pulls {
+		switch {
+		case p.State == "OPEN":
+			out.OpenPull = p.Number
+		case p.Merged && p.MergeCommit != nil:
+			// The base says nothing about the issues of another repository.
+			reached := true
+			if strings.EqualFold(repo, read.repo) {
+				var err error
+				if reached, err = c.mergedInto(ctx, read, p); err != nil {
+					return out, err
+				}
+			}
+			if reached {
+				out.Merges = append(out.Merges, p.MergeCommit.OID)
+			} else {
+				elsewhere = p.Number
+			}
+		}
+	}
+	// One that reached the base makes up for one that did not.
+	if len(out.Merges) == 0 {
+		out.Elsewhere = elsewhere
+	}
 	key := strings.ToLower(repo) + "#" + strconv.Itoa(n.Number)
-	if n.Below.Total == 0 || seen[key] {
+	if n.Below.Total == 0 || read.seen[key] {
 		return out, nil
 	}
 	if depth == maxBelow {
 		return out, errIncomplete
 	}
-	seen[key] = true
-	defer delete(seen, key)
+	read.seen[key] = true
+	defer delete(read.seen, key)
 	nodes, _, err := c.issueNodes(ctx, repo, "subIssues", subIssuesQuery, n.Number)
 	if err != nil {
 		return out, err
 	}
 	for _, below := range nodes {
-		i, err := c.milestoneIssue(ctx, below, seen, depth+1)
+		i, err := c.milestoneIssue(ctx, read, below, depth+1)
 		if err != nil {
 			return out, err
 		}

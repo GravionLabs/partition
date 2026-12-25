@@ -279,3 +279,43 @@ func TestTheSummaryNamesTheIssuesThatAreNotInTheCandidate(t *testing.T) {
 		t.Errorf("%d releases", e.releases())
 	}
 }
+
+// A merge the default branch has, such as of a hotfix, is not waited for and is
+// not named as missing.
+func TestTheReleaseOfAMilestoneDoesNotWaitForWhatIsReleased(t *testing.T) {
+	e := newMilestoneEnv(t, true)
+	m := doneMilestone(3, commitA)
+	m.Issues = append(m.Issues, flow.MilestoneIssue{Repo: repo, Number: 8, Closed: true, Completed: true, Merges: []string{commitC}})
+	e.host.SetMilestones(repo, m)
+	// The candidate does not hold commitC, which the default branch has.
+	e.host.SetLacking(repo, commitA, commitC)
+	e.pass()
+	item, st := e.release()
+	if item.Step != flow.StepPreparing || st.Commit != commitA || !slices.Equal(st.Milestone.Merges, []string{commitA}) || len(st.Left) != 0 {
+		t.Fatalf("%s %+v", item.Step, st)
+	}
+}
+
+// The person asked because of the last candidate the limit allows approves it
+// without another one, so that question names what it lacks too.
+func TestTheQuestionAtTheLimitNamesTheIssuesThatAreNotInTheCandidate(t *testing.T) {
+	l := newLoop(t)
+	m := doneMilestone(3, commitA)
+	m.Issues = append(m.Issues, flow.MilestoneIssue{Repo: repo, Number: 8})
+	l.host.SetMilestones(repo, m)
+	item, st := l.release()
+	st.Milestone = &flow.ReleaseMilestone{Number: 3, Title: "M3"}
+	st.Counted = flow.MaxCandidates - 1
+	state, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item.State = state
+	if err := l.store.InTx(l.ctx, func(ctx context.Context, tx store.Tx) error { return l.store.PutItem(ctx, tx, item) }); err != nil {
+		t.Fatal(err)
+	}
+	item, st = l.report(fails("one", 1, ""))
+	if item.Step != flow.StepAsking || st.Asks != flow.AsksFaults || !slices.Equal(st.Left, []string{"#8"}) {
+		t.Fatalf("%s %+v", item.Step, st)
+	}
+}

@@ -47,14 +47,14 @@ func (h *CodeHost) FailMilestones(err error) {
 }
 
 // Milestones returns the open milestones.
-func (h *CodeHost) Milestones(_ context.Context, repo string) ([]flow.Milestone, error) {
+func (h *CodeHost) Milestones(_ context.Context, repo, _ string) ([]flow.Milestone, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return slices.Clone(h.milestones.open[repo]), h.milestones.fail
 }
 
 // Milestone returns one of them.
-func (h *CodeHost) Milestone(_ context.Context, repo string, number int) (flow.Milestone, error) {
+func (h *CodeHost) Milestone(_ context.Context, repo, _ string, number int) (flow.Milestone, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, m := range h.milestones.open[repo] {

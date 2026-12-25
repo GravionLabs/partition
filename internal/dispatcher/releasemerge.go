@@ -111,12 +111,13 @@ func (r *Reactor) openRelease(ctx context.Context, held store.Held, ref store.It
 			(now.item.Step != flow.StepPreparing && now.item.Step != flow.StepAsking) {
 			return flow.ReleaseOpened{}, errors.New("the release does not open this pull request any more")
 		}
-		var left []string
-		if m := now.state.Milestone; m != nil {
-			// A milestone that was deleted has no issues left to name.
-			if left, err = r.leftOfMilestone(ctx, ref.Repo, m.Number, q.Commit); err != nil && !errors.Is(err, github.ErrNotFound) {
-				return flow.ReleaseOpened{}, fmt.Errorf("the milestone cannot be read: %w", err)
-			}
+		var policy flow.Policy
+		if err := json.Unmarshal(now.item.Policy, &policy); err != nil {
+			return flow.ReleaseOpened{}, err
+		}
+		left, err := r.notInCandidate(ctx, ref.Repo, policy.Base, now.state.Milestone, q.Commit)
+		if err != nil {
+			return flow.ReleaseOpened{}, err
 		}
 		now.state.Left = left
 		title, body := releaseText(ref, now.state)
@@ -129,6 +130,20 @@ func (r *Reactor) openRelease(ctx context.Context, held store.Held, ref store.It
 		answer.Error = err.Error()
 	}
 	return answer
+}
+
+// notInCandidate names the issues of the milestone of a release that are not
+// in the candidate at the commit, none for a release without one.
+func (r *Reactor) notInCandidate(ctx context.Context, repo, base string, m *flow.ReleaseMilestone, commit string) ([]string, error) {
+	if m == nil {
+		return nil, nil
+	}
+	left, err := r.leftOfMilestone(ctx, repo, base, m.Number, commit)
+	// A milestone that was deleted has no issues left to name.
+	if err != nil && !errors.Is(err, github.ErrNotFound) {
+		return nil, fmt.Errorf("the milestone cannot be read: %w", err)
+	}
+	return left, nil
 }
 
 // releaseText is the title and body of the pull request of a candidate. What a

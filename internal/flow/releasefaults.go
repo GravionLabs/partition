@@ -75,6 +75,9 @@ type WrittenFault struct {
 type FaultsWritten struct {
 	Request int64          `json:"request"`
 	Faults  []WrittenFault `json:"faults"`
+	// Left are the issues of the milestone of the release that are not in the
+	// candidate.
+	Left []string `json:"left,omitempty"`
 	// Error says why not every fault is written.
 	Error string `json:"error,omitempty"`
 }
@@ -115,6 +118,7 @@ func (r Release) written(item Item, ev Event, st ReleaseState) Decision {
 			return r.to(item, ev, st, StepTesting, "", Action{Kind: ActionTimer, Name: TimerFaults, At: ev.Time.Add(ReleaseStartWait).UTC()})
 		}
 		st.Writing = false
+		st.Left = written.Left
 		candidate := st.Earlier + 1
 		counts := false
 		for _, w := range written.Faults {
