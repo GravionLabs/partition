@@ -121,6 +121,51 @@ describe('App', () => {
     expect(dark()).toBe(!before);
   });
 
+  describe('the entry of the current page', () => {
+    const current = (element: HTMLElement) =>
+      [...element.querySelectorAll('hx-nav-rail [aria-current]')].map((link) => ({
+        label: link.textContent?.trim(),
+        current: link.getAttribute('aria-current'),
+        marked: link.classList.contains('active'),
+      }));
+    const marked = (label: string) => [{ label, current: 'page', marked: true }];
+
+    it.each([
+      ['/', 'Control room'],
+      ['/?repo=acme%2Fshop', 'Control room'],
+      ['/board', 'Board'],
+      ['/board?repo=acme%2Fshop', 'Board'],
+      ['/workers', 'Workers'],
+      ['/dashboard', 'Dashboard'],
+      ['/settings', 'Settings'],
+      ['/settings/workers', 'Settings'],
+      ['/settings/repositories/acme/shop/settings', 'Settings'],
+      ['/items/acme/shop/42', 'Control room'],
+      ['/no/such/page', 'Control room'],
+    ])('is marked alone on %s: %s', async (path, label) => {
+      const element = await render(path);
+
+      expect(current(element)).toEqual(marked(label));
+    });
+
+    it('moves with each navigation', async () => {
+      const element = await render('/board');
+
+      for (const [path, label] of [
+        ['/', 'Control room'],
+        ['/settings', 'Settings'],
+        ['/items/acme/shop/42', 'Control room'],
+        ['/workers', 'Workers'],
+        ['/', 'Control room'],
+      ]) {
+        await TestBed.inject(Router).navigateByUrl(path);
+        TestBed.tick();
+
+        expect(current(element), path).toEqual(marked(label));
+      }
+    });
+  });
+
   it('leads an unknown path to the start page', async () => {
     await render('/no/such/page');
 
