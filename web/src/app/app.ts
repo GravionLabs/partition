@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { HxStatusItem } from '@gravionlabs/helix-app';
+import { HxKbd, hxShortcut } from '@gravionlabs/helix-ui';
 import { Title } from '@angular/platform-browser';
 import {
   HxNavigationState,
@@ -23,6 +24,8 @@ import { StateStore } from './data/state.store';
 import { Follower } from './data/follower';
 import { Gate } from './gate';
 import { PageLoad } from './page-load';
+import { Palette } from './palette/palette';
+import { pages } from './palette/pages';
 import { PageTitle } from './page-title';
 import { needsYou } from './room/needs';
 import { injectNow, injectRepoFilter } from './room/page';
@@ -37,7 +40,7 @@ const CONTROL_ROOM = 'control-room';
 /** The frame: navigation, top bar, status bar. The pages render in its router outlet, once there is a state. */
 @Component({
   selector: 'app-root',
-  imports: [Gate, HxStatusItem, HxWebLayout, PageLoad],
+  imports: [Gate, HxKbd, HxStatusItem, HxWebLayout, PageLoad, Palette],
   host: { '[class.stale]': 'lost()' },
   styles: `
     /* While the connection is lost, what a page shows is old: the content panel says and frames it. */
@@ -53,6 +56,32 @@ const CONTROL_ROOM = 'control-room';
       background: var(--h-message-warn-background);
       color: var(--h-text-color);
       font-weight: 600;
+    }
+    /* The filter of the navigation finds nothing but its own entries: the search of the app, in the
+       top bar, takes its place. */
+    :host ::ng-deep .helix-nav-rail-search {
+      display: none;
+    }
+    .search {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--h-space-2);
+      min-width: 2rem;
+      height: 2rem;
+      padding: 0 var(--h-space-2);
+      color: inherit;
+      font: inherit;
+      background: transparent;
+      border: 1px solid var(--h-content-border-color);
+      border-radius: var(--h-border-radius-md);
+      cursor: pointer;
+    }
+    @media (width < 600px) {
+      .search span,
+      .search hx-kbd {
+        display: none;
+      }
     }
     /* One line does not hold the state, the version and a warning on a narrow window: two do. */
     @media (width < 600px) {
@@ -126,6 +155,20 @@ const CONTROL_ROOM = 'control-room';
         Connection lost
       }
     </span>
+    <ng-template #search>
+      <button
+        type="button"
+        class="search"
+        aria-label="Search"
+        aria-haspopup="dialog"
+        [attr.aria-keyshortcuts]="searchShortcut.aria"
+        (click)="palette()?.open()"
+      >
+        <i class="pi pi-search" aria-hidden="true"></i>
+        <span>Search</span>
+        <hx-kbd size="sm" [keys]="searchShortcut.keys" aria-hidden="true" />
+      </button>
+    </ng-template>
     <ng-template #connection>{{ connectionWords() }}</ng-template>
     <ng-template #person>
       <span role="status">
@@ -171,6 +214,7 @@ const CONTROL_ROOM = 'control-room';
           }
         </ng-container>
       </hx-web-layout>
+      <app-palette />
     } @else {
       <app-gate />
     }
@@ -182,6 +226,9 @@ export class App {
   protected readonly session = inject(Session);
   protected readonly store = inject(StateStore);
   private readonly person = viewChild.required<TemplateRef<unknown>>('person');
+  private readonly search = viewChild.required<TemplateRef<unknown>>('search');
+  protected readonly palette = viewChild(Palette);
+  protected readonly searchShortcut = hxShortcut('Mod+K');
   private readonly connectionNote = viewChild.required<TemplateRef<unknown>>('connection');
   private readonly now = injectNow();
   protected readonly lost = computed(() => this.store.connection() === 'lost');
@@ -235,71 +282,16 @@ export class App {
   });
   protected readonly navGroups: HxNavGroup[] = [
     {
-      items: [
-        {
-          label: 'Control room',
-          icon: 'pi pi-home',
-          path: CONTROL_ROOM,
-          routerLink: '/',
-        },
-        {
-          label: 'Board',
-          icon: 'pi pi-objects-column',
-          path: 'board',
-          routerLink: '/board',
-        },
-        {
-          label: 'Intake',
-          icon: 'pi pi-inbox',
-          path: 'intake',
-          routerLink: '/intake',
-        },
-        {
-          label: 'Items',
-          icon: 'pi pi-list',
-          path: 'items',
-          routerLink: '/items',
-        },
-        {
-          label: 'Releases',
-          icon: 'pi pi-tag',
-          path: 'releases',
-          routerLink: '/releases',
-        },
-        {
-          label: 'Flows',
-          icon: 'pi pi-sitemap',
-          path: 'flows',
-          routerLink: '/flows',
-        },
-        {
-          label: 'Tasks',
-          icon: 'pi pi-bolt',
-          path: 'tasks',
-          routerLink: '/tasks',
-        },
-        {
-          label: 'Workers',
-          icon: 'pi pi-server',
-          path: 'workers',
-          routerLink: '/workers',
-        },
-        {
-          label: 'Dashboard',
-          icon: 'pi pi-chart-line',
-          path: 'dashboard',
-          routerLink: '/dashboard',
-        },
-        {
-          label: 'Settings',
-          icon: 'pi pi-cog',
-          path: 'settings',
-          routerLink: '/settings',
-        },
-      ],
+      items: pages.map(({ label, icon, url }) => ({
+        label,
+        icon,
+        path: url === '/' ? CONTROL_ROOM : url.slice(1),
+        routerLink: url,
+      })),
     },
   ];
   protected readonly topbarActions = computed<HxTopbarActionConfig[]>(() => [
+    { action: { id: 'search', template: this.search() } },
     { action: 'darkMode' },
     { action: { id: 'person', template: this.person() } },
   ]);
