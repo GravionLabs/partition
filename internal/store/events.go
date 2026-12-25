@@ -65,6 +65,31 @@ type DispatcherStart struct {
 	ReleaseRepos []string `json:"release_repos,omitempty"`
 }
 
+// Types of the events of a run of backup.command, both of no item. A run
+// writes EventBackupStarted and, however it ends, EventBackupFinished with a
+// BackupResult. Neither holds the command or its output.
+const (
+	EventBackupStarted  = "backup.started"
+	EventBackupFinished = "backup.finished"
+)
+
+// Results of a backup, and why one failed other than by its command.
+const (
+	BackupDone        = "done"
+	BackupFailed      = "failed"
+	BackupTimedOut    = "timed_out"
+	BackupInterrupted = "interrupted"
+)
+
+// BackupResult is the payload of EventBackupFinished.
+type BackupResult struct {
+	// Result is BackupDone or BackupFailed.
+	Result string `json:"result"`
+	// Why is BackupTimedOut or BackupInterrupted; empty otherwise.
+	Why        string `json:"why,omitempty"`
+	DurationMS int64  `json:"duration_ms"`
+}
+
 // Types of the events of a timer. The dispatcher appends EventTimerSet with
 // the time ("at") and the key of its EventTimerFired ("fired_key") in the
 // payload, and EventTimerFired with that key once the time has passed.
