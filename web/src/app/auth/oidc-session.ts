@@ -1,12 +1,15 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { OidcSecurityService } from 'angular-auth-oidc-client';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout, TimeoutError } from 'rxjs';
 import { BROWSER } from './browser';
 import { Renewal, Session, Start } from './session';
 
 /** Where the address the person asked for waits while they sign in. */
 export const returnKey = 'partition-return';
+
+/** How long the provider has for a step of the sign-in, in milliseconds. */
+export const signInWithin = 15_000;
 
 /** The sign-in with the identity provider: code flow with PKCE, renewed with the refresh token. */
 @Injectable()
@@ -34,7 +37,11 @@ export class OidcSession extends Session {
       if (!(await this.discover())) {
         return 'unreachable';
       }
-      const result = await firstValueFrom(this.oidc.checkAuth(url.href));
+      const result = await this.exchange(url.href);
+      if (!result) {
+        // The code stays in the address, so the next try takes it again.
+        return 'unreachable';
+      }
       const target = result.isAuthenticated ? this.takeReturn() : '/';
       // Also takes the code out of the address.
       await this.router.navigateByUrl(target, { replaceUrl: true });
@@ -85,10 +92,24 @@ export class OidcSession extends Session {
   /** Reads the configuration and the endpoints of the provider; false when that fails. */
   private async discover(): Promise<boolean> {
     try {
-      await firstValueFrom(this.oidc.preloadAuthWellKnownDocument());
+      await firstValueFrom(
+        this.oidc.preloadAuthWellKnownDocument().pipe(timeout(signInWithin)),
+      );
       return true;
     } catch {
       return false;
+    }
+  }
+
+  /** Takes the code of the address for the tokens; null when the provider gives no answer in time. */
+  private async exchange(href: string) {
+    try {
+      return await firstValueFrom(this.oidc.checkAuth(href).pipe(timeout(signInWithin)));
+    } catch (error) {
+      if (error instanceof TimeoutError) {
+        return null;
+      }
+      throw error;
     }
   }
 

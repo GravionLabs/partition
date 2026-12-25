@@ -422,7 +422,7 @@ The period (`?days=30`) and the repository filter are part of the address. `/tas
 | Your session ended | the session at Keycloak is over, or was ended there | **Sign in again** |
 | Your account is not linked | the account sees nothing yet; the view shows its id | a person on `server` runs `partition user link <user> <id>`, then **Try again** |
 | Nothing here yet | the instance shows you no worker and no item | start a worker, or mark an issue as ready; it appears by itself |
-| The dispatcher cannot be reached | no state could be read, or the sign-in does not answer | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
+| The dispatcher cannot be reached | no state could be read, or the sign-in does not answer within 15 seconds | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
 
 **Connection lost** in the [status bar](#the-status-bar) means that the stream to the dispatcher broke. What you see may be old. The app tries again, with growing waits up to 30 s, and resumes after the last event it got; the mark disappears by itself.
 
