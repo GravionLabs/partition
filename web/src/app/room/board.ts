@@ -10,7 +10,7 @@ import {
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import { map } from "rxjs";
-import { HxPageHeader } from "@gravionlabs/helix-ui";
+import { HxPageHeader, HxTag } from "@gravionlabs/helix-ui";
 import { injectFlows } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { number } from "./format";
@@ -38,6 +38,7 @@ export const narrowBelow = "(width < 640px)";
     FilterSelect,
     GitHubLink,
     HxPageHeader,
+    HxTag,
     KeepFocus,
     NgTemplateOutlet,
     PriorityMark,
@@ -49,11 +50,6 @@ export const narrowBelow = "(width < 640px)";
     :host {
       display: block;
       min-width: 0;
-    }
-    .filters {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0 var(--h-space-6);
     }
     /*
      * One grid for every lane, so a step keeps its column. Many columns scroll
@@ -190,18 +186,21 @@ export const narrowBelow = "(width < 640px)";
     }
   `,
   template: `
-    <hx-page-header title="Board" subtitle="Where is every item?" />
-    @if (view(); as view) {
-      <div class="filters">
-        <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
-        <app-filter-select
-          name="group"
-          label="Group by"
-          [options]="groupings"
-          [value]="group()"
-          (picked)="groupBy($event)"
-        />
+    <hx-page-header title="Board" subtitle="Where is every item?">
+      <div hxPageActions class="page-actions">
+        @if (view()) {
+          <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
+          <app-filter-select
+            name="group"
+            label="Group by"
+            [options]="groupings"
+            [value]="group()"
+            (picked)="groupBy($event)"
+          />
+        }
       </div>
+    </hx-page-header>
+    @if (view(); as view) {
       <p>
         <a routerLink="/items" [queryParams]="{ step: 'merged' }" queryParamsHandling="merge"
           >Merged items: {{ number(view.merged) }}</a
@@ -313,6 +312,9 @@ export const narrowBelow = "(width < 640px)";
               <span class="title">{{ card.row.title || "No title" }}</span>
               @if (filter.named() && group() !== "repo") {
                 <span class="repo">{{ card.row.repo }}</span>
+              }
+              @if (card.row.paused) {
+                <hx-tag class="paused" severity="warn" icon="pi pi-pause" value="Paused" />
               }
               <span class="line">
                 {{ card.row.line }}

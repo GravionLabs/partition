@@ -64,11 +64,6 @@ const cents = (usd: number | null) =>
       display: block;
       min-width: 0;
     }
-    .filters {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0 var(--h-space-6);
-    }
     .cards,
     .charts {
       display: grid;
@@ -93,21 +88,22 @@ const cents = (usd: number | null) =>
     }
     .note {
       font-size: 0.875rem;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
     }
   `,
   template: `
-    <hx-page-header title="Dashboard" subtitle="How do deliveries develop?" />
-    <div class="filters">
-      <app-repo-filter [repo]="filter.repo()" [repos]="repos()" />
-      <app-filter-select
-        name="days"
-        label="Period"
-        [options]="periods"
-        [value]="'' + days()"
-        (picked)="period($event)"
-      />
-    </div>
+    <hx-page-header title="Dashboard" subtitle="How do deliveries develop?">
+      <div hxPageActions class="page-actions">
+        <app-repo-filter [repo]="filter.repo()" [repos]="repos()" />
+        <app-filter-select
+          name="days"
+          label="Period"
+          [options]="periods"
+          [value]="'' + days()"
+          (picked)="period($event)"
+        />
+      </div>
+    </hx-page-header>
     @if (failed()) {
       <p role="alert">
         The figures could not be read. They are asked for again every minute.

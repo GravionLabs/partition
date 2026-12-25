@@ -40,6 +40,9 @@ web:
 	if f.Web.Origin() != "https://server:8443" || f.Web.Roots != nil {
 		t.Errorf("web = %+v, origin %q", f.Web, f.Web.Origin())
 	}
+	if f.Web.PromptEditorRole != DefaultPromptEditorRole {
+		t.Errorf("prompt editor role = %q", f.Web.PromptEditorRole)
+	}
 	ca := webauthtest.New(t).CAFile()
 	if f, err = load(web + "  ca_file: " + ca + "\n"); err != nil || f.Web.Roots == nil {
 		t.Fatalf("with a CA file: %v", err)
@@ -57,6 +60,8 @@ web:
 		"issuer":            strings.Replace(web, "server:8443/realms/partition\n", "server;x/\n", 1),
 		"web.operator_role": strings.Replace(web, "operator_role: hand", "operator_role: boss", 1),
 		"field secret":      web + "  secret: x\n",
+		// Neither role alone changes a prompt.
+		"web.prompt_editor_role": web + "  prompt_editor_role: boss\n",
 	}
 	for _, key := range []string{"issuer", "audience", "client_id", "keys_url", "roles_claim", "admin_role", "operator_role"} {
 		lines := strings.SplitAfter(web, "\n")

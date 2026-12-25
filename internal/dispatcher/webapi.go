@@ -32,6 +32,9 @@ type WebOptions struct {
 	ClientID     string
 	// CLIClientID is the client of partition login, empty without one.
 	CLIClientID string
+	// PromptEditorRole is the name of the role that changes prompts, as
+	// shown to who lacks it; empty is that of the configuration.
+	PromptEditorRole string
 }
 
 // webHandler is the handler of the web listener. Only the access token of a
@@ -92,9 +95,21 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 				s.writeIntake(w, r, reader)
 			}
 		})
+		mux.HandleFunc("GET "+protocol.PathOpenIssues, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeOpenIssues(w, r, reader)
+			}
+		})
+		mux.HandleFunc("GET "+protocol.PathOpenIssue, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeOpenIssue(w, r, reader)
+			}
+		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositories, s.repositoriesHandler(opts.Verifier))
+		mux.HandleFunc("GET "+protocol.PathPrompts, s.promptsHandler(opts))
 		// The writes of a person (ADR 0007).
+		mux.HandleFunc("POST "+protocol.PathPrompts, s.changePromptHandler(opts))
 		mux.HandleFunc("POST "+protocol.PathTakeOver, s.takeOverHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathSettings, s.changeSettingHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathPause, s.pauseHandler(opts.Verifier, true))

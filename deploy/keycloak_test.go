@@ -190,7 +190,7 @@ func TestTheRealmHasNoUserAndNoSecretAndASafeClient(t *testing.T) {
 	for _, role := range realm.Roles.Realm {
 		roles = append(roles, role.Name)
 	}
-	if want := []string{"partition-admin", "partition-operator"}; !slices.Equal(roles, want) {
+	if want := []string{"partition-admin", "partition-operator", "partition-prompt-editor"}; !slices.Equal(roles, want) {
 		t.Errorf("roles %q, want %q", roles, want)
 	}
 

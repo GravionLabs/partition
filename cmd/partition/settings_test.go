@@ -399,3 +399,23 @@ func TestConfigImportOfSchedules(t *testing.T) {
 	ran(t, 0, []string{"settings", "schedule", "alice", "mac"}, "time_zone: UTC", "08:00")
 	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "nothing is imported", "alice/mac schedule")
 }
+
+func TestTheCheckAfterAReleaseOfARepository(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
+	set := func(code int, want string, keys ...string) {
+		t.Helper()
+		ran(t, code, append(append([]string{"settings", "repo", "set", "o/r"}, keys...), "--by", "alice"), want)
+	}
+	// The flag alone gives the repository a release section.
+	set(0, "Changed", "--release-check", "docs/release-check.md")
+	ran(t, 0, []string{"settings", "repo", "show"}, `"release_check":"docs/release-check.md"`)
+	set(1, "release_check", "--release-check", "../x.md")
+	set(1, "removes the release section", "--release=false", "--release-check", "x.md")
+	set(0, "Changed", "--release-check", "")
+	var out bytes.Buffer
+	if code := run([]string{"settings", "repo", "show"}, &out, &out); code != 0 || strings.Contains(out.String(), "release_check") {
+		t.Errorf("the check stays: %d\n%s", code, out.String())
+	}
+	ran(t, 2, []string{"task", "start", "release-check", "o/r"}, "started by a release that ends")
+}

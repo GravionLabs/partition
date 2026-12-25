@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -218,6 +219,9 @@ type ReleaseSpec struct {
 	TestNeeds []string `yaml:"test_needs" json:"test_needs"`
 	// Faults says who releases the issues of faults; only propose so far.
 	Faults string `yaml:"faults" json:"-"`
+	// Check is the file of the repository with the instructions of the check
+	// after a release; empty checks nothing.
+	Check string `yaml:"release_check" json:"release_check,omitempty"`
 }
 
 // FaultsPropose leaves the release of the issue of a fault to a person.
@@ -232,6 +236,9 @@ func (r *ReleaseSpec) check(key string) error {
 			return fmt.Errorf("%s.%s: %q is not the name of a workflow file, such as release.yml", key, w.name, w.file)
 		}
 	}
+	if r.Check != "" && !validCheckFile(r.Check) {
+		return fmt.Errorf("%s.release_check: %q is not the path of a file in the repository, such as docs/release-check.md", key, r.Check)
+	}
 	switch r.Faults {
 	case "", FaultsPropose:
 		return nil
@@ -240,6 +247,16 @@ func (r *ReleaseSpec) check(key string) error {
 			key, FaultsPropose)
 	}
 	return fmt.Errorf("%s.faults: %q is not %s", key, r.Faults, FaultsPropose)
+}
+
+// checkFileForm keeps out of a path what would not stand in a prompt as it is.
+var checkFileForm = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,200}$`)
+
+// validCheckFile reports whether file names a file below the root of a
+// repository.
+func validCheckFile(file string) bool {
+	return checkFileForm.MatchString(file) && !strings.HasSuffix(file, "/") && path.Clean(file) == file &&
+		!path.IsAbs(file) && file != "." && file != ".." && !strings.HasPrefix(file, "../")
 }
 
 // ReleasePolicy returns the policy of a release of a repository;
@@ -254,7 +271,7 @@ func (f *File) ReleasePolicy(repo string) (flow.Policy, error) {
 	p.Prompts = map[string]string{}
 	p.Release = &flow.ReleaseSettings{
 		CandidateWorkflow: r.Release.CandidateWorkflow, ReleaseWorkflow: r.Release.ReleaseWorkflow,
-		Test: r.Release.Test == nil || *r.Release.Test, TestNeeds: r.Release.TestNeeds, Faults: FaultsPropose,
+		Test: r.Release.Test == nil || *r.Release.Test, TestNeeds: r.Release.TestNeeds, Faults: FaultsPropose, Check: r.Release.Check,
 	}
 	return p, nil
 }
@@ -997,10 +1014,11 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 // TaskPolicy returns the policy of a task of a kind in a repository, with the
 // user and base of the repository; flow.ErrRepoNotConfigured for one that is
 // not listed, and for one that is switched off unless the kind tries the
-// candidate of a release, which is work of a release that goes on.
+// candidate of a release or checks what it published, which is work of a
+// release that goes on.
 func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
-	if i < 0 || f.Repos[i].Off && kind != flow.KindCandidate {
+	if i < 0 || f.Repos[i].Off && kind != flow.KindCandidate && kind != flow.KindReleaseCheck {
 		return flow.Policy{}, fmt.Errorf("config %s: %s: %w", f.path, repo, flow.ErrRepoNotConfigured)
 	}
 	p, ok := f.tasks[kind]

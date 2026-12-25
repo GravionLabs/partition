@@ -1,0 +1,976 @@
+{
+  "items": [
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "choosing",
+      "sessions_used": 0,
+      "state": {
+        "waiting": "the read of the base"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "building",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "waiting": "the step building is not built yet; end the release with partition release stop"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "waiting": "the step building is not built yet; end the release with partition release stop"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "preparing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "waiting": "the step building is not built yet; end the release with partition release stop"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "released",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "failed",
+      "sessions_used": 0,
+      "state": {
+        "reason": "broke"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "stopped",
+      "sessions_used": 0,
+      "state": {
+        "reason": "a person stopped it"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "empty",
+      "sessions_used": 0,
+      "state": {
+        "reason": "the base holds nothing new"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "choosing",
+      "sessions_used": 0,
+      "state": {
+        "commit": 5
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "building",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "request": "release-3-1",
+        "run": {
+          "id": 77,
+          "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+          "started": "2030-01-02T08:03:00Z"
+        }
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "asking",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "attempt": 2,
+        "tries": 2
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "fixing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "attempt": 2,
+        "tries": 2
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "report": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "items": [
+            {
+              "item": 7,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                },
+                {
+                  "criterion": 2,
+                  "result": "fails",
+                  "done": "stopped it"
+                }
+              ]
+            },
+            {
+              "item": 8,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                }
+              ]
+            }
+          ],
+          "faults": [
+            {
+              "title": "does not stop",
+              "steps": "run it, then stop it",
+              "expected": "it stops",
+              "observed": "it runs on",
+              "item": 7,
+              "criterion": 2
+            }
+          ]
+        },
+        "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+        "writing": true
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "fixing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "report": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "items": [
+            {
+              "item": 7,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                },
+                {
+                  "criterion": 2,
+                  "result": "fails",
+                  "done": "stopped it"
+                }
+              ]
+            },
+            {
+              "item": 8,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                }
+              ]
+            }
+          ],
+          "faults": [
+            {
+              "title": "does not stop",
+              "steps": "run it, then stop it",
+              "expected": "it stops",
+              "observed": "it runs on",
+              "item": 7,
+              "criterion": 2
+            }
+          ]
+        },
+        "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+        "waiting": "the step fixing is not built yet; end the release with partition release stop",
+        "faults": [
+          {
+            "issue": 700,
+            "title": "does not stop",
+            "item": 7,
+            "criterion": 2,
+            "open": true,
+            "candidate": 1
+          }
+        ],
+        "counted": 1
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "asking",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "report": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "items": [
+            {
+              "item": 7,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                },
+                {
+                  "criterion": 2,
+                  "result": "fails",
+                  "done": "stopped it"
+                }
+              ]
+            },
+            {
+              "item": 8,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                }
+              ]
+            }
+          ],
+          "faults": [
+            {
+              "title": "does not stop",
+              "steps": "run it, then stop it",
+              "expected": "it stops",
+              "observed": "it runs on",
+              "item": 7,
+              "criterion": 2
+            }
+          ]
+        },
+        "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+        "waiting": "the step fixing is not built yet; end the release with partition release stop",
+        "faults": [
+          {
+            "issue": 700,
+            "title": "does not stop",
+            "item": 7,
+            "criterion": 2,
+            "open": true,
+            "candidate": 1
+          }
+        ],
+        "counted": 3,
+        "asks": "faults"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "preparing",
+      "sessions_used": 0,
+      "owner": "jerome",
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "branch": "partition/release-3-1",
+        "pull": 500,
+        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "preparing",
+      "sessions_used": 0,
+      "owner": "jerome",
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "branch": "partition/release-3-1",
+        "pull": 0,
+        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "approval",
+      "sessions_used": 0,
+      "owner": "jerome",
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "branch": "partition/release-3-1",
+        "pull": 500,
+        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "merging",
+      "sessions_used": 0,
+      "owner": "jerome",
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "branch": "partition/release-3-1",
+        "pull": 500,
+        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+        "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "asking",
+      "sessions_used": 0,
+      "owner": "jerome",
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "branch": "partition/release-3-1",
+        "pull": 500,
+        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+        "asks": "faults"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "asking",
+      "sessions_used": 0,
+      "owner": "jerome",
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "branch": "partition/release-3-1",
+        "pull": 500,
+        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+        "asks": "main"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "asking",
+      "sessions_used": 0,
+      "owner": "jerome",
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "branch": "partition/release-3-1",
+        "pull": 500,
+        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+        "asks": "refused",
+        "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "releasing",
+      "sessions_used": 0,
+      "owner": "jerome",
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "branch": "partition/release-3-1",
+        "pull": 500,
+        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+        "merge": "cccccccccccccccccccccccccccccccccccccccc",
+        "merged_at": "2030-01-02T08:50:00Z",
+        "next": "2030-01-02T09:00:00Z",
+        "waiting": "the run of release.yml"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "asking",
+      "sessions_used": 0,
+      "owner": "jerome",
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "branch": "partition/release-3-1",
+        "pull": 500,
+        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+        "merge": "cccccccccccccccccccccccccccccccccccccccc",
+        "merged_at": "2030-01-02T08:50:00Z",
+        "next": "2030-01-02T09:00:00Z",
+        "waiting": "a person: the run failed",
+        "asks": "run",
+        "release_run": {
+          "id": 90,
+          "url": "https://github.com/GravionLabs/sandbox/actions/runs/90",
+          "started": "2030-01-02T08:12:00Z",
+          "attempt": 1
+        },
+        "run_failure": "failed"
+      }
+    }
+  ],
+  "events": [
+    {
+      "position": 1,
+      "source": "dispatcher",
+      "key": "release.requested/1",
+      "type": "release.requested",
+      "time": "2030-01-02T08:01:00Z",
+      "payload": {}
+    },
+    {
+      "position": 2,
+      "source": "dispatcher",
+      "key": "release.base_read/2",
+      "type": "release.base_read",
+      "time": "2030-01-02T08:02:00Z",
+      "payload": {
+        "request": 1,
+        "commits": [
+          {
+            "commit": "cccccccccccccccccccccccccccccccccccccccc",
+            "item": 9
+          },
+          {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success",
+            "item": 8
+          },
+          {
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "success",
+            "item": 7
+          }
+        ]
+      }
+    },
+    {
+      "position": 3,
+      "source": "dispatcher",
+      "key": "release.base_read/3",
+      "type": "release.base_read",
+      "time": "2030-01-02T08:03:00Z",
+      "payload": {
+        "request": 2,
+        "commits": [
+          {
+            "commit": "cccccccccccccccccccccccccccccccccccccccc",
+            "item": 9
+          }
+        ]
+      }
+    },
+    {
+      "position": 4,
+      "source": "dispatcher",
+      "key": "release.base_read/4",
+      "type": "release.base_read",
+      "time": "2030-01-02T08:04:00Z",
+      "payload": {
+        "request": 3,
+        "commits": [
+          {
+            "commit": "cccccccccccccccccccccccccccccccccccccccc",
+            "checks": "failure",
+            "item": 9
+          }
+        ]
+      }
+    },
+    {
+      "position": 5,
+      "source": "dispatcher",
+      "key": "release.base_read/5",
+      "type": "release.base_read",
+      "time": "2030-01-02T08:05:00Z",
+      "payload": {
+        "request": 4,
+        "commits": []
+      }
+    },
+    {
+      "position": 6,
+      "source": "dispatcher",
+      "key": "release.base_read/6",
+      "type": "release.base_read",
+      "time": "2030-01-02T08:06:00Z",
+      "payload": {
+        "request": 5,
+        "commits": [],
+        "error": "HTTP 502"
+      }
+    },
+    {
+      "position": 7,
+      "source": "dispatcher",
+      "key": "timer.fired/7",
+      "type": "timer.fired",
+      "time": "2030-01-02T08:07:00Z",
+      "payload": {
+        "name": "base",
+        "at": "2030-01-02T08:05:00Z"
+      }
+    },
+    {
+      "position": 8,
+      "source": "dispatcher",
+      "key": "release.stop_requested/8",
+      "type": "release.stop_requested",
+      "time": "2030-01-02T08:08:00Z",
+      "payload": {}
+    },
+    {
+      "position": 9,
+      "source": "dispatcher",
+      "key": "release.run_started/9",
+      "type": "release.run_started",
+      "time": "2030-01-02T08:09:00Z",
+      "payload": {
+        "request": 2,
+        "run": {
+          "id": 77,
+          "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+        }
+      }
+    },
+    {
+      "position": 10,
+      "source": "dispatcher",
+      "key": "release.run_read/10",
+      "type": "release.run_read",
+      "time": "2030-01-02T08:21:00Z",
+      "payload": {
+        "request": 4,
+        "status": "completed",
+        "conclusion": "success",
+        "updated": "2030-01-02T08:20:00Z",
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "version": "1.4.0-rc.1",
+          "url": "https://github.com/GravionLabs/sandbox/releases/tag/candidate%2F1.4.0-rc.1",
+          "tag": "candidate/1.4.0-rc.1",
+          "assets": [
+            "shop.tar.gz",
+            "shop.tar.gz.sha256"
+          ]
+        }
+      }
+    },
+    {
+      "position": 121,
+      "source": "dispatcher",
+      "key": "release.test_started/121",
+      "type": "release.test_started",
+      "time": "2030-01-02T09:21:00Z",
+      "payload": {
+        "request": 1,
+        "attempt": 1,
+        "task": 4
+      }
+    },
+    {
+      "position": 122,
+      "source": "dispatcher",
+      "key": "release.test_ended/122",
+      "type": "release.test_ended",
+      "time": "2030-01-02T09:22:00Z",
+      "payload": {
+        "attempt": 1,
+        "task": 4,
+        "step": "done",
+        "given": [
+          {
+            "item": 7,
+            "criteria": [
+              "It starts.",
+              "It stops."
+            ]
+          },
+          {
+            "item": 8,
+            "criteria": [
+              "It prints."
+            ]
+          }
+        ],
+        "report": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "items": [],
+          "faults": []
+        }
+      }
+    },
+    {
+      "position": 123,
+      "source": "dispatcher",
+      "key": "release.continue_requested/123",
+      "type": "release.continue_requested",
+      "time": "2030-01-02T09:23:00Z",
+      "payload": {}
+    },
+    {
+      "position": 220,
+      "source": "dispatcher",
+      "key": "release.faults_written/220",
+      "type": "release.faults_written",
+      "time": "2030-01-02T09:20:00Z",
+      "payload": {
+        "request": 1,
+        "faults": [
+          {
+            "result": "created",
+            "issue": 700,
+            "title": "does not stop",
+            "item": 7,
+            "criterion": 2
+          }
+        ]
+      }
+    },
+    {
+      "position": 221,
+      "source": "dispatcher",
+      "key": "release.faults_written/221",
+      "type": "release.faults_written",
+      "time": "2030-01-02T09:21:00Z",
+      "payload": {
+        "request": 1,
+        "faults": [
+          {
+            "result": "set_aside",
+            "issue": 700,
+            "title": "does not stop",
+            "item": 7,
+            "criterion": 2
+          }
+        ]
+      }
+    },
+    {
+      "position": 222,
+      "source": "dispatcher",
+      "key": "release.faults_written/222",
+      "type": "release.faults_written",
+      "time": "2030-01-02T09:22:00Z",
+      "payload": {
+        "request": 1,
+        "faults": [],
+        "error": "HTTP 502"
+      }
+    },
+    {
+      "position": 223,
+      "source": "dispatcher",
+      "key": "release.faults_read/223",
+      "type": "release.faults_read",
+      "time": "2030-01-02T09:23:00Z",
+      "payload": {
+        "request": 2,
+        "issues": [
+          {
+            "issue": 700,
+            "open": true
+          }
+        ]
+      }
+    },
+    {
+      "position": 224,
+      "source": "dispatcher",
+      "key": "release.faults_read/224",
+      "type": "release.faults_read",
+      "time": "2030-01-02T09:24:00Z",
+      "payload": {
+        "request": 2,
+        "issues": [
+          {
+            "issue": 700,
+            "merges": 1
+          }
+        ]
+      }
+    },
+    {
+      "position": 225,
+      "source": "dispatcher",
+      "key": "release.faults_read/225",
+      "type": "release.faults_read",
+      "time": "2030-01-02T09:25:00Z",
+      "payload": {
+        "request": 2,
+        "issues": [
+          {
+            "issue": 700
+          }
+        ]
+      }
+    },
+    {
+      "position": 226,
+      "source": "dispatcher",
+      "key": "timer.fired/226",
+      "type": "timer.fired",
+      "time": "2030-01-02T09:26:00Z",
+      "payload": {
+        "name": "faults",
+        "at": "2030-01-02T09:00:00Z"
+      }
+    },
+    {
+      "position": 227,
+      "source": "dispatcher",
+      "key": "release.approve_requested/227",
+      "type": "release.approve_requested",
+      "time": "2030-01-02T09:00:00Z",
+      "payload": {
+        "user": "jerome",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    {
+      "position": 228,
+      "source": "dispatcher",
+      "key": "release.opened/228",
+      "type": "release.opened",
+      "time": "2030-01-02T09:00:00Z",
+      "payload": {
+        "request": 1,
+        "branch": "partition/release-3-1",
+        "pull": 500,
+        "url": "https://github.com/GravionLabs/sandbox/pull/500"
+      }
+    },
+    {
+      "position": 229,
+      "source": "dispatcher",
+      "key": "release.pull_read/229",
+      "type": "release.pull_read",
+      "time": "2030-01-02T09:00:00Z",
+      "payload": {
+        "request": 1,
+        "pull": 500,
+        "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "checks": "success"
+      }
+    },
+    {
+      "position": 230,
+      "source": "dispatcher",
+      "key": "release.merge_answered/230",
+      "type": "release.merge_answered",
+      "time": "2030-01-02T09:00:00Z",
+      "payload": {
+        "request": 1,
+        "pull": 500,
+        "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "checks": "success",
+        "merged": true,
+        "merge_commit": "cccccccccccccccccccccccccccccccccccccccc"
+      }
+    },
+    {
+      "position": 231,
+      "source": "dispatcher",
+      "key": "release.release_run_read/231",
+      "type": "release.release_run_read",
+      "time": "2030-01-02T09:00:00Z",
+      "payload": {
+        "request": 1,
+        "run": {
+          "id": 90,
+          "url": "https://github.com/GravionLabs/sandbox/actions/runs/90",
+          "started": "2030-01-02T08:56:00Z",
+          "attempt": 2
+        },
+        "status": "completed",
+        "conclusion": "success",
+        "version": "v1.4.0",
+        "url": "https://github.com/GravionLabs/sandbox/releases/tag/v1.4.0"
+      }
+    },
+    {
+      "position": 232,
+      "source": "dispatcher",
+      "key": "release.release_run_read/232",
+      "type": "release.release_run_read",
+      "time": "2030-01-02T09:00:00Z",
+      "payload": {
+        "request": 1,
+        "run": {
+          "id": 90,
+          "url": "https://github.com/GravionLabs/sandbox/actions/runs/90",
+          "started": "2030-01-02T08:56:00Z",
+          "attempt": 2
+        },
+        "status": "completed",
+        "conclusion": "failure"
+      }
+    },
+    {
+      "position": 233,
+      "source": "dispatcher",
+      "key": "timer.fired/233",
+      "type": "timer.fired",
+      "time": "2030-01-02T09:00:00Z",
+      "payload": {
+        "name": "deploy",
+        "at": "2030-01-02T09:00:00Z"
+      }
+    }
+  ]
+}

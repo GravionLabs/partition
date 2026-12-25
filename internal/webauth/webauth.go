@@ -42,6 +42,8 @@ const (
 const (
 	RoleAdmin    = "admin"
 	RoleOperator = "operator"
+	// RolePromptEditor changes the prompts of the roles; no other role does.
+	RolePromptEditor = "prompt_editor"
 )
 
 // The reasons a token is refused for, as they are logged.
@@ -81,6 +83,8 @@ type Options struct {
 	// AdminRole and OperatorRole are the names the two roles have in it.
 	AdminRole    string
 	OperatorRole string
+	// PromptEditorRole is that of RolePromptEditor; empty gives it to nobody.
+	PromptEditorRole string
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -89,8 +93,11 @@ type Options struct {
 type Account struct {
 	// Sub is the id of the account at the provider.
 	Sub string
-	// Roles are those of RoleAdmin and RoleOperator the account has.
+	// Roles are those of RoleAdmin, RoleOperator and RolePromptEditor the
+	// account has.
 	Roles []string
+	// Client is the client the token was made for, empty when it does not say.
+	Client string
 	// IssuedAt is when the token was made, zero when it does not say.
 	IssuedAt time.Time
 	// Expiry is when the token expires; it is accepted Leeway longer.
@@ -175,7 +182,7 @@ func (v *Verifier) Verify(token string) (Account, error) {
 	case err != nil:
 		return Account{}, &Refusal{ReasonMalformed}
 	}
-	account := Account{Sub: claims.Subject, Roles: v.roles(all), Expiry: claims.Expiry.Time()}
+	account := Account{Sub: claims.Subject, Roles: v.roles(all), Client: client(all), Expiry: claims.Expiry.Time()}
 	if claims.IssuedAt != nil {
 		account.IssuedAt = claims.IssuedAt.Time()
 	}
@@ -193,7 +200,18 @@ func unsigned(token string) bool {
 	return err == nil && json.Unmarshal(data, &h) == nil && strings.EqualFold(h.Alg, "none")
 }
 
-// roles picks the two roles of partition out of the claim of the roles.
+// client is the client of a token, as the providers name it: azp, else
+// client_id (RFC 9068), else appid.
+func client(claims map[string]any) string {
+	for _, name := range []string{"azp", "client_id", "appid"} {
+		if id, _ := claims[name].(string); id != "" {
+			return id
+		}
+	}
+	return ""
+}
+
+// roles picks the roles of partition out of the claim of the roles.
 func (v *Verifier) roles(claims map[string]any) []string {
 	value, ok := claims[v.opts.RolesClaim]
 	if !ok {
@@ -210,6 +228,9 @@ func (v *Verifier) roles(claims map[string]any) []string {
 	}
 	if slices.Contains(list, any(v.opts.OperatorRole)) {
 		roles = append(roles, RoleOperator)
+	}
+	if v.opts.PromptEditorRole != "" && slices.Contains(list, any(v.opts.PromptEditorRole)) {
+		roles = append(roles, RolePromptEditor)
 	}
 	return roles
 }
