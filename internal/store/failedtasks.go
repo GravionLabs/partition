@@ -6,9 +6,11 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -44,62 +46,48 @@ func readSettledTx(ctx context.Context, tx pgx.Tx, tasks map[int]*TaskState) err
 	if len(numbers) == 0 {
 		return nil
 	}
-	each := func(name, query string, set func(t *TaskState, rows pgx.Rows) error, args ...any) error {
+	// Each query gives a task number and what it says about that task.
+	each := func(name string, set func(t *TaskState, value string), query string, args ...any) error {
 		rows, err := tx.Query(ctx, query, args...)
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var number int
-			values, err := rows.Values()
-			if err != nil {
-				return fmt.Errorf("%s: %w", name, err)
-			}
-			switch v := values[0].(type) {
-			case int32:
-				number = int(v)
-			case int64:
-				number = int(v)
-			}
+		var number int
+		var value string
+		_, err = pgx.ForEachRow(rows, []any{&number, &value}, func() error {
 			if t := tasks[number]; t != nil {
-				if err := set(t, rows); err != nil {
-					return fmt.Errorf("%s: %w", name, err)
-				}
+				set(t, value)
 			}
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
 		}
-		return rows.Err()
+		return nil
 	}
 
 	// A dropped task never started, so it takes over no work. A newer one that
 	// failed does: it is listed in the place of this one.
-	err := each("overtaken tasks", `
-		SELECT f.number, max(n.number)
+	var failed error
+	err := each("overtaken tasks", func(t *TaskState, by string) {
+		t.OvertakenBy, failed = strconv.Atoi(by)
+	}, `
+		SELECT f.number, max(n.number)::text
 		FROM items f
 		JOIN events fr ON fr.item_repo = f.repo AND fr.item_kind = f.kind AND fr.item_number = f.number AND fr.type = 'task.requested'
 		JOIN items n ON n.kind = f.kind AND lower(n.repo) = lower(f.repo) AND n.flow_name = f.flow_name
 			AND n.number > f.number AND n.step <> 'dropped'
 		JOIN events nr ON nr.item_repo = n.repo AND nr.item_kind = n.kind AND nr.item_number = n.number AND nr.type = 'task.requested'
 		WHERE f.kind = 'task' AND f.number = ANY($1) AND `+workOf("f", "fr")+` = `+workOf("n", "nr")+`
-		GROUP BY f.number`, func(t *TaskState, rows pgx.Rows) error {
-		var number, by int
-		if err := rows.Scan(&number, &by); err != nil {
-			return err
-		}
-		t.OvertakenBy = by
-		return nil
-	}, numbers, flowSync, flowPlan, flowRefine)
-	if err != nil {
+		GROUP BY f.number`, numbers, flowSync, flowPlan, flowRefine)
+	if err := errors.Join(err, failed); err != nil {
 		return err
 	}
 
-	err = each("dismissed tasks", `
+	err = each("dismissed tasks", func(t *TaskState, by string) { t.DismissedBy = by }, `
 		SELECT item_number, payload->>'by' FROM events
 		WHERE item_kind = 'task' AND item_number = ANY($1) AND source = $2 AND type = 'task.dismissed'`,
-		func(t *TaskState, rows pgx.Rows) error {
-			var number int
-			return rows.Scan(&number, &t.DismissedBy)
-		}, numbers, SourceDispatcher)
+		numbers, SourceDispatcher)
 	if err != nil {
 		return err
 	}
@@ -108,7 +96,11 @@ func readSettledTx(ctx context.Context, tx pgx.Tx, tasks map[int]*TaskState) err
 	// for: merged or closed, which no later event of it takes back, or clean, so
 	// that the conflict of the task is over. Merged says more than closed, and
 	// both more than clean.
-	return each("settled sync tasks", `
+	return each("settled sync tasks", func(t *TaskState, typ string) {
+		t.Settled = map[string]string{
+			"pull_request.merged": "pull_merged", "pull_request.closed": "pull_closed", "release.clean": "pull_clean",
+		}[typ]
+	}, `
 		SELECT DISTINCT ON (f.number) f.number, e.type
 		FROM items f
 		JOIN events r ON r.item_repo = f.repo AND r.item_kind = f.kind AND r.item_number = f.number AND r.type = 'task.requested'
@@ -117,15 +109,5 @@ func readSettledTx(ctx context.Context, tx pgx.Tx, tasks map[int]*TaskState) err
 			AND starts_with(lower(e.key), lower(f.repo) || '#' || split_part(r.payload->>'cause', '/', 1) || '/')
 		WHERE f.kind = 'task' AND f.number = ANY($1) AND f.flow_name = $2
 		ORDER BY f.number, array_position(ARRAY['pull_request.merged', 'pull_request.closed', 'release.clean'], e.type)`,
-		func(t *TaskState, rows pgx.Rows) error {
-			var number int
-			var typ string
-			if err := rows.Scan(&number, &typ); err != nil {
-				return err
-			}
-			t.Settled = map[string]string{
-				"pull_request.merged": "pull_merged", "pull_request.closed": "pull_closed", "release.clean": "pull_clean",
-			}[typ]
-			return nil
-		}, numbers, flowSync, SourceGitHub)
+		numbers, flowSync, SourceGitHub)
 }
