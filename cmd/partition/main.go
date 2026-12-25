@@ -46,6 +46,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return withdrawCommand(args[2:], os.Stdin, stdout, stderr)
 		}
 		return releaseCommand(args[1:], stdout, stderr)
+	case "refine":
+		return refineCommand(args[1:], stdout, stderr)
 	case "task":
 		return taskCommand(args[1:], stdout, stderr)
 	case "issue":
@@ -152,7 +154,9 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --flaky-issues, --red-base-issues,
                                  --dependency-issues, --proposals,
-                                 --plan-issues, --plan-label, --release,
+                                 --plan-issues, --plan-label,
+                                 --refine-issues, --refine-label,
+                                 --refine-limit, --release,
                                  --candidate-workflow, --release-workflow,
                                  --test, --test-needs, --inherit,
                                  --old-labels-ended
@@ -196,6 +200,11 @@ Commands:
                                  refine, which returns a new text of the issue
                                  --issue names
   task show <owner/repo#task-n>  print the report of an ended task
+  refine start <owner/repo> [--issue <n>]
+                                 refine the open PBIs and bugs with the refine
+                                 label, or the named issues, in one run
+  refine show <owner/repo>       print the open refine run
+  refine discard <owner/repo>    discard the open refine run
   issue ready [--yes] [--label <label>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark
                                  and accept label with your own gh login

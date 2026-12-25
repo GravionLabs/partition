@@ -203,6 +203,34 @@ import { type Refusal, SettingSave } from './setting-save';
               (input)="labels.edit({ planLabel: $any($event.target).value })"
             />
           </hx-field>
+          <hx-field
+            label="Refine label"
+            hint="Empty is partition:refine"
+            [error]="labels.errors()['refine_label']"
+          >
+            <input
+              hx-input
+              name="refine_label"
+              autocomplete="off"
+              [value]="labels.draft().refineLabel"
+              (input)="labels.edit({ refineLabel: $any($event.target).value })"
+            />
+          </hx-field>
+          <hx-field
+            label="Issues of a refine run"
+            hint="1 to 50; empty is 10"
+            [error]="labels.errors()['refine_limit']"
+          >
+            <input
+              hx-input
+              type="number"
+              min="1"
+              max="50"
+              name="refine_limit"
+              [value]="labels.draft().refineLimit"
+              (input)="labels.edit({ refineLimit: $any($event.target).value })"
+            />
+          </hx-field>
           @if (labelsInForce(); as names) {
             <p class="why">{{ names }}</p>
           }
@@ -406,7 +434,8 @@ export class RepositorySettings {
    * shown to an admin only.
    */
   protected readonly labelsInForce = computed(() => {
-    const { accept_label, plan_issues, plan_label, old_labels_ended } = this.value();
+    const { accept_label, plan_issues, plan_label, refine_issues, refine_label, old_labels_ended } =
+      this.value();
     const accept = accept_label ?? this.instanceAccept();
     const lines: string[] = [];
     if (accept !== null) {
@@ -414,6 +443,9 @@ export class RepositorySettings {
     }
     if (plan_issues) {
       lines.push(`Plan label: ${inForce(plan_label ?? 'partition:plan', old_labels_ended)}.`);
+    }
+    if (refine_issues) {
+      lines.push(`Refine label: ${refine_label ?? 'partition:refine'}.`);
     }
     return lines.length ? `In force: ${lines.join(' ')}` : '';
   });

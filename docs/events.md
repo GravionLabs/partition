@@ -170,6 +170,11 @@ Source `dispatcher`, events of no item unless the key names one.
 | `rules.proposal_refused` | `dispatcher` | `rule-refused/<task>/<position>/<entry>` | `entry`, `cause`, `reason` | the reactor | `partition task show` |
 | `plan.started` | `dispatcher` | `plan-started/<key of plan.requested>` | `request`, `plan`, `task` | the reactor | the reactor |
 | `plan.closed` | `dispatcher` | `plan-closed/<key of plan.requested>` | `request`, `outcome` | the reactor | the reactor |
+| `refine.requested` | `dispatcher` | `refine-requested/<repo>/<run>` | `repo`, `run`, `issues` (`number`, `text_sha256`) | `partition refine start` | the reactor, which starts a task per issue |
+| `refine.ended` | `dispatcher` | `refine-ended/<repo>/<run>/<issue>` | `repo`, `run`, `issue`, `task`, `step`, `reason`, `verdict` | the reactor | the reactor; `partition refine show` |
+| `refine.ready` | `dispatcher` | `refine-ready/<repo>/<run>` | `repo`, `run` | the reactor | `partition refine show` |
+| `refine.discarded` | `dispatcher` | `refine-discarded/<repo>/<run>` | `repo`, `run` | `partition refine discard` | the reactor |
+| `refine.closed` | `dispatcher` | `refine-closed/<repo>/<run>` | `repo`, `run`, `outcome` (`nothing_left` or `discarded`) | the reactor | the reactor; `partition refine start` |
 | `observe.limits` | `dispatcher` | `observe-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, observe tasks |
 | `check.flaky_reported` | `dispatcher` | `reported/<key of check.flaky>` | `repo`, `check`, `commit`, `issue` | the reactor, after it named the check in an issue | the reactor |
 | `dependency.reported` | `dispatcher` | `dependency/<repo>#<pr>/<news>/<head>` | `repo`, `pull`, `head`, `news`, `issue` | the reactor ([dependency updates](github-app.md#dependency-updates)) | the reactor |

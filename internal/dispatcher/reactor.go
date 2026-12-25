@@ -395,12 +395,12 @@ func (r *Reactor) Run(ctx context.Context) {
 // red dependency updates and the dependency alerts and
 // starts or drops the tasks of red bases, starts the sessions of conflicting
 // release pull requests, starts the planning tasks that are
-// asked for and writes the proposals that are due, then
+// asked for and the tasks of the refine runs and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
 // without an outcome or a close that is not done and whose wait is over. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.propose(ctx), r.finishReleases(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.advanceRefines(ctx), r.propose(ctx), r.finishReleases(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -490,7 +490,7 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", ref, err))
 		}
 	}
-	return errors.Join(failed, r.finishPlans(ctx))
+	return errors.Join(failed, r.finishPlans(ctx), r.advanceRefines(ctx))
 }
 
 // ProcessItem decides every event of the item after its processed position,

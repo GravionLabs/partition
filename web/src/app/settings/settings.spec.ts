@@ -936,6 +936,24 @@ describe('the repositories on the page', () => {
     expect(text(row('acme/shop'))).toContain('Issues for red dependency updates and alerts');
   });
 
+  it('switches refine runs on and saves their label and limit', async () => {
+    await openShop();
+
+    box('refine_issues').click();
+    await press('Save switches', sheet());
+    await press('Change', dialog()!);
+    await type(box('refine_label'), 'refine-me');
+    await type(box('refine_limit'), '25');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({ value: { refine_issues: true } });
+    expect(posts()[1]).toMatchObject({
+      value: { refine_label: 'refine-me', refine_limit: 25 },
+    });
+    expect(text(sheet())).toContain('Refine label: refine-me.');
+  });
+
   it('saves the fields of one section together and keeps what is typed in another', async () => {
     await openShop();
     await type(box('base'), 'next');
@@ -1523,6 +1541,12 @@ describe('the values of a repository', () => {
     expect(repositoryField('repos[0].base: is required')).toBe('base');
     expect(repositoryField('repository a/b: there is no user "x"; add it')).toBe('user');
     expect(repositoryField('repos[1].plan_label: is empty')).toBe('plan_label');
+    expect(repositoryField('repos[0].refine_label: "ready" is the accept label')).toBe(
+      'refine_label',
+    );
+    expect(repositoryField('repos[0].refine_limit: 51 is not between 1 and 50')).toBe(
+      'refine_limit',
+    );
     expect(repositoryField('repos[0]: the accept label "x" is also a skip label')).toBe('');
   });
 });

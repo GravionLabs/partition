@@ -569,6 +569,17 @@ A task of the kind `refine` compares one issue with the code of the base and ret
 
 The result has the shape [`refinement`](protocol.md#result): the verdict `fine` (the issue is fine as it is), `changed` (a new text) or `questions` (a new text with questions); the SHA-256 of the title and text it read; the title, the complete body, the blockers, the size, the open issues that will change the same files, an optional split into parts and at most 10 questions, each with its options and a recommendation. A result that does not fit is refused with the name of the field, by the worker and by the dispatcher, and the task ends as `failed`. Nothing in partition takes the version over: [`partition task show`](running.md#refine-an-issue) prints it. It runs on the strong tier unless [`tasks.refine`](configuration.md#tasks) says otherwise. A [planning task](#planning-an-issue) stays what it is, and writes its proposal as a comment.
 
+#### Refine runs
+
+A refine run refines several issues of a repository together. It needs [`--refine-issues`](configuration.md#repositories-and-labels), and only a person [starts it](running.md#refine-several-issues).
+
+- **What it takes.** The open issues with the refine label, default `partition:refine`, that have the label `pbi` or `bug`, the oldest first, up to the limit of the repository, default 10. With `--issue` it takes the named ones instead, also without the refine label and also when their text was refined before. Left out, each with its reason: a pull request, a closed issue, an issue without the label `pbi` or `bug`, one that is accepted (it has the accept label) or in work (partition has an item of it that has not ended), one over the limit and, without `--issue`, one whose title and text are still those of its last refinement. The label `needs-refinement` collects nothing.
+- **One at a time.** A repository has one open run; a second start is refused and names it. A run is not open when it was discarded or when none of its tasks gave a result. When nothing is taken, no run is recorded.
+- **Tasks.** The command records the run as `refine.requested`, and the dispatcher starts one `refine` task for each issue. The cause of the task names the run and the issue, so a restart starts none twice. A [pause](running.md#pause) and the cost limit of the day hold their sessions as any other. A repository that is switched off starts no further task; the run waits.
+- **End.** Each task that ends is recorded as `refine.ended` with its step and, when it failed or was dropped, the reason; it does not hold up the others. A lost lease runs the session again within the budget of the task. When all have ended and one gave a result, the run is recorded as `refine.ready`: ready to be shown. It stays open. Without a result it is `refine.closed`.
+- **Discard.** `partition refine discard` ends the run: the dispatcher starts no further task, takes back those no worker has taken and records `refine.closed` once the others have ended.
+- **The label.** It stays on the issues; partition writes nothing to GitHub in a run.
+
 ### Observing a period
 
 A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): a session looks at a period of one repository and reports what went wrong or cost too much. It writes nothing to GitHub; the dispatcher may write [proposals](#proposals-from-a-report) from its report. Only a person [starts it](running.md#observe-a-period). It runs on the strong tier unless [`tasks.observe`](configuration.md#tasks) says otherwise.

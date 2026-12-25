@@ -1736,6 +1736,18 @@ partition task show 'acme/website#task-15'
 
 A [`refine`](flow.md#refining-an-issue) task compares issue 12 with the code of the base and returns the verdict `fine`, `changed` or `questions` with a title, a complete body, blockers, size and, when needed, a split and questions. It writes nothing to GitHub: take over what you want by hand. `task show` prints the whole result. Without `--cause` a second start for the same issue returns the task that has not ended; another issue gets a task of its own. [Update the workers](#with-partition-update) first: one of an earlier version ends the session as `failed`.
 
+### Refine several issues
+
+```sh
+partition settings repo set acme/website --refine-issues --by alice
+partition refine start acme/website
+partition refine start acme/website --issue 12 --issue 14
+partition refine show acme/website
+partition refine discard acme/website
+```
+
+`refine start` begins a [refine run](flow.md#refine-runs) with the open PBIs and bugs that have the label `partition:refine`, or with the named issues, and prints what it took and what it left out, with the reason. It needs `PARTITION_DATABASE_URL` and your GitHub login (`GH_TOKEN` or `gh auth login`); the running dispatcher starts the tasks. `refine show` prints the open run with the state of each issue; `partition task show` prints the result of one task. `refine discard` ends the run, so that a new one can start.
+
 ### Review a project
 
 ```sh
