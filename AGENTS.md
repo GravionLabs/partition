@@ -77,11 +77,11 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 
 ## Commands
 
-Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
+Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes (`-timeout` in `verify.sh`) and the job `verify` of CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |
-| `scripts/verify.sh`                     | the whole gate: web app, site, `gofmt -l` empty, `go vet`, `go test`, with `PARTITION_TEST_FULL=1` |
+| `scripts/verify.sh`                     | the whole gate: web app, site, `gofmt -l` empty, `go vet`, `go test -race`, with `PARTITION_TEST_FULL=1` |
 | `scripts/verify.sh --changed [<base>]`  | the gate for what the difference to the base reaches             |
 | `go test ./...`                         | tests; live and database tests are skipped                       |
 | `PARTITION_TEST_DATABASE_URL=<url> go test ./...` | also the database tests, against your own Postgres 18  |

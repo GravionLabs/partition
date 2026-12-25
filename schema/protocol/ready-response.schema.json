@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/ready-response.schema.json",
+  "title": "ready response",
+  "type": "object",
+  "required": ["version", "repo", "number", "mark", "skip_labels", "blockers", "requires"],
+  "properties": {
+    "version": { "const": 1 },
+    "repo": { "$ref": "common.schema.json#/$defs/name" },
+    "number": { "type": "integer", "minimum": 1 },
+    "mark": { "enum": ["written", "pending"] },
+    "skip_labels": { "type": "array", "items": { "type": "string" } },
+    "blockers": { "type": "array", "items": { "type": "string" } },
+    "requires": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": false
+}
