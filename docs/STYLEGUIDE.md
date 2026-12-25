@@ -118,7 +118,8 @@ A section that follows another one has `--h-space-6` above its heading.
 - A page of the navigation has its name there as `title` and, as `subtitle`, the question it answers ("What needs a person?").
 - A page below another one (an item) has the name of its thing as `title` and the way back as `breadcrumb`.
 - The actions of the page are in `hxPageActions` of the header. Facts about the thing stand below the header as tags, not in the subtitle.
-- A filter of the page stands below the header, before what it filters, or in the heading of the column it filters. Several are side by side, each an `app-filter-select`; on a narrow page each has a line, with labels and selects aligned.
+- A filter of the page is in `hxPageActions` of the header, in a `div` with the class `page-actions` together with the actions, or in the heading of the column it filters. Several are side by side, each an `app-filter-select`; on a narrow page each has a line, with labels and selects aligned.
+- A page is named once: its header says its name, and the top bar does not repeat it. No breadcrumb ends with the title.
 - A table with pages is at most as high as the window: its rows scroll within it, between its headings and its page buttons. On a narrow page, where a row is a block, the page scrolls.
 
 ## A page at 400 px

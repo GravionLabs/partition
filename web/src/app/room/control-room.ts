@@ -128,7 +128,12 @@ import { Workers } from "./workers";
   `,
   template: `
     <hx-page-header title="Control room" subtitle="What needs a person?">
-      <app-notify-switch hxPageActions />
+      <div hxPageActions class="page-actions">
+        @if (!nothing() && store.state()) {
+          <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
+        }
+        <app-notify-switch />
+      </div>
     </hx-page-header>
     <app-notify-problem />
     @if (nothing()) {
@@ -138,7 +143,6 @@ import { Workers } from "./workers";
         the dispatcher accept an issue; it appears here by itself.
       </p>
     } @else if (store.state(); as state) {
-      <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
       @if (lists(); as lists) {
         <div class="columns">
           <div class="lists" appKeepFocus>

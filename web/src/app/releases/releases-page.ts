@@ -121,9 +121,14 @@ export class Linked {
     }
   `,
   template: `
-    <hx-page-header title="Releases" subtitle="What waits to be released?" />
+    <hx-page-header title="Releases" subtitle="What waits to be released?">
+      <div hxPageActions class="page-actions">
+        @if (store.state()) {
+          <app-repo-filter [repo]="filter.repo()" [repos]="repoNames()" />
+        }
+      </div>
+    </hx-page-header>
     @if (store.state(); as state) {
-      <app-repo-filter [repo]="filter.repo()" [repos]="repoNames()" />
       @if (settings.failed()) {
         <p role="alert">
           The settings cannot be read, so a repository without a release may be missing.
