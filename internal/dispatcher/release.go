@@ -411,8 +411,7 @@ func (r *Reactor) readReleaseRun(ctx context.Context, held store.Held, ref store
 	return answer
 }
 
-// stopRefused says why a release in the step cannot be stopped: it merges, or it
-// is merged and its release run has not failed.
+// stopRefused says why a release cannot be stopped, see flow.ReleaseStopRefused.
 func stopRefused(item store.Item) (string, error) {
 	var st flow.ReleaseState
 	if len(item.State) > 0 {
@@ -420,11 +419,5 @@ func stopRefused(item store.Item) (string, error) {
 			return "", fmt.Errorf("the state of %s: %w", item.Ref, err)
 		}
 	}
-	switch {
-	case item.Step == flow.StepMerging:
-		return "is merging: a merge that was asked for cannot be taken back", nil
-	case item.Step == flow.StepReleasing && st.Merge != "":
-		return "is merged and its release run is followed: only a failed run is given up", nil
-	}
-	return "", nil
+	return flow.ReleaseStopRefused(item.Step, st), nil
 }

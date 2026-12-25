@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func newRelease(repo string) NewRelease {
@@ -107,5 +108,40 @@ func TestTheLastMergedReleaseAndTheReleaseSectionsAreReadFromTheLog(t *testing.T
 		if err != nil || ok != (i == 0) {
 			t.Errorf("start %d: section %v, %v", i, ok, err)
 		}
+	}
+}
+
+// An ended release says when its step changed last, by the dispatcher alone.
+func TestTheStateHasTheTimeAReleaseChangedItsStep(t *testing.T) {
+	e := newEnv(t)
+	ref, _ := e.startRelease(repo)
+	read := func() *time.Time {
+		t.Helper()
+		state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil, InWork{})
+		if err != nil || len(state.Releases) != 1 {
+			t.Fatalf("releases %+v, %v", state.Releases, err)
+		}
+		return state.Releases[0].StepChangedAt
+	}
+	if at := read(); at != nil {
+		t.Errorf("before any change: %v", at)
+	}
+	add := func(key, source, typ string) {
+		t.Helper()
+		if _, _, err := e.store.AppendEvent(e.ctx, NewEvent{Source: source, Key: key, Type: typ, Item: &ref}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("first", SourceDispatcher, "item.step_changed")
+	first := read()
+	e.clock.Advance(time.Minute)
+	add("other", SourceDispatcher, "release.other")
+	add("forged", WorkerSource("owner", "w"), "item.step_changed")
+	if at := read(); first == nil || at == nil || !at.Equal(*first) {
+		t.Errorf("after events that change no step: %v, was %v", at, first)
+	}
+	add("second", SourceDispatcher, "item.step_changed")
+	if at := read(); at == nil || !at.After(*first) {
+		t.Errorf("after the second change: %v, was %v", at, first)
 	}
 }
