@@ -43,6 +43,37 @@ Every page has the status bar of the app at its foot. It says whether what you s
 
 Beside it stand the slots in use of all slots of the workers you see, silent ones included, and the version of the dispatcher. While a base is [red](read.md#red-bases), the bar says **The base of owner/repo is red**, or for more than one their number, as **2 bases are red**; pointing at it names each repository and branch. It goes when the base is green again. A worker that [runs another version](read.md#versions) than the dispatcher is named in a warning; pointing at it shows its version. On a narrow window the bar takes two lines.
 
+### Search and keyboard shortcuts
+
+**Ctrl K** (**Cmd K** on a Mac), or **Search** in the top bar, opens the palette from every page. It lists the pages and the fields and buttons of the current page, and what you type finds:
+
+- items, by number (`42` or `#42`, the exact number first) and by words of the title or the repository, at most 50 at a time;
+- pages, by name;
+- workers, by user and name; choosing one opens its page in the [settings](#settings);
+- repositories whose settings you may see; choosing one opens its [settings](#settings);
+- fields and buttons of the current page, by name; choosing one moves the focus there and presses nothing. Those in the rows of a list or a table are not listed.
+
+The arrow keys move, **Enter** opens the chosen entry, and **Escape** closes the palette and gives the focus back. The palette only navigates: it writes nothing, and it does not search the text of issues.
+
+| Keys | Does |
+| :-- | :-- |
+| **Ctrl K**, **Cmd K** on a Mac | Open the palette |
+| **?** | Show the shortcuts |
+| **g** then **c** | Go to the control room |
+| **g** then **b** | Go to the board |
+| **g** then **i** | Go to the items |
+| **g** then **r** | Go to the releases |
+| **g** then **f** | Go to the flows |
+| **g** then **t** | Go to the tasks |
+| **g** then **w** | Go to the workers |
+| **g** then **d** | Go to the dashboard |
+| **g** then **s** | Go to the settings |
+| **j**, **k** | Control room: the next or previous row |
+| **Enter** | Control room: open the row |
+| **Escape** | Close the palette or the list of shortcuts |
+
+The second key of **g** counts for 1.5 seconds. No shortcut acts while a field or a list that takes keys has the focus, or while a dialog is open.
+
 ### The control room
 
 The start page shows, in this order: [what needs you](#what-needs-you), what runs (role, worker, since when), what waits and why ([in the order it starts](#the-order-under-waiting)), and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the three [times](#the-times-of-a-delivery), **Accepted to merged**, **Waited for start** and **Start to merged**, and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. Where the cost limit counts its day in another time zone than that of your browser, a line under **Today** names both. They are read every minute while the page is visible, and the line below them says from when they are. With a [limit for the cost of a day](configuration.md#daily-cost-limit), **Cost of the day** stands above **Today**: what the day cost so far against the limit, with a bar, **Below the limit**, **Near the limit** or **Limit reached**, and how many sessions of the day have no known cost. It counts all repositories and the day of the time zone of the limit, so the repository filter does not narrow it, and it can differ from the cost under **Today**. Without a limit there is no bar: the cost of the day is the known cost under **Today**. A worker not seen for two minutes is marked as silent. A row of what runs or waits opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab. The heading of each of the three lists closes and opens it; its number stays, and the browser keeps the choice. On a wide window the workers and the figures stay in view while the lists scroll.
