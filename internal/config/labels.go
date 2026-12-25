@@ -17,6 +17,25 @@ var renamed = [][2]string{
 	{ProposalLabel, "agent:proposal"},
 }
 
+// RenamedLabels returns the new and the old name of each renamed label.
+func RenamedLabels() [][2]string { return slices.Clone(renamed) }
+
+// OtherName returns the old name of a label that has its new one, with old, or
+// else the new name of a label that has its old one. It reports false for a
+// label that has no such other name.
+func OtherName(label string, old bool) (string, bool) {
+	from, to := 1, 0
+	if old {
+		from, to = 0, 1
+	}
+	for _, pair := range renamed {
+		if strings.EqualFold(label, pair[from]) {
+			return pair[to], true
+		}
+	}
+	return "", false
+}
+
 // LabelNames returns the names under which label counts, the one partition
 // writes first. Either name of a renamed label gives both, or with ended the new
 // one only; any other label has no second name.
