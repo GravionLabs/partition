@@ -1,15 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { StateStore } from '../data/state.store';
 import { KeepFocus } from './keep-focus';
 import { injectNow, injectRepoFilter } from './page';
 import { RepoFilter } from './repo-filter';
-import { Workers } from './workers';
+import { WorkerCards } from './worker-cards';
 
-/** The workers side by side, with the sessions in their slots. */
+/** The workers side by side, each with its health, slots and work. */
 @Component({
   selector: 'app-workers-page',
-  imports: [HxPageHeader, KeepFocus, RepoFilter, Workers],
+  imports: [HxPageHeader, KeepFocus, RepoFilter, WorkerCards],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -22,11 +22,11 @@ import { Workers } from './workers';
     @if (store.state(); as state) {
       <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
       <div appKeepFocus>
-        <app-workers
-          class="wide"
+        <app-worker-cards
           [workers]="state.workers"
           [now]="now()"
-          [sessions]="sessions()"
+          [sessions]="state.leases"
+          [tasks]="state.tasks ?? []"
           [repo]="filter.repo()"
           [repos]="filter.named()"
         />
@@ -38,5 +38,4 @@ export class WorkersPage {
   protected readonly store = inject(StateStore);
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
-  protected readonly sessions = computed(() => this.store.state()?.leases ?? []);
 }
