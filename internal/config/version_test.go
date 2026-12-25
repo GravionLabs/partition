@@ -48,7 +48,7 @@ func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
 
 func TestLoadRefusesAVersion(t *testing.T) {
 	for name, tt := range map[string]struct{ spec, want string }{
-		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [1 2 3 4 5 6 7 8 9 10 11]"},
+		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [1 2 3 4 5 6 7 8 9 10 11 12]"},
 		"zero":           {"{flow: default, version: 0}", "flows.trial.version: flow default has no version 0"},
 		"of draft":       {"{flow: draft, version: 2}", "its versions are [1]"},
 		"a later step":   {"{flow: default, version: 4, steps: {repair: off}}", `flow default v4 has no optional step "repair"`},
@@ -106,6 +106,38 @@ func TestAPolicyNarrowsTheReviewAfterAFix(t *testing.T) {
 		"{flow: default, version: 10, repeat_review: changes}": "flows.trial.repeat_review: flow default v10 does not know it",
 		"{flow: default, repeat_review: full}":                 `flows.trial.repeat_review: "full" is not changes`,
 		`{flow: default, repeat_review: ""}`:                   `flows.trial.repeat_review: "" is not changes`,
+	} {
+		if _, err := load(spec); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", spec, err, want)
+		}
+	}
+}
+
+// A policy names the paths whose change needs pictures, on a flow that knows
+// the key; without it none is asked for.
+func TestAPolicyNamesThePathsThatNeedPictures(t *testing.T) {
+	load := func(spec string) (*File, error) {
+		return LoadMoved(writeFile(t, strings.Replace(versionFile, "{flow: default, version: 4}", spec, 1)), flow.Builtin())
+	}
+	f, err := load("{flow: default, pictures: [web/, site/src/pages]}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for repo, want := range map[string][]string{"a/c": {"web/", "site/src/pages"}, "a/b": nil} {
+		if _, _, p, err := f.Route(repo, nil); err != nil || !slices.Equal(p.Pictures, want) {
+			t.Errorf("%s: pictures %q, %v; want %q", repo, p.Pictures, err, want)
+		}
+	}
+	for spec, want := range map[string]string{
+		"{flow: draft, pictures: [web/]}":                "flows.trial.pictures: flow draft does not know it",
+		"{flow: default, version: 11, pictures: [web/]}": "flows.trial.pictures: flow default v11 does not know it",
+		"{flow: default, pictures: []}":                  "flows.trial.pictures: names no path",
+		`{flow: default, pictures: [""]}`:                `flows.trial.pictures[0]: "" is not`,
+		"{flow: default, pictures: [web/, /web]}":        `flows.trial.pictures[1]: "/web" is not`,
+		`{flow: default, pictures: ["web/**"]}`:          `flows.trial.pictures[0]: "web/**" is not`,
+		`{flow: default, pictures: [../web]}`:            `flows.trial.pictures[0]: "../web" is not`,
+		`{flow: default, pictures: [./web]}`:             `flows.trial.pictures[0]: "./web" is not`,
+		`{flow: default, pictures: [.]}`:                 `flows.trial.pictures[0]: "." is not`,
 	} {
 		if _, err := load(spec); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", spec, err, want)

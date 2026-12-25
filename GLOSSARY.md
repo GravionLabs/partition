@@ -176,6 +176,14 @@ Names: command line the table of the parts of `partition report`; protocol none;
 
 _Avoid_: phase, stage
 
+### Picture
+
+A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request; a policy names the paths whose change needs one.
+
+Names: command line `flows.<name>.pictures` in `partition.yaml`; protocol none; labels none; web app none.
+
+_Avoid_: screenshot (those of `scripts/screenshots.sh` are of the web app for the site), attachment
+
 ### Place
 
 A place is the turn of a waiting job among the jobs of its user that a free slot is all they wait for, in the order the claim would take them.

@@ -44,6 +44,7 @@
         "head": { "$ref": "common.schema.json#/$defs/commit" },
         "gates": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
         "method": { "enum": ["merge", "squash", "rebase"] },
+        "pictures": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "on a merge, the paths whose change needs pictures linked in the pull request" },
         "sync": {
           "type": "object",
           "description": "set on the merge of the solution of a conflict of a release pull request",

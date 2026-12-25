@@ -364,6 +364,9 @@ func (t *Tracker) Labels(item store.ItemRef) []string {
 
 // pull is a pull request of the code host.
 type pull struct {
+	// body and files are what SetPull set.
+	body   string
+	files  []string
 	item   store.ItemRef
 	head   string
 	branch string
@@ -404,7 +407,7 @@ type CodeHost struct {
 	merges     []Merge
 	reads      int
 	unknown    int
-	// failFiles, when set, fails NeedsPerson.
+	// failFiles, when set, fails NeedsPerson and MissingPictures.
 	failFiles error
 	// commits are those of the base a release may take, by repository;
 	// failCommits, when set, fails their read.
@@ -515,6 +518,33 @@ func (h *CodeHost) Conflict(repo string, number int, conflicting bool) error {
 	return nil
 }
 
+// SetPull sets the files a pull request changes and its description, which
+// MissingPictures judges.
+func (h *CodeHost) SetPull(repo string, number int, body string, files ...string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	p.body, p.files = body, slices.Clone(files)
+	return nil
+}
+
+// MissingPictures judges what SetPull set; FailFiles fails it too.
+func (h *CodeHost) MissingPictures(_ context.Context, repo string, number int, _ events.PullState, paths []string) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failFiles != nil {
+		return "", h.failFiles
+	}
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	return flow.MissingPictures(repo, number, paths, p.files, p.body), nil
+}
+
 // NeedPerson leaves the merge of a pull request to a person for the reason;
 // empty takes it back.
 func (h *CodeHost) NeedPerson(repo string, number int, why string) error {
@@ -528,7 +558,7 @@ func (h *CodeHost) NeedPerson(repo string, number int, why string) error {
 	return nil
 }
 
-// FailFiles makes NeedsPerson fail with err until it is called with nil.
+// FailFiles makes NeedsPerson and MissingPictures fail with err until it is called with nil.
 func (h *CodeHost) FailFiles(err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
