@@ -102,8 +102,19 @@ func (b *Browser) decode(data []byte, v any) {
 	}
 }
 
-// Call sends one command and returns its result; events are skipped.
+// Call sends one command and returns its result; events are skipped. An error
+// that Chrome answers fails the test.
 func (b *Browser) Call(method string, params map[string]any) json.RawMessage {
+	b.t.Helper()
+	result, err := b.call(method, params)
+	if err != nil {
+		b.t.Fatalf("%s: %v", method, err)
+	}
+	return result
+}
+
+// call is Call with the error of Chrome returned.
+func (b *Browser) call(method string, params map[string]any) (json.RawMessage, error) {
 	b.t.Helper()
 	b.id++
 	message := map[string]any{"id": b.id, "method": method, "params": params}
@@ -132,13 +143,15 @@ func (b *Browser) Call(method string, params map[string]any) json.RawMessage {
 			continue
 		}
 		if answer.Error != nil {
-			b.t.Fatalf("%s: %s", method, answer.Error)
+			return nil, errors.New(string(answer.Error))
 		}
-		return answer.Result
+		return answer.Result, nil
 	}
 }
 
-// Evaluate runs the script in the page and returns its value.
+// Evaluate runs the script in the page and returns its value. The error is an
+// exception of the script, or Chrome refusing to run it, as it does while the
+// page is being replaced.
 func (b *Browser) Evaluate(script string) (any, error) {
 	b.t.Helper()
 	var result struct {
@@ -151,14 +164,18 @@ func (b *Browser) Evaluate(script string) (any, error) {
 			} `json:"exception"`
 		} `json:"exceptionDetails"`
 	}
-	b.decode(b.Call("Runtime.evaluate", map[string]any{"expression": script, "returnByValue": true}), &result)
+	answer, err := b.call("Runtime.evaluate", map[string]any{"expression": script, "returnByValue": true})
+	if err != nil {
+		return nil, err
+	}
+	b.decode(answer, &result)
 	if result.Exception != nil {
 		return nil, errors.New(result.Exception.Exception.Description)
 	}
 	return result.Result.Value, nil
 }
 
-// Eval runs the script; an exception fails the test.
+// Eval runs the script; an error fails the test.
 func (b *Browser) Eval(script string) {
 	b.t.Helper()
 	if _, err := b.Evaluate(script); err != nil {
