@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -91,8 +92,8 @@ func (w *reportWorld) step(ref store.ItemRef, to string) {
 	w.add(&ref, store.SourceDispatcher, flow.EventStepChanged, `{"to":"`+to+`"}`)
 }
 
-// session runs a session of a minute; a negative cost is not known.
-func (w *reportWorld) session(user string, ref store.ItemRef, role string, cost float64, result string) {
+// claim queues a job of an item and leases it to the worker of the user.
+func (w *reportWorld) claim(user string, ref store.ItemRef, role string) *store.ClaimedJob {
 	w.t.Helper()
 	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
 		_, err := w.store.EnqueueJob(ctx, tx, store.JobSpec{User: user, Item: ref, Session: protocol.Session{
@@ -105,15 +106,28 @@ func (w *reportWorld) session(user string, ref store.ItemRef, role string, cost 
 	if job == nil {
 		w.t.Fatal("no job")
 	}
+	return job
+}
+
+// end completes a session after a minute; a negative cost is not known.
+func (w *reportWorld) end(job *store.ClaimedJob, outcome protocol.Outcome, cost float64, result string) {
+	w.t.Helper()
 	w.clock.Advance(time.Minute)
-	c := store.Completion{Outcome: protocol.OutcomeSucceeded, Summary: "s"}
+	c := store.Completion{Outcome: outcome, Summary: "s"}
 	if cost >= 0 {
 		c.Usage = &protocol.Usage{CostUSD: &cost}
 	}
 	if result != "" {
 		c.Result = []byte(result)
 	}
-	w.must(w.store.Complete(w.ctx, w.workers[user], job.LeaseRef, c))
+	// The worker is that of the lease, one for each user.
+	w.must(w.store.Complete(w.ctx, w.workers[job.User], job.LeaseRef, c))
+}
+
+// session runs a successful session.
+func (w *reportWorld) session(user string, ref store.ItemRef, role string, cost float64, result string) {
+	w.t.Helper()
+	w.end(w.claim(user, ref, role), protocol.OutcomeSucceeded, cost, result)
 }
 
 func (w *reportWorld) handover(ref store.ItemRef, code string) {
@@ -174,6 +188,53 @@ func (w *reportWorld) scenario() {
 
 	w.repoData(repo, 1, 100)
 	w.repoData(otherRepo, 3, 200)
+}
+
+// disturbances adds to the scenario what it lacks, so that every count has data
+// and the counts differ: two merges by hand, three reverted items, six repairs
+// of which four gave the item back, seven stopped sessions, nine lost leases
+// and three more faults of one item.
+func (w *reportWorld) disturbances() {
+	w.t.Helper()
+	number := 10
+	item := func() store.ItemRef {
+		number++
+		ref := store.ItemRef{Repo: repo, Number: number}
+		w.accept(ref)
+		return ref
+	}
+	for range 2 {
+		w.step(item(), flow.StepMerged)
+	}
+	for range 3 {
+		ref := item()
+		w.add(&ref, store.SourceDispatcher, flow.EventMergeDone, `{}`)
+		w.step(ref, flow.StepMerged)
+		w.add(&ref, store.SourceDispatcher, events.ItemReverted, `{"pull":1,"revert_pull":2}`)
+	}
+	ref := item()
+	for i := range 6 {
+		to := flow.StepReview
+		if i >= 4 {
+			to = flow.StepHandover
+		}
+		w.session("owner", ref, flow.RoleRepair, 1, "")
+		w.add(&ref, store.SourceDispatcher, flow.EventStepChanged, `{"from":"repair","to":"`+to+`"}`)
+	}
+	for range 7 {
+		w.end(w.claim("owner", ref, flow.RoleImplement), protocol.OutcomeCancelled, -1, "")
+	}
+	for range 9 {
+		w.claim("owner", ref, flow.RoleImplement)
+		w.clock.Advance(time.Hour)
+		_, err := w.store.ExpireLeases(w.ctx, w.clock.Now())
+		w.must(err)
+	}
+	for i := range 3 {
+		data, err := json.Marshal(events.Defect{Repo: repo, Issue: 300 + i, Item: 1, CreatedAt: w.clock.Now()})
+		w.must(err)
+		w.add(nil, events.SourceGitHub, events.DefectReported, string(data))
+	}
 }
 
 // report asks for the report of the day of the scenario.
@@ -276,9 +337,11 @@ type commandReport struct {
 		LeaseLosses int `json:"lease_losses"`
 	} `json:"totals"`
 	Defects struct {
-		Faults        int                      `json:"faults"`
-		List          []protocol.ReadReportBug `json:"list"`
-		PerMergedItem *float64                 `json:"faults_per_merged_item"`
+		Faults         int                      `json:"faults"`
+		List           []protocol.ReadReportBug `json:"list"`
+		PerMergedItem  *float64                 `json:"faults_per_merged_item"`
+		ItemsWithFault int                      `json:"items_with_fault"`
+		Median         *int64                   `json:"median_merge_to_report_seconds"`
 	} `json:"defects"`
 	Bases []protocol.ReadReportBase  `json:"bases"`
 	Flaky []protocol.ReadReportFlaky `json:"flaky_checks"`
@@ -298,7 +361,14 @@ type commandReport struct {
 func TestWhoSeesAllGetsTheNumbersOfTheCommand(t *testing.T) {
 	w := newReportWorld(t)
 	w.scenario()
+	w.disturbances()
 	token := w.readToken("owner", true)
+	all, body := w.report(token, "")
+	if a, b := []int{all.Merged, all.MergedByHand, all.Reverted, all.RepairSessions, all.RepairsGaveBack,
+		all.StoppedSessions, all.LeaseLosses, all.FaultsAfterMerge, all.ItemsWithFault},
+		[]int{2, 2, 3, 6, 4, 7, 9, 5, 2}; !slices.Equal(a, b) || all.MedianMergeToReportSeconds == nil {
+		t.Errorf("counts %v, want %v: %s", a, b, body)
+	}
 	for _, name := range []string{"", otherRepo} {
 		got, body := w.report(token, name)
 		read, err := report.Read(w.ctx, w.store, start, start.Add(24*time.Hour), name)
@@ -317,7 +387,9 @@ func TestWhoSeesAllGetsTheNumbersOfTheCommand(t *testing.T) {
 		}
 		if !reflect.DeepEqual(got.Rates, want.Rates) || !reflect.DeepEqual(got.Bases, want.Bases) ||
 			!reflect.DeepEqual(got.FlakyChecks, want.Flaky) || !reflect.DeepEqual(got.Faults, want.Defects.List) ||
-			number(got.Rates.FaultsPerMergedItem) != number(want.Defects.PerMergedItem) {
+			number(got.Rates.FaultsPerMergedItem) != number(want.Defects.PerMergedItem) ||
+			got.ItemsWithFault != want.Defects.ItemsWithFault ||
+			!reflect.DeepEqual(got.MedianMergeToReportSeconds, want.Defects.Median) {
 			t.Errorf("%q: %s\nwant %s", name, body, data)
 		}
 		if len(got.Items) != len(want.Items) {
@@ -331,6 +403,30 @@ func TestWhoSeesAllGetsTheNumbersOfTheCommand(t *testing.T) {
 				t.Errorf("%q: item %+v, want %+v", name, g, item)
 			}
 		}
+	}
+}
+
+// A bug issue names an item whose merge is taken back and which is merged again
+// later: the time counts from the last merge and is negative.
+func TestTheTimeFromMergeToReportCanBeNegative(t *testing.T) {
+	w := newReportWorld(t)
+	w.accept(ownMerged)
+	merge := func() {
+		w.add(&ownMerged, store.SourceDispatcher, flow.EventMergeDone, `{}`)
+		w.step(ownMerged, flow.StepMerged)
+	}
+	merge()
+	data, err := json.Marshal(events.Defect{Repo: repo, Issue: 100, Item: ownMerged.Number, CreatedAt: w.clock.Now()})
+	w.must(err)
+	w.add(nil, events.SourceGitHub, events.DefectReported, string(data))
+	w.add(&ownMerged, store.SourceDispatcher, events.ItemReverted, `{"pull":1,"revert_pull":2}`)
+	w.accept(ownMerged)
+	merge()
+
+	got, body := w.report(w.readToken("owner", false), "")
+	if got.MedianMergeToReportSeconds == nil || *got.MedianMergeToReportSeconds >= 0 || len(got.Faults) != 1 ||
+		got.Faults[0].MergeToReportSeconds == nil || *got.Faults[0].MergeToReportSeconds >= 0 {
+		t.Errorf("report: %s", body)
 	}
 }
 

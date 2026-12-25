@@ -51,3 +51,15 @@ func TestTheBugIssuesAReaderGetsGoWithTheirCause(t *testing.T) {
 		t.Error("an event that cannot be read is passed over")
 	}
 }
+
+// The codes of the handovers come the most frequent first, not by name.
+func TestTheHandoverCodesComeTheMostFrequentFirst(t *testing.T) {
+	got := rates(Report{Items: []Item{
+		{codes: []string{"rounds_exhausted", "merge_failed"}},
+		{codes: []string{"rounds_exhausted", "budget_used"}},
+	}}).HandoverCodes
+	want := []CodeCount{{"rounds_exhausted", 2}, {"budget_used", 1}, {"merge_failed", 1}}
+	if !slices.Equal(got, want) {
+		t.Errorf("codes %v, want %v", got, want)
+	}
+}

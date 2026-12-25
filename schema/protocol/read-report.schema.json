@@ -89,11 +89,11 @@
       "minimum": 0
     },
     "median_merge_to_report_seconds": {
+      "description": "Negative when the cause was merged again after the bug issue was created.",
       "type": [
         "integer",
         "null"
-      ],
-      "minimum": 0
+      ]
     },
     "faults": {
       "type": "array",
