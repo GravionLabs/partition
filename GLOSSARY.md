@@ -332,7 +332,7 @@ _Avoid_: reply, feedback
 
 A refine run is the refinement of several issues of one repository together, with one `refine` task for each, started by a person, at a time of day or shortly after the refine label was set.
 
-Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switches "Refine runs" and "Refine runs shortly after the label" and the fields "Refine at", "Refine label" and "Issues of a refine run".
+Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switches "Refine runs" and "Refine runs shortly after the label" and the fields "Refine at", "Refine label", "Issues of a refine run" and "Labels a refine release takes off".
 
 _Avoid_: batch, refinement (which is the result for one issue)
 
