@@ -22,7 +22,7 @@ type Proposal struct {
 }
 
 // Proposals returns the proposals of a repository.
-func (t *Tracker) Proposals(_ context.Context, repo string, known []int) ([]events.ProposalIssue, error) {
+func (t *Tracker) Proposals(_ context.Context, repo string, _ []string, known []int) ([]events.ProposalIssue, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.fail != nil {

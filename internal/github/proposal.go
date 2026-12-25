@@ -4,6 +4,7 @@ package github
 // nothing that releases them, found again by the first line of their body.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 )
 
@@ -55,16 +55,26 @@ func (i proposalIssue) state() events.ProposalIssue {
 	return p
 }
 
-// Proposals returns the proposals of a repository: those with the label and the
-// mark, and those of known, with or without either, since a person may take the
+// Proposals returns the proposals of a repository: those with one of the names
+// of the label and the mark, and those of known, with or without either, since a person may take the
 // label off or change the body. One of known may come without a mark: the
 // caller has recorded what it held. One that is gone or transferred is left out.
-func (c *Client) Proposals(ctx context.Context, repo string, known []int) ([]events.ProposalIssue, error) {
-	issues, err := list[proposalIssue](ctx, c, repo, "/issues", "/issues?state=all&labels="+
-		url.QueryEscape(config.ProposalLabel)+"&sort=created&direction=asc&per_page=100")
-	if err != nil {
-		return nil, err
+func (c *Client) Proposals(ctx context.Context, repo string, names []string, known []int) ([]events.ProposalIssue, error) {
+	var issues []proposalIssue
+	seen := map[int]bool{}
+	for _, name := range names {
+		found, err := list[proposalIssue](ctx, c, repo, "/issues", "/issues?state=all&labels="+
+			url.QueryEscape(name)+"&sort=created&direction=asc&per_page=100")
+		if err != nil {
+			return nil, err
+		}
+		for _, i := range found {
+			if !seen[i.Number] {
+				seen[i.Number], issues = true, append(issues, i)
+			}
+		}
 	}
+	slices.SortStableFunc(issues, func(a, b proposalIssue) int { return cmp.Compare(a.Number, b.Number) })
 	var out []events.ProposalIssue
 	var listed []int
 	for _, i := range issues {

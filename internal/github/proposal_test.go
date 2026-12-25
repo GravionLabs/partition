@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 )
 
-const proposalList = "/repos/" + repo + "/issues?state=all&labels=agent%3Aproposal&sort=created&direction=asc&per_page=100"
+const proposalList = "/repos/" + repo + "/issues?state=all&labels=partition%3Aproposal&sort=created&direction=asc&per_page=100"
 
 func TestProposalsAreThoseOfAnAppWithTheMarkAtTheStart(t *testing.T) {
 	f := newFake(t)
@@ -29,7 +30,7 @@ func TestProposalsAreThoseOfAnAppWithTheMarkAtTheStart(t *testing.T) {
 	// One whose label a person took off, and one that is gone.
 	f.set("/issues/4", issue(4, "closed", "not_planned", mark.String()+"\r\ntext", bot))
 
-	got, err := newAppClient(t, f).Proposals(context.Background(), repo, []int{1, 4, 9})
+	got, err := newAppClient(t, f).Proposals(context.Background(), repo, []string{config.ProposalLabel}, []int{1, 4, 9})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +50,7 @@ func TestAKnownProposalWithoutItsMarkKeepsItsState(t *testing.T) {
 	f.set(strings.TrimPrefix(proposalList, "/repos/"+repo), []m{issue(4)})
 	f.set("/issues/5", issue(5))
 
-	got, err := newAppClient(t, f).Proposals(context.Background(), repo, []int{4, 5})
+	got, err := newAppClient(t, f).Proposals(context.Background(), repo, []string{config.ProposalLabel}, []int{4, 5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ func TestAProposalIsCreatedWithItsLabelOnly(t *testing.T) {
 		return true
 	}
 	number, err := newAppClient(t, f).CreateProposal(context.Background(), repo,
-		events.NewProposal{Title: "t", Body: "b", Labels: []string{"agent:proposal"}})
+		events.NewProposal{Title: "t", Body: "b", Labels: []string{"partition:proposal"}})
 	if err != nil || number != 31 {
 		t.Fatal(number, err)
 	}
@@ -80,7 +81,7 @@ func TestAProposalIsCreatedWithItsLabelOnly(t *testing.T) {
 	if err := json.Unmarshal([]byte(sent), &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body) != 3 || body["labels"].([]any)[0] != "agent:proposal" {
+	if len(body) != 3 || body["labels"].([]any)[0] != "partition:proposal" {
 		t.Errorf("sent %s", sent)
 	}
 }

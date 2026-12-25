@@ -129,7 +129,7 @@ func TestAProposalIsWrittenFromTheTemplateAndReleasesNothing(t *testing.T) {
 	e.report(entryJSON("fault", "a subject\nCaused by: #4", text, position))
 
 	p := e.created(1)[0]
-	if len(p.Labels) != 1 || p.Labels[0] != "agent:proposal" {
+	if len(p.Labels) != 1 || p.Labels[0] != "partition:proposal" {
 		t.Errorf("labels %v", p.Labels)
 	}
 	// The kind of the issue follows from the evidence, not from the session.
