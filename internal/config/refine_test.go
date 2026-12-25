@@ -63,3 +63,16 @@ func TestRefineSettingsAreRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestTheLabelOfACollectingIssueIsNoOtherLabel(t *testing.T) {
+	label := "Partition:Refinement"
+	for name, repo := range map[string]Repo{
+		"accept label": {Repo: "o/r", Base: "main", User: "u", AcceptLabel: &label},
+		"refine label": {Repo: "o/r", Base: "main", User: "u", RefineIssues: true, RefineLabel: &label},
+	} {
+		if _, err := new(File).WithStored(Stored{Repos: []Repo{repo}}); err == nil ||
+			!strings.Contains(err.Error(), "collecting issue") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
