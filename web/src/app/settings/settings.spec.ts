@@ -1952,7 +1952,9 @@ describe('SettingsPage, the slots of a worker', () => {
     workers({ ...worker('alice', 'mac'), last_seen: '2026-12-22T09:00:00Z' });
     await render(mac);
 
-    expect(main().querySelector('.silent')).not.toBeNull();
+    const state = () => main().querySelector('.heartbeat hx-tag')!;
+    expect(state().textContent!.trim()).toBe('Silent');
+    expect(state().querySelector('.hx-tag-icon')!.className).toContain('pi-exclamation-triangle');
     expect(shown()).toContain('Last heartbeat 1 h ago');
     expect(main().querySelector('.heartbeat time')!.getAttribute('datetime')).toBe(
       '2026-12-22T09:00:00Z',
@@ -1960,7 +1962,7 @@ describe('SettingsPage, the slots of a worker', () => {
 
     workers({ ...worker('alice', 'mac'), last_seen: '2026-12-22T10:00:10Z' });
     await settle(15_000);
-    expect(main().querySelector('.silent')).toBeNull();
+    expect(state().textContent!.trim()).toBe('Live');
   });
 
   it.each([
@@ -2532,8 +2534,13 @@ describe('the settings of the workers', () => {
       [...tr.children].map((c) => text(c)),
     );
     expect(cells.map((c) => c.slice(0, 4))).toEqual([
-      ['alice / mac', 'Version1.2.3', 'Slots2 slots', 'Stateidle'],
-      ['bob / server', 'Versionunknown', 'Slots2 slots', 'Statesilent'],
+      ['alice / mac', 'Version1.2.3', 'Slots2 slots', 'StateLive idle'],
+      ['bob / server', 'Versionunknown', 'Slots2 slots', 'StateSilent'],
+    ]);
+    const tags = [...main().querySelectorAll('app-worker-table tbody hx-tag')];
+    expect(tags.map((t) => t.querySelector('.hx-tag-icon')!.className)).toEqual([
+      expect.stringContaining('pi-circle-fill'),
+      expect.stringContaining('pi-exclamation-triangle'),
     ]);
     expect(cells[0][4]).toContain('30 s ago');
     expect(cells[1][4]).toBe('Last heartbeat never');
