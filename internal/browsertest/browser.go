@@ -9,9 +9,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -46,6 +50,65 @@ type Browser struct {
 	out     *bufio.Reader
 	id      int
 	session string
+	// open are the requests of the page without an end, by their id.
+	open map[string]request
+}
+
+// request is a request the page sent.
+type request struct {
+	what     string
+	at       time.Time
+	answered bool
+}
+
+// networkEvent is what the events of the domain Network have in common.
+type networkEvent struct {
+	RequestID string `json:"requestId"`
+	Request   struct {
+		Method string `json:"method"`
+		URL    string `json:"url"`
+	} `json:"request"`
+}
+
+// follow keeps the open requests from the events that come between the answers.
+func (b *Browser) follow(method string, params json.RawMessage) {
+	if !strings.HasPrefix(method, "Network.") {
+		return
+	}
+	var event networkEvent
+	if json.Unmarshal(params, &event) != nil {
+		return
+	}
+	if b.open == nil {
+		b.open = map[string]request{}
+	}
+	switch method {
+	case "Network.requestWillBeSent":
+		// Without the query: that of a sign-in has its code.
+		where, _, _ := strings.Cut(event.Request.URL, "?")
+		b.open[event.RequestID] = request{what: event.Request.Method + " " + where, at: time.Now()}
+	case "Network.responseReceived":
+		if r, ok := b.open[event.RequestID]; ok {
+			r.answered = true
+			b.open[event.RequestID] = r
+		}
+	case "Network.loadingFinished", "Network.loadingFailed":
+		delete(b.open, event.RequestID)
+	}
+}
+
+// openRequests names the requests without an end, the oldest first.
+func (b *Browser) openRequests() string {
+	open := slices.SortedFunc(maps.Values(b.open), func(x, y request) int { return x.at.Compare(y.at) })
+	lines := []string{fmt.Sprintf("%d requests without an end", len(open))}
+	for _, r := range open {
+		state := "no answer"
+		if r.answered {
+			state = "answered, still open"
+		}
+		lines = append(lines, fmt.Sprintf("%s: %s for %s", r.what, state, time.Since(r.at).Round(time.Millisecond)))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // Start starts the Chrome of the path and closes it when the test ends.
@@ -92,6 +155,7 @@ func Start(t *testing.T, chrome string) *Browser {
 	}
 	b.decode(b.Call("Target.attachToTarget", map[string]any{"targetId": target.TargetID, "flatten": true}), &attached)
 	b.session = attached.SessionID
+	b.Call("Network.enable", map[string]any{})
 	return b
 }
 
@@ -137,9 +201,12 @@ func (b *Browser) call(method string, params map[string]any) (json.RawMessage, e
 			ID     int             `json:"id"`
 			Result json.RawMessage `json:"result"`
 			Error  json.RawMessage `json:"error"`
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
 		}
 		b.decode(bytes.TrimRight(data, "\x00"), &answer)
 		if answer.ID != b.id {
+			b.follow(answer.Method, answer.Params)
 			continue
 		}
 		if answer.Error != nil {
@@ -201,7 +268,7 @@ func (b *Browser) Until(what, script string, within time.Duration) {
 		}
 		if time.Now().After(deadline) {
 			page, _ := b.Evaluate(`location.href + '\n' + document.body.innerText.slice(0, 2000)`)
-			b.t.Fatalf("%s: not after %s (%v)\n%v", what, within, err, page)
+			b.t.Fatalf("%s: not after %s (%v)\n%v\n%s", what, within, err, page, b.openRequests())
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
