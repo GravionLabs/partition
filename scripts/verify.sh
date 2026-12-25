@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The gate of this repository (.agents/config.json): the web app, the site, format, vet, tests.
+# The gate of this repository (.agents/config.json): the web app, the site, format, vet, tests
+# with the race detector, which needs cgo and a C compiler.
 # With Docker the tests get a throwaway Postgres (deploy/compose.test.yaml).
 # Usage: verify.sh                      everything, with PARTITION_TEST_FULL=1
 #        verify.sh --changed [<base>]   what the difference to <base> reaches,
@@ -91,4 +92,4 @@ else
 	echo "verify: Docker is not available; tests that need Postgres are skipped"
 fi
 
-go test "${packages[@]}"
+go test -race "${packages[@]}"
