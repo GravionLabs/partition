@@ -1069,7 +1069,9 @@ A signed-in person can do the same through the web listener, with the role `part
 
 ## Give a handed-over item back
 
-An item with the label `agent:handover` waits for a person ([handover](../GLOSSARY.md#handover); the web app says **Needs you**). [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. To [give it back](../GLOSSARY.md#give-back) to partition, on `server`, with `PARTITION_DATABASE_URL` set:
+An item with the label `agent:handover` waits for a person ([handover](../GLOSSARY.md#handover); the web app says **Needs you**). [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. The web app shows a handover as one short sentence, with the recorded reason behind **more** ([a handover in the web app](web-app.md#a-handover-in-the-web-app)); `partition status` and the comment on the issue show the recorded reason.
+
+To [give it back](../GLOSSARY.md#give-back) to partition, on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition item resume <user> <owner/repo#n>

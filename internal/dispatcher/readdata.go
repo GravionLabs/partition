@@ -71,7 +71,8 @@ var (
 		"item.pull_read_requested": readFields, "item.pull_read": readFields,
 		"item.conflict_session": fixFields, "item.repair_session": fixFields,
 		"item.claimed": claimFields, "item.claim_refused": claimFields, "item.claim_released": claimFields,
-		"tracker.write": writeFields, "tracker.write_done": writeFields, "tracker.write_failed": writeFields,
+		// Only a request has the action, and with it the code of a handover.
+		"tracker.write": named("kind step reason code pull"), "tracker.write_done": writeFields, "tracker.write_failed": writeFields,
 		"timer.set": timerFields, "timer.fired": timerFields,
 	}
 )

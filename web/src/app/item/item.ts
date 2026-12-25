@@ -33,7 +33,7 @@ import { Me } from "../data/me";
 import { PageTitle } from "../page-title";
 import { Ago } from "../room/ago";
 import { injectNow } from "../room/page";
-import { plainReason, Prose } from "../room/reason";
+import { handover, More, Prose } from "../room/reason";
 import { dollars, number } from "../room/format";
 import { day, span, timeOfDay } from "../room/time";
 import { poimenLink } from "../room/view";
@@ -64,11 +64,23 @@ interface Tag {
 
 const tags = {
   running: { severity: "info", icon: "pi pi-play", value: "Running" },
-  succeeded: { severity: "success", icon: "pi pi-check-circle", value: "Succeeded" },
+  succeeded: {
+    severity: "success",
+    icon: "pi pi-check-circle",
+    value: "Succeeded",
+  },
   failed: { severity: "danger", icon: "pi pi-times-circle", value: "Failed" },
   lost: { severity: "danger", icon: "pi pi-question-circle", value: "Lost" },
-  cancelled: { severity: "secondary", icon: "pi pi-stop-circle", value: "Stopped" },
-  changes: { severity: "warn", icon: "pi pi-pencil", value: "Changes asked for" },
+  cancelled: {
+    severity: "secondary",
+    icon: "pi pi-stop-circle",
+    value: "Stopped",
+  },
+  changes: {
+    severity: "warn",
+    icon: "pi pi-pencil",
+    value: "Changes asked for",
+  },
   approve: { severity: "success", icon: "pi pi-thumbs-up", value: "Approved" },
 } satisfies Record<string, Tag>;
 
@@ -121,6 +133,7 @@ const address = /^(job|event)-\d+$/;
     PriorityChoice,
     Prose,
     RouterLink,
+    More,
   ],
   providers: [ItemEvents],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -187,10 +200,12 @@ const address = /^(job|event)-\d+$/;
       border-radius: var(--h-border-radius-md);
       background: var(--h-amber-100);
       color: var(--h-amber-900);
+      --h-primary-color: var(--h-amber-900);
     }
     :host-context(.app-dark) .needs {
       background: var(--h-amber-950);
       color: var(--h-amber-200);
+      --h-primary-color: var(--h-amber-200);
     }
     h2 {
       font-size: 1.125rem;
@@ -323,7 +338,10 @@ const address = /^(job|event)-\d+$/;
         </div>
       </hx-page-header>
       <div class="facts">
-        <hx-tag severity="secondary" [value]="ref().repo + ' #' + ref().number" />
+        <hx-tag
+          severity="secondary"
+          [value]="ref().repo + ' #' + ref().number"
+        />
         @if (item(); as item) {
           <hx-tag severity="secondary" [value]="'step ' + item.step" />
           <hx-tag
@@ -360,12 +378,19 @@ const address = /^(job|event)-\d+$/;
         <app-priority [target]="item" tagged />
       }
       @if (item()?.step === "handover") {
-        <p class="needs">
-          <strong>Needs you.</strong>&ngsp;<app-prose [text]="reason()" />
-          @if (item()?.handover_since; as since) {
-            &ngsp;·&ngsp;<app-ago [at]="since" [now]="now()" />
+        <div class="needs">
+          <p>
+            <strong>Needs you.</strong>&ngsp;<app-prose
+              [text]="reason().line"
+            />
+            @if (item()?.handover_since; as since) {
+              &ngsp;·&ngsp;<app-ago [at]="since" [now]="now()" />
+            }
+          </p>
+          @if (reason().detail; as detail) {
+            <app-more [text]="detail" />
           }
-        </p>
+        </div>
         @if (byPerson()) {
           <p>A person merged it after the handover.</p>
         }
@@ -449,13 +474,18 @@ const address = /^(job|event)-\d+$/;
                     <a
                       [routerLink]="[]"
                       [fragment]="entry.id"
-                      [attr.aria-label]="'Link to the entry of ' + clock(entry.time)"
+                      [attr.aria-label]="
+                        'Link to the entry of ' + clock(entry.time)
+                      "
                       (click)="show(entry.id)"
                       >Link</a
                     >
                   </p>
                   @if (entry.kind === "note") {
                     <p><app-prose [text]="entry.text" /></p>
+                    @if (entry.reason) {
+                      <app-more [text]="entry.reason" />
+                    }
                     @if (entry.details.length) {
                       <details>
                         <summary class="more">
@@ -466,7 +496,8 @@ const address = /^(job|event)-\d+$/;
                             <li
                               [attr.data-detail]="detail.id"
                               [class.target]="
-                                detail.id === fragment() && detail.id !== entry.id
+                                detail.id === fragment() &&
+                                detail.id !== entry.id
                               "
                               tabindex="-1"
                             >
@@ -654,7 +685,13 @@ export class ItemPage {
     return item &&
       item.step !== "handover" &&
       this.taken() === `${item.repo}#${item.number}`
-      ? { ...item, step: "handover", handover_reason: "You took it over." }
+      ? {
+          ...item,
+          step: "handover",
+          handover_reason: "You took it over.",
+          // That of an earlier handover.
+          handover_code: undefined,
+        }
       : item;
   });
   /** The item as its priority is shown, at most one; an ended or inactive one keeps its value. */
@@ -756,7 +793,7 @@ export class ItemPage {
     () => !!mergedByPerson(this.history.events()),
   );
   protected readonly reason = computed(() =>
-    plainReason(this.item()?.handover_reason || "No reason was recorded."),
+    handover(this.item()?.handover_code, this.item()?.handover_reason),
   );
   protected readonly issueUrl = computed(
     () => `https://github.com/${this.ref().repo}/issues/${this.ref().number}`,

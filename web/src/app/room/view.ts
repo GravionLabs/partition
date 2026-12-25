@@ -17,6 +17,8 @@ export interface Row {
   number: number;
   title: string;
   line: string;
+  /** The recorded reason behind the line, shown on demand. */
+  detail?: string;
   /** The kind of a row that waits for a person. */
   tag?: string;
   since?: string;

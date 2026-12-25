@@ -1,12 +1,12 @@
 // Holds the sentences of the app to the codes of the dispatcher: why a job waits, why a merge is
-// refused and why a write is refused. A new code of the Go side without a sentence fails here.
+// refused, why an item was handed over and why a write is refused. A new code of the Go side without a sentence fails here.
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { giveBackRefusals } from "../item/give-back";
 import { refusals as takeOverRefusals } from "../item/hand-over";
 import { priorityRefusals } from "../item/priority";
 import { pauseRefusals } from "../pause/pause";
-import { mergeRefusals } from "../room/reason";
+import { handoverSentences, mergeRefusals } from "../room/reason";
 import { waitReason } from "../room/view";
 import { kindSentences } from "../tasks/tasks";
 import { limitRefusals } from "../settings/limit-form";
@@ -38,6 +38,23 @@ function constants(folder: string, name: string): Map<string, string> {
 }
 
 const protocolCodes = constants("internal/protocol", "Refused\\w+");
+
+/**
+ * The codes of `HandoverCodes` of internal/flow. A constant of the list has a value of its own, or
+ * that of another one.
+ */
+function handoverCodes(): string[] {
+  const source = read("internal/flow/handover.go");
+  const list = /^var HandoverCodes = \[\]string\{\n([\s\S]*?)^\}/m.exec(source);
+  expect(list, "no HandoverCodes in handover.go").not.toBeNull();
+  const values = constants("internal/flow", "(?:Code|Refused)\\w+");
+  return [...list![1].matchAll(/(Code\w+),/g)].map(([, constant]) => {
+    const alias = new RegExp(`\\t${constant} = (Refused\\w+)`).exec(source)?.[1];
+    const value = values.get(alias ?? constant);
+    expect(value, `${constant} has no value`).toBeDefined();
+    return value!;
+  });
+}
 
 /** The text of a function of a Go file as gofmt writes it, or of the whole file. */
 function goSource(where: string): string {
@@ -261,6 +278,14 @@ describe("the codes of the dispatcher", () => {
       expect(Object.keys(mergeRefusals)).toContain(code);
     },
   );
+
+  it("has a sentence for every code of a handover, and no other sentence", () => {
+    const codes = handoverCodes();
+    // Found, or the comparison would hold nothing.
+    expect(codes).toContain("workflow_files");
+    expect(codes.length).toBeGreaterThan(20);
+    expect(Object.keys(handoverSentences).sort()).toEqual([...codes].sort());
+  });
 
   it.each(Object.entries(writes))(
     "has a sentence for every refusal of %s",

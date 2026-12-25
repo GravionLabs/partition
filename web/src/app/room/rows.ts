@@ -8,7 +8,7 @@ import { mayGiveBack } from '../item/give-back';
 import { PriorityChoice } from '../item/priority';
 import { Ago } from './ago';
 import { PriorityMark } from './priority-mark';
-import { Prose } from './reason';
+import { More, Prose } from './reason';
 import type { Row } from './view';
 
 /**
@@ -18,7 +18,7 @@ import type { Row } from './view';
  */
 @Component({
   selector: 'app-rows',
-  imports: [Ago, HxButton, HxTag, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink],
+  imports: [Ago, HxButton, HxTag, More, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -72,6 +72,10 @@ import type { Row } from './view';
       font-size: 0.875rem;
       opacity: 0.8;
     }
+    app-more {
+      margin-left: 4.75rem;
+      padding-bottom: 0.5rem;
+    }
     .give-back {
       margin-left: 4.75rem;
       padding-bottom: 0.75rem;
@@ -93,6 +97,7 @@ import type { Row } from './view';
         grid-column: 2;
       }
       a.poimen,
+      app-more,
       .give-back,
       app-priority {
         margin-left: 4rem;
@@ -141,6 +146,13 @@ import type { Row } from './view';
               >
                 <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
               </a>
+            }
+            @if (row.detail) {
+              <app-more
+                [text]="row.detail"
+                [label]="'more about ' + row.repo + ' #' + row.number"
+                [attr.data-key]="row.key + ' more'"
+              />
             }
             @if (row.poimen) {
               <a
