@@ -258,7 +258,7 @@ _Avoid_: release (of an issue), approval
 
 ### Release check
 
-A release check is the task that tries what a release published and reports for each point of the instructions of the repository whether it holds. A point that does not hold becomes a [proposal](#proposal).
+A release check is the task that tries what a release published and reports for each point of the instructions of the repository whether it holds.
 
 Names: command line `settings repo set --release-check`; protocol `release-check`, the result shape `release_points`; labels none; web app "Check after the release" in the settings.
 
