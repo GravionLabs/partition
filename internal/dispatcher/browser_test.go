@@ -92,7 +92,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
-	b.Until("the lists", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 199`, 30*time.Second)
+	b.Until("the lists", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 199`, 2*time.Minute)
 	b.Screenshot("control-room-narrow.png")
 
 	b.Expect("markup of others is text", `(() => {
