@@ -185,7 +185,8 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--code-scanning-severity` | the lowest severity that counts: `low`, `medium`, `high` (default) or `critical` |
 | `--code-scanning-days` | how many days an alert stays open before it counts, 1 to 365, default 7 |
 | `--code-scanning-label` | the label of that issue, default `security`; an empty one, the accept label, the plan label and the refine label are refused |
-| `--config` | `partition.yaml` with the `github` section; `--code-scanning-issues` asks GitHub with its app for the permission |
+| `--secret-scanning-alerts` | the dispatcher reads the [secret scanning alerts](github-app.md#secret-scanning-alerts), sends a [message](#notifications) for new ones and counts the open ones in the [state](read.md#secret-scanning-alerts); it writes no issue; default off. In the store it is the key `secret_scanning`. Switching it on needs `--config` and the permission Secret scanning alerts: read of the app, else it is refused |
+| `--config` | `partition.yaml` with the `github` section; `--code-scanning-issues` and `--secret-scanning-alerts` ask GitHub with its app for the permission |
 | `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow) or of a [project review](flow.md#reviewing-a-project), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--review-proposals-limit` | the most open proposals of [project reviews](flow.md#findings-of-a-project-review), 1 to 50, default 10. They count neither for the 10 open proposals of the other sources nor against the start of an observation |
 | `--refine-proposals` | the proposals of project reviews also get the refine label and `pbi`, so that the next [refine run](flow.md#refine-runs) takes them; default `false`. Refused without `--refine-issues`, and when `pbi` is the accept label, or the plan label with `--plan-issues` |
@@ -600,6 +601,7 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | `refinement` | the [collecting issue](github-app.md#the-collecting-issue) of a refine run was written; `number` is that of the collecting issue and `questions` the number of open questions |
 | `worker_silent` | a worker that was not seen for 10 minutes holds a lease or has a job waiting for it; the item is that of the lease, else of the oldest such job |
 | `worker_back` | that worker is seen again |
+| `secret_scanning` | a repository with [`secret_scanning`](github-app.md#secret-scanning-alerts) has new secret scanning alerts; there is no `number`, and `url` is the list of the alerts |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
 | `test` | `partition notify test` |
 

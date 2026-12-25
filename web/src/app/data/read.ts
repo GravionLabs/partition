@@ -158,8 +158,16 @@ export interface ReadState {
   cost_limit?: ReadCostLimit;
   /** The bases that are red; a dispatcher of an older release sends none. */
   red_bases?: ReadRedBase[];
+  /** The open secret scanning alerts per repository; absent without one. */
+  secret_alerts?: ReadSecretAlerts[];
   /** How old the last good backup is. A dispatcher of an older release sends none. */
   backup?: ReadBackup;
+}
+
+/** How many secret scanning alerts of a repository are open. */
+export interface ReadSecretAlerts {
+  repo: string;
+  open: number;
 }
 
 /** The last good backup of the store. */
