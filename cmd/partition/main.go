@@ -188,9 +188,10 @@ Commands:
                                  issue; the same cause starts one task.
                                  Kinds: answer, red-base, acceptance, which tries
                                  out what was merged since --since, observe,
-                                 which reports what went wrong since --since, and
+                                 which reports what went wrong since --since,
                                  learn, which proposes rules for findings that
-                                 come back since --since
+                                 come back since --since, and project-review,
+                                 which reviews a repository as a project
   task show <owner/repo#task-n>  print the report of an ended task
   issue ready [--yes] [--label <label>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark

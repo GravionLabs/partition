@@ -44,6 +44,14 @@ var shapes = map[string]string{
 		`"place": "at most 200 characters", "evidence": "at most 600 characters", "proposal": "at most 500 characters"}] (at most 20), ` +
 		`"sources": ["at most 300 characters"] (at most 20), "untried": ["at most 200 characters"] (at most 10)}} ` +
 		`and no other field than "summary"`,
+	protocol.ResultProjectReview: `{"report": {"summary": "at most 2000 characters", ` +
+		`"findings": [{"part": "state", "gap", "improvement" or "comparison", "severity": "critical", "high", "medium" or "low", ` +
+		`"security": true or false, "title": "at most 100 characters", "evidence": "at most 600 characters", ` +
+		`"proposal": "at most 500 characters", "size": "S", "M" or "L", "url": "of a comparison, its page", ` +
+		`"path": "of every other part, at most 200 characters", "commit": "of every other part, the full commit id"}] (at most 20), ` +
+		`"projects": [{"name": "at most 100 characters", "url": "..."}] (at most 10), ` +
+		`"sources": ["at most 300 characters"] (at most 20), "untried": ["at most 200 characters"] (at most 10)}} ` +
+		`and no other field than "summary"`,
 	protocol.ResultReportCheck: `{"checks": [{"finding": <number of the finding>, "confirmed": true or false, ` +
 		`"security": true or false, "note": "at most 200 characters"}]} with one entry per finding, and no other field than "summary"`,
 	protocol.ResultCandidateReport: `{"commit": "<full id of the tried commit>", "items": [{"item": <number of the item>, "criteria": ` +

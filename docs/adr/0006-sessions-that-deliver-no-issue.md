@@ -99,6 +99,7 @@ Each kind of task names what it may write, in its flow and its prompt:
 | plan (#154) | one comment on the planned issue, replaced on a further run; the dispatcher, not the session, removes the label that asked for it |
 | observe (#237) | nothing; it returns a report |
 | candidate (#294) | nothing; it returns a report of what works |
+| project review (#518) | nothing; it returns a report that a second session checks, in a flow of its own with two sessions and the steps `investigate` and `check` in place of `running` |
 
 A new kind adds its row in the pull request that adds it. No task ever sets `ready` or the accept label, or changes the body of an issue.
 
