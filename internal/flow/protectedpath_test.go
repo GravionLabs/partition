@@ -47,3 +47,20 @@ func TestTheMergeCarriesThePathsOfTheAcceptedTextFromV12(t *testing.T) {
 		t.Errorf("after the new acceptance: %+v", d)
 	}
 }
+
+// A closed issue that is reopened and accepted with a changed text is reviewed
+// again, and the merge carries the paths of the new text.
+func TestAnAcceptanceFromStepClosedBringsItsOwnPaths(t *testing.T) {
+	r, _ := newRunOf(t, flow.DefaultV12{}, flow.DefaultPolicy("owner", "main"))
+	r.item.Step, r.item.State = flow.StepNew, nil
+	r.event(flow.EventItemAccepted, `{"paths":["go.mod"]}`)
+	r.implemented("")
+	r.item.Step = flow.StepClosed
+	r.event(flow.EventItemAccepted, `{"paths":["go.sum"]}`)
+	r.reviewed()
+	d := r.result(approves(commitA))
+	i := slices.IndexFunc(d.Actions, func(a flow.Action) bool { return a.Kind == flow.ActionMerge })
+	if i < 0 || d.Actions[i].Protected == nil || !slices.Equal(d.Actions[i].Protected.Touches, []string{"go.sum"}) {
+		t.Errorf("after the acceptance from closed: %+v", d)
+	}
+}

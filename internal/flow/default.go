@@ -1544,6 +1544,7 @@ func (d *decider) ended() Decision {
 			return d.accepted()
 		}
 		d.st.Withdrawn, d.st.Again, d.st.Running, d.st.RequiredTags = false, false, false, p.RequiredTags
+		d.keepTouches(p)
 		return d.resumed()
 	}
 	if d.version < 3 {
