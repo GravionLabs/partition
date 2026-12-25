@@ -717,7 +717,8 @@ export class ItemPage {
     const { repo, number } = this.ref();
     return [
       untracked(() => this.back(`/items/${repo}/${number}`)),
-      { label: `#${number}` },
+      // Without a title the number names the page, and is not said a second time.
+      ...(this.item()?.title ? [{ label: `#${number}` }] : []),
     ];
   });
   protected readonly entries = computed(() =>
