@@ -243,7 +243,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	if source != nil {
 		blockedOf, held = source.BlockedOf, source.HeldOf
 	}
-	// Without GitHub the blocked issues of a demo are those it brought in.
+	var seenProposal func(string, int) (dispatcher.SeenProposal, bool)
+	// Without GitHub the blocked issues and the intake of a demo are those it
+	// brought in.
 	demoed := false
 	if source == nil {
 		if demoed, err = demo.Loaded(ctx, s); err != nil {
@@ -257,6 +259,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 				return 1
 			}
 			blocked = func() ([]store.BlockedIssue, []string) { return issues, nil }
+			intake, err := demo.LoadIntake(ctx, s)
+			if err != nil {
+				fmt.Fprintf(stderr, "partition: %v\n", err)
+				return 1
+			}
+			held, seenProposal = intake.HeldOf, intake.SeenProposal
 		}
 	}
 	var tracker dispatcher.Tracker
@@ -293,6 +301,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
+	if seenProposal == nil {
+		seenProposal = reactor.SeenProposal
+	}
 	exchange := &dispatcherExchange{
 		path: binary, config: *configPath, dir: settings.Dir(), pidFile: *pidFile, pool: pool, store: s, logger: logger,
 	}
@@ -311,7 +322,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		server, err := dispatcher.New(dispatcher.Options{
 			Store: s, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
 			Logger: logger, Blocked: blocked, BlockedOf: blockedOf, Web: webOptions,
-			Held: held, SeenProposal: reactor.SeenProposal,
+			Held: held, SeenProposal: seenProposal,
 			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
 			ReachableRepositories: reachableRepositories(gh),
 			WorkerListener:        workerListener(pair, *listen),
