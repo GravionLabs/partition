@@ -296,8 +296,12 @@ describe('pauses', () => {
       Dispatcher.answer({ version: 1, changed: true, pauses: [ofInstance] }),
     );
     await render();
+    button('Unpause', banners()[0])!.click();
+    await settle(1);
+    expect(dialog()!.textContent).toContain('The instance stays paused, so no new work starts');
 
-    await unpause();
+    button('Unpause', dialog()!)!.click();
+    await settle(1);
 
     expect(text(answer())).toBe('Unpaused acme/shop. The instance stays paused.');
   });
@@ -366,6 +370,19 @@ describe('pauses', () => {
     await settle(15_000);
 
     expect(offer()).toBeNull();
+  });
+
+  it('says so when the sign-in cannot be renewed', async () => {
+    dispatcher.pauses.push(Dispatcher.answer({}, 401));
+    session.renewal = 'unavailable';
+    await render();
+
+    await pause();
+
+    expect(text(answer())).toBe(
+      'Your sign-in could not be renewed. Nothing was changed; try again.',
+    );
+    expect(sent()).toHaveLength(1);
   });
 
   it.each([true, false])('says so when no answer comes (lost at once: %s)', async (atOnce) => {
