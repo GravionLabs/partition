@@ -112,6 +112,10 @@ async function render(path: string): Promise<void> {
   element = fixture.nativeElement as HTMLElement;
   document.body.append(element);
   void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded on demand, which no number of ticks stands for.
+  await vi.waitFor(() =>
+    expect(element.querySelector('app-flows-page, app-flow-page')).not.toBeNull(),
+  );
   await settle();
   await settle();
 }
