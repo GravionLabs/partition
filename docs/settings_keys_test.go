@@ -17,7 +17,8 @@ import (
 var fields = map[string][]string{
 	// The JSON of the read side.
 	"read.md": {"repos", "workers", "daily_cost_limit", "accept_label", "skip_labels", "dependency_issues", "old_labels_ended",
-		"refine_issues", "refine_label", "refine_limit", "rhythms"},
+		"refine_issues", "refine_label", "refine_limit",
+		"refine_at", "refine_on_label", "rhythms"},
 	// The pull of a worker, a result shape and the reason a job waits.
 	"protocol.md": {"repos", "proposals", "daily_cost_limit"},
 	// The pull of a worker.

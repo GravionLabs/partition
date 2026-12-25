@@ -109,6 +109,40 @@ func clock(text string, end bool) (int, error) {
 	return t.Hour()*60 + t.Minute(), nil
 }
 
+// DayTime is a time of day in a time zone.
+type DayTime struct {
+	Hour, Minute int
+	Location     *time.Location
+}
+
+// ParseDayTime reads "HH:MM" and the IANA name of a time zone, separated by a
+// space.
+func ParseDayTime(text string) (DayTime, error) {
+	at, zone, _ := strings.Cut(text, " ")
+	minutes, err := clock(at, false)
+	if err != nil {
+		return DayTime{}, err
+	}
+	switch zone {
+	case "":
+		return DayTime{}, fmt.Errorf("%q names no time zone; write it as \"07:00 Europe/Berlin\"", text)
+	// Local would make the time depend on the machine.
+	case "Local":
+		return DayTime{}, errors.New("name a time zone such as Europe/Berlin, not Local")
+	}
+	location, err := time.LoadLocation(zone)
+	if err != nil {
+		return DayTime{}, fmt.Errorf("time zone %q: %w", zone, err)
+	}
+	return DayTime{Hour: minutes / 60, Minute: minutes % 60, Location: location}, nil
+}
+
+// On returns the time on the day of t in the zone, shifted by days.
+func (d DayTime) On(t time.Time, days int) time.Time {
+	year, month, day := t.In(d.Location).Date()
+	return time.Date(year, month, day+days, d.Hour, d.Minute, 0, 0, d.Location)
+}
+
 func (w *Worker) check(key string) error {
 	switch {
 	case w.User == "":

@@ -75,7 +75,7 @@ func (e *refineEnv) start(named ...int) StartedRefine {
 func (e *refineEnv) show() string {
 	e.t.Helper()
 	var out bytes.Buffer
-	if err := ShowRefine(e.ctx, e.store, repo, &out); err != nil {
+	if err := ShowRefine(e.ctx, e.store, e.file, repo, e.clock.Now(), &out); err != nil {
 		e.t.Fatal(err)
 	}
 	return out.String()

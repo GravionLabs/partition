@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/github"
@@ -50,7 +51,11 @@ func refineCommand(args []string, stdout, stderr io.Writer) int {
 	switch verb {
 	case "show":
 		return withStore(stderr, func(ctx context.Context, s *store.Store) error {
-			return dispatcher.ShowRefine(ctx, s, repo, stdout)
+			file, err := storedFile()
+			if err != nil {
+				return err
+			}
+			return dispatcher.ShowRefine(ctx, s, file, repo, time.Now(), stdout)
 		})
 	case "discard":
 		return withStore(stderr, func(ctx context.Context, s *store.Store) error {

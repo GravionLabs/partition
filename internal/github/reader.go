@@ -172,6 +172,14 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 		}
 		maps.Copy(numbers, planned)
 	}
+	// Nor do issues to refine.
+	if label, on := set.RefineOnLabel(repo); accepting && on {
+		labeled, err := s.listLabeled(ctx, repo, label)
+		if err != nil {
+			return err
+		}
+		maps.Copy(numbers, labeled)
+	}
 	err = each(slices.Sorted(maps.Keys(numbers)), func(n int) error {
 		err := s.ObserveItem(ctx, ViaReader, repo, n)
 		if err == nil && reopened[n] {
