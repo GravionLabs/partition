@@ -111,7 +111,7 @@ func viewport(b *browsertest.Browser, width, height int) {
 
 // What says that a page shows its data.
 const (
-	roomData   = `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
+	roomData   = `document.querySelectorAll('app-rows li > a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
 	boardData  = `document.querySelectorAll('app-board a').length > 0`
 	itemsData  = `document.querySelectorAll('app-items-page [data-item]').length > 3`
 	itemData   = `document.querySelectorAll('app-item [data-entry]').length > 3`

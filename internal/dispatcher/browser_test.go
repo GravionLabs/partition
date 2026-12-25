@@ -91,7 +91,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
-	b.Until("the lists", `document.querySelectorAll('app-rows a:not(.poimen)').length === 199`, 30*time.Second)
+	b.Until("the lists", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 199`, 30*time.Second)
 	b.Screenshot("control-room-narrow.png")
 
 	b.Expect("markup of others is text", `(() => {
@@ -136,7 +136,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Until("the options of the filter", `document.querySelector('[role="option"]') !== null`, 5*time.Second)
 	b.Eval(`[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim() === '` + otherRepo + `').click()`)
 	b.Until("the filter", `new URL(location.href).searchParams.get('repo') === '`+otherRepo+`'
-		&& document.querySelectorAll('app-rows a:not(.poimen)').length === 0`, 5*time.Second)
+		&& document.querySelectorAll('app-rows li > a:not(.poimen)').length === 0`, 5*time.Second)
 
 	b.Eval(`document.querySelector('#repo').click()`)
 	b.Until("the options of the filter", `document.querySelector('[role="option"]') !== null`, 5*time.Second)
@@ -144,7 +144,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
-	b.Until("the lists again", `document.querySelectorAll('app-rows a:not(.poimen)').length === 199`, 5*time.Second)
+	b.Until("the lists again", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 199`, 5*time.Second)
 	// The workers stay in view at the end of the lists.
 	b.Eval(`(() => { const main = document.querySelector('.layout-main'); main.scrollTop = main.scrollHeight; })()`)
 	b.Expect("the workers stay in view", `(() => {
@@ -912,7 +912,7 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 	e := newEnv(t, Options{
 		Blocked:        blocked,
 		RepoUsers:      map[string]string{repo: "owner", otherRepo: "owner"},
-		Web:            &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
+		Web:            &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app", DocsURL: "https://docs.example/partition"},
 		WorkerListener: testListener,
 	})
 	clock = e.clock
