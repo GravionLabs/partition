@@ -14,15 +14,20 @@ The pages of the settings are the reference: where neither guide says something,
 | A table of figures       | `hx-data-table` or `table[hx-table]`, as [lists][lists] decides         | A figure that is not known says so in words, never `0` or an empty cell. |
 | A card                   | `hx-stat-card` for one figure, `hx-card` for grouped content           | A card is not a link as a whole. |
 | A banner                 | `hx-message` ([status][status])                                        | What holds for the whole page stands below its header, across its width: a pause, a lost connection, "Needs you". |
-| A dialog of a write      | `hx-dialog`; without fields, see [confirmations][confirm]              | The header names what is written to. The answer is said on the page in a `role="status"` line; an answer that did not come is called unknown, and the state is read anew. |
+| A dialog of a write      | `hx-dialog`; without fields, see [confirmations][confirm]              | The header names what is written to. The answer is said on the page in a `role="status"` line ([deviation](#deviations)); an answer that did not come is called unknown, and the state is read anew. |
 | An empty state           | `hx-empty-state` ([empty and error states][states])                    | It stands where the list or table would. |
-| A loading state          | `hx-skeleton`, or `loading` of `hx-data-table` ([UX rules][states])    | It is for the first read only; a later read keeps what is shown. |
+| A loading state          | `hx-skeleton`, or `loading` of `hx-data-table` ([UX rules][loading])   | It is for the first read only; a later read keeps what is shown. |
 | A tag of a state         | `hx-tag` with `severity`, `icon` and `value` ([status][status])        | The icon is not left out. The states are [below](#states). |
 
 [lists]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/components.md#lists
 [status]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/color.md#status
 [confirm]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/dialogs.md#confirmations
 [states]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#empty-and-error-states
+[loading]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/STYLEGUIDE.md#ux-rules
+
+## Deviations
+
+- **The answer of a write is a `role="status"` line on the page**, not a toast when it passes and not an `hx-message` when it has to be read ([which element for what](https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#which-element-for-what)). Reason: an answer can say from when a change holds, that it was refused or that it is unknown, so it has to stay until it is read, and every outcome of a write is found in the same place.
 
 ## States
 
