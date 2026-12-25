@@ -114,6 +114,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	tab()
 	b.Expect("the keyboard reaches the first row", `document.activeElement.dataset.key === '`+repo+`#1'`)
 	tab()
+	b.Expect("the keyboard reaches the guide of the handover", `document.activeElement.getAttribute('href') === 'https://docs.example/partition/handover'`)
+	tab()
 	b.Expect("the keyboard reaches the link to poimen", `document.activeElement.getAttribute('href') === 'poimen://task?repo=`+repo+`&issue=1'`)
 
 	// A person reads far down; then a worker takes a job.
