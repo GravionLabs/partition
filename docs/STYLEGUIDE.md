@@ -83,7 +83,7 @@ Secondary text (repository, times, hints, counts beside a heading) has the color
 | The parts of one line, a label and a text | `--h-space-1` |
 | Things that belong together, buttons      | `--h-space-2` |
 | Rows of a list, fields of a form          | `--h-space-3` |
-| Cards, sections and columns               | `--h-space-4` |
+| Cards and columns                         | `--h-space-4` |
 
 A section that follows another one has `--h-space-6` above its heading.
 
