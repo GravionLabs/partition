@@ -1056,6 +1056,15 @@ Each figure says what it counts and whether it is better or worse than in the pe
 
 Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
 
+### Help in the web app
+
+- **Your name in the top bar** is a button. It opens a panel with your name, the user of partition your account is linked to, each of your roles with a line on what it may do, and **Sign out**. Without a role it says that you only see what is yours. Until the dispatcher has answered who you are, the panel has the name and **Sign out**. Enter and Space open it with the focus on your name, and Escape closes it and gives the focus back to the button.
+- **A document the app names** is a link to its page of the documentation, which opens in a new tab.
+- **What can I do?** of a handover, under **Needs you** and on the page of the item, opens the section of [the guide](handover.md#reasons-by-code) for its code. A handover without a code, such as one recorded before there were codes, leads to the top of the guide.
+- **Help** in the navigation opens the documentation in a new tab.
+
+The documentation is the public site. [`web.docs_url`](configuration.md#web-app) points the links elsewhere, such as for an instance without internet access, and an empty value switches them off: then the names stay as text, and **What can I do?** and **Help** are not there.
+
 ## Certificates for browsers
 
 This section is on the page [The web app](web-app.md#certificates-for-browsers).

@@ -14,6 +14,7 @@
     {"paths": ["schema/protocol/"], "web": true, "changes": ["schema"], "why": "a test of web/ holds the types of the web app to these schemas"},
     {"paths": ["internal/protocol/*.go", "internal/dispatcher/*.go", "internal/flow/*.go"], "web": true, "why": "a test of web/ holds the sentences of the app to the codes of the dispatcher"},
     {"paths": ["site/", "docs/", "README.md", "GLOSSARY.md"], "site": true, "why": "the site is built from these, and its tests read them"},
+    {"paths": ["web/src/app/"], "site": true, "why": "a test of site/ holds the links of the app to the published pages"},
     {"paths": ["docs/", "README.md"], "tests": ["docs"], "why": "tests of docs/ check names, links and the research log"},
     {"paths": ["docs/events.md"], "web": true, "why": "a test of web/ holds the timeline of an item to the event types it lists"},
     {"paths": ["GLOSSARY.md"], "tests": ["docs"], "why": "tests of docs/ check its terms and the links to them"},

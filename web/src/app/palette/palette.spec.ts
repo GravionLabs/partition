@@ -252,7 +252,7 @@ describe('the palette and the shortcuts', () => {
 
   it('gives the focus back when Escape closes it', async () => {
     await render();
-    const button = element.querySelector<HTMLButtonElement>('[aria-label="Sign out"]')!;
+    const button = element.querySelector<HTMLButtonElement>('.person')!;
     button.focus();
 
     await open();
@@ -315,7 +315,7 @@ describe('the palette and the shortcuts', () => {
 
   it('shows the shortcuts with ?, and Escape gives the focus back', async () => {
     await render();
-    const button = element.querySelector<HTMLButtonElement>('[aria-label="Sign out"]')!;
+    const button = element.querySelector<HTMLButtonElement>('.person')!;
     button.focus();
 
     await press('?', { shiftKey: true });

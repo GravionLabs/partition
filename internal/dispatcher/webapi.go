@@ -32,6 +32,9 @@ type WebOptions struct {
 	ClientID     string
 	// CLIClientID is the client of partition login, empty without one.
 	CLIClientID string
+	// DocsURL is the address of the documentation the app links into; empty
+	// switches the links off.
+	DocsURL string
 	// PromptEditorRole is the name of the role that changes prompts, as
 	// shown to who lacks it; empty is that of the configuration.
 	PromptEditorRole string
@@ -50,6 +53,9 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 			config := map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID}
 			if opts.CLIClientID != "" {
 				config["cli_client_id"] = opts.CLIClientID
+			}
+			if opts.DocsURL != "" {
+				config["docs_url"] = opts.DocsURL
 			}
 			writeJSON(w, http.StatusOK, config)
 		})

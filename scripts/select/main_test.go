@@ -111,7 +111,7 @@ func TestADocumentationChangeReachesTheSite(t *testing.T) {
 	_, list, _ = bytes.Cut(list, []byte("export const pages = {"))
 	list, _, _ = bytes.Cut(list, []byte("\n};"))
 	reached := []string{"GLOSSARY.md", "README.md", "docs/gone.md",
-		"site/pages.mjs", "site/src/components/Loop.astro"}
+		"site/pages.mjs", "site/src/components/Loop.astro", "web/src/app/app.ts"}
 	for _, m := range regexp.MustCompile(`(?m)^  '?([a-z-]+)'?:`).FindAllSubmatch(list, -1) {
 		if name := string(m[1]); name != "glossary" {
 			reached = append(reached, "docs/"+name+".md")
@@ -125,7 +125,7 @@ func TestADocumentationChangeReachesTheSite(t *testing.T) {
 			t.Errorf("%s: the site is left out: %q", file, p.all)
 		}
 	}
-	for _, file := range []string{"AGENTS.md", "web/src/app/app.ts", "internal/flow/default.go", "deploy/compose.yaml"} {
+	for _, file := range []string{"AGENTS.md", "web/angular.json", "internal/flow/default.go", "deploy/compose.yaml"} {
 		if p := decide(r, packages, []string{file}); p.all != "" || p.siteWhy != "" {
 			t.Errorf("%s: the site runs: %q %q", file, p.all, p.siteWhy)
 		}

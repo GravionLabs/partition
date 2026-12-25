@@ -1,3 +1,4 @@
+import { DocLink } from '../doc-link';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -155,7 +156,7 @@ function page(
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [
+  imports: [DocLink, 
     Ago,
     CostLimitForm,
     HxButton,
@@ -305,7 +306,7 @@ function page(
             <p>
               Settings that stay in the file, such as routes, flows and who releases the issues of
               faults, are not offered here: see
-              <code>docs/configuration.md</code>.
+              <app-doc-link name="docs/configuration.md" />.
             </p>
             @if (cards.admin) {
               <p class="add">

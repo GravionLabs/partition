@@ -1,3 +1,4 @@
+import { DocLink } from '../doc-link';
 import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
 import { HxButton, HxDialog, HxField, HxInput } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
@@ -54,7 +55,7 @@ export const workerRefusals: Record<string, string> = {
  */
 @Component({
   selector: 'app-workers',
-  imports: [HxButton, HxDialog, HxField, HxInput],
+  imports: [DocLink, HxButton, HxDialog, HxField, HxInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     formStyles,
@@ -174,7 +175,7 @@ export const workerRefusals: Record<string, string> = {
         </p>
         <pre class="token">{{ s.token }}</pre>
         <p>
-          2. Save this as <code>worker.yaml</code> and adjust it (<code>docs/worker.md</code>). A
+          2. Save this as <code>worker.yaml</code> and adjust it (<app-doc-link name="docs/worker.md" />). A
           machine that has one keeps it.
         </p>
         <pre class="config">{{ s.config }}</pre>

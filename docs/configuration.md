@@ -308,6 +308,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `web.admin_role` | string | required | the name of the role of admins in that claim |
 | `web.operator_role` | string | required | the name of the role of operators in that claim; it differs from `web.admin_role` |
 | `web.prompt_editor_role` | string | `partition-prompt-editor` | the name of the role that changes [prompts](read.md#read-and-change-prompts) in that claim; it differs from the two above |
+| `web.docs_url` | string | `https://gravionlabs.github.io/partition` | the address of the documentation the web app [links into](running.md#help-in-the-web-app), an `http` or `https` address without user, query and fragment; a slash at its end makes no difference, and an empty value switches the links off. An instance without internet access points it elsewhere |
 | `repositories` | map | none | what stays in the file of a repository the store holds, by `owner/repo` |
 | `repositories.<owner/repo>` | section | none | one repository |
 | `repositories.<owner/repo>.release` | section | none | what stays in the file of its [releases](#releases) |
@@ -559,7 +560,7 @@ The keys are cached for 10 minutes. An unknown key id reads them again, at most 
 
 | Path of the web listener | Answers |
 | :-- | :-- |
-| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}`, and `"cli_client_id"` when one is set |
+| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}`, `"cli_client_id"` when one is set and `"docs_url"` unless the links into the documentation are off |
 | `GET /v1/me` | `{"user": …, "roles": […]}`, the roles being `admin` and `operator`, whatever the provider calls them. 401 without a good token; 403 `{"error": "account_not_linked", "sub": …}` for an account that is linked to no user |
 
 The listener also serves the [read side to a signed-in person](read.md#a-signed-in-person).
