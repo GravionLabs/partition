@@ -137,6 +137,10 @@ type Item struct {
 	// Paths are those of the Touches: line of the issue at acceptance, the
 	// files it plans to change; absent counts as no overlap with any item.
 	Paths []string `json:"paths,omitempty"`
+	// CostLimitUSD is the amount of the Cost limit: line of the issue at
+	// acceptance; absent without a line that parses. It bounds what a report
+	// may cost.
+	CostLimitUSD float64 `json:"cost_limit_usd,omitempty"`
 }
 
 // Closed is the payload of ItemClosed.

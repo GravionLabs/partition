@@ -286,7 +286,7 @@ export interface ReadIntakeIssue {
   title?: string;
   created_at?: string;
   read_at: string;
-  code: 'proposal' | 'skip_label' | 'no_mark' | 'mark_outdated' | 'blocked' | 'requires';
+  code: 'proposal' | 'skip_label' | 'no_mark' | 'mark_outdated' | 'blocked' | 'requires' | 'kind_refused';
 }
 
 /** The figures of a period; a figure without data is null. */

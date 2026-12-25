@@ -4,7 +4,7 @@ This page is for the author of an issue: every label, every line and every mark 
 
 ## When an issue is taken
 
-An issue becomes an [item](../GLOSSARY.md#item) when its repository is switched on, it is open, has the accept label, no skip label and not the label `partition:refinement`, its [ready mark](github-app.md#the-ready-mark) holds for the text of its body, no issue that blocks it is open (the dependencies of GitHub, not a line of the text) and every [`Requires:`](#lines) line is met. A person marks it with `partition issue ready <owner/repo#n>`; `--check` says why an issue would not be accepted. An edit of the body, a skip label, a removed accept label or closing the issue takes it back ([flow.md](flow.md#the-default-flow)). The routes and tags are those of the labels at the acceptance: a label set later changes neither.
+An issue becomes an [item](../GLOSSARY.md#item) when its repository is switched on, it is open, has the accept label, no skip label and not the label `partition:refinement`, its [ready mark](github-app.md#the-ready-mark) holds for the text of its body, no issue that blocks it is open (the dependencies of GitHub, not a line of the text) every [`Requires:`](#lines) line is met and its [kind of work](#labels-that-choose-a-kind-of-work) does not refuse it. A person marks it with `partition issue ready <owner/repo#n>`; `--check` says why an issue would not be accepted; it does not look at the rules of the kinds of work. An edit of the body, a skip label, a removed accept label or closing the issue takes it back ([flow.md](flow.md#the-default-flow)). The routes and tags are those of the labels at the acceptance: a label set later changes neither.
 
 ## Labels
 
@@ -19,6 +19,10 @@ Label names are compared without case, except the prefix `needs:`, which is writ
 | `partition:refine` | reads | per repository `--refine-issues` switches it on, `--refine-label` names it, `--refine-on-label` and `--refine-at` [start runs](flow.md#runs-that-start-by-themselves) | collects the open PBIs and bugs of a [refine run](flow.md#refine-runs); setting it starts nothing unless the repository has `--refine-on-label` ([runs that start by themselves](flow.md#runs-that-start-by-themselves)), and the label stays |
 | `partition:refinement` | adds and reads | fixed | marks the [collecting issue](github-app.md#the-collecting-issue) of a refine run; an issue with it is never accepted |
 | `needs:<tag>` | reads | fixed prefix; the tags of a worker are in its [`worker.yaml`](worker.md) | only a worker with that tag takes the sessions of the item |
+| `flow:risky` | reads | fixed; its route in `partition.yaml` | [chooses a kind](#labels-that-choose-a-kind-of-work); without a route the issue is refused |
+| `flow:bug` | reads | as `flow:risky` | [chooses a kind](#labels-that-choose-a-kind-of-work) |
+| `flow:docs` | reads | as `flow:risky` | [chooses a kind](#labels-that-choose-a-kind-of-work) |
+| `flow:research` | reads | as `flow:risky` | [chooses a kind](#labels-that-choose-a-kind-of-work): a question, answered by the [report flow](flow.md#the-report-flow) |
 | `flow:review` | reads | fixed | in the [report flow](flow.md#the-report-flow) the session reviews an application (role `review-app`) instead of researching a question |
 | `agent:handover` | adds and removes | fixed | the item was [handed over](handover.md) to a person |
 | `partition:proposal` | adds and reads | fixed | a [proposal](github-app.md#proposals) partition wrote; it releases nothing and cannot be the accept label |
@@ -28,17 +32,32 @@ Label names are compared without case, except the prefix `needs:`, which is writ
 | `dependencies` | adds | fixed | an issue about [dependency updates](github-app.md#dependency-updates) or [alerts](github-app.md#dependency-alerts) |
 | `security` | adds | per repository `--code-scanning-label` names it | the [issue of code scanning alerts](github-app.md#code-scanning-alerts); it releases nothing and cannot be the accept, plan or refine label |
 
-A [route](configuration.md#example) may also name any label, in `label` of an entry of `routes` in `partition.yaml`. It has no default: the person who runs the instance chooses it, and the first route that matches the labels at the acceptance wins. Names that start with `flow:` are a convention for such labels, as `flow:bug` or `flow:research`; partition gives the prefix no meaning of its own, and only `flow:review` is read besides the routes.
+A [route](configuration.md#example) may also name any label, in `label` of an entry of `routes` in `partition.yaml`. It has no default: the person who runs the instance chooses it, and the first route that matches the labels at the acceptance wins. Names that start with `flow:` are a convention for such labels, as `flow:bug` or `flow:research`; partition gives the prefix no meaning of its own beyond the [five labels of a kind](#labels-that-choose-a-kind-of-work).
+
+### Labels that choose a kind of work
+
+The labels `flow:risky`, `flow:bug`, `flow:docs`, `flow:research` and `flow:review` each name a kind, built by a [route](configuration.md#example) with that label.
+
+| Labels of the issue | What happens |
+| :-- | :-- |
+| two or three of `flow:risky`, `flow:bug` and `flow:docs` | the stricter one wins, in the order risky, bug, docs, whatever the order of the routes |
+| `flow:research` or `flow:review` with any other of the five, also with each other | refused |
+| `flow:risky`, `flow:research` or `flow:review` without a route of its label that the issue reaches | refused: the default would merge without a person, or write code for a question |
+| `flow:bug` or `flow:docs` without a route | the route the other labels give, mostly the default |
+| `flow:research` or `flow:review` without a [`Cost limit:`](#lines) line that parses | refused |
+
+A refused issue is not accepted: no session starts and nothing is counted. partition comments once with the reason and lists it at [`/v1/intake`](read.md) with the code `kind_refused`. Once a person removes the label or writes the line (and marks the changed text ready again), the next read accepts it. The labels and the route are judged when an item is first taken; one that was taken keeps the kind it started with, and only a report still needs its cost limit line in a changed text.
 
 ## Lines
 
-`Touches:`, `Requires:`, `Caused by:`, `Level:` and `Size:` are read on a line of their own, also as a list item, and never in a code fence or an HTML comment. Backticks do not matter.
+`Touches:`, `Requires:`, `Caused by:`, `Cost limit:`, `Level:` and `Size:` are read on a line of their own, also as a list item, and never in a code fence or an HTML comment. Backticks do not matter.
 
 | Read | Format | Example | What it does |
 | :-- | :-- | :-- | :-- |
 | `Touches:` | `Touches: <path>, <path>`; a remark in brackets after a path is dropped, an entry with a space is no path | `Touches: internal/export/, docs/export.md` | the files the issue plans to change; they keep issues that change the same files from [starting together](flow.md#the-default-flow) |
 | `Requires:` | `Requires: <owner>/<repo>@M<nnn> released` or `Requires: <owner>/<repo>#<n>` | `Requires: acme/tables@M2 released` | the issue [waits](github-app.md#requires) for a closed milestone or a released Feature; the lines of its Feature count too |
 | `Caused by:` | `Caused by: #<n>`, one issue a line | `Caused by: #41` | in a bug issue: the delivered issue that brought the fault in, counted by the [report](github-app.md#bug-issues) |
+| `Cost limit:` | `Cost limit: <amount> USD`, an amount above zero; lines that name different amounts do not parse | `Cost limit: 5 USD` | in a research or review issue: once the known cost of its sessions reaches it, [no further session starts](flow.md#the-report-flow) |
 | `Level:` | `Level: low`, `medium` or `high`; a remark may follow | `Level: medium` | the risk of the change. It decides nothing: `partition issue ready` [warns](github-app.md#the-ready-mark) when it is missing |
 | `Size:` | `Size: S`, `M` or `L`; a remark may follow | `Size: S` | how large the change is. It decides nothing: `partition issue ready` warns when it is missing |
 | Acceptance criteria | a heading `Acceptance criteria` with a list below it | `## Acceptance criteria` | each entry is one criterion that the [test of a release candidate](flow.md#the-test-of-a-candidate) tries; without the heading the issue is one criterion. `partition issue ready` warns when there is no list, or no `Touches:` line with a path |
@@ -58,6 +77,7 @@ partition recognizes what it wrote, and what a person accepted, by HTML comments
 | `<!-- partition: closed by #<pr> -->` | comment on the issue | the [close](github-app.md#the-close) after a merge, written once |
 | `<!-- partition:refinement run=… of=… -->` | first line of a collecting issue, by partition's app | finds the [collecting issue](github-app.md#the-collecting-issue) again |
 | `<!-- partition:refinement-comment run=… -->` | first line of a comment of it, by partition's app | writes each comment once |
+| `<!-- partition: refused <hash> -->` | comment on the issue, by partition's app | why a [kind of work](#labels-that-choose-a-kind-of-work) refuses it, written once for a text and reason |
 | `<!-- partition: report -->` | comment on the issue | the [report](flow.md#the-report-flow) of the report flow, changed instead of repeated |
 | `<!-- partition:plan -->` | comment on the issue, by the planning session | the [plan](flow.md#planning-an-issue), replaced by a further run |
 | `<!-- partition: reverted by #<pr> -->` | comment on the issue | [`item revert`](github-app.md#taking-a-merge-back) gave the issue back |
@@ -125,7 +145,7 @@ A label chooses the [kind of work](../GLOSSARY.md#kind-of-work): through a route
 | Bug fix with a reproduction | a route, as `flow:bug` | `default` | `reproduction: required`: the session [names a test that fails without the fix](flow.md#reproduction-of-a-bug), the review checks it | as a delivery | built |
 | Without a review | a route | `default` | `steps: {review: off}`: no review and no fix session | a person | built |
 | Draft | a route, as `draft` | [`draft`](flow.md#the-draft-flow) | one session opens a pull request | a person | built |
-| Question | a route, as `flow:research` | [`report`](flow.md#the-report-flow) | a session researches, a second checks the findings, the answer is a comment and the issue is closed | nobody: there is no pull request | built |
+| Question | `flow:research`, with a route to the flow | [`report`](flow.md#the-report-flow) | a session researches, a second checks the findings, the answer is a comment and the issue is closed. The issue needs a `Cost limit:` line | nobody: there is no pull request | built |
 | Review of an application | `flow:review`, with a route to the flow | `report` | as a question, with the role `review-app` | nobody | built |
 | Plan of an issue | `partition:plan`, per repository `--plan-issues` | `plan`, a [task](flow.md#planning-an-issue), no item | proposes a better text in a comment | nobody | built |
 | Refinement of an issue | none; `partition task start refine`, or several in a run with `partition:refine`, per repository `--refine-issues`, and `partition refine start` | `refine`, a [task](flow.md#refining-an-issue), no item | returns a new text and questions, writes nothing; the dispatcher shows those of a run in a [collecting issue](github-app.md#the-collecting-issue) and works the [answers](flow.md#answers-in-the-collecting-issue) there into them | nobody | built |

@@ -30,6 +30,9 @@ type Repositories interface {
 	// RefineOnLabel is the refine label of a repository that starts a refine
 	// run after the label was set; false for one that does not.
 	RefineOnLabel(repo string) (string, bool)
+	// KindRefusal says why an issue with these labels, whose text has a cost
+	// limit or not, is not accepted for its kind of work; empty when it is.
+	KindRefusal(repo string, labels []string, costLimit bool) string
 }
 
 // UseRepositories makes the source ask current for its repositories, instead of
@@ -76,6 +79,9 @@ func (f fixed) PlanLabels(repo string) []string {
 }
 
 func (f fixed) RefineOnLabel(string) (string, bool) { return "", false }
+
+// KindRefusal refuses nothing: these repositories have no routes.
+func (f fixed) KindRefusal(string, []string, bool) string { return "" }
 
 func (f fixed) Base(repo string) string {
 	if f.s.base == nil {
