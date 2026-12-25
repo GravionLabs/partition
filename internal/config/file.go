@@ -170,6 +170,9 @@ type Repo struct {
 	Proposals bool `yaml:"proposals" json:"proposals"`
 	// Release is the section release (ADR 0008); nil makes no releases.
 	Release *ReleaseSpec `yaml:"release" json:"release"`
+	// Rhythms are, by kind of task, how often the dispatcher starts one by
+	// itself; a kind without an entry starts by command only.
+	Rhythms map[string]Rhythm `yaml:"rhythms" json:"rhythms,omitempty"`
 
 	// Off says that the repository is switched off, in the store or because it
 	// was taken away while the dispatcher runs, see Live: it accepts no new
@@ -519,6 +522,9 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			if err := r.Release.check(key + ".release"); err != nil {
 				return nil, err
 			}
+		}
+		if err := checkRhythms(key, r.Rhythms); err != nil {
+			return nil, err
 		}
 		listed[strings.ToLower(r.Repo)] = true
 	}
