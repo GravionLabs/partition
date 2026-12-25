@@ -5,10 +5,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/fake"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -110,6 +112,57 @@ func TestAnItemGivenBackIsReviewedAndMerged(t *testing.T) {
 	}
 	if want := []string{fake.WriteHandover, fake.WriteResume}; !reflect.DeepEqual(kinds, want) {
 		t.Errorf("tracker writes %v, want %v", kinds, want)
+	}
+}
+
+func TestTheStateSaysSinceWhenAnItemIsHandedOver(t *testing.T) {
+	e := newReactEnv(t, repairOff())
+	read := func() protocol.ReadItem {
+		t.Helper()
+		state, err := e.store.ReadState(e.ctx, store.Reader{All: true}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return readState(state, e.clock.Now()).Items[0]
+	}
+	// written is the time of the last handover the log has.
+	written := func() time.Time {
+		t.Helper()
+		all, err := e.store.EventsAfter(e.ctx, ref(7), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var at time.Time
+		for _, ev := range all {
+			if ev.Type == EventTrackerWrite && strings.Contains(string(ev.Payload), `"handover"`) {
+				at = ev.Time
+			}
+		}
+		return at
+	}
+	e.handOver(flow.RoleImplement)
+	first := read().HandoverSince
+	if first == nil || !first.Equal(written()) {
+		t.Fatalf("handover_since %v, want %v", first, written())
+	}
+
+	e.clock.Advance(time.Hour)
+	if err := e.resume("owner"); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	if since := read().HandoverSince; since != nil {
+		t.Errorf("handover_since %v of an item that is not handed over", since)
+	}
+
+	e.clock.Advance(time.Hour)
+	e.fail(e.take(), "No.")
+	e.react()
+	e.fail(e.take(), "No.")
+	e.react()
+	second := read().HandoverSince
+	if second == nil || !second.Equal(written()) || second.Sub(*first) < 2*time.Hour {
+		t.Errorf("handover_since %v after %v, want the second handover at %v", second, first, written())
 	}
 }
 
