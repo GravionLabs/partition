@@ -3,11 +3,9 @@ package worker
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -17,9 +15,6 @@ import (
 )
 
 const (
-	// effortFlag is how Claude Code takes the effort of a session.
-	effortFlag = "--effort"
-
 	maxOutputLine = 8 << 20
 	stderrTail    = 8 << 10
 )
@@ -96,6 +91,8 @@ func instructions(s protocol.Session, resultFile string, deadline time.Time) str
 
 // harnessRun is one run of the harness.
 type harnessRun struct {
+	// agent is the coding agent of the harness; nil is Claude Code.
+	agent      codingAgent
 	harness    Harness
 	inherit    Inherit
 	session    protocol.Session
@@ -117,33 +114,34 @@ type harnessEnd struct {
 	err error
 	// resetsAt is set when the output says the account is at its limit.
 	resetsAt time.Time
-	usage    usageCount
-	// duration is zero when the harness did not start.
-	duration time.Duration
+	// usage is nil when the harness did not start.
+	usage *protocol.Usage
 }
 
-func (h harnessRun) command() *exec.Cmd {
+// start prepares the session of the coding agent and the process that runs it,
+// with the environment of a session.
+func (h harnessRun) start() (agentSession, *exec.Cmd) {
 	tier := h.harness.Tiers[h.session.Tier]
 	model := h.session.Model
 	if model == "" {
 		model = tier.Model
 	}
-	args := []string{"-p", "--output-format", "stream-json", "--verbose",
-		"--add-dir", h.temp, "--append-system-prompt", instructions(h.session, h.resultFile, h.deadline)}
-	if model != "" {
-		args = append(args, "--model", model)
+	agent := h.agent
+	if agent == nil {
+		agent = claudeCode{}
 	}
-	if tier.Effort != "" {
-		args = append(args, effortFlag, tier.Effort)
-	}
-	args = append(args, h.harness.Args...)
-	args = append(args, tier.Args...)
-	cmd := exec.Command(h.harness.Command, args...)
-	cmd.Dir = h.dir
-	// The prompt goes to stdin: it may be long and stays out of the process list.
-	cmd.Stdin = strings.NewReader(h.session.Prompt)
+	session := agent.start(sessionStart{
+		harness: h.harness, tier: tier, model: model, dir: h.dir, temp: h.temp,
+		prompt: h.session.Prompt, instructions: instructions(h.session, h.resultFile, h.deadline),
+	})
+	cmd := session.command()
 	env, _ := h.inherit.split(os.Environ())
 	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
+	return session, cmd
+}
+
+func (h harnessRun) command() *exec.Cmd {
+	_, cmd := h.start()
 	return cmd
 }
 
@@ -151,10 +149,10 @@ func (h harnessRun) command() *exec.Cmd {
 // SIGTERM, and SIGKILL after killAfter.
 func (h harnessRun) run(ctx context.Context) harnessEnd {
 	var end harnessEnd
-	cmd := h.command()
+	session, cmd := h.start()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = pipeDelay
-	out := &lineWriter{line: func(line []byte) { h.read(line, &end) }}
+	out := &lineWriter{line: func(line []byte) { h.read(session, line) }}
 	stderr := &tailWriter{max: stderrTail}
 	cmd.Stdout, cmd.Stderr = out, stderr
 	if ctx.Err() != nil {
@@ -166,7 +164,6 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 		return end
 	}
 	started := time.Now()
-	end.usage.effort = h.harness.Tiers[h.session.Tier].Effort
 	pid := cmd.Process.Pid
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -188,63 +185,20 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 	// Nothing the session started outlives it.
 	_ = signalGroup(pid, syscall.SIGKILL)
 	ended := time.Now()
-	end.err, end.duration = err, ended.Sub(started)
-	end.usage.commands.stop(ended)
-	if err != nil && end.resetsAt.IsZero() {
-		if reset, ok := parseLimit(stderr.String(), time.Now()); ok {
-			end.resetsAt = reset
-		}
+	end.err = err
+	end.usage = session.usage(started, ended)
+	if reset, ok := session.limit(err != nil, stderr.String()); ok {
+		end.resetsAt = reset
 	}
 	return end
 }
 
-// read takes the tool uses, the limit message, the usage and the time of the
-// commands from a line of stream-json.
-func (h harnessRun) read(line []byte, end *harnessEnd) {
-	var msg struct {
-		Type    string `json:"type"`
-		IsError bool   `json:"is_error"`
-		Result  string `json:"result"`
-		Message struct {
-			Content json.RawMessage `json:"content"`
-		} `json:"message"`
-		RateLimit struct {
-			Status   string `json:"status"`
-			ResetsAt int64  `json:"resetsAt"`
-		} `json:"rate_limit_info"`
-	}
-	if json.Unmarshal(line, &msg) != nil {
-		return
-	}
-	end.usage.read(msg.Type, line)
-	end.usage.commands.read(msg.Type, line, time.Now())
-	h.course.read(line)
-	switch msg.Type {
-	case "assistant":
-		var content []struct {
-			Type string `json:"type"`
-			Name string `json:"name"`
-		}
-		if json.Unmarshal(msg.Message.Content, &content) != nil {
-			return
-		}
-		for _, c := range content {
-			if c.Type == "tool_use" && c.Name != "" {
-				h.onTool(c.Name)
-			}
-		}
-	case "rate_limit_event":
-		if msg.RateLimit.Status == "rejected" {
-			end.resetsAt = time.Now().Add(unknownReset)
-			if msg.RateLimit.ResetsAt > 0 {
-				end.resetsAt = time.Unix(msg.RateLimit.ResetsAt, 0).UTC()
-			}
-		}
-	case "result":
-		if msg.IsError && end.resetsAt.IsZero() {
-			if reset, ok := parseLimit(msg.Result, time.Now()); ok {
-				end.resetsAt = reset
-			}
+// read hands the events of a line of the output to the course and the worker.
+func (h harnessRun) read(session agentSession, line []byte) {
+	for _, e := range session.events(line) {
+		h.course.take(e)
+		if e.Type == eventStepStarted {
+			h.onTool(e.Step.Name)
 		}
 	}
 }
