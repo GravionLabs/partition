@@ -52,7 +52,9 @@ func TestTheDiagramFillsTheItemPage(t *testing.T) {
 	// one by the navigation, fits anew.
 	window(1440, 1100)
 	until("fitted to a new height", `fillsPanel() && fitted()`)
-	window(1100, 900)
+	// Tall enough that the diagram is above its least height with any font, also
+	// where the figures above it take two rows.
+	window(1100, 1100)
 	until("fitted to a new width", `fillsPanel() && fitted()`)
 	b.Eval(`window.wide = frame().width; document.querySelector('.helix-nav-rail-collapse-button').click()`)
 	until("fitted beside the other navigation", `frame().width !== window.wide && fillsPanel() && fitted()`)
