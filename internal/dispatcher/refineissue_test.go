@@ -417,7 +417,7 @@ func TestQuestionsThatDoNotFitIntoTheBodyStandInComments(t *testing.T) {
 				Options: []string{long, long}, Recommendation: 1, Reason: long})
 		}
 		run.issues = append(run.issues, RefineTaken{Number: n})
-		entries = append(entries, refineEntry{number: n, result: r, now: events.RefinedIssue{Open: true}})
+		entries = append(entries, refineEntry{number: n, first: r, result: r, now: events.RefinedIssue{Open: true}})
 	}
 	body, questions, more := refinementBody("<!-- m -->", run, entries, refineShown{versions: map[int]refineShowRecord{}})
 	all := body + strings.Join(more, "")
@@ -455,7 +455,7 @@ func TestAnOverflowingBodyKeepsEveryQuestionWhenItIsRewritten(t *testing.T) {
 		r := &protocol.Refinement{TextSHA256: protocol.TextSHA256("t", "b")}
 		asking(short...)(n, r)
 		run.issues = append(run.issues, RefineTaken{Number: n})
-		entries = append(entries, refineEntry{number: n, result: r, now: events.RefinedIssue{Title: "t", Body: "b", Open: true}})
+		entries = append(entries, refineEntry{number: n, first: r, result: r, now: events.RefinedIssue{Title: "t", Body: "b", Open: true}})
 	}
 	render := func() (string, []string) {
 		body, _, more := refinementBody("<!-- m -->", run, entries, refineShown{versions: map[int]refineShowRecord{}})

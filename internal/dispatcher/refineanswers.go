@@ -8,6 +8,7 @@
 package dispatcher
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -448,7 +449,7 @@ func (r *Reactor) recordAnswered(ctx context.Context, run *refineRun, log refine
 	var say []block
 	if record.Failed {
 		say = append(say, plain("The session that worked in the answers failed: the versions before stay."),
-			code("text", cut(oneLine(reason), refineReason)))
+			code("text", cut(cmp.Or(oneLine(reason), "no reason was given"), refineReason)))
 		if round < answerSessions {
 			say = append(say, plain("The next answer tries again, with these answers too."))
 		}
@@ -550,14 +551,15 @@ func samePart(a, b protocol.RefinementPart) bool {
 
 var (
 	mailAddress = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+`)
-	mention     = regexp.MustCompile(`@[A-Za-z0-9][A-Za-z0-9-]*(/[A-Za-z0-9_-]+)?`)
+	// A version as in checkout@v4 is no mention.
+	mention = regexp.MustCompile(`(^|[^A-Za-z0-9_./-])@[A-Za-z0-9][A-Za-z0-9-]*(/[A-Za-z0-9_-]+)?`)
 )
 
 // nameless takes the addresses, the mentions and the logins of the persons who
 // answered out of a decision.
 func nameless(text string, logins []string) string {
 	text = mailAddress.ReplaceAllString(text, "an address")
-	text = mention.ReplaceAllString(text, "a person")
+	text = mention.ReplaceAllString(text, "${1}a person")
 	for _, l := range logins {
 		if l != "" {
 			text = regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(l)+`\b`).ReplaceAllString(text, "a person")

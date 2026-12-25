@@ -312,6 +312,9 @@ func TestDecisionsStandUnderTheirHeadingWithThoseBefore(t *testing.T) {
 	if got != want {
 		t.Errorf("%q", got)
 	}
+	if got := nameless("Use actions/checkout@v4, asks @someone.", nil); got != "Use actions/checkout@v4, asks a person." {
+		t.Errorf("%q", got)
+	}
 	if got := withDecisions("x", "y\n", nil); got != "y\n" {
 		t.Errorf("%q", got)
 	}
