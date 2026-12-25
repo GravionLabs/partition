@@ -513,6 +513,8 @@ describe('the dashboard', () => {
       page().querySelector<HTMLAnchorElement>(`a[aria-label="${name}"]`)!;
     const followed = async (a: HTMLAnchorElement) => {
       a.click();
+      // The code of the items page is loaded first.
+      await vi.dynamicImportSettled();
       await settle(1);
       await settle(1);
     };
@@ -605,6 +607,8 @@ describe('the dashboard', () => {
       const pick = chart.querySelector('hx-chart')!;
       const debug = fixtureOf.debugElement.query((d) => d.nativeElement === pick);
       debug.triggerEventHandler('dataSelect', { element: { datasetIndex: 1, index: 1 } });
+      // The code of the items page is loaded first.
+      await vi.dynamicImportSettled();
       await settle(1);
       await settle(1);
       expect(Object.fromEntries(new URL(component.url, origin).searchParams)).toEqual({

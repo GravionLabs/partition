@@ -40,7 +40,8 @@ async function render(path: string): Promise<void> {
   element = fixture.nativeElement as HTMLElement;
   document.body.append(element);
   TestBed.inject(Router).setUpLocationChangeListener();
-  void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path);
   await settle();
   await settle();
 }
