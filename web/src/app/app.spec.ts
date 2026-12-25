@@ -175,6 +175,8 @@ describe('App', () => {
       ['/board', 'Board'],
       ['/board?repo=acme%2Fshop', 'Board'],
       ['/workers', 'Workers'],
+      ['/items', 'Items'],
+      ['/items?repo=acme%2Fshop&q=a', 'Items'],
       ['/dashboard', 'Dashboard'],
       ['/settings', 'Settings'],
       ['/settings/workers', 'Settings'],
@@ -193,6 +195,7 @@ describe('App', () => {
       for (const [path, label] of [
         ['/', 'Control room'],
         ['/settings', 'Settings'],
+        ['/items', 'Items'],
         ['/items/acme/shop/42', 'Control room'],
         ['/workers', 'Workers'],
         ['/', 'Control room'],
@@ -323,12 +326,13 @@ describe('App', () => {
     expect(packages).toContain('@gravionlabs/helix-app/web');
     expect(packages.filter((name) => /chart/i.test(name))).toEqual([]);
     expect(
-      files.filter((file) => /\/(dashboard-page|trend-chart|settings-page|item\/item)\.ts$/.test(file)),
+      files.filter((file) => /\/(dashboard-page|trend-chart|settings-page|item\/item|items-page)\.ts$/.test(file)),
     ).toEqual([]);
   });
 
   it.each([
     ['/dashboard', 'app-dashboard-page'],
+    ['/items', 'app-items-page'],
     ['/settings', 'app-settings-page'],
     ['/items/GravionLabs/partition/42', 'app-item'],
   ])('loads the page of %s when it is opened', async (path, page) => {
