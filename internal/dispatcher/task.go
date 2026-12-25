@@ -22,7 +22,8 @@ type TaskRequest struct {
 	// Repo is owner/name.
 	Repo string
 	// Cause names the change the task is for; the same cause starts one task.
-	// Empty means the task of the kind and repository that has not ended.
+	// Empty means the task of the kind and repository that has not ended, of
+	// flow.KindRefine the one with the same input.
 	Cause string
 	// Input is what the prompt says, Needs the tags the worker must have.
 	Input string
@@ -57,7 +58,7 @@ func StartTask(ctx context.Context, s *store.Store, flows *flow.Registry, reques
 	}
 	task := store.NewTask{
 		Repo: request.Repo, Flow: f.Name(), Version: f.Version(), Cause: request.Cause, Input: request.Input,
-		Needs: request.Needs, Ref: request.Ref, Base: request.Base, Limit: request.Limit, Requested: flow.EventTaskRequested, StepNew: flow.StepNew, Ended: flow.TaskSteps(), AllowCost: request.AllowCost,
+		Needs: request.Needs, PerInput: request.Kind == flow.KindRefine, Ref: request.Ref, Base: request.Base, Limit: request.Limit, Requested: flow.EventTaskRequested, StepNew: flow.StepNew, Ended: flow.TaskSteps(), AllowCost: request.AllowCost,
 	}
 	if request.Given != nil {
 		given, err := json.Marshal(request.Given)

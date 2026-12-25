@@ -1,4 +1,5 @@
 import type { ReadState, ReadTask, ReadWaitingJob, ReadWorker } from '../data/read';
+import { dollars, number } from './format';
 import { plainReason } from './reason';
 import { itemRow, poimenLink, type Row, silent } from './view';
 
@@ -124,7 +125,7 @@ const kinds: Kind[] = [
         if (!waiting) {
           return [];
         }
-        const what = waiting === 1 ? '1 job waits' : `${waiting} jobs wait`;
+        const what = waiting === 1 ? '1 job waits' : `${number(waiting)} jobs wait`;
         return {
           ...entry(
             `silent ${w.user}/${w.name}`,
@@ -151,7 +152,7 @@ const kinds: Kind[] = [
             'cost limit',
             '',
             'The cost limit of the day is reached',
-            `At least $${limit.spent_usd.toFixed(2)} of $${limit.limit_usd.toFixed(2)} on ${limit.day} (${limit.time_zone}). No new session starts.`,
+            `At least ${dollars(limit.spent_usd)} of ${dollars(limit.limit_usd)} on ${limit.day} (${limit.time_zone}). No new session starts.`,
           ),
           route: ['/settings', 'cost-limit'],
         },

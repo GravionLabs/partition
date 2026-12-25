@@ -41,3 +41,19 @@ func TestASessionReportsOnAProject(t *testing.T) {
 		t.Errorf("%s, %q, %v", result, summary, err)
 	}
 }
+
+func TestASessionRefinesAnIssue(t *testing.T) {
+	s := protocol.Session{Role: "refine", ResultSchema: protocol.ResultRefinement}
+	if got := instructions(s, "/r.json", time.Now()); !strings.Contains(got, `"text_sha256"`) || !strings.Contains(got, `"questions"`) {
+		t.Errorf("instructions: %s", got)
+	}
+	path := filepath.Join(t.TempDir(), "result.json")
+	written := `{"verdict":"fine","text_sha256":"` + strings.Repeat("a", 64) + `","title":"t","body":"b","blockers":[],` +
+		`"size":"S","same_files":[],"questions":[],"summary":"Looked."}`
+	if err := os.WriteFile(path, []byte(written), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := readResult(path, s.ResultSchema); err == nil || !strings.Contains(err.Error(), "verdict: fine") {
+		t.Errorf("err = %v", err)
+	}
+}

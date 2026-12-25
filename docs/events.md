@@ -29,6 +29,16 @@ Source `github`. Both ways in, webhooks and the reconciling reader, give a chang
 | `defect.reported` | `github` | `<repo>#<bug>/defect.reported/<cause, 0 for none>`; after a withdrawal of the pair `/<position of the withdrawal>` follows | `repo`, `issue`, `item`, `created_at` | the reader: a bug issue counts ([bug issues](github-app.md#bug-issues)) | the reader, proposals, report |
 | `defect.withdrawn` | `github` | `<repo>#<bug>/defect.withdrawn/<cause>/<position of the report>` | as `defect.reported` | the reader: a reported pair counts no more | the reader, proposals, report |
 
+## Releases of issues
+
+Source `dispatcher`, of the repository: they make no item and wake no flow ([a mark of the app](github-app.md#a-mark-of-the-app)). `<repo>` is in lower case here. A later release of the same text, after the one before has an outcome, has `/<position of that outcome>` after its key.
+
+| Type | Source | Key | Payload | Written by | Read by |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `issue.released` | `dispatcher` | `<repo>#<n>/issue.released/<body sha256>` | `repo`, `issue`, `body_sha256`, `by`, `reason` | the dispatcher, when a person released a text; nothing calls it yet | the source, which counts a mark of the app by it; the reactor |
+| `issue.release_marked` | `dispatcher` | `release_done/<key of the release>` | as `issue.released` | the reactor: mark and accept label are written | the reactor |
+| `issue.release_ended` | `dispatcher` | `release_done/<key of the release>` | as `issue.released`, with `ended` | the reactor: they are never written | the reactor |
+
 ## Jobs and sessions
 
 Written by the store, source `dispatcher`, when a [lease](../GLOSSARY.md#lease) changes ([store](store.md)).

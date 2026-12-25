@@ -41,7 +41,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	for entry, want := range map[string]string{
-		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [acceptance answer candidate learn observe plan project-review red-base sync]`,
+		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [acceptance answer candidate learn observe plan project-review red-base refine sync]`,
 		"answer: {budget: 0}":                "tasks.answer.budget: 0 is not from 1",
 		"answer: {prompt: prompts/no.md}":    "tasks.answer.prompt: open",
 		"answer: {prompt: prompts/empty.md}": "tasks.answer.prompt:",
@@ -110,6 +110,22 @@ func TestTheCostLimitsOfAnObservation(t *testing.T) {
 	} {
 		if _, err := load("tasks:\n  " + entry + "\n"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", entry, err, want)
+		}
+	}
+}
+
+func TestTheTierOfARefinementIsStrongUnlessSet(t *testing.T) {
+	for entry, tier := range map[string]string{"": "strong", "tasks:\n  refine: {tier: standard}\n": "standard"} {
+		f, err := LoadMoved(writeFile(t, validFile+entry), flow.Builtin())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := f.TaskPolicy("GravionLabs/other", flow.KindRefine)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Tier != tier || p.Prompts[flow.KindRefine] == "" {
+			t.Errorf("%q: tier %s", entry, p.Tier)
 		}
 	}
 }

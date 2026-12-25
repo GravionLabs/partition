@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { ReadTrends } from '../data/read';
+import { dollars, number } from '../room/format';
 import { span } from '../room/time';
 import { splits, timeNames } from '../room/times';
-import { dollars } from './figures';
 
 type Row = ReadTrends['repos'][number];
 
@@ -16,7 +16,7 @@ interface Column {
 const count = (title: string, value: (row: Row) => number): Column => ({
   title,
   value,
-  text: (row) => String(value(row)),
+  text: (row) => number(value(row)),
 });
 
 const duration = (title: string, pick: (row: Row) => number | null | undefined): Column => ({
@@ -39,7 +39,7 @@ const columns: Column[] = [
   {
     title: 'Known cost',
     value: (r) => r.cost.usd,
-    text: (r) => (r.cost.usd === null ? 'missing' : dollars.format(r.cost.usd)),
+    text: (r) => (r.cost.usd === null ? 'missing' : dollars(r.cost.usd)),
   },
   duration('Working', (r) => r.working_seconds),
   duration('Waiting', (r) => r.waiting_seconds),

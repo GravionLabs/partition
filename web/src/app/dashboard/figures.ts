@@ -46,8 +46,3 @@ export function shares(worker: ReadTrends['workers'][number], readAt: string): (
     return busy_seconds === null || room <= 0 ? null : Math.round((busy_seconds / room) * 100);
   });
 }
-
-export const dollars = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-});

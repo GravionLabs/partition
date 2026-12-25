@@ -240,6 +240,19 @@ func (s *Source) acceptances(ctx context.Context, repo string) (map[int]acceptan
 	return out, nil
 }
 
+// released asks the log for the releases of an issue. A failed read is an
+// error, never "no release".
+func (s *Source) released(ctx context.Context, repo string, number int) releases {
+	return func(bodySHA256 string) (bool, error) {
+		key := events.ReleaseKey(repo, number, bodySHA256)
+		ev, err := s.log.EventByKey(ctx, store.SourceDispatcher, key)
+		if err != nil {
+			return false, fmt.Errorf("github: the release %s: %w", key, err)
+		}
+		return ev != nil && ev.Type == events.IssueReleased, nil
+	}
+}
+
 // ObserveItem reads an issue and appends what follows: item.withdrawn when a
 // standing acceptance no longer holds (closed, accept label gone, a skip label,
 // mark no longer for the body), item.closed when the issue of an accepted or
@@ -281,7 +294,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	labels := set.Labels(repo)
 	ready := !gone && i.State == "open" && slices.ContainsFunc(labels.Accepts(), i.hasLabel) && !slices.ContainsFunc(labels.Skip, i.hasLabel)
 	if ready {
-		if ready, err = s.client.markHolds(ctx, repo, number, current); err != nil {
+		if ready, err = s.client.markHolds(ctx, repo, number, current, s.released(ctx, repo, number)); err != nil {
 			return err
 		}
 	}

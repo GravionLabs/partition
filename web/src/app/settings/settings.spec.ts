@@ -189,7 +189,7 @@ describe('SettingsPage', () => {
   it('shows the cost limit and the schedules, with who changed them and when', async () => {
     await render();
 
-    expect(text(main())).toContain('10 USD a day');
+    expect(text(main())).toContain('$10.00 a day');
     expect(text(main())).toContain('Changed by bob, 1 d ago');
     await open(mac);
     expect(text(main())).toContain('mon, tue 22:00–06:00: 1 slot');
@@ -390,7 +390,7 @@ describe('SettingsPage', () => {
 
     expect(costForm()).toBeNull();
     expect(controls()).toBeNull();
-    expect(text(main())).toContain('10 USD a day');
+    expect(text(main())).toContain('$10.00 a day');
     expect(text(main())).toContain('only an admin changes the cost limit');
     await open(mac);
     expect(form('Schedule of alice / mac')).not.toBeNull();
@@ -415,8 +415,8 @@ describe('SettingsPage', () => {
     await type(field('usd'), '12.50');
     await press('Change limit');
 
-    expect(values('old')).toEqual(['10 USD a day', 'Time zone UTC']);
-    expect(values('new')).toEqual(['12.5 USD a day', 'Time zone UTC']);
+    expect(values('old')).toEqual(['$10.00 a day', 'Time zone UTC']);
+    expect(values('new')).toEqual(['$12.50 a day', 'Time zone UTC']);
     expect(posts()).toEqual([]);
 
     await press('Cancel', dialog()!);
@@ -520,8 +520,8 @@ describe('SettingsPage', () => {
     await press('Change', dialog()!);
 
     expect(text(dialog()!)).toContain('carol changed this setting meanwhile');
-    expect(values('old')).toEqual(['15 USD a day', 'Time zone UTC']);
-    expect(values('new')).toEqual(['20 USD a day', 'Time zone UTC']);
+    expect(values('old')).toEqual(['$15.00 a day', 'Time zone UTC']);
+    expect(values('new')).toEqual(['$20.00 a day', 'Time zone UTC']);
     expect(posts()).toHaveLength(1);
 
     await press('Change', dialog()!);
@@ -534,7 +534,7 @@ describe('SettingsPage', () => {
     dispatcher.settings = [cost(15, 4, 'carol')];
     await settle(15_000);
 
-    expect(text()).toContain('15 USD a day');
+    expect(text()).toContain('$15.00 a day');
     expect(text()).toContain('changed while you were typing');
     expect(field('usd').value).toBe('20');
   });
@@ -1546,6 +1546,8 @@ describe('SettingsPage, the slots of a worker', () => {
   };
 
   beforeEach(() => {
+    // The browser is in the zone of the schedule, so no time names a zone.
+    vi.stubEnv('TZ', schedule.time_zone);
     fakeBrowser();
     dispatcher = new Dispatcher();
     dispatcher.me = { user: 'alice', roles: ['operator'] };
@@ -1553,7 +1555,10 @@ describe('SettingsPage, the slots of a worker', () => {
     workers(worker('alice', 'mac'));
   });
 
-  afterEach(tearDown);
+  afterEach(() => {
+    tearDown();
+    vi.unstubAllEnvs();
+  });
 
   it.each([
     ['the maximum', {}, ['May use now: 2 slots', 'Decided by: the maximum']],
@@ -1780,6 +1785,22 @@ describe('what applies now and next', () => {
       entries && { time_zone: zone, schedule: entries },
     ).join(' ');
   const night = { days: ['sun'], from: '22:00', to: '06:00', slots: 5 };
+
+  beforeEach(() => vi.stubEnv('TZ', 'UTC'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('names both zones where the schedule has another one than the browser', () => {
+    const starts = { slots_by: 'maximum' as const, slots_until: '2026-12-27T21:00:00Z' };
+    expect(next(starts, [night], 'Europe/Berlin')).toContain(
+      'Next: on Dec 27, 2026, 9:00:00 PM in UTC the entry from 22:00 to 06:00 in Europe/Berlin ' +
+        'applies: 2 slots.',
+    );
+    expect(next({ ...starts, slots_by: 'by_hand', limit: 1 }, [night], 'Europe/Berlin')).toContain(
+      'the limit ends on Dec 27, 2026, 9:00:00 PM in UTC;',
+    );
+    // One zone under two names needs no name.
+    expect(next(starts, [night], 'Etc/UTC')).not.toContain(' in ');
+  });
 
   it('names the entry that starts, never with more than the maximum', () => {
     expect(next({ slots_by: 'maximum', slots_until: '2026-12-27T22:00:00Z' }, [night])).toContain(
