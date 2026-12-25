@@ -205,3 +205,26 @@ func TestTheFlowsNameBothRolesOfAnInvestigation(t *testing.T) {
 	}
 	t.Error("no report flow")
 }
+
+func TestTheCostLimitOfTheIssueHandsAReportOver(t *testing.T) {
+	e := newReactEnv(t, reporting())
+	if err := e.tracker.AcceptLimited(e.ctx, ref(7), 2); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	job := e.take()
+	cost := 2.5
+	if err := e.store.Complete(e.ctx, e.worker, job.LeaseRef, store.Completion{
+		Outcome: protocol.OutcomeSucceeded, Result: []byte(investigation(false)), Usage: &protocol.Usage{CostUSD: &cost},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	e.none()
+	if got := e.itemState(7); got.Step != flow.StepHandover {
+		t.Fatalf("step %s", got.Step)
+	}
+	if writes := strings.Join(e.writes(), ","); !strings.Contains(writes, "cost limit of $2.00") {
+		t.Errorf("writes %q", writes)
+	}
+}

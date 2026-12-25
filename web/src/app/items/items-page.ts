@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -58,10 +60,37 @@ const own = '\0mine';
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
-      display: block;
+      display: flex;
+      flex-direction: column;
       container-type: inline-size;
       min-width: 0;
+      /* The page is as high as the window leaves it; the rows scroll within the table. */
+      height: 100%;
+      min-height: 0;
       overflow-wrap: anywhere;
+    }
+    :host > * {
+      flex: none;
+    }
+    /* In a very low window the page scrolls, so that some rows stay to be seen. */
+    :host > hx-data-table {
+      display: flex;
+      flex: 0 1 auto;
+      flex-direction: column;
+      min-height: 20rem;
+    }
+    :host ::ng-deep .hx-data-table-frame {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    :host ::ng-deep .hx-data-table-scroll {
+      min-height: 0;
+      /* A row that gets the focus is not left behind the headings. */
+      scroll-padding-top: 5rem;
+    }
+    :host ::ng-deep .hx-data-table-paginator {
+      flex: none;
     }
     /* A heading breaks between words only; the cells may break a long name. */
     :host ::ng-deep th {
@@ -113,6 +142,13 @@ const own = '\0mine';
       color: var(--h-text-muted-color);
     }
     @container (width < 56rem) {
+      /* The headings take much of a narrow window: there the page scrolls, not the table. */
+      :host > hx-data-table {
+        flex: none;
+      }
+      :host ::ng-deep .hx-table-sticky thead th {
+        position: static;
+      }
       :host ::ng-deep :is(table, thead, tbody, tr, td, th) {
         display: block;
         box-sizing: border-box;
@@ -163,6 +199,7 @@ const own = '\0mine';
       ariaLabel="Items"
       size="small"
       dataKey="key"
+      scrollHeight="100%"
       [columns]="columns"
       [value]="rows()"
       [sortField]="choice().sort"
@@ -259,6 +296,7 @@ const own = '\0mine';
 export class ItemsPage {
   private readonly store = inject(StateStore);
   private readonly me = inject(Me);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   protected readonly filter = injectRepoFilter();
@@ -358,6 +396,14 @@ export class ItemsPage {
     effect(() => {
       this.store.state();
       untracked(() => void this.me.read());
+    });
+    // Other rows are read from the first one on.
+    afterRenderEffect(() => {
+      this.choice();
+      const scroller = this.host.querySelector('.hx-data-table-scroll');
+      if (scroller) {
+        scroller.scrollTop = 0;
+      }
     });
   }
 

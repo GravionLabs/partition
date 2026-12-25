@@ -93,7 +93,7 @@ routes:
   - policy: standard
 ```
 
-`report` answers an issue with a comment and closes it, without a pull request ([flow.md](flow.md#the-report-flow)). One policy serves both labels: an issue with `flow:review` gets the prompt `review-app`, every other the prompt `research`:
+`report` answers an issue with a comment and closes it, without a pull request ([flow.md](flow.md#the-report-flow)). Such an issue needs a `Cost limit:` line, and `flow:research`, `flow:review` and `flow:risky` need their route before every route without a label ([kinds of work](issues.md#labels-that-choose-a-kind-of-work)). One policy serves both labels: an issue with `flow:review` gets the prompt `review-app`, every other the prompt `research`:
 
 ```yaml
 flows:

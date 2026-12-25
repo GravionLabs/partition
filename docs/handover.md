@@ -88,6 +88,11 @@ Only for items of the repository of partition itself on `default` v12 or later (
 - The reason says: `the merge of #<n> failed <n> times`
 - What to do: read the last error, often a permission of the app or a rule of the repository; repair it and give back, or merge yourself.
 
+### `cost_limit`
+
+- The reason says: `of the issue is reached with a known cost of`
+- What to do: read what the sessions found so far in the log of the item. The limit of an item cannot be raised: ask the rest in a new issue with its own `Cost limit:` line.
+
 ### `budget_used`
 
 - The reason says: `the budget of <n> worker sessions is used`

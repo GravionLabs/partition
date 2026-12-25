@@ -373,7 +373,7 @@ The strong tier takes over from `strong_from` on, as in `default`. The handover 
 
 ## The report flow
 
-`report` v1 answers an issue with a comment instead of a pull request: a question, or the review of an application. A session reads and tries, a second one checks the evidence of each finding, the dispatcher writes the report and closes the issue. It never opens, reads or merges a pull request: a decision of the flow with such an action is refused. A [route by label](configuration.md) chooses it, usually for `flow:research` and `flow:review`.
+`report` v1 answers an issue with a comment instead of a pull request: a question, or the review of an application. A session reads and tries, a second one checks the evidence of each finding, the dispatcher writes the report and closes the issue. It never opens, reads or merges a pull request: a decision of the flow with such an action is refused. A [route by label](configuration.md) chooses it, usually for `flow:research` and `flow:review`. An issue with such a label is [refused](issues.md#labels-that-choose-a-kind-of-work) when it has a second label of a kind, no route or no cost limit.
 
 <!-- flow-diagram: report -->
 ```mermaid
@@ -411,6 +411,9 @@ stateDiagram-v2
 | `investigate`, `check` | a session that ended `failed`, or `job.lease_lost` | the same session again, as long as the budget allows |
 | `investigate`, `check` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `handover` |
 | `investigate`, `check` | the budget used, or a result that cannot be used | `handover` |
+| `investigate`, `check` | another session would be needed and the known cost has reached the cost limit of the issue | `handover` |
+
+**Cost limit.** An issue with `flow:research` or `flow:review` is accepted only with a line `Cost limit: <amount> USD` ([what partition reads](issues.md#labels-that-choose-a-kind-of-work)), which `item.accepted` carries as `cost_limit_usd`. Once the known cost of the sessions of the item reaches it, no further session starts and the item is handed over with the amount in the reason. A session that runs is not stopped and its cost is known at its end, so the limit can be passed by that much; a session without a known cost counts as nothing. A report that needs no further session is published all the same. The budget of the policy and the daily cost limit hold beside it.
 
 The rules for failed, lost and cancelled sessions, the budget and a pause are those of [`draft`](#the-draft-flow). Every session counts against the budget, also the check; the check is on the strong tier. No handover reason holds the summary of a session, as it could tell of a security flaw; it is in the log. Like `draft`, the flow does not react to `item.withdrawn`. `done` is final.
 

@@ -34,6 +34,7 @@ export const handoverSentences: Record<string, string> = {
   protected_path: 'The pull request changes a protected path, so a person has to merge it.',
   merge_refused: 'The merge was refused.',
   merge_failed: 'The merge failed too often.',
+  cost_limit: 'The cost limit of the issue is reached.',
   budget_used: 'The budget of worker sessions is used up.',
   conflict_budget_used: 'The sessions that solve conflicts are used up.',
   session_failed: 'A session failed.',

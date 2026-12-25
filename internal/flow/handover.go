@@ -59,6 +59,8 @@ const (
 	CodeRepairUnexpected = "repair_unexpected"
 	// CodeReportWithheld: a report that names a security flaw of a public repository.
 	CodeReportWithheld = "report_withheld"
+	// CodeCostLimit: the known cost of the sessions reached the limit of the issue.
+	CodeCostLimit = "cost_limit"
 )
 
 // HandoverCodes is the closed list of the codes; Check refuses a handover with
@@ -91,4 +93,5 @@ var HandoverCodes = []string{
 	CodeHeadUnknown,
 	CodeRepairUnexpected,
 	CodeReportWithheld,
+	CodeCostLimit,
 }
