@@ -229,9 +229,10 @@ func taskOf(entry string) string {
 
 // pendingEntries returns, with observe, the entries of the reports of watching
 // sessions and the findings of published reports and of project reviews and,
-// with learn, the proposals of learn tasks that nothing is recorded for. The
-// findings come last, those of reports before those of reviews, each the most
-// severe first.
+// with learn, the proposals of learn tasks and the points of release checks
+// that nothing is recorded for. The findings come last, those of reports before
+// those of reviews, each the most severe first. learn holds for every
+// configured repository, so the points need no setting but that of the check.
 func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[string]bool, observe, learn bool) ([]pendingEntry, error) {
 	var out []pendingEntry
 	for _, source := range []struct {
@@ -278,6 +279,13 @@ func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[s
 			return nil, err
 		}
 		out = append(out, findings...)
+	}
+	if learn {
+		points, err := r.pendingCheckPoints(ctx, repo, settled)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, points...)
 	}
 	return out, nil
 }

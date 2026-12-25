@@ -1,5 +1,6 @@
 // The check after a release (#540): the task of the kind release-check a
-// finished release asks for. Nothing here writes to GitHub or to the release.
+// finished release asks for. Nothing here writes to GitHub or to the release;
+// releasecheckproposal.go proposes the faults of its report.
 
 package dispatcher
 
@@ -53,10 +54,7 @@ func (r *Reactor) startCheck(ctx context.Context, held store.Held, ref store.Ite
 // releaseCheckInput is what the prompt of the check says at {input}: the
 // version of the release and where the instructions of the repository are.
 func releaseCheckInput(st flow.ReleaseState, commit, file string) string {
-	version := st.Version
-	if version == "" && st.Candidate != nil {
-		version = st.Candidate.Version
-	}
+	version := releasedVersion(st)
 	out := "The release has no version tag."
 	if version != "" {
 		out = "The released version is " + oneLine(version) + "."
@@ -66,4 +64,22 @@ func releaseCheckInput(st flow.ReleaseState, commit, file string) string {
 		out += " The release: " + oneLine(st.ReleaseURL)
 	}
 	return out + fmt.Sprintf("\n\nThe instructions of the repository for this check are in the file `%s`.", file)
+}
+
+// releasedVersion is the version of a release: the tag of its release run, else
+// that of its candidate, else empty.
+func releasedVersion(st flow.ReleaseState) string {
+	if st.Version == "" && st.Candidate != nil {
+		return st.Candidate.Version
+	}
+	return st.Version
+}
+
+// releasedCommit is the commit a release published: that of its merge, else the
+// one it took, as the flow gives it to the check.
+func releasedCommit(st flow.ReleaseState) string {
+	if st.Merge != "" {
+		return st.Merge
+	}
+	return st.Commit
 }
