@@ -238,9 +238,7 @@ What a stopped session committed and did not push stays on the machine and does 
 
 The worker tells the dispatcher how many worktrees it keeps, how much disk their files use and the `<job>-<lease>` of each, so that [`partition status`](running.md#read-the-state) and the web app show it. It counts them after the cleanup at its start, after the cleanup of each session, after a change of its paths and every 15 minutes, the last so that a worktree a person removed leaves the figures. When one changed it registers again; its leases stay. The count runs beside pulls, heartbeats and the preparation of worktrees and takes no lock of a clone. A worktree that disappears meanwhile is left out; one whose session still runs or whose cleanup is still to come is not counted. A count that fails is logged (`kept worktrees not counted`), and the worker then reports neither figure and no list until a later one succeeds.
 
-The dispatcher knows the item of each `<job>-<lease>`, and names it in the [list of the read side](read.md#kept-worktrees): on the page of the workers in the web app and with `partition status --kept`. A worktree whose item is merged, or ended with its issue closed, is marked **safe to remove**: its kept commits are of no use. The list is that of the worktrees only; a kept branch without a worktree is not in it, and `partition worker kept list` shows it. Removing stays with you:
-
-To see and remove them, on the machine of the worker:
+The dispatcher knows the item of each `<job>-<lease>`, and names it in the [list of the read side](read.md#kept-worktrees): on the page of the workers in the web app and with `partition status --kept`. A worktree whose item is merged, or ended with its issue closed, is marked **safe to remove**: its kept commits are of no use. The list is that of the worktrees only; a kept branch without a worktree is not in it, and `partition worker kept list` shows it. Removing stays with you. To see and remove them, on the machine of the worker:
 
 ```sh
 partition worker kept list --config worker.yaml           # --json: one JSON object

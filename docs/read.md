@@ -92,7 +92,7 @@ Each worker of the state has `follows_settings`: whether it named, at its last r
 | `ended` | The item |
 | :-- | :-- |
 | `merged` | is merged |
-| `closed` | ended with its issue closed: it is in the step `closed` or, a [report](flow.md#the-report-flow), in `done`, or it is handed over or taken back and its issue was closed after its last acceptance |
+| `closed` | ended with its issue closed: it is in the step `closed` or, a [report](flow.md#the-report-flow), in `done`, or it is handed over or taken back and its issue was closed after its last acceptance and after its merge was last [taken back](flow.md#a-merge-that-is-taken-back), which opens the issue again |
 
 It is absent for every other item, also for a task and a release. An entry has `job` and `lease` alone when the dispatcher does not know the lease, when the lease was not held by a worker of the same user, or when the reader may not see the item. A registration names at most 1000, so `kept_worktrees` can be larger than the list. A worker of an older version names none, and the list is absent. Nothing is removed by the dispatcher: a person removes a worktree with [`partition worker kept remove`](worker.md#kept-branches) on its machine.
 

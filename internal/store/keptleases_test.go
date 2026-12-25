@@ -20,8 +20,12 @@ func TestTheStateNamesTheItemOfEachKeptWorktreeAndWhetherItEnded(t *testing.T) {
 	happened := func(ref ItemRef, typ string) {
 		t.Helper()
 		seen++
+		source := SourceGitHub
+		if typ == eventItemReverted {
+			source = SourceDispatcher
+		}
 		if _, _, err := e.store.AppendEvent(e.ctx, NewEvent{
-			Source: SourceGitHub, Key: fmt.Sprintf("kept/%d", seen), Type: typ, Item: &ref,
+			Source: source, Key: fmt.Sprintf("kept/%d", seen), Type: typ, Item: &ref,
 			Payload: json.RawMessage(fmt.Sprintf(`{"title":"Issue %d"}`, ref.Number)),
 		}); err != nil {
 			t.Fatal(err)
@@ -61,6 +65,9 @@ func TestTheStateNamesTheItemOfEachKeptWorktreeAndWhetherItEnded(t *testing.T) {
 	open := of(6, "implement")
 	handover := of(7, "handover")
 	report := of(8, "done", EventItemClosed)
+	// A merge taken back opens the issue again: only a later close counts.
+	reverted := of(9, "new", "item.withdrawn", EventItemClosed, eventItemReverted)
+	closedAfter := of(10, "new", EventItemClosed, eventItemReverted, EventItemClosed)
 	task := leased(mac, "owner", ItemRef{Repo: repo, Number: 1, Kind: KindTask}, "done")
 	theirs := leased(bob, "bob", ItemRef{Repo: "bob/tools", Number: 9}, "merged")
 	// A lease that is none, and a lease with the job of another.
@@ -75,7 +82,7 @@ func TestTheStateNamesTheItemOfEachKeptWorktreeAndWhetherItEnded(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	register(mac, merged, closed, handedOver, again, takenBack, open, handover, report, task, theirs, unknown, mixed)
+	register(mac, merged, closed, handedOver, again, takenBack, open, handover, report, reverted, closedAfter, task, theirs, unknown, mixed)
 	// Another worker of the user may share the clones of the first.
 	register(box, merged)
 
@@ -112,6 +119,8 @@ func TestTheStateNamesTheItemOfEachKeptWorktreeAndWhetherItEnded(t *testing.T) {
 		named(open, issue(6), ""),
 		named(handover, issue(7), ""),
 		named(report, issue(8), protocol.EndedClosed),
+		named(reverted, issue(9), ""),
+		named(closedAfter, issue(10), protocol.EndedClosed),
 		named(task, ItemRef{Repo: repo, Number: 1, Kind: KindTask}, ""),
 		// Of another user: not even for a reader who sees all.
 		{KeptLease: theirs},

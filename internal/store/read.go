@@ -635,8 +635,8 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 //
 // An item ended with its issue closed when it is in the step closed or done (a
 // report, whose issue the dispatcher closed), or was never to go on (handover,
-// or new and taken back) and the last of acceptance and close of its issue is
-// the close.
+// or new and taken back) and the last of acceptance, close of its issue and a
+// merge taken back, which opens the issue again, is the close.
 func readKeptTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, workers []WorkerState) error {
 	ids := make([]int64, len(workers))
 	at := make(map[int64]*WorkerState, len(workers))
@@ -661,7 +661,7 @@ func readKeptTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, wor
 					WHEN i.step IN ('closed', 'done') THEN $9
 					WHEN i.step IN ('handover', 'new') AND (SELECT e.type FROM events e
 						WHERE e.item_repo = l.item_repo AND e.item_number = l.item_number AND e.item_kind = l.item_kind
-							AND e.source = $5 AND e.type IN ($6, $7)
+							AND (e.source = $5 AND e.type IN ($6, $7) OR e.source = $10 AND e.type = $11)
 						ORDER BY e.position DESC LIMIT 1) = $7 THEN $9
 					ELSE ''
 				END AS ended
@@ -674,7 +674,7 @@ func readKeptTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, wor
 		) x ON true
 		WHERE w.id = ANY($4)
 		ORDER BY w.id, k.nth`, reader.All, reader.User, users, ids, SourceGitHub, EventItemAccepted,
-		EventItemClosed, protocol.EndedMerged, protocol.EndedClosed)
+		EventItemClosed, protocol.EndedMerged, protocol.EndedClosed, SourceDispatcher, eventItemReverted)
 	if err != nil {
 		return err
 	}
@@ -692,6 +692,10 @@ func readKeptTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, wor
 	})
 	return err
 }
+
+// The type of the event of a merge taken back, events.ItemReverted: that
+// package imports this one.
+const eventItemReverted = "item.reverted"
 
 // The types of the events of a base, events.BaseRed and events.BaseGreen: that
 // package imports this one.
