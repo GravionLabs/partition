@@ -78,8 +78,24 @@ func TestTheDocumentedFindingsAreValid(t *testing.T) {
 	if len(found) != 4 {
 		t.Fatal("no example of the findings or of the events of an item")
 	}
-	if err := ValidateReadFindings([]byte(found[1][1])); err != nil {
+	example := found[1][1]
+	if err := ValidateReadFindings([]byte(example)); err != nil {
 		t.Error(err)
+	}
+	if !strings.Contains(example, `"evidence"`) {
+		t.Error("the example of the findings names no evidence")
+	}
+	for name, body := range map[string]string{
+		"an unknown field of evidence": strings.Replace(example, `"criterion"`, `"code": "x", "criterion"`, 1),
+		"evidence without met":         strings.Replace(example, `"met": false, `, ``, 1),
+		"evidence without a criterion": strings.Replace(example, `"criterion": "1 the total counts the discount", `, ``, 1),
+	} {
+		if body == example {
+			t.Fatalf("%s changes nothing", name)
+		}
+		if err := ValidateReadFindings([]byte(body)); err == nil {
+			t.Errorf("%s is taken", name)
+		}
 	}
 	if err := ValidateReadItemEvents([]byte(found[2][1])); err != nil {
 		t.Error(err)
@@ -121,6 +137,24 @@ func TestTheDocumentedTrendsAreValid(t *testing.T) {
 		if err := ValidateReadTrends([]byte(body)); err == nil {
 			t.Errorf("%s is taken", name)
 		}
+	}
+}
+
+func TestTheDocumentedReportIsValid(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/read.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, _ := strings.Cut(string(doc), "\n## Report of a period\n")
+	found := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindStringSubmatch(section)
+	if found == nil {
+		t.Fatal("no example of the report")
+	}
+	if err := ValidateReadReport([]byte(found[1])); err != nil {
+		t.Error(err)
+	}
+	if err := ValidateReadReport([]byte(strings.Replace(found[1], `"number": 7,`, `"number": 7, "handover_reason": "x",`, 1))); err == nil {
+		t.Error("a reason of a handover is taken")
 	}
 }
 

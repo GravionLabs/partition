@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strconv"
 	"strings"
@@ -214,6 +215,24 @@ const (
 //go:embed prompts/*.md
 var prompts embed.FS
 
+// promptFiles is where a default prompt is read; a test replaces it.
+var promptFiles fs.FS = prompts
+
+// Prompt returns the prompt of a role: the one the policy holds, else, with
+// PromptsAtJob, the default of the running version. So an item keeps no copy
+// of a default and gets a changed one with its next session. It is "" for a
+// role without either.
+func (p Policy) Prompt(role string) string {
+	if text := p.Prompts[role]; text != "" || !p.PromptsAtJob {
+		return text
+	}
+	data, err := fs.ReadFile(promptFiles, "prompts/"+role+".md")
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
@@ -228,11 +247,11 @@ func DefaultPrompts() map[string]string {
 }
 
 // DefaultPolicy returns the policy of the default flow for a user and a base
-// branch, with the prompts of internal/flow/prompts.
+// branch. It holds no prompt: Prompt reads a default when a job is made.
 func DefaultPolicy(user, base string) Policy {
 	return Policy{
 		User: user, Base: base, Harness: DefaultHarness, Tier: DefaultTier, StrongTier: DefaultStrongTier,
-		Budget: DefaultBudget, ConflictBudget: DefaultConflictBudget, StrongFrom: DefaultStrongFrom, Prompts: DefaultPrompts(),
+		Budget: DefaultBudget, ConflictBudget: DefaultConflictBudget, StrongFrom: DefaultStrongFrom, Prompts: map[string]string{}, PromptsAtJob: true,
 		MergeMethod: DefaultMergeMethod, ChecksTimeoutMinutes: DefaultChecksTimeoutMinutes, MergeAttempts: DefaultMergeAttempts,
 		BaseTimeoutMinutes: DefaultBaseTimeoutMinutes,
 	}
@@ -704,8 +723,8 @@ func (d *decider) harness(role string) string {
 
 // job builds a session of a role with the prompt of the policy.
 func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
-	text, ok := d.policy.Prompts[role]
-	if !ok || strings.TrimSpace(text) == "" {
+	text := d.policy.Prompt(role)
+	if strings.TrimSpace(text) == "" {
 		return Job{}, false
 	}
 	pull := ""

@@ -16,6 +16,7 @@ import { type Days, periods, ranges } from "../dashboard/figures";
 import type { ReadTask, ReadWritten } from "../data/read";
 import { StateStore } from "../data/state.store";
 import { Ago } from "../room/ago";
+import { FilterSelect } from "../room/filter-select";
 import { number } from "../room/format";
 import { KeepFocus } from "../room/keep-focus";
 import { injectNow, injectRepoFilter } from "../room/page";
@@ -31,6 +32,7 @@ import { kindSentences, pageTasks, sameTask, showCommand } from "./tasks";
   selector: "app-tasks-page",
   imports: [
     Ago,
+    FilterSelect,
     HxButton,
     HxPageHeader,
     HxTag,
@@ -49,20 +51,6 @@ import { kindSentences, pageTasks, sameTask, showCommand } from "./tasks";
       display: flex;
       flex-wrap: wrap;
       gap: 0 var(--h-space-6);
-    }
-    .period {
-      display: flex;
-      align-items: center;
-      gap: var(--h-space-2);
-      margin-bottom: var(--h-space-4);
-    }
-    select {
-      min-height: 2.5rem;
-      font: inherit;
-      color: var(--h-text-color);
-      background: var(--h-content-background);
-      border: 1px solid var(--h-content-border-color);
-      border-radius: var(--h-border-radius-md);
     }
     h2 {
       margin: var(--h-space-6) 0 var(--h-space-3);
@@ -115,17 +103,14 @@ import { kindSentences, pageTasks, sameTask, showCommand } from "./tasks";
     <hx-page-header title="Tasks" subtitle="What runs beside the deliveries?" />
     @if (store.state()) {
       <div class="filters">
-        <div class="period">
-          <label for="days">Period of ended tasks</label>
-          <select id="days" (change)="period($any($event.target).value)">
-            @for (length of periods; track length) {
-              <option [value]="length" [selected]="length === days()">
-                Last {{ number(length) }} days
-              </option>
-            }
-          </select>
-        </div>
         <app-repo-filter [repo]="filter.repo()" [repos]="repos()" />
+        <app-filter-select
+          name="days"
+          label="Period of ended tasks"
+          [options]="periods"
+          [value]="'' + days()"
+          (picked)="period($event)"
+        />
       </div>
       @if (missing()) {
         <p role="status">The state names no such task.</p>
@@ -258,7 +243,10 @@ export class TasksPage {
   protected readonly store = inject(StateStore);
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
-  protected readonly periods = periods;
+  protected readonly periods = periods.map((days) => ({
+    value: String(days),
+    label: `Last ${number(days)} days`,
+  }));
   protected readonly number = number;
   protected readonly command = showCommand;
   private readonly route = inject(ActivatedRoute);

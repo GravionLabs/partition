@@ -311,7 +311,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.version` | integer | latest | the version of the flow new items start on; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles` | map | none | what changes for the sessions of a role |
 | `flows.<name>.roles.<role>` | section | none | one role |
-| `flows.<name>.roles.<role>.prompt` | string | of the flow | a prompt file. The placeholders are in [flow.md](flow.md) |
+| `flows.<name>.roles.<role>.prompt` | string | of the flow | a prompt file. The placeholders are in [flow.md](flow.md). An item keeps the text it was accepted with; without the key a job reads the default of the running version ([flow.md](flow.md)) |
 | `flows.<name>.roles.<role>.tier` | string | of the flow | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
 | `flows.<name>.roles.<role>.harness` | string | `claude` | the harness of the sessions of the role |
 | `flows.<name>.budget` | integer | `5` | worker sessions per item |

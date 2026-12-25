@@ -1,0 +1,99 @@
+// GET /v1/report (docs/read.md): the quality and disturbance figures of a
+// period, kept as the totals are.
+
+package dispatcher
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/report"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+func (s *Server) periodReport(w http.ResponseWriter, r *http.Request) {
+	if reader, _, ok := s.reader(w, r); ok {
+		s.writeReport(w, r, reader)
+	}
+}
+
+// writeReport answers GET /v1/report for a reader, on either listener.
+func (s *Server) writeReport(w http.ResponseWriter, r *http.Request, reader store.Reader) {
+	s.writePeriod(w, r, reader, &s.keptReports,
+		func(ctx context.Context, p keptPeriod) ([]byte, error) {
+			out, err := s.readReport(ctx, s.store, reader, p.users, p.since, p.until, p.repo)
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(readReport(out, protocol.ReadReport{
+				Version: protocol.ReadVersion, Since: p.since, Until: p.until, Repo: p.repo, ReadAt: p.readAt,
+			}))
+		})
+}
+
+// readReport adds to out the figures of r that a reader is sent: no text of a
+// finding and no reason of a handover.
+func readReport(r report.Report, out protocol.ReadReport) protocol.ReadReport {
+	t, d := r.Totals, r.Defects
+	out.Merged, out.MergedByHand, out.Reverted = t.Merged, t.MergedByHand, t.Reverted
+	out.Handovers, out.Conflicts = t.Handovers, t.Conflicts
+	out.RepairSessions, out.RepairsGaveBack = t.Repairs.Sessions, t.Repairs.GaveBack
+	out.StoppedSessions, out.LeaseLosses = t.Stopped, t.LeaseLosses
+	out.FaultsAfterMerge, out.ItemsWithFault = d.Faults, d.ItemsWithFault
+	out.MedianMergeToReportSeconds = wholeSeconds(d.MedianAfterMerge)
+
+	bugs := func(faults []report.Fault) []protocol.ReadReportBug {
+		list := []protocol.ReadReportBug{}
+		for _, f := range faults {
+			list = append(list, protocol.ReadReportBug{
+				Repo: f.Repo, Issue: f.Issue, Item: f.Item, MergeToReportSeconds: wholeSeconds(f.AfterMerge),
+			})
+		}
+		return list
+	}
+	out.Faults, out.UnknownCauses, out.WithoutCause = bugs(d.List), bugs(d.Unknown), bugs(d.WithoutCause)
+
+	out.Bases = []protocol.ReadReportBase{}
+	for _, b := range r.Bases {
+		out.Bases = append(out.Bases, protocol.ReadReportBase{
+			Repo: b.Repo, RedTimes: b.Times, RedSeconds: *wholeSeconds(&b.Red), RedAtEnd: b.RedAtEnd,
+		})
+	}
+	out.FlakyChecks = []protocol.ReadReportFlaky{}
+	for _, f := range r.Flaky {
+		out.FlakyChecks = append(out.FlakyChecks, protocol.ReadReportFlaky{
+			Repo: f.Repo, Check: f.Check, Commits: f.Commits, FixSessions: f.FixSessions,
+		})
+	}
+
+	rates := r.Rates
+	out.Rates = protocol.ReadReportRates{
+		FirstRoundReviews: rates.FirstRoundReviews, FirstRoundApprovals: rates.FirstRoundApprovals,
+		FirstRoundApprovalShare: rates.FirstRoundApprovalShare, ReviewRoundsPerItem: rates.ReviewRoundsPerItem,
+		HandoverRate: rates.HandoverRate, HandoverCodes: []protocol.ReadReportCode{},
+		FaultsPerMergedItem: rates.FaultsPerMergedItem, CostPerMergedItemUSD: rates.CostPerMergedItemUSD,
+		CostSessions: protocol.ReadCoverage{Known: rates.CostSessions.Known, Sessions: rates.CostSessions.Sessions},
+	}
+	if rates.NewFindings != nil {
+		out.Rates.NewFindings = []protocol.ReadReportKind{}
+		for _, k := range rates.NewFindings {
+			out.Rates.NewFindings = append(out.Rates.NewFindings,
+				protocol.ReadReportKind{Kind: k.Kind, PerMergedItem: k.PerMergedItem})
+		}
+	}
+	for _, c := range rates.HandoverCodes {
+		out.Rates.HandoverCodes = append(out.Rates.HandoverCodes, protocol.ReadReportCode{Code: c.Code, Count: c.Count})
+	}
+
+	out.Items = []protocol.ReadReportItem{}
+	for _, i := range r.Items {
+		out.Items = append(out.Items, protocol.ReadReportItem{
+			Repo: i.Repo, Number: i.Number, Outcome: i.Outcome, LeadSeconds: wholeSeconds(i.Lead),
+			Sessions: i.Sessions, CostUSD: i.Cost.USD, SessionsWithoutCost: i.Cost.Unknown,
+			ReviewRounds: i.ReviewRounds,
+		})
+	}
+	return out
+}

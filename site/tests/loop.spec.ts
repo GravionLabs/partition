@@ -52,7 +52,7 @@ describe('the loop of self-development', () => {
   });
 
   it('has learning built and only the way of the lessons planned', () => {
-    expect(component).toContain("title: 'Learn from findings', by: 'a session a person starts'");
+    expect(component).toContain("title: 'Learn from findings', by: 'by hand or on a rhythm'");
     for (const text of [component, overview, running, readme]) expect(text).not.toMatch(/issues\/(104|152)\b|#(104|152)\b/);
   });
 

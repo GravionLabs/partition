@@ -291,7 +291,7 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 	if policy.User == "" {
 		return t.end(item, ev, taskState{}, StepFailed, "the repository "+item.Repo+" is not configured")
 	}
-	prompt := policy.Prompts[t.Kind]
+	prompt := policy.Prompt(t.Kind)
 	if prompt == "" {
 		return t.end(item, ev, taskState{}, StepFailed, "the policy has no prompt for "+t.Kind)
 	}
@@ -450,18 +450,9 @@ func (Task) decision(item Item, ev Event, st taskState, step, reason string, job
 // and a base.
 func DefaultTaskPolicy(user, base, kind string) Policy {
 	p := DefaultPolicy(user, base)
-	p.Budget, p.Prompts = DefaultTaskBudget, map[string]string{}
-	roles := []string{kind}
-	switch kind {
-	case KindSync:
-		roles = append(roles, RoleSyncReview)
-	case KindProjectReview:
-		roles, p.Budget = append(roles, RoleProjectReviewCheck), DefaultProjectReviewBudget
-	}
-	for _, role := range roles {
-		if data, err := prompts.ReadFile("prompts/" + role + ".md"); err == nil {
-			p.Prompts[role] = string(data)
-		}
+	p.Budget = DefaultTaskBudget
+	if kind == KindProjectReview {
+		p.Budget = DefaultProjectReviewBudget
 	}
 	// Judging a cause takes the strong tier, as a repair does, a plan replaces
 	// planning by hand, an observation judges the system it is part of,

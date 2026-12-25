@@ -15,6 +15,7 @@ import { injectFlows } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { number } from "./format";
 import { Ago } from "./ago";
+import { FilterSelect } from "./filter-select";
 import { GitHubLink } from "./github-link";
 import { KeepFocus } from "./keep-focus";
 import { PriorityMark } from "./priority-mark";
@@ -34,6 +35,7 @@ export const narrowBelow = "(width < 640px)";
   selector: "app-board",
   imports: [
     Ago,
+    FilterSelect,
     GitHubLink,
     HxPageHeader,
     KeepFocus,
@@ -48,21 +50,10 @@ export const narrowBelow = "(width < 640px)";
       display: block;
       min-width: 0;
     }
-    .group {
+    .filters {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      gap: var(--h-space-2);
-      margin-bottom: var(--h-space-4);
-    }
-    select {
-      max-width: 100%;
-      min-height: 2.5rem;
-      font: inherit;
-      color: var(--h-text-color);
-      background: var(--h-content-background);
-      border: 1px solid var(--h-content-border-color);
-      border-radius: var(--h-border-radius-md);
+      gap: 0 var(--h-space-6);
     }
     /*
      * One grid for every lane, so a step keeps its column. Many columns scroll
@@ -201,14 +192,15 @@ export const narrowBelow = "(width < 640px)";
   template: `
     <hx-page-header title="Board" subtitle="Where is every item?" />
     @if (view(); as view) {
-      <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
-      <div class="group">
-        <label for="group">Group by</label>
-        <select id="group" (change)="groupBy($any($event.target).value)">
-          <option value="" [selected]="!group()">Running and waiting</option>
-          <option value="repo" [selected]="group() === 'repo'">Repository</option>
-          <option value="user" [selected]="group() === 'user'">User</option>
-        </select>
+      <div class="filters">
+        <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
+        <app-filter-select
+          name="group"
+          label="Group by"
+          [options]="groupings"
+          [value]="group()"
+          (picked)="groupBy($event)"
+        />
       </div>
       <p>
         <a routerLink="/items" [queryParams]="{ step: 'merged' }" queryParamsHandling="merge"
@@ -353,6 +345,11 @@ export class Board {
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   /** As the address says; another word there is no grouping. */
+  protected readonly groupings = [
+    { value: "", label: "Running and waiting" },
+    { value: "repo", label: "Repository" },
+    { value: "user", label: "User" },
+  ];
   protected readonly group = toSignal(
     inject(ActivatedRoute).queryParamMap.pipe(
       map((query): Grouping => {
@@ -384,7 +381,7 @@ export class Board {
     );
   }
 
-  protected groupBy(group: Grouping): void {
+  protected groupBy(group: string): void {
     void this.router.navigate([], {
       queryParams: { group: group || null },
       queryParamsHandling: "merge",

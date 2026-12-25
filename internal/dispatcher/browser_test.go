@@ -108,7 +108,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 	}
-	b.Eval(`document.querySelector('select').focus()`)
+	b.Eval(`document.querySelector('#repo').focus()`)
 	tab()
 	b.Expect("the keyboard reaches the heading", `document.activeElement === document.querySelector('#needs button')`)
 	tab()
@@ -132,19 +132,15 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		`Math.abs(document.activeElement.getBoundingClientRect().top - window.top150) <= 2`)
 
 	// The filter is in the address.
-	b.Eval(`(() => {
-		const select = document.querySelector('select');
-		select.value = '` + otherRepo + `';
-		select.dispatchEvent(new Event('change'));
-	})()`)
+	b.Eval(`document.querySelector('#repo').click()`)
+	b.Until("the options of the filter", `document.querySelector('[role="option"]') !== null`, 5*time.Second)
+	b.Eval(`[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim() === '` + otherRepo + `').click()`)
 	b.Until("the filter", `new URL(location.href).searchParams.get('repo') === '`+otherRepo+`'
 		&& document.querySelectorAll('app-rows a:not(.poimen)').length === 0`, 5*time.Second)
 
-	b.Eval(`(() => {
-		const select = document.querySelector('select');
-		select.value = '';
-		select.dispatchEvent(new Event('change'));
-	})()`)
+	b.Eval(`document.querySelector('#repo').click()`)
+	b.Until("the options of the filter", `document.querySelector('[role="option"]') !== null`, 5*time.Second)
+	b.Eval(`[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim() === 'All repositories').click()`)
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
@@ -179,10 +175,10 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		b.Call("Page.navigate", map[string]any{"url": app.URL + path})
 		b.Until(path, ready, 30*time.Second)
 		b.Expect("no sideways scrolling of "+path+" at 400 px", `document.documentElement.scrollWidth <= 400`)
-		b.Eval(`[...document.querySelectorAll('select')].pop().focus()`)
+		b.Eval(`document.getElementById([...document.querySelectorAll('app-filter-select label')].pop().htmlFor).focus()`)
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
-		b.Expect("the keyboard goes on into "+path, `!['SELECT', 'BODY'].includes(document.activeElement.tagName)`)
+		b.Expect("the keyboard goes on into "+path, `document.activeElement !== document.body && !document.activeElement.closest('app-filter-select')`)
 		b.Screenshot(path[1:] + "-narrow.png")
 		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 			"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
@@ -943,18 +939,21 @@ func TestTheItemsInABrowser(t *testing.T) {
 	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
 		t.Fatal(err)
 	}
-	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-		for n := 1; n <= 2000; n++ {
-			if err := e.store.PutItem(ctx, tx, store.Item{
-				Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "merged",
-			}); err != nil {
-				return err
+	// In several transactions: each has 10 seconds, too few for all on a loaded machine.
+	const items, batch = 2000, 100
+	for first := 1; first <= items; first += batch {
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			for n := first; n < first+batch; n++ {
+				if err := e.store.PutItem(ctx, tx, store.Item{
+					Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "merged",
+				}); err != nil {
+					return err
+				}
 			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 
 	b := browsertest.Start(t, chrome)
@@ -1110,8 +1109,8 @@ func TestTheDashboardInABrowser(t *testing.T) {
 
 	// Period and repository are in the address, and a reload shows the same.
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/dashboard?days=30&repo=" + otherRepo})
-	b.Until("the address", `document.querySelector('#days')?.value === '30'
-		&& document.querySelector('#repo').value === '`+otherRepo+`'
+	b.Until("the address", `document.querySelector('#days')?.textContent.trim() === 'Last 30 days'
+		&& document.querySelector('#repo').textContent.trim() === '`+otherRepo+`'
 		&& document.querySelectorAll('app-repo-table tbody tr').length === 1`, 30*time.Second)
 	b.Until("the charts of one repository", drawn, 10*time.Second)
 	b.Expect("nothing sideways of one repository", fits)

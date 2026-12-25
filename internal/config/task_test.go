@@ -25,7 +25,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.User != "second" || p.Base != "main" || p.Budget != flow.DefaultTaskBudget || p.Tier != flow.DefaultTier ||
-		p.Harness != flow.DefaultHarness || p.Prompts[flow.KindAnswer] == "" {
+		p.Harness != flow.DefaultHarness || p.Prompt(flow.KindAnswer) == "" {
 		t.Errorf("policy %+v", p)
 	}
 	if _, err := f.TaskPolicy("a/b", flow.KindAnswer); !errors.Is(err, flow.ErrRepoNotConfigured) {
@@ -37,7 +37,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err = f.TaskPolicy("GravionLabs/other", flow.KindAnswer)
-	if err != nil || p.Tier != "strong" || p.Harness != "copilot" || p.Budget != 1 || p.Prompts[flow.KindAnswer] != "Do {repo}#{item}." {
+	if err != nil || p.Tier != "strong" || p.Harness != "copilot" || p.Budget != 1 || p.Prompt(flow.KindAnswer) != "Do {repo}#{item}." {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	for entry, want := range map[string]string{
@@ -164,7 +164,7 @@ func TestTheTierOfARefinementIsStrongUnlessSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.Tier != tier || p.Prompts[flow.KindRefine] == "" {
+		if p.Tier != tier || p.Prompt(flow.KindRefine) == "" {
 			t.Errorf("%q: tier %s", entry, p.Tier)
 		}
 	}
@@ -180,7 +180,7 @@ func TestTheTierOfAProjectReviewIsStrongUnlessSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.Tier != tier || p.Budget != flow.DefaultProjectReviewBudget || p.Prompts[flow.RoleProjectReviewCheck] == "" {
+		if p.Tier != tier || p.Budget != flow.DefaultProjectReviewBudget || p.Prompt(flow.RoleProjectReviewCheck) == "" {
 			t.Errorf("%q: tier %s, budget %d", entry, p.Tier, p.Budget)
 		}
 	}

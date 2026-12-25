@@ -12,7 +12,7 @@ interface Node { y: number; title: string; by: string; person?: boolean; planned
 const x = 80;
 const w = 210;
 const nodes: Node[] = [
-  { y: 10, title: 'Observe', by: 'a session a person starts' },
+  { y: 10, title: 'Observe', by: 'by hand or on a rhythm' },
   { y: 100, title: 'Issue', by: 'a person marks it ready', person: true },
   { y: 250, title: 'Delivery', by: 'the diagram above, as one box' },
   { y: 490, title: 'Candidate and test', by: 'workflows build, a session tries' },
@@ -23,7 +23,7 @@ const nodes: Node[] = [
 // These boxes lie beside the line from observe to compare.
 const beside: Node[] = [
   { y: 176, title: 'Ready within limits', by: 'planned: #226, #297', planned: true },
-  { y: 326, title: 'Learn from findings', by: 'a session a person starts' },
+  { y: 326, title: 'Learn from findings', by: 'by hand or on a rhythm' },
   { y: 400, title: 'Lessons for sessions', by: 'planned: #153', planned: true },
 ];
 const hexagon = (left: number, top: number, width: number, height: number, tip: number) =>
