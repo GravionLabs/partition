@@ -225,3 +225,35 @@ func TestTheStateShowsAReleasedHandoverAsWaitingForItsBlockers(t *testing.T) {
 		t.Errorf("blocked %+v", state.BlockedIssues)
 	}
 }
+
+func TestAMergedItemWhoseLabelCameBackIsStillWatched(t *testing.T) {
+	source := &blockedSource{}
+	opts := repairOff()
+	opts.BlockedOf = source.of
+	e := newReactEnv(t, opts)
+	review := e.toReview()
+	e.finish(review, `{"verdict":"unknown"}`)
+	e.react()
+	e.withdraw()
+	e.react()
+	source.blockers = []string{repo + "#3"}
+	e.react()
+	source.blockers = nil
+	e.react()
+	e.react()
+	if !e.labeled() || e.wrote(fake.WriteMark) != 1 {
+		t.Fatalf("labeled %v, %d marks", e.labeled(), e.wrote(fake.WriteMark))
+	}
+
+	if _, err := e.host.Merge(e.ctx, repo, 12, headA, "squash"); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	got, err := e.store.WatchedItems(e.ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.step() != flow.StepMerged || !e.labeled() || !slices.Equal(got, []int{7}) {
+		t.Errorf("step %s, labeled %v, watched %v", e.step(), e.labeled(), got)
+	}
+}
