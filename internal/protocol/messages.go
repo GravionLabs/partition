@@ -58,6 +58,8 @@ const (
 	// ResultCandidateReport is what the test of a release candidate reports
 	// (ADR 0008).
 	ResultCandidateReport = "candidate_report"
+	// ResultReleasePoints is what the check after a release reports.
+	ResultReleasePoints = "release_points"
 	// ResultProposals is the result of a learn task.
 	ResultProposals = "proposals"
 	// ResultInvestigation is the report of a session of the report flow.
@@ -456,6 +458,20 @@ type CandidateReportResult struct {
 	Commit string           `json:"commit"`
 	Items  []CandidateItem  `json:"items"`
 	Faults []CandidateFault `json:"faults"`
+}
+
+// ReleaseCheckResult is the result shape release_points. Its schema refuses
+// unknown fields.
+type ReleaseCheckResult struct {
+	Points []ReleaseCheckPoint `json:"points"`
+}
+
+// ReleaseCheckPoint is one point of the check after a release: whether it
+// holds and what the session saw.
+type ReleaseCheckPoint struct {
+	Point string `json:"point"`
+	Holds bool   `json:"holds"`
+	Saw   string `json:"saw"`
 }
 
 // CommitsResult is the result shape commits.

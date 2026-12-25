@@ -1,6 +1,8 @@
 package flow_test
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,5 +39,42 @@ func TestAReleaseRunThatCannotBeFollowedAsksAPerson(t *testing.T) {
 				t.Errorf("%s: %q", step, got.Waiting)
 			}
 		})
+	}
+}
+
+func TestOnlyAReleaseThatEndsAsReleasedStartsTheCheck(t *testing.T) {
+	policy := flow.Policy{User: "u", Release: &flow.ReleaseSettings{Check: "docs/release-check.md"}}
+	data, err := json.Marshal(flow.ReleaseState{Commit: "c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := flow.Event{Source: flow.SourceDispatcher, Type: flow.EventReleaseStop, Time: time.Unix(0, 0)}
+	d := flow.ReleaseV2{}.Decide(flow.Item{Repo: "a/b", Number: 3, Step: flow.StepApproval, State: data}, stop, policy)
+	if d.Step != flow.StepStopped || slices.ContainsFunc(d.Actions, func(a flow.Action) bool { return a.Kind == flow.ActionStartCheck }) {
+		t.Errorf("%+v", d)
+	}
+}
+
+func TestAReleaseCheckWithoutAReportFails(t *testing.T) {
+	task := flow.Task{Kind: flow.KindReleaseCheck}
+	for result, want := range map[string]string{
+		`{"points":[{"point":"p","holds":false,"saw":"s"}]}`: flow.StepDone,
+		`{"points":[]}`:         flow.StepFailed,
+		`{"verdict":"approve"}`: flow.StepFailed,
+	} {
+		policy := flow.DefaultTaskPolicy("owner", "main", flow.KindReleaseCheck)
+		item := flow.Item{Repo: "acme/widgets", Number: 7, Step: flow.StepNew}
+		var d flow.Decision
+		for _, ev := range []flow.Event{
+			{Type: flow.EventTaskRequested, Payload: json.RawMessage(`{"input":"v1"}`)},
+			{Type: flow.EventJobResult, Payload: json.RawMessage(`{"outcome":"succeeded","result":` + result + `}`)},
+		} {
+			ev.Source = flow.SourceDispatcher
+			d = task.Decide(item, ev, policy)
+			item = flow.Apply(item, d)
+		}
+		if d.Step != want {
+			t.Errorf("%s: %s, want %s", result, d.Step, want)
+		}
 	}
 }
