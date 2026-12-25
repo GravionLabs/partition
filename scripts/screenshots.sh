@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # Takes the pictures of the web app in docs/images/ from a demo with invented
-# data. Take them again after every change of the web app (web/) or of the data
-# of the demo (internal/demo/), and commit them; CI does not compare them. They
-# are taken with the locale en-US and the time zone UTC, not those of the machine.
-# Usage: screenshots.sh
+# data. After a change of the web app (web/) or of the data of the demo
+# (internal/demo/), name the pages whose look the change altered and commit only
+# their pictures; CI does not compare them. After a conflict in a picture, take
+# the file of the base and retake your own pages. The pictures are taken with the
+# locale en-US and the time zone UTC, not those of the machine.
+# Usage: screenshots.sh [<page>...]
+# The pages are control-room, board, items, releases, workers, settings,
+# item-handed-over and item-merged-by-person; each is taken in every theme and width it has.
+# Without a page all are taken. No other file of the target is written.
 # Needs Docker with Compose, Go, Chrome and, to build the image, Node.js with
 # npm. It starts a demo in a project of its own on a free port and removes it
 # again, also when it fails; a demo that already runs is not touched.
@@ -13,10 +18,18 @@
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-if [[ $# -gt 0 ]]; then
-	echo "usage: screenshots.sh" >&2
-	exit 2
-fi
+# The pages of picturePages in deploy/screenshots_test.go; a test compares them.
+pages="control-room board items releases workers settings item-handed-over item-merged-by-person"
+for name in "$@"; do
+	known=
+	for page in $pages; do
+		[[ "$name" != "$page" ]] || known=1
+	done
+	if [[ -z "$known" ]]; then
+		echo "screenshots: no page \"$name\"; the pages are: $pages" >&2
+		exit 2
+	fi
+done
 fail() {
 	echo "screenshots: $*" >&2
 	exit 1
@@ -78,7 +91,7 @@ user=$(sed -n 's/^ *User: *//p' <<<"$started")
 password=$(sed -n 's/^ *Password: *//p' <<<"$started")
 
 (cd "$repo" && PARTITION_CHROME=$chrome PARTITION_PICTURES_ADDRESS=$address PARTITION_PICTURES_USER=$user \
-	PARTITION_PICTURES_PASSWORD=$password PARTITION_PICTURES_DIR=$pictures \
+	PARTITION_PICTURES_PASSWORD=$password PARTITION_PICTURES_DIR=$pictures PARTITION_PICTURES_PAGES="$*" \
 	go test -count=1 -run '^TestTakeScreenshots$' ./deploy) >&2
 
 out=${PARTITION_SCREENSHOTS_DIR:-$repo/docs/images}
