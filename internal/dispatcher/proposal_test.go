@@ -26,6 +26,8 @@ type proposeEnv struct {
 
 // lateProposals is the fake tracker of an environment, known once it exists.
 type lateProposals struct {
+	// reads counts the calls of Proposals.
+	reads int
 	*fake.Tracker
 	// cut makes one issue be written and then fail, as when the dispatcher
 	// stops before its record.
@@ -39,6 +41,7 @@ type lateProposals struct {
 
 func (l *lateProposals) Proposals(ctx context.Context, repo string, names []string, known []int) ([]events.ProposalIssue, error) {
 	l.asked = names
+	l.reads++
 	return l.Tracker.Proposals(ctx, repo, names, known)
 }
 

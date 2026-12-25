@@ -925,8 +925,8 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 		}{{"run_cost_usd", spec.RunCostUSD}, {"week_cost_usd", spec.WeekCostUSD}} {
 			switch v := limit.value; {
 			case v == nil:
-			case kind != flow.KindObserve && kind != flow.KindProjectReview:
-				return fmt.Errorf("%s.%s: only the kinds %s and %s have this limit", key, limit.name, flow.KindObserve, flow.KindProjectReview)
+			case kind != flow.KindObserve && kind != flow.KindProjectReview && kind != flow.KindLearn:
+				return fmt.Errorf("%s.%s: only the kinds %s, %s and %s have this limit", key, limit.name, flow.KindObserve, flow.KindLearn, flow.KindProjectReview)
 			case !(*v > 0) || math.IsInf(*v, 1):
 				return fmt.Errorf("%s.%s: is a positive amount", key, limit.name)
 			}
@@ -954,10 +954,13 @@ func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 }
 
 // TaskCostLimits returns the limits of the known cost of one task of a kind and
-// of those of 7 days, of the kind observe or project-review.
+// of those of 7 days, of the kind observe, learn or project-review.
 func (f *File) TaskCostLimits(kind string) (run, week float64) {
 	run, week = flow.DefaultObserveRunCostUSD, flow.DefaultObserveWeekCostUSD
-	if kind == flow.KindProjectReview {
+	switch kind {
+	case flow.KindLearn:
+		run, week = flow.DefaultLearnRunCostUSD, flow.DefaultLearnWeekCostUSD
+	case flow.KindProjectReview:
 		run, week = flow.DefaultProjectReviewRunCostUSD, flow.DefaultProjectReviewWeekCostUSD
 	}
 	spec := f.Tasks[kind]

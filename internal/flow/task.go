@@ -65,6 +65,9 @@ const (
 const (
 	DefaultObserveRunCostUSD  = 5.0
 	DefaultObserveWeekCostUSD = 20.0
+	// The limits of KindLearn are those of KindObserve.
+	DefaultLearnRunCostUSD  = DefaultObserveRunCostUSD
+	DefaultLearnWeekCostUSD = DefaultObserveWeekCostUSD
 )
 
 // The same of KindProjectReview, whose sessions cost more.

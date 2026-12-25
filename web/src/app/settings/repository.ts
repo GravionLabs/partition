@@ -45,7 +45,9 @@ export interface Repository {
 }
 
 export interface Rhythm {
-  every_weeks: number;
+  /** One of the two is set; a project review has weeks. */
+  every_days?: number;
+  every_weeks?: number;
   at: string;
   time_zone: string;
 }
@@ -134,7 +136,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   releaseWorkflow: r.release?.release_workflow ?? '',
   test: r.release?.test !== false,
   testNeeds: r.release?.test_needs?.join(', ') ?? '',
-  reviewEvery: r.rhythms?.[reviewKind]?.every_weeks.toString() ?? '',
+  reviewEvery: r.rhythms?.[reviewKind]?.every_weeks?.toString() ?? '',
   reviewAt: r.rhythms?.[reviewKind]?.at ?? '',
   reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? '',
 });
@@ -198,6 +200,22 @@ export function repositoryChanges(from: Repository, draft: RepositoryDraft): Par
         JSON.stringify(value) !== JSON.stringify(before[key as keyof typeof before]),
     ),
   );
+}
+
+/**
+ * What a change leaves of what holds. A form knows the review rhythm alone, so the rhythms of the
+ * other kinds stay as they are.
+ */
+export function withChanges(current: Repository, changes: Partial<Repository>): Repository {
+  const next = { ...current, ...changes };
+  if ('rhythms' in changes) {
+    const rhythms = { ...current.rhythms, ...changes.rhythms };
+    if (!changes.rhythms?.[reviewKind]) {
+      delete rhythms[reviewKind];
+    }
+    next.rhythms = Object.keys(rhythms).length ? rhythms : null;
+  }
+  return next;
 }
 
 export function describeRepository(r: Repository | null): string[] {

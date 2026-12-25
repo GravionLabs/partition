@@ -106,11 +106,29 @@ func TestTheCostLimitsOfAnObservation(t *testing.T) {
 	for entry, want := range map[string]string{
 		"observe: {run_cost_usd: 0}":     "tasks.observe.run_cost_usd: is a positive amount",
 		"observe: {week_cost_usd: .inf}": "tasks.observe.week_cost_usd: is a positive amount",
-		"answer: {run_cost_usd: 1}":      "only the kinds observe and project-review",
+		"answer: {run_cost_usd: 1}":      "only the kinds observe, learn and project-review",
 	} {
 		if _, err := load("tasks:\n  " + entry + "\n"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", entry, err, want)
 		}
+	}
+}
+
+func TestTheCostLimitsOfALearnTask(t *testing.T) {
+	load := func(tasks string) *File {
+		t.Helper()
+		f, err := LoadMoved(writeFile(t, validFile+tasks), flow.Builtin())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	if run, week := load("").TaskCostLimits(flow.KindLearn); run != 5 || week != 20 {
+		t.Errorf("by default %v, %v", run, week)
+	}
+	f := load("tasks:\n  learn: {run_cost_usd: 2, week_cost_usd: 6}\n")
+	if run, week := f.TaskCostLimits(flow.KindLearn); run != 2 || week != 6 {
+		t.Errorf("set %v, %v", run, week)
 	}
 }
 

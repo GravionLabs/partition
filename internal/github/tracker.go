@@ -197,18 +197,24 @@ func markedHash(body string) string {
 	return ""
 }
 
-// markHolds reports whether the ready marker that counts holds the hash. A failed read is an error, never "no mark": a
-// withdrawal cannot be taken back.
-func (c *Client) markHolds(ctx context.Context, repo string, number int, hash string, released releases) (bool, error) {
+// mark returns the hash of the ready marker that counts, empty without one. A
+// failed read is an error, never "no mark": a withdrawal cannot be taken back.
+func (c *Client) mark(ctx context.Context, repo string, number int, released releases) (string, error) {
 	comments, err := c.comments(ctx, repo, number)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	i, err := c.countingMark(ctx, repo, comments, released)
 	if err != nil || i < 0 {
-		return false, err
+		return "", err
 	}
-	return markedHash(comments[i].Body) == hash, nil
+	return markedHash(comments[i].Body), nil
+}
+
+// markHolds reports whether the ready marker that counts holds the hash.
+func (c *Client) markHolds(ctx context.Context, repo string, number int, hash string, released releases) (bool, error) {
+	marked, err := c.mark(ctx, repo, number, released)
+	return err == nil && marked != "" && marked == hash, err
 }
 
 func (c *Client) issue(ctx context.Context, repo string, number int) (issue, error) {

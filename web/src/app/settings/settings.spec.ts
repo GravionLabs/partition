@@ -15,6 +15,7 @@ import {
   repositoryChanges,
   repositoryDraft,
   repositoryField,
+  withChanges,
   type Repository,
   describeRepository,
   ownLabels,
@@ -1539,6 +1540,22 @@ describe('the repositories on the page', () => {
     expect(described(box('time_zone'))).toContain(message);
   });
 
+  it('keeps the other rhythms when the dialog saves that of the reviews', async () => {
+    const observe = { every_days: 1, at: '02:00', time_zone: 'UTC' };
+    dispatcher.settings = [shop({ rhythms: { observe } })];
+    await openShop();
+    await type(box('every_weeks'), '4');
+    await type(box('at'), '03:00');
+    await type(box('time_zone'), 'UTC');
+    await press('Save rhythm', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts().at(-1).value.rhythms).toEqual({
+      observe,
+      'project-review': { every_weeks: 4, at: '03:00', time_zone: 'UTC' },
+    });
+  });
+
   it('focuses the field refused last, not one of an earlier section', async () => {
     await openShop();
     const refuse = (message: string) =>
@@ -1629,6 +1646,27 @@ describe('the values of a repository', () => {
     expect(repositoryChanges(from, { ...repositoryDraft(from), instanceSkip: true })).toEqual({
       skip_labels: null,
     });
+  });
+
+  it('keeps the other rhythms when it sets or ends that of the reviews', () => {
+    const observe = { every_days: 1, at: '02:00', time_zone: 'UTC' };
+    const review = { every_weeks: 4, at: '03:00', time_zone: 'UTC' };
+    const from: Repository = {
+      ...newRepository('main', 'alice'),
+      rhythms: { observe, 'project-review': review },
+    };
+    const draft = repositoryDraft(from);
+    expect(repositoryChanges(from, draft)).toEqual({});
+    const changed = repositoryChanges(from, { ...draft, reviewEvery: '2' });
+    expect(withChanges(from, changed).rhythms).toEqual({
+      observe,
+      'project-review': { ...review, every_weeks: 2 },
+    });
+    const ended = repositoryChanges(from, { ...draft, reviewEvery: '' });
+    expect(withChanges(from, ended).rhythms).toEqual({ observe });
+    const only = { ...from, rhythms: { 'project-review': review } };
+    expect(withChanges(only, ended).rhythms).toBeNull();
+    expect(withChanges(from, { base: 'next' }).rhythms).toEqual(from.rhythms);
   });
 
   it('finds the field of a refusal', () => {

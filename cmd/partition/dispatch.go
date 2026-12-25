@@ -211,7 +211,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	for _, warning := range repos.Current().UnknownNames() {
 		logger.Warn("config " + *configPath + ": " + warning)
 	}
-	for _, kind := range []string{flow.KindObserve, flow.KindProjectReview} {
+	for _, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview} {
 		run, week := settings.TaskCostLimits(kind)
 		if err := dispatcher.RecordCostLimits(ctx, s, kind, dispatcher.CostLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -239,8 +239,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	var blocked func() ([]store.BlockedIssue, []string)
 	var blockedOf func([]string) ([]store.BlockedIssue, []string)
+	var held func([]string) ([]store.HeldIssue, []string)
 	if source != nil {
-		blockedOf = source.BlockedOf
+		blockedOf, held = source.BlockedOf, source.HeldOf
 	}
 	// Without GitHub the blocked issues of a demo are those it brought in.
 	demoed := false
@@ -310,6 +311,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		server, err := dispatcher.New(dispatcher.Options{
 			Store: s, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
 			Logger: logger, Blocked: blocked, BlockedOf: blockedOf, Web: webOptions,
+			Held: held, SeenProposal: reactor.SeenProposal,
 			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
 			ReachableRepositories: reachableRepositories(gh),
 			WorkerListener:        workerListener(pair, *listen),
