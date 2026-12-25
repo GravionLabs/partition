@@ -75,6 +75,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](running.md#refine-several-issues) |
 | `partition refine show` | print the open refine run with the state of each issue, and when the next run starts or why none does | [refine several issues](running.md#refine-several-issues) |
 | `partition refine discard` | discard the open refine run of a repository | [refine several issues](running.md#refine-several-issues) |
+| `partition health` | ask a dispatcher whether it works and end with 0, or with 1 and the failing parts; it needs no token | [health](running.md#health) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
 | `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period; with `--write` and a sign-in it also pauses and unpauses, limits the slots of a worker, gives an item back and sets the cost limit and schedules | [ask from a coding agent](running.md#ask-from-a-coding-agent), [changes](running.md#let-the-agent-change-something) |
 | `partition login` | sign a person in at the identity provider with a code in the browser and keep the refresh token in a file with mode 0600 | [sign in](running.md#sign-in-at-the-command-line) |
@@ -351,6 +352,15 @@ It takes one `<job>-<lease>` or `--older-than`.
 | Flag | Meaning |
 | :-- | :-- |
 | `--issue <n>` | take this issue instead of the labeled ones; may be given more than once |
+
+### `partition health`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--dispatcher <url>` | the https URL of a listener of the dispatcher; required |
+| `--fingerprint <sha256:...>` | the pinned certificate of that listener; this or `--cert` |
+| `--cert <file>` | the file with that certificate in PEM, instead of `--fingerprint` |
+| `--timeout <d>` | how long to wait for the answer, default 10s |
 
 ### `partition status`
 
