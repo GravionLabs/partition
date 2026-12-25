@@ -113,6 +113,15 @@ func (r Rhythm) First(since time.Time) time.Time {
 	return r.on(since, 1)
 }
 
+// Last is the latest time of day of the rhythm at or before at: the one a start
+// at that time served.
+func (r Rhythm) Last(at time.Time) time.Time {
+	if t := r.on(at, 0); !t.After(at) {
+		return t
+	}
+	return r.on(at, -1)
+}
+
 // After is when the rhythm is due next, counted from a review or a skip at
 // from: its time of day Days days after the date of from.
 func (r Rhythm) After(from time.Time) time.Time { return r.on(from, r.Days()) }

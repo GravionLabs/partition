@@ -130,6 +130,42 @@ func TestAnObservationOfADayStartsAtItsTimeOnEachDate(t *testing.T) {
 	start(jan(8, 2, 0), before+1)
 }
 
+func TestAStartOrSkipPastMidnightLeavesNoDateOut(t *testing.T) {
+	late := config.Rhythm{EveryDays: 1, At: "23:30", TimeZone: "UTC"}
+	for kind, result := range map[string]string{flow.KindObserve: nothingSeen, flow.KindLearn: nothingLearned} {
+		t.Run(kind+"/start", func(t *testing.T) {
+			e := newLogRhythm(t, kind, late)
+			// The start that is due on 3 January happens on the 4th.
+			e.to(jan(3, 23, 0))
+			e.session(true)
+			if n := e.starts(kind, jan(4, 0, 10)); n != 1 {
+				t.Fatalf("%d tasks after a late start", n)
+			}
+			e.finish(result, 0.1)
+			if got := e.statusOf(kind); !got.NextDue.Equal(jan(4, 23, 30)) {
+				t.Errorf("status %+v", got)
+			}
+			e.session(true)
+			if n := e.starts(kind, jan(4, 23, 30)); n != 2 {
+				t.Fatalf("%d tasks on the 4th, want 2", n)
+			}
+		})
+		t.Run(kind+"/skip", func(t *testing.T) {
+			e := newLogRhythm(t, kind, late)
+			if n := e.starts(kind, jan(4, 0, 10)); n != 0 {
+				t.Fatalf("%d tasks", n)
+			}
+			if got := e.statusOf(kind); !got.NextDue.Equal(jan(4, 23, 30)) || got.Skipped == "" {
+				t.Errorf("status %+v", got)
+			}
+			e.session(true)
+			if n := e.starts(kind, jan(4, 23, 30)); n != 1 {
+				t.Fatalf("%d tasks on the 4th, want 1", n)
+			}
+		})
+	}
+}
+
 func TestARhythmOfADayKeepsItsTimeOverTheChangeToSummerTime(t *testing.T) {
 	berlin := config.Rhythm{EveryDays: 1, At: "02:00", TimeZone: "Europe/Berlin"}
 	e := newRhythmEnv(t)

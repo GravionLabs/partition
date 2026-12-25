@@ -187,15 +187,29 @@ func rhythmStarted(t store.FlowTask) (time.Time, bool) {
 
 func taskEnded(step string) bool { return slices.Contains(flow.TaskSteps(), step) }
 
+// served is what a start or skip by a rhythm at a time counts as. For a kind
+// about the log it is the time of the rhythm it served, so that one that was
+// late past midnight leaves no date out.
+func served(kind string, r config.Rhythm, at time.Time) time.Time {
+	if rhythmKinds[kind].log != nil {
+		return r.Last(at)
+	}
+	return at
+}
+
 // due is when the rhythm of a repository is due: counted from the latest of
 // the last task that is done, also one started by hand, the last start by the
 // rhythm, whatever became of it, and the last skip. A task that is done counts
-// with its end, and with its start for a kind about the log, so that one that
-// ran past midnight leaves no date out. Without one it is the next time of day
-// after the rhythm was set, or after now before it was seen.
+// with its end. For a kind about the log one started by hand counts with its
+// start, so that one that ran past midnight leaves no date out, and a start or
+// skip by the rhythm with the time it served. Without one it is the next time
+// of day after the rhythm was set, or after now before it was seen.
 func (st rhythmState) due(kind string, r config.RepoRhythm, now time.Time) time.Time {
 	repo := strings.ToLower(r.Repo)
-	from := st.skipped[repo].At
+	var from time.Time
+	if at := st.skipped[repo].At; !at.IsZero() {
+		from = served(kind, r.Rhythm, at)
+	}
 	later := func(t time.Time) {
 		if t.After(from) {
 			from = t
@@ -205,15 +219,17 @@ func (st rhythmState) due(kind string, r config.RepoRhythm, now time.Time) time.
 		if !strings.EqualFold(t.Ref.Repo, r.Repo) {
 			continue
 		}
-		if t.Step == flow.StepDone {
-			if rhythmKinds[kind].log != nil {
-				later(t.Started)
-			} else {
-				later(t.Changed)
-			}
+		at, byRhythm := rhythmStarted(t)
+		if byRhythm {
+			later(served(kind, r.Rhythm, at))
 		}
-		if at, ok := rhythmStarted(t); ok {
-			later(at)
+		if t.Step == flow.StepDone {
+			switch {
+			case rhythmKinds[kind].log == nil:
+				later(t.Changed)
+			case !byRhythm:
+				later(t.Started)
+			}
 		}
 	}
 	if !from.IsZero() {
@@ -524,7 +540,7 @@ func RhythmStatuses(ctx context.Context, s *store.Store, rhythms func(kind strin
 			if held := st.held[repo]; status.Code == "" && held.Due.Equal(due) && !due.After(now) {
 				status.Code, status.Reason = held.Code, held.Reason
 			}
-			if skipped := st.skipped[repo]; !skipped.At.IsZero() && due.Equal(rh.After(skipped.At)) {
+			if skipped := st.skipped[repo]; !skipped.At.IsZero() && due.Equal(rh.After(served(kind, rh.Rhythm, skipped.At))) {
 				status.Skipped = skipped.Reason
 			}
 			out = append(out, status)
