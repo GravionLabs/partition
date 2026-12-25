@@ -52,6 +52,9 @@ type Figures struct {
 	// the sessions of the merged items, each as far as it is known.
 	CostUSD        *float64 `json:"cost_usd"`
 	CostPerItemUSD *float64 `json:"cost_usd_per_merged_item"`
+	// CommandTime is that of the sessions of the period by role, nil when the
+	// period is not known.
+	CommandTime []CommandTime `json:"command_time"`
 }
 
 // Coverage is the number of ended sessions a cost is known for, of all of them.
@@ -149,6 +152,7 @@ func Compare(ctx context.Context, s *store.Store, since, until, otherSince, othe
 	}
 	c.Difference.SessionMinutes = less(a.SessionMinutes, b.SessionMinutes)
 	c.compareParts()
+	c.compareCommandTimes()
 	c.FindingDifferences = findingDifferences(c.Before, c.After)
 	return c, nil
 }
@@ -206,6 +210,7 @@ func side(r Report) Side {
 		Faults: &faults, FaultsPerItem: r.Defects.PerMergedItem,
 		CostUSD: t.Cost.USD,
 		Parts:   partValues(t.Parts), SessionMinutes: t.SessionMinutes,
+		CommandTime: r.CommandTime,
 	}
 	for role, minutes := range t.SessionMinutesByRole {
 		if out.SessionMinutesByRole == nil {
@@ -293,6 +298,7 @@ func (c Comparison) Markdown(w io.Writer) error {
 		x.CostPerItemSessions, y.CostPerItemSessions)
 	b.WriteString("\n" + youngPeriod + "\n")
 	c.partsMarkdown(&b)
+	c.commandMarkdown(&b)
 
 	// A reason missing in a known period was seen zero times there.
 	counts := func(s Side) map[string]int {

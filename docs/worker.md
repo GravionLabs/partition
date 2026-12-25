@@ -225,6 +225,10 @@ While a session runs, the worker reads `gh api rate_limit`, a call that uses no 
 
 A reading that fails or takes longer than 5 s is logged as `quota not read`, without the output of `gh`, and is not tried again before the next one is due. The session goes on; only the last reading can hold its result back, by those 5 s at most. After a lost lease nothing is read. How the figures are to be read: [report.md](report.md#counted-figures).
 
+## Command time
+
+With the usage of a session the worker sends two numbers about its shell commands: how many calls of the shell tool it saw (`commands`) and how long they ran (`command_ms`, [protocol.md](protocol.md#result)). These two numbers leave the machine for the dispatcher. No text of a command and nothing of its output goes with them.
+
 ## The course of a session
 
 With a log viewer (the three `--logs-` flags) the worker also sends what a session did, so one can read why it decided something. These lines carry `repo`, `item`, `job`, `lease` and `role` and go to the viewer only: not to the terminal, not to the dispatcher, not into the event log, not to GitHub. Without a viewer nothing of this happens. `session_logs: off` switches it off, `session_logs_except` leaves repositories out. `item = '<owner/repo>#<n>' and @m like 'session%'` shows the course.

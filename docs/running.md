@@ -929,14 +929,26 @@ Each tool changes one thing, answers what was before and after (`give_back` wait
 
 ## A skill for Claude Code
 
-The skill [`partition`](../skills/partition/SKILL.md) tells a coding agent which command answers which question and which steps need your yes. To install it for every project of yours, link it from a clone of the repository or from the [source of the installed version](#the-files-of-deploy), in that directory:
+The skill [`partition`](../skills/partition/SKILL.md) tells a coding agent which command answers which question and which steps need your yes, among them how an issue is accepted and refined. Install it for every project of yours with `npx`, which comes with Node.js:
 
 ```sh
-mkdir -p ~/.claude/skills
-ln -sfn "$PWD/skills/partition" ~/.claude/skills/partition
+npx skills add GravionLabs/partition --skill partition -g
 ```
 
-Keep that directory: the skill links into its `docs/`. Run the `ln` again in the new directory after an update, and remove the skill with `rm ~/.claude/skills/partition`. With the [MCP server](#ask-from-a-coding-agent) added too, the agent reads the state through it.
+It asks for which agents, and copies the skill from `main`, the state of the last release. Its links lead to the documentation on GitHub at that state. No clone is needed. Update it after an update of partition, and remove it, with:
+
+```sh
+npx skills update partition -g
+npx skills remove partition -g
+```
+
+**A link of the old way**, `~/.claude/skills/partition` into a clone or a source tree, is removed before the install. This removes the link only, not what it points to; write it without a `/` at the end:
+
+```sh
+rm ~/.claude/skills/partition
+```
+
+With the [MCP server](#ask-from-a-coding-agent) added too, the agent reads the state through it.
 
 ## Notifications
 

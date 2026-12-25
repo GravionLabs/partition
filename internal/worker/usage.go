@@ -24,6 +24,7 @@ type usageCount struct {
 	effort   string
 	final    *protocol.Usage
 	messages map[string]messageUsage
+	commands commandCount
 }
 
 type messageUsage struct {
@@ -101,6 +102,15 @@ func (u *usageCount) report(duration time.Duration) *protocol.Usage {
 	}
 	ms := duration.Milliseconds()
 	out.DurationMS = &ms
+	// A stream without usage is not one whose commands were followed: they are
+	// not known then, and not none.
+	if len(u.messages) > 0 || u.final != nil && (u.final.Turns != nil || u.final.CostUSD != nil || len(u.final.Models) > 0) {
+		calls := int64(len(u.commands.calls))
+		// Never above the duration, also for a line read before the clock of
+		// the duration started.
+		commandMS := min(u.commands.total.Milliseconds(), ms)
+		out.Commands, out.CommandMS = &calls, &commandMS
+	}
 	out.Effort = u.effort
 	return &out
 }
