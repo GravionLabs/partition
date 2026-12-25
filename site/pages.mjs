@@ -13,6 +13,8 @@ export const pages = {
   handover: 'What a person does with an item that is handed to them.',
   commands: 'Every command of partition, with its purpose.',
   configuration: 'The file partition.yaml: repositories, flows, policies and routes.',
+  environment: 'Every environment variable of partition and who reads it.',
+  ports: 'Every listener, its default port and where it is set.',
   'github-app': 'The GitHub App, the events of GitHub and their keys.',
   worker: 'The headless worker for Claude Code.',
   flow: 'How a flow decides what follows an event, and the flows there are.',

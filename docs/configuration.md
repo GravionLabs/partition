@@ -170,6 +170,7 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
 | `--candidate-workflow`, `--release-workflow`, `--test`, `--test-needs` | the keys of that section |
 | `--inherit` | takes `accept-label`, `skip-labels` or `plan-label` from the instance or the default again |
+| `--by` | the user who makes the change, for the event; required |
 
 An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `agent:auto` as the accept label, the label `ready` stays free for your own use:
 
@@ -194,47 +195,66 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 
 ## Keys
 
-| Key | Meaning |
-| :-- | :-- |
-| `request_timeout` | bounds every request, default `30s` |
-| `backup.command` | a command the dispatcher runs before it migrates the database itself, see [Backup](#backup); without it an [exchange](running.md#exchange-the-running-dispatcher) that needs migrations does not happen |
-| `github` | makes GitHub an event source of the [repositories](#repositories-and-labels), and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
-| `github.app_id` | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first. There is no default |
-| `github.app_key_file` | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
-| `github.app_config` | instead of the two keys, a JSON file shared with another tool, `{"app": {"appId": "...", "keyFile": "..."}}`; together with them it is refused ([github-app.md](github-app.md)) |
-| `github.webhook_secret_file` | the webhook secret, mode 0600; without it the dispatcher runs reader-only |
-| `github.reconcile` | the interval of the reader, default `5m`; `--reconcile` overrides it |
-| `github.reader` | where the reader takes its candidate issues from: `rest` (default) or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
-| `notify.url_file` | a file, mode 0600, with the https address that gets the [messages](#notifications); without it nothing is sent |
-| `web` | who signs in to the [web app](#web-app); `partition dispatch --web-listen` is refused without it |
-| `web.issuer` | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin. Required |
-| `web.audience` | the `aud` an access token must contain. Required |
-| `web.client_id` | the public client the app signs in with. Required |
-| `web.cli_client_id` | the public client [`partition login`](running.md#sign-in-at-the-command-line) signs in with, with the device flow and the same audience; without it nobody signs in at the command line |
-| `web.keys_url` | the `https` address of the key set (JWKS) of the issuer. Required |
-| `web.ca_file` | certificates in PEM that verify `web.keys_url` instead of the roots of the system |
-| `web.roles_claim` | the claim of the access token that lists the roles: the name of a claim, else a path joined by dots, such as `realm_access.roles`. Required |
-| `web.admin_role`, `web.operator_role` | the names of the two roles in that claim; they differ. Required |
-| `flows.<name>.flow` | a registered flow, `default`, `draft` or `report`; a [task flow](flow.md#tasks) is refused |
-| `tasks.<kind>` | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
-| `tasks.<kind>.run_cost_usd`, `.week_cost_usd` | of `observe` only: the [two limits of its known cost](#tasks), default 5 and 20 USD |
-| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; the tier, default `standard`, for `red-base`, `plan`, `observe`, `learn` and `sync` `strong`; the harness, default `claude`; the sessions of a task that count, default 3. `prompt`, `tier` and `harness` of `sync` are those of the session that resolves; its review keeps the built-in prompt and the strong tier, and takes the harness of the kind |
-| `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
-| `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
-| `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
-| `flows.<name>.roles.<role>.harness` | the harness of the sessions of the role, default `claude` |
-| `flows.<name>.budget` | worker sessions per item, default 5 |
-| `flows.<name>.conflict_budget` | sessions per item that solve conflicts with the base, default 5; they do not count against `budget`. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
-| `flows.<name>.reproduction` | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |
-| `flows.<name>.gates` | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
-| `flows.<name>.merge_method` | `merge`, `squash` or `rebase`, default `squash`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
-| `flows.<name>.checks_timeout_minutes` | the wait for the checks of an approved head, with review off of the head of the pull request, default 60 |
-| `flows.<name>.base_timeout_minutes` | how long an approved head with red checks waits while the checks of the base are red too, default 120, at most 10080; then it is handed over. `default` from v4 on; from v5 on also how long no other item repairs a base a repair session has looked at |
-| `flows.<name>.steps.<step>` | `on` (default) or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
-| `repositories.<owner/repo>.release.faults` | who marks the issues of faults as ready; only `propose`, which also holds without an entry |
-| `routes[].repo` | `owner/repo`; a route without it and without `label` is the default, which is required |
-| `routes[].policy` | the entry of `flows` that applies |
-| `routes[].label` | an item matches when its issue has this label at acceptance, compared without case; without it every label matches |
+Every key of `partition.yaml`. A section, map or list has a row of its own. "required" holds where the section, the entry or the list that the key is in is there; a `default` of "none" means that leaving the key out sets nothing.
+
+| Key | Type | Default | Meaning |
+| :-- | :-- | :-- | :-- |
+| `request_timeout` | duration | `30s` | bounds every request |
+| `backup` | section | none | what the dispatcher does before it migrates the database itself, see [Backup](#backup) |
+| `backup.command` | string | required | a command the dispatcher runs before it migrates the database itself, see [Backup](#backup); without it an [exchange](running.md#exchange-the-running-dispatcher) that needs migrations does not happen |
+| `github` | section | none | makes GitHub an event source of the [repositories](#repositories-and-labels), and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
+| `github.app_id` | string | none | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first |
+| `github.app_key_file` | string | none | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
+| `github.app_config` | string | none | instead of the two keys, a JSON file shared with another tool, `{"app": {"appId": "...", "keyFile": "..."}}`; together with them it is refused ([github-app.md](github-app.md)) |
+| `github.webhook_secret_file` | string | none | the webhook secret, mode 0600; without it the dispatcher runs reader-only |
+| `github.reconcile` | duration | `5m` | the interval of the reader; `--reconcile` overrides it |
+| `github.reader` | string | `rest` | where the reader takes its candidate issues from: `rest` or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
+| `notify` | section | none | where the dispatcher sends its [messages](#notifications) |
+| `notify.url_file` | string | required | a file, mode 0600, with the https address that gets the [messages](#notifications); without it nothing is sent |
+| `web` | section | none | who signs in to the [web app](#web-app); `partition dispatch --web-listen` is refused without it |
+| `web.issuer` | string | required | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin |
+| `web.audience` | string | required | the `aud` an access token must contain |
+| `web.client_id` | string | required | the public client the app signs in with |
+| `web.cli_client_id` | string | none | the public client [`partition login`](running.md#sign-in-at-the-command-line) signs in with, with the device flow and the same audience; without it nobody signs in at the command line |
+| `web.keys_url` | string | required | the `https` address of the key set (JWKS) of the issuer |
+| `web.ca_file` | string | none | certificates in PEM that verify `web.keys_url` instead of the roots of the system |
+| `web.roles_claim` | string | required | the claim of the access token that lists the roles: the name of a claim, else a path joined by dots, such as `realm_access.roles` |
+| `web.admin_role` | string | required | the name of the role of admins in that claim |
+| `web.operator_role` | string | required | the name of the role of operators in that claim; it differs from `web.admin_role` |
+| `repositories` | map | none | what stays in the file of a repository the store holds, by `owner/repo` |
+| `repositories.<owner/repo>` | section | none | one repository |
+| `repositories.<owner/repo>.release` | section | none | what stays in the file of its [releases](#releases) |
+| `repositories.<owner/repo>.release.faults` | string | `propose` | who marks the issues of faults as ready; only `propose` |
+| `flows` | map | required | the policies, by name |
+| `flows.<name>` | section | none | one policy |
+| `flows.<name>.flow` | string | required | a registered flow, `default`, `draft` or `report`; a [task flow](flow.md#tasks) is refused |
+| `flows.<name>.version` | integer | latest | the version of the flow new items start on; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
+| `flows.<name>.roles` | map | none | what changes for the sessions of a role |
+| `flows.<name>.roles.<role>` | section | none | one role |
+| `flows.<name>.roles.<role>.prompt` | string | of the flow | a prompt file. The placeholders are in [flow.md](flow.md) |
+| `flows.<name>.roles.<role>.tier` | string | of the flow | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
+| `flows.<name>.roles.<role>.harness` | string | `claude` | the harness of the sessions of the role |
+| `flows.<name>.budget` | integer | `5` | worker sessions per item |
+| `flows.<name>.conflict_budget` | integer | `5` | sessions per item that solve conflicts with the base; they do not count against `budget`. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
+| `flows.<name>.reproduction` | string | none | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |
+| `flows.<name>.gates` | list of strings | none | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
+| `flows.<name>.merge_method` | string | `squash` | `merge`, `squash` or `rebase`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
+| `flows.<name>.checks_timeout_minutes` | integer | `60` | the wait for the checks of an approved head, with review off of the head of the pull request |
+| `flows.<name>.base_timeout_minutes` | integer | `120` | how long an approved head with red checks waits while the checks of the base are red too, at most 10080; then it is handed over. `default` from v4 on; from v5 on also how long no other item repairs a base a repair session has looked at |
+| `flows.<name>.steps` | map | none | switches optional steps of the flow |
+| `flows.<name>.steps.<step>` | string | `on` | `on` or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
+| `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
+| `tasks.<kind>` | section | none | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
+| `tasks.<kind>.prompt` | string | built-in | a prompt file, with `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one |
+| `tasks.<kind>.tier` | string | `standard`; `strong` for `learn`, `observe`, `plan`, `red-base`, `sync` | the tier; the review of `sync` always has the strong tier |
+| `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind |
+| `tasks.<kind>.budget` | integer | `3` | the sessions of a task that count |
+| `tasks.<kind>.run_cost_usd` | number | `5` | of `observe` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
+| `tasks.<kind>.week_cost_usd` | number | `20` | of `observe` only: the same for the runs of 7 days |
+| `routes` | list | required | which policy applies; the first match wins |
+| `routes[].repo` | string | none | `owner/repo`; a route without it and without `label` is the default, which is required |
+| `routes[].policy` | string | required | the entry of `flows` that applies |
+| `routes[].label` | string | none | an item matches when its issue has this label at acceptance, compared without case; without it every label matches |
 
 The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, `report` has `research`, `review-app` and `check-report` (their prompts take `{repo}`, `{item}`, `{base}` and, for `check-report`, `{findings}`, the report, which is appended when the prompt leaves it out); for `draft` and `report` the keys about conflicts, checks, the base and the merge have no effect. The first route that matches wins, so the default goes last.
 
@@ -477,6 +497,8 @@ When a message goes out, and how often it is tried, is in [running.md](running.m
 ## Checks
 
 At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, version, role, gate, prompt file or user it names does not exist. The file of `notify.url_file` is read and checked. A `web` section is checked too: its required keys, its addresses and the certificates of `web.ca_file`; the provider is not contacted. `partition config check <file>` runs the same checks without starting. Both name the flow and version of new items per repository and route. Without `PARTITION_DATABASE_URL` it checks the file only and says so; with it, also the repositories of the store with their users. A name of `routes` or `repositories` that the store does not hold is a warning.
+
+The file of a worker has a check of its own: `partition worker --check` with the arguments of the worker reads the token file and `worker.yaml`, and ends without contacting the dispatcher ([check the files](worker.md#check-the-files)).
 
 ## Changes
 

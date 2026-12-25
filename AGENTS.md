@@ -48,14 +48,16 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |
 | `docs/running.md`      | running the dispatcher and workers           |
-| `docs/commands.md`     | every command; a test compares it with usage |
+| `docs/commands.md`     | every command and flag, written by hand; tests compare it with usage and flags |
 | `docs/events.md`                       | reference of event types; a test compares it with the sources |
 | `docs/endpoints.md`                    | reference of HTTP routes; a test compares it with the routes |
 | `docs/mcp-tools.md`                    | reference of MCP tools; a test compares it with the tools |
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/handover.md`     | what a person does with a handed-over item   |
 | `docs/images/`         | pictures of the web app, shown on the site   |
-| `docs/configuration.md` | `partition.yaml`                            |
+| `docs/configuration.md` | `partition.yaml`; its table of keys is written by hand and tested, as that of `docs/worker.md` |
+| `docs/environment.md`  | every `PARTITION_` variable and who reads it, written by hand and tested |
+| `docs/ports.md`        | every listener and default port, written by hand and tested |
 | `docs/adr/`            | decisions                                    |
 | `GLOSSARY.md`          | the terms of partition, published on the site |
 | `docs/web-app/`        | mock-up of the web app, with pictures        |
