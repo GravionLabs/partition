@@ -5,6 +5,7 @@ import { Me } from '../data/me';
 import { GiveBack } from '../item/give-back';
 import { injectFolds } from './folds';
 import { KeepFocus } from './keep-focus';
+import { needsYou } from './needs';
 import { injectNow, injectRepoFilter } from './page';
 import { RepoFilter } from './repo-filter';
 import { Rows } from './rows';
@@ -12,7 +13,7 @@ import { Today } from './today';
 import { room } from './view';
 import { Workers } from './workers';
 
-/** The start page: what needs a person, what runs, what waits, and the workers. */
+/** The start page: what needs a person (needs.ts), what runs, what waits, and the workers. */
 @Component({
   selector: 'app-control-room',
   imports: [GiveBack, HxPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
@@ -122,12 +123,12 @@ import { Workers } from './workers';
                   (click)="folds.toggle('needs')"
                 >
                   <i class="pi pi-chevron-down" aria-hidden="true"></i>
-                  Needs you <span>{{ lists.needs.length }}</span>
+                  Needs you <span>{{ needs().length }}</span>
                 </button>
               </h2>
               <div id="needs-list" [hidden]="folds.closed('needs')">
                 <app-rows
-                  [rows]="lists.needs"
+                  [rows]="needs()"
                   empty="Nothing needs you."
                   [now]="now()"
                   [repos]="filter.named()"
@@ -205,9 +206,19 @@ export class ControlRoom {
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   protected readonly folds = injectFolds();
-  protected readonly nothing = computed(
-    () => this.store.empty() && !this.store.state()?.blocked_issues?.length,
-  );
+  protected readonly needs = computed(() => {
+    const state = this.store.state();
+    return state ? needsYou(state, this.filter.repo(), this.now()) : [];
+  });
+  /** Nothing to show in any repository. */
+  protected readonly nothing = computed(() => {
+    const state = this.store.state();
+    return (
+      this.store.empty() &&
+      !state?.blocked_issues?.length &&
+      !(state && needsYou(state, '', this.now()).length)
+    );
+  });
   protected readonly lists = computed(() => {
     const state = this.store.state();
     return state && room(state, this.filter.repo());
