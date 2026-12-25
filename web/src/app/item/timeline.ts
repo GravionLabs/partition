@@ -29,6 +29,8 @@ export interface Session {
   findings: ReadFinding[];
   /** The types of events the app does not know, by name. */
   others: string[];
+  /** The step the item was in when the session began; empty when no event says. */
+  step: string;
 }
 
 /** The tokens of one model in a session; an absent figure is not known. */
@@ -38,20 +40,83 @@ export interface ModelTokens {
   outputTokens?: number;
 }
 
-/** An event of the item that is no part of a session. */
+/** One event that was folded into an entry. */
+export interface Detail {
+  id: string;
+  time: string;
+  text: string;
+}
+
+/**
+ * What happened to the item outside a session: one event, or the events of one
+ * transition, which `details` holds. Id, position and time are those of the
+ * first, so they stay when more are folded into it.
+ */
 export interface Note {
   kind: 'note';
   id: string;
   position: number;
   time: string;
+  /** What the most telling of its events says. */
   text: string;
+  /** Every folded event, the oldest first; empty for an entry of one event. */
+  details: Detail[];
+  /** The step the item was in after the transition; empty when no event says. */
+  step: string;
 }
 
 export type Entry = Session | Note;
 
-/** Bookkeeping of the dispatcher, which says nothing about what happened. */
-const bookkeeping =
-  /^(timer\..*|tracker\.write_done|item\.(claimed|claim_refused|claim_released|pull_read.*)|partition\.quota|github\.calls)$/;
+/**
+ * Bookkeeping of the dispatcher, which says nothing about what happened and is
+ * not shown. `tracker.write` is one too, unless it hands the item over.
+ */
+export const bookkeeping: ReadonlySet<string> = new Set([
+  'timer.set',
+  'timer.fired',
+  'tracker.write_done',
+  'item.claimed',
+  'item.claim_refused',
+  'item.claim_released',
+  'item.pull_read_requested',
+  'item.pull_read',
+  'partition.quota',
+  'github.calls',
+]);
+
+/**
+ * The events that can belong to one transition, the most telling first: that one
+ * names the entry. An event of another type is an entry of its own.
+ */
+const transition = [
+  'tracker.write',
+  'tracker.write_failed',
+  'item.reverted',
+  'item.taken_over',
+  'item.resumed',
+  'pull_request.merged',
+  'item.merge_done',
+  'item.merge_refused',
+  'item.merge_failed',
+  'item.merge_held',
+  'item.withdrawn',
+  'item.closed',
+  'pull_request.closed',
+  'item.restart_waiting',
+  'item.conflict_session',
+  'item.repair_session',
+  'item.report_published',
+  'item.merge_requested',
+  'job.dropped',
+  'item.accepted',
+  'item.step_changed',
+];
+
+/** These begin a transition of their own, also right after another one. */
+const begins = new Set(['item.accepted', 'item.resumed', 'item.taken_over']);
+
+/** How long after the event before an event still belongs to its transition. */
+const together = 60_000;
 
 /** Events of a session that say nothing beyond the session itself. */
 const quiet = /^(progress|run\..*|step\.finished|partition\.(job|quota))$/;
@@ -107,6 +172,39 @@ export function mergedByPerson(events: ReadEvent[]): ReadEvent | undefined {
   return merged;
 }
 
+/**
+ * The withdrawals that are not said: those of an item whose pull request was
+ * merged, which GitHub's close of its issue or a revert records too. An
+ * acceptance starts anew.
+ */
+function mergedWithdrawals(events: ReadEvent[]): Set<ReadEvent> {
+  const hidden = new Set<ReadEvent>();
+  let withdrawn: ReadEvent[] = [];
+  let merged = false;
+  const close = () => {
+    if (merged) {
+      withdrawn.forEach((e) => hidden.add(e));
+    }
+    withdrawn = [];
+    merged = false;
+  };
+  for (const event of events) {
+    if (event.type === 'item.accepted') {
+      close();
+    } else if (event.type === 'item.withdrawn') {
+      withdrawn.push(event);
+    } else if (
+      event.type === 'pull_request.merged' ||
+      event.type === 'item.merge_done' ||
+      (event.type === 'item.step_changed' && event.data['to'] === 'merged')
+    ) {
+      merged = true;
+    }
+  }
+  close();
+  return hidden;
+}
+
 /** What an event says; null for one that is not shown, the type for one the app does not know. */
 function describe(event: ReadEvent, byPerson: boolean): string | null {
   const data = event.data;
@@ -119,6 +217,17 @@ function describe(event: ReadEvent, byPerson: boolean): string | null {
       return 'Withdrawn.';
     case 'item.resumed':
       return 'Given back to partition.';
+    // The stream sends these without data, so they name no person and no reason.
+    case 'item.closed':
+      return 'The issue was closed.';
+    case 'item.taken_over':
+      return 'A person took it over.';
+    case 'item.reverted':
+      return 'The merge was taken back; the item starts anew.';
+    case 'item.report_published':
+      return 'The report was published on the issue.';
+    case 'item.restart_waiting':
+      return 'Accepted again: waits for what still runs to end.';
     case 'item.step_changed':
       return `Step ${text(data['from'])} to ${text(data['to'])}.`;
     case 'item.merge_requested':
@@ -154,7 +263,7 @@ function describe(event: ReadEvent, byPerson: boolean): string | null {
     case 'checks.completed':
       return `Checks finished: ${text(data['conclusion']) || 'no conclusion'}.`;
     default:
-      return bookkeeping.test(event.type) ? null : event.type;
+      return bookkeeping.has(event.type) ? null : event.type;
   }
 }
 
@@ -176,6 +285,7 @@ function sessionOf(sessions: Map<string, Session>, event: ReadEvent, job: string
       lastTool: '',
       findings: [],
       others: [],
+      step: '',
     };
     sessions.set(job, session);
   }
@@ -192,15 +302,59 @@ function end(session: Session, event: ReadEvent, outcome: Outcome): void {
 export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] {
   const sessions = new Map<string, Session>();
   const notes: Note[] = [];
+  /** The entry that the next event of a transition is folded into. */
+  let open: { note: Note; rank: number; last: number; handedOver: boolean } | undefined;
+  let step = '';
   const reviews = new Map(findings?.reviews.map((r) => [r.job, r.findings]));
 
   const person = mergedByPerson(events);
+  const sorted = inOrder(events);
+  const unsaid = mergedWithdrawals(sorted);
 
-  for (const event of inOrder(events)) {
+  const add = (event: ReadEvent, said: string) => {
+    const { position, time, type } = event;
+    const id = `event-${position}`;
+    const found = transition.indexOf(type);
+    const rank = found < 0 ? transition.length : found;
+    const at = Date.parse(time);
+    // A handover ends its transition; only a write that failed still says more of it.
+    const folds =
+      found >= 0 &&
+      open &&
+      !begins.has(type) &&
+      event !== person &&
+      at - open.last <= together &&
+      (!open.handedOver || type === 'tracker.write_failed');
+    if (open && folds) {
+      const { note } = open;
+      if (!note.details.length) {
+        note.details.push({ id: note.id, time: note.time, text: note.text });
+      }
+      note.details.push({ id, time, text: said });
+      note.step = step;
+      if (rank <= open.rank) {
+        open.rank = rank;
+        note.text = said;
+      }
+      open.last = at;
+      open.handedOver ||= type === 'tracker.write';
+    } else {
+      const note: Note = { kind: 'note', id, position, time, text: said, details: [], step };
+      notes.push(note);
+      open = found >= 0 ? { note, rank, last: at, handedOver: type === 'tracker.write' } : undefined;
+    }
+  };
+
+  for (const event of sorted) {
     const data = event.data;
     const job = data['job'];
     // A job that is dropped while a worker has it ends that session: no other event does.
     const dropped = event.type === 'job.dropped' && sessions.get(String(job));
+    if (event.type === 'item.step_changed') {
+      step = text(data['to']);
+    } else if (event.type === 'item.reverted') {
+      step = '';
+    }
     if (dropped) {
       end(dropped, event, 'cancelled');
       continue;
@@ -209,10 +363,9 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
       (typeof job === 'number' || typeof job === 'string') &&
       (event.worker || (event.type.startsWith('job.') && event.type !== 'job.dropped'));
     if (!inSession) {
-      const said = describe(event, event === person);
+      const said = unsaid.has(event) ? null : describe(event, event === person);
       if (said !== null) {
-        const { position, time } = event;
-        notes.push({ kind: 'note', id: `event-${position}`, position, time, text: said });
+        add(event, said);
       }
       continue;
     }
@@ -228,11 +381,16 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
       }
       continue;
     }
+    // A session that begins or ends parts two transitions.
+    if (!event.worker && event.type !== 'job.result_refused') {
+      open = undefined;
+    }
     switch (event.type) {
       case 'job.leased':
         session.role = text(data['role']);
         session.worker = text(data['worker']) || session.worker;
         session.time = event.time;
+        session.step = step;
         break;
       case 'job.result': {
         const outcome = text(data['outcome']);

@@ -15,9 +15,9 @@ The pull request passed its review and its checks. The dispatcher still does not
 
 ### Read the reason and the timeline
 
-Open the item in the web app. The reason stands on top, and below it the [timeline](running.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, that the merge was asked for and refused.
+Open the item in the web app. The reason stands on top, and below it the [timeline](running.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused.
 
-![The page of the handed-over item acme/mobile #44 in the step handover: a box "Needs you" says that only a person may merge a change to workflow files, then the button Give back to partition, above a timeline with the refused merge, the approving review and the implement session.](images/item-handed-over-light.png)
+![The page of the handed-over item acme/mobile #44 in the step handover: a box "Needs you" says that only a person may merge a change to workflow files, then the button Give back to partition, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved and the implement session tagged Succeeded.](images/item-handed-over-light.png)
 
 The recorded reason names up to three of the files, such as ``the merge was refused: workflow_files: pull request #205 changes `.github/workflows/build.yml`; workflows run with the secrets of the repository, so a person has to merge it``. The web app says `workflow_files` in plain words. On the machine of the dispatcher, [`partition item show`](running.md#see-the-findings-of-an-item) prints the reviews with their findings and the commit each one is of.
 
@@ -36,7 +36,7 @@ Merge the pull request on GitHub with your own account. Do not give the item bac
 
 The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](running.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue; else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
 
-![The page of the item acme/shop #103 in the step merged: it says that a person merged it after the handover, and the timeline shows the handover followed by the merge of pull request #206 by a person.](images/item-merged-by-person-light.png)
+![The page of the item acme/shop #103 in the step merged: it says that a person merged it after the handover, and the timeline shows the merge of pull request #206 by a person above the entry for the handover, each with its details, and the sessions tagged with their outcomes.](images/item-merged-by-person-light.png)
 
 ## Other ways out
 
