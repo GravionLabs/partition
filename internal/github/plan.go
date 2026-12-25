@@ -37,7 +37,7 @@ func (s *Source) observePlan(ctx context.Context, via Via, repo string, number i
 	}
 	label := names[at]
 	// The history goes by both names, also once the old one no longer counts.
-	event, err := s.client.labelEvent(ctx, repo, number, config.LabelNames(label, false))
+	event, _, err := s.client.labelEvent(ctx, repo, number, config.LabelNames(label, false))
 	if err != nil {
 		return err
 	}
@@ -69,13 +69,13 @@ func (s *Source) observePlan(ctx context.Context, via Via, repo string, number i
 // the adding of another name still goes on with it.
 const swapWindow = 10 * time.Minute
 
-// labelEvent returns the id of the event of the issue that set the label under
-// one of its names and since which the issue has had it, 0 when GitHub names
+// labelEvent returns the id and time of the event of the issue that set the
+// label under one of its names and since which the issue has had it, 0 when GitHub names
 // none. Adding another name to the label, or exchanging one name for another, is
 // the same setting; setting a name again that was taken off is a new one. A
 // label renamed on GitHub has no event and its older events keep the old name,
 // so a name taken off that no event set is that of the setting so far.
-func (c *Client) labelEvent(ctx context.Context, repo string, number int, names []string) (int64, error) {
+func (c *Client) labelEvent(ctx context.Context, repo string, number int, names []string) (int64, time.Time, error) {
 	type event struct {
 		ID        int64     `json:"id"`
 		Event     string    `json:"event"`
@@ -87,10 +87,11 @@ func (c *Client) labelEvent(ctx context.Context, repo string, number int, names 
 	}
 	all, err := list[event](ctx, c, repo, "/issues/{n}/events", "/issues/"+strconv.Itoa(number)+"/events?per_page=100")
 	if err != nil {
-		return 0, err
+		return 0, time.Time{}, err
 	}
 	slices.SortStableFunc(all, func(a, b event) int { return cmp.Compare(a.ID, b.ID) })
 	set := int64(0)
+	var setAt time.Time
 	on := map[string]bool{}
 	// gone is the name a person took off last, while the issue has none.
 	var gone string
@@ -108,7 +109,7 @@ func (c *Client) labelEvent(ctx context.Context, repo string, number int, names 
 			beside := len(on) > 1 || (len(on) == 1 && !on[name])
 			swapped := len(on) == 0 && gone != "" && gone != name && e.CreatedAt.Sub(goneAt) <= swapWindow
 			if !beside && !swapped {
-				set = e.ID
+				set, setAt = e.ID, e.CreatedAt
 			}
 			on[name], gone = true, ""
 		case "unlabeled":
@@ -124,7 +125,7 @@ func (c *Client) labelEvent(ctx context.Context, repo string, number int, names 
 			}
 		}
 	}
-	return set, nil
+	return set, setAt, nil
 }
 
 // RemovePlanLabel takes the plan label off an issue whose title and text still

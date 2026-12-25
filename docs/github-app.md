@@ -117,7 +117,7 @@ Once the task is done, the dispatcher removes the label with `DELETE /repos/{rep
 
 ## The refine label
 
-With `--refine-issues` on for a repository, the label `partition:refine` (or that of `--refine-label`) collects the open issues of a [refine run](flow.md#refine-runs). Setting it starts nothing: the reader and the webhook do not look for it. `partition refine start` lists the open issues with the label with the login of the person who runs it, `GH_TOKEN` or that of `gh`, as `issue ready` does, and reads the issues named with `--issue` one by one. Neither writes to GitHub, and the label stays.
+With `--refine-issues` on for a repository, the label `partition:refine` (or that of `--refine-label`) collects the open issues of a [refine run](flow.md#refine-runs). Setting it starts nothing, unless the repository has [`--refine-on-label`](flow.md#runs-that-start-by-themselves): then the reader and the webhook record each setting of the label, and the dispatcher starts a run 10 minutes after the last one. Such a run, and one at the time of `--refine-at`, reads the issues with the app. `partition refine start` lists the open issues with the label with the login of the person who runs it, `GH_TOKEN` or that of `gh`, as `issue ready` does, and reads the issues named with `--issue` one by one. No run writes to GitHub, and the label stays.
 
 ## Flaky checks
 

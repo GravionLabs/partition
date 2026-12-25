@@ -156,7 +156,8 @@ Commands:
                                  --dependency-issues, --proposals,
                                  --plan-issues, --plan-label,
                                  --refine-issues, --refine-label,
-                                 --refine-limit, --release,
+                                 --refine-limit, --refine-at,
+                                 --refine-on-label, --release,
                                  --candidate-workflow, --release-workflow,
                                  --test, --test-needs, --inherit,
                                  --old-labels-ended

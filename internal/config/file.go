@@ -160,6 +160,13 @@ type Repo struct {
 	RefineLabel *string `yaml:"refine_label" json:"refine_label,omitempty"`
 	// RefineLimit is the most issues of one run; nil is DefaultRefineLimit.
 	RefineLimit *int `yaml:"refine_limit" json:"refine_limit,omitempty"`
+	// RefineAt is the time of day at which a refine run starts by itself, such
+	// as "07:00 Europe/Berlin"; nil is none. It has no effect while
+	// RefineIssues is off.
+	RefineAt *string `yaml:"refine_at" json:"refine_at,omitempty"`
+	// RefineOnLabel starts a refine run shortly after the refine label was set.
+	// It has no effect while RefineIssues is off.
+	RefineOnLabel bool `yaml:"refine_on_label" json:"refine_on_label,omitempty"`
 	// OldLabelsEnded makes the old names agent:<action> of the labels of
 	// partition no longer count in the repository (LabelNames).
 	OldLabelsEnded bool `yaml:"old_labels_ended" json:"old_labels_ended,omitempty"`
@@ -525,8 +532,14 @@ func (f *File) checkRepos() (map[string]bool, error) {
 }
 
 // checkRefine checks the settings of the refinement of a repository; labels are
-// its accept and skip labels.
+// its accept and skip labels. RefineAt and RefineOnLabel are accepted without
+// RefineIssues: switching the runs off for a time keeps them.
 func (r Repo) checkRefine(key string, labels Labels) error {
+	if r.RefineAt != nil {
+		if _, err := ParseDayTime(*r.RefineAt); err != nil {
+			return fmt.Errorf("%s.refine_at: %w", key, err)
+		}
+	}
 	switch {
 	case emptyLabel(r.RefineLabel):
 		return fmt.Errorf("%s.refine_label: is empty", key)
@@ -579,6 +592,42 @@ func (f *File) Refinement(repo string) (Refinement, bool) {
 		out.Limit = *f.Repos[i].RefineLimit
 	}
 	return out, true
+}
+
+// RefineTrigger is when the refine runs of a repository start by themselves.
+type RefineTrigger struct {
+	// At is the time of day a run starts at, nil for none.
+	At *DayTime
+	// OnLabel starts a run shortly after the label was set.
+	OnLabel bool
+}
+
+// RefineTrigger returns the settings of the runs that start by themselves;
+// false when neither is set or the repository is not listed. It does not ask
+// whether refine runs are on, see Refinement.
+func (f *File) RefineTrigger(repo string) (RefineTrigger, bool) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return RefineTrigger{}, false
+	}
+	out := RefineTrigger{OnLabel: f.Repos[i].RefineOnLabel}
+	if text := f.Repos[i].RefineAt; text != nil {
+		if at, err := ParseDayTime(*text); err == nil {
+			out.At = &at
+		}
+	}
+	return out, out.At != nil || out.OnLabel
+}
+
+// RefineOnLabel returns the refine label of a repository whose runs start after
+// the label was set; false when they do not. It also holds while refine runs
+// are off: a label set then starts a run once they are on.
+func (f *File) RefineOnLabel(repo string) (string, bool) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 || !f.Repos[i].RefineOnLabel || f.Repos[i].Off {
+		return "", false
+	}
+	return f.Repos[i].refineLabel(), true
 }
 
 func emptyLabel(l *string) bool { return l != nil && strings.TrimSpace(*l) == "" }

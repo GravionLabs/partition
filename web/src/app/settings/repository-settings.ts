@@ -231,6 +231,19 @@ import { type Refusal, SettingSave } from './setting-save';
               (input)="labels.edit({ refineLimit: $any($event.target).value })"
             />
           </hx-field>
+          <hx-field
+            label="Refine at"
+            hint="A time and a time zone, such as 07:00 Europe/Berlin; empty is none"
+            [error]="labels.errors()['refine_at']"
+          >
+            <input
+              hx-input
+              name="refine_at"
+              autocomplete="off"
+              [value]="labels.draft().refineAt"
+              (input)="labels.edit({ refineAt: $any($event.target).value })"
+            />
+          </hx-field>
           @if (labelsInForce(); as names) {
             <p class="why">{{ names }}</p>
           }

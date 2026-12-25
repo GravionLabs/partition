@@ -27,6 +27,9 @@ type Repositories interface {
 	// PlanLabels are the names of the label that asks for a plan, the one
 	// partition writes first; none asks for no plan.
 	PlanLabels(repo string) []string
+	// RefineOnLabel is the refine label of a repository that starts a refine
+	// run after the label was set; false for one that does not.
+	RefineOnLabel(repo string) (string, bool)
 }
 
 // UseRepositories makes the source ask current for its repositories, instead of
@@ -71,6 +74,8 @@ func (f fixed) PlanLabels(repo string) []string {
 	}
 	return nil
 }
+
+func (f fixed) RefineOnLabel(string) (string, bool) { return "", false }
 
 func (f fixed) Base(repo string) string {
 	if f.s.base == nil {

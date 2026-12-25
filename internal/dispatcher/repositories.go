@@ -30,6 +30,11 @@ type ReactorRepositories interface {
 	Labels(repo string) config.Labels
 	// ProposalLabels are the names under which a proposal is found.
 	ProposalLabels(repo string) []string
+	// Name, Refinement and RefineTrigger are those of *config.File, for the
+	// refine runs that start by themselves.
+	Name(repo string) (string, bool)
+	Refinement(repo string) (config.Refinement, bool)
+	RefineTrigger(repo string) (config.RefineTrigger, bool)
 }
 
 // ReadRepositories is one state of the repositories, as a server asks for
@@ -60,6 +65,15 @@ func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
 }
 func (f fixedReactor) Accepting(string) bool { return true }
+func (f fixedReactor) Name(repo string) (string, bool) {
+	return repo, true
+}
+func (f fixedReactor) Refinement(string) (config.Refinement, bool) {
+	return config.Refinement{}, false
+}
+func (f fixedReactor) RefineTrigger(string) (config.RefineTrigger, bool) {
+	return config.RefineTrigger{}, false
+}
 func (f fixedReactor) Labels(string) config.Labels {
 	return config.DefaultLabels()
 }

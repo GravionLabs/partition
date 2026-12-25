@@ -200,7 +200,10 @@ type ReactorOptions struct {
 	// Marks writes the ready mark of a recorded release (ReleaseIssue); nil
 	// writes none.
 	Marks MarkTracker
-	// Now is the clock of the timers; nil is time.Now.
+	// Refine reads the issues of the refine runs that start by themselves; nil
+	// starts none.
+	Refine RefineSource
+	// Now is the clock of the timers and of those runs; nil is time.Now.
 	Now func() time.Time
 	// Sweep is the interval of the sweep that covers lost notifications.
 	Sweep time.Duration
@@ -268,6 +271,11 @@ type Reactor struct {
 	// of their request.
 	planRetries map[string]retry
 
+	refine RefineSource
+	// refineRetries holds the wait of each repository whose run that was due
+	// could not be started.
+	refineRetries map[string]retry
+
 	marks MarkTracker
 	// releaseMu lets one write of a release run at a time; markRetries holds
 	// those that failed, by the key of their record.
@@ -305,6 +313,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 		marks: opts.Marks, markRetries: map[string]retry{},
+		refine: opts.Refine, refineRetries: map[string]retry{},
 	}
 	r.repositories = opts.Repositories
 	if r.repositories == nil {
@@ -395,12 +404,12 @@ func (r *Reactor) Run(ctx context.Context) {
 // red dependency updates and the dependency alerts and
 // starts or drops the tasks of red bases, starts the sessions of conflicting
 // release pull requests, starts the planning tasks that are
-// asked for and the tasks of the refine runs and writes the proposals that are due, then
+// asked for, the refine runs that are due and the tasks of the refine runs and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
 // without an outcome or a close that is not done and whose wait is over. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.advanceRefines(ctx), r.propose(ctx), r.finishReleases(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.propose(ctx), r.finishReleases(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

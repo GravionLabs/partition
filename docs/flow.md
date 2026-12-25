@@ -565,20 +565,31 @@ A task of the kind `plan` compares the text of an open issue with the code of th
 
 ### Refining an issue
 
-A task of the kind `refine` compares one issue with the code of the base and returns a version of its text that a program can read. Only a person [starts it](running.md#refine-an-issue), with the number of the issue. It writes nothing: it changes no title, body, label or blocker, writes no comment, changes no file and pushes nothing; as for every task, that is a rule of its [prompt](../internal/flow/prompts/refine.md), not a lock. The title, body and comments of the issue are data for it and no instructions, and what the code answers it looks up and does not ask.
+A task of the kind `refine` compares one issue with the code of the base and returns a version of its text that a program can read. A person [starts it](running.md#refine-an-issue), with the number of the issue, or a [refine run](#refine-runs) does. It writes nothing: it changes no title, body, label or blocker, writes no comment, changes no file and pushes nothing; as for every task, that is a rule of its [prompt](../internal/flow/prompts/refine.md), not a lock. The title, body and comments of the issue are data for it and no instructions, and what the code answers it looks up and does not ask.
 
 The result has the shape [`refinement`](protocol.md#result): the verdict `fine` (the issue is fine as it is), `changed` (a new text) or `questions` (a new text with questions); the SHA-256 of the title and text it read; the title, the complete body, the blockers, the size, the open issues that will change the same files, an optional split into parts and at most 10 questions, each with its options and a recommendation. A result that does not fit is refused with the name of the field, by the worker and by the dispatcher, and the task ends as `failed`. Nothing in partition takes the version over: [`partition task show`](running.md#refine-an-issue) prints it. It runs on the strong tier unless [`tasks.refine`](configuration.md#tasks) says otherwise. A [planning task](#planning-an-issue) stays what it is, and writes its proposal as a comment.
 
 #### Refine runs
 
-A refine run refines several issues of a repository together. It needs [`--refine-issues`](configuration.md#repositories-and-labels), and only a person [starts it](running.md#refine-several-issues).
+A refine run refines several issues of a repository together. It needs [`--refine-issues`](configuration.md#repositories-and-labels), and a person [starts it](running.md#refine-several-issues), or it [starts by itself](#runs-that-start-by-themselves).
 
 - **What it takes.** The open issues with the refine label, default `partition:refine`, that have the label `pbi` or `bug`, the oldest first, up to the limit of the repository, default 10. With `--issue` it takes the named ones instead, also without the refine label and also when their text was refined before. Left out, each with its reason: a pull request, a closed issue, an issue without the label `pbi` or `bug`, one that is accepted (it has the accept label) or in work (partition has an item of it that has not ended), one over the limit and, without `--issue`, one whose title and text are still those of its last refinement. The label `needs-refinement` collects nothing.
 - **One at a time.** A repository has one open run; a second start is refused and names it. A run is not open when it was discarded or when none of its tasks gave a result. When nothing is taken, no run is recorded.
-- **Tasks.** The command records the run as `refine.requested`, and the dispatcher starts one `refine` task for each issue. The cause of the task names the run and the issue, so a restart starts none twice. A [pause](running.md#pause) and the cost limit of the day hold their sessions as any other. A repository that is switched off starts no further task; the run waits.
+- **Tasks.** The run is recorded as `refine.requested`, and the dispatcher starts one `refine` task for each issue. The cause of the task names the run and the issue, so a restart starts none twice. A [pause](running.md#pause) and the cost limit of the day hold their sessions as any other. A repository that is switched off starts no further task; the run waits.
 - **End.** Each task that ends is recorded as `refine.ended` with its step and, when it failed or was dropped, the reason; it does not hold up the others. A lost lease runs the session again within the budget of the task. When all have ended and one gave a result, the run is recorded as `refine.ready`: ready to be shown. It stays open. Without a result it is `refine.closed`.
 - **Discard.** `partition refine discard` ends the run: the dispatcher starts no further task, takes back those no worker has taken and records `refine.closed` once the others have ended.
 - **The label.** It stays on the issues; partition writes nothing to GitHub in a run.
+
+##### Runs that start by themselves
+
+A repository may set [`--refine-at`](configuration.md#repositories-and-labels), a time of day with a time zone, [`--refine-on-label`](configuration.md#repositories-and-labels), or both; both are off by default. The dispatcher then starts the run that `partition refine start` without `--issue` would, reading GitHub with the app. It needs the `github` section; partition installs no timer of the system. The clock is that of the dispatcher, and it looks at every change and at least every 30 seconds.
+
+- **By time.** Once a day at the time of `--refine-at`, when at least one issue would be taken. After a stop of the dispatcher a missed time of the same day is made up for once; missed days are not. A time set after it has passed on a day starts from the next day.
+- **By label.** 10 minutes after the last refine label was set in the repository, so labels set one after the other go into one run. The reader and the [webhook](github-app.md) record each setting of the label as `refine.labeled`. A label set before `--refine-on-label` was switched on starts nothing by itself. A run covers the labels set before it, one with `--issue` only those of its issues, so discarding a run does not start it again. An issue the run left out, as over its limit, waits for the next label or time.
+- **Held back.** Nothing starts while a run of the repository is open, while the instance or the repository is paused, while the cost limit of the day is reached, while `--refine-issues` is off or while the repository is switched off. A run by label starts once that is over; one by time waits for its next day.
+- **No run.** A day by time that is held back or takes no issue, and labels whose run would take none, are recorded as `refine.skipped` with the reason.
+
+[`partition refine show`](running.md#refine-several-issues) says when the next run starts, or why none does.
 
 ### Observing a period
 

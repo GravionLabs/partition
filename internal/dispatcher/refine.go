@@ -39,6 +39,9 @@ const (
 	// EventRefineClosed records that nothing more follows from a run: no task
 	// gave a result, or it was discarded and its tasks are over.
 	EventRefineClosed = "refine.closed"
+	// EventRefineSkipped records that a run that was due by itself does not
+	// start: one by time waits for its next day, one by label took no issue.
+	EventRefineSkipped = "refine.skipped"
 )
 
 // Outcomes of EventRefineClosed.
@@ -62,6 +65,15 @@ type refineRecord struct {
 	Verdict string `json:"verdict,omitempty"`
 	// Outcome is that of EventRefineClosed.
 	Outcome string `json:"outcome,omitempty"`
+	// By is what started a run that no person did, or what was skipped:
+	// refineByTime or refineByLabel. Day is that of one by time, in the zone
+	// of refine_at; Through the time of the last label a skip by label covers.
+	// Reason says why it was skipped.
+	By      string     `json:"by,omitempty"`
+	Day     string     `json:"day,omitempty"`
+	Through *time.Time `json:"through,omitempty"`
+	// Named says that a run took named issues only.
+	Named bool `json:"named,omitempty"`
 }
 
 // RefineTaken is an issue a run took, with the hash of its title and text then.
@@ -185,10 +197,25 @@ type RefineSource interface {
 	RefineIssue(ctx context.Context, repo string, number int) (github.RefineIssue, error)
 }
 
-// errRefineOpen refuses a second run.
-func errRefineOpen(r *refineRun) error {
-	return fmt.Errorf("the refine %s is still open; see partition refine show %s, or end it with partition refine discard %s",
-		r.name(), r.repo, r.repo)
+// ErrRefineOpen refuses a second run of a repository.
+var ErrRefineOpen = errors.New("a refine run is still open")
+
+type refineOpenError struct{ run *refineRun }
+
+func (e refineOpenError) Error() string {
+	return fmt.Sprintf("the refine %s is still open; see partition refine show %s, or end it with partition refine discard %s",
+		e.run.name(), e.run.repo, e.run.repo)
+}
+
+func (e refineOpenError) Is(target error) bool { return target == ErrRefineOpen }
+
+func errRefineOpen(r *refineRun) error { return refineOpenError{r} }
+
+// refineSettings are the settings a run is started by; *config.File is one.
+type refineSettings interface {
+	Name(repo string) (string, bool)
+	Refinement(repo string) (config.Refinement, bool)
+	Labels(repo string) config.Labels
 }
 
 // StartedRefine is what StartRefine did; Run is zero when nothing was taken and
@@ -204,6 +231,13 @@ type StartedRefine struct {
 // without them with the open issues that have the refine label, up to the limit.
 // file holds the settings. The running dispatcher starts the tasks.
 func StartRefine(ctx context.Context, s *store.Store, source RefineSource, file *config.File, repo string, named []int) (StartedRefine, error) {
+	return startRefine(ctx, s, source, file, repo, named, refineRecord{})
+}
+
+// startRefine is StartRefine; why is what the record of the run says about its
+// start.
+func startRefine(ctx context.Context, s *store.Store, source RefineSource, file refineSettings, repo string, named []int,
+	why refineRecord) (StartedRefine, error) {
 	name, ok := file.Name(repo)
 	if !ok {
 		return StartedRefine{}, fmt.Errorf("repository %s is not in the store; add it with partition settings repo add", repo)
@@ -305,7 +339,7 @@ func StartRefine(ctx context.Context, s *store.Store, source RefineSource, file 
 			return errRefineOpen(open)
 		}
 		run := refineRun{repo: name, number: len(before) + 1}
-		data, err := json.Marshal(refineRecord{Repo: name, Run: run.number, Issues: taken})
+		data, err := json.Marshal(refineRecord{Repo: name, Run: run.number, Issues: taken, By: why.By, Day: why.Day, Named: len(named) > 0})
 		if err != nil {
 			return err
 		}
@@ -486,14 +520,20 @@ func refineEnd(ctx context.Context, s *store.Store, ref store.ItemRef) (reason, 
 	return reason, verdict, nil
 }
 
-// ShowRefine writes the open run of a repository with the state of each issue.
-func ShowRefine(ctx context.Context, s *store.Store, repo string, w io.Writer) error {
+// ShowRefine writes the open run of a repository with the state of each issue,
+// and when the next run starts by itself or why none does. file holds the
+// settings, now is the time it is.
+func ShowRefine(ctx context.Context, s *store.Store, file *config.File, repo string, now time.Time, w io.Writer) error {
 	run, _, err := openRefineRun(ctx, s, repo)
 	if err != nil {
 		return err
 	}
+	next, err := describeNextRefine(ctx, s, file, repo, now)
+	if err != nil {
+		return err
+	}
 	if run == nil {
-		_, err = fmt.Fprintf(w, "No refine run of %s is open.\n", repo)
+		_, err = fmt.Fprintf(w, "No refine run of %s is open.\n%s", repo, next)
 		return err
 	}
 	tasks, err := refineTasks(ctx, s, run)
@@ -523,6 +563,7 @@ func ShowRefine(ctx context.Context, s *store.Store, repo string, w io.Writer) e
 			fmt.Fprintf(&b, "%s (%s)\n", task.Step, task.Ref)
 		}
 	}
+	b.WriteString(next)
 	_, err = io.WriteString(w, b.String())
 	return err
 }
