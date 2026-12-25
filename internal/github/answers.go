@@ -48,6 +48,7 @@ func (s *Source) observeAnswers(ctx context.Context, via Via, repo string, numbe
 		}
 		if err := s.emit(ctx, via, events.RefineCommented, key, nil, events.RefineComment{
 			Repo: repo, Issue: number, ID: co.ID, Author: co.User.Login, Text: co.Body, At: co.CreatedAt.UTC(),
+			Edited: co.UpdatedAt.After(co.CreatedAt),
 		}); err != nil {
 			return err
 		}

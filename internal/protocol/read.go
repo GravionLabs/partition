@@ -761,8 +761,13 @@ type ReadWorker struct {
 	// SlotsBy says why that holds, one of the SlotsBy codes, and SlotsUntil
 	// when it changes by itself. A dispatcher of an older release sends
 	// neither.
-	SlotsBy         string         `json:"slots_by,omitempty"`
-	SlotsUntil      *time.Time     `json:"slots_until,omitempty"`
+	SlotsBy    string     `json:"slots_by,omitempty"`
+	SlotsUntil *time.Time `json:"slots_until,omitempty"`
+	// KeptWorktrees is the number of the kept worktrees on the machine of the
+	// worker and KeptBytes their size, as of its last registration. Both are
+	// absent when it did not report.
+	KeptWorktrees   *int           `json:"kept_worktrees,omitempty"`
+	KeptBytes       *int64         `json:"kept_bytes,omitempty"`
 	LastSeen        *time.Time     `json:"last_seen,omitempty"`
 	AccountsAtLimit []LimitAccount `json:"accounts_at_limit"`
 }
@@ -791,6 +796,10 @@ type ReadItem struct {
 	User           string `json:"user"`
 	Step           string `json:"step"`
 	HandoverReason string `json:"handover_reason,omitempty"`
+	// HandoverCode is the kind of that reason (docs/handover.md); absent for a
+	// handover recorded before there were codes. A dispatcher of an older
+	// release does not send it.
+	HandoverCode string `json:"handover_code,omitempty"`
 	// HandoverSince is when the item was handed over, only for an item in the
 	// step handover. A dispatcher of an older release does not send it.
 	HandoverSince *time.Time `json:"handover_since,omitempty"`

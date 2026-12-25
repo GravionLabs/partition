@@ -337,7 +337,9 @@ func runStream(t *testing.T, e *env) {
 func TestTheDataOfAnEventHoldsTheNamedFieldsOnly(t *testing.T) {
 	for _, tt := range []struct{ source, typ, payload, want string }{
 		{"dispatcher", "item.step_changed", `{"from":"review","to":"merge","x":1}`, `{"from":"review","to":"merge"}`},
-		{"dispatcher", "tracker.write", `{"id":"w","action":{"kind":"handover","reason":"r","code":"c","gates":["g"]}}`, `{"kind":"handover","reason":"r"}`},
+		{"dispatcher", "tracker.write", `{"id":"w","action":{"kind":"handover","reason":"r","code":"c","gates":["g"]}}`, `{"code":"c","kind":"handover","reason":"r"}`},
+		// A handover from before there were codes has none.
+		{"dispatcher", "tracker.write", `{"id":"w","action":{"kind":"handover","reason":"r"}}`, `{"kind":"handover","reason":"r"}`},
 		{"dispatcher", "tracker.write_failed", `{"id":"w","kind":"close","error":"e"}`, `{"kind":"close"}`},
 		{"dispatcher", "item.resumed", `{"by":"x"}`, `{}`},
 		{"dispatcher", "job.result", `{"job":1,"result":{"verdict":"approve","findings":[{"text":"t"}]},
@@ -384,7 +386,7 @@ func TestTheStateNamesWorkersLimitsAndTheReasonOfAHandover(t *testing.T) {
 		t.Errorf("worker %+v", w)
 	}
 	// The item has no owner yet: it is that of the repository's user.
-	if i := state.Items[0]; i.User != "owner" || i.HandoverReason != "the checks failed" || i.Pull != 0 || i.SessionsUsed != 3 || i.Flow.Name != "default" || i.Flow.Version != 2 {
+	if i := state.Items[0]; i.User != "owner" || i.HandoverReason != "the checks failed" || i.HandoverCode != "checks_timeout" || i.Pull != 0 || i.SessionsUsed != 3 || i.Flow.Name != "default" || i.Flow.Version != 2 {
 		t.Errorf("item %+v", i)
 	}
 }

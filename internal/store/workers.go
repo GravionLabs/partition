@@ -72,7 +72,8 @@ func (s *Store) AddWorker(ctx context.Context, user, worker, by string, via ...V
 			INSERT INTO workers (user_id, name, token_hash) VALUES ($1, $2, $3)
 			ON CONFLICT (user_id, name) DO UPDATE SET token_hash = excluded.token_hash, revoked_at = NULL,
 				tags = '{}', harnesses = '[]', accounts_at_limit = '[]', version = '', last_seen = NULL,
-				applied_settings = NULL, max_slots = NULL, refused_settings = NULL
+				applied_settings = NULL, max_slots = NULL, refused_settings = NULL,
+				kept_worktrees = NULL, kept_bytes = NULL
 			WHERE workers.revoked_at IS NOT NULL
 			RETURNING id`, userID, worker, hash[:]).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {

@@ -55,6 +55,9 @@ type worker struct {
 	name  string
 	tags  []string
 	slots int
+	// kept and keptBytes are its kept worktrees and their size.
+	kept      int
+	keptBytes int64
 }
 
 func newLoader(pool *pgxpool.Pool, settings *config.File, opts Options) (*loader, error) {
@@ -104,7 +107,8 @@ func (d *loader) load(ctx context.Context) error {
 			return err
 		}
 	}
-	atlas, comet := worker{name: "atlas", tags: []string{"linux"}, slots: 3}, worker{name: "comet", tags: []string{"macos"}, slots: 1}
+	atlas, comet := worker{name: "atlas", tags: []string{"linux"}, slots: 3, kept: 2, keptBytes: 1_400_000_000},
+		worker{name: "comet", tags: []string{"macos"}, slots: 1}
 	for _, w := range []*worker{&atlas, &comet} {
 		if err := d.register(ctx, w); err != nil {
 			return err
@@ -149,6 +153,7 @@ func (d *loader) register(ctx context.Context, w *worker) error {
 	w.id = identity.WorkerID
 	return d.store.RegisterWorker(ctx, w.id, store.Registration{
 		Tags: w.tags, Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"team"}}}, Slots: w.slots,
+		KeptWorktrees: &w.kept, KeptBytes: &w.keptBytes,
 	})
 }
 

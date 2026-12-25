@@ -23,6 +23,10 @@ export interface ReadWorker {
    * dispatcher of an older release sends neither. */
   slots_by?: 'maximum' | 'schedule' | 'by_hand';
   slots_until?: string;
+  /** The kept worktrees on the machine of the worker and their size in bytes (docs/read.md,
+   * "Kept worktrees"). Absent when it did not report them. */
+  kept_worktrees?: number;
+  kept_bytes?: number;
   /** What the worker says about the settings of the store (docs/read.md, "Settings of the
    * workers"). A dispatcher of an older release sends none of it. */
   follows_settings?: boolean;
@@ -44,6 +48,8 @@ export interface ReadItem {
   user: string;
   step: string;
   handover_reason?: string;
+  /** The kind of that reason; absent for a handover without one. */
+  handover_code?: string;
   /** Since when it is handed over; only in the step handover, and not from an older dispatcher. */
   handover_since?: string;
   /** Why nobody has to act on it: its issue is closed or taken back, or its repository is gone. */
@@ -442,6 +448,7 @@ export type ReadEventData = {
   to?: ReadValue;
   commit?: ReadValue;
   reason?: ReadValue;
+  code?: ReadValue;
   conflict?: ReadValue;
   conflicts?: ReadValue;
   repairs?: ReadValue;

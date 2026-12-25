@@ -38,7 +38,7 @@ func managerScript(t *testing.T, w *startedWorker) (log string) {
 		"echo \"$*\" >> '" + log + "'\n" +
 		"case \"$2\" in\n" +
 		"stop) pid=$(head -n 1 '" + w.pidFile + "'); kill \"$pid\"; while kill -0 \"$pid\" 2>/dev/null; do sleep 0.05; done;;\n" +
-		"start) cd '" + w.dir + "'; '" + w.binary + "' '" + strings.Join(w.args, "' '") + "' >>'" + log + ".out' 2>&1 &\n" +
+		"start) cd '" + w.dir + "'; env '" + w.gh.path() + "' '" + w.binary + "' '" + strings.Join(w.args, "' '") + "' >>'" + log + ".out' 2>&1 &\n" +
 		";;\nesac\n"
 	if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)

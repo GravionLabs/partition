@@ -99,6 +99,27 @@ describe('timeline', () => {
       'Handed over to a person: the checks failed',
       'Merged pull request #57.',
     ]);
+    expect(entries[0].reason).toBeUndefined();
+  });
+
+  it('says the sentence of the code of a handover, with the recorded reason on demand', () => {
+    const handover = (data: Record<string, unknown>) =>
+      timeline([{ ...recorded[0], type: 'tracker.write', data: { kind: 'handover', ...data } }])[0];
+
+    expect(
+      handover({ code: 'merge_refused', reason: 'the merge was refused: workflow_files' }),
+    ).toMatchObject({
+      text: 'Handed over to a person. The merge was refused.',
+      reason: 'the merge was refused: only a person may merge a change to workflow files',
+    });
+    expect(handover({ code: 'taken_over' })).toMatchObject({
+      text: 'Handed over to a person. A person took the item over.',
+      reason: undefined,
+    });
+    expect(handover({ code: 'moon_phase', reason: 'because' })).toMatchObject({
+      text: 'Handed over to a person: because',
+      reason: undefined,
+    });
   });
 });
 
@@ -214,6 +235,21 @@ describe('a transition', () => {
     expect(entries[0].details.map((d) => d.id)).toEqual(['event-1', 'event-2', 'event-3', 'event-4']);
   });
 
+  it('keeps the recorded reason of a handover on the entry it is folded into', () => {
+    const entries = notes(
+      together([
+        ...refused.slice(0, 3),
+        ['tracker.write', { kind: 'handover', code: 'merge_refused', reason: 'no' }],
+      ]),
+    );
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      text: 'Handed over to a person. The merge was refused.',
+      reason: 'no',
+    });
+  });
+
   it('keeps its id when more arrives, and has no details with one event', () => {
     expect(notes(together(refused.slice(0, 1)))[0]).toMatchObject({ id: 'event-1', details: [] });
     expect(notes(together(refused.slice(0, 2)))[0].id).toBe('event-1');
@@ -313,7 +349,7 @@ const elsewhere = [
   ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
   ...['plan.closed', 'refine.requested', 'refine.skipped', 'refine.ended', 'refine.ready'],
   ...['refine.discarded', 'refine.closed', 'refine.version', 'refine.listed', 'refine.shown'],
-  ...['refine.answered'],
+  ...['refine.answered', 'refine.release_asked', 'refine.released', 'refine.release_answered'],
   ...['observe.limits', 'learn.limits', 'project_review.limits', 'rhythm.noted', 'check.flaky_reported'],
   ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
   // Of the instance, its users and workers, and the demo.

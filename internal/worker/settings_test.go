@@ -334,8 +334,15 @@ func TestADispatcherThatSendsNoSettingsChangesNothing(t *testing.T) {
 	f.release("repo")
 	f.idleResults(1)
 	f.dispatcher.snapshot(func() {
-		if r := f.dispatcher.registrations; len(r) != 1 || r[0].Slots != 1 || *r[0].Revision != 0 || r[0].Refused != nil {
-			t.Errorf("registrations %+v", r)
+		// A second one only says what the worker keeps.
+		r := f.dispatcher.registrations
+		if len(r) == 0 || len(r) > 2 || len(r) == 2 && r[1].KeptWorktrees == nil {
+			t.Fatalf("registrations %+v", r)
+		}
+		for _, one := range r {
+			if one.Slots != 1 || *one.Revision != 0 || one.Refused != nil {
+				t.Errorf("registration %+v", one)
+			}
 		}
 	})
 	if in := f.worker.inForce(); in.slots != 1 || in.places.root != "" {

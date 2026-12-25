@@ -46,9 +46,14 @@ export function applyEvent(state: ReadState, event: ReadEvent): Applied {
       if (!item || typeof step !== 'string') {
         return unknown;
       }
-      // The reason and the time of a handover are in the state only.
+      // The reason, its code and the time of a handover are in the state only.
       return {
-        state: withItem({ step, handover_reason: undefined, handover_since: undefined }),
+        state: withItem({
+          step,
+          handover_reason: undefined,
+          handover_code: undefined,
+          handover_since: undefined,
+        }),
         reread: step === 'handover',
       };
     }

@@ -25,7 +25,8 @@ func (c *Client) RefinedIssue(ctx context.Context, repo string, number int) (eve
 	if err != nil {
 		return events.RefinedIssue{}, err
 	}
-	return events.RefinedIssue{Title: i.Title, Body: i.Body, Open: i.State == "open"}, nil
+	return events.RefinedIssue{Title: i.Title, Body: i.Body, Open: i.State == "open",
+		Labels: i.Labels}, nil
 }
 
 // FindRefinement returns the number of the issue of an app, updated since the

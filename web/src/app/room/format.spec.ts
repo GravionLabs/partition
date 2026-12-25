@@ -1,4 +1,4 @@
-import { dollars, locales, number, sameZone, shortDay } from './format';
+import { bytes, dollars, locales, number, sameZone, shortDay } from './format';
 import { exact, span } from './time';
 
 /** A browser with these languages, in UTC. */
@@ -14,6 +14,18 @@ describe('the formats of the browser', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+  });
+
+  it.each([
+    [0, '0 bytes'],
+    [999, '999 bytes'],
+    [1000, '1 kB'],
+    [1_400_000_000, '1.4 GB'],
+    [2_500_000_000_000_000, '2,500 TB'],
+  ])('writes %i bytes as %s', (value, text) => {
+    browser('en-US');
+
+    expect(plain(bytes(value))).toBe(text);
   });
 
   const evening = Date.parse('2026-12-24T21:14:44Z');

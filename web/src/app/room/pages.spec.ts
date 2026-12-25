@@ -649,6 +649,26 @@ describe('Workers page: cards', () => {
     expect(bar(1)).toEqual(['used', 'used', 'used', 'held']);
   });
 
+  it('shows the kept worktrees of a worker that has any, with their size', async () => {
+    await render(
+      state(1, {
+        workers: [
+          of('two', { kept_worktrees: 2, kept_bytes: 1_400_000_000 }),
+          of('one', { kept_worktrees: 1, kept_bytes: 512 }),
+          of('none', { kept_worktrees: 0, kept_bytes: 0 }),
+          of('silent'),
+        ],
+      }),
+      '/workers',
+    );
+
+    const [two, one, none, silent] = cards().map((c) => clean(c).replace(/\s/g, ' '));
+    expect(two).toContain('2 kept worktrees, 1.4 GB on disk');
+    expect(one).toContain('1 kept worktree, 512 bytes on disk');
+    expect(none).not.toContain('kept');
+    expect(silent).not.toContain('kept');
+  });
+
   it('lists tasks with the sessions, and counts what others use under a filter', async () => {
     const s = state(1, {
       workers: [of('mac', { slots: 4, used: 3, free: 1 }), of('server')],

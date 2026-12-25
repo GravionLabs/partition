@@ -488,3 +488,28 @@ func TestTheCommandTimeOfAResultIsOptional(t *testing.T) {
 		}
 	}
 }
+
+func TestTheKeptWorktreesOfARegistrationAreOptional(t *testing.T) {
+	message := func(fields string) []byte {
+		return []byte(`{"protocol_version":1,"name":"n","tags":[],"harnesses":[{"harness":"h","accounts":["a"]}],"slots":1` + fields + `}`)
+	}
+	var without RegisterRequest
+	if err := Decode(message(""), &without); err != nil || without.KeptWorktrees != nil || without.KeptBytes != nil {
+		t.Errorf("without: %+v, %v", without, err)
+	}
+	var none RegisterRequest
+	if err := Decode(message(`,"kept_worktrees":0,"kept_bytes":0`), &none); err != nil ||
+		none.KeptWorktrees == nil || none.KeptBytes == nil {
+		t.Fatalf("zero: %+v, %v", none, err)
+	}
+	// Zero is said, not left out.
+	data, err := Encode(&none)
+	if err != nil || !strings.Contains(string(data), `"kept_worktrees":0`) || !strings.Contains(string(data), `"kept_bytes":0`) {
+		t.Errorf("encoded %s, %v", data, err)
+	}
+	for _, fields := range []string{`,"kept_worktrees":-1`, `,"kept_bytes":-1`, `,"kept_bytes":"1"`} {
+		if err := Decode(message(fields), &RegisterRequest{}); err == nil {
+			t.Errorf("%s: accepted", fields)
+		}
+	}
+}
