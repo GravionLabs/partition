@@ -63,6 +63,10 @@ const (
 	// commit Head, with the cause Name; the answer is the event
 	// EventTestStarted.
 	ActionStartTest = "start_test"
+	// ActionStartCheck starts the task that checks a finished release, at the
+	// commit Head, with the cause Name. It has no answer the release decides
+	// about: the check never changes the release.
+	ActionStartCheck = "start_check"
 	// ActionDropTest takes back the task Task, the test of a release that was
 	// stopped, unless a worker has it.
 	ActionDropTest = "drop_test"
@@ -378,6 +382,8 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a read of a release run needs a commit")
 		case a.Kind == ActionStartTest && (a.Name == "" || a.Head == ""):
 			return errors.New("flow: a start of a test needs a cause and a commit")
+		case a.Kind == ActionStartCheck && (a.Name == "" || a.Head == ""):
+			return errors.New("flow: a start of a check needs a cause and a commit")
 		case a.Kind == ActionDropTest && a.Task <= 0:
 			return errors.New("flow: a drop of a test needs a task")
 		case a.Kind == ActionOpenRelease && (a.Name == "" || a.Head == ""):
@@ -394,7 +400,7 @@ func Check(item Item, policy Policy, d Decision) error {
 			return fmt.Errorf("flow: a handover needs a known code, not %q", a.Code)
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults &&
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionStartCheck && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults &&
 			a.Kind != ActionOpenRelease && a.Kind != ActionReadRelease && a.Kind != ActionMergeRelease && a.Kind != ActionCloseRelease && a.Kind != ActionPublishReport:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
@@ -456,7 +462,8 @@ func Builtin() *Registry {
 	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, Draft{}, Report{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
-		ProjectReview{}, Release{})
+		ProjectReview{}, Release{}, ReleaseV2{},
+		Task{Kind: KindReleaseCheck})
 	if err != nil {
 		panic(err)
 	}

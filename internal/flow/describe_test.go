@@ -29,6 +29,7 @@ var unshown = map[string][]string{
 	"draft-v1":    {"handover>closed"},
 	"report-v1":   {"handover>closed"},
 	"release-v1":  {"*>failed", "approval>preparing", "approval>released", "approval>releasing", "building>preparing", "fixing>stopped", "merging>stopped", "new>stopped", "preparing>released", "preparing>releasing", "releasing>failed"},
+	"release-v2":  {"*>failed", "approval>preparing", "approval>released", "approval>releasing", "building>preparing", "fixing>stopped", "merging>stopped", "new>stopped", "preparing>released", "preparing>releasing", "releasing>failed"},
 }
 
 // TestEveryFlowDescribesItself holds the description of every registered flow

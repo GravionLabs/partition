@@ -19,7 +19,7 @@ type Flow interface {
 - `Decide` is pure. It calls neither GitHub nor the store, reads no clock and draws no random number; the time comes with the event.
 - A `Decision` holds the next step (the same step for no change), the new state of the flow (absent leaves it), the jobs to enqueue, the actions and the events to append.
 - A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, whether it counts against the budget, and a priority from 1, the first, to 4 (absent is 1).
-- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason and code), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `read_release_run` (commit), `start_test` (name, commit) and `drop_test` (task), `write_faults`, `read_faults`, `open_release` (name, commit), `read_release` and `merge_release` (pull request, head) and `close_release` (name, reason) of a [release](#releases), `publish_report` (report) of the [report flow](#the-report-flow), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
+- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason and code), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `read_release_run` (commit), `start_test` (name, commit) and `drop_test` (task), `start_check` (name, commit), `write_faults`, `read_faults`, `open_release` (name, commit), `read_release` and `merge_release` (pull request, head) and `close_release` (name, reason) of a [release](#releases), `publish_report` (report) of the [report flow](#the-report-flow), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
 - A `handover` action says why in `reason`, a sentence, and names the kind of that reason in `code`, one of the closed list `HandoverCodes` ([`handover.go`](../internal/flow/handover.go)). `Check` refuses a handover without a reason or with a code that is missing or not in the list. Every registered version gives codes; [the guide](handover.md#reasons-by-code) has a section for each.
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v11, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v11, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -429,6 +429,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; a person starts it, or a [rhythm](#observe-and-learn-on-a-rhythm) a person set | nothing |
 | [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; a person starts it, or a [rhythm](#reviews-on-a-rhythm) a person set | nothing; the dispatcher may write [proposals](#findings-of-a-project-review) |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
+| [`release-check`](#the-check-after-a-release) | checks what a release published and reports per point of the instructions of the repository whether it holds; only a release starts it | nothing |
 | [`sync`](#a-conflicting-release-pull-request) | merges the default branch into a new branch from the release branch of a release pull request that conflicts; only such a conflict starts it | the merge and its fixes on that branch, and one pull request into the release branch, which another session [reviews](#a-conflicting-release-pull-request) and the dispatcher merges |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
 
@@ -455,9 +456,9 @@ stateDiagram-v2
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
-| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base (for `sync` on `partition/sync-<pull>-<head>-<base>` from the release branch), result `verdict`, for `observe` `report`, for `learn` `proposals`, for `refine` `refinement`, for `sync` `pull_request` and for `candidate` `candidate_report`, priority 4; `candidate` starts at the commit of the candidate |
+| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base (for `sync` on `partition/sync-<pull>-<head>-<base>` from the release branch), result `verdict`, for `observe` `report`, for `learn` `proposals`, for `refine` `refinement`, for `sync` `pull_request`, for `candidate` `candidate_report` and for `release-check` `release_points`, priority 4; `candidate` starts at the commit of the candidate, `release-check` at the released commit |
 | `new` | `task.requested` of a repository that is not configured | `failed` |
-| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals, for `refine` a refinement, for `refine-answers` answers within what it was given, for `sync` the pull request it opened | `done` |
+| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals, for `refine` a refinement, for `refine-answers` answers within what it was given, for `release-check` a report per point, for `sync` the pull request it opened | `done` |
 | `running` | a session that ended `failed`, or gave no result of its shape | `failed`; it is not run again, since it may have written already |
 | `running` | `job.lease_lost` | the same session again, counted; with the budget used (3 by default) `failed` |
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
@@ -729,7 +730,7 @@ A task of the kind `learn` turns review findings that come back into proposals a
 
 ## Releases
 
-A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It is at version 1. It chooses a commit, builds its candidate, tests it, runs the [loop over its faults](#faults-and-the-loop), does the [pull request, approval and merge](#the-release-pull-request-and-the-approval) and follows [the release run](#the-release-run). The release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate. Its writes to GitHub are the start of the candidate workflow, the issues and comments of faults, and the branch, pull request and merge of a candidate.
+A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It has two versions: v2 is v1 and the [check after the release](#the-check-after-a-release); a release in flight ends on the version it started with. It chooses a commit, builds its candidate, tests it, runs the [loop over its faults](#faults-and-the-loop), does the [pull request, approval and merge](#the-release-pull-request-and-the-approval) and follows [the release run](#the-release-run). The release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate and, after its end, the task that [checks what was published](#the-check-after-a-release). Its writes to GitHub are the start of the candidate workflow, the issues and comments of faults, and the branch, pull request and merge of a candidate.
 
 <!-- flow-diagram: release -->
 ```mermaid
@@ -888,6 +889,15 @@ With a `--release-workflow` a merged release is `releasing`. `read_release_run` 
 - **partition starts and cancels nothing.** It goes on reading: a new attempt, or another run for the merge commit, is followed without a command, also a late run that succeeds after all. `release continue` is refused.
 - **Giving up.** `release stop` ends the release as `failed`, for good. It is refused while the run is followed. The one exception is a release that was merged by a dispatcher that did not follow the run yet: it has no merge commit on record, so `stop` ends it.
 - Until the release ends, no other release of the repository starts.
+
+### The check after a release
+
+A repository may name, with [`--release-check`](configuration.md#releases), a file that says what to check once a release is published. From v2 of the flow on, the decision that ends a release as `released` (after the release run, or with the merge without a `--release-workflow`) then has the action `start_check`. Without the setting nothing differs from v1, and a release that ends as `failed`, `stopped` or `empty` is not checked.
+
+- **Start.** `start_check` gives `release.check_requested` (key `check/<repo>#release-<n>/<position>`), answered by `release.check_started` with the task (`checkanswer/` and that key). The cause of the task is `release-check-<n>`, so a release starts one task, also after a restart. A start that fails is done again.
+- **What the session gets.** The version of the release (the tag, else the version of the candidate, else none), the released commit, the link of the release and the path of the file; its worktree is at that commit, so it reads the instructions as they were released. It runs on a worker with the tags of [`--test-needs`](configuration.md#releases). Its [prompt](../internal/flow/prompts/release-check.md) lets it write nothing.
+- **The report** ([`release_points`](protocol.md#result)) has for each point whether it holds, yes or no, and what the session saw. [`partition task show`](tasks.md) prints it. The task is `done` whatever the points say, and `failed` without a report.
+- **The release** is over and stays as it is: it subscribes to no answer of the check, and nothing of the report reaches it.
 
 ### Faults and the loop
 

@@ -360,6 +360,19 @@ import { type Refusal, SettingSave } from './setting-save';
                 (input)="release.edit({ releaseWorkflow: $any($event.target).value })"
               />
             </hx-field>
+            <hx-field
+              label="Check after the release"
+              hint="A file of the repository such as docs/release-check.md; empty checks nothing"
+              [error]="release.errors()['release_check']"
+            >
+              <input
+                hx-input
+                name="release_check"
+                autocomplete="off"
+                [value]="release.draft().releaseCheck"
+                (input)="release.edit({ releaseCheck: $any($event.target).value })"
+              />
+            </hx-field>
             <label>
               <input
                 hx-checkbox

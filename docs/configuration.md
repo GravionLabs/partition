@@ -203,7 +203,7 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--learn-at` | the time of day of that rhythm, `HH:MM` |
 | `--learn-time-zone` | the time zone of `--learn-at`, an IANA name |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
-| `--candidate-workflow`, `--release-workflow`, `--test`, `--test-needs` | the keys of that section |
+| `--candidate-workflow`, `--release-workflow`, `--release-check`, `--test`, `--test-needs` | the keys of that section |
 | `--inherit` | takes `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at` or `review-proposals-limit` from the instance or the default again |
 | `--by` | the user who makes the change, for the event; required |
 
@@ -492,11 +492,12 @@ partition settings repo set acme/shop --by alice \
 | :-- | :-- |
 | `--candidate-workflow` | the name of the workflow file that builds a candidate |
 | `--release-workflow` | the name of the workflow file that is followed after the merge |
+| `--release-check` | the path of a file of the repository, such as `docs/release-check.md`, that says what to [check after a release](flow.md#the-check-after-a-release); default none, and empty removes it |
 | `--test` | `false` when nothing can be tried; default `true` |
-| `--test-needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate); default none |
+| `--test-needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate) or to [check a release](flow.md#the-check-after-a-release); default none |
 | `repositories.<owner/repo>.release.faults`, in the file | who marks the issues of faults as ready; only `propose`: a person marks each as ready. `release` is refused: it is [not built yet](running.md#not-built-yet) |
 
-The [steps built so far](flow.md#releases) take a commit, have its candidate built, have a session [try it](flow.md#the-test-of-a-candidate), turn its faults into [issues](flow.md#faults-and-the-loop) and [merge it](flow.md#the-release-pull-request-and-the-approval) once a person approved it. The limits of that loop are fixed: after the 3rd candidate with faults a person is asked, and each `release continue` allows 3 more; no setting changes them. The session of that test is set by [`tasks.candidate`](#tasks). A change in the store applies at once, one of the file at the next start of the dispatcher.
+The [steps built so far](flow.md#releases) take a commit, have its candidate built, have a session [try it](flow.md#the-test-of-a-candidate), turn its faults into [issues](flow.md#faults-and-the-loop) and [merge it](flow.md#the-release-pull-request-and-the-approval) once a person approved it. The limits of that loop are fixed: after the 3rd candidate with faults a person is asked, and each `release continue` allows 3 more; no setting changes them. The session of that test is set by [`tasks.candidate`](#tasks), that of the check after a release by `tasks.release-check`. A change in the store applies at once, one of the file at the next start of the dispatcher.
 
 ### The candidate workflow
 

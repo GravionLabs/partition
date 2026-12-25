@@ -1659,6 +1659,27 @@ describe('the values of a repository', () => {
     });
   });
 
+  it('sets, shows and removes the check after a release', () => {
+    const release = {
+      candidate_workflow: '',
+      release_workflow: '',
+      test: true,
+      test_needs: null,
+    };
+    const from: Repository = { ...newRepository('main', 'alice'), release };
+    const set = { ...release, release_check: 'docs/release-check.md' };
+    const draft = { ...repositoryDraft(from), releaseCheck: ' docs/release-check.md ' };
+    expect(repositoryChanges(from, draft)).toEqual({ release: set });
+    const checked = { ...from, release: set };
+    expect(repositoryChanges(checked, repositoryDraft(checked))).toEqual({});
+    expect(describeRepository(checked)).toContain(
+      'After a release a session checks it by docs/release-check.md',
+    );
+    expect(repositoryChanges(checked, { ...repositoryDraft(checked), releaseCheck: '' })).toEqual({
+      release,
+    });
+  });
+
   it('keeps the other rhythms when it sets or ends that of the reviews', () => {
     const observe = { every_days: 1, at: '02:00', time_zone: 'UTC' };
     const review = { every_weeks: 4, at: '03:00', time_zone: 'UTC' };
