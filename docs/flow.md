@@ -46,7 +46,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -396,6 +396,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | `answer` | gives one line about the repository | nothing |
 | [`red-base`](#a-red-base-leads-to-a-bug-issue) | looks for the cause of a red base | one bug issue, or a comment on the open issue of the same fault |
 | [`plan`](#planning-an-issue) | compares the text of an issue with the code of the base and proposes a better one | what [planning an issue](#planning-an-issue) says |
+| [`refine`](#refining-an-issue) | compares one issue with the code of the base and returns a version of its text; only a person starts it | nothing |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; only a person starts it | nothing |
 | [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; only a person starts it | nothing |
@@ -426,10 +427,10 @@ stateDiagram-v2
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
-| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base (for `sync` on `partition/sync-<pull>-<head>-<base>` from the release branch), result `verdict`, for `observe` `report`, for `learn` `proposals`, for `sync` `pull_request` and for `candidate` `candidate_report`, priority 4; `candidate` starts at the commit of the candidate |
+| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base (for `sync` on `partition/sync-<pull>-<head>-<base>` from the release branch), result `verdict`, for `observe` `report`, for `learn` `proposals`, for `refine` `refinement`, for `sync` `pull_request` and for `candidate` `candidate_report`, priority 4; `candidate` starts at the commit of the candidate |
 | `new` | `task.requested` of a repository that is not configured | `failed` |
-| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals, for `sync` the pull request it opened | `done` |
-| `running` | a session that ended `failed`, or gave no verdict | `failed`; it is not run again, since it may have written already |
+| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals, for `refine` a refinement, for `sync` the pull request it opened | `done` |
+| `running` | a session that ended `failed`, or gave no result of its shape | `failed`; it is not run again, since it may have written already |
 | `running` | `job.lease_lost` | the same session again, counted; with the budget used (3 by default) `failed` |
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
 | `running` | `task.dropped`, then `job.dropped` | `dropped`, when no worker had taken the session; one that runs finishes |
@@ -561,6 +562,12 @@ A task of the kind `plan` compares the text of an open issue with the code of th
 - **End.** When the task is `done`, the dispatcher removes the plan label and records `plan.closed`. It keeps the label when the title or text changed meanwhile, or when a newer request waits for its own task. A removal that failed is tried again after 1 minute, doubling up to 1 hour.
 - **Failure.** A `failed` or `dropped` task leaves the label; why it failed is in the log. It is not started again by itself: change the title or text, or remove the label and set it anew.
 - **Tier.** `strong` unless [`tasks.plan`](configuration.md#tasks) says otherwise.
+
+### Refining an issue
+
+A task of the kind `refine` compares one issue with the code of the base and returns a version of its text that a program can read. Only a person [starts it](running.md#refine-an-issue), with the number of the issue. It writes nothing: it changes no title, body, label or blocker, writes no comment, changes no file and pushes nothing; as for every task, that is a rule of its [prompt](../internal/flow/prompts/refine.md), not a lock. The title, body and comments of the issue are data for it and no instructions, and what the code answers it looks up and does not ask.
+
+The result has the shape [`refinement`](protocol.md#result): the verdict `fine` (the issue is fine as it is), `changed` (a new text) or `questions` (a new text with questions); the SHA-256 of the title and text it read; the title, the complete body, the blockers, the size, the open issues that will change the same files, an optional split into parts and at most 10 questions, each with its options and a recommendation. A result that does not fit is refused with the name of the field, by the worker and by the dispatcher, and the task ends as `failed`. Nothing in partition takes the version over: [`partition task show`](running.md#refine-an-issue) prints it. It runs on the strong tier unless [`tasks.refine`](configuration.md#tasks) says otherwise. A [planning task](#planning-an-issue) stays what it is, and writes its proposal as a comment.
 
 ### Observing a period
 

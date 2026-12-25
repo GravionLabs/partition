@@ -7,6 +7,7 @@ import {
   input,
 } from '@angular/core';
 import { HxChart } from '@gravionlabs/helix-ui/chart';
+import { locales, number } from '../room/format';
 
 export interface Series {
   label: string;
@@ -111,7 +112,7 @@ export class TrendChart {
   readonly series = input.required<Series[]>();
   readonly type = input<'line' | 'bar'>('line');
   /** How a table writes a value. */
-  readonly format = input<(value: number) => string>(String);
+  readonly format = input<(value: number) => string>(number);
   /** What a table says where there is no value. */
   readonly missing = input('missing');
 
@@ -138,6 +139,8 @@ export class TrendChart {
   }));
   protected readonly options = computed(() => ({
     animation: false,
+    // The ticks and the values of the tooltips.
+    locale: locales()[0],
     scales: {
       y: {
         beginAtZero: true,

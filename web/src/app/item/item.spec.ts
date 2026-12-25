@@ -103,6 +103,15 @@ describe('ItemPage', () => {
     expect(page()).toContain('basket.go:27');
   });
 
+  it('writes the cost of a session as the locale of the browser does', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
+    await render();
+
+    // The space before the sign does not break; `page` makes a plain one of it.
+    expect(page()).toContain('8 min · 1,23 $ · pull request #57');
+    vi.restoreAllMocks();
+  });
+
   it('shows text from GitHub and from sessions as text, never as markup', async () => {
     const hostile = recorded.map((e) =>
       e.type === 'job.result' ? { ...e, data: { ...e.data, summary: '<img src=x>' } } : e,
@@ -202,6 +211,21 @@ describe('ItemPage', () => {
       'claude-large: tokens in 1,500, out 300',
       'claude-small: tokens in unknown, out 0',
     ]);
+  });
+
+  it('writes the tokens of a session as the locale of the browser does', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
+    const usage = { models: [{ model: 'claude-large', input_tokens: 1500, output_tokens: 300 }] };
+    dispatcher.itemParts = {
+      0: part(
+        recorded.map((e) => (e.position === 7 ? { ...e, data: { ...e.data, usage } } : e)),
+        16,
+      ),
+    };
+    await render();
+
+    expect(page()).toContain('claude-large: tokens in 1.500, out 300');
+    vi.restoreAllMocks();
   });
 
   it('renews the time of a running session without a reload', async () => {

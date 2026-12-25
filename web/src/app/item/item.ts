@@ -2,12 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HxPageHeader, HxStatCard } from '@gravionlabs/helix-ui';
-import { dollars } from '../dashboard/figures';
 import { DashboardStore } from '../data/dashboard.store';
 import { Me } from '../data/me';
 import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { plainReason, Prose } from '../room/reason';
+import { dollars, number } from '../room/format';
 import { exact, span } from '../room/time';
 import { poimenLink } from '../room/view';
 import { GiveBack } from './give-back';
@@ -16,8 +16,6 @@ import { ItemEvents } from './item-events';
 import { PriorityChoice } from './priority';
 import { summary } from './summary';
 import { mergedByPerson, steps, timeline, type ModelTokens, type Session } from './timeline';
-
-const count = new Intl.NumberFormat('en-US');
 
 const outcomes: Record<Session['outcome'], string> = {
   running: 'running now',
@@ -130,9 +128,9 @@ const outcomes: Record<Session['outcome'], string> = {
           }
           <span>step {{ item.step }}</span>
           <span
-            >{{ item.sessions_used }}
+            >{{ number(item.sessions_used) }}
             @if (item.budget) {
-              of {{ item.budget }}
+              of {{ number(item.budget) }}
             }
             sessions used{{ item.flow.name === 'default' ? ', reviews not counted' : '' }}</span
           >
@@ -143,15 +141,15 @@ const outcomes: Record<Session['outcome'], string> = {
         <section class="summary" aria-label="Summary">
           <hx-stat-card label="Known cost" [value]="money(totals.costUsd)">
             <p class="more">
-              known for {{ totals.sessionsWithCost }} of {{ totals.sessionsEnded }} sessions
+              known for {{ number(totals.sessionsWithCost) }} of {{ number(totals.sessionsEnded) }} sessions
             </p>
           </hx-stat-card>
           <hx-stat-card label="Time worked" [value]="length(totals.workedMs)" />
           <hx-stat-card label="Time waited" [value]="length(totals.waitedMs)" />
-          <hx-stat-card label="Sessions" [value]="totals.sessions">
+          <hx-stat-card label="Sessions" [value]="number(totals.sessions)">
             <p class="more">{{ perRole(totals.roles) }}</p>
           </hx-stat-card>
-          <hx-stat-card label="Review rounds" [value]="totals.reviewRounds" />
+          <hx-stat-card label="Review rounds" [value]="number(totals.reviewRounds)" />
         </section>
       }
       @for (item of priority(); track item.repo + '#' + item.number) {
@@ -342,6 +340,8 @@ export class ItemPage {
     return `https://github.com/${this.ref().repo}/pull/${pull}`;
   }
 
+  protected readonly number = number;
+
   protected when(time: string): string {
     return exact(Date.parse(time));
   }
@@ -354,7 +354,7 @@ export class ItemPage {
   }
 
   protected money(usd: number | undefined): string {
-    return usd === undefined ? 'unknown' : dollars.format(usd);
+    return usd === undefined ? 'unknown' : dollars(usd);
   }
 
   protected length(ms: number): string {
@@ -362,11 +362,11 @@ export class ItemPage {
   }
 
   protected perRole(roles: { role: string; sessions: number }[]): string {
-    return roles.map((r) => `${r.sessions} ${r.role}`).join(' · ') || 'none yet';
+    return roles.map((r) => `${number(r.sessions)} ${r.role}`).join(' · ') || 'none yet';
   }
 
   protected tokens({ model, inputTokens, outputTokens }: ModelTokens): string {
-    const known = (n: number | undefined) => (n === undefined ? 'unknown' : count.format(n));
+    const known = (n: number | undefined) => (n === undefined ? 'unknown' : number(n));
     return `${model}: tokens in ${known(inputTokens)}, out ${known(outputTokens)}`;
   }
 
@@ -377,15 +377,16 @@ export class ItemPage {
     return [
       running && `running for ${span(start, Math.max(start, this.now()))}`,
       session.durationMs !== undefined && span(0, session.durationMs),
-      session.costUsd !== undefined && `$${session.costUsd.toFixed(2)}`,
+      session.costUsd !== undefined && dollars(session.costUsd),
       !running && session.costUsd === undefined && 'cost unknown',
-      session.turns !== undefined && `${session.turns} ${session.turns === 1 ? 'turn' : 'turns'}`,
+      session.turns !== undefined &&
+        `${number(session.turns)} ${session.turns === 1 ? 'turn' : 'turns'}`,
       session.verdict === 'approve' && 'approved',
       session.verdict === 'changes' && !count && 'changes asked for',
-      count && `${count} ${count === 1 ? 'finding' : 'findings'}`,
+      count && `${number(count)} ${count === 1 ? 'finding' : 'findings'}`,
       session.pull && `pull request #${session.pull}`,
       session.tools &&
-        `${session.tools} tool ${session.tools === 1 ? 'call' : 'calls'}, last ${session.lastTool}`,
+        `${number(session.tools)} tool ${session.tools === 1 ? 'call' : 'calls'}, last ${session.lastTool}`,
       session.refused && 'the result came too late and was not taken',
     ]
       .filter(Boolean)
