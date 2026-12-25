@@ -119,6 +119,17 @@ Once the task is done, the dispatcher removes the label with `DELETE /repos/{rep
 
 With `--refine-issues` on for a repository, the label `partition:refine` (or that of `--refine-label`) collects the open issues of a [refine run](flow.md#refine-runs). Setting it starts nothing: the reader and the webhook do not look for it. `partition refine start` lists the open issues with the label with the login of the person who runs it, `GH_TOKEN` or that of `gh`, as `issue ready` does, and reads the issues named with `--issue` one by one. Neither writes to GitHub, and the label stays.
 
+## The collecting issue
+
+Once all tasks of a [refine run](flow.md#refine-runs) have ended and one gave a result, the dispatcher writes one issue for the run with the app (Issues: write), titled `Refinement run <n>: <m> issues`, with the label `partition:refinement` only.
+
+- **Never delivered.** It gets no ready mark, and an issue with the label `partition:refinement` is never accepted, also when a person sets the accept label; one that was accepted before is withdrawn. A refine run does not take it, and the accept and the refine label cannot be given that name.
+- **Body.** A table with each issue of the run: verdict, size, version, number of open questions and what happened meanwhile (`closed`, `text changed`, `gone`); the issues whose task failed, with the reason; the questions, numbered through the run, each with its issue, its options and the recommendation; and how to answer and to release. partition does not read answers or releases yet, and the body says so.
+- **Written anew.** While the run is open the dispatcher reads its issues again every 5 minutes and writes the whole body when what it says has changed, and once when the run was discarded. It never reads the body but for its first line: what a person adds to it is lost.
+- **Comments.** Each issue with a new text (`changed` or `questions`) has a comment with the version, the title, the blockers, the issues that change the same files, what changes against the issue as it is at the time of writing, as a diff, and the complete text in a folded block; a proposed split follows with its texts. What does not fit into one comment goes on in the next, marked `part 2 of 3`; nothing is cut. Questions that do not fit into the body stand in comments as well. The comments are written once.
+- **Texts of sessions** stand in code blocks with a fence that they cannot end, so they mention nobody. Control and invisible characters are shown as `<U+…>`, `<!-- ready:` and `<!-- partition` are written as `<!- -`, and a line that begins with `/release` gets a `·` before it.
+- **Once.** The log holds `refine.version` with the SHA-256 of each version and its comments before they are written, `refine.listed` with the number of the issue and `refine.shown` with what its body said last. The issue and its comments are found again by their first line, only among those of an app, so a repeated or stopped write adds nothing. A failed write is tried again after 1 minute, doubling up to 1 hour.
+
 ## Flaky checks
 
 A check that failed and later passed on the same commit is flaky. The log shows it when the head turns green after it was red: for each check of `failed_checks` one `check.flaky`, once per check and commit, with `repo`, `check`, `url`, `commit`, `pull`, `item` and `failed_at`. It is an event of the repository, not of an item, so it wakes no flow, and no flow decides differently because of it.

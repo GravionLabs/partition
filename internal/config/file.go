@@ -246,6 +246,10 @@ func (f *File) ReleaseRepositories() []string {
 // nothing.
 const ProposalLabel = "partition:proposal"
 
+// RefinementLabel is the only label of the collecting issue of a refine run.
+// An issue with it is never accepted.
+const RefinementLabel = "partition:refinement"
+
 // DefaultPlanLabel is the plan label when a repository names none.
 const DefaultPlanLabel = "partition:plan"
 
@@ -506,6 +510,8 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, fmt.Errorf("%s.plan_label: has no effect without plan_issues: true", key)
 		case r.PlanIssues && strings.EqualFold(r.planLabels()[0], labels.Accept):
 			return nil, fmt.Errorf("%s: the accept label %q is also the plan label", key, labels.Accept)
+		case strings.EqualFold(labels.Accept, RefinementLabel):
+			return nil, fmt.Errorf("%s: the accept label %q is the label of a collecting issue, which releases nothing", key, labels.Accept)
 		case strings.EqualFold(labels.Accept, ProposalLabel):
 			return nil, fmt.Errorf("%s: the accept label %q is the label of a proposal, which releases nothing", key, labels.Accept)
 		case r.PlanIssues && strings.EqualFold(r.planLabels()[0], ProposalLabel):
@@ -542,6 +548,8 @@ func (r Repo) checkRefine(key string, labels Labels) error {
 	name := r.refineLabel()
 	is := func(other string) bool { return strings.EqualFold(name, other) }
 	switch {
+	case is(RefinementLabel):
+		return fmt.Errorf("%s.refine_label: %q is the label of a collecting issue", key, name)
 	case slices.ContainsFunc(labels.Accepts(), is):
 		return fmt.Errorf("%s.refine_label: %q is the accept label", key, name)
 	case slices.ContainsFunc(labels.Skip, is):
