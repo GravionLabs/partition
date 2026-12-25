@@ -59,6 +59,7 @@ var demoPages = []demoPage{
 	{"taskPages", "/tasks", `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`, false},
 	// The tasks of a new database are numbered from 1.
 	{"taskPages", "/tasks/acme/shop/1", `document.querySelector('app-tasks-page li.opened') !== null`, false},
+	{"intake", "/intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`, false},
 	{"items", "/items", `document.querySelectorAll('app-items-page [data-item]').length > 3`, false},
 	{"releases", "/releases", `document.querySelector('app-releases-page .command') !== null`, false},
 	{"flows", "/flows", `document.querySelector('app-flows-page a') !== null`, false},
