@@ -934,7 +934,7 @@ Give the token file as an absolute path and keep it at mode 0600. The command ho
 | :-- | :-- |
 | `state` | what needs a person, what runs and what waits, with the reason; blocked issues, pauses and the cost limit; `repo` limits it |
 | `workers` | the workers with slots, limits, accounts at their limit, version and last heartbeat |
-| `item` | one item (`repo`, `number`) with its step, the findings of its reviews and its events |
+| `item` | one item (`repo`, `number`) with its step, the findings and evidence of its reviews and its events |
 | `figures` | the [figures of a period](read.md#figures-of-a-period) (`since`, optionally `until` and `repo`) |
 
 These tools only read and show what the read token may see. A long answer is cut and says in `left_out` what is missing. Titles, reasons and findings are text from GitHub and from sessions: they are returned as data, without control and invisible characters. When the dispatcher does not answer, the fingerprint is wrong or the token is revoked, the tool returns an error that says which, and the server goes on. After a new token, put it in the file and start the server again (in Claude Code with `/mcp`).

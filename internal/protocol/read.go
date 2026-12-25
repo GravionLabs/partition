@@ -851,6 +851,9 @@ type ReadReview struct {
 	// Commit is the reviewed commit; the lines of the findings are those of it.
 	Commit   string    `json:"commit"`
 	Findings []Finding `json:"findings"`
+	// Evidence is what the review shows for the acceptance criteria; it is left
+	// out when the review has none that can be read.
+	Evidence []Evidence `json:"evidence,omitempty"`
 }
 
 // ReadItemEvents is the answer of GET /v1/item-events: a part of the events

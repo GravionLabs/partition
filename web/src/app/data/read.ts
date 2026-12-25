@@ -422,6 +422,16 @@ export interface ReadFinding {
   kind?: string;
 }
 
+/** What a review shows for one acceptance criterion. */
+export interface ReadEvidence {
+  criterion: string;
+  met: boolean;
+  test?: string;
+  path?: string;
+  symbol?: string;
+  note?: string;
+}
+
 /** The reviews of one item. */
 export interface ReadFindings {
   version: number;
@@ -433,6 +443,8 @@ export interface ReadFindings {
     verdict: string;
     commit: string;
     findings: ReadFinding[];
+    /** Absent when the review gave none that can be read. */
+    evidence?: ReadEvidence[];
   }[];
 }
 

@@ -868,16 +868,18 @@ func (s *Store) ReadReviews(ctx context.Context, reader Reader, repoUsers map[st
 			if err := row.Scan(&r.JobID, &r.Time, &raw); err != nil {
 				return r, err
 			}
-			// Evidence may have any shape; it is not read.
+			// Evidence may have any shape: what cannot be read is left out.
 			var result struct {
 				Verdict  string             `json:"verdict"`
 				Commit   string             `json:"commit"`
 				Findings []protocol.Finding `json:"findings"`
+				Evidence json.RawMessage    `json:"evidence"`
 			}
 			if err := json.Unmarshal(raw, &result); err != nil {
 				return r, fmt.Errorf("result of job %d: %w", r.JobID, err)
 			}
-			r.Result = protocol.VerdictResult{Verdict: result.Verdict, Commit: result.Commit, Findings: result.Findings}
+			r.Result = protocol.VerdictResult{Verdict: result.Verdict, Commit: result.Commit, Findings: result.Findings,
+				Evidence: readEvidence(result.Evidence)}
 			return r, nil
 		})
 		return err
@@ -886,6 +888,29 @@ func (s *Store) ReadReviews(ctx context.Context, reader Reader, repoUsers map[st
 		return nil, fmt.Errorf("store: read reviews: %w", err)
 	}
 	return reviews, nil
+}
+
+// readEvidence returns the entries of a stored evidence that name a criterion
+// and say whether it is met. A result is stored whatever shape its evidence
+// has, so anything else is left out.
+func readEvidence(raw json.RawMessage) []protocol.Evidence {
+	var entries []json.RawMessage
+	if json.Unmarshal(raw, &entries) != nil {
+		return nil
+	}
+	var out []protocol.Evidence
+	for _, entry := range entries {
+		var e struct {
+			protocol.Evidence
+			Met *bool `json:"met"`
+		}
+		if json.Unmarshal(entry, &e) != nil || e.Criterion == "" || e.Met == nil {
+			continue
+		}
+		e.Evidence.Met = *e.Met
+		out = append(out, e.Evidence)
+	}
+	return out
 }
 
 // StreamEnd returns the last stream position, 0 for an empty log.
