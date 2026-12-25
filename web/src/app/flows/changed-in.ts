@@ -14,6 +14,8 @@ export const flowDocs = 'https://gravionlabs.github.io/partition/configuration';
     }
     a {
       color: var(--h-primary-color);
+      /* In a sentence, and near the color of its text. */
+      text-decoration: underline;
     }
   `,
   template: `Flows are changed in <code>partition.yaml</code>, not here:
