@@ -75,12 +75,13 @@ func (c *Client) CanWrite(ctx context.Context, repo string) (bool, error) {
 	return answer.Permissions.Push, err
 }
 
-// SetReady marks the shown text as ready and adds the accept label. The hash is
+// SetReady marks the shown text as ready and adds the accept label, the first of
+// accept, unless the issue has it under one of these names. The hash is
 // that of the shown text; when the issue has another title or text by now,
 // nothing is written and the error is ErrChanged. login is that of the token:
 // its own marker comment is edited, unless a marker of somebody else counts
 // after it, which an edit would not outrank. What holds already is not written.
-func (c *Client) SetReady(ctx context.Context, item store.ItemRef, shown Shown, label, login string, at time.Time) (Marked, error) {
+func (c *Client) SetReady(ctx context.Context, item store.ItemRef, shown Shown, accept []string, login string, at time.Time) (Marked, error) {
 	var done Marked
 	now, err := c.Show(ctx, item)
 	if err != nil {
@@ -124,7 +125,7 @@ func (c *Client) SetReady(ctx context.Context, item store.ItemRef, shown Shown, 
 		}
 		done.Comment = "added"
 	}
-	if !now.hasLabel(label) {
+	if label := accept[0]; !slices.ContainsFunc(accept, now.hasLabel) {
 		if err := c.post(ctx, item.Repo, "/issues/{n}/labels", "/issues/"+n+"/labels",
 			map[string]any{"labels": []string{label}}); err != nil {
 			return done, err
@@ -174,7 +175,7 @@ func (c *Client) Readiness(ctx context.Context, item store.ItemRef, labels confi
 	if shown.State != "open" {
 		reasons = append(reasons, "closed: the issue is not open")
 	}
-	if !shown.hasLabel(labels.Accept) {
+	if !slices.ContainsFunc(labels.Accepts(), shown.hasLabel) {
 		reasons = append(reasons, fmt.Sprintf("label: the accept label %q is missing", labels.Accept))
 	}
 	for _, l := range shown.SkipLabels(labels) {

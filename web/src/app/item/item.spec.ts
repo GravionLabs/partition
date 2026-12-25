@@ -34,7 +34,8 @@ async function render(path = '/items/acme/shop/42'): Promise<void> {
   });
   const fixture = TestBed.createComponent(App);
   element = fixture.nativeElement as HTMLElement;
-  void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
 }
 

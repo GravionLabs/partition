@@ -760,6 +760,10 @@ partition issue ready <owner/repo#n>
 
 With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not. Neither needs the dispatcher.
 
+## The old names of the labels
+
+The labels `agent:auto`, `agent:plan` and `agent:proposal` are now `partition:auto`, `partition:plan` and `partition:proposal`. An update changes nothing: in each repository [both names count](configuration.md#the-old-names-of-the-labels) until a person ends its changeover with `partition settings repo set <owner/repo> --old-labels-ended --by <user>`. Before that, give the open issues the new names; partition writes only those.
+
 ## Name the cause of a bug
 
 In an issue with the label `bug`, write on a line of its own which delivered issue brought the fault in:
