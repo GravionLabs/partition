@@ -16,7 +16,8 @@ import (
 // envDatabaseURL names the variable that holds the URL of the database.
 const envDatabaseURL = "PARTITION_DATABASE_URL"
 
-// storeCommand runs the db, user, token and item commands, which need the database.
+// storeCommand runs the db, user, token and item commands, which need the
+// database.
 func storeCommand(args []string, stdout, stderr io.Writer) int {
 	usageOf := map[string]string{
 		"db migrate":        "db migrate",
@@ -43,6 +44,9 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	name := args[0] + " " + args[1]
+	if name == "db backup" {
+		return backupCommand(args[2:], stdout, stderr)
+	}
 	n, known := wantArgs[name]
 	if !known {
 		fmt.Fprintf(stderr, "partition: unknown command %q\n\n%s\n", name, usage)
