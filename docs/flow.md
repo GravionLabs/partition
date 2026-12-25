@@ -471,6 +471,8 @@ stateDiagram-v2
 | every step | `dropped` (end) | the task was taken back |
 <!-- /flow-diagram: project-review -->
 
+One review runs per repository at a time, and after a cost limit was passed a start needs `--allow-cost` ([limits](running.md#review-a-project)).
+
 | Step | Event | Next |
 | :-- | :-- | :-- |
 | `new` | `task.requested` | `investigate`: a session of the role `project-review`, result `project_review` |

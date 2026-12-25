@@ -299,13 +299,15 @@ The flags of each command that has some. A flag with a value stands with it; a s
 
 ### `partition task start`
 
+`project-review` takes several `<owner/repo>` and starts one task for each ([review a project](running.md#review-a-project)); every other kind takes one.
+
 | Flag | Meaning |
 | :-- | :-- |
 | `--cause <text>` | what the task is for; the same cause starts one task |
 | `--needs <tag>` | a tag the worker must have; may be given more than once |
 | `--issue <n>` | `refine` only, and needed there: the number of the issue |
 | `--since <commit or time>` | for `acceptance` try what was merged since; for `observe` and `learn` the start of the period |
-| `--allow-cost` | `observe` only: start although a cost limit was passed |
+| `--allow-cost` | `observe` and `project-review`: start although a cost limit was passed |
 
 ### `partition refine start`
 

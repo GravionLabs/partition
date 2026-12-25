@@ -196,7 +196,8 @@ Commands:
                                  which reports what went wrong since --since,
                                  learn, which proposes rules for findings that
                                  come back since --since, project-review,
-                                 which reviews a repository as a project, and
+                                 which reviews a repository as a project and
+                                 takes several <owner/repo>, one task each, and
                                  refine, which returns a new text of the issue
                                  --issue names
   task show <owner/repo#task-n>  print the report of an ended task

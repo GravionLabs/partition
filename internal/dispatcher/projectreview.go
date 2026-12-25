@@ -3,13 +3,18 @@
 package dispatcher
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 // ProjectReviewInput is what the prompts of a project review say at {input}:
@@ -87,4 +92,27 @@ func showProjectReport(b *strings.Builder, report protocol.ProjectReport, checke
 	list("Comparable projects", projects)
 	list("Sources", report.Sources)
 	list("Could not be tried", report.Untried)
+}
+
+// EventProjectReviewLimits records the cost limits of project reviews in
+// partition.yaml, as EventObserveLimits does those of observations.
+const EventProjectReviewLimits = "project_review.limits"
+
+// projectReviewLimits refuses the start of a project review while one of the
+// repository runs and, unless a person allows it, after a cost limit was
+// passed.
+func projectReviewLimits(s *store.Store, allowCost bool, now time.Time) func(context.Context, store.Tx, string) error {
+	return func(ctx context.Context, tx store.Tx, repo string) error {
+		runs, week, err := taskRuns(ctx, s, tx, repo, flow.KindProjectReview, now)
+		if err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(runs, func(r store.TaskRun) bool { return !slices.Contains(flow.TaskSteps(), r.Step) }); i >= 0 {
+			return fmt.Errorf("%s still reviews %s: the next is possible once it has ended", runs[i].Ref, repo)
+		}
+		if allowCost {
+			return nil
+		}
+		return costPassed(ctx, s, flow.KindProjectReview, runs, week)
+	}
 }

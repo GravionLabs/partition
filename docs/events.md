@@ -179,6 +179,7 @@ Source `dispatcher`, events of no item unless the key names one.
 | `refine.listed` | `dispatcher` | `refine-listed/<repo>/<run>` | `repo`, `run`, `collecting` | the reactor, after it wrote or found the collecting issue | the reactor |
 | `refine.shown` | `dispatcher` | `refine-shown/<repo>/<run>`, later ones with `/<time>` | `repo`, `run`, `collecting`, `questions`, `body_sha256`, `first`, `discarded` | the reactor, after it wrote the body | the reactor; the notifier; `partition refine show` |
 | `observe.limits` | `dispatcher` | `observe-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, observe tasks |
+| `project_review.limits` | `dispatcher` | `project-review-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, project reviews |
 | `check.flaky_reported` | `dispatcher` | `reported/<key of check.flaky>` | `repo`, `check`, `commit`, `issue` | the reactor, after it named the check in an issue | the reactor |
 | `dependency.reported` | `dispatcher` | `dependency/<repo>#<pr>/<news>/<head>` | `repo`, `pull`, `head`, `news`, `issue` | the reactor ([dependency updates](github-app.md#dependency-updates)) | the reactor |
 | `dependency.alerts_read` | `dispatcher` | `<repo>#0/<time>` | `repo`, `at` | the reactor, before it reads the [dependency alerts](github-app.md#dependency-alerts) | the reactor |
