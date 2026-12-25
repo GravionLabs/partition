@@ -943,18 +943,21 @@ func TestTheItemsInABrowser(t *testing.T) {
 	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
 		t.Fatal(err)
 	}
-	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-		for n := 1; n <= 2000; n++ {
-			if err := e.store.PutItem(ctx, tx, store.Item{
-				Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "merged",
-			}); err != nil {
-				return err
+	// In several transactions: each has 10 seconds, too few for all on a loaded machine.
+	const items, batch = 2000, 100
+	for first := 1; first <= items; first += batch {
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			for n := first; n < first+batch; n++ {
+				if err := e.store.PutItem(ctx, tx, store.Item{
+					Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "merged",
+				}); err != nil {
+					return err
+				}
 			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 
 	b := browsertest.Start(t, chrome)
