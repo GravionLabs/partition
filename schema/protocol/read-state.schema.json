@@ -32,15 +32,17 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["repo", "kind", "every_weeks", "at", "time_zone", "next_due"],
+        "required": ["repo", "kind", "at", "time_zone", "next_due"],
+        "oneOf": [{ "required": ["every_days"] }, { "required": ["every_weeks"] }],
         "properties": {
           "repo": { "type": "string", "minLength": 3 },
           "kind": { "type": "string", "minLength": 1 },
+          "every_days": { "type": "integer", "minimum": 1, "maximum": 6 },
           "every_weeks": { "type": "integer", "minimum": 1, "maximum": 26 },
           "at": { "type": "string" },
           "time_zone": { "type": "string" },
           "next_due": { "$ref": "common.schema.json#/$defs/timestamp" },
-          "code": { "enum": ["paused", "task_open", "daily_cost_limit", "cost_limit", "waiting", "github_unread", "refused"] },
+          "code": { "enum": ["paused", "task_open", "daily_cost_limit", "cost_limit", "waiting", "github_unread", "refused", "open_proposals"] },
           "reason": { "type": "string" },
           "skipped": { "type": "string" }
         },
@@ -102,6 +104,9 @@
           },
           "name": {
             "$ref": "common.schema.json#/$defs/name"
+          },
+          "user_disabled": {
+            "type": "boolean"
           },
           "tags": {
             "type": "array",
@@ -315,7 +320,7 @@
             }
           },
           "reason": {
-            "enum": ["paused", "daily_cost_limit", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "slot_limit", "queued"]
+            "enum": ["paused", "daily_cost_limit", "user_disabled", "not_granted", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "slot_limit", "queued"]
           },
           "place": {
             "type": "integer",
@@ -547,6 +552,8 @@
                 "enum": [
                   "paused",
                   "daily_cost_limit",
+                  "user_disabled",
+                  "not_granted",
                   "no_worker",
                   "no_worker_seen",
                   "no_worker_with_tags",

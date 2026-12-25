@@ -20,11 +20,11 @@ var waitReasons = []string{
 
 // waitReasonsTx sets the reason of each waiting job: why no worker takes it,
 // the first of the protocol.Wait codes that applies. A pause comes before all,
-// then the limit for the cost of the day, when costReached.
+// then the limit for the cost of the day, when costReached, then a user who is
+// switched off and a repository that is not granted to the user.
 // Otherwise it judges the workers of
 // the job's user that are not revoked, by what the claim asks of them and what
-// they last reported. A repository not granted to the user leaves no worker; a
-// harness no worker left runs counts as its accounts at their limit. What only
+// they last reported. A harness no worker left runs counts as its accounts at their limit. What only
 // a pull says, the repositories it is restricted to, is not known here.
 func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pauses, costReached bool, now time.Time) error {
 	ids := make([]int64, len(jobs))
@@ -32,6 +32,9 @@ func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob,
 	for i := range jobs {
 		ids[i], byID[jobs[i].JobID] = jobs[i].JobID, &jobs[i]
 		jobs[i].Reason = protocol.WaitNoWorker
+	}
+	if err := rightReasonsTx(ctx, tx, ids, byID); err != nil {
+		return err
 	}
 	limits, err := slotLimitsTx(ctx, tx, now)
 	if err != nil {
@@ -48,7 +51,7 @@ func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob,
 		FROM river_job j
 		JOIN users ju ON ju.name = j.args->>'user'
 		JOIN workers w ON w.user_id = ju.id AND w.revoked_at IS NULL
-		WHERE j.id = ANY($1) AND `+repoGranted("w.user_id"), ids)
+		WHERE j.id = ANY($1) AND ju.disabled_at IS NULL AND `+repoGranted("w.user_id"), ids)
 	if err != nil {
 		return err
 	}
@@ -101,6 +104,28 @@ func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob,
 			jobs[i].Reason, jobs[i].takeable = protocol.WaitCostLimit, false
 		}
 	}
+	return err
+}
+
+// rightReasonsTx sets the reason of the jobs whose user lacks the right to
+// them.
+func rightReasonsTx(ctx context.Context, tx pgx.Tx, ids []int64, byID map[int64]*WaitingJob) error {
+	rows, err := tx.Query(ctx, `
+		SELECT j.id, u.disabled_at IS NOT NULL
+		FROM river_job j JOIN users u ON u.name = j.args->>'user'
+		WHERE j.id = ANY($1) AND (u.disabled_at IS NOT NULL OR NOT `+repoGranted("u.id")+`)`, ids)
+	if err != nil {
+		return err
+	}
+	var id int64
+	var disabled bool
+	_, err = pgx.ForEachRow(rows, []any{&id, &disabled}, func() error {
+		byID[id].Reason = protocol.WaitNotGranted
+		if disabled {
+			byID[id].Reason = protocol.WaitUserDisabled
+		}
+		return nil
+	})
 	return err
 }
 

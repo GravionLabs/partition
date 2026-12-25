@@ -86,6 +86,8 @@ A worker that follows the [settings of the store](#settings-of-a-worker) also se
 
 A worker may register again while it runs, for example to say that it applies a new revision. Its leases stay. What a registration leaves out is none. A dispatcher that does not know the fields ignores them.
 
+A worker whose user is [switched off](running.md#take-a-right-away) is refused with the reason of a revoked token. Its token still serves `heartbeat`, `events` and `result` of a live lease, and `pull` is answered without a job, not with 401, which would end the worker.
+
 ## Settings of a worker
 
 The answers of an accepted `register`, of `pull` and of `heartbeat` (also with `lease_lost`) have an optional `settings`: the [settings of workers](configuration.md#settings-of-the-workers) of the store that hold for this worker, its own before the defaults, key by key.

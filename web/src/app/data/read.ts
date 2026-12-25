@@ -5,6 +5,9 @@
 export interface ReadWorker {
   user: string;
   name: string;
+  /** Set when the user of the worker is switched off. A dispatcher of an older release does not
+   * send it. */
+  user_disabled?: boolean;
   /** Absent when the worker named none: it is unknown. */
   version?: string;
   /** Set when the versions of worker and dispatcher are both known and are not the same. */
@@ -163,7 +166,9 @@ export interface ReadCostLimit {
 export interface ReadRhythm {
   repo: string;
   kind: string;
-  every_weeks: number;
+  /** One of the two is set; a project review has weeks. */
+  every_days?: number;
+  every_weeks?: number;
   at: string;
   time_zone: string;
   /** In the past while a due start is held back. */
