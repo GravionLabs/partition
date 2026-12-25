@@ -106,7 +106,7 @@ _Avoid_: agent, model, tool
 
 ### Health
 
-The health of the dispatcher says which of its parts work: the store, the reaction loop and the reader of GitHub. Each part is `ok` or `failing`.
+The health of the dispatcher says of each of its parts, the store, the reaction loop and the reader of GitHub, whether it is `ok` or `failing`.
 
 Names: command line `health`; protocol `GET /healthz` with the parts `store`, `reactor` and `reader`; labels none; web app none.
 
