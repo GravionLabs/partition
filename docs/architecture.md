@@ -269,7 +269,8 @@ classDiagram
     NeedsPerson(repo, number, facts)
     PullFiles(repo, number, facts)
     SyncNeedsPerson(repo, number, facts, sync)
-    MissingPictures(repo, number, facts, paths)
+    CarriesPictures(repo, number, facts)
+    MissingPictures(repo, number, facts, paths, looked)
     Merge(repo, number, head, method)
   }
   class Log {

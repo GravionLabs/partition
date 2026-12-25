@@ -1,3 +1,4 @@
+import { Docs } from '../data/docs';
 import { HttpBackend } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -98,6 +99,20 @@ describe('OidcSession', () => {
     expect(started).toBe('signedIn');
     expect(await session.token()).toBe('access-1');
     expect(session.name()).toBe('Alice Doe');
+  });
+
+  it('takes the address of the documentation from /config.json', async () => {
+    provider.docsURL = 'https://docs.example/p';
+
+    await signIn(provider);
+
+    expect(TestBed.inject(Docs).url('worker')).toBe('https://docs.example/p/worker');
+  });
+
+  it('has no links into the documentation without the address', async () => {
+    await signIn(provider);
+
+    expect(TestBed.inject(Docs).url()).toBe('');
   });
 
   it('keeps no token in the storage of the browser', async () => {

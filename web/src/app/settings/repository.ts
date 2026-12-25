@@ -28,6 +28,8 @@ export interface Repository {
   dependency_issues?: boolean;
   /** Absent or null without issues of code scanning alerts; the dialog does not set it. */
   code_scanning?: { severity?: string; days?: number; label?: string } | null;
+  /** Absent unless secret scanning alerts are notified; the dialog does not set it. */
+  secret_scanning?: boolean;
   proposals: boolean;
   /** The most open proposals of project reviews; absent or null is the default. */
   review_proposals_limit?: number | null;

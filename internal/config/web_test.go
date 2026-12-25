@@ -40,6 +40,9 @@ web:
 	if f.Web.Origin() != "https://server:8443" || f.Web.Roots != nil {
 		t.Errorf("web = %+v, origin %q", f.Web, f.Web.Origin())
 	}
+	if f.Web.DocsURL != "https://gravionlabs.github.io/partition" {
+		t.Errorf("docs url without the key = %q", f.Web.DocsURL)
+	}
 	if f.Web.PromptEditorRole != DefaultPromptEditorRole {
 		t.Errorf("prompt editor role = %q", f.Web.PromptEditorRole)
 	}
@@ -75,6 +78,50 @@ web:
 	for want, section := range refused {
 		if _, err := load(section); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", want, err)
+		}
+	}
+}
+
+func TestTheAddressOfTheDocumentation(t *testing.T) {
+	example, err := os.ReadFile("../../deploy/partition.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	load := func(value string) (*File, error) {
+		return LoadMoved(writeFile(t, string(example)+`
+web:
+  issuer: https://server:8443/realms/partition
+  audience: partition
+  client_id: app
+  keys_url: https://server:8443/keys
+  roles_claim: realm_access.roles
+  admin_role: boss
+  operator_role: hand
+  docs_url:`+value+"\n"), flow.Builtin())
+	}
+	for value, want := range map[string]string{
+		// An empty value switches the links off, however it is written.
+		"": "", ` ""`: "", " ~": "",
+		// With and without a slash at the end it is the same address.
+		" https://docs.example/p": "https://docs.example/p", " https://docs.example/p/": "https://docs.example/p",
+		" http://server:8080/": "http://server:8080",
+	} {
+		f, err := load(value)
+		if err != nil || f.Web.DocsURL != want {
+			t.Errorf("docs_url:%s: %v, want %q", value, err, want)
+		}
+	}
+	for _, value := range []string{
+		" javascript:alert(1)", " ftp://secret.example", " secret.example/p", " https:secret", " https://",
+		" https://u:secret@docs.example", " https://docs.example/?secret", " https://docs.example/?",
+		" https://docs.example/#secret", " https://docs.example/#", ` "https://docs.example/\x00secret"`,
+		" [https://secret.example]", " {a: secret}",
+	} {
+		_, err := load(value)
+		if err == nil || !strings.Contains(err.Error(), "web.docs_url:") {
+			t.Errorf("docs_url:%s: %v", value, err)
+		} else if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "alert") {
+			t.Errorf("docs_url:%s: the message repeats the value: %v", value, err)
 		}
 	}
 }

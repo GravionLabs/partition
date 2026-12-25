@@ -628,6 +628,9 @@ type ReadState struct {
 	// RedBases are the reader's repositories whose base branch is red. A
 	// dispatcher of an older release sends none.
 	RedBases []ReadRedBase `json:"red_bases,omitzero"`
+	// SecretAlerts count the open secret scanning alerts of the reader's
+	// repositories; absent without one.
+	SecretAlerts []ReadSecretAlerts `json:"secret_alerts,omitzero"`
 	// Backup says how old the last good backup is. A dispatcher of an older
 	// release sends none.
 	Backup *ReadBackup `json:"backup,omitempty"`
@@ -642,6 +645,13 @@ type ReadRedBase struct {
 	Since  time.Time `json:"since"`
 	// URL is that of the first failed check, absent when it has none.
 	URL string `json:"url,omitempty"`
+}
+
+// ReadSecretAlerts is how many secret scanning alerts of a repository are
+// open. It says nothing of any of them.
+type ReadSecretAlerts struct {
+	Repo string `json:"repo"`
+	Open int    `json:"open"`
 }
 
 // ReadBackup is the last good backup of the store.

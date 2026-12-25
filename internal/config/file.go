@@ -160,6 +160,9 @@ type Repo struct {
 	// CodeScanning is the section code_scanning; nil writes no issue of code
 	// scanning alerts.
 	CodeScanning *CodeScanning `yaml:"code_scanning" json:"code_scanning,omitempty"`
+	// SecretScanning makes the dispatcher tell the owner of new secret
+	// scanning alerts and count the open ones; it writes no issue.
+	SecretScanning bool `yaml:"secret_scanning" json:"secret_scanning,omitempty"`
 	// PlanIssues makes the plan label start a planning session.
 	PlanIssues bool `yaml:"plan_issues" json:"plan_issues"`
 	// PlanLabel is that label; nil is DefaultPlanLabel.

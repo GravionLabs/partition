@@ -479,6 +479,11 @@ type defaultState struct {
 	// Touches are the paths of the Touches: line of the accepted text. Only
 	// v12 sets them.
 	Touches []string `json:"touches,omitempty"`
+	// Looked are the pictures the latest approval names, Unseen says why one
+	// did not count for them, until a review asks for changes. Only v13 sets
+	// them, for a policy that needs pictures.
+	Looked []string `json:"looked,omitempty"`
+	Unseen string   `json:"unseen,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -760,15 +765,16 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 	if d.st.Pull > 0 {
 		pull = strconv.Itoa(d.st.Pull)
 	}
-	prompt := strings.NewReplacer(
-		"{repo}", d.item.Repo, "{item}", strconv.Itoa(d.item.Number), "{base}", d.policy.Base,
-		"{branch}", d.st.Branch, "{pull}", pull, "{head}", d.st.Head, "{findings}", findings,
-	).Replace(text)
+	replace := d.replacer(pull, findings)
+	prompt := replace.Replace(text)
 	if d.version >= 9 && role == RoleImplement {
 		prompt += checkScope()
 	}
 	if d.reproduces() && role == RoleImplement {
 		prompt += d.implementReproduction()
+	}
+	if d.needsPictures() && (role == RoleImplement || role == RoleFix) {
+		prompt += "\n" + replace.Replace(strings.TrimSpace(picturesPrompt)) + "\n"
 	}
 	priority := 0
 	if d.version >= 2 {
@@ -777,9 +783,17 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 	return Job{
 		Priority: priority,
 		Role:     role, Prompt: prompt, PromptVersion: d.policy.PromptVersions[role], Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
-		Harness: d.harness(role), ResultSchema: resultSchema, RequiredTags: d.st.RequiredTags,
+		Harness: d.harness(role), ResultSchema: resultSchema, RequiredTags: d.requiredTags(role),
 		User: d.user(), Counted: role != RoleReview && role != RoleRepair,
 	}, true
+}
+
+// replacer fills the placeholders of a prompt.
+func (d *decider) replacer(pull, findings string) *strings.Replacer {
+	return strings.NewReplacer(
+		"{repo}", d.item.Repo, "{item}", strconv.Itoa(d.item.Number), "{base}", d.policy.Base,
+		"{branch}", d.st.Branch, "{pull}", pull, "{head}", d.st.Head, "{findings}", findings,
+	)
 }
 
 // start enqueues a session of a role, or hands over when the policy has no
@@ -821,6 +835,7 @@ func (d *decider) startReview() Decision {
 		job.Prompt += d.reviewReproduction()
 	}
 	job.Prompt += d.repeatScope()
+	job.Prompt += d.reviewPictures(d.replacer(strconv.Itoa(d.st.Pull), ""))
 	return d.session(StepReview, job)
 }
 
@@ -1036,7 +1051,7 @@ func (d *decider) result() Decision {
 func (d *decider) verdict(r sessionResult) Decision {
 	switch r.Verdict {
 	case "changes":
-		d.st.Approved, d.st.Settled, d.st.Unproven = "", "", ""
+		d.st.Approved, d.st.Settled, d.st.Unproven, d.st.Unseen = "", "", "", ""
 		d.keepSentBack(r)
 		findings := findingLines(r, d.version >= 8)
 		if findings == "" {
@@ -1051,6 +1066,9 @@ func (d *decider) verdict(r sessionResult) Decision {
 			d.st.Unproven = ""
 		}
 		d.st.Approved, d.st.SentBack = r.Commit, nil
+		if d.needsPictures() {
+			d.st.Looked = NamedPictures(r.Evidence)
+		}
 		facts := Facts{Head: d.st.Head, Checks: d.st.Checks, Approved: d.st.Approved}
 		if ok, _, _ := CheckGates([]string{GateApprovedCommit}, facts); !ok {
 			return d.review()
@@ -1238,7 +1256,7 @@ func (d *decider) requestMerge() Decision {
 	}
 	return d.to(StepMerge, nil, Action{
 		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: gates, Method: method,
-		Protected: d.protectedMerge(), Pictures: d.pictures(),
+		Protected: d.protectedMerge(), Pictures: d.pictures(), Looked: d.looked(),
 	})
 }
 
@@ -1346,6 +1364,10 @@ func (d *decider) mergeOutcome() Decision {
 		return d.closed()
 	case RefusedNoPictures:
 		return d.withoutPictures(o.Error)
+	case RefusedPicturesUnseen:
+		if d.version >= 13 {
+			return d.unseenPictures(o.Error)
+		}
 	}
 	reason := "the merge was refused: " + o.Reason
 	if o.Error != "" {
@@ -1708,6 +1730,7 @@ func (d *decider) resumed() Decision {
 	d.reset, d.item.SessionsUsed = true, 0
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
 	d.st.Failure, d.st.Unproven, d.st.Unreproduced = "", "", ""
+	d.st.Looked, d.st.Unseen = nil, ""
 	d.st.Approved, d.st.Settled, d.st.SentBack = "", "", nil
 	d.st.Repair, d.st.Repaired, d.st.RepairSessions, d.st.RepairNote = nil, nil, 0, ""
 	d.leaveMerge()

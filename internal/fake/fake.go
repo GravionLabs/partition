@@ -106,7 +106,10 @@ type Tracker struct {
 	withdrawal map[store.ItemRef]int64
 	fail       error
 	// The code scanning alerts and their issues.
-	scanning       map[string]events.CodeScanningAlerts
+	scanning map[string]events.CodeScanningAlerts
+	// The secret scanning alerts and how often they were read.
+	secrets        map[string]events.SecretScanningAlerts
+	secretReads    map[string]int
 	scanningReads  map[string]int
 	scanningIssues map[string][]events.CodeScanningIssue
 }
@@ -116,6 +119,7 @@ func NewTracker(log events.Log) *Tracker {
 	return &Tracker{flaky: map[string]*flakyIssue{}, dependency: map[string]*dependencyIssue{},
 		closedIssues: map[int]bool{}, notDependency: map[string]bool{}, log: log, labels: map[store.ItemRef][]string{},
 		alerts: map[string]events.DependencyAlerts{}, scanning: map[string]events.CodeScanningAlerts{},
+		secrets: map[string]events.SecretScanningAlerts{}, secretReads: map[string]int{},
 		scanningReads: map[string]int{}, scanningIssues: map[string][]events.CodeScanningIssue{}, alertReads: map[string]int{}, alertIssues: map[string][]alertsIssue{},
 		closed: map[store.ItemRef]bool{}, private: map[string]bool{}, reports: map[store.ItemRef]string{}, waiting: map[store.ItemRef]store.ItemRef{},
 		accepted: map[store.ItemRef]string{}, withdrawal: map[store.ItemRef]int64{}}
@@ -390,6 +394,7 @@ type pull struct {
 	// base and defaultWorkflows are those of OpenSync.
 	base             string
 	defaultWorkflows bool
+	carries          string
 }
 
 // Merge is one merge call of the dispatcher.
@@ -542,18 +547,42 @@ func (h *CodeHost) SetPull(repo string, number int, body string, files ...string
 	return nil
 }
 
+// CarryPictures makes CarriesPictures answer why for a pull request; empty
+// takes it back.
+func (h *CodeHost) CarryPictures(repo string, number int, why string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	p.carries = why
+	return nil
+}
+
+// CarriesPictures returns what CarryPictures set.
+func (h *CodeHost) CarriesPictures(_ context.Context, repo string, number int, _ events.PullState) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if p, ok := h.pulls[pullKey(repo, number)]; ok {
+		return p.carries, nil
+	}
+	return "", nil
+}
+
 // MissingPictures judges what SetPull set; FailFiles fails it too.
-func (h *CodeHost) MissingPictures(_ context.Context, repo string, number int, _ events.PullState, paths []string) (string, error) {
+func (h *CodeHost) MissingPictures(_ context.Context, repo string, number int, _ events.PullState, paths, looked []string) (string, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.failFiles != nil {
-		return "", h.failFiles
+		return "", "", h.failFiles
 	}
 	p, ok := h.pulls[pullKey(repo, number)]
 	if !ok {
-		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+		return "", "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
-	return flow.MissingPictures(repo, number, paths, p.files, p.body), nil
+	reason, why := flow.MissingPictures(repo, number, paths, p.files, p.body, looked)
+	return reason, why, nil
 }
 
 // NeedPerson leaves the merge of a pull request to a person for the reason;
@@ -1135,6 +1164,32 @@ func (h *CodeHost) Contains(_ context.Context, _, commit, head string) (bool, er
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return !h.lacking[[2]string{commit, head}], nil
+}
+
+// SetSecretScanningAlerts sets what SecretScanningAlerts answers for a
+// repository.
+func (t *Tracker) SetSecretScanningAlerts(repo string, read events.SecretScanningAlerts) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.secrets[repo] = read
+}
+
+// SecretScanningReads returns how often the alerts of a repository were read.
+func (t *Tracker) SecretScanningReads(repo string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.secretReads[repo]
+}
+
+// SecretScanningAlerts returns what SetSecretScanningAlerts set.
+func (t *Tracker) SecretScanningAlerts(_ context.Context, repo string) (events.SecretScanningAlerts, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.secretReads[repo]++
+	if t.fail != nil {
+		return events.SecretScanningAlerts{}, t.fail
+	}
+	return t.secrets[repo], nil
 }
 
 // WriteCodeScanningIssue is the kind of the write of an issue of code scanning

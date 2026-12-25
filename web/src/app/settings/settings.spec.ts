@@ -5,6 +5,7 @@ import { Dispatcher, FakeSession, origin, reachable, state } from '../../testing
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
+import { Docs } from '../data/docs';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Me } from '../data/me';
@@ -2746,9 +2747,12 @@ describe('the settings of the workers', () => {
       for (const key of ['name', 'tags', 'max_slots', 'root', 'harnesses', 'session_logs']) {
         expect(text(keys)).toContain(key);
       }
-      expect(keys.querySelector('a')!.href).toBe(
-        'https://gravionlabs.github.io/partition/worker#configuration',
+      expect(keys.querySelector('a')).toBeNull();
+      TestBed.inject(Docs).set('https://docs.example/p');
+      await vi.waitFor(() =>
+        expect(keys.querySelector('a')?.href).toBe('https://docs.example/p/worker#configuration'),
       );
+      TestBed.inject(Docs).set('');
     }
   });
 

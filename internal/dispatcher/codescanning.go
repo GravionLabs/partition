@@ -228,8 +228,17 @@ const codeScanningPermission = "security_events"
 // installation is nil without a GitHub App.
 func CodeScanningRefusal(ctx context.Context, repo string,
 	installation func(context.Context, string) (github.Installation, error)) error {
+	return permissionRefusal(ctx, repo,
+		"code scanning issues need the permission Code scanning alerts: read of the GitHub App",
+		codeScanningPermission, installation)
+}
+
+// permissionRefusal says why a setting that reads with permission cannot be
+// switched on for a repository; need names the setting and the permission.
+func permissionRefusal(ctx context.Context, repo, need, permission string,
+	installation func(context.Context, string) (github.Installation, error)) error {
 	refuse := func(why string) error {
-		return fmt.Errorf("repository %s: code scanning issues need the permission Code scanning alerts: read of the GitHub App; %s", repo, why)
+		return fmt.Errorf("repository %s: %s; %s", repo, need, why)
 	}
 	if installation == nil {
 		return refuse("there is no GitHub App")
@@ -242,7 +251,7 @@ func CodeScanningRefusal(ctx context.Context, repo string,
 		return refuse("the permissions of the installation were not read, try again")
 	case found.Suspended:
 		return refuse("the installation of the app is suspended")
-	case !grants(found.Permissions[codeScanningPermission], "read"):
+	case !grants(found.Permissions[permission], "read"):
 		return refuse("add it under Permissions of the app and accept the request on the installation")
 	}
 	return nil

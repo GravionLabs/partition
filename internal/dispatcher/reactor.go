@@ -106,9 +106,14 @@ type CodeHost interface {
 	// branch. It returns the reason of the refusal and why, both empty when the
 	// dispatcher may merge.
 	SyncNeedsPerson(ctx context.Context, repo string, number int, facts events.PullState, sync flow.SyncMerge) (string, string, error)
-	// MissingPictures says why the pull request with these facts lacks the
-	// pictures the change of one of the paths needs, empty when it lacks none.
-	MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths []string) (string, error)
+	// MissingPictures says why the pull request with these facts may not be
+	// merged for the pictures the change of one of the paths needs, with the
+	// reason of the refusal: it links none, or one looked does not name. Both
+	// are empty when it may.
+	MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths, looked []string) (reason, why string, err error)
+	// CarriesPictures says why the merge of the pull request would bring
+	// something of flow.PicturesBranch into its base, empty when it would not.
+	CarriesPictures(ctx context.Context, repo string, number int, facts events.PullState) (string, error)
 	// Merge merges the pull request only when head is its head, and returns
 	// the commit the merge made.
 	Merge(ctx context.Context, repo string, number int, head, method string) (string, error)
@@ -198,6 +203,10 @@ type ReactorOptions struct {
 	// an issue, which CodeScanning writes; nil, of either, writes none.
 	CodeScanningRepos map[string]config.CodeScanning
 	CodeScanning      CodeScanningTracker
+	// SecretScanningRepos are the repositories whose secret scanning alerts
+	// SecretScanning reads; nil, of either, reads none.
+	SecretScanningRepos []string
+	SecretScanning      SecretScanningTracker
 	// RedBaseRepos are the repositories whose base, when it turns red, gets
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
@@ -296,6 +305,8 @@ type Reactor struct {
 	alertsMissing     map[string]bool
 	scanning          CodeScanningTracker
 	codeScanningRepos map[string]config.CodeScanning
+	secrets           SecretScanningTracker
+	secretRepos       []string
 	dependencyBase    func(repo string) string
 	redBaseRepos      []string
 	syncHost          SyncHost
@@ -369,6 +380,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		dependencies: opts.Dependencies, dependencyRetries: map[dependencyPull]retry{},
 		alertsMissing: map[string]bool{},
 		scanning:      opts.CodeScanning, codeScanningRepos: opts.CodeScanningRepos,
+		secrets: opts.SecretScanning, secretRepos: opts.SecretScanningRepos,
 		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
 		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
 		milestoneNext: map[string]time.Time{}, onDefault: map[string]bool{},
@@ -500,7 +512,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -1798,14 +1810,23 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	if typ, decided := judge(state, m, &o); decided {
 		return typ, o
 	}
+	// Nothing of the branch of the pictures is merged, for any flow or policy.
+	switch why, err := r.host.CarriesPictures(ctx, ref.Repo, m.Pull, state); {
+	case err != nil:
+		o.Error = err.Error()
+		return flow.EventMergeFailed, o
+	case why != "":
+		o.Reason, o.Error = flow.RefusedPicturesBranch, why
+		return flow.EventMergeRefused, o
+	}
 	// Before the question whether a person merges: a person sees the pictures too.
 	if len(m.Pictures) > 0 {
-		switch why, err := r.host.MissingPictures(ctx, ref.Repo, m.Pull, state, m.Pictures); {
+		switch reason, why, err := r.host.MissingPictures(ctx, ref.Repo, m.Pull, state, m.Pictures, m.Looked); {
 		case err != nil:
 			o.Error = err.Error()
 			return flow.EventMergeFailed, o
 		case why != "":
-			o.Reason, o.Error = flow.RefusedNoPictures, why
+			o.Reason, o.Error = reason, why
 			return flow.EventMergeRefused, o
 		}
 	}
