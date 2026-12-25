@@ -12,6 +12,7 @@ import { ActivatedRoute, RouterLink } from "@angular/router";
 import { HxPageHeader, HxStatCard } from "@gravionlabs/helix-ui";
 import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
+import { Ago } from "../room/ago";
 import { injectNow } from "../room/page";
 import { plainReason, Prose } from "../room/reason";
 import { dollars, number } from "../room/format";
@@ -42,6 +43,7 @@ const outcomes: Record<Session["outcome"], string> = {
 @Component({
   selector: "app-item",
   imports: [
+    Ago,
     GiveBack,
     HandOver,
     HxPageHeader,
@@ -192,6 +194,9 @@ const outcomes: Record<Session["outcome"], string> = {
       @if (item()?.step === "handover") {
         <p class="needs">
           <strong>Needs you.</strong>&ngsp;<app-prose [text]="reason()" />
+          @if (item()?.handover_since; as since) {
+            &ngsp;·&ngsp;<app-ago [at]="since" [now]="now()" />
+          }
         </p>
         @if (byPerson()) {
           <p>A person merged it after the handover.</p>
@@ -296,6 +301,7 @@ const outcomes: Record<Session["outcome"], string> = {
 export class ItemPage {
   protected readonly history = inject(ItemEvents);
   private readonly store = inject(StateStore);
+  protected readonly now = injectNow();
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, {
     requireSync: true,
   });
@@ -356,7 +362,6 @@ export class ItemPage {
   protected readonly issueUrl = computed(
     () => `https://github.com/${this.ref().repo}/issues/${this.ref().number}`,
   );
-  private readonly now = injectNow();
   /** The figures of the item, once its whole history is read: before, they would claim too little. */
   protected readonly totals = computed(() =>
     this.history.status() === "ready" && this.history.events().length

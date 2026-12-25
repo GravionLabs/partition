@@ -41,6 +41,8 @@ export interface ReadItem {
   user: string;
   step: string;
   handover_reason?: string;
+  /** Since when it is handed over; only in the step handover, and not from an older dispatcher. */
+  handover_since?: string;
   /** Why nobody has to act on it: its issue is closed or taken back, or its repository is gone. */
   inactive?: string;
   sessions_used: number;

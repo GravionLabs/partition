@@ -82,6 +82,21 @@ describe('Follower', () => {
     expect(store.position()).toBe(11);
   });
 
+  it('drops the reason and the time of a handover with the step', async () => {
+    dispatcher.snapshot = state(10, {
+      items: [
+        { ...item(42, 'handover'), handover_reason: 'red', handover_since: '2026-12-22T09:00:00Z' },
+      ],
+    });
+    await start();
+
+    dispatcher.stream.send(event(11, 'item.step_changed', { from: 'handover', to: 'review' }));
+    await settle();
+
+    expect(store.state()?.items[0].handover_since).toBeUndefined();
+    expect(store.state()?.items[0].handover_reason).toBeUndefined();
+  });
+
   it('puts a message together that arrives in parts, between comments', async () => {
     await start();
     const text = `id: 11\ndata: ${JSON.stringify(event(11, 'item.step_changed', { to: 'merge' }))}\n\n`;

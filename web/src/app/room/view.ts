@@ -237,7 +237,7 @@ function byItem<T extends { repo: string; number: number; since: string }>(list:
 
 /**
  * The cards with the oldest time first. Those without one follow in their order:
- * the state does not say since when an item without a job waits.
+ * a card of an item without a job has none.
  */
 function oldestFirst(cards: Row[]): Row[] {
   const at = (card: Row) => (card.since ? Date.parse(card.since) : Number.MAX_VALUE);
