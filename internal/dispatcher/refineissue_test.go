@@ -436,6 +436,128 @@ func TestQuestionsThatDoNotFitIntoTheBodyStandInComments(t *testing.T) {
 	}
 }
 
+// Which questions stand in the body does not change with what is above them,
+// and the comments, written once, hold all others.
+func TestAnOverflowingBodyKeepsEveryQuestionWhenItIsRewritten(t *testing.T) {
+	numbers := []int{1, 2, 3, 4, 5, 6, 7, 8, 9}
+	e := newShownEnv(t, numbers...)
+	// Questions shorter than what the table grows by, so one stands at the border.
+	short := make([]string, 10)
+	for i := range short {
+		short[i] = "q"
+	}
+	for range numbers {
+		e.finishNext(asking(short...))
+	}
+	run := &refineRun{repo: repo, number: 1}
+	var entries []refineEntry
+	for n := 1; n <= 100; n++ {
+		r := &protocol.Refinement{TextSHA256: protocol.TextSHA256("t", "b")}
+		asking(short...)(n, r)
+		run.issues = append(run.issues, RefineTaken{Number: n})
+		entries = append(entries, refineEntry{number: n, result: r, now: events.RefinedIssue{Title: "t", Body: "b", Open: true}})
+	}
+	render := func() (string, []string) {
+		body, _, more := refinementBody("<!-- m -->", run, entries, map[int]refineShowRecord{})
+		if length(body) > githubLimit {
+			t.Errorf("%d characters", length(body))
+		}
+		return body, more
+	}
+	questionsOf := func(body string) string {
+		_, after, _ := strings.Cut(body, "\n## Questions\n")
+		return after
+	}
+	body, more := render()
+	if len(more) == 0 {
+		t.Fatal("nothing overflows")
+	}
+	for i := range entries {
+		entries[i].now = events.RefinedIssue{Title: "t", Body: "edited"}
+	}
+	run.discarded = true
+	later, moreLater := render()
+	if questionsOf(later) != questionsOf(body) || !slices.Equal(moreLater, more) {
+		t.Error("the split moved")
+	}
+}
+
+// The same with the fake of GitHub: every question is still in the body or in a
+// comment after the issues were closed and changed.
+func TestARewriteOfAnOverflowingCollectingIssueLosesNoQuestion(t *testing.T) {
+	e := newShownEnv(t, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+	long := make([]string, 10)
+	for i := range long {
+		long[i] = strings.Repeat("q", 500)
+	}
+	for range 9 {
+		e.finishNext(func(n int, r *protocol.Refinement) {
+			asking(long...)(n, r)
+			for i := range r.Questions {
+				r.Questions[i].Reason = strings.Repeat("r", 195)
+			}
+		})
+	}
+	all := func() {
+		t.Helper()
+		text := e.body() + strings.Join(e.to.Comments[900], "")
+		for n := 1; n <= 90; n++ {
+			if got := strings.Count(text, "**Question "+strconv.Itoa(n)+"**,"); got != 1 {
+				t.Errorf("question %d stands %d times", n, got)
+			}
+		}
+	}
+	contains(t, e.body(), "stand in comments below")
+	all()
+	for n := 1; n <= 9; n++ {
+		e.to.Issues[n] = events.RefinedIssue{Title: "t", Body: "edited"}
+	}
+	e.clock.Advance(refineStates)
+	e.react()
+	contains(t, e.body(), "closed, text changed")
+	all()
+}
+
+func TestARunDiscardedBeforeItsIssueWasShownSaysSoThere(t *testing.T) {
+	for name, allowed := range map[string]int{"no issue": 0, "after the issue": 1, "between the comments": 2} {
+		t.Run(name, func(t *testing.T) {
+			e := newShownEnv(t, 1, 2)
+			left := allowed
+			e.to.Fail = func() error {
+				if left == 0 {
+					return errors.New("GitHub is down")
+				}
+				left--
+				return nil
+			}
+			e.finishNext(nil)
+			e.finishNext(nil)
+			if _, err := DiscardRefine(e.ctx, e.store, repo); err != nil {
+				t.Fatal(err)
+			}
+			e.to.Fail = nil
+			writes := e.to.Writes
+			e.restart()
+			if allowed == 0 {
+				if len(e.to.Created) != 0 || e.to.Writes != writes {
+					t.Errorf("%d issues, %d writes after %d", len(e.to.Created), e.to.Writes, writes)
+				}
+			} else {
+				contains(t, e.body(), "**This run was discarded.**")
+				if e.to.Writes != writes+1 {
+					t.Errorf("%d writes after %d", e.to.Writes, writes)
+				}
+			}
+			writes = e.to.Writes
+			e.clock.Advance(refineStates)
+			e.restart()
+			if e.events(EventRefineClosed) != 1 || e.to.Writes != writes {
+				t.Errorf("%d closed, %d writes after %d", e.events(EventRefineClosed), e.to.Writes, writes)
+			}
+		})
+	}
+}
+
 func TestTheOwnerIsToldOnceOfACollectingIssue(t *testing.T) {
 	e := newShownEnv(t, 1)
 	sender := &fakeSender{}

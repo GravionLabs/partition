@@ -46,6 +46,11 @@ const (
 	refineReason = 500
 	// refineFindMargin covers a clock of the server that is ahead of GitHub's.
 	refineFindMargin = 24 * time.Hour
+	// refineLongestState is the longest a row of the table says happened
+	// meanwhile, and refineDiscardNote what a discarded run adds. Room for both
+	// is kept, so that which questions stand in the body never changes.
+	refineLongestState = "closed, text changed"
+	refineDiscardNote  = "\n**This run was discarded.** Nothing of it is released.\n"
 )
 
 // RefinementTracker reads the issues of a run and writes its collecting issue.
@@ -86,28 +91,23 @@ type refineShown struct {
 
 func readRefineShown(ctx context.Context, s *store.Store, repo string, run int) (refineShown, error) {
 	out := refineShown{versions: map[int]refineShowRecord{}}
-	for _, typ := range []string{EventRefineVersion, EventRefineListed, EventRefineShown} {
-		all, err := s.RepoEventsSince(ctx, store.SourceDispatcher, typ, time.Time{})
-		if err != nil {
-			return out, err
+	all, err := s.RefineRunEvents(ctx, store.SourceDispatcher, repo, run,
+		EventRefineVersion, EventRefineListed, EventRefineShown)
+	if err != nil {
+		return out, err
+	}
+	for _, ev := range all {
+		var p refineShowRecord
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return out, fmt.Errorf("event %d: %w", ev.Position, err)
 		}
-		slices.SortFunc(all, func(a, b store.Event) int { return int(a.Position - b.Position) })
-		for _, ev := range all {
-			var p refineShowRecord
-			if err := json.Unmarshal(ev.Payload, &p); err != nil {
-				return out, fmt.Errorf("event %d: %w", ev.Position, err)
-			}
-			if p.Run != run || !strings.EqualFold(p.Repo, repo) {
-				continue
-			}
-			switch typ {
-			case EventRefineVersion:
-				out.versions[p.Issue] = p
-			case EventRefineListed:
-				out.collecting = p.Collecting
-			case EventRefineShown:
-				out.last = &p
-			}
+		switch ev.Type {
+		case EventRefineVersion:
+			out.versions[p.Issue] = p
+		case EventRefineListed:
+			out.collecting = p.Collecting
+		case EventRefineShown:
+			out.last = &p
 		}
 	}
 	return out, nil
@@ -195,16 +195,21 @@ func (e refineEntry) state(taken string) string {
 }
 
 func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time) error {
+	// read is set once the run is shown. The wait is checked before the log is
+	// read, which holds the texts of all comments of the run.
+	if !run.discarded && r.now().Sub(read) < refineStates {
+		return nil
+	}
 	log, err := readRefineShown(ctx, r.store, run.repo, run.number)
 	if err != nil {
 		return err
 	}
-	switch {
-	case run.discarded && (log.last == nil || log.last.Discarded):
-		// Nothing is written for a discarded run but the news that it was.
-		return nil
-	case !run.discarded && log.last != nil && r.now().Sub(read) < refineStates:
-		return nil
+	// Nothing is written for a discarded run but the news that it was, in a
+	// collecting issue that exists. Every issue has its version before the
+	// collecting issue is created, so without one there is none.
+	if run.discarded && (log.last != nil && log.last.Discarded ||
+		log.collecting == 0 && len(log.versions) == 0) {
+		return r.closeDiscarded(ctx, run)
 	}
 	tasks, err := refineTasks(ctx, r.store, run)
 	if err != nil {
@@ -258,6 +263,9 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 		if err != nil {
 			return &refineTrackerError{err}
 		}
+		if number == 0 && run.discarded {
+			return r.closeDiscarded(ctx, run)
+		}
 		if number == 0 {
 			number, err = r.refinements.CreateProposal(ctx, run.repo, events.NewProposal{
 				Title:  fmt.Sprintf("Refinement run %d: %s", run.number, count(len(run.issues), "issue")),
@@ -278,9 +286,13 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 	}
 
 	if log.last == nil {
+		// The body of a discarded run too names the comments that hold the
+		// questions it has no room for; the texts are not shown any more.
 		comments := more
-		for _, e := range entries {
-			comments = append(comments, log.versions[e.number].Comments...)
+		if !run.discarded {
+			for _, e := range entries {
+				comments = append(comments, log.versions[e.number].Comments...)
+			}
 		}
 		for _, c := range comments {
 			if err := r.refinements.CommentRefinement(ctx, run.repo, log.collecting, c); err != nil {
@@ -302,14 +314,31 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 		}
 		if err := r.recordShown(ctx, EventRefineShown, key, refineShowRecord{
 			Repo: run.repo, Run: run.number, Collecting: log.collecting, Questions: questions,
-			BodySHA256: hash, First: log.last == nil, Discarded: run.discarded,
+			BodySHA256: hash, First: log.last == nil && !run.discarded, Discarded: run.discarded,
 		}); err != nil {
 			return err
 		}
 	}
+	if run.discarded {
+		return r.closeDiscarded(ctx, run)
+	}
 	r.mu.Lock()
 	delete(r.refineRetries, run.name())
 	r.refineRead[run.name()] = r.now()
+	r.mu.Unlock()
+	return nil
+}
+
+// closeDiscarded records that nothing more follows from a discarded run that
+// was ready, so that it is not looked at again.
+func (r *Reactor) closeDiscarded(ctx context.Context, run *refineRun) error {
+	if err := appendRefine(ctx, r.store, EventRefineClosed, run.key("refine-closed"),
+		refineRecord{Repo: run.repo, Run: run.number, Outcome: refineDropped}); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	delete(r.refineRetries, run.name())
+	delete(r.refineRead, run.name())
 	r.mu.Unlock()
 	return nil
 }
@@ -402,11 +431,17 @@ func refinementBody(mark string, run *refineRun, entries []refineEntry, versions
 	fmt.Fprintf(&head, "%s\nThe partition dispatcher wrote this issue for refine run %d, and writes its text anew when the run "+
 		"changes: **what is added to this text is lost and not read**.\n", mark, run.number)
 	if run.discarded {
-		head.WriteString("\n**This run was discarded.** Nothing of it is released.\n")
+		head.WriteString(refineDiscardNote)
+	}
+	// longer is what the text above the questions can still grow by.
+	longer := 0
+	if !run.discarded {
+		longer = length(refineDiscardNote)
 	}
 	head.WriteString("\n## Issues\n\n| Issue | Verdict | Size | Version | Open questions | Meanwhile |\n| :-- | :-- | :-- | :-- | :-- | :-- |\n")
 	for i, e := range entries {
 		state := e.state(run.issues[i].TextSHA256)
+		longer += max(0, length(refineLongestState)-length(state))
 		if e.result == nil {
 			fmt.Fprintf(&head, "| #%d | failed | | | | %s |\n", e.number, state)
 			fmt.Fprintf(&failed, "\n#%d, %s:\n\n%s", e.number, e.end.Step,
@@ -441,7 +476,7 @@ func refinementBody(mark string, run *refineRun, entries []refineEntry, versions
 		b += "None.\n\n"
 	}
 	// Room for the foot and the line that says where the rest is.
-	room := githubLimit - length(foot) - 200
+	room := githubLimit - length(foot) - 200 - longer
 	fit := 0
 	for fit < len(questions) && length(b)+length(questions[fit]) <= room {
 		b += questions[fit]
