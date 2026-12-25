@@ -578,7 +578,7 @@ func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
 	}
-	client, err := github.NewClient(github.ClientOptions{AppID: app.ID, Key: key, Logger: logger})
+	client, err := github.NewClient(github.ClientOptions{AppID: app.ID, Key: key, APIURL: githubAPIURL, Logger: logger})
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
 	}
