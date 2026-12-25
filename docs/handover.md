@@ -8,14 +8,14 @@ The pull request passed its review and its checks. The dispatcher still does not
 
 ### Where you see it
 
-- **The control room** of the [web app](running.md#the-control-room) lists it first, under **Needs you**, with the reason.
+- **The control room** of the [web app](web-app.md#the-control-room) lists it first, under **Needs you**, with the reason.
 - **`partition status`** lists it under **Handed over**, with the reason and the title ([read the state](running.md#read-the-state)).
 - **On GitHub** the issue has the label `agent:handover` and a comment that starts with `Handed over to a person by the partition dispatcher:` and gives the reason.
 - **A notification**, when you [set one up](running.md#notifications): `partition: handover acme/mobile#44` with the link to the issue. It does not carry the reason.
 
 ### Read the reason and the timeline
 
-Open the item in the web app. The reason stands on top, and below it the [timeline](running.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused.
+Open the item in the web app. The reason stands on top, and below it the [timeline](web-app.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused.
 
 ![The page of the handed-over item acme/mobile #44 in the step handover: a box "Needs you" says that only a person may merge a change to workflow files, then the button Give back to partition, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved and the implement session tagged Succeeded.](images/item-handed-over-light.png)
 
@@ -34,7 +34,7 @@ Merge the pull request on GitHub with your own account. Do not give the item bac
 
 ### How it ends
 
-The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](running.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue; else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
+The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](report.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue; else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
 
 ![The page of the item acme/shop #103 in the step merged: it says that a person merged it after the handover, and the timeline shows the merge of pull request #206 by a person above the entry for the handover, each with its details, and the sessions tagged with their outcomes.](images/item-merged-by-person-light.png)
 
@@ -50,7 +50,7 @@ When the change needs work, not your judgment: repair it on the branch of its pu
 partition item resume <user> <owner/repo#n>
 ```
 
-Or use the button **Give back to partition** on the page of the item or in its row under **Needs you** in the web app ([give back in the web app](running.md#give-back-to-partition)). The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](running.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](running.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
+Or use the button **Give back to partition** on the page of the item or in its row under **Needs you** in the web app ([give back in the web app](web-app.md#give-back-to-partition)). The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](running.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](running.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
 
 ### Take over an item in work
 

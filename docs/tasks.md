@@ -1,0 +1,106 @@
+# Tasks
+
+## Start a task
+
+A [task](flow.md#tasks) is a session that delivers no issue. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition task start answer acme/website
+partition task start answer acme/website --cause 4f2a9c1
+```
+
+The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one (of [`refine`](#refine-an-issue) the task of the same issue). A task of a repository that the [store does not hold](configuration.md#repositories-and-labels) ends as `failed`. [`partition status`](running.md#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
+
+`--needs <tag>` names a tag the worker must have, such as `browser`, as the label `needs:<tag>` does for an issue; give it once per tag. When no worker of a user of the repository has all of them, the command says that the task waits.
+
+### Observe a period
+
+```sh
+partition task start observe acme/website --since 2026-12-16
+partition task show 'acme/website#task-12'
+```
+
+An [`observe`](flow.md#observing-a-period) task looks at the time from `--since` to now and returns a report of at most 3 entries. The session writes nothing to GitHub. With `--proposals` on for the repository the dispatcher writes each entry as an [issue that is not marked as ready](flow.md#proposals-from-a-report): read it, then mark it ready or close it (as not planned to decline it). With 10 open proposals of the repository, those of project reviews not counted, no observation starts, and the command says so. The same setting makes each confirmed finding of a [report](flow.md#findings-of-a-report) such an issue; over the limit of 10 the least severe are left out. `task show` prints the report of an ended task, with the refused entries (and that of a [`project-review`](#review-a-project) or a [`refine`](#refine-an-issue) task); for another kind it prints the verdict and findings.
+
+One such task runs per repository at a time and one in 24 hours; a second start says when the next is possible. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`. A worker of an earlier version ends the session as `failed` with the reason that it does not know the result schema; such a run counts for the day, so [update the workers](running.md#with-partition-update) first.
+
+### Learn from findings
+
+```sh
+partition task start learn acme/website
+partition task start learn acme/website --since 2026-12-01
+partition task show 'acme/website#task-13'
+```
+
+A [`learn`](flow.md#learning-from-findings) task reads the review findings since `--since` and proposes rules for those that come back. Without `--since` the period starts where the last `learn` task of the repository that ended `done` started, else 7 days ago. The session changes nothing. The dispatcher writes at most 5 proposals as [issues that are not marked as ready](flow.md#learning-from-findings): read each, then mark it ready or close it (as not planned to decline it). Putting an accepted one into effect is an ordinary issue. A worker of an earlier version ends the session as `failed`, so [update the workers](running.md#with-partition-update) first.
+
+### Refine an issue
+
+```sh
+partition task start refine acme/website --issue 12
+partition task show 'acme/website#task-15'
+```
+
+A [`refine`](flow.md#refining-an-issue) task compares issue 12 with the code of the base and returns the verdict `fine`, `changed` or `questions` with a title, a complete body, blockers, size and, when needed, a split and questions. It writes nothing to GitHub: take over what you want by hand. `task show` prints the whole result. Without `--cause` a second start for the same issue returns the task that has not ended; another issue gets a task of its own. [Update the workers](running.md#with-partition-update) first: one of an earlier version ends the session as `failed`.
+
+### Refine several issues
+
+```sh
+partition settings repo set acme/website --refine-issues --by alice
+partition refine start acme/website
+partition refine start acme/website --issue 12 --issue 14
+partition refine show acme/website
+partition refine discard acme/website
+```
+
+`refine start` begins a [refine run](flow.md#refine-runs) with the open PBIs and bugs that have the label `partition:refine`, or with the named issues, and prints what it took and what it left out, with the reason. It needs `PARTITION_DATABASE_URL` and your GitHub login (`GH_TOKEN` or `gh auth login`); the running dispatcher starts the tasks. `refine show` prints the open run with the state of each issue, and when the next run [starts by itself](flow.md#runs-that-start-by-themselves) or why none does; `partition task show` prints the result of one task. When all tasks have ended, the dispatcher writes the results and questions into one [collecting issue](github-app.md#the-collecting-issue), and `refine show` names it. Answer its questions in a comment there, in your own words; a session [works the answers in](flow.md#answers-in-the-collecting-issue) about 2 minutes after your last one. `refine discard` ends the run, so that a new one can start.
+
+### Review a project
+
+```sh
+partition task start project-review acme/website
+partition task start project-review acme/website acme/shop
+partition task show 'acme/website#task-14'
+```
+
+A [`project-review`](flow.md#reviewing-a-project) task reviews the repository as a project: its state, gaps, improvements and what comparable projects offer. A second session checks the findings. The command reads the open issues and those closed as not planned, so it needs a login to GitHub as [`issue ready`](commands.md#partition-issue-ready) does. The sessions change nothing and write nothing to GitHub. `task show` prints the report; a finding marked as a security flaw is printed there and nowhere else but in the log, so treat the output as you would the flaw. With `--proposals` on for the repository each confirmed finding of a review that ended `done` also becomes a [proposed issue](flow.md#findings-of-a-project-review). [Update the workers](running.md#with-partition-update) first: one of an earlier version ends the session as `failed`.
+
+The command takes several repositories and starts one task for each, naming it. A repository that is refused is named with the reason and does not stop the others; the exit code is then 1. `--cause`, `--needs` and `--allow-cost` hold for each of them.
+
+One review runs per repository at a time. After a run that cost more than 25 USD, or while the runs of 7 days cost more than 100 USD in a repository, a start there needs `--allow-cost` ([settings](configuration.md#tasks)). A dropped task is no run.
+
+#### Review on a rhythm
+
+Instead of by hand, the dispatcher starts the review of a repository [every few weeks](configuration.md#rhythm-of-project-reviews), for [the reasons and limits](flow.md#reviews-on-a-rhythm) of a start. `partition settings repo show` says for each when the next one is due, in the time zone of the rhythm, and why none starts; the dialog of the repository in the web app says the same. A time in the past means that it is due and held back.
+
+```text
+acme/website: on {…}
+  project-review every 4 weeks: next due 2027-01-22 02:00 CET; none starts: the instance is paused
+```
+
+### Try out the merged result
+
+Items are checked one by one. An `acceptance` task builds the head of the base and uses the product as a user would:
+
+```sh
+partition task start acceptance acme/website --needs browser
+partition task start acceptance acme/website --since 4f2a9c1
+partition task start acceptance acme/website --since 2026-12-22T08:00
+```
+
+The session is given the items merged since a point, by partition or by hand, with their numbers and titles; merges that were [taken back](running.md#take-a-merge-back) are left out. `--since` names that point:
+
+| `--since` | Items merged |
+| :-- | :-- |
+| a time: a day or a minute in UTC, or RFC 3339 | at or after it |
+| a commit, at least 7 characters of its id | after it was committed; the command reads it from GitHub with your `gh` login (or `GH_TOKEN`) |
+| not given | since the last `acceptance` task of the repository that ended as `done` was started, else in the last 7 days |
+
+How the product is built and started belongs to its repository: the session reads the `AGENTS.md` there, and uses a local, throwaway setup only. The session runs on the machine of the worker with its login, so it is that login that writes.
+
+What it writes:
+
+- per fault one issue with the label `bug` and neither a ready mark nor the accept label, with the steps, what was expected, what happened, the commit and, when it is known, [`Caused by: #<item>`](running.md#name-the-cause-of-a-bug); a fault that has an open issue gets a comment there;
+- the summary of its `job.result`: for each item and for the main path works, does not work or could not be tried, and why.
+
+It changes no code, pushes nothing and sets no other label. What it started is stopped with it, as for every session. As with every kind, the same `--cause` starts one task, and without one an unfinished `acceptance` task of the repository is returned: its items are those it was started with.
