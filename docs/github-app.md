@@ -177,6 +177,8 @@ The log has the events `dependency.alerts_read`, with `repo` and `at`, before ea
 
 With `--proposals` on for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation and of the findings of a report as issues of the app, with the label `partition:proposal` and no label that makes them ready. Until the [changeover of the repository ends](configuration.md#the-old-names-of-the-labels), proposals with the old label `agent:proposal` are found too, so none is written twice. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. For an issue the log records, the fingerprints and the phase come from the log, so a change of the body, the line too, changes nothing. Only an issue written just before a stop, without a record yet, is found again by that line.
 
+The command [`partition labels rename`](running.md#the-old-names-of-the-labels) changes the labels with the login of a person, not the App.
+
 The calls are `GET /repos/{repo}/issues?state=all&labels=partition:proposal`, and the same with `agent:proposal` until the changeover ends, `GET /repos/{repo}/issues/{n}` for a proposal whose label was taken off, and `POST /repos/{repo}/issues`. Close a proposal as not planned or as a duplicate to decline it.
 
 ## Release pull requests

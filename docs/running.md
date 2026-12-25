@@ -762,7 +762,36 @@ With `PARTITION_DATABASE_URL` set the accept label is that of the repository in 
 
 ## The old names of the labels
 
-The labels `agent:auto`, `agent:plan` and `agent:proposal` are now `partition:auto`, `partition:plan` and `partition:proposal`. An update changes nothing: in each repository [both names count](configuration.md#the-old-names-of-the-labels) until a person ends its changeover with `partition settings repo set <owner/repo> --old-labels-ended --by <user>`. Before that, give the open issues the new names; partition writes only those.
+The labels `agent:auto`, `agent:plan` and `agent:proposal` are now `partition:auto`, `partition:plan` and `partition:proposal`. An update changes nothing: in each repository [both names count](configuration.md#the-old-names-of-the-labels) until a person ends its changeover.
+
+Change over one repository after the other, on `server`, with `PARTITION_DATABASE_URL` set and your own `gh` login, which needs write access to the repository:
+
+1. Correct the documents outside partition that name `agent:auto`, such as a decision record or a prompt of another repository, and whatever else reads the old names. A person does this first; the command changes no document.
+2. Change the repository over:
+
+   ```sh
+   partition labels rename <owner/repo> --by <user>
+   ```
+
+   It shows what it will do and does it after a yes, or with `--yes`. A label that has only the old name is renamed on GitHub, so every issue has the new name at once. Where both labels exist, each issue with the old one gets the new one too, also a closed one, and is named. A new label of which neither name exists is created. The accept label and the plan label of the repository are set to the new names when they had an old one, also an accept label that came from the instance, whose own setting stays. No label is deleted, and no issue is withdrawn or accepted again.
+3. If the command was interrupted, run it again. It does what is left, and after a finished run it says that there is nothing to change.
+4. Where both labels existed, delete the old one on GitHub after step 2: each of its issues has the new one by then.
+5. End the changeover, after which only the new names count in the repository:
+
+   ```sh
+   partition labels rename --end <owner/repo> --by <user>
+   ```
+
+   It names the open issues that still have an old label and stops, also for one that has the new one too; take the old label off them, or run step 2 again for those that lack the new one. With `--force` it ends it anyway, and an issue that has only an old accept label is then withdrawn. It asks like step 2.
+6. Once every repository is changed over, set the accept label of the instance with `partition settings labels --accept partition:auto --by <user>` if it had the old name. `partition settings repo set <owner/repo> --inherit accept-label --by <user>` lets a repository take it from the instance again.
+
+The way back, while the changeover of the repository has not ended:
+
+```sh
+partition labels rename --back <owner/repo> --by <user>
+```
+
+It renames the labels to the old names, or where both exist gives the issues with the new one the old one too, and sets the accept label and the plan label of the repository back. It creates and deletes no label. partition goes on writing the new names, so a new label can appear again; it counts all the same. After the end, `partition settings repo set <owner/repo> --old-labels-ended=false --by <user>` lets the old names count again, and `--back` works then. An issue that was withdrawn at the end is accepted again once one of the names of its accept label counts.
 
 ## Name the cause of a bug
 

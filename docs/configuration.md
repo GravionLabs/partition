@@ -209,7 +209,7 @@ A person ends the changeover of a repository, after which only the new names cou
 partition settings repo set acme/shop --old-labels-ended --by alice
 ```
 
-An open issue that still has only the old accept label is then withdrawn, so rename the labels first.
+An open issue that still has only the old accept label is then withdrawn, so rename the labels first. [`partition labels rename`](running.md#the-old-names-of-the-labels) renames them, and with `--end` ends the changeover after it has looked for such issues.
 
 In the file, `repositories` is a section per repository for what stays there. Without an entry the [faults](flow.md#faults-and-the-loop) of a release are only proposed:
 
