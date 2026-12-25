@@ -1,0 +1,111 @@
+Extends: web/node_modules/@gravionlabs/helix-ui/styleguide/STYLEGUIDE.md
+
+# Style guide of the web app
+
+How the web app in `web/` looks. The base guide of Helix, named above, holds; read it first (after `npm ci` in `web/`, or in [the sources of Helix](https://github.com/GravionLabs/helix/blob/main/docs/styleguide/STYLEGUIDE.md)). This file has only the rules of the app. It is for contributors and is not published on the site.
+
+The pages of the settings are the reference: where neither guide says something, follow them. A page that differs from this guide is changed; the guide does not follow it.
+
+## Components
+
+| Use                      | Component                                                              | Rule of the app |
+| :----------------------- | :--------------------------------------------------------------------- | :-------------- |
+| A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. |
+| A table of figures       | `hx-data-table` or `table[hx-table]`, as [lists][lists] decides         | A figure that is not known says so in words, never `0` or an empty cell. |
+| A card                   | `hx-stat-card` for one figure, `hx-card` for grouped content           | A card is not a link as a whole. |
+| A banner                 | `hx-message` ([status][status])                                        | What holds for the whole page stands below its header, across its width: a pause, a lost connection, "Needs you". |
+| A dialog of a write      | `hx-dialog`; without fields, see [confirmations][confirm]              | The header names what is written to. The answer is said on the page in a `role="status"` line; an answer that did not come is called unknown, and the state is read anew. |
+| An empty state           | `hx-empty-state` ([empty and error states][states])                    | It stands where the list or table would. |
+| A loading state          | `hx-skeleton`, or `loading` of `hx-data-table` ([UX rules][states])    | It is for the first read only; a later read keeps what is shown. |
+| A tag of a state         | `hx-tag` with `severity`, `icon` and `value` ([status][status])        | The icon is not left out. The states are [below](#states). |
+
+[lists]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/components.md#lists
+[status]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/color.md#status
+[confirm]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/dialogs.md#confirmations
+[states]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#empty-and-error-states
+
+## States
+
+A state is an `hx-tag`. Its color is the `severity`, its icon a class of PrimeIcons, its text the `value`. A state has the same three on every page. A page may add words beside the tag (who, since when, until when), not other words in it.
+
+### Work
+
+| State     | Color (`severity`) | Icon          | Text      |
+| :-------- | :----------------- | :------------ | :-------- |
+| Running   | `info`             | `pi pi-play`  | Running   |
+| Waiting   | `secondary`        | `pi pi-clock` | Waiting   |
+| Needs you | `warn`             | `pi pi-user`  | Needs you |
+| Paused    | `warn`             | `pi pi-pause` | Paused    |
+| Done      | `success`          | `pi pi-check` | Done      |
+
+### Outcome of a session
+
+| State             | Color (`severity`) | Icon                    | Text              |
+| :---------------- | :----------------- | :---------------------- | :---------------- |
+| Succeeded         | `success`          | `pi pi-check-circle`    | Succeeded         |
+| Failed            | `danger`           | `pi pi-times-circle`    | Failed            |
+| Lost (its lease)  | `danger`           | `pi pi-question-circle` | Lost              |
+| Stopped           | `secondary`        | `pi pi-stop-circle`     | Stopped           |
+| Changes asked for | `warn`             | `pi pi-pencil`          | Changes asked for |
+| Approved          | `success`          | `pi pi-thumbs-up`       | Approved          |
+
+A review that ended has the tag of its verdict, approved or changes asked for, in place of succeeded. A session that still runs has the tag "Running" of the table of work.
+
+### Worker
+
+| State         | Color (`severity`) | Icon                         | Text          |
+| :------------ | :----------------- | :--------------------------- | :------------ |
+| Live          | `success`          | `pi pi-circle-fill`          | Live          |
+| Silent        | `danger`           | `pi pi-exclamation-triangle` | Silent        |
+| At its limit  | `warn`             | `pi pi-gauge`                | At its limit  |
+| Other version | `warn`             | `pi pi-sync`                 | Other version |
+
+A worker has one tag; the first that applies counts: silent, at its limit, other version, live.
+
+### Criterion and finding
+
+| State    | Color (`severity`) | Icon           | Text     |
+| :------- | :----------------- | :------------- | :------- |
+| Met      | `success`          | `pi pi-check`  | Met      |
+| Not met  | `danger`           | `pi pi-times`  | Not met  |
+| Repeated | `warn`             | `pi pi-replay` | Repeated |
+
+A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `secondary`, except "High priority", which is `warn`.
+
+## Secondary text
+
+Secondary text (repository, times, hints, counts beside a heading) has the color `--h-text-muted-color`, never an `opacity`. An opacity also fades links, tags and focus rings in it, and its contrast depends on what lies behind.
+
+## Spacing
+
+| Between                                   | Step          |
+| :---------------------------------------- | :------------ |
+| The parts of one line, a label and a text | `--h-space-1` |
+| Things that belong together, buttons      | `--h-space-2` |
+| Rows of a list, fields of a form          | `--h-space-3` |
+| Cards, sections and columns               | `--h-space-4` |
+
+A section that follows another one has `--h-space-6` above its heading.
+
+## Headings
+
+- A page has one `h1`, the title of its header. Its sections are `h2`, their parts `h3`; no level is left out.
+- An `h2` is `--h-font-size-lg`, an `h3` `--h-font-size-md`.
+- A heading is in the words of the thing it shows. A count beside it is secondary text.
+
+## Header of a page
+
+- Every page starts with `hx-page-header`. Two have none: the settings, whose view of Helix brings its own titles, and the views without a state (sign-in, unreachable), which have no frame.
+- A page of the navigation has its name there as `title` and, as `subtitle`, the question it answers ("What needs a person?").
+- A page below another one (an item) has the name of its thing as `title` and the way back as `breadcrumb`.
+- The actions of the page are in `hxPageActions` of the header. Facts about the thing stand below the header as tags, not in the subtitle.
+- A filter of the page stands below the header, before what it filters.
+
+## A page at 400 px
+
+- Nothing scrolls sideways, the page or a table in it. The board is the exception: its columns scroll inside the board.
+- Columns become one column, in the order of their weight: what needs a person first.
+- A row of a table becomes a block, and each value names its column.
+- The actions of the header stay visible and wrap; none moves out of reach.
+- A long name (repository, branch, title) wraps and is not cut off.
+- A layout that depends on the width of its own place uses a container query, so that it also holds beside the navigation.
