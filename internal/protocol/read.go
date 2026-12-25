@@ -471,6 +471,8 @@ const WorkerSilentAfter = 2 * time.Minute
 const (
 	WaitPaused           = "paused"
 	WaitCostLimit        = "daily_cost_limit"
+	WaitUserDisabled     = "user_disabled"
+	WaitNotGranted       = "not_granted"
 	WaitNoWorker         = "no_worker"
 	WaitNoWorkerSeen     = "no_worker_seen"
 	WaitNoWorkerWithTags = "no_worker_with_tags"
@@ -680,6 +682,9 @@ const (
 type ReadWorker struct {
 	User string `json:"user"`
 	Name string `json:"name"`
+	// UserDisabled marks a worker of a user who is switched off; a dispatcher
+	// of an older release does not send it.
+	UserDisabled bool `json:"user_disabled,omitempty"`
 	// Version is empty when the worker named none: it is unknown.
 	Version string `json:"version,omitempty"`
 	// VersionDiffers is set when the versions of the worker and of the

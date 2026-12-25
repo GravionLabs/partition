@@ -172,10 +172,13 @@ On this page `partition-admin` and `partition-operator` stand for the roles that
 
 A person reads as the user their account is linked to, by the same rule as a read token. With the role `partition-admin` they see what belongs to every user, as a token made with `--all`; `partition-operator` shows nothing more. An account without a link gets 403 `account_not_linked`.
 
+A user who is [switched off](running.md#take-a-right-away) reads and changes nothing: their read token is refused with 401 `revoked token`, their linked accounts get 403 `user_disabled`, and an open stream of either ends. Their sessions that run go on. In the state, a worker of such a user has `user_disabled` set to `true`; a reader of an older version ignores the field, and a dispatcher of an older version does not send it.
+
 A stream of a person ends, at the latest with the next comment,
 
 - when its token expires, that is, when the dispatcher no longer accepts it (30 s of leeway for the clocks);
 - when the link of the account ends;
+- when its user is switched off;
 - when a newer token of the account has other roles. A token made before that opens no stream any more (401).
 
 The reader then opens a new stream with a new token after the last `id` it handled, and loses no event. A change of roles or of the link can change what a person sees: read the state again after it, since events before the position are not sent again.
@@ -237,7 +240,7 @@ A refusal changes nothing and is `{"error":"<code>"}`:
 
 | Status | `error` | Means |
 | :-- | :-- | :-- |
-| 403 | `no_right` | the role is missing, the repository is not granted to the user, or the item is another user's |
+| 403 | `no_right` | the role is missing, the repository is not granted to the user, or the item is another user's; a [switched-off](running.md#take-a-right-away) user gets 403 `user_disabled` before that |
 | 403 | `account_not_linked` | the account is linked to no user |
 | 409 | `merge_asked` | a merge of the item was asked for, and it is not stopped |
 | 409 | `taken_over_already` | the item is taken over already |
@@ -479,6 +482,8 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | :-- | :-- |
 | `paused` | the instance or its repository is [paused](#pauses) |
 | `daily_cost_limit` | the known [cost of the day](#cost-of-the-day) has reached its limit |
+| `user_disabled` | its user is [switched off](running.md#take-a-right-away) |
+| `not_granted` | its repository is not granted to its user |
 | `no_worker` | no worker of its user, not revoked, may work in its repository |
 | `no_worker_seen` | none of them was seen in the last two minutes |
 | `no_worker_with_tags` | none of those has every tag the job needs |
@@ -493,7 +498,7 @@ The reason is judged by the rules of the claim on what each worker last reported
 
 A waiting job has a `place`, from 1, when all it waits for is a free slot: its turn among such jobs of its user. It is the order in which successive claims of a worker that can take every one of them would take them, by the rules of [the order of the jobs](running.md#priority-of-an-issue) and of overlapping `Touches:`, as long as nothing else starts, ends or arrives. So it is no promise: a worker without the tags of place 1 takes a later one, and so does one whose pulls are restricted to some repositories.
 
-A job has no `place` when it waits for more than a slot: with the `reason` `paused`, `daily_cost_limit`, `no_worker`, `no_worker_seen`, `no_worker_with_tags` or `accounts_at_limit`, also with `no_free_slot` when no worker with the tags could run it with a free one, and while a session of its own item runs. Places are counted over all jobs of a user, those of [tasks](#tasks) included, so the places of `waiting_jobs` alone can have gaps.
+A job has no `place` when it waits for more than a slot: with the `reason` `paused`, `daily_cost_limit`, `user_disabled`, `not_granted`, `no_worker`, `no_worker_seen`, `no_worker_with_tags` or `accounts_at_limit`, also with `no_free_slot` when no worker with the tags could run it with a free one, and while a session of its own item runs. Places are counted over all jobs of a user, those of [tasks](#tasks) included, so the places of `waiting_jobs` alone can have gaps.
 
 `overlaps` names, as `owner/repo#n`, the item whose overlap put a later job before this one: an item in work or one at an earlier place, the one it shares most with. It is absent when the overlap moves nothing, and when the reader may not see that item. A dispatcher of an older version of partition sends neither field.
 

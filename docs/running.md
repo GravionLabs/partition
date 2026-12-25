@@ -218,6 +218,32 @@ The subshell with `umask 077` creates each token file at mode 0600 from the star
 
 `partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `laptop.token` to `laptop` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
 
+### Take a right away
+
+```sh
+partition user revoke alice acme/shop --by alice   # no job of alice for this repository any more
+partition user disable alice --by alice            # switch alice off
+partition user enable alice --by alice             # and on again
+```
+
+`--by` names the user who makes the change. Each change writes one [event](events.md#the-instance-its-users-and-workers); doing it a second time changes nothing and says so. An unknown user, or a grant that never was, is an error.
+
+After `revoke` no job of that user for the repository is handed out; the waiting ones name the reason `not_granted`. `partition user grant` gives the grant back. `revoke` does not switch the repository off.
+
+A switched-off user:
+
+- their workers get no new job, and one that starts is refused as with a revoked token. A worker that runs already stays and pulls without getting a job;
+- their read token and their linked accounts read and change nothing, open streams of theirs end, and `item take` and `item resume` for them are refused;
+- their waiting jobs name the reason `user_disabled`.
+
+`enable` makes the same tokens and accounts work again; a token that was [revoked](#move-a-worker) by itself stays revoked. A worker that ended while its user was off is started again.
+
+After either command, **a session that runs goes on** as during a [pause](#pause): its heartbeats, events and result are taken until its lease ends. To stop one at once, use `partition token revoke <user> <worker>`.
+
+What needs no session goes on too: the checks of an item in flight are followed and an approved head is merged; to stop merges, [pause](#pause) the repository. Items stay with their user: another user with a grant does not take them over. New issues of the repository are still accepted for the user its setting names, and their sessions wait.
+
+A version of partition from before this change does not know that a user is switched off: after [the way back](#update) to it, the user's workers, tokens and accounts work again. A revoked grant stays revoked.
+
 ## 4. Configuration
 
 First [create your GitHub App](github-app.md#create-your-app). Then, on `server`, copy the example:
@@ -1010,7 +1036,7 @@ partition item take <user> <owner/repo#n>
 
 It ends the lease of the item, cancels its job, waiting or running, and the item is handed over with the reason `taken over by <user>`: it gets the label `agent:handover` and the comment as every handover does. From the command on partition starts no session of the item and merges nothing of it. A session that runs may go on for up to 30 s, until its worker's next heartbeat, and then stops: **changes it had not committed are lost**, and its result is refused. What it pushed stays, with the branch and the pull request.
 
-The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for an item of another user, one that is handed over, merged or closed, a task or a release, and an item that started before `default` v7 or is on the flow `draft`. A second call says that the item is taken over already. An item that was given back, or whose issue was accepted again, while the dispatcher has not taken that yet, is refused too: ask again once it is in work. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
+The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for a user who is [switched off](#take-a-right-away) or has no grant for the repository, for an item of another user, one that is handed over, merged or closed, a task or a release, and an item that started before `default` v7 or is on the flow `draft`. A second call says that the item is taken over already. An item that was given back, or whose issue was accepted again, while the dispatcher has not taken that yet, is refused too: ask again once it is in work. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
 
 A signed-in person can do the same through the web listener, with the role `partition-operator` ([the call and the roles](read.md#take-an-item-over)); the event then says `"via":"web"`.
 
@@ -1022,7 +1048,7 @@ An item with the label `agent:handover` waits for a person ([handover](../GLOSSA
 partition item resume <user> <owner/repo#n>
 ```
 
-The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself. The command is also refused for an item that is not handed over, is merged, still has a session running, or whose repository the user has no grant for.
+The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself. The command is also refused for an item that is not handed over, is merged, still has a session running, whose repository the user has no grant for, or whose user is [switched off](#take-a-right-away).
 
 ## Take a merge back
 

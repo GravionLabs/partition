@@ -80,6 +80,14 @@ Names: command line `item resume`; protocol `/v1/give-back`, the event `item.res
 
 _Avoid_: resume (only as the name of the command), retry, unpause
 
+### Grant
+
+A grant is the right of a user's workers to take that user's jobs of one repository, which a switched-off user keeps and cannot use.
+
+Names: command line `user grant` and `user revoke`; protocol the reason `not_granted`; labels none; web app "The repository is not granted to its user."
+
+_Avoid_: permission, access
+
 ### Handover
 
 A handover is the passing of an item to a person, who has to decide or act.
