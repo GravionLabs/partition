@@ -205,8 +205,10 @@ export class Linked {
               <hx-tag [severity]="how.severity" [icon]="how.icon" [value]="how.value" />
             </p>
             <p class="version">
-              @if (ended.candidate?.version; as version) {
+              @if (ended.released_version; as version) {
                 Version {{ version }}
+              } @else if (ended.candidate?.version; as version) {
+                Candidate {{ version }}
               } @else if (ended.commit) {
                 Commit {{ short(ended.commit) }}
               } @else {
@@ -216,7 +218,7 @@ export class Linked {
                 · ended <app-ago [at]="ended.ended_at" [now]="now()" />
               }
             </p>
-            @if (ended.reason && (ended.step === 'stopped' || ended.step === 'failed')) {
+            @if (ended.reason && ended.step !== 'empty') {
               <p class="reason"><app-linked [text]="ended.reason" /></p>
             }
           }

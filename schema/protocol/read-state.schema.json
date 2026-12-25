@@ -615,6 +615,7 @@
           "needs_person": { "type": "boolean" },
           "reason": { "type": "string" },
           "ended_at": { "type": "string", "format": "date-time" },
+          "released_version": { "type": "string" },
           "commands": { "type": "array", "items": { "enum": ["approve", "continue", "stop"] } }
         },
         "additionalProperties": false

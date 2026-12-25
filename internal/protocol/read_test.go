@@ -60,7 +60,7 @@ func TestAReleaseOfTheStateAndAnEventOfOneAreValid(t *testing.T) {
 	if err := ValidateReadState([]byte(strings.Replace(state, `"items":[]}]`, `"items":[],"token":"x"}]`, 1))); err == nil {
 		t.Error("a release with another field is taken")
 	}
-	with := strings.Replace(state, `"items":[]}]`, `"items":[],"commands":["approve","continue","stop"],"ended_at":"2026-12-19T10:00:00Z"}]`, 1)
+	with := strings.Replace(state, `"items":[]}]`, `"items":[],"commands":["approve","continue","stop"],"ended_at":"2026-12-19T10:00:00Z","released_version":"v1.0.0"}]`, 1)
 	if err := ValidateReadState([]byte(with)); err != nil {
 		t.Error(err)
 	}

@@ -74,3 +74,17 @@ func TestTheReadSideNamesTheCommandsTheDispatcherAccepts(t *testing.T) {
 		}
 	}
 }
+
+func TestTheReadSideNamesTheReleasedVersion(t *testing.T) {
+	state, err := json.Marshal(flow.ReleaseState{Version: "v0.3.0",
+		Candidate: &flow.Candidate{Commit: "c", Version: "0.3.0-rc017"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for step, want := range map[string]string{flow.StepReleased: "v0.3.0", flow.StepStopped: "", flow.StepAsking: ""} {
+		got := readRelease(store.ReleaseRow{Step: step, State: state})
+		if got.ReleasedVersion != want || got.Candidate == nil || got.Candidate.Version != "0.3.0-rc017" {
+			t.Errorf("%s: released version %q, candidate %+v", step, got.ReleasedVersion, got.Candidate)
+		}
+	}
+}

@@ -192,6 +192,8 @@ export interface ReadRelease {
   reason?: string;
   /** When it ended. A dispatcher of an older release sends neither this nor `commands`. */
   ended_at?: string;
+  /** The version the release run published, where known; the candidate's can be another one. */
+  released_version?: string;
   /** The commands of `partition release` that apply to an open release now. */
   commands?: ('approve' | 'continue' | 'stop')[];
 }

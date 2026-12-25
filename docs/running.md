@@ -1060,7 +1060,7 @@ For each repository it shows the open release, or **Open release: none**:
 - its items, each a link to the [page of the item](#the-page-of-an-item);
 - where it needs a person, **What you can do**: each command that [applies now](read.md#releases), with user, repository and candidate filled in, and a button that copies it. Run it on `server`. With a dispatcher of an older version, which names no command, only its sentence is shown.
 
-Below it, **Last ended release** has the version of its candidate (without one the commit), when it ended and how: **Released**, **Stopped**, **Failed** or **Nothing new**; a stopped or failed one also why. The page shows and links only: it starts, approves and stops nothing.
+Below it, **Last ended release** has when it ended and how: **Released**, **Stopped**, **Failed** or **Nothing new**, and, except for **Nothing new**, why. A released one shows as **Version** what its release run published, which can differ from the version of the candidate. Where that is not known, and for every other end, it shows the version of its candidate as **Candidate** (without one the commit). The page shows and links only: it starts, approves and stops nothing.
 
 ![The releases of the demo: a repository whose release waits for approval, with its candidate, items and the commands to copy, and below it its last released one; and a repository without an open release, whose last one failed.](images/releases-light.png)
 

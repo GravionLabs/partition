@@ -371,6 +371,9 @@ func readRelease(row store.ReleaseRow) protocol.ReadRelease {
 	switch {
 	case !release.Open:
 		release.Reason = st.Reason
+		if row.Step == flow.StepReleased {
+			release.ReleasedVersion = st.Version
+		}
 	case row.Step == flow.StepNew:
 		release.Waiting = "the dispatcher"
 	default:

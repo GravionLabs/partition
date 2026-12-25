@@ -161,15 +161,40 @@ describe('the page of the releases', () => {
   });
 
   it('shows the last ended release with version, time and outcome', async () => {
-    await render([ended()]);
+    await render([ended({ released_version: 'v1.3.0' })]);
 
     const shop = card('acme/shop');
     expect(clean(shop)).toContain('Released');
-    expect(clean(shop.querySelector('.version')!)).toContain('Version 1.3.0');
+    expect(clean(shop.querySelector('.version')!)).toContain('Version v1.3.0');
     expect(shop.querySelector('.version time')!.getAttribute('datetime')).toBe(
       '2026-12-22T09:00:00Z',
     );
-    expect(shop.querySelector('.reason')).toBeNull();
+    expect(clean(shop.querySelector('.reason')!)).toBe('merged into the default branch');
+  });
+
+  it('shows the released version, not that of the candidate', async () => {
+    await render([
+      ended({
+        candidate: { commit: 'b'.repeat(40), version: '0.3.0-rc017' },
+        released_version: 'v0.3.0',
+        reason: 'the release run succeeded with v0.3.0: https://github.example/releases/v0.3.0',
+      }),
+    ]);
+
+    const shop = card('acme/shop');
+    expect(clean(shop.querySelector('.version')!)).toContain('Version v0.3.0');
+    expect(clean(shop.querySelector('.version')!)).not.toContain('rc017');
+    expect(links(shop.querySelector('.reason')!)).toEqual([
+      'https://github.example/releases/v0.3.0',
+    ]);
+  });
+
+  it('calls the version of a candidate that, without a released one', async () => {
+    await render([ended()]);
+
+    const version = clean(card('acme/shop').querySelector('.version')!);
+    expect(version).toContain('Candidate 1.3.0');
+    expect(version).not.toContain('Version');
   });
 
   it.each([
