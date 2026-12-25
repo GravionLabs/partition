@@ -25,6 +25,7 @@ var diagrams = []struct{ mark, flow, heading string }{
 	{"draft", "draft", "## The draft flow"},
 	{"report", "report", "## The report flow"},
 	{"tasks", flow.KindAnswer, "## Tasks"},
+	{"project-review", flow.KindProjectReview, "### Reviewing a project"},
 	{"sync", flow.KindSync, "### A conflicting release pull request"},
 	{"release", flow.NameRelease, "## Releases"},
 }

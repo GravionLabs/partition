@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { HxPageHeader } from '@gravionlabs/helix-ui';
+import { HxPageHeader, HxStatCard } from '@gravionlabs/helix-ui';
+import { dollars } from '../dashboard/figures';
 import { DashboardStore } from '../data/dashboard.store';
 import { Me } from '../data/me';
 import { Ago } from '../room/ago';
@@ -13,7 +14,10 @@ import { GiveBack } from './give-back';
 import { HandOver } from './hand-over';
 import { ItemEvents } from './item-events';
 import { PriorityChoice } from './priority';
-import { mergedByPerson, steps, timeline, type Session } from './timeline';
+import { summary } from './summary';
+import { mergedByPerson, steps, timeline, type ModelTokens, type Session } from './timeline';
+
+const count = new Intl.NumberFormat('en-US');
 
 const outcomes: Record<Session['outcome'], string> = {
   running: 'running now',
@@ -26,7 +30,7 @@ const outcomes: Record<Session['outcome'], string> = {
 /** The page of one item: what it is, where it stands and what happened to it. */
 @Component({
   selector: 'app-item',
-  imports: [Ago, GiveBack, HandOver, HxPageHeader, PriorityChoice, Prose, RouterLink],
+  imports: [Ago, GiveBack, HandOver, HxPageHeader, HxStatCard, PriorityChoice, Prose, RouterLink],
   providers: [ItemEvents, Me],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -76,6 +80,12 @@ const outcomes: Record<Session['outcome'], string> = {
     }
     h2 {
       font-size: 1.125rem;
+    }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+      gap: 1rem;
+      margin-bottom: 1rem;
     }
     ol.timeline {
       margin: 0;
@@ -129,6 +139,21 @@ const outcomes: Record<Session['outcome'], string> = {
           <span>flow {{ item.flow.name }} v{{ item.flow.version }}</span>
         }
       </p>
+      @if (totals(); as totals) {
+        <section class="summary" aria-label="Summary">
+          <hx-stat-card label="Known cost" [value]="money(totals.costUsd)">
+            <p class="more">
+              known for {{ totals.sessionsWithCost }} of {{ totals.sessionsEnded }} sessions
+            </p>
+          </hx-stat-card>
+          <hx-stat-card label="Time worked" [value]="length(totals.workedMs)" />
+          <hx-stat-card label="Time waited" [value]="length(totals.waitedMs)" />
+          <hx-stat-card label="Sessions" [value]="totals.sessions">
+            <p class="more">{{ perRole(totals.roles) }}</p>
+          </hx-stat-card>
+          <hx-stat-card label="Review rounds" [value]="totals.reviewRounds" />
+        </section>
+      }
       @for (item of priority(); track item.repo + '#' + item.number) {
         <app-priority [target]="item" />
       }
@@ -196,6 +221,13 @@ const outcomes: Record<Session['outcome'], string> = {
                 <p class="title">{{ title(entry) }}</p>
                 @if (facts(entry); as facts) {
                   <p class="more">{{ facts }}</p>
+                }
+                @if (entry.models.length) {
+                  <ul class="more models" aria-label="Models">
+                    @for (model of entry.models; track $index) {
+                      <li>{{ tokens(model) }}</li>
+                    }
+                  </ul>
                 }
                 @if (entry.summary) {
                   <p><app-prose [text]="entry.summary" /></p>
@@ -279,6 +311,13 @@ export class ItemPage {
   protected readonly issueUrl = computed(
     () => `https://github.com/${this.ref().repo}/issues/${this.ref().number}`,
   );
+  /** The figures of the item, once its whole history is read: before, they would claim too little. */
+  protected readonly totals = computed(() =>
+    this.history.status() === 'ready' && this.history.events().length
+      ? summary(this.history.events(), this.entries(), this.now())
+      : undefined,
+  );
+
   constructor() {
     effect(() => {
       const { repo, number } = this.ref();
@@ -314,11 +353,33 @@ export class ItemPage {
     return `${name}${on}, ${outcomes[session.outcome]}`;
   }
 
+  protected money(usd: number | undefined): string {
+    return usd === undefined ? 'unknown' : dollars.format(usd);
+  }
+
+  protected length(ms: number): string {
+    return span(0, ms);
+  }
+
+  protected perRole(roles: { role: string; sessions: number }[]): string {
+    return roles.map((r) => `${r.sessions} ${r.role}`).join(' · ') || 'none yet';
+  }
+
+  protected tokens({ model, inputTokens, outputTokens }: ModelTokens): string {
+    const known = (n: number | undefined) => (n === undefined ? 'unknown' : count.format(n));
+    return `${model}: tokens in ${known(inputTokens)}, out ${known(outputTokens)}`;
+  }
+
   protected facts(session: Session): string {
     const count = session.findings.length;
+    const running = session.outcome === 'running';
+    const start = Date.parse(session.time);
     return [
+      running && `running for ${span(start, Math.max(start, this.now()))}`,
       session.durationMs !== undefined && span(0, session.durationMs),
       session.costUsd !== undefined && `$${session.costUsd.toFixed(2)}`,
+      !running && session.costUsd === undefined && 'cost unknown',
+      session.turns !== undefined && `${session.turns} ${session.turns === 1 ? 'turn' : 'turns'}`,
       session.verdict === 'approve' && 'approved',
       session.verdict === 'changes' && !count && 'changes asked for',
       count && `${count} ${count === 1 ? 'finding' : 'findings'}`,
