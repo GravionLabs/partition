@@ -81,6 +81,10 @@ The event log has them too, so figures can be read against versions: `dispatcher
 
 Each worker of the state has `follows_settings`: whether it named, at its last registration, the revision of the [settings](configuration.md#settings-of-the-workers) it applies. A worker of an older version of partition does not follow settings: it is `false`, and the worker has none of the fields below. A follower has `settings_revision`, the applied one, `settings_current`, whether that is the one that holds now, and, when it has them, `max_slots` and `refused_settings`, a list of `key` and `reason`. `slots`, `used` and `free` are those of its registration, whatever the store says. A dispatcher of an older version of partition sends none of these fields.
 
+## Kept worktrees
+
+`kept_worktrees` of a worker of the state is the number of the worktrees it keeps on its machine because a stopped session left commits there that no remote has ([worker.md](worker.md#kept-branches)), and `kept_bytes` the size of their files. Both are those of its last registration; a worker that keeps none has 0. A worker that did not report has neither field: one of an older version of partition, one that has not counted them yet or whose count failed. A dispatcher of an older version of partition sends neither.
+
 ## The past of an item
 
 The stream holds the whole log, so a display of one item does not read its past from it. It asks `GET /v1/item-events?repo=<owner/repo>&number=<n>` instead, which answers with the events of that item, the oldest first, at most 200 at a time (`limit=<n>` asks for fewer). Each is a message of the stream: the same visibility rule, the same named fields. A reader sees the events of the items it sees in the state, a merged item too; for any other item the answer is 404, the same as for one that does not exist.

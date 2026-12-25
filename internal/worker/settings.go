@@ -84,7 +84,8 @@ type settings struct {
 	asked, applied uint64
 	// last is the settings as they were sent last.
 	last []byte
-	// wake tells the loop of Run of a change, changed the registration.
+	// wake tells the loop of Run of a change; changed tells the registration,
+	// also of new figures of the kept worktrees.
 	wake, changed chan struct{}
 }
 
@@ -151,6 +152,7 @@ func (w *Worker) apply(number uint64, sent *protocol.SentSettings) {
 	// Recorded before a session can use the new paths.
 	if !next.places.same(before.places) {
 		w.remember(next.places)
+		w.recountKept()
 	}
 	s.current = &next
 
@@ -444,8 +446,8 @@ func (p places) within(path string) error {
 	return nil
 }
 
-// announce registers the worker again after each change, until the dispatcher
-// takes it, and says what is left at paths that no longer count. logged are the
+// announce registers the worker again after each change of its settings or of
+// its kept worktrees, until the dispatcher takes it, and says what is left at paths that no longer count. logged are the
 // paths in force at the start.
 func (w *Worker) announce(ctx context.Context, logged places) {
 	for {
@@ -463,7 +465,7 @@ func (w *Worker) announce(ctx context.Context, logged places) {
 			if err == nil || ctx.Err() != nil {
 				break
 			}
-			w.log.Warn("registration of the new settings failed, tried again", "error", err)
+			w.log.Warn("registration after a change failed, tried again", "error", err)
 			select {
 			case <-ctx.Done():
 				return

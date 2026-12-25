@@ -756,6 +756,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
 		Revision: req.Revision, MaxSlots: req.MaxSlots, Refused: req.Refused,
+		KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes,
 	})
 	if errors.Is(err, store.ErrRevokedToken) {
 		refuse(protocol.ReasonRevokedToken)

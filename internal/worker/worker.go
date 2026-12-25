@@ -68,6 +68,9 @@ type timing struct {
 	// session, quotaTimeout bounds each.
 	quota        time.Duration
 	quotaTimeout time.Duration
+	// recount is how often the kept worktrees are counted without a cleanup, so
+	// that one a person removed leaves the report; 0 is never.
+	recount time.Duration
 }
 
 var defaultTiming = timing{
@@ -78,6 +81,7 @@ var defaultTiming = timing{
 	retry:        5 * time.Second,
 	quota:        5 * time.Minute,
 	quotaTimeout: 5 * time.Second,
+	recount:      15 * time.Minute,
 }
 
 // Worker pulls and runs jobs.
@@ -91,6 +95,9 @@ type Worker struct {
 	settings   *settings
 	repos      *repositories
 	limits     limits
+	// kept is the count of the kept worktrees, and measure the size of one.
+	kept    *keptReport
+	measure func(context.Context, string) int64
 	// pulling is held during a pull. A session that met the limit waits for it
 	// before it marks the account and reports, so no pull that still calls the
 	// account available can take the job its result frees.
@@ -115,6 +122,7 @@ func New(opts Options) (*Worker, error) {
 	return &Worker{
 		config: opts.Config, version: opts.Version, client: c, log: log, timing: defaultTiming,
 		registered: opts.Registered, exchange: opts.Exchange, settings: newSettings(),
+		kept: newKeptReport(), measure: size,
 		repos: &repositories{
 			git: "git", gh: "gh", timeout: gitTimeout, clone: 10 * time.Minute, log: log,
 		},
@@ -134,6 +142,8 @@ func (w *Worker) harness(name string) (Harness, bool) {
 // more, gives each running session the grace time it started with, or until
 // now is closed, stops the rest and returns. The settings the dispatcher sends
 // hold from the next session on, and the worker registers again after a change.
+// It counts its kept worktrees beside all that and registers again when their
+// number or size changed.
 //
 // On a request for the exchange it pulls no more, waits for its sessions, each
 // at most its time limit, tries the installed binary and replaces itself with
@@ -171,6 +181,8 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		stopAnnouncing()
 		announcer.Wait()
 	}()
+	stopCounting := w.startCounting(ctx, swept)
+	defer func() { stopCounting() }()
 
 	// ended takes the sessions that ended. A session never waits there, however
 	// the number of slots changes.
@@ -197,7 +209,10 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		default:
 		}
 		if exchanging && len(live) == 0 && isClosed(swept) {
+			// The binary that follows must not inherit a count that runs.
+			stopCounting()
 			w.replace(ctx)
+			stopCounting = w.startCounting(ctx, swept)
 			exchanging = false
 			continue
 		}
@@ -352,6 +367,9 @@ func (w *Worker) registration() *protocol.RegisterRequest {
 	}
 	if protocol.ValidVersion(w.version) {
 		req.Version = w.version
+	}
+	if k := w.kept.figures(); k != nil {
+		req.KeptWorktrees, req.KeptBytes = &k.worktrees, &k.bytes
 	}
 	for _, h := range w.config.Harnesses {
 		req.Harnesses = append(req.Harnesses, protocol.Harness{Harness: h.Harness, Accounts: h.Accounts})

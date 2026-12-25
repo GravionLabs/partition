@@ -23,6 +23,22 @@ export const dollars = (usd: number) =>
     currency: 'USD',
   }).format(usd);
 
+/** A size in bytes in the unit a person reads it in, as `partition worker kept list` writes it. */
+export function bytes(value: number): string {
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'];
+  let unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  return new Intl.NumberFormat(locales(), {
+    style: 'unit',
+    unit: units[unit],
+    unitDisplay: unit ? 'short' : 'long',
+    maximumFractionDigits: unit ? 1 : 0,
+  }).format(value);
+}
+
 /** "Dec 21" of a day written as `YYYY-MM-DD`, whatever the zone of the browser. */
 export const shortDay = (day: string) =>
   new Intl.DateTimeFormat(locales(), {

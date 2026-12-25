@@ -1,0 +1,41 @@
+package dispatcher
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+)
+
+func TestTheStateNamesTheKeptWorktreesAWorkerRegistered(t *testing.T) {
+	e := newEnv(t, Options{})
+	token := e.token("owner", "box", repo)
+	read, err := e.store.CreateReadToken(e.ctx, "owner", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	register := func(fields string) protocol.ReadWorker {
+		t.Helper()
+		status, body := e.post(protocol.PathRegister, token,
+			`{"protocol_version":1,"name":"box","tags":[],"harnesses":[{"harness":"claude","accounts":["a"]}],"slots":1`+fields+`}`)
+		if status != http.StatusOK {
+			t.Fatalf("%d %s", status, body)
+		}
+		workers := e.state(read).Workers
+		if len(workers) != 1 {
+			t.Fatalf("%+v", workers)
+		}
+		return workers[0]
+	}
+	if w := register(`,"kept_worktrees":3,"kept_bytes":4096`); w.KeptWorktrees == nil || *w.KeptWorktrees != 3 ||
+		w.KeptBytes == nil || *w.KeptBytes != 4096 {
+		t.Errorf("a report: %+v", w)
+	}
+	if w := register(`,"kept_worktrees":0,"kept_bytes":0`); w.KeptWorktrees == nil || *w.KeptWorktrees != 0 ||
+		w.KeptBytes == nil || *w.KeptBytes != 0 {
+		t.Errorf("nothing kept: %+v", w)
+	}
+	if w := register(``); w.KeptWorktrees != nil || w.KeptBytes != nil {
+		t.Errorf("no report: %+v", w)
+	}
+}

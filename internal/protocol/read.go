@@ -716,8 +716,13 @@ type ReadWorker struct {
 	// SlotsBy says why that holds, one of the SlotsBy codes, and SlotsUntil
 	// when it changes by itself. A dispatcher of an older release sends
 	// neither.
-	SlotsBy         string         `json:"slots_by,omitempty"`
-	SlotsUntil      *time.Time     `json:"slots_until,omitempty"`
+	SlotsBy    string     `json:"slots_by,omitempty"`
+	SlotsUntil *time.Time `json:"slots_until,omitempty"`
+	// KeptWorktrees is the number of the kept worktrees on the machine of the
+	// worker and KeptBytes their size, as of its last registration. Both are
+	// absent when it did not report.
+	KeptWorktrees   *int           `json:"kept_worktrees,omitempty"`
+	KeptBytes       *int64         `json:"kept_bytes,omitempty"`
 	LastSeen        *time.Time     `json:"last_seen,omitempty"`
 	AccountsAtLimit []LimitAccount `json:"accounts_at_limit"`
 }

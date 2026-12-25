@@ -23,6 +23,10 @@ export interface ReadWorker {
    * dispatcher of an older release sends neither. */
   slots_by?: 'maximum' | 'schedule' | 'by_hand';
   slots_until?: string;
+  /** The kept worktrees on the machine of the worker and their size in bytes (docs/read.md,
+   * "Kept worktrees"). Absent when it did not report them. */
+  kept_worktrees?: number;
+  kept_bytes?: number;
   /** What the worker says about the settings of the store (docs/read.md, "Settings of the
    * workers"). A dispatcher of an older release sends none of it. */
   follows_settings?: boolean;

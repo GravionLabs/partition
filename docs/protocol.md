@@ -84,7 +84,28 @@ A worker that follows the [settings of the store](#settings-of-a-worker) also se
 | `max_slots` | the bound its machine sets for the slots, at least 1 |
 | `refused` | the keys it did not apply, at most 32, each with `key` (1 to 64 characters) and `reason` (at most 200), both without control characters |
 
-A worker may register again while it runs, for example to say that it applies a new revision. Its leases stay. What a registration leaves out is none. A dispatcher that does not know the fields ignores them.
+A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept-branches)), in two optional fields:
+
+```json register.request
+{
+  "protocol_version": 1,
+  "name": "laptop",
+  "tags": ["macos"],
+  "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
+  "slots": 2,
+  "kept_worktrees": 2,
+  "kept_bytes": 1400000000
+}
+```
+
+| Field | Meaning |
+| :-- | :-- |
+| `kept_worktrees` | the number of its kept worktrees, 0 when it has none |
+| `kept_bytes` | the size of their files in bytes |
+
+A worker sends both or neither: neither before it has counted them after its start and after a count that failed. The dispatcher takes one without the other as neither.
+
+A worker may register again while it runs, for example to say that it applies a new revision or that it keeps another worktree. Its leases stay. What a registration leaves out is none. A dispatcher that does not know the fields ignores them.
 
 A worker whose user is [switched off](running.md#take-a-right-away) is refused with the reason of a revoked token. Its token still serves `heartbeat`, `events` and `result` of a live lease, and `pull` is answered without a job, not with 401, which would end the worker.
 
@@ -544,6 +565,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
 - `follows_settings`, `settings_revision`, `settings_current`, `max_slots` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
+- `kept_worktrees` and `kept_bytes` of a worker: what it keeps of stopped sessions, see [read.md](read.md#kept-worktrees). Both are left out for a worker that did not report.
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
 - The event `setting.changed` with `repo`, `user`, `worker`, `name`, `old`, `new` and `by` in `data`, see [read.md](read.md#settings).
 - `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. An open one names in `commands` what applies now (`approve`, `continue`, `stop`), an ended one has `ended_at`, a released one `released_version` where it is known; all three are optional. In the stream, an event of a release has `item` `null` and names it in `release`.
@@ -559,6 +581,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "workers": [{
     "user": "alice", "name": "laptop", "version": "0.2.0", "version_differs": true, "tags": ["macos"],
     "slots": 2, "used": 1, "free": 1, "last_seen": "2026-12-19T10:00:50Z",
+    "kept_worktrees": 2, "kept_bytes": 1400000000,
     "accounts_at_limit": [{ "harness": "claude", "account": "work", "resets_at": "2026-12-19T15:00:00Z" }]
   }],
   "items": [{

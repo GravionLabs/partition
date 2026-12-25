@@ -163,6 +163,8 @@
           "slots_by": {
             "enum": ["maximum", "schedule", "by_hand"]
           },
+          "kept_worktrees": { "type": "integer", "minimum": 0 },
+          "kept_bytes": { "type": "integer", "minimum": 0 },
           "slots_until": {
             "$ref": "common.schema.json#/$defs/timestamp"
           },

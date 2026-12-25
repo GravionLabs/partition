@@ -144,6 +144,14 @@ Names: command line "waiting" and "running" in `partition status`; protocol `job
 
 _Avoid_: task, run, work item
 
+### Kept worktree
+
+A kept worktree is the worktree of a stopped session that stays on the machine of its worker because the session left commits no remote has.
+
+Names: command line `partition worker kept` and "kept worktrees" in `partition status`; protocol `kept_worktrees` and `kept_bytes`; labels none; web app "kept worktree".
+
+_Avoid_: leftover, orphaned worktree
+
 ### Kind of work
 
 A kind of work is what an issue asks for, such as a delivery or a report, and decides which flow and policy it takes.
