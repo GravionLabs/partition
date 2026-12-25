@@ -446,7 +446,8 @@ type CodeHost struct {
 	failFaults error
 	lose       bool
 	// releases holds the branches and pull requests of release candidates.
-	releases releaseBranches
+	releases   releaseBranches
+	milestones milestones
 }
 
 // NewCodeHost returns a code host that appends to the log.

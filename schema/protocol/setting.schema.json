@@ -162,7 +162,8 @@
         "release_workflow": { "$ref": "#/$defs/string" },
         "test": { "type": ["boolean", "null"] },
         "test_needs": { "$ref": "#/$defs/labels" },
-        "release_check": { "$ref": "#/$defs/string" }
+        "release_check": { "$ref": "#/$defs/string" },
+        "release_start": { "enum": ["person", "milestone"] }
       },
       "additionalProperties": false
     },

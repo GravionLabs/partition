@@ -254,6 +254,9 @@ export interface ReadRelease {
   /** The commit the release took; `items` are the issues it holds. */
   commit?: string;
   items: number[];
+  /** The milestone that started it, and its issues that are not in the candidate. */
+  milestone?: { number: number; title: string };
+  left?: string[];
   candidate?: { commit: string; version?: string; url?: string };
   run_url?: string;
   /** What an open release waits for, and whether only a person brings it on. */
@@ -359,6 +362,10 @@ export interface ReadTotals {
   /** Absent from an older dispatcher. */
   median_waited_for_start_seconds?: number | null;
   median_start_to_merged_seconds?: number | null;
+  /** The 85th percentiles of the three times; absent from an older dispatcher. */
+  p85_lead_seconds?: number | null;
+  p85_waited_for_start_seconds?: number | null;
+  p85_start_to_merged_seconds?: number | null;
   cost: { usd: number | null; sessions: number; sessions_with_cost: number };
 }
 
@@ -445,6 +452,10 @@ export interface ReadTrendFigures {
   median_lead_seconds: number | null;
   median_waited_for_start_seconds?: number | null;
   median_start_to_merged_seconds?: number | null;
+  /** The 85th percentiles of the three times; absent from an older dispatcher. */
+  p85_lead_seconds?: number | null;
+  p85_waited_for_start_seconds?: number | null;
+  p85_start_to_merged_seconds?: number | null;
   cost: ReadTotals['cost'];
   working_seconds: number | null;
   waiting_seconds: number | null;

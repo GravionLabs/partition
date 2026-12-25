@@ -40,6 +40,14 @@ Names: command line `release status` and `release approve`; protocol `candidate`
 
 _Avoid_: release candidate for any other build, snapshot
 
+### Done milestone
+
+A done milestone is an open milestone that holds at least one Feature and no issue that is open or has an open pull request, also not below its Features ([the rule](docs/flow.md#the-start-by-a-done-milestone)).
+
+Names: command line `settings repo set --release-start milestone`; protocol `milestone` of a release; labels none; web app none. In the log `milestones.judged`.
+
+_Avoid_: finished milestone, closed milestone (which is one a person closed and starts nothing)
+
 ### Claim
 
 A claim is a name that only one item of a repository holds at a time, until a given time.

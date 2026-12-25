@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
@@ -148,5 +150,65 @@ func TestReleaseChecksItsArguments(t *testing.T) {
 		if code := run(args, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), releaseUsage) {
 			t.Errorf("partition %v = %d, %q", args, code, stderr.String())
 		}
+	}
+}
+
+func TestReleaseStatusNamesTheMilestones(t *testing.T) {
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
+	t.Setenv(envDatabaseURL, url)
+	status := func() string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{"release", "status", "o/r"}, &stdout, &stderr); code != 0 {
+			t.Fatalf("status = %d, %q", code, stderr.String())
+		}
+		return stdout.String()
+	}
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(dispatcher.MilestonesJudged{Repo: "o/r", Milestones: []dispatcher.JudgedMilestone{
+		{Number: 3, Title: "M3", Holding: []flow.Holding{
+			{Repo: "o/r", Number: 7, Why: flow.HoldsHandover},
+			{Repo: "o/other", Number: 4, Why: flow.HoldsPull, Pull: 9},
+		}},
+		{Number: 4, Title: "M4"},
+		{Number: 5, Title: "M5", Error: "HTTP 502"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.AppendEvent(ctx, store.NewEvent{
+		Source: store.SourceDispatcher, Key: "judged", Type: dispatcher.EventMilestonesJudged, Payload: payload,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := "o/r has no release.\n" +
+		"milestone M3 (#3): held by\n  #7: handed over\n  o/other#4: pull request open #9\n" +
+		"milestone M4 (#4): done\n" +
+		"milestone M5 (#5): not done, it cannot be read: HTTP 502\n"
+	if out := status(); out != want {
+		t.Errorf("status %q, want %q", out, want)
+	}
+
+	state, err := json.Marshal(flow.ReleaseState{Milestone: &flow.ReleaseMilestone{Number: 4, Title: "M4"}, Left: []string{"#8"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.StartRelease(ctx, store.NewRelease{
+		Repo: "o/r", Flow: flow.NameRelease, Version: 1, Requested: flow.EventReleaseRequested,
+		StepNew: flow.StepNew, Ended: flow.ReleaseEndSteps(), Milestone: 4, State: state,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if out := status(); !strings.Contains(out, "  cause:  milestone M4 (#4)\n  not in the candidate: #8\n") {
+		t.Errorf("cause: %q", out)
 	}
 }

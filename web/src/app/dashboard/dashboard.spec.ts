@@ -19,7 +19,7 @@ import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
-import { ranges, shares } from './figures';
+import { courseText, judge, ranges, shares } from './figures';
 
 interface Config {
   type: string;
@@ -219,13 +219,147 @@ describe('the dashboard', () => {
   it('names the figures, each with the change against the period before', async () => {
     await render();
     expect(cards()).toEqual([
-      'Merged | 6 | Up 2 from 4 in the 7 days before.',
-      'Handed over | 3 | Unchanged from the 7 days before.',
+      'Merged | 6 | Better: up 2 from 4 in the 7 days before.',
+      'Handed over | 3 | Neither better nor worse: the same as in the 7 days before.',
       'Accepted to merged | 1 h | No change to show: no data for the 7 days before.',
       'Waited for start | 10 min | No change to show: no data for the 7 days before.',
       'Start to merged | 40 min | No change to show: no data for the 7 days before.',
-      'Known cost | $3.50 | Down $1.50 from $5.00 in the 7 days before.',
+      'Known cost | $3.50 | Better: down $1.50 from $5.00 in the 7 days before.',
     ]);
+    // The arrow goes with the words and is not read out.
+    const arrows = [...page().querySelectorAll('.cards:not(app-figure-section .cards) .change')].map(
+      (change) => change.querySelector('i')?.className ?? '',
+    );
+    expect(arrows).toEqual(['pi pi-arrow-up', '', '', '', '', 'pi pi-arrow-down']);
+    expect(
+      [...page().querySelectorAll('.change i')].every((i) => i.getAttribute('aria-hidden') === 'true'),
+    ).toBe(true);
+  });
+
+  it('knows for each figure which way is good', async () => {
+    dispatcher.figures = totals({
+      merged: 2,
+      handovers: 5,
+      median_lead_seconds: 7200,
+      median_waited_for_start_seconds: 1200,
+      median_start_to_merged_seconds: 4800,
+      cost: { usd: 9, sessions: 6, sessions_with_cost: 6 },
+    });
+    dispatcher.earlier = totals({
+      merged: 4,
+      handovers: 3,
+      median_lead_seconds: 3600,
+      median_waited_for_start_seconds: 600,
+      median_start_to_merged_seconds: 2400,
+      cost: { usd: 5, sessions: 4, sessions_with_cost: 2 },
+    });
+    await render();
+    const changes = cards().map((c) => c.split(' | ')[2]);
+    expect(changes.map((c) => c.split(' in ')[0])).toEqual([
+      'Worse: down 2 from 4',
+      'Worse: up 2 from 3',
+      'Worse: up 1 h from 1 h',
+      'Worse: up 10 min from 10 min',
+      'Worse: up 40 min from 40 min',
+      'Worse: up $4.00 from $5.00',
+    ]);
+    expect(changes.at(-1)).toContain('Then it was known for 2 of 4 sessions.');
+  });
+
+  it('draws the course of the period in each card, with a text for screen readers', async () => {
+    await render();
+    const drawn = [...page().querySelectorAll('app-spark canvas')].map((c) =>
+      [c.getAttribute('role'), c.getAttribute('aria-label')].join(' '),
+    );
+    // The days have no time of a delivery, so those cards draw nothing.
+    expect(drawn).toEqual([
+      'img Merged per day, 2 days: 2 on Dec 21, 0 on Dec 22, lowest 0, highest 2.',
+      'img Handed over per day, 2 days: 1 on Dec 21, 0 on Dec 22, lowest 0, highest 1.',
+      'img Known cost per day, 2 days: $1.50 on Dec 21, $1.50 on Dec 21, lowest $1.50, ' +
+        'highest $1.50. Days without a value: 1.',
+    ]);
+    const lines = charts.filter((c) => !c.data.datasets[0]['label']);
+    expect(lines.map((c) => c.data.datasets[0]['data'])).toEqual([
+      [2, 0],
+      [1, 0],
+      [1.5, null],
+    ]);
+    // A single day between gaps shows as a point.
+    expect(lines.map((c) => c.data.datasets[0]['pointRadius'])).toEqual([
+      [0, 0],
+      [0, 0],
+      [2, 0],
+    ]);
+  });
+
+  it('draws the daily medians of the times', async () => {
+    dispatcher.trends = trends({
+      days: [
+        day('2026-12-21', { median_lead_seconds: 600 }),
+        day('2026-12-22', { median_lead_seconds: 1200 }),
+      ],
+    });
+    await render();
+    expect(
+      [...page().querySelectorAll('app-spark canvas')].map((c) => c.getAttribute('aria-label')),
+    ).toContain(
+      'Accepted to merged median per day, 2 days: 10 min on Dec 21, 20 min on Dec 22, ' +
+        'lowest 10 min, highest 20 min.',
+    );
+  });
+
+  it('shows the 85th percentile beside the median of the three times', async () => {
+    dispatcher.figures = totals({
+      ...dispatcher.figures,
+      p85_lead_seconds: 7200,
+      p85_waited_for_start_seconds: 1200,
+      p85_start_to_merged_seconds: 4800,
+    });
+    dispatcher.trends = {
+      ...dispatcher.trends,
+      repos: [
+        {
+          repo: 'acme/app',
+          ...trendFigures({ median_lead_seconds: 600, p85_lead_seconds: 1800 }),
+        },
+      ],
+    };
+    await render();
+    const beside = [...page().querySelectorAll('.cards hx-stat-card')]
+      .filter((c) => c.querySelector('.percentile'))
+      .map(
+        (c) =>
+          `${clean(c.querySelector('.hx-stat-card-value')!)} | ${clean(c.querySelector('.percentile')!)}`,
+      );
+    expect(beside).toEqual([
+      '1 h | Median; 85th percentile: 2 h.',
+      '10 min | Median; 85th percentile: 20 min.',
+      '40 min | Median; 85th percentile: 1 h.',
+    ]);
+    expect(clean(page().querySelector('app-repo-table tbody')!)).toContain(
+      '10 min (85th percentile 30 min)',
+    );
+  });
+
+  it('shows no percentile with a dispatcher that sends none', async () => {
+    await render();
+    expect(page().querySelector('.percentile')).toBeNull();
+  });
+
+  it('reads 90 days, and keeps them in the address', async () => {
+    await render();
+    await select('days', 'Last 90 days');
+    expect(TestBed.inject(Router).url).toContain('days=90');
+    expect(asked('/v1/trends').at(-1)!.get('since')).toBe(ranges(Date.now(), 90).current.since);
+    expect(asked('/v1/totals').at(-1)!.get('since')).toBe(ranges(Date.now(), 90).before.since);
+    expect(cards()[0]).toContain('in the 90 days before.');
+  });
+
+  it('takes 90 days from the address', async () => {
+    await render('/dashboard?days=90');
+    expect(chosen('days')).toBe('Last 90 days');
+    const since = Date.parse(asked('/v1/report')[0].get('since')!);
+    expect(since).toBe(Date.parse(ranges(Date.now(), 90).current.since));
   });
 
   it('explains the three times', async () => {
@@ -315,7 +449,7 @@ describe('the dashboard', () => {
     // Intl separates the sign with a space that does not break.
     const plain = (text: string) => text.replace(/\s/g, ' ');
     expect(plain(cards().at(-1)!)).toBe(
-      'Known cost | 3,50 $ | Down 1,50 $ from 5,00 $ in the 7 days before.',
+      'Known cost | 3,50 $ | Better: down 1,50 $ from 5,00 $ in the 7 days before.',
     );
     const [, cost, times] = [...page().querySelectorAll('app-trend-chart table')];
     expect(plain(clean(cost.querySelector('tbody tr')!))).toContain('21. Dez.');
@@ -348,7 +482,7 @@ describe('the dashboard', () => {
       expect(region.getAttribute('tabindex')).toBe('0');
     }
     expect(page().querySelectorAll('app-trend-chart summary')).toHaveLength(4);
-    expect(page().querySelectorAll('canvas[aria-label]')).toHaveLength(4);
+    expect(page().querySelectorAll('app-trend-chart canvas[aria-label]')).toHaveLength(4);
   });
 
   it('leaves colors to the theme and tells the lines apart by more', async () => {
@@ -369,7 +503,8 @@ describe('the dashboard', () => {
     const style = document.documentElement.style;
     for (const color of ['rgb(1, 2, 3)', 'rgb(4, 5, 6)']) {
       style.setProperty('--h-text-muted-color', color);
-      for (const chart of charts) {
+      // The small charts of the cards have no axis.
+      for (const chart of charts.filter((c) => c.data.datasets[0]['label'])) {
         expect(chart.options.scales.y.title.color()).toBe(color);
       }
     }
@@ -590,6 +725,10 @@ describe('the dashboard', () => {
     for (const figure of Object.values(quality)) {
       expect(figure.counts.length).toBeGreaterThan(20);
     }
+    const arrows = [...page().querySelectorAll('app-figure-section')[0].querySelectorAll('.change')];
+    expect(arrows.map((c) => c.querySelector('i')?.className)).toEqual(
+      ['up', 'up', 'up', 'down', 'up', 'up', 'down'].map((way) => `pi pi-arrow-${way}`),
+    );
   });
 
   it('says for how many sessions the cost per merged item is known', async () => {
@@ -703,5 +842,20 @@ describe('shares', () => {
   it('is missing without a session or a slot', () => {
     expect(shares(worker(2, null), after(2))).toEqual([null]);
     expect(shares(worker(0, 60), after(2))).toEqual([null]);
+  });
+});
+
+describe('the judgment of a change', () => {
+  it('follows which way is good', () => {
+    expect(judge(2, 1, 'higher')).toEqual({ way: 'up', word: 'Better' });
+    expect(judge(2, 1, 'lower')).toEqual({ way: 'up', word: 'Worse' });
+    expect(judge(1, 2, 'higher')).toEqual({ way: 'down', word: 'Worse' });
+    expect(judge(1, 2, 'lower')).toEqual({ way: 'down', word: 'Better' });
+  });
+
+  it('has a text for a course without a value', () => {
+    expect(courseText('Merged per day', ['a'], [null], String)).toBe(
+      'Merged per day: no value on any day.',
+    );
   });
 });

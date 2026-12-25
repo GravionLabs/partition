@@ -110,13 +110,20 @@ github:
 flows:
   standard:
     flow: default
-    # The version new items start on; default the latest.
-    # version: 5
+    # The version new items start on; default the latest. With pictures below
+    # it is 12 or later.
+    # version: 12
     budget: 5
     conflict_budget: 5
     merge_method: squash
     checks_timeout_minutes: 60
     base_timeout_minutes: 120
+    # A change below web/ is merged only with a picture of it linked in the pull
+    # request. Every implement, review and fix job of this policy, whatever it
+    # changes, then waits for a worker with the tag browser (tags in
+    # worker.yaml); remove the key where no machine has a browser. Only for
+    # default from v12 on; see docs/flow.md#pictures-of-a-change.
+    pictures: [web/]
     roles:
       review:
         tier: strong

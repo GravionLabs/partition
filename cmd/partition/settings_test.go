@@ -419,3 +419,28 @@ func TestTheCheckAfterAReleaseOfARepository(t *testing.T) {
 	}
 	ran(t, 2, []string{"task", "start", "release-check", "o/r"}, "started by a release that ends")
 }
+
+func TestWhoStartsAReleaseOfARepository(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
+	set := func(code int, want string, keys ...string) {
+		t.Helper()
+		ran(t, code, append(append([]string{"settings", "repo", "set", "o/r"}, keys...), "--by", "alice"), want)
+	}
+	shows := func(want string, held bool) {
+		t.Helper()
+		var out bytes.Buffer
+		if code := run([]string{"settings", "show"}, &out, &out); code != 0 || strings.Contains(out.String(), want) != held {
+			t.Errorf("settings show, %q: %d\n%s", want, code, out.String())
+		}
+	}
+	// person is the default and gives no release section by itself.
+	var out bytes.Buffer
+	run([]string{"settings", "repo", "set", "o/r", "--release-start", "person", "--by", "alice"}, &out, &out)
+	shows(`"release": {`, false)
+	set(1, "person or milestone", "--release-start", "always")
+	set(0, "Changed", "--release-start", "milestone")
+	shows(`"release_start": "milestone"`, true)
+	set(0, "Changed", "--release-start", "person")
+	shows(`"release_start": "person"`, true)
+}

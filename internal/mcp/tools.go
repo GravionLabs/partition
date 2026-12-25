@@ -71,7 +71,7 @@ func (s *Server) allTools() []tool {
 				"number": map[string]any{"type": "integer", "minimum": 1, "description": "the number of its issue"},
 			}, []string{"repo", "number"}, s.itemTool),
 		newTool("figures", "The figures of a period",
-			"Merges, handovers, median lead time, its split into waiting for the first session and delivering, and cost of the sessions of a period of at most 31 days. "+
+			"Merges, handovers, median lead time, its split into waiting for the first session and delivering, the 85th percentiles of these three, and cost of the sessions of a period of at most 90 days. "+
 				"A figure without data is null, not 0; the cost is a lower bound.",
 			map[string]any{
 				"since": text("the start, an RFC 3339 time or a date YYYY-MM-DD (UTC)"),

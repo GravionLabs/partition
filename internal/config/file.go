@@ -213,8 +213,17 @@ type Repo struct {
 	Off bool `yaml:"-" json:"-"`
 }
 
+// Who starts a release of a repository, ReleaseSpec.Start.
+const (
+	StartPerson    = "person"
+	StartMilestone = "milestone"
+)
+
 // ReleaseSpec is the section release of a repository.
 type ReleaseSpec struct {
+	// Start says whether a done milestone starts a release too; empty is
+	// StartPerson.
+	Start string `yaml:"release_start" json:"release_start,omitempty"`
 	// CandidateWorkflow builds a candidate; empty takes the commit as one.
 	CandidateWorkflow string `yaml:"candidate_workflow" json:"candidate_workflow"`
 	// ReleaseWorkflow is followed after the merge; empty ends there.
@@ -241,6 +250,9 @@ func (r *ReleaseSpec) check(key string) error {
 			!(strings.HasSuffix(w.file, ".yml") || strings.HasSuffix(w.file, ".yaml"))) {
 			return fmt.Errorf("%s.%s: %q is not the name of a workflow file, such as release.yml", key, w.name, w.file)
 		}
+	}
+	if r.Start != "" && r.Start != StartPerson && r.Start != StartMilestone {
+		return fmt.Errorf("%s.release_start: %q is not %s or %s", key, r.Start, StartPerson, StartMilestone)
 	}
 	if r.Check != "" && !validCheckFile(r.Check) {
 		return fmt.Errorf("%s.release_check: %q is not the path of a file in the repository, such as docs/release-check.md", key, r.Check)
@@ -292,6 +304,14 @@ func (f *File) ReleaseRepositories() []string {
 		}
 	}
 	return names
+}
+
+// StartsByMilestone reports whether a done milestone starts a release of the
+// repository.
+func (f *File) StartsByMilestone(repo string) bool {
+	return slices.ContainsFunc(f.Repos, func(r Repo) bool {
+		return strings.EqualFold(r.Repo, repo) && !r.Off && r.Release != nil && r.Release.Start == StartMilestone
+	})
 }
 
 // ProposalLabel is the only label of a proposal of the dispatcher. It releases

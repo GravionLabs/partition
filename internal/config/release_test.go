@@ -71,3 +71,19 @@ func TestAReleaseSectionIsRefusedWithAReason(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestAReleaseStartsByAMilestoneOnlyWhenAsked(t *testing.T) {
+	for start, want := range map[string]bool{"": false, StartPerson: false, StartMilestone: true} {
+		f := &File{Repos: []Repo{{Repo: "o/r", Release: &ReleaseSpec{Start: start}}}}
+		if err := f.Repos[0].Release.check("release"); err != nil || f.StartsByMilestone("O/R") != want {
+			t.Errorf("start %q: %v, %v", start, f.StartsByMilestone("o/r"), err)
+		}
+		f.Repos[0].Off = true
+		if f.StartsByMilestone("o/r") {
+			t.Errorf("start %q of a repository that is switched off", start)
+		}
+	}
+	if err := (&ReleaseSpec{Start: "weekly"}).check("release"); err == nil {
+		t.Error("an unknown start was taken")
+	}
+}
