@@ -37,7 +37,7 @@ func TestTheTypesRoundTripThroughTheirSchemas(t *testing.T) {
 				Model: "m", ResultSchema: "verdict", RequiredTags: []string{"gpu"}, User: "owner"}},
 			Actions: []flow.Action{
 				{Kind: flow.ActionMerge, Pull: 12, Head: commitA, Gates: []string{flow.GateChecksGreen}, Method: "squash"},
-				{Kind: flow.ActionHandover, Reason: "r"},
+				{Kind: flow.ActionHandover, Reason: "r", Code: flow.CodeBudgetUsed},
 				{Kind: flow.ActionMirror, Step: "merge"},
 				{Kind: flow.ActionTimer, Name: flow.TimerChecks, At: time.Date(2030, 1, 2, 11, 0, 0, 0, time.UTC)},
 			},
@@ -135,9 +135,12 @@ func TestCheckRefusesWhatBreaksTheRules(t *testing.T) {
 		"a timer without a name": {Step: "merge", Actions: []flow.Action{
 			{Kind: flow.ActionTimer, At: time.Date(2030, 1, 2, 11, 0, 0, 0, time.UTC)}}},
 		"a claim without an end":      {Step: "merge", Actions: []flow.Action{{Kind: flow.ActionClaim, Name: "base"}}},
-		"a handover without a reason": {Step: "handover", Actions: []flow.Action{{Kind: flow.ActionHandover}}},
-		"an unknown action":           {Step: "x", Actions: []flow.Action{{Kind: "rebase"}}},
-		"a state that is no object":   {Step: "x", State: json.RawMessage(`[1]`)},
+		"a handover without a reason": {Step: "handover", Actions: []flow.Action{{Kind: flow.ActionHandover, Code: flow.CodeBudgetUsed}}},
+		"a handover without a code":   {Step: "handover", Actions: []flow.Action{{Kind: flow.ActionHandover, Reason: "r"}}},
+		"a handover with an unknown code": {Step: "handover", Actions: []flow.Action{
+			{Kind: flow.ActionHandover, Reason: "r", Code: "out_of_luck"}}},
+		"an unknown action":         {Step: "x", Actions: []flow.Action{{Kind: "rebase"}}},
+		"a state that is no object": {Step: "x", State: json.RawMessage(`[1]`)},
 		"one event key twice": {Step: "x", Events: []flow.NewEvent{
 			{Type: "a", Key: "k", Payload: json.RawMessage(`{}`)}, {Type: "b", Key: "k", Payload: json.RawMessage(`{}`)}}},
 	}

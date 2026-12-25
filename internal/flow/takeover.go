@@ -33,5 +33,5 @@ func (d *decider) takenOver() Decision {
 	d.st.Job, d.st.Repair, d.st.Claim, d.st.Read = nil, nil, 0, 0
 	d.st.Running, d.st.Again, d.st.Solving = false, false, false
 	d.leaveMerge()
-	return d.handover(TakenOverReason + p.By)
+	return d.handover(CodeTakenOver, TakenOverReason+p.By)
 }

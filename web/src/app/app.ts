@@ -211,6 +211,12 @@ export class App {
           routerLink: '/board',
         },
         {
+          label: 'Items',
+          icon: 'pi pi-list',
+          path: 'items',
+          routerLink: '/items',
+        },
+        {
           label: 'Workers',
           icon: 'pi pi-server',
           path: 'workers',
@@ -249,7 +255,8 @@ export class App {
     const page = inject(PageTitle).page;
     effect(() => title.setTitle(this.waiting() ? `(${this.waiting()}) ${page()}` : page()));
     // The frame marks the entry whose `path` starts the path it has stored, which covers the pages
-    // below an entry. The start page and an item, which belongs to the control room, have no such
+    // below an entry. The start page and the page of an item, which belongs to the control room,
+    // are marked as that: `/items` alone is the entry of the list. They have no such
     // start: they are stored as the control room. An effect runs after the frame stored the URL.
     const navigation = inject(HxNavigationState);
     effect(() => {

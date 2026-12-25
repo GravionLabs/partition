@@ -418,7 +418,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two reviews approved #12 without showing that every criterion is met; first: criterion \"2 the docs name it\" is not met; then: it gave no evidence for the criteria"
+              "reason": "two reviews approved #12 without showing that every criterion is met; first: criterion \"2 the docs name it\" is not met; then: it gave no evidence for the criteria",
+              "code": "criteria_unproven"
             },
             {
               "kind": "mirror",
@@ -596,7 +597,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two reviews approved #12 without showing that every criterion is met; first: criterion \"2 the docs name it\" names neither a test nor a file; then: entry 1 of its evidence cannot be read, entry 2 of its evidence cannot be read, entry 3 of its evidence cannot be read, entry 4 of its evidence cannot be read"
+              "reason": "two reviews approved #12 without showing that every criterion is met; first: criterion \"2 the docs name it\" names neither a test nor a file; then: entry 1 of its evidence cannot be read, entry 2 of its evidence cannot be read, entry 3 of its evidence cannot be read, entry 4 of its evidence cannot be read",
+              "code": "criteria_unproven"
             },
             {
               "kind": "mirror",
@@ -1254,7 +1256,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
+              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria",
+              "code": "criteria_unproven"
             },
             {
               "kind": "mirror",
@@ -1451,7 +1454,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
+              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria",
+              "code": "criteria_unproven"
             },
             {
               "kind": "mirror",
@@ -2041,7 +2045,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
+              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria",
+              "code": "criteria_unproven"
             },
             {
               "kind": "mirror",
@@ -2333,7 +2338,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
+              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria",
+              "code": "criteria_unproven"
             },
             {
               "kind": "mirror",
@@ -2756,7 +2762,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
+              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria",
+              "code": "criteria_unproven"
             },
             {
               "kind": "mirror",
@@ -3059,7 +3066,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria"
+              "reason": "two reviews approved #12 without showing that every criterion is met; first: it gave no evidence for the criteria; then: it gave no evidence for the criteria",
+              "code": "criteria_unproven"
             },
             {
               "kind": "mirror",
@@ -3280,7 +3288,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "taken over by owner"
+              "reason": "taken over by owner",
+              "code": "taken_over"
             },
             {
               "kind": "mirror",
@@ -3384,7 +3393,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "taken over by owner"
+              "reason": "taken over by owner",
+              "code": "taken_over"
             },
             {
               "kind": "mirror",
@@ -3533,7 +3543,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "taken over by owner"
+              "reason": "taken over by owner",
+              "code": "taken_over"
             },
             {
               "kind": "mirror",
@@ -3645,7 +3656,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "taken over by owner"
+              "reason": "taken over by owner",
+              "code": "taken_over"
             },
             {
               "kind": "release",
@@ -3726,7 +3738,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "taken over by owner"
+              "reason": "taken over by owner",
+              "code": "taken_over"
             }
           ]
         }
@@ -4330,7 +4343,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two implement sessions in a row named no reproduction of the bug for #12; first: its result has no field reproduction; then: its result has no field reproduction"
+              "reason": "two implement sessions in a row named no reproduction of the bug for #12; first: its result has no field reproduction; then: its result has no field reproduction",
+              "code": "no_reproduction"
             },
             {
               "kind": "mirror",

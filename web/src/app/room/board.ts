@@ -114,6 +114,13 @@ export const narrowBelow = "(width < 640px)";
     .lane-name h2 span {
       margin-left: var(--h-space-2);
     }
+    p > a {
+      display: inline;
+      padding: 0;
+      font-size: inherit;
+      color: var(--h-primary-color);
+      text-decoration: underline;
+    }
     p.empty {
       margin: var(--h-space-1) 0 0;
       color: var(--h-text-muted-color);
@@ -204,7 +211,9 @@ export const narrowBelow = "(width < 640px)";
         </select>
       </div>
       <p>
-        Merged items: {{ number(view.merged) }}
+        <a routerLink="/items" [queryParams]="{ step: 'merged' }" queryParamsHandling="merge"
+          >Merged items: {{ number(view.merged) }}</a
+        >
         @if (view.inactive) {
           · Closed or taken back: {{ number(view.inactive) }}
         }

@@ -227,7 +227,7 @@ func TestAHandoverAndWhatAPersonMadeOfIt(t *testing.T) {
 	handOver := func(m, n int) {
 		w.end(m, w.start(m-3, ref(n), flow.RoleImplement), protocol.OutcomeCancelled, -1)
 		w.step(m, ref(n), flow.StepHandover)
-		w.at(m, ref(n), store.SourceDispatcher, trackerWrite, `{"id":"x","action":{"kind":"handover","reason":"the budget | is\nused"}}`)
+		w.at(m, ref(n), store.SourceDispatcher, trackerWrite, `{"id":"x","action":{"kind":"handover","reason":"the budget | is\nused","code":"budget_used"}}`)
 	}
 	for n := range 3 {
 		w.accept(n, ref(n+1))
