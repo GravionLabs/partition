@@ -271,6 +271,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--release` | make releases; `--release=false` removes the release section |
 | `--candidate-workflow <file>` | the workflow that builds a candidate |
 | `--release-workflow <file>` | the workflow followed after the merge of a release |
+| `--release-check <file>` | the file with the instructions of the check after a release; empty for none |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
 | `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at` or `review-proposals-limit` from the instance or the default again |

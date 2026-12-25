@@ -92,6 +92,7 @@ else
 	echo "verify: Docker is not available; tests that need Postgres are skipped"
 fi
 
-# The race detector slows the random runs and the demo past the 10 minutes go
-# test allows a package by default, on the runner of CI above all.
+# The tests of deploy start a demo, and the race detector slows them and the
+# random runs past the 10 minutes go test allows a package by default, on the
+# runner of CI above all.
 go test -race -timeout 30m "${packages[@]}"

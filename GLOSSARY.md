@@ -200,6 +200,14 @@ Names: command line `flows.<name>` in `partition.yaml`; protocol `policy` of a r
 
 _Avoid_: profile, configuration (the whole file), flow
 
+### Protected path
+
+A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it, and some of them never.
+
+Names: command line none; protocol the reason `protected_path` and `protected` of the action `merge`; labels none; web app "The pull request changes a protected path, so a person has to merge it."
+
+_Avoid_: forbidden path, locked file
+
 ### Proposal
 
 A proposal is an issue that partition wrote and that nobody has marked as ready.
@@ -223,6 +231,14 @@ A ready mark is the comment by which a person accepts the current text of an iss
 Names: command line `issue ready`; protocol none; labels none, it goes with the accept label; web app "ready mark".
 
 _Avoid_: release (of an issue), approval
+
+### Release check
+
+A release check is the task that tries what a release published and reports for each point of the instructions of the repository whether it holds.
+
+Names: command line `settings repo set --release-check`; protocol `release-check`, the result shape `release_points`; labels none; web app "Check after the release" in the settings.
+
+_Avoid_: smoke test, test of the candidate (which is before the release)
 
 ### Release record
 

@@ -735,6 +735,10 @@
         "body_sha256": "h1",
         "required_tags": [
           "gpu"
+        ],
+        "paths": [
+          "internal/flow/",
+          "docs/flow.md"
         ]
       }
     },

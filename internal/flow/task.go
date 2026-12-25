@@ -37,6 +37,10 @@ const (
 	// KindCandidate tries the candidate of a release and returns a report
 	// (ADR 0008). It writes nothing. Only a release starts it.
 	KindCandidate = "candidate"
+	// KindReleaseCheck tries what a release published and reports for each
+	// point of the instructions of the repository whether it holds. It writes
+	// nothing. Only a release starts it.
+	KindReleaseCheck = "release-check"
 	// KindLearn looks at the findings of the reviews of a period and returns
 	// rules that would keep them from coming back. It writes nothing; the
 	// dispatcher writes them as proposals. Only a person starts it.
@@ -212,6 +216,8 @@ func (t Task) resultSchema() string {
 		return resultReport
 	case KindCandidate:
 		return protocol.ResultCandidateReport
+	case KindReleaseCheck:
+		return protocol.ResultReleasePoints
 	case KindLearn:
 		return protocol.ResultProposals
 	case KindSync:
@@ -307,7 +313,7 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 		base, branch = request.Base, request.Ref
 	}
 	job := Job{
-		Role: t.Kind,
+		Role: t.Kind, PromptVersion: policy.PromptVersions[t.Kind],
 		Prompt: strings.NewReplacer("{repo}", item.Repo, "{item}", name, "{base}", base, "{ref}", branch, "{input}", request.Input).
 			Replace(prompt),
 		// Origin has no such branch, so the worktree starts at the head of the
@@ -352,6 +358,12 @@ func (t Task) result(item Item, ev Event, st taskState) Decision {
 		if t.Kind == KindCandidate {
 			var r protocol.CandidateReportResult
 			if err := json.Unmarshal(p.Result, &r); err != nil || r.Commit == "" {
+				return t.end(item, ev, st, StepFailed, "the session gave no report")
+			}
+			return t.end(item, ev, st, StepDone, "")
+		}
+		if t.Kind == KindReleaseCheck {
+			if err := protocol.ValidateResult(protocol.ResultReleasePoints, p.Result); err != nil {
 				return t.end(item, ev, st, StepFailed, "the session gave no report")
 			}
 			return t.end(item, ev, st, StepDone, "")

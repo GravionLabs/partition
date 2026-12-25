@@ -27,8 +27,10 @@ type PolicyPictures interface {
 	PolicyPictures()
 }
 
-// DefaultV12 is the flow "default" v12. It decides like v11, unless the policy
-// names paths whose change needs pictures: then every merge is asked for with
+// DefaultV12 is the flow "default" v12. Its merge carries the paths of the
+// Touches: line of the accepted text, so the dispatcher leaves a protected path
+// the line does not cover to a person. Else it decides like v11, unless the
+// policy names paths whose change needs pictures: then every merge is asked for with
 // these paths, and a pull request that changes one of them and links no picture
 // is not merged but sent back to a fix session with that reason, like after a
 // review that asks for changes.

@@ -136,6 +136,17 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 		if item.Step == flow.StepDone && json.Unmarshal(result, &r) == nil {
 			showRefinement(&b, r)
 		}
+	case item.FlowName == flow.KindReleaseCheck:
+		var r protocol.ReleaseCheckResult
+		if item.Step == flow.StepDone && json.Unmarshal(result, &r) == nil {
+			for i, p := range r.Points {
+				holds := "no"
+				if p.Holds {
+					holds = "yes"
+				}
+				fmt.Fprintf(&b, "\n%d. %s: %s\n   %s\n", i+1, holds, oneLine(p.Point), strings.Join(strings.Fields(clean(p.Saw)), " "))
+			}
+		}
 	case item.FlowName == flow.KindLearn:
 		if item.Step == flow.StepDone && len(rules) == 0 {
 			b.WriteString("\nNo proposal is kept.\n")

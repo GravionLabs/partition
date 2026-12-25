@@ -6,8 +6,8 @@
 # the file of the base and retake your own pages. The pictures are taken with the
 # locale en-US and the time zone UTC, not those of the machine.
 # Usage: screenshots.sh [<page>...]
-# The pages are control-room, board, items, releases, intake, flows, workers, tasks, settings,
-# item-handed-over, item-flow and item-merged-by-person; each is taken in every theme and width it has.
+# The pages are control-room, board, items, releases, intake, flows, workers, tasks, dashboard,
+# settings, settings-workers, settings-worker, item-handed-over, item-flow and item-merged-by-person; each is taken in every theme and width it has.
 # Without a page all are taken. No other file of the target is written.
 # Needs Docker with Compose, Go, Chrome and, to build the image, Node.js with
 # npm. It starts a demo in a project of its own on a free port and removes it
@@ -19,7 +19,7 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 # The pages of picturePages in deploy/screenshots_test.go; a test compares them.
-pages="control-room board items releases intake flows workers tasks settings item-handed-over item-flow item-merged-by-person"
+pages="control-room board items releases intake flows workers tasks dashboard settings settings-workers settings-worker item-handed-over item-flow item-merged-by-person"
 for name in "$@"; do
 	known=
 	for page in $pages; do

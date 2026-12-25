@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -95,6 +97,9 @@ type CodeHost interface {
 	// NeedsPerson says why only a person may merge the pull request with these
 	// facts, empty when the dispatcher may.
 	NeedsPerson(ctx context.Context, repo string, number int, facts events.PullState) (string, error)
+	// PullFiles returns the paths the pull request touches, a renamed file with
+	// both of its own, or why no whole list of them can be had.
+	PullFiles(ctx context.Context, repo string, number int, facts events.PullState) ([]string, string, error)
 	// SyncNeedsPerson is NeedsPerson for the solution of a conflict of a
 	// release pull request: it also refuses a pull request that is not the one
 	// asked for, and passes workflow files that are those of the default
@@ -517,6 +522,11 @@ func (r *Reactor) processAll(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(failed, err)
 	}
+	checks, err := r.store.OpenRequests(ctx, EventReleaseCheckRequested, keyCheckStarted)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	runs = append(runs, checks...)
 	faultWrites, err := r.store.OpenRequests(ctx, EventReleaseFaultsWriteRequested, keyFaultsWritten)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -838,6 +848,26 @@ func refuseWrites(kind store.Kind, f flow.Flow, d flow.Decision) error {
 	return nil
 }
 
+// withStoredPrompts is the policy with the prompts a person stored in place of
+// its own. The policy of the item stays as it is stored, so removing a prompt
+// brings back that of the configuration or the default.
+func (r *Reactor) withStoredPrompts(ctx context.Context, tx store.Tx, policy flow.Policy) (flow.Policy, error) {
+	stored, err := r.store.PromptVersionsTx(ctx, tx)
+	if err != nil || len(stored) == 0 {
+		return policy, err
+	}
+	prompts := maps.Clone(policy.Prompts)
+	if prompts == nil {
+		prompts = map[string]string{}
+	}
+	versions := map[string]int64{}
+	for role, v := range stored {
+		prompts[role], versions[role] = *v.Text, v.Version
+	}
+	policy.Prompts, policy.PromptVersions = prompts, versions
+	return policy, nil
+}
+
 // decide calls the flow, checks its decision and stores it in tx: the item's
 // step, state and sessions, the jobs, the flow's events and the actions.
 func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy flow.Policy, item *store.Item, ev *store.Event) error {
@@ -851,6 +881,10 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		payload = json.RawMessage(`{}`)
 	}
 	paused, err := r.store.PausedTx(ctx, tx, item.Ref.Repo, ev.Time)
+	if err != nil {
+		return err
+	}
+	policy, err = r.withStoredPrompts(ctx, tx, policy)
 	if err != nil {
 		return err
 	}
@@ -913,8 +947,9 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		}
 		id, err := r.store.EnqueueJob(ctx, tx, store.JobSpec{
 			User: job.User, Item: item.Ref, Needs: job.RequiredTags, Priority: job.Priority, Waiting: accepted.Waiting,
-			Paths: accepted.Paths,
-			Cause: ev.Position,
+			Paths:         accepted.Paths,
+			Cause:         ev.Position,
+			PromptVersion: job.PromptVersion,
 			Session: protocol.Session{
 				Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
 				Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema,
@@ -972,7 +1007,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 				return fmt.Errorf("only a release may %s", a.Kind)
 			}
 			err = r.requestBaseRead(ctx, tx, item.Ref, ev.Position)
-		case flow.ActionStartRun, flow.ActionReadRun, flow.ActionReadReleaseRun, flow.ActionWriteFaults, flow.ActionReadFaults,
+		case flow.ActionStartRun, flow.ActionStartCheck, flow.ActionReadRun, flow.ActionReadReleaseRun, flow.ActionWriteFaults, flow.ActionReadFaults,
 			flow.ActionOpenRelease, flow.ActionReadRelease, flow.ActionMergeRelease:
 			if item.Ref.Kind != store.KindRelease {
 				return fmt.Errorf("only a release may %s", a.Kind)
@@ -1062,7 +1097,7 @@ func (r *Reactor) closeForPerson(ctx context.Context, tx store.Tx, ref store.Ite
 			if err := json.Unmarshal(e.Payload, &o); err != nil {
 				return fmt.Errorf("event %d: %w", e.Position, err)
 			}
-			if o.Reason == flow.RefusedWorkflowFiles && o.Pull == merged.Pull && o.Request > since {
+			if (o.Reason == flow.RefusedWorkflowFiles || o.Reason == flow.RefusedProtectedPath) && o.Pull == merged.Pull && o.Request > since {
 				refused = e.Key
 			}
 		}
@@ -1293,6 +1328,13 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			var typ, key string
 			var answer any
 			switch q.typ {
+			case EventReleaseCheckRequested:
+				started, err := r.startCheck(ctx, held, ref, q.runRequest)
+				if err != nil {
+					return fmt.Errorf("starting the check of the release: %w", err)
+				}
+				r.log.Info("release check started", "item", ref.String(), "task", started.Task)
+				typ, key, answer = flow.EventCheckStarted, keyCheckStarted+q.key, started
 			case EventReleaseOpenRequested:
 				opened := r.openRelease(ctx, held, ref, q.runRequest)
 				r.log.Info("release pull request", "item", ref.String(), "pull", opened.Pull,
@@ -1562,7 +1604,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			bases = append(bases, q)
 		case EventReleaseStartRequested, EventReleaseRunRequested, EventReleaseFollowRequested,
 			EventReleaseFaultsWriteRequested, EventReleaseFaultsReadRequested,
-			EventReleaseOpenRequested, EventReleasePullRequested, EventReleaseMergeRequested:
+			EventReleaseOpenRequested, EventReleasePullRequested, EventReleaseMergeRequested, EventReleaseCheckRequested:
 			if ev.Source != store.SourceDispatcher {
 				continue
 			}
@@ -1583,7 +1625,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 		case flow.EventMergeDone, flow.EventMergeRefused, flow.EventMergeFailed, flow.EventPullRead, flow.EventBaseRead,
 			flow.EventRunStarted, flow.EventRunRead, flow.EventTestStarted, flow.EventFaultsWritten, flow.EventFaultsRead,
 			flow.EventReleaseOpened, flow.EventReleaseRead, flow.EventReleaseMergeAnswered,
-			flow.EventReleaseRunAnswered:
+			flow.EventReleaseRunAnswered, flow.EventCheckStarted:
 			if ev.Source == store.SourceDispatcher {
 				done[ev.Key] = true
 			}
@@ -1631,6 +1673,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 		EventReleaseFaultsWriteRequested: keyFaultsWritten, EventReleaseFaultsReadRequested: keyFaultsRead,
 		EventReleaseOpenRequested: keyReleaseOpened, EventReleasePullRequested: keyReleaseRead,
 		EventReleaseMergeRequested: keyReleaseMerged, EventReleaseFollowRequested: keyFollowRead,
+		EventReleaseCheckRequested: keyCheckStarted,
 	}
 	runs = slices.DeleteFunc(runs, func(q pendingRun) bool { return done[answers[q.typ]+q.key] })
 	tests = slices.DeleteFunc(tests, func(q pendingTest) bool { return done[keyTestStarted+q.key] })
@@ -1739,6 +1782,20 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	case why != "":
 		o.Reason, o.Error = reason, why
 		return flow.EventMergeRefused, o
+	}
+	if m.Protected != nil && strings.EqualFold(ref.Repo, ownRepo) {
+		files, why, err := r.host.PullFiles(ctx, ref.Repo, m.Pull, state)
+		if err != nil {
+			o.Error = err.Error()
+			return flow.EventMergeFailed, o
+		}
+		if why == "" {
+			why = protectedChanges(m.Pull, files, m.Protected.Touches)
+		}
+		if why != "" {
+			o.Reason, o.Error = flow.RefusedProtectedPath, why
+			return flow.EventMergeRefused, o
+		}
 	}
 	// The read comes first: a merge that happened is done, also when the issue
 	// was taken back after it.
