@@ -103,9 +103,15 @@ describe('ItemPage', () => {
     await render();
 
     expect(element.querySelector('hx-page-header h1')!.textContent).toContain('Add a <basket>');
-    expect(page()).toContain('step review');
-    expect(page()).toContain('2 of 5 sessions used, reviews not counted');
-    expect(page()).toContain('flow default v1');
+    expect([...element.querySelectorAll('.facts hx-tag')].map((t) => t.textContent!.trim())).toEqual(
+      [
+        'acme/shop #42',
+        'step review',
+        'flow default v1',
+        'Normal priority',
+        '2 of 5 sessions used, reviews not counted',
+      ],
+    );
     expect(element.querySelector('[aria-current="step"]')!.textContent!.trim()).toBe('review');
     const links = [...element.querySelectorAll('app-item a')].map((a) => a.getAttribute('href'));
     expect(links).toContain('https://github.com/acme/shop/issues/42');
@@ -444,6 +450,130 @@ describe('ItemPage', () => {
     expect(entries()).toContain('job-1');
   });
 
+  /** The actions of the header, in their order, and whether each is the main one. */
+  const actions = () =>
+    [...element.querySelectorAll('hx-page-header .actions :is(a, button)')].map((a) => {
+      const main = !a.classList.contains('hx-button-outlined');
+      return `${main ? '*' : ''}${a.textContent!.trim()}`;
+    });
+  const working = () => ({ ...merged(), can_take_over: true, can_give_back: true });
+  const handed = () => ({ ...working(), step: 'handover' });
+
+  it.each<[string, object, string[]]>([
+    [
+      'the person may take over',
+      working(),
+      ['*Hand over to poimen', 'Open pull request #57', 'Open issue'],
+    ],
+    [
+      'is handed over',
+      handed(),
+      ['*Open in poimen', 'Give back to partition', 'Open pull request #57', 'Open issue'],
+    ],
+    [
+      'is handed over for good',
+      { ...handed(), can_give_back: false },
+      ['*Open in poimen', 'Open pull request #57', 'Open issue'],
+    ],
+    ['has a pull request only', merged(), ['*Open pull request #57', 'Open issue']],
+    ['has no pull request', { ...merged(), pull: undefined }, ['*Open issue']],
+    [
+      'is in work without a pull request',
+      { ...working(), pull: undefined },
+      ['*Hand over to poimen', 'Open issue'],
+    ],
+    [
+      'is handed over without a link to poimen',
+      { ...handed(), inactive: 'withdrawn' },
+      ['*Open pull request #57', 'Open issue'],
+    ],
+  ])('has one main action where the item %s', async (_, shown, expected) => {
+    dispatcher.snapshot = state(16, { items: [shown as ReturnType<typeof merged>] });
+    await render();
+
+    expect(actions()).toEqual(expected);
+    // Each link is on the page once.
+    const hrefs = [...element.querySelectorAll('app-item a[href^="https://github.com"]')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    expect(element.querySelectorAll('app-item a[href^="poimen:"]').length).toBeLessThan(2);
+  });
+
+  const wayBack = () => element.querySelector<HTMLAnchorElement>('hx-breadcrumb a')!;
+
+  it.each([
+    ['/', 'Control room', '/'],
+    ['/?repo=acme%2Fshop', 'Control room', '/?repo=acme%2Fshop'],
+    ['/board?repo=acme%2Fshop', 'Board', '/board?repo=acme%2Fshop'],
+    ['/items?q=basket', 'Items', '/items?q=basket'],
+    ['/workers', 'Workers', '/workers'],
+    ['/items/acme/shop/41', '#41', '/items/acme/shop/41'],
+  ])('leads back from %s to %s', async (from, label, href) => {
+    await render(from);
+    await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42');
+    await settle(1);
+
+    expect(wayBack().textContent!.trim()).toBe(label);
+    expect(wayBack().getAttribute('href')).toBe(href);
+
+    // A link to an entry of the item does not change the way back.
+    await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42#job-1');
+    await settle(1);
+    expect(wayBack().getAttribute('href')).toBe(href);
+
+    wayBack().click();
+    await settle(1);
+    expect(TestBed.inject(Router).url).toBe(href);
+  });
+
+  it.each([
+    ['/items/acme/shop/42', '/'],
+    ['/items/acme/shop/42?repo=acme%2Fshop', '/?repo=acme%2Fshop'],
+    ['/items/acme/shop/42#job-1', '/'],
+  ])('leads to the control room on a direct visit of %s', async (path, href) => {
+    await render(path);
+
+    expect(wayBack().textContent!.trim()).toBe('Control room');
+    expect(wayBack().getAttribute('href')).toBe(href);
+    expect(element.querySelector('hx-breadcrumb [aria-current="page"]')!.textContent!.trim()).toBe(
+      '#42',
+    );
+  });
+
+  it('names the item in the title of the tab, after the number of what needs the person', async () => {
+    await render();
+    expect(document.title).toBe('#42 Add a <basket> · acme/shop');
+
+    dispatcher.snapshot = state(17, { items: [handed()] });
+    await settle(15_000);
+    expect(document.title).toBe('(1) #42 Add a <basket> · acme/shop');
+
+    // A link to an entry is a navigation of the same page.
+    await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42#job-1');
+    await settle(1);
+    expect(document.title).toBe('(1) #42 Add a <basket> · acme/shop');
+
+    await TestBed.inject(Router).navigateByUrl('/workers');
+    await settle(1);
+    expect(document.title).toBe('(1) Workers');
+  });
+
+  it('names an item without a title by its number and repository', async () => {
+    dispatcher.snapshot = state(16, { items: [{ ...merged(), title: undefined }] });
+    await render();
+
+    expect(document.title).toBe('#42 · acme/shop');
+  });
+
+  it('says in the title that there is no such item', async () => {
+    dispatcher.itemParts = {};
+    dispatcher.snapshot = state(16);
+    await render('/items/acme/shop/99');
+
+    expect(document.title).toBe('No such item');
+  });
+
   const step = (position: number, from: string, to: string): ReadEvent => ({
     ...recorded[1],
     position,
@@ -716,6 +846,17 @@ describe('ItemPage', () => {
       await settle(15_000);
       expect(page()).toContain('step review');
       expect(offer()).toBeDefined();
+    });
+
+    it('keeps one main action while the answer is out and the state has the handover', async () => {
+      dispatcher.takeOvers.push(new Promise<Response>(() => undefined));
+      await render();
+      await confirm();
+      dispatcher.snapshot = state(17, { items: [handed()] });
+      await settle(15_000);
+
+      expect(actions().filter((a) => a.startsWith('*'))).toEqual(['*Hand over to poimen']);
+      expect(actions()).toContain('Open in poimen');
     });
 
     const refused: [number, string, string][] = [

@@ -15,7 +15,7 @@ The pull request passed its review and its checks. The dispatcher still does not
 
 ### Read the reason and the timeline
 
-Open the item in the web app. The reason stands on top, and below it the [timeline](running.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused.
+Open the item in the web app. Its actions, such as **Open in poimen** and **Give back to partition**, are in the header of the page. The reason stands below the tags and figures of the item, and below it the [timeline](running.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused.
 
 ![The page of the handed-over item acme/mobile #44 in the step handover: a box "Needs you" says that only a person may merge a change to workflow files, then the button Give back to partition, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved and the implement session tagged Succeeded.](images/item-handed-over-light.png)
 
@@ -50,11 +50,11 @@ When the change needs work, not your judgment: repair it on the branch of its pu
 partition item resume <user> <owner/repo#n>
 ```
 
-Or use the button **Give back to partition** on the page of the item or in its row under **Needs you** in the web app ([give back in the web app](running.md#give-back-to-partition)). The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](running.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](running.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
+Or use the button **Give back to partition** in the header of the page of the item or in its row under **Needs you** in the web app ([give back in the web app](running.md#give-back-to-partition)). The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](running.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](running.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
 
 ### Take over an item in work
 
-You need not wait for a handover. `partition item take <user> <owner/repo#n>`, or **Hand over to poimen** on the page of the item, stops the delivery and hands the item to you with the reason `taken over by <user>`. Changes a running session had not committed are lost. What may be taken over is in [take an item over](running.md#take-an-item-over); give it back as above.
+You need not wait for a handover. `partition item take <user> <owner/repo#n>`, or **Hand over to poimen** in the header of the page of the item, stops the delivery and hands the item to you with the reason `taken over by <user>`. Changes a running session had not committed are lost. What may be taken over is in [take an item over](running.md#take-an-item-over); give it back as above.
 
 ### Close the issue
 

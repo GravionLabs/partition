@@ -242,6 +242,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		return page.textContent.includes('Checks are <b>red</b>.') && !page.querySelector('img, b')
 			&& location.pathname === '/items/`+repo+`/1';
 	})()`)
+	b.Expect("the title names the item", `document.title.endsWith('#1 Title <img src=x> · `+repo+`')`)
 	b.Screenshot("item-handover.png")
 
 	// An item in work is taken over from its page, narrow and dark.
@@ -259,6 +260,13 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/201"})
 	button := `document.querySelector('app-hand-over button')`
 	b.Until("the button", button+` !== null`, 30*time.Second)
+	// Every action of the header is inside the window.
+	reachable := `document.documentElement.scrollWidth <= 400 &&
+		[...document.querySelectorAll('app-item .actions :is(a, button), app-item .facts hx-tag')].every((n) => {
+			const box = n.getBoundingClientRect();
+			return box.width > 0 && box.left >= 0 && box.right <= 400.5;
+		})`
+	b.Expect("the actions of an item in work at 400 px", reachable)
 	key := func(name string, code int) {
 		for _, kind := range []string{"keyDown", "keyUp"} {
 			b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": name, "code": name, "windowsVirtualKeyCode": code})
@@ -285,6 +293,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("the keyboard reaches Hand over", `document.activeElement.textContent.trim() === 'Hand over'`)
 	b.Eval(`document.activeElement.click()`)
 	b.Until("the handover", `document.querySelector('app-item a[href^="poimen:"]') !== null && `+button+` === null`, 10*time.Second)
+	b.Expect("the actions of a handed-over item at 400 px", reachable)
 	b.Screenshot("hand-over-done.png")
 
 	// The priority of an issue that waits for a blocker is set from its row,
