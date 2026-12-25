@@ -175,10 +175,10 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		b.Call("Page.navigate", map[string]any{"url": app.URL + path})
 		b.Until(path, ready, 30*time.Second)
 		b.Expect("no sideways scrolling of "+path+" at 400 px", `document.documentElement.scrollWidth <= 400`)
-		b.Eval(`[...document.querySelectorAll('select')].pop().focus()`)
+		b.Eval(`document.getElementById([...document.querySelectorAll('app-filter-select label')].pop().htmlFor).focus()`)
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
-		b.Expect("the keyboard goes on into "+path, `!['SELECT', 'BODY'].includes(document.activeElement.tagName)`)
+		b.Expect("the keyboard goes on into "+path, `document.activeElement !== document.body && !document.activeElement.closest('app-filter-select')`)
 		b.Screenshot(path[1:] + "-narrow.png")
 		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 			"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
