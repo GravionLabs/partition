@@ -437,10 +437,10 @@ func TestWhoStartsAReleaseOfARepository(t *testing.T) {
 	// person is the default and gives no release section by itself.
 	var out bytes.Buffer
 	run([]string{"settings", "repo", "set", "o/r", "--release-start", "person", "--by", "alice"}, &out, &out)
-	shows(`"release":{`, false)
+	shows(`"release": {`, false)
 	set(1, "person or milestone", "--release-start", "always")
 	set(0, "Changed", "--release-start", "milestone")
-	shows(`"release_start":"milestone"`, true)
+	shows(`"release_start": "milestone"`, true)
 	set(0, "Changed", "--release-start", "person")
-	shows(`"release_start":"person"`, true)
+	shows(`"release_start": "person"`, true)
 }
