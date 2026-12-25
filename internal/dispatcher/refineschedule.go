@@ -28,7 +28,7 @@ const refineLabelWait = 10 * time.Minute
 
 // What starts a run that no person does.
 const (
-	refineByTime  = "time"
+	refineByTime = "time"
 	refineByMark = "label"
 )
 
