@@ -115,9 +115,9 @@ The search and the filters are in the headings of their columns; the repository 
 
 Search, filters, sorting and the page of rows are part of the address (`/items?q=login&step=merged&sort=sessions&dir=desc`), so they survive a reload and can be kept as a bookmark. The repository filter is that of the other pages; nothing else of this address is carried to another page. The table is as high as the window leaves it: its rows scroll, and the headings with the filters and the page buttons stay in sight. In a narrow window each row is a block, the column headings, which sort, stand above the rows, and the whole page scrolls.
 
-![The list of items of the demo: a table with number, title, repository, user, step, priority, sessions and pull request, with the search and the filters for user, step and priority in the headings of their columns.](images/items-light.png)
+![The list of items of the demo: a table with number, title, repository, user, step, priority, sessions and pull request, with the search and the filters for user, step and priority in the headings of their columns.](https://gravionlabs.github.io/partition/pictures/items-light.png)
 
-The same list [in the dark theme](images/items-dark.png), and at 400 px [light](images/items-narrow-light.png) and [dark](images/items-narrow-dark.png).
+The same list [in the dark theme](https://gravionlabs.github.io/partition/pictures/items-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/items-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/items-narrow-dark.png).
 
 ### The releases
 
@@ -133,9 +133,9 @@ For each repository it shows the open release, or **Open release: none**:
 
 Below it, **Last ended release** has when it ended and how: **Released**, **Stopped**, **Failed** or **Nothing new**, and, except for **Nothing new**, why. A released one shows as **Version** what its release run published, which can differ from the version of the candidate. Where that is not known, and for every other end, it shows the version of its candidate as **Candidate** (without one the commit). The page shows and links only: it starts, approves and stops nothing.
 
-![The releases of the demo: a repository whose release waits for approval, with its candidate, items and the commands to copy, and below it its last released one; and a repository without an open release, whose last one failed.](images/releases-light.png)
+![The releases of the demo: a repository whose release waits for approval, with its candidate, items and the commands to copy, and below it its last released one; and a repository without an open release, whose last one failed.](https://gravionlabs.github.io/partition/pictures/releases-light.png)
 
-The same page [in the dark theme](images/releases-dark.png), and at 400 px [light](images/releases-narrow-light.png) and [dark](images/releases-narrow-dark.png).
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/releases-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/releases-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/releases-narrow-dark.png).
 
 ### The intake
 
@@ -148,9 +148,9 @@ Each entry has the number and title of the issue (the number alone for one witho
 
 A repository whose issues were not read completely since the dispatcher started is named as such. Without an entry and without such a repository the page says **Nothing waits.** It says when the list cannot be read, and when the dispatcher runs an older version without it. The page shows and links only: it sets no mark.
 
-![The intake of the demo: two repositories with a proposal and an issue without a ready mark, each with the command to copy, and blocked issues.](images/intake-light.png)
+![The intake of the demo: two repositories with a proposal and an issue without a ready mark, each with the command to copy, and blocked issues.](https://gravionlabs.github.io/partition/pictures/intake-light.png)
 
-The same page [in the dark theme](images/intake-dark.png), and at 400 px [light](images/intake-narrow-light.png) and [dark](images/intake-narrow-dark.png).
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/intake-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-narrow-dark.png).
 
 ### The flows
 
@@ -164,7 +164,7 @@ A flow opens at `/flows/<name>` in its latest version; `/flows/<name>/<version>`
 
 The pages show only. Flows are changed in [`partition.yaml`](configuration.md), and the pages say so and link to its documentation.
 
-![The flow default of the demo: its diagram with the optional steps marked, its steps and transitions as text, and the routes to it.](images/flows-light.png)
+![The flow default of the demo: its diagram with the optional steps marked, its steps and transitions as text, and the routes to it.](https://gravionlabs.github.io/partition/pictures/flows-light.png)
 
 ### The page of an item
 
@@ -182,9 +182,9 @@ Below the header, tags say the repository and number, the step, the flow and its
 - It follows live events. Once you zoomed or moved it, a step that is added does not move your view; **Fit** (or the key `0`) shows the whole flow again, and follows it from then on. The wheel, a double click beside the steps, `+` and `-` zoom, dragging and the arrow keys move.
 - Choosing a step, by click, Enter or space, opens the tab **Timeline**, marks its sessions there and brings the newest into view; **Clear** takes the marks away. For a step without a session the tab **Flow** stays open and says so.
 
-![The tab Flow of the page of the handed-over item acme/mobile #44: the diagram of the flow default with new, implement and review done, merge failed and handover as the current step, and the ways between them marked.](images/item-flow-light.png)
+![The tab Flow of the page of the handed-over item acme/mobile #44: the diagram of the flow default with new, implement and review done, merge failed and handover as the current step, and the ways between them marked.](https://gravionlabs.github.io/partition/pictures/item-flow-light.png)
 
-The same tab [in the dark theme](images/item-flow-dark.png).
+The same tab [in the dark theme](https://gravionlabs.github.io/partition/pictures/item-flow-dark.png).
 
 On a narrower page, and for a flow the dispatcher does not describe (as one of an older release does not), there are no tabs, and a bar stands above the timeline instead, with the current step marked: for the flow `default` its main path (implement, review, fix, merge), for another flow or a step off that path the steps the item went through. A step of the bar is filled only when the item was there or is there now; a merged item shows the others as `not needed`, or `merge` as `by a person`. Tabs and bar appear once the whole history is read. For an item in `handover` the [sentence of its code](#a-handover-in-the-web-app), or else the reason, stands above the tabs, and in place of the bar, with how long ago it was handed over. When a person merged the item after a handover, the page says so.
 

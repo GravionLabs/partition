@@ -1,5 +1,7 @@
 # Builds site/ (Astro Starlight) and deploys it to GitHub Pages (reusable workflow of GravionLabs/ci).
 # Only site/ is published; docs/ (ADRs, internal specs) never is.
+# The pictures of the web app are those of the newest published release that has them
+# (site/pictures.mjs). release.yml calls this workflow again after it published a release.
 name: Pages
 
 on:
@@ -7,6 +9,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions: {}
 
@@ -20,5 +23,6 @@ jobs:
     with:
       site-path: site
       package-manager: npm
-      pre-build: ''
+      # The token of the run reads the list of releases; the runner masks it.
+      pre-build: GH_TOKEN='${{ github.token }}' node site/pictures.mjs
       deploy: ${{ github.event_name != 'pull_request' }}

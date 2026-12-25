@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .astro/
+# The pictures of the web app, put there by pictures.mjs.
+/public/pictures/
 # Written by pages.mjs from docs/ and GLOSSARY.md.
 /src/content/docs/glossary.md
 /src/content/docs/running.md

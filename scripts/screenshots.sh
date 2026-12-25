@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Takes the pictures of the web app in docs/images/ from a demo with invented
-# data. After a change of the web app (web/) or of the data of the demo
-# (internal/demo/), name the pages whose look the change altered and commit only
-# their pictures; CI does not compare them. After a conflict in a picture, take
-# the file of the base and retake your own pages. The pictures are taken with the
-# locale en-US and the time zone UTC, not those of the machine.
+# Takes the pictures of the web app, by default into docs/images/, from a demo
+# with invented data. git ignores that folder: no picture is committed. After a
+# change of the web app (web/) or of the data of the demo (internal/demo/), take
+# the pages whose look the change altered, look at them and show them in the pull
+# request. A release takes all of them (.github/workflows/release.yml). The
+# pictures are taken with the locale en-US and the time zone UTC, not those of
+# the machine.
 # Usage: screenshots.sh [<page>...]
 # The pages are control-room, board, items, releases, intake, flows, workers, tasks, settings,
 # item-handed-over, item-flow and item-merged-by-person; each is taken in every theme and width it has.
