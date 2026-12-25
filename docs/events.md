@@ -229,3 +229,4 @@ These wake no flow.
 | `github.calls` | `dispatcher` | `github_calls/<time>` | `since`, `calls` (`route`, `token`, `calls`, `not_modified`) | the dispatcher: the calls to GitHub it counted | report |
 | `demo.loaded` | `demo` | `loaded` | empty object | [the demo](running.md), once its data is in | the demo |
 | `demo.blocked` | `demo` | `blocked/<repo>#<n>` | the issue that waits for blockers | the demo | the demo |
+| `demo.intake` | `demo` | `intake/<repo>#<n>` | an issue of the [intake](read.md#intake), with its reason | the demo | the demo |

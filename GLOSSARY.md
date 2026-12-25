@@ -124,7 +124,7 @@ _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
 The intake is what waits before it can be an item: the open proposals and the issues with the accept label that are not accepted.
 
-Names: command line none; protocol `/v1/intake`, with the codes `proposal`, `skip_label`, `no_mark`, `mark_outdated`, `blocked`, `requires` and `kind_refused`; labels none; web app none.
+Names: command line none; protocol `/v1/intake`, with the codes `proposal`, `skip_label`, `no_mark`, `mark_outdated`, `blocked`, `requires` and `kind_refused`; labels none; web app "Intake".
 
 _Avoid_: backlog, inbox
 

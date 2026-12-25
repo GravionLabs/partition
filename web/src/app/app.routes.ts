@@ -59,6 +59,11 @@ export const routes: Routes = [
         title: 'Tasks',
       },
       {
+        path: 'intake',
+        loadComponent: () => import('./intake/intake-page').then((m) => m.IntakePage),
+        title: 'Intake',
+      },
+      {
         path: 'items',
         loadComponent: () => import('./items/items-page').then((m) => m.ItemsPage),
         title: 'Items',
