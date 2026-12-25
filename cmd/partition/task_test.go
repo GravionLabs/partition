@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -213,6 +214,30 @@ func TestTaskStartChecksSinceAndNeeds(t *testing.T) {
 	}
 }
 
+func TestAnObservationByHandTakesThePeriodOfItsRhythm(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--observe-every", "2w", "--observe-at", "02:00",
+		"--observe-time-zone", "UTC", "--by", "alice"})
+	ran(t, 0, []string{"task", "start", "observe", "o/r"}, "Started o/r#task-1")
+	pool, err := store.Connect(context.Background(), os.Getenv(envDatabaseURL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	var input, from string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT payload->>'input' FROM events WHERE type = 'task.requested'`).Scan(&input); err != nil {
+		t.Fatal(err)
+	}
+	_, after, _ := strings.Cut(input, "from ")
+	from, _, _ = strings.Cut(after, " ")
+	since, err := time.Parse(time.RFC3339, from)
+	if err != nil || time.Since(since.Add(14*24*time.Hour)).Abs() > time.Hour {
+		t.Errorf("the period starts at %q, want 14 days ago: %v", from, err)
+	}
+}
+
 func TestTaskStartObserveAndShow(t *testing.T) {
 	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)
@@ -224,11 +249,14 @@ func TestTaskStartObserveAndShow(t *testing.T) {
 		}
 		return stdout.String() + stderr.String()
 	}
-	cmd(2, "task", "start", "observe", "o/r")
 	cmd(2, "task", "start", "observe", "o/r", "--since", "4f2a9c1")
 	cmd(2, "task", "start", "answer", "o/r", "--allow-cost")
 	if out := cmd(0, "task", "start", "observe", "o/r", "--since", "2026-12-01"); !strings.Contains(out, "Started o/r#task-1 of kind observe") {
 		t.Errorf("first: %q", out)
+	}
+	// Without --since it takes the period itself, so only the open one refuses.
+	if out := cmd(1, "task", "start", "observe", "o/r"); !strings.Contains(out, "still observes") {
+		t.Errorf("without --since: %q", out)
 	}
 	if out := cmd(1, "task", "start", "observe", "o/r", "--since", "2026-12-01", "--allow-cost"); !strings.Contains(out, "still observes") ||
 		!strings.Contains(out, "not before ") {
@@ -319,9 +347,12 @@ func TestTaskStartLearn(t *testing.T) {
 	}
 
 	cmd(2, "task", "start", "learn", "o/r", "--since", "4f2a9c1")
-	cmd(2, "task", "start", "learn", "o/r", "--allow-cost")
 	if out := cmd(0, "task", "start", "learn", "o/r"); !strings.Contains(out, "Started o/r#task-1 of kind learn") {
 		t.Errorf("first: %q", out)
+	}
+	// A learn task takes --allow-cost; the open one is the task asked for.
+	if out := cmd(0, "task", "start", "learn", "o/r", "--allow-cost"); !strings.Contains(out, "is that task already") {
+		t.Errorf("with --allow-cost: %q", out)
 	}
 	given(7, "recent fault")
 	if out := cmd(0, "task", "start", "learn", "o/r", "--since", "2026-12-01"); !strings.Contains(out, "is that task already") {

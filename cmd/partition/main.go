@@ -117,6 +117,12 @@ Commands:
   user link <user> <account>     link an account of the identity provider, by
                                  its sub, to a user for the web app
   user unlink <user> <account>   end that link
+  user revoke <user> <owner/repo> --by <user>
+                                 take the grant of a repository away
+  user disable <user> --by <user>
+                                 switch a user off: no new job, nothing read
+                                 or changed as them; running sessions go on
+  user enable <user> --by <user> switch a user on again
   token create <user> <worker>   print a new token of a worker once
   token revoke <user> <worker>   stop the token of a worker
   token create-read <user> [--all]
@@ -176,7 +182,10 @@ Commands:
                                  --candidate-workflow, --release-workflow,
                                  --test, --test-needs, --inherit,
                                  --old-labels-ended, --review-every,
-                                 --review-at, --review-time-zone
+                                 --review-at, --review-time-zone,
+                                 --observe-every, --observe-at,
+                                 --observe-time-zone, --learn-every,
+                                 --learn-at, --learn-time-zone
   settings repo on <owner/repo> --by <user>
                                  switch a repository on; its user needs the
                                  grant
@@ -211,6 +220,7 @@ Commands:
                                  Kinds: answer, red-base, acceptance, which tries
                                  out what was merged since --since, observe,
                                  which reports what went wrong since --since,
+                                 without it since the last one,
                                  learn, which proposes rules for findings that
                                  come back since --since, project-review,
                                  which reviews a repository as a project and

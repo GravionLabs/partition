@@ -80,6 +80,14 @@ Names: command line `item resume`; protocol `/v1/give-back`, the event `item.res
 
 _Avoid_: resume (only as the name of the command), retry, unpause
 
+### Grant
+
+A grant is the right of a user's workers to take that user's jobs of one repository, which a switched-off user keeps and cannot use.
+
+Names: command line `user grant` and `user revoke`; protocol the reason `not_granted`; labels none; web app "The repository is not granted to its user."
+
+_Avoid_: permission, access
+
 ### Handover
 
 A handover is the passing of an item to a person, who has to decide or act.
@@ -290,9 +298,9 @@ _Avoid_: project audit, `flow:review` (which reviews an application for an issue
 
 ### Rhythm
 
-A rhythm is how often, set per repository, the dispatcher starts a task of a kind by itself: every so many weeks at a time of day of a time zone.
+A rhythm is how often, set per repository, the dispatcher starts a task of a kind by itself: every so many days or weeks at a time of day of a time zone, for `project-review` in weeks only, and also for `observe` and `learn`.
 
-Names: command line `settings repo set --review-every`; protocol `rhythms` and `rhythm.noted`; labels none; web app "Review rhythm".
+Names: command line `settings repo set --review-every`, `--observe-every` and `--learn-every`; protocol `rhythms` and `rhythm.noted`; labels none; web app "Review rhythm".
 
 _Avoid_: schedule (which is that of the slots of a worker), timer, cron
 

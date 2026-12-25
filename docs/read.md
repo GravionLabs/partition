@@ -172,10 +172,13 @@ On this page `partition-admin` and `partition-operator` stand for the roles that
 
 A person reads as the user their account is linked to, by the same rule as a read token. With the role `partition-admin` they see what belongs to every user, as a token made with `--all`; `partition-operator` shows nothing more. An account without a link gets 403 `account_not_linked`.
 
+A user who is [switched off](running.md#take-a-right-away) reads and changes nothing: their read token is refused with 401 `revoked token`, their linked accounts get 403 `user_disabled`, and an open stream of either ends. Their sessions that run go on. In the state, a worker of such a user has `user_disabled` set to `true`; a reader of an older version ignores the field, and a dispatcher of an older version does not send it.
+
 A stream of a person ends, at the latest with the next comment,
 
 - when its token expires, that is, when the dispatcher no longer accepts it (30 s of leeway for the clocks);
 - when the link of the account ends;
+- when its user is switched off;
 - when a newer token of the account has other roles. A token made before that opens no stream any more (401).
 
 The reader then opens a new stream with a new token after the last `id` it handled, and loses no event. A change of roles or of the link can change what a person sees: read the state again after it, since events before the position are not sent again.
@@ -237,7 +240,7 @@ A refusal changes nothing and is `{"error":"<code>"}`:
 
 | Status | `error` | Means |
 | :-- | :-- | :-- |
-| 403 | `no_right` | the role is missing, the repository is not granted to the user, or the item is another user's |
+| 403 | `no_right` | the role is missing, the repository is not granted to the user, or the item is another user's; a [switched-off](running.md#take-a-right-away) user gets 403 `user_disabled` before that |
 | 403 | `account_not_linked` | the account is linked to no user |
 | 409 | `merge_asked` | a merge of the item was asked for, and it is not stopped |
 | 409 | `taken_over_already` | the item is taken over already |
@@ -329,7 +332,7 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
  "release":{"candidate_workflow":"","release_workflow":"release.yml","test":null,"test_needs":null}}
 ```
 
-`dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label` and `old_labels_ended` may be absent, in a stored value and in a change, and are `false` then; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is; `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). Every other key is required.
+`dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label` and `old_labels_ended` may be absent, in a stored value and in a change, and are `false` then; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is. Its keys are `project-review`, [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn), each with `at`, `time_zone` and one of `every_weeks` or, not for `project-review`, `every_days`; `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). Every other key is required.
 
 A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). An admin removes a repository with the `value` `null` and the `revision` it has, as [`partition settings repo remove`](configuration.md#repositories-and-labels) does; it is refused with 400 `invalid_value` and a `message` that names what is open while the repository is switched on or has an issue, task or release in work. The answer, as that of a removal of a repository the store does not hold from `revision` 0, has `value` `null` and `revision` 0. `GET` does not list a removed repository, and it is added again from `revision` 0. `release.faults` and every other key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
 
@@ -479,6 +482,8 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | :-- | :-- |
 | `paused` | the instance or its repository is [paused](#pauses) |
 | `daily_cost_limit` | the known [cost of the day](#cost-of-the-day) has reached its limit |
+| `user_disabled` | its user is [switched off](running.md#take-a-right-away) |
+| `not_granted` | its repository is not granted to its user |
 | `no_worker` | no worker of its user, not revoked, may work in its repository |
 | `no_worker_seen` | none of them was seen in the last two minutes |
 | `no_worker_with_tags` | none of those has every tag the job needs |
@@ -493,7 +498,7 @@ The reason is judged by the rules of the claim on what each worker last reported
 
 A waiting job has a `place`, from 1, when all it waits for is a free slot: its turn among such jobs of its user. It is the order in which successive claims of a worker that can take every one of them would take them, by the rules of [the order of the jobs](running.md#priority-of-an-issue) and of overlapping `Touches:`, as long as nothing else starts, ends or arrives. So it is no promise: a worker without the tags of place 1 takes a later one, and so does one whose pulls are restricted to some repositories.
 
-A job has no `place` when it waits for more than a slot: with the `reason` `paused`, `daily_cost_limit`, `no_worker`, `no_worker_seen`, `no_worker_with_tags` or `accounts_at_limit`, also with `no_free_slot` when no worker with the tags could run it with a free one, and while a session of its own item runs. Places are counted over all jobs of a user, those of [tasks](#tasks) included, so the places of `waiting_jobs` alone can have gaps.
+A job has no `place` when it waits for more than a slot: with the `reason` `paused`, `daily_cost_limit`, `user_disabled`, `not_granted`, `no_worker`, `no_worker_seen`, `no_worker_with_tags` or `accounts_at_limit`, also with `no_free_slot` when no worker with the tags could run it with a free one, and while a session of its own item runs. Places are counted over all jobs of a user, those of [tasks](#tasks) included, so the places of `waiting_jobs` alone can have gaps.
 
 `overlaps` names, as `owner/repo#n`, the item whose overlap put a later job before this one: an item in work or one at an earlier place, the one it shares most with. It is absent when the overlap moves nothing, and when the reader may not see that item. A dispatcher of an older version of partition sends neither field.
 
@@ -503,7 +508,7 @@ With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost
 
 ## Pauses
 
-`rhythms` of the state lists the [rhythms](configuration.md#rhythm-of-project-reviews) of the reader's repositories that are switched on; a token made with `--all` sees every one. It is left out when there is none, and by a dispatcher of an older version of partition. Each has `repo`, `kind` (`project-review`), `every_weeks`, `at`, `time_zone` and `next_due`, which is in the past while a due start is held back. Where none starts it has a `code` (`paused`, `task_open`, `daily_cost_limit`, `cost_limit`, `waiting`, `github_unread` or `refused`) and a `reason` in words; `skipped` says why the last due start was left out.
+`rhythms` of the state lists the rhythms of [project reviews](configuration.md#rhythm-of-project-reviews) and of [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn) of the reader's repositories that are switched on; a token made with `--all` sees every one. It is left out when there is none, and by a dispatcher of an older version of partition. Each has `repo`, `kind` (`project-review`, `observe` or `learn`), `every_days` or `every_weeks`, `at`, `time_zone` and `next_due`, which is in the past while a due start is held back. Where none starts it has a `code` (`paused`, `task_open`, `daily_cost_limit`, `cost_limit`, `waiting`, `github_unread`, `refused` or `open_proposals`) and a `reason` in words; `skipped` says why the last due start was left out.
 
 `pauses` in the state lists the [pauses](running.md#pause) that hold: `repo` (absent for the instance), `reason`, `by` and `since`. Every reader sees the pause of the instance; that of a repository only its user, and a token made with `--all`. A change is the event `dispatch.paused` or `dispatch.unpaused` of no item, so only a token with `--all` gets it on the stream; the others read the state again. A dispatcher of an older version of partition sends no `pauses`.
 

@@ -21,10 +21,17 @@ var monthly = config.Rhythm{EveryWeeks: 4, At: "02:00", TimeZone: "UTC"}
 type rhythmRepos struct {
 	fixedReactor
 	list *[]config.RepoRhythm
+	// others are those of the kinds other than project-review.
+	others map[string][]config.RepoRhythm
 }
 
-func (r rhythmRepos) Rhythms(string) []config.RepoRhythm { return *r.list }
-func (r rhythmRepos) Base(string) string                 { return "main" }
+func (r rhythmRepos) Rhythms(kind string) []config.RepoRhythm {
+	if kind == flow.KindProjectReview {
+		return *r.list
+	}
+	return r.others[kind]
+}
+func (r rhythmRepos) Base(string) string { return "main" }
 
 type rhythmGitHub struct {
 	heads map[string]string
@@ -43,18 +50,20 @@ func (h *rhythmGitHub) KnownIssues(context.Context, string) (open, declined gith
 
 type rhythmEnv struct {
 	*reactEnv
-	list []config.RepoRhythm
-	gh   *rhythmGitHub
+	list   []config.RepoRhythm
+	others map[string][]config.RepoRhythm
+	gh     *rhythmGitHub
 }
 
 func newRhythmEnv(t *testing.T) *rhythmEnv {
 	t.Helper()
 	e := &rhythmEnv{
-		list: []config.RepoRhythm{{Repo: repo, Rhythm: monthly}},
-		gh:   &rhythmGitHub{heads: map[string]string{repo: headA, otherRepo: headA}},
+		list:   []config.RepoRhythm{{Repo: repo, Rhythm: monthly}},
+		gh:     &rhythmGitHub{heads: map[string]string{repo: headA, otherRepo: headA}},
+		others: map[string][]config.RepoRhythm{},
 	}
 	opts := ReactorOptions{TaskPolicy: configured, Rhythms: e.gh}
-	opts.Repositories = func() ReactorRepositories { return rhythmRepos{fixedReactor{e.reactor}, &e.list} }
+	opts.Repositories = func() ReactorRepositories { return rhythmRepos{fixedReactor{e.reactor}, &e.list, e.others} }
 	e.reactEnv = newReactEnv(t, opts)
 	return e
 }
@@ -100,7 +109,12 @@ func (e *rhythmEnv) notes(code string) int {
 
 func (e *rhythmEnv) status() protocol.ReadRhythm {
 	e.t.Helper()
-	all, err := RhythmStatuses(e.ctx, e.store, func(string) []config.RepoRhythm { return e.list[:1] }, e.clock.Now())
+	all, err := RhythmStatuses(e.ctx, e.store, func(kind string) []config.RepoRhythm {
+		if kind != flow.KindProjectReview {
+			return nil
+		}
+		return e.list[:1]
+	}, e.clock.Now())
 	if err != nil || len(all) != 1 {
 		e.t.Fatalf("statuses %+v, %v", all, err)
 	}

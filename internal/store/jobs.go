@@ -265,7 +265,7 @@ type ClaimedJob struct {
 	Session   protocol.Session
 }
 
-// ClaimJob gives out no job while the instance is paused or the cost of the day
+// ClaimJob gives out no job to a worker of a user who is switched off, none while the instance is paused or the cost of the day
 // has reached its limit, and none of a paused repository.
 //
 // ClaimJob leases at most one job to a worker, in one transaction with the
@@ -388,6 +388,15 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 			return nil, nil
 		}
 		paused = append(paused, strings.ToLower(p.Repo))
+	}
+
+	// Read after the lock, which a switch off takes alone.
+	var disabled bool
+	if err := tx.QueryRow(ctx, `SELECT disabled_at IS NOT NULL FROM users WHERE id = $1`, userID).Scan(&disabled); err != nil {
+		return nil, err
+	}
+	if disabled {
+		return nil, nil
 	}
 
 	day, err := s.costDayTx(ctx, tx, now)
