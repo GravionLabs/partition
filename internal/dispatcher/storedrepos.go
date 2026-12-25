@@ -78,6 +78,17 @@ type StoredRepositories struct {
 	// last is what the state was made of; read says that there is one.
 	last string
 	read bool
+	// changed is told the repositories after each change of the store.
+	changed func(*config.File)
+}
+
+// OnChange makes changed hear the repositories of the store at once and after
+// each change, whoever asked for them first. It must not ask for them itself.
+func (r *StoredRepositories) OnChange(changed func(*config.File)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.changed = changed
+	changed(r.live.Current())
 }
 
 // NewStoredRepositories reads the repositories of the store for file.
@@ -121,6 +132,9 @@ func (r *StoredRepositories) refresh(ctx context.Context) error {
 		}
 	}
 	r.last, r.read = key.String(), true
+	if r.changed != nil {
+		r.changed(r.live.Current())
+	}
 	return nil
 }
 

@@ -335,6 +335,18 @@ type HeldIssue struct {
 	Code string
 }
 
+// UnreadableRepo is a repository whose last read by the reader of GitHub
+// failed. It is kept in memory and no part of the store.
+type UnreadableRepo struct {
+	Repo string
+	// Code is one of the protocol.Unreadable constants and Reason its sentence.
+	Code, Reason string
+	// Branch is the missing base branch, empty for another code.
+	Branch string
+	// Since is the first failure in a row.
+	Since time.Time
+}
+
 // BlockedIssue is an issue with the accept label that only open blockers hold
 // back, as the last read of GitHub found it. It is no item and no table holds
 // it: the reader keeps it in memory.

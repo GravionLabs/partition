@@ -269,3 +269,29 @@ func TestTheStateLeavesOutAnAnsweredReport(t *testing.T) {
 		t.Errorf("%v: %s", isError, state)
 	}
 }
+
+func TestTheStateNamesTheRepositoriesThatCannotBeRead(t *testing.T) {
+	since := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(protocol.ReadState{Version: 1, UnreadableRepos: []protocol.ReadUnreadableRepo{
+			{Repo: "o/r", Code: protocol.UnreadableBaseBranchMissing, Reason: "the base branch does not exist", Branch: "release/next", Since: since},
+			{Repo: "o/other", Code: protocol.UnreadableReadFailed, Reason: "elsewhere", Since: since},
+		}})
+	}))
+	t.Cleanup(server.Close)
+	answers := session(t, server.URL, pinOf(server), call(1, "state", "{}"), call(2, "state", `{"repo":"O/R"}`))
+
+	want := []string{`"repositories_unreadable":[{`, `"repo":"o/r"`, `"code":"base_branch_missing"`,
+		`"reason":"the base branch does not exist"`, `"branch":"release/next"`, `"since":"2026-12-25T10:00:00Z"`}
+	for i, others := range []bool{true, false} {
+		state, isError := result(t, answers[i])
+		for _, part := range want {
+			if isError || !strings.Contains(state, part) {
+				t.Errorf("call %d: no %s in %s", i+1, part, state)
+			}
+		}
+		if strings.Contains(state, "o/other") != others {
+			t.Errorf("call %d: %s", i+1, state)
+		}
+	}
+}

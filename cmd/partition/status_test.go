@@ -407,3 +407,30 @@ func TestStatusWordsTheReasonsOfARight(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintStatusNamesTheRepositoriesThatCannotBeRead(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	state := protocol.ReadState{ReadAt: now, UnreadableRepos: []protocol.ReadUnreadableRepo{
+		{Repo: "o/r", Code: protocol.UnreadableBaseBranchMissing, Reason: "the base branch does not exist",
+			Branch: "release/next\x1b[2J", Since: now.Add(-time.Minute)},
+		{Repo: "o/other", Code: protocol.UnreadableReadFailed, Reason: "the last read failed", Since: now},
+	}}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, out.String(), "Repositories that cannot be read (2)", "o/r", "base_branch_missing", "(1m0s ago)",
+		"the base branch does not exist: release/next[2J", "o/other", "read_failed", "the last read failed")
+
+	if got := onlyRepo(state, "O/R").UnreadableRepos; len(got) != 1 || got[0].Repo != "o/r" {
+		t.Errorf("only o/r: %+v", got)
+	}
+
+	out.Reset()
+	if err := printStatus(&out, protocol.ReadState{ReadAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "cannot be read") {
+		t.Errorf("status:\n%s", out.String())
+	}
+}
