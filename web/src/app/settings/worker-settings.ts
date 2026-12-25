@@ -284,17 +284,26 @@ export class WorkerSettings {
       return [];
     }
     const refused = worker.refused_settings?.find((r) => r.key === key);
+    // A refusal is of the revision the worker registered, which may no longer be the one that holds.
+    const earlier = worker.settings_current === false;
+    const lines: string[] = [];
     if (refused) {
-      return [`The worker refused it: ${refused.reason}. It keeps the value before.`];
+      lines.push(
+        earlier
+          ? `The worker refused a value of earlier settings: ${refused.reason}.`
+          : `The worker refused it: ${refused.reason}. It keeps the value before.`,
+      );
     }
     const set = this.own()[key] ?? this.defaults()?.[key];
     // The state says the slots a worker applies; of the other keys only whether it is current.
     if (key === 'slots') {
-      return set !== undefined && set !== worker.slots
-        ? [`The worker applies: ${slotCount(worker.slots)}`]
-        : [];
+      if (set !== undefined && set !== worker.slots) {
+        lines.push(`The worker applies: ${slotCount(worker.slots)}`);
+      }
+    } else if (earlier && (set !== undefined || refused)) {
+      lines.push('Not applied yet');
     }
-    return set !== undefined && worker.settings_current === false ? ['Not applied yet'] : [];
+    return lines;
   }
 
   protected text(key: WorkerKey): string {

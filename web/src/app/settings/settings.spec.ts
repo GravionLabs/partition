@@ -2380,17 +2380,50 @@ describe('the settings of the workers', () => {
   it('shows what the worker applies while it differs, and why it refused a setting', async () => {
     await start(mac, {
       slots: 2,
-      settings_current: false,
       refused_settings: [{ key: 'repositories', reason: 'the path does not lie below root' }],
+    });
+
+    expect(text(row('Maximum of the slots'))).toContain('The worker applies: 2 slots');
+    expect(text(row('Path of the clones'))).toContain(
+      'The worker refused it: the path does not lie below root. It keeps the value before.',
+    );
+    expect(text(row('Path of the clones'))).not.toContain('Not applied yet');
+    expect(text(row('Grace time'))).not.toContain('applied');
+  });
+
+  it('shows the registered slots beside the reason it refused the number set', async () => {
+    await start(mac, {
+      slots: 2,
+      refused_settings: [{ key: 'slots', reason: 'above max_slots of worker.yaml' }],
+    });
+
+    const slots = text(row('Maximum of the slots'));
+    expect(slots).toContain('The worker refused it: above max_slots of worker.yaml.');
+    expect(slots).toContain('The worker applies: 2 slots');
+  });
+
+  it('says that a refusal is of earlier settings while the latest are not applied', async () => {
+    await start(mac, {
+      slots: 2,
+      settings_current: false,
+      refused_settings: [
+        { key: 'repositories', reason: 'the path does not lie below root' },
+        { key: 'grace', reason: 'not a duration' },
+      ],
     });
 
     expect(text(main())).toContain('has not applied the latest settings');
     expect(text(row('Maximum of the slots'))).toContain('The worker applies: 2 slots');
     expect(text(row('Time limit'))).toContain('Not applied yet');
-    expect(text(row('Path of the clones'))).toContain(
-      'The worker refused it: the path does not lie below root.',
+    const path = text(row('Path of the clones'));
+    expect(path).toContain(
+      'The worker refused a value of earlier settings: the path does not lie below root.',
     );
-    expect(text(row('Grace time'))).not.toContain('applied');
+    expect(path).toContain('Not applied yet');
+    expect(path).not.toContain('refused it');
+    // Also for a refused value that was removed since.
+    expect(text(row('Grace time'))).toContain('earlier settings: not a duration.');
+    expect(text(row('Grace time'))).toContain('Not applied yet');
   });
 
   it('shows nothing beside a setting the worker applies', async () => {
