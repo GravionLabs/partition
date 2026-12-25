@@ -82,7 +82,10 @@ func (w *startedWorker) serve(rw http.ResponseWriter, r *http.Request) {
 		if err := protocol.Decode(body, &req); err != nil {
 			w.t.Error(err)
 		}
-		w.versions = append(w.versions, req.Version)
+		// One registration a start: those after it say what the worker keeps.
+		if req.KeptWorktrees == nil {
+			w.versions = append(w.versions, req.Version)
+		}
 		resp = &protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server"}
 	case protocol.PathPull:
 		w.pulls++
