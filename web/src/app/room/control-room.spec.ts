@@ -727,8 +727,19 @@ describe('ControlRoom', () => {
     await TestBed.inject(Router).navigateByUrl('/workers');
     await settle(1);
 
-    // Seen 5 s before the read: 3 min ago by now, not 5 s ago.
-    expect(element.querySelector('app-workers-page')!.textContent).toContain('3 min ago');
+    // `server` was seen 3 min before the read, which is 3 min old by now.
+    const page = element.querySelector('app-workers-page')!.textContent;
+    expect(page).toContain('6 min ago');
+    expect(page).not.toContain('5 s ago');
+  });
+
+  it('counts the ages by the clock of the dispatcher, not by that of the browser', async () => {
+    vi.setSystemTime(Date.parse(at(-3600)));
+    await render(full(), '/workers');
+
+    const page = element.querySelector('app-workers-page')!.textContent;
+    expect(page).toContain('5 s ago');
+    expect(page).toContain('3 min ago');
   });
 
   it('marks the content as old while the connection is lost, and no longer after it', async () => {
