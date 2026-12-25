@@ -208,7 +208,9 @@ describe('Board', () => {
     await render(full(), '/board?repo=acme%2Fapp');
 
     element.querySelector<HTMLAnchorElement>('a[data-key="acme/app#5"]')!.click();
-    await settle();
+    // The code of the page of an item is loaded first.
+    await vi.dynamicImportSettled();
+    await settle(1);
     expect(TestBed.inject(Router).url).toBe('/items/acme/app/5?repo=acme%2Fapp');
   });
 
