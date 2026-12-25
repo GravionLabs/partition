@@ -70,8 +70,11 @@ func TestARefinementResult(t *testing.T) {
 		"parts": []any{refinementPart(nil), refinementPart(map[string]any{"blockers": []any{"part 1", "#3"}})}}
 	grouped := strings.Replace(refinedBody, "1. Every", "### Export\n\n- Every", 1)
 	inline := strings.NewReplacer("## Risk\n\n", "Risk: ", "## Out of scope\n\n", "- Out of scope: ").Replace(refinedBody)
+	numberInScope := strings.Replace(refinedBody, "The import.", "#509 and #511.", 1)
+	numberAboveList := strings.Replace(refinedBody, "1. Every", "#12 gives this list.\n\n1. Every", 1)
 	for name, changes := range map[string]map[string]any{
 		"changed": nil, "fine": fine, "questions": questions,
+		"an issue number begins the scope": {"body": numberInScope}, "an issue number above the list": {"body": numberAboveList},
 		"criteria in groups": {"body": grouped}, "risk and scope as lines": {"body": inline},
 		"a command in a sentence": {"body": refinedBody + "A person writes /release all.\n"},
 		"fine read with CRLF":     {"verdict": "fine", "body": strings.ReplaceAll(refinedBody, "\n", "\r\n"), "text_sha256": fine["text_sha256"]},

@@ -77,12 +77,14 @@ var (
 	testsLine   = regexp.MustCompile(`(?m)^[ \t]*(?:[-*][ \t]+)?Tests:[ \t]*\S`)
 	criteria    = regexp.MustCompile(`(?i)^#{1,6}[ \t]+acceptance criteria[ \t]*:?[ \t]*$`)
 	listEntry   = regexp.MustCompile(`^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\S`)
+	// headingLine tells a heading from a line that begins with an issue number.
+	headingLine = regexp.MustCompile(`^#{1,6}(?:\s|$)`)
 )
 
 // under returns the lines below the heading at i, up to the next heading of
 // its level or above.
 func under(lines []string, i int) []string {
-	level := func(line string) int { return len(line) - len(strings.TrimLeft(line, "#")) }
+	level := func(line string) int { return strings.Count(headingLine.FindString(line), "#") }
 	rest := lines[i+1:]
 	if end := slices.IndexFunc(rest, func(next string) bool {
 		return level(next) > 0 && level(next) <= level(lines[i])
@@ -102,7 +104,7 @@ func section(lines []string, name string) bool {
 			return true
 		}
 		if heading.MatchString(line) && slices.ContainsFunc(under(lines, i), func(next string) bool {
-			return strings.TrimSpace(next) != "" && !strings.HasPrefix(next, "#")
+			return strings.TrimSpace(next) != "" && !headingLine.MatchString(next)
 		}) {
 			return true
 		}
