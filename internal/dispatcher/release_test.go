@@ -239,7 +239,19 @@ func TestAReleaseOfARepositoryWithoutASectionIsRefused(t *testing.T) {
 	e := newReleaseEnv(t)
 	_, _, err := StartRelease(e.ctx, e.store, flow.Builtin(), "GravionLabs/other")
 	if !errors.Is(err, ErrNoReleaseSection) {
-		t.Errorf("error %v", err)
+		t.Fatalf("error %v", err)
+	}
+	// The setting is in the store, which a running dispatcher goes by.
+	text := err.Error()
+	for _, want := range []string{"in the settings of the store", "partition settings repo set GravionLabs/other --release"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q does not say %q", text, want)
+		}
+	}
+	for _, old := range []string{"partition.yaml", "restart"} {
+		if strings.Contains(text, old) {
+			t.Errorf("%q names %q", text, old)
+		}
 	}
 	if n := e.count(`SELECT count(*) FROM items`); n != 0 {
 		t.Errorf("%d items", n)

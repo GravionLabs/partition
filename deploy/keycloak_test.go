@@ -429,8 +429,8 @@ func TestTheProviderStepGetsTheSettingsAndUpDoesNotRunIt(t *testing.T) {
 		if !strings.Contains(provider, "      "+name+": ${"+name+":-}\n") {
 			t.Errorf("the provider step does not get %s", name)
 		}
-		if !strings.Contains(example, "\n"+name+"=\n") {
-			t.Errorf(".env.example should name %s without a value", name)
+		if !strings.Contains(example, "\n# "+name+"=\n") {
+			t.Errorf(".env.example should name %s, optional, as a comment without a value", name)
 		}
 		for service, text := range services {
 			if service != "provider" && strings.Contains(text, name) {

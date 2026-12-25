@@ -292,7 +292,7 @@ schedule:
 | `schedule[].from`, `to` | times of day, `"HH:MM"`, in quotes; the entry holds from `from` up to, not at, `to`. A `to` before `from` is on the next day; `to` may be `"24:00"`, so a whole day is `"00:00"` to `"24:00"` |
 | `schedule[].slots` | how many sessions the worker may run, from 0; a number above its maximum counts as the maximum |
 
-The file may also have `user` and `worker`, as an entry of the old key `workers` had them; they must name the worker of the command. What the command shows can be set again.
+The file may also have `user` and `worker`, as an entry of a schedule had them in the file before; they must name the worker of the command. What the command shows can be set again.
 
 Outside every entry the maximum counts, the `slots` the worker [registered](worker.md#settings-of-the-dispatcher). A change applies from the next claim on, without a restart. The dispatcher works out the number at each pull, so there is no timer and nothing is started or stopped; running sessions go on. A number [set by hand](running.md#limit-the-slots-of-a-worker) comes before the schedule until it ends or is cleared. The times are those of the clock of the zone: a time the change to summer time skips is not reached, and one the change back repeats counts both times.
 
@@ -337,7 +337,7 @@ tasks:
 
 The kinds `red-base`, `plan`, `observe`, `learn` and `sync` have the strong tier by default.
 
-The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository, with or without `proposals`, when the `github` section is there.
+The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository, with or without `--proposals`, when the `github` section is there.
 
 The kind [`observe`](flow.md#observing-a-period) has two limits of its known cost in one repository, past which a start needs `--allow-cost`:
 
@@ -382,7 +382,7 @@ The [steps built so far](flow.md#releases) take a commit, have its candidate bui
 
 ### The candidate workflow
 
-`candidate_workflow` names a file in `.github/workflows/` that is on the default branch. The app needs [Actions: write](github-app.md#settings-of-the-app) to start it. partition starts it by `workflow_dispatch` with the base as `ref`, so the workflow that runs is the one on the base. It has to:
+`--candidate-workflow` names a file in `.github/workflows/` that is on the default branch. The app needs [Actions: write](github-app.md#settings-of-the-app) to start it. partition starts it by `workflow_dispatch` with the base as `ref`, so the workflow that runs is the one on the base. It has to:
 
 - take the inputs `commit` (a full commit id) and `request` (a name of the release and candidate),
 - have `run-name` contain `request`: partition finds a run by it,
@@ -480,6 +480,6 @@ At start the dispatcher checks the file and exits with the file, the key and the
 
 ## Changes
 
-The file is read at start only, a [setting of the store](#settings-in-the-store) applies at once. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file or setting affects only items accepted after it. `close_issues`, `flaky_issues`, `red_base_issues`, `dependency_issues` and `proposals` are no policy: they apply after the change to every merge, every flaky check, every red base, every open dependency update, every open dependency alert and every report of the last 7 days. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
+The file is read at start only, a [setting of the store](#settings-in-the-store) applies at once. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file or setting affects only items accepted after it. `--close-issues`, `--flaky-issues`, `--red-base-issues`, `--dependency-issues` and `--proposals` are no policy: they apply after the change to every merge, every flaky check, every red base, every open dependency update, every open dependency alert and every report of the last 7 days. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
 
 `partition.yaml` replaces the JSON file of earlier versions; run `partition db migrate` once after the update.

@@ -14,6 +14,7 @@
     {"paths": ["docs/", "README.md"], "tests": ["docs"], "why": "tests of docs/ check names, links and the research log"},
     {"paths": ["GLOSSARY.md"], "tests": ["docs"], "why": "tests of docs/ check its terms and the links to them"},
     {"paths": ["docs/commands.md"], "tests": ["cmd/partition"], "why": "compared with the usage of the binary"},
+    {"paths": ["docs/running.md"], "tests": ["cmd/partition"], "why": "compared with the sections of status and what config check checks"},
     {"paths": ["docs/protocol.md", "docs/read.md"], "tests": ["internal/protocol"], "why": "compared with the messages of the protocol"},
     {"paths": ["docs/flow.md"], "tests": ["internal/flow"], "why": "compared with the registry and the actions of the flows"},
     {"paths": ["docs/read.md"], "tests": ["internal/dispatcher"], "why": "compared with the fields of a stream event"},
@@ -34,7 +35,7 @@
     {"paths": ["scripts/candidate.sh"], "tests": ["cmd/partition"], "why": "run by its tests"},
     {"paths": ["scripts/try-candidate.sh", "scripts/candidate/"], "tests": ["scripts"], "why": "run by the tests of scripts/"},
     {"paths": ["scripts/check-previous.sh"], "why": "run by hand only, no test uses it"},
-    {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check its links to the glossary and that it names it"},
+    {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check the name of the second machine in it, its links to the glossary and that it names it"},
     {"paths": [".agents/skills/"], "why": "read by agents, no test uses them"}
   ],
   "starts": [

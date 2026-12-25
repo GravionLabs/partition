@@ -304,6 +304,10 @@ type resolved struct {
 // movedKeys are the keys of partition.yaml whose settings are in the store.
 var movedKeys = []string{"daily_cost_limit", "workers", "repos", "github.accept_label", "github.skip_labels"}
 
+// KeysOfTheStore are the keys a partition.yaml is refused with, because their
+// settings are in the store.
+func KeysOfTheStore() []string { return slices.Clone(movedKeys) }
+
 // MovedKeys are the keys the file has although their settings are in the store.
 func (f *File) MovedKeys() []string { return f.moved }
 
