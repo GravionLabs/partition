@@ -8,7 +8,8 @@ import {
   StsConfigHttpLoader,
   StsConfigLoader,
 } from 'angular-auth-oidc-client';
-import { map } from 'rxjs';
+import { map, tap } from 'rxjs';
+import { Docs } from '../data/docs';
 import { BROWSER, Browser } from './browser';
 import { OidcSession } from './oidc-session';
 import { Session } from './session';
@@ -18,6 +19,8 @@ import { TabStorage } from './tab-storage';
 interface WebConfig {
   issuer: string;
   client_id: string;
+  /** Not there when the links into the documentation are off. */
+  docs_url?: string;
 }
 
 export function oidcConfig(web: WebConfig, origin: string): OpenIdConfiguration {
@@ -46,12 +49,13 @@ export function provideSignIn(): EnvironmentProviders {
     provideAuth({
       loader: {
         provide: StsConfigLoader,
-        deps: [HttpClient, BROWSER],
-        useFactory: (http: HttpClient, browser: Browser) =>
+        deps: [HttpClient, BROWSER, Docs],
+        useFactory: (http: HttpClient, browser: Browser, docs: Docs) =>
           new StsConfigHttpLoader(
-            http
-              .get<WebConfig>('/config.json')
-              .pipe(map((web) => oidcConfig(web, new URL(browser.href()).origin))),
+            http.get<WebConfig>('/config.json').pipe(
+              tap((web) => docs.set(web.docs_url)),
+              map((web) => oidcConfig(web, new URL(browser.href()).origin)),
+            ),
           ),
       },
     }),

@@ -1,0 +1,8 @@
+---
+// Renders the hero of the theme it is given and puts the link into its tagline.
+import { linkTagline } from '../lib/tagline';
+
+const html = linkTagline(await Astro.slots.render('default'), import.meta.env.BASE_URL);
+---
+
+<Fragment set:html={html} />

@@ -48,8 +48,8 @@ type NotifierOptions struct {
 	Logger *slog.Logger
 }
 
-// Notifier tells the owner of handovers, silent workers, release conflicts
-// and collecting issues.
+// Notifier tells the owner of handovers, silent workers, release conflicts,
+// collecting issues and new secret scanning alerts.
 type Notifier struct {
 	store  *store.Store
 	sender Sender
@@ -109,6 +109,7 @@ func (n *Notifier) Once(ctx context.Context) error {
 		Handover: notify.ReasonHandover, Silent: notify.ReasonWorkerSilent, Back: notify.ReasonWorkerBack,
 		ReleaseConflict: notify.ReasonReleaseConflict, SyncStopped: EventSyncStopped,
 		Refinement: notify.ReasonRefinement, RefineShown: EventRefineShown,
+		SecretScanning: notify.ReasonSecretScanning, SecretsOpen: EventSecretScanningOpen,
 	}
 	if now.Sub(n.started) >= workerGone {
 		scan.SilentBefore = now.Add(-workerGone)
@@ -132,6 +133,9 @@ func (n *Notifier) Once(ctx context.Context) error {
 			m := notify.Item(c.Reason, c.Item.Repo, c.Item.Number)
 			if c.Reason == notify.ReasonRefinement {
 				m = notify.Refinement(c.Item.Repo, c.Item.Number, c.Questions)
+			}
+			if c.Reason == notify.ReasonSecretScanning {
+				m = notify.SecretScanning(c.Item.Repo)
 			}
 			if done, err := n.deliver(ctx, m, []string{c.Key}, c.Key, false); !done {
 				return err

@@ -53,7 +53,8 @@
           "test": { "type": "string", "minLength": 1 },
           "path": { "type": "string", "minLength": 1 },
           "symbol": { "type": "string", "minLength": 1 },
-          "note": { "type": "string" }
+          "note": { "type": "string" },
+          "pictures": { "type": "array", "items": { "type": "string", "minLength": 1 } }
         }
       }
     }

@@ -13,6 +13,8 @@ export const mergeRefusals: Record<string, string> = {
   gates: 'a gate of the flow does not hold',
   not_the_sync: 'the pull request is not the one that was asked for to merge the branches',
   no_pictures: 'the change needs pictures and the pull request links none',
+  pictures_unseen: 'the approval does not name every picture of the pull request',
+  pictures_in_change: 'only a person may merge a change that carries the branch of the pictures',
 };
 
 /** A code of a refused merge in plain words; an unknown one as it is recorded. */

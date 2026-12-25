@@ -1,8 +1,8 @@
 // The stations of a software factory (software-factory.mdx) and where partition stands.
 //
 // A dashed box or line is planned and not built, and its box names the open issue. Whoever
-// builds a station makes it solid here, and changes the table of software-factory.mdx, the
-// Mermaid diagram of README.md and "Not built yet" of docs/running.md.
+// builds a station makes it solid here, and changes the table of software-factory.mdx
+// and "Not built yet" of docs/running.md.
 export interface Station { title: string; by: string; person?: boolean; planned?: boolean }
 
 export const groups: { name: string; stations: Station[] }[] = [

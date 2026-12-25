@@ -7,6 +7,9 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // Web is the web section of partition.yaml: who the people are that sign in to
@@ -34,6 +37,13 @@ type Web struct {
 	// PromptEditorRole is the role that changes prompts; without the key it is
 	// DefaultPromptEditorRole.
 	PromptEditorRole string `yaml:"prompt_editor_role"`
+	// DocsURLKey is web.docs_url as written: a missing key and an empty value
+	// mean different things.
+	DocsURLKey yaml.Node `yaml:"docs_url"`
+
+	// DocsURL is the address of the documentation the web app links into,
+	// without a slash at its end; empty switches the links off.
+	DocsURL string `yaml:"-"`
 
 	// Roots are the certificates of CAFile; nil without one.
 	Roots *x509.CertPool `yaml:"-"`
@@ -42,6 +52,9 @@ type Web struct {
 // DefaultPromptEditorRole is the name of the role of web.prompt_editor_role
 // without the key.
 const DefaultPromptEditorRole = "partition-prompt-editor"
+
+// DefaultDocsURL is web.docs_url without the key: the public site.
+const DefaultDocsURL = "https://gravionlabs.github.io/partition"
 
 // hostAndPort is a host that may stand in a content security policy.
 var hostAndPort = regexp.MustCompile(`^([A-Za-z0-9_.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?$`)
@@ -83,6 +96,10 @@ func (w *Web) check(file string) error {
 	if w.PromptEditorRole == w.AdminRole || w.PromptEditorRole == w.OperatorRole {
 		return errors.New("web.prompt_editor_role: is the same as web.admin_role or web.operator_role")
 	}
+	var err error
+	if w.DocsURL, err = docsURL(w.DocsURLKey); err != nil {
+		return err
+	}
 	if w.CAFile == "" {
 		return nil
 	}
@@ -96,4 +113,23 @@ func (w *Web) check(file string) error {
 		return fmt.Errorf("web.ca_file: %s holds no certificate in PEM", w.CAFile)
 	}
 	return nil
+}
+
+// docsURL reads web.docs_url: the default without the key, and empty for an
+// empty value.
+func docsURL(key yaml.Node) (string, error) {
+	if key.Kind == 0 {
+		return DefaultDocsURL, nil
+	}
+	if key.Kind == yaml.ScalarNode && (key.Tag == "!!null" || key.Value == "") {
+		return "", nil
+	}
+	u, err := url.Parse(key.Value)
+	// An empty query or fragment is one too.
+	if key.Kind != yaml.ScalarNode || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+		u.User != nil || strings.ContainsAny(key.Value, "?#") {
+		// The value is not repeated: it may hold a password.
+		return "", errors.New("web.docs_url: is not an http or https address without user, query and fragment")
+	}
+	return strings.TrimRight(key.Value, "/"), nil
 }

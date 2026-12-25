@@ -5,7 +5,7 @@ import {
   HttpRequest,
   HttpResponse,
 } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { NEVER, Observable } from 'rxjs';
 
 export const issuer = 'https://idp.example/realms/partition';
 
@@ -29,6 +29,10 @@ export class Provider implements HttpBackend {
   over = false;
   /** Nothing answers. */
   away = false;
+  /** `docs_url` of /config.json; not there while undefined. */
+  docsURL?: string;
+  /** Requests whose address ends so get no answer at all, neither good nor bad. */
+  silent: string | null = null;
   private issued = 0;
   private nonce = '';
 
@@ -66,6 +70,9 @@ export class Provider implements HttpBackend {
     if (authorization) {
       this.authorizations.push(authorization);
     }
+    if (this.silent !== null && request.url.endsWith(this.silent)) {
+      return NEVER;
+    }
     return new Observable((subscriber) => {
       void this.answer(request).then(({ status, body }) => {
         if (status === 200) {
@@ -84,7 +91,7 @@ export class Provider implements HttpBackend {
       return { status: 502, body: {} };
     }
     if (url === '/config.json') {
-      return { status: 200, body: { issuer, client_id: 'partition-web' } };
+      return { status: 200, body: { issuer, client_id: 'partition-web', docs_url: this.docsURL } };
     }
     if (url === `${issuer}/.well-known/openid-configuration`) {
       return {

@@ -27,6 +27,8 @@ export interface ReadWorker {
    * "Kept worktrees"). Absent when it did not report them. */
   kept_worktrees?: number;
   kept_bytes?: number;
+  /** Those the last registration named. Absent when it named none. */
+  kept?: ReadKept[];
   /** What the worker says about the settings of the store (docs/read.md, "Settings of the
    * workers"). A dispatcher of an older release sends none of it. */
   follows_settings?: boolean;
@@ -36,6 +38,20 @@ export interface ReadWorker {
   refused_settings?: { key: string; reason: string }[];
   last_seen?: string;
   accounts_at_limit: { harness: string; account: string; resets_at?: string }[];
+}
+
+/** A kept worktree of a worker and the item of its session (docs/read.md, "Kept worktrees"). */
+export interface ReadKept {
+  job: string;
+  lease: string;
+  /** Absent with `number` when the item is unknown or the reader may not see it. */
+  repo?: string;
+  number?: number;
+  /** Of an item that is no issue. */
+  kind?: 'task' | 'release';
+  title?: string;
+  /** Set when the kept commits are of no use: its item is merged or ended with its issue closed. */
+  ended?: 'merged' | 'closed';
 }
 
 /** The priority of an issue (docs/running.md). */
@@ -142,8 +158,16 @@ export interface ReadState {
   cost_limit?: ReadCostLimit;
   /** The bases that are red; a dispatcher of an older release sends none. */
   red_bases?: ReadRedBase[];
+  /** The open secret scanning alerts per repository; absent without one. */
+  secret_alerts?: ReadSecretAlerts[];
   /** How old the last good backup is. A dispatcher of an older release sends none. */
   backup?: ReadBackup;
+}
+
+/** How many secret scanning alerts of a repository are open. */
+export interface ReadSecretAlerts {
+  repo: string;
+  open: number;
 }
 
 /** The last good backup of the store. */
@@ -558,6 +582,7 @@ export interface ReadEvidence {
   path?: string;
   symbol?: string;
   note?: string;
+  pictures?: string[];
 }
 
 /** The reviews of one item. */

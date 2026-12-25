@@ -155,6 +155,7 @@ func TestAMissingPermissionIsNamedWithItsFeature(t *testing.T) {
 	}{
 		{config.Repo{FlakyIssues: true}, "issues", "permission Issues: write (delivery, flaky issues)"},
 		{config.Repo{CodeScanning: &config.CodeScanning{}}, "security_events", "permission Code scanning alerts: read (code scanning issues)"},
+		{config.Repo{SecretScanning: true}, "secret_scanning_alerts", "permission Secret scanning alerts: read (secret scanning alerts)"},
 		{config.Repo{DependencyIssues: true}, "vulnerability_alerts", "permission Dependabot alerts: read (dependency issues)"},
 		{config.Repo{Release: &config.ReleaseSpec{CandidateWorkflow: "c.yml"}}, "actions", "permission Actions: write (the candidate workflow of releases)"},
 		{config.Repo{Release: &config.ReleaseSpec{ReleaseWorkflow: "r.yml"}}, "actions", "permission Actions: read (the release workflow of releases)"},

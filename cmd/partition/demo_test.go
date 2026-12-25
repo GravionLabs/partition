@@ -136,6 +136,19 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	if totals.Merged != 4 || totals.MergedByHand != 1 || totals.Handovers != 3 || totals.MedianLead == nil || totals.Cost.USD == nil || totals.DoubleTakes != 0 {
 		t.Errorf("figures of the day: %+v", totals)
 	}
+	// The dashboard shows findings by kind.
+	// The reviews of the finished items began before the day of this demo.
+	period, err := report.Read(ctx, s, start.Add(-24*time.Hour), time.Now().Add(time.Minute), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []protocol.FindingKind
+	for _, k := range period.Rates.NewFindings {
+		kinds = append(kinds, k.Kind)
+	}
+	if want := []protocol.FindingKind{protocol.KindCriterionMissed, protocol.KindTestMissing}; !slices.Equal(kinds, want) {
+		t.Errorf("kinds of the findings: %v, want %v", kinds, want)
+	}
 	// One release waits for an approval, and each repository has an ended one.
 	// None is left to the flow, so the waiting one stays in its step.
 	releases := map[string]string{}

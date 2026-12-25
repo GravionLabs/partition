@@ -42,3 +42,24 @@ func TestEvaluateNamesWhyChromeDidNotRunTheScript(t *testing.T) {
 		t.Errorf("got %v %v", value, err)
 	}
 }
+
+func TestABrowserKnowsTheRequestsWithoutAnEnd(t *testing.T) {
+	event := func(method, id string) string {
+		return `{"method":"Network.` + method + `","params":{"requestId":"` + id + `","request":{"method":"GET","url":"https://app/` + id + `?code=secret"},"errorText":"net::ERR_NETWORK_CHANGED"}}`
+	}
+	b := answering(t,
+		event("requestWillBeSent", "before"),
+		`{"method":"Network.requestWillBeSent","params":{"requestId":"page","type":"Document","request":{"method":"GET","url":"https://app/"}}}`,
+		event("loadingFinished", "page"),
+		event("requestWillBeSent", "done"), event("requestWillBeSent", "stream"), event("requestWillBeSent", "lost"),
+		event("requestWillBeSent", "failed"), event("responseReceived", "stream"), event("responseReceived", "done"),
+		event("loadingFinished", "done"), event("loadingFailed", "failed"),
+		`{"id":1,"result":{"result":{"value":true}}}`)
+	b.Until("the page", `true`, time.Second)
+	got := b.openRequests()
+	if !strings.HasPrefix(got, "2 requests without an end") || !strings.Contains(got, "GET https://app/stream: answered, still open") ||
+		!strings.Contains(got, "GET https://app/lost: no answer for") ||
+		!strings.Contains(got, "1 failed requests\n") || !strings.Contains(got, " GET https://app/failed: net::ERR_NETWORK_CHANGED") || strings.Contains(got, "secret") {
+		t.Errorf("got %s", got)
+	}
+}

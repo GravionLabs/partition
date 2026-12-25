@@ -14,7 +14,7 @@ import { flowsEvery } from '../data/flows';
 import { Follower } from '../data/follower';
 import type { ReadFlows, ReadFlowVersion } from '../data/read';
 import { described } from './catalog';
-import { flowDocs } from './changed-in';
+import { Docs } from '../data/docs';
 import { graph } from './graph';
 
 const taskFlow: ReadFlowVersion = {
@@ -315,10 +315,14 @@ describe('the pages of the flows', () => {
     'says on %s where flows are changed, and writes nothing',
     async (path) => {
       await render(path);
+      TestBed.inject(Docs).set('https://docs.example/p');
+      await settle();
 
       const note = element.querySelector('app-changed-in')!;
       expect(clean(note)).toContain('Flows are changed in partition.yaml');
-      expect(note.querySelector('a')!.getAttribute('href')).toBe(flowDocs);
+      expect(note.querySelector('a')!.getAttribute('href')).toBe(
+        'https://docs.example/p/configuration',
+      );
       expect(dispatcher.requests.filter((r) => r.init?.method === 'POST')).toEqual([]);
     },
   );

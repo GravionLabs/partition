@@ -191,9 +191,9 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	signInDemo(b, address, user, password)
 	// The control room: what needs a person, runs and waits, workers, figures.
-	b.Until("the control room", `document.querySelectorAll('app-rows a:not(.poimen)').length === 13`, time.Minute)
+	b.Until("the control room", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 13`, time.Minute)
 	rows := func(section string, n int) {
-		b.Expect(section, fmt.Sprintf(`document.querySelectorAll('section[aria-labelledby="%s"] app-rows a:not(.poimen)').length === %d`, section, n))
+		b.Expect(section, fmt.Sprintf(`document.querySelectorAll('section[aria-labelledby="%s"] app-rows li > a:not(.poimen)').length === %d`, section, n))
 	}
 	rows("needs", 5)
 	rows("running", 3)
@@ -223,8 +223,11 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	open("/intake", "the intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2
 		&& document.querySelectorAll('app-intake-page [data-issue]').length === 4
 		&& document.querySelectorAll('app-intake-page .command').length === 2`)
-	open("/workers", "the workers", `document.querySelectorAll('app-workers-page li').length === 2
-		&& document.querySelectorAll('app-workers-page li hx-tag').length === 2`)
+	open("/workers", "the workers", `document.querySelectorAll('app-workers-page .cards > li').length === 2
+		&& document.querySelectorAll('app-workers-page .worktrees li').length === 2
+		&& document.querySelectorAll('app-workers-page .worktrees hx-tag').length === 1
+		&& document.querySelector('app-workers-page .worktrees').textContent.includes('Safe to remove: merged')
+		&& document.querySelectorAll('app-workers-page .cards > li hx-tag').length === 3`)
 	open("/tasks", "the tasks", `document.querySelectorAll('app-tasks-page li[data-task]').length === 3`)
 	open("/items/acme/shop/103", "an item a person merged",
 		`document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`)

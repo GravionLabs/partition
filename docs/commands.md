@@ -256,7 +256,8 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--code-scanning-severity` | the lowest severity that counts; default `high` |
 | `--code-scanning-days` | days an alert stays open before it counts; default 7 |
 | `--code-scanning-label` | the label of that issue; default `security` |
-| `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` |
+| `--secret-scanning-alerts` | notify new secret scanning alerts and count the open ones; default `false`; needs `--config` to switch on |
+| `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` and `--secret-scanning-alerts` |
 | `--proposals` | write proposals as issues; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
 | `--refine-proposals` | proposals of project reviews get the refine label and `pbi`; default `false` |
@@ -410,6 +411,7 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--fingerprint <sha256:...>` | the pinned certificate of the dispatcher; required |
 | `--repo <owner/repo>` | only the items of this repository |
 | `--json` | print the state as the read side answers it |
+| `--kept` | print the [kept worktrees](worker.md#kept-branches) of the workers and which are safe to remove, instead of the state; not with `--json` |
 
 ### `partition mcp`
 
