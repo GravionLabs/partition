@@ -331,6 +331,8 @@ partition settings worker alice laptop laptop.yaml --by alice        # of one wo
 partition settings worker alice laptop --clear --by alice
 ```
 
+The [web app](running.md#all-workers-and-the-settings-of-a-worker) shows and changes them too.
+
 The file has any of these keys, and setting it replaces what was set before:
 
 ```yaml

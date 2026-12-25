@@ -2,6 +2,7 @@
 import type { ReadSetting } from '../data/read';
 import { describeLabels } from './labels';
 import { describeRepository, type Repository } from './repository';
+import { describeWorkerValues, type WorkerValues } from './worker-values';
 
 export interface CostLimit {
   usd: number;
@@ -47,12 +48,21 @@ export const costDraft = (value: CostLimit | null, timeZone: string): CostDraft 
   timeZone: value?.time_zone ?? timeZone,
 });
 
-export const emptyEntry = (): EntryDraft => ({ days: [], from: '', to: '', slots: '' });
+export const emptyEntry = (): EntryDraft => ({
+  days: [],
+  from: '',
+  to: '',
+  slots: '',
+});
 
 export const scheduleDraft = (value: Schedule | null, timeZone: string): ScheduleDraft => ({
   timeZone: value?.time_zone ?? timeZone,
   entries: value
-    ? value.schedule.map((e) => ({ ...e, days: [...e.days], slots: String(e.slots) }))
+    ? value.schedule.map((e) => ({
+        ...e,
+        days: [...e.days],
+        slots: String(e.slots),
+      }))
     : [],
 });
 
@@ -64,7 +74,11 @@ export function costValue(draft: CostDraft): { value: CostLimit } | { errors: Fi
   const text = draft.usd.trim();
   const usd = Number(text);
   if (!/^\d+(\.\d+)?$/.test(text) || !Number.isFinite(usd)) {
-    return { errors: { usd: 'Write an amount such as 12.50, with a point and without a comma.' } };
+    return {
+      errors: {
+        usd: 'Write an amount such as 12.50, with a point and without a comma.',
+      },
+    };
   }
   return { value: { usd, time_zone: draft.timeZone.trim() } };
 }
@@ -102,6 +116,9 @@ export function refusedField(message: string): string {
 export function describe(name: ReadSetting['name'], value: unknown): string[] {
   if (name === 'repository') {
     return describeRepository(value as Repository | null);
+  }
+  if (name === 'worker' || name === 'worker_defaults') {
+    return describeWorkerValues(value as WorkerValues | null);
   }
   if (name === 'accept_label' || name === 'skip_labels') {
     return describeLabels(name, value);

@@ -206,6 +206,7 @@ describe('SettingsPage', () => {
       'Repositories',
       'Labels',
       'Workers',
+      'All workers',
       'Add a worker',
       'alice / mac',
       'bob / server',
@@ -254,19 +255,20 @@ describe('SettingsPage', () => {
     await render(server);
 
     expect(text(main())).toContain('No schedule: the maximum of the worker counts');
-    expect(main().querySelector('input, table')).toBeNull();
-    expect([...main().querySelectorAll('button')].map((b) => text(b))).toEqual([
-      'Add entry',
-      'New token',
-      'Remove worker',
-    ]);
+    const schedule = () => form('Schedule of bob / server');
+    expect(schedule().querySelector('input, table')).toBeNull();
+    expect(
+      [...main().querySelectorAll('button')]
+        .filter((b) => !b.closest('app-worker-settings'))
+        .map((b) => text(b)),
+    ).toEqual(['Add entry', 'New token', 'Remove worker']);
 
     await press('Add entry');
     expect(main().querySelectorAll('tr.entry')).toHaveLength(1);
     expect(button('Change schedule', main())).not.toBeUndefined();
 
     await press('Remove', main());
-    expect(main().querySelector('input, table')).toBeNull();
+    expect(schedule().querySelector('input, table')).toBeNull();
   });
 
   it('shows the entries of a schedule as rows of one table', async () => {
@@ -2209,5 +2211,268 @@ describe('SettingsPage, adding and removing workers', () => {
     expect(tree()).toContain('bob / server');
     expect(text(workers())).toContain('Removed alice / mac.');
     expect(TestBed.inject(Location).path()).toBe('/settings/workers');
+  });
+});
+
+describe('the settings of the workers', () => {
+  const mine = 'Settings of alice / mac';
+  const all = 'Defaults of all workers';
+  const settingsForm = () => form(mine);
+  const following = (more: Partial<ReadWorker> = {}): ReadWorker => ({
+    ...worker('alice', 'mac'),
+    version: '1.2.3',
+    last_seen: '2026-12-22T09:59:30Z',
+    follows_settings: true,
+    settings_revision: 5,
+    settings_current: true,
+    max_slots: 8,
+    ...more,
+  });
+  const setting = (
+    name: 'worker' | 'worker_defaults',
+    value: object | null,
+    revision = 4,
+  ): ReadSetting => ({
+    name,
+    ...(name === 'worker' ? { user: 'alice', worker: 'mac' } : {}),
+    revision,
+    value,
+  });
+  /** The field of a label, with its hint and what stands beside it. */
+  const row = (label: string, of: ParentNode = main()) =>
+    [...of.querySelectorAll('app-worker-settings hx-field')].find(
+      (f) => text(f.querySelector('.hx-field-label')!) === label,
+    )!;
+  const input = (name: string, of: Element = settingsForm()) =>
+    of.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+  const notes = () => [...dialog()!.querySelectorAll('.follows')].map((e) => text(e));
+  const start = async (path = mac, more: Partial<ReadWorker> = {}) => {
+    dispatcher.snapshot = state(10, {
+      workers: [following(more), { ...worker('bob', 'server'), used: 1 }],
+    });
+    await render(path);
+  };
+
+  beforeEach(() => {
+    fakeBrowser();
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    dispatcher.settings = [
+      setting('worker_defaults', { time_limit: '1h', worktree_dir: '.worktrees' }),
+      setting('worker', { slots: 3, repositories: 'src/{owner}/{repo}' }),
+    ];
+  });
+
+  afterEach(tearDown);
+
+  it('has a table of the workers and the defaults on All workers', async () => {
+    await start('all-workers');
+
+    expect(crumb()).toBe('Workers › All workers');
+    const cells = [...main().querySelectorAll('app-worker-table tbody tr')].map((tr) =>
+      [...tr.children].map((c) => text(c)),
+    );
+    expect(cells.map((c) => c.slice(0, 4))).toEqual([
+      ['alice / mac', 'Version1.2.3', 'Slots2 slots', 'Stateidle'],
+      ['bob / server', 'Versionunknown', 'Slots2 slots', 'Statesilent'],
+    ]);
+    expect(cells[0][4]).toContain('30 s ago');
+    expect(cells[1][4]).toBe('Last heartbeat never');
+    expect(input('time_limit', form(all)).value).toBe('1h');
+    expect(text(row('Time limit'))).toContain('Set for all workers');
+    expect(text(row('Grace time'))).toContain('Not set');
+    // Shares are a setting of one worker.
+    expect(row('Shares')).toBeUndefined();
+  });
+
+  it('shows each setting of a worker with where it comes from, and the bound', async () => {
+    await start();
+
+    for (const label of [
+      'Path of the clones',
+      'Worktree directory',
+      'Maximum of the slots',
+      'Shares',
+      'Time limit',
+      'Grace time',
+    ]) {
+      expect(row(label), label).toBeDefined();
+    }
+    expect(input('repositories').value).toBe('src/{owner}/{repo}');
+    expect(text(row('Path of the clones'))).toContain('Own value');
+    expect(text(row('Maximum of the slots'))).toContain('Own value');
+    expect(text(row('Time limit'))).toContain('Default: 1h');
+    expect(text(row('Grace time'))).toContain('Default: not set');
+    expect(text(row('Bound of the machine'))).toContain('8 slots');
+    expect(button('Use the default', row('Time limit'))).toBeUndefined();
+  });
+
+  it('puts one value back to the default and keeps the others and what is typed', async () => {
+    await start();
+    await type(input('grace'), '5m');
+    await press('Use the default', row('Maximum of the slots'));
+    expect(values('new')).toEqual(['Path of the clones: src/{owner}/{repo}']);
+    await press('Change', dialog()!);
+
+    expect(posts()).toEqual([
+      {
+        name: 'worker',
+        user: 'alice',
+        worker: 'mac',
+        revision: 4,
+        value: { repositories: 'src/{owner}/{repo}' },
+      },
+    ]);
+    expect(input('slots').value).toBe('');
+    expect(input('grace').value).toBe('5m');
+    // The person's own save does not make what else they typed stale.
+    expect(text(settingsForm())).not.toContain('changed while you were typing');
+    await press('Use the default', row('Path of the clones'));
+    await press('Change', dialog()!);
+    expect(posts()[1].value).toBeNull();
+  });
+
+  it('sends what was typed with their types, and nothing when nothing changed', async () => {
+    await start();
+    await press('Change settings', settingsForm());
+    expect(text(settingsForm())).toContain('Nothing is changed yet.');
+
+    await type(input('slots'), 'many');
+    await press('Change settings', settingsForm());
+    expect(described(input('slots'))).toContain('Write a whole number of at least 1.');
+    await type(input('slots'), '4');
+    await type(input('shares'), 'acme/shop 2\nacme/app 1');
+    button('Off', row('Lending')).click();
+    await settle();
+    await press('Change settings', settingsForm());
+    await press('Change', dialog()!);
+
+    expect(posts().map((p) => p.value)).toEqual([
+      {
+        slots: 4,
+        repositories: 'src/{owner}/{repo}',
+        shares: [
+          { repo: 'acme/shop', slots: 2 },
+          { repo: 'acme/app', slots: 1 },
+        ],
+        lend: false,
+      },
+    ]);
+  });
+
+  it('shows what the worker applies while it differs, and why it refused a setting', async () => {
+    await start(mac, {
+      slots: 2,
+      settings_current: false,
+      refused_settings: [{ key: 'repositories', reason: 'the path does not lie below root' }],
+    });
+
+    expect(text(main())).toContain('has not applied the latest settings');
+    expect(text(row('Maximum of the slots'))).toContain('The worker applies: 2 slots');
+    expect(text(row('Time limit'))).toContain('Not applied yet');
+    expect(text(row('Path of the clones'))).toContain(
+      'The worker refused it: the path does not lie below root.',
+    );
+    expect(text(row('Grace time'))).not.toContain('applied');
+  });
+
+  it('shows nothing beside a setting the worker applies', async () => {
+    await start(mac, { slots: 3 });
+
+    expect(main().querySelector('app-worker-settings .applied')).toBeNull();
+    expect(text(main())).not.toContain('not applied');
+  });
+
+  it('says what happens to clones and worktrees before a path changes, and asks', async () => {
+    await start();
+    await type(input('grace'), '5m');
+    await press('Change settings', settingsForm());
+    expect(notes()).toEqual([]);
+    await press('Cancel', dialog()!);
+
+    await type(input('worktree_dir'), '.trees');
+    await press('Change settings', settingsForm());
+
+    expect(notes().join()).toContain('Nothing at the old one is moved or deleted');
+    expect(notes().join()).toContain('worktrees');
+    expect(posts()).toEqual([]);
+  });
+
+  it('names the workers a default holds for before it is saved', async () => {
+    await start('all-workers');
+    await type(input('grace', form(all)), '5m');
+    await type(input('slots', form(all)), '2');
+    await press('Change defaults', form(all));
+
+    expect(notes()).toEqual([
+      'Maximum of the slots: the change holds for bob / server.',
+      'Grace time: the change holds for alice / mac, bob / server.',
+    ]);
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([
+      {
+        name: 'worker_defaults',
+        revision: 4,
+        value: { time_limit: '1h', worktree_dir: '.worktrees', grace: '5m', slots: 2 },
+      },
+    ]);
+  });
+
+  it('names the keys of worker.yaml with a link, on both pages', async () => {
+    await start();
+
+    for (const path of [mac, 'all-workers']) {
+      await open(path);
+      const keys = main().querySelector('app-worker-file-keys')!;
+      for (const key of ['name', 'tags', 'max_slots', 'root', 'harnesses', 'session_logs']) {
+        expect(text(keys)).toContain(key);
+      }
+      expect(keys.querySelector('a')!.href).toBe(
+        'https://gravionlabs.github.io/partition/worker#configuration',
+      );
+    }
+  });
+
+  it('is read-only for another worker of an operator, without the defaults', async () => {
+    dispatcher.me = { user: 'bob', roles: ['operator'] };
+    dispatcher.settings = [setting('worker', { slots: 3 })];
+    await start();
+
+    const settings = main().querySelector('app-worker-settings')!;
+    expect(settings.querySelector('form, input, textarea, button')).toBeNull();
+    expect(text(settings)).toContain('the admin role is missing');
+    expect(text(row('Maximum of the slots'))).toContain('3');
+    await open('all-workers');
+    expect(main().querySelector('app-worker-settings')).toBeNull();
+    expect(text(main())).toContain('only an admin changes them');
+  });
+
+  it('puts a refusal of the dispatcher at its field and keeps the input', async () => {
+    await start();
+    const message = 'time_limit: "soon" is not a positive duration such as 30s';
+    dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
+    await type(input('time_limit'), 'soon');
+    await press('Change settings', settingsForm());
+    await press('Change', dialog()!);
+
+    expect(input('time_limit').value).toBe('soon');
+    expect(described(input('time_limit'))).toContain(message);
+  });
+
+  it('asks again over the value of someone else, keeping their other keys', async () => {
+    await start();
+    dispatcher.changes.push(
+      answered(
+        { error: 'conflict', setting: { ...setting('worker', { grace: '1m' }, 9), by: 'carol' } },
+        409,
+      ),
+    );
+    await type(input('slots'), '5');
+    await press('Change settings', settingsForm());
+    await press('Change', dialog()!);
+
+    expect(text(dialog()!)).toContain('carol changed this setting meanwhile');
+    await press('Change', dialog()!);
+    expect(posts()[1]).toMatchObject({ revision: 9, value: { grace: '1m', slots: 5 } });
   });
 });
