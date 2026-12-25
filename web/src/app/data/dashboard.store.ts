@@ -16,6 +16,8 @@ export class DashboardStore {
   private readonly _position = signal(0);
   private readonly _connection = signal<Connection>('connecting');
   private readonly _generation = signal(0);
+  private readonly _stateAt = signal(0);
+  private readonly _skew = signal(0);
 
   readonly view = this._view.asReadonly();
   /** The id of an account that is linked to no user. */
@@ -27,9 +29,22 @@ export class DashboardStore {
   /** Counts the times the stream started anew: what was built from its events is stale. */
   readonly generation = this._generation.asReadonly();
 
+  /**
+   * The time of the dispatcher up to which the shown state is known to be current: when it was read,
+   * or when the stream was last heard after that.
+   */
+  readonly stateAt = this._stateAt.asReadonly();
+  /**
+   * How far the clock of the dispatcher is ahead of this one, taken when a state arrives: taken
+   * later, it would count the age of an old state as a difference of the clocks.
+   */
+  readonly skew = this._skew.asReadonly();
+
   readonly empty = computed(() => {
     const s = this._state();
-    return !!s && !s.workers.length && !s.items.length && !s.waiting_jobs.length && !s.leases.length;
+    return (
+      !!s && !s.workers.length && !s.items.length && !s.waiting_jobs.length && !s.leases.length
+    );
   });
 
   show(view: View, sub: string | null = null): void {
@@ -46,10 +61,22 @@ export class DashboardStore {
     if (state.position < this._position()) {
       return false;
     }
+    if (state.read_at !== this._state()?.read_at) {
+      const readAt = Date.parse(state.read_at);
+      this._skew.set(readAt - Date.now());
+      this._stateAt.set(readAt);
+    }
     this._state.set(state);
     this._position.set(state.position);
     this.show('ready');
     return true;
+  }
+
+  /** The stream sent something: what is shown is current now. */
+  heard(): void {
+    if (this._state()) {
+      this._stateAt.set(Date.now() + this._skew());
+    }
   }
 
   /** Applies an event of the stream; true when the state has to be read again. */

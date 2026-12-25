@@ -3,6 +3,7 @@ import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { DashboardStore } from '../data/dashboard.store';
 import { Me } from '../data/me';
 import { GiveBack } from '../item/give-back';
+import { DayCost } from './day-cost';
 import { injectFolds } from './folds';
 import { KeepFocus } from './keep-focus';
 import { injectNow, injectRepoFilter } from './page';
@@ -12,10 +13,10 @@ import { Today } from './today';
 import { room } from './view';
 import { Workers } from './workers';
 
-/** The start page: what needs a person, what runs, what waits, and the workers. */
+/** The start page: what needs a person, what runs, what waits, the workers, the cost and today. */
 @Component({
   selector: 'app-control-room',
-  imports: [GiveBack, HxPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
+  imports: [DayCost, GiveBack, HxPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
   providers: [Me],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -193,6 +194,9 @@ import { Workers } from './workers';
               </h2>
               <app-workers [workers]="state.workers" [now]="now()" />
             </section>
+            @if (state.cost_limit; as limit) {
+              <app-day-cost [limit]="limit" />
+            }
             <app-today [repo]="filter.repo()" [now]="now()" />
           </aside>
         </div>

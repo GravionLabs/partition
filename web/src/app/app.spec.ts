@@ -225,7 +225,8 @@ describe('App', () => {
 
     const element = await render('/');
 
-    expect(element.querySelector('hx-topbar [role="status"]')?.textContent).toContain(
+    expect(element.querySelector('hx-status-bar')?.textContent).toContain('Connection lost');
+    expect(element.querySelector('[role="status"].announce')?.textContent).toContain(
       'Connection lost',
     );
   });

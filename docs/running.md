@@ -936,9 +936,19 @@ A signed-in person reads the [state, the event stream, the findings and the even
 
 On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8446/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.
 
+### The status bar
+
+Every page has the status bar of the app at its foot. It says whether what you see is current:
+
+- **Live**: the app follows the stream of the dispatcher.
+- **Reconnecting**: a stream ended and the next one is being opened.
+- **Connection lost, state from …**: the dispatcher does not answer. The age says up to when the shown state is known to be current. The bar turns red, and the content of the page is framed and begins with **Old data: the connection is lost.** until the stream is back. The app tries again by itself.
+
+Beside it stand the slots in use of all slots of the workers you see, silent ones included, and the version of the dispatcher. A worker that [runs another version](read.md#versions) than the dispatcher is named in a warning; pointing at it shows its version.
+
 ### The control room
 
-The start page shows, in this order: what needs you (items in `handover`, with the reason, without those whose issue was [closed or taken back](read.md#what-an-item-is)), what runs (role, worker, since when), what waits and why ([high first and low last](#priority-in-the-web-app)), and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the three [times](#the-times-of-a-delivery), **Accepted to merged**, **Waited for start** and **Start to merged**, and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. They are read every minute while the page is visible, and the line below them says from when they are. A worker not seen for two minutes is marked as silent. A row opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab. The heading of each of the three lists closes and opens it; its number stays, and the browser keeps the choice. On a wide window the workers and the figures stay in view while the lists scroll.
+The start page shows, in this order: what needs you (items in `handover`, with the reason, without those whose issue was [closed or taken back](read.md#what-an-item-is)), what runs (role, worker, since when), what waits and why ([high first and low last](#priority-in-the-web-app)), and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the three [times](#the-times-of-a-delivery), **Accepted to merged**, **Waited for start** and **Start to merged**, and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. With a [limit for the cost of a day](configuration.md#daily-cost-limit), **Cost of the day** stands above **Today**: what the day cost so far against the limit, with a bar, **Below the limit**, **Near the limit** or **Limit reached**, and how many sessions of the day have no known cost. It counts all repositories and the day of the time zone of the limit, so the repository filter does not narrow it, and it can differ from the cost under **Today**. Without a limit there is no bar: the cost of the day is the known cost under **Today**. They are read every minute while the page is visible, and the line below them says from when they are. A worker not seen for two minutes is marked as silent. A row opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab. The heading of each of the three lists closes and opens it; its number stays, and the browser keeps the choice. On a wide window the workers and the figures stay in view while the lists scroll.
 
 The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible. Items in `handover` show no time: the read side does not carry when they got there.
 
@@ -1088,7 +1098,7 @@ In **Running** the first started card is on top, in **Waiting** the one that wai
 | Nothing here yet | the instance shows you no worker and no item | start a worker, or mark an issue as ready; it appears by itself |
 | The dispatcher cannot be reached | no state could be read, or the sign-in does not answer | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
 
-**Connection lost** in the top bar means that the stream to the dispatcher broke. What you see may be old. The app tries again, with growing waits up to 30 s, and resumes after the last event it got; the words disappear by themselves.
+**Connection lost** in the [status bar](#the-status-bar) means that the stream to the dispatcher broke. What you see may be old. The app tries again, with growing waits up to 30 s, and resumes after the last event it got; the mark disappears by itself.
 
 ## Certificates for browsers
 

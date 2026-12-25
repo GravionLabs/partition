@@ -26,7 +26,7 @@ export function day(now: number): { since: string; until: string } {
   return { since: midnight(0), until: midnight(1) };
 }
 
-const dollars = new Intl.NumberFormat('en-US', {
+export const dollars = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
 });

@@ -7,10 +7,12 @@ import {
   TemplateRef,
   viewChild,
 } from '@angular/core';
+import { HxStatusItem } from '@gravionlabs/helix-app';
 import {
   HxNavigationState,
   HxWebLayout,
   type HxNavGroup,
+  type HxStatusBarVersion,
   type HxTopbarActionConfig,
 } from '@gravionlabs/helix-app/web';
 import { Session } from './auth/session';
@@ -18,6 +20,8 @@ import { DashboardStore } from './data/dashboard.store';
 import { Follower } from './data/follower';
 import { Gate } from './gate';
 import { PageLoad } from './page-load';
+import { injectNow } from './room/page';
+import { relative } from './room/time';
 
 /**
  * The path by which the frame knows the entry of the control room. It is no route: the page is at
@@ -28,8 +32,31 @@ const CONTROL_ROOM = 'control-room';
 /** The frame: navigation, top bar, status bar. The pages render in its router outlet, once there is a state. */
 @Component({
   selector: 'app-root',
-  imports: [Gate, HxWebLayout, PageLoad],
+  imports: [Gate, HxStatusItem, HxWebLayout, PageLoad],
+  host: { '[class.stale]': 'lost()' },
   styles: `
+    /* While the connection is lost, what a page shows is old: the content panel says and frames it. */
+    :host.stale ::ng-deep .layout-main {
+      box-shadow: inset 0 0 0 2px var(--h-amber-500);
+    }
+    :host.stale ::ng-deep .layout-main::before {
+      content: 'Old data: the connection is lost.';
+      display: block;
+      margin-bottom: var(--h-space-4);
+      padding: var(--h-space-2) var(--h-space-4);
+      border-radius: var(--h-border-radius-md);
+      background: var(--h-amber-100);
+      color: var(--h-amber-900);
+      font-weight: 600;
+    }
+    .announce {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
     .person {
       max-width: 8rem;
       overflow: hidden;
@@ -53,12 +80,14 @@ const CONTROL_ROOM = 'control-room';
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <!-- Says the loss to screen readers once; the age in the status bar would repeat it. -->
+    <span class="announce" role="status">
+      @if (lost()) {
+        Connection lost
+      }
+    </span>
+    <ng-template #connection>{{ connectionWords() }}</ng-template>
     <ng-template #person>
-      <span role="status">
-        @if (dashboard.connection() === 'lost') {
-          Connection lost
-        }
-      </span>
       <span class="person" [title]="session.name()">{{ session.name() }}</span>
       <button
         type="button"
@@ -71,13 +100,27 @@ const CONTROL_ROOM = 'control-room';
       </button>
     </ng-template>
     @if (dashboard.view() === 'ready') {
-    <hx-web-layout
-      appTitle="partition"
-      brandIcon="favicon.svg"
-      statusBarBrand="partition"
-      [navGroups]="navGroups"
-      [topbarActions]="topbarActions()"
-    />
+      <hx-web-layout
+        appTitle="partition"
+        brandIcon="favicon.svg"
+        statusBarBrand="partition"
+        [navGroups]="navGroups"
+        [topbarActions]="topbarActions()"
+        [statusBarNote]="connectionNote()"
+        [statusBarTone]="lost() ? 'danger' : 'neutral'"
+        [statusBarVersions]="versions()"
+      >
+        <ng-container hxStatusBarEnd>
+          <hx-status-item>{{ slots() }}</hx-status-item>
+          @if (differing(); as differing) {
+            <hx-status-item tone="warn" [title]="differing.detail">
+              <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>&nbsp;{{
+                differing.words
+              }}
+            </hx-status-item>
+          }
+        </ng-container>
+      </hx-web-layout>
     } @else {
       <app-gate />
     }
@@ -89,14 +132,79 @@ export class App {
   protected readonly session = inject(Session);
   protected readonly dashboard = inject(DashboardStore);
   private readonly person = viewChild.required<TemplateRef<unknown>>('person');
+  private readonly connectionNote = viewChild.required<TemplateRef<unknown>>('connection');
+  private readonly now = injectNow();
+  protected readonly lost = computed(() => this.dashboard.connection() === 'lost');
+  protected readonly connectionWords = computed(() => {
+    switch (this.dashboard.connection()) {
+      case 'live':
+        return 'Live';
+      case 'connecting':
+        return 'Reconnecting';
+      case 'lost':
+        return `Connection lost, state from ${relative(this.dashboard.stateAt(), this.now())}`;
+    }
+  });
+  /** The slots in use of all workers the state names. */
+  protected readonly slots = computed(() => {
+    const workers = this.dashboard.state()?.workers ?? [];
+    const sum = (of: (w: (typeof workers)[number]) => number) =>
+      workers.reduce((total, w) => total + of(w), 0);
+    return `${sum((w) => w.used)} of ${sum((w) => w.slots)} slots in use`;
+  });
+  protected readonly versions = computed<HxStatusBarVersion[]>(() => {
+    const version = this.dashboard.state()?.dispatcher_version;
+    return version ? [{ label: 'dispatcher', value: version }] : [];
+  });
+  /** The warning about workers that run another version than the dispatcher; none without one. */
+  protected readonly differing = computed(() => {
+    const workers = this.dashboard.state()?.workers ?? [];
+    const found = workers.filter((w) => w.version_differs);
+    if (!found.length) {
+      return null;
+    }
+    // Two users may give a worker the same name.
+    const names = found.map((w) =>
+      workers.some((o) => o !== w && o.name === w.name) ? `${w.user}/${w.name}` : w.name,
+    );
+    return {
+      words: `${names.join(', ')} ${found.length === 1 ? 'runs' : 'run'} another version`,
+      detail: found.map((w, i) => `${names[i]}: ${w.version ?? 'unknown'}`).join(', '),
+    };
+  });
   protected readonly navGroups: HxNavGroup[] = [
     {
       items: [
-        { label: 'Control room', icon: 'pi pi-home', path: CONTROL_ROOM, routerLink: '/' },
-        { label: 'Board', icon: 'pi pi-objects-column', path: 'board', routerLink: '/board' },
-        { label: 'Workers', icon: 'pi pi-server', path: 'workers', routerLink: '/workers' },
-        { label: 'Dashboard', icon: 'pi pi-chart-line', path: 'dashboard', routerLink: '/dashboard' },
-        { label: 'Settings', icon: 'pi pi-cog', path: 'settings', routerLink: '/settings' },
+        {
+          label: 'Control room',
+          icon: 'pi pi-home',
+          path: CONTROL_ROOM,
+          routerLink: '/',
+        },
+        {
+          label: 'Board',
+          icon: 'pi pi-objects-column',
+          path: 'board',
+          routerLink: '/board',
+        },
+        {
+          label: 'Workers',
+          icon: 'pi pi-server',
+          path: 'workers',
+          routerLink: '/workers',
+        },
+        {
+          label: 'Dashboard',
+          icon: 'pi pi-chart-line',
+          path: 'dashboard',
+          routerLink: '/dashboard',
+        },
+        {
+          label: 'Settings',
+          icon: 'pi pi-cog',
+          path: 'settings',
+          routerLink: '/settings',
+        },
       ],
     },
   ];

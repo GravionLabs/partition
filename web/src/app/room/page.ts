@@ -27,14 +27,8 @@ export function injectRepoFilter() {
 /** The time of the dispatcher, whose times the pages show; call it in an injection context. */
 export function injectNow(): Signal<number> {
   const store = inject(DashboardStore);
-  const readAt = computed(() => store.state()?.read_at);
-  /** How far the clock of the dispatcher is ahead of this one. */
-  const skew = computed(() => {
-    const at = readAt();
-    return at ? Date.parse(at) - Date.now() : 0;
-  });
   const tick = signal(Date.now());
   const timer = setInterval(() => tick.set(Date.now()), tickEvery);
   inject(DestroyRef).onDestroy(() => clearInterval(timer));
-  return computed(() => tick() + skew());
+  return computed(() => tick() + store.skew());
 }
