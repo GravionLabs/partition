@@ -541,6 +541,8 @@ A candidate that passed, or that a person approved with its faults, gets a pull 
 
 ## The reaction loop
 
+The type, key and payload of every event a flow decides on or records are in the [reference of events](events.md).
+
 The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a notification was lost. For each item with an event after its processed position it calls `Decide` for each event in order.
 
 - **One transaction per event**: the step change, the enqueued jobs, the appended events and the new processed position. A failure enqueues nothing, and the event is handled again.

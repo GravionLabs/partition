@@ -20,7 +20,13 @@ export const pages = {
   read: 'The state and the event stream a display reads, and its token.',
   store: 'The event log, items, jobs and leases in Postgres, and their guarantees.',
   security: 'What partition enforces at each trust boundary, and what it does not.',
+  events: 'Every event type, with its source, key, payload, writer and reader.',
+  endpoints: 'Every HTTP route of the dispatcher, who may call it and its schemas.',
+  'mcp-tools': 'The tools of partition mcp, whether each reads or writes and what it calls.',
 };
+
+/** The pages the sidebar groups as reference. */
+export const references = ['events', 'endpoints', 'mcp-tools'];
 
 /** The pages whose file is not docs/<name>.md, from the root of the repository. */
 export const sources = { glossary: 'GLOSSARY.md' };

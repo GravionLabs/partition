@@ -111,6 +111,29 @@ Two branches built side by side can take the same number, and git sees no confli
 | `notify_position` | one row: the stream position up to which the log was read for handovers (migration `0007`) |
 | `settings` | the current [settings](#settings): repository or user and worker (none for the instance), name, JSON value (migration `0014`) |
 
+How the tables relate. A solid line is a foreign key; a dashed line names a row by a repository and a number, which no constraint holds. `partition_migrations`, `settings`, `viewer_position` and `notify_position` stand alone: a setting names its user and worker by name.
+
+```mermaid
+erDiagram
+    users ||--o{ user_repos : "may take jobs of"
+    users ||--o{ workers : has
+    users ||--o{ read_tokens : has
+    users ||--o{ user_accounts : "is linked to"
+    users |o--o{ items : owns
+    workers ||--o{ leases : holds
+    river_job ||--o{ leases : "is leased as"
+    workers |o--o{ notify_cases : "is silent in"
+    events ||--o| event_stream : "has a position as"
+    items |o..o{ events : "has"
+    items ||..o{ river_job : "has"
+    items ||..o{ leases : "has"
+    items |o..o| issue_blockers : "of its issue"
+    partition_migrations
+    settings
+    viewer_position
+    notify_position
+```
+
 ## Pauses
 
 A pause is no table but two events of the dispatcher of no item, `dispatch.paused` and `dispatch.unpaused`, with `repo` (none for the instance), `reason` (of a pause, where given), `by`, the user who made the change, and `via`, `web` for a change on the [web listener](read.md) and left out for the command line. Of the events of one scope the last one counts. The key is `pause/<repo>/<position of the pause event before>`.
