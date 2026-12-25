@@ -21,10 +21,15 @@ const formerSuffix = ".paths"
 // recorded reads the record; a worker whose configuration came from no file
 // has none.
 func (w *Worker) recorded() ([]places, error) {
-	if w.config.source == "" {
+	return readRecord(w.config.source)
+}
+
+// readRecord reads the record beside the configuration file source.
+func readRecord(source string) ([]places, error) {
+	if source == "" {
 		return nil, nil
 	}
-	data, err := os.ReadFile(w.config.source + formerSuffix)
+	data, err := os.ReadFile(source + formerSuffix)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
