@@ -100,6 +100,9 @@ fi
 # changes the networks of the machine, upon which Chrome gives up every request
 # that is open (ERR_NETWORK_CHANGED). The browser tests of other packages would
 # fail by it.
+#
+# Its heavy tests take turns with those of other runs on the machine
+# (docs/running.md), and the wait counts against its time limit.
 listed=$(go list "${packages[@]}")
 beside=() alone=()
 while IFS= read -r package; do
@@ -113,6 +116,6 @@ if [[ ${#beside[@]} -gt 0 ]]; then
 	go test -race -timeout 30m "${beside[@]}" || failed=1
 fi
 if [[ ${#alone[@]} -gt 0 ]]; then
-	go test -race -timeout 30m "${alone[@]}" || failed=1
+	go test -race -timeout 60m "${alone[@]}" || failed=1
 fi
 exit "$failed"
