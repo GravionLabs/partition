@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -303,5 +304,49 @@ func TestAViewerThatIsDownHoldsNoTransactionAndDoesNotSlowTheLoop(t *testing.T) 
 	e.react()
 	if job := e.take(); job.Item != ref(7) {
 		t.Errorf("job %+v", job)
+	}
+}
+
+// The links of the web app into the viewer (web/src/app/item/logs.ts) search
+// the fields and values of web/src/testing/log-search.json: the lines must
+// have them.
+func TestTheSearchesOfTheWebAppFindTheLines(t *testing.T) {
+	data, err := os.ReadFile("../../web/src/testing/log-search.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want struct {
+		Item struct {
+			Repo   string
+			Number int
+			Search string
+		}
+		Session struct {
+			Job    int64
+			Search string
+		}
+	}
+	if err := json.Unmarshal(data, &want); err != nil {
+		t.Fatal(err)
+	}
+	s, viewer := shipper(t)
+	line := viewerLine(store.StreamEvent{Event: store.Event{
+		Source: store.SourceDispatcher, Key: "k", Type: store.EventJobLeased,
+		Item:    &store.ItemRef{Repo: want.Item.Repo, Number: want.Item.Number},
+		Payload: json.RawMessage(fmt.Sprintf(`{"job":%d}`, want.Session.Job)),
+	}})
+	line.Message = "searched"
+	if err := s.Deliver(context.Background(), []logs.Line{line}); err != nil {
+		t.Fatal(err)
+	}
+	sent := viewer.Lines("searched")
+	if len(sent) != 1 {
+		t.Fatalf("lines %v", sent)
+	}
+	for _, search := range []string{want.Item.Search, want.Session.Search} {
+		field, _, _ := strings.Cut(search, " = ")
+		if got := fmt.Sprintf("%s = '%v'", field, sent[0][field]); got != search {
+			t.Errorf("the web app searches %q, the line has %q", search, got)
+		}
 	}
 }

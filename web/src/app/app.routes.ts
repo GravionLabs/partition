@@ -43,6 +43,11 @@ export const routes: Routes = [
       { path: '', component: ControlRoom, title: 'Control room' },
       // Every other page loads its code when it is opened; PageLoad says so.
       {
+        path: 'first-steps',
+        loadComponent: () => import('./room/first-steps').then((m) => m.FirstSteps),
+        title: 'First steps',
+      },
+      {
         path: 'board',
         loadComponent: () => import('./room/board').then((m) => m.Board),
         title: 'Board',
