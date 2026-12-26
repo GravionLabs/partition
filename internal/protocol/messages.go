@@ -301,6 +301,8 @@ type PullRequestResult struct {
 	// asks for it. No result is refused for it, so it may have another shape on
 	// the wire.
 	Reproduction json.RawMessage `json:"reproduction,omitempty"`
+	// ConflictFiles are the files that conflicted, see WithConflictFiles.
+	ConflictFiles []string `json:"conflict_files,omitempty"`
 }
 
 // Reproduction is the test that fails without the fix of a bug, or why the bug
@@ -493,6 +495,8 @@ type ReleaseCheckPoint struct {
 type CommitsResult struct {
 	Branch     string `json:"branch"`
 	HeadCommit string `json:"head_commit"`
+	// ConflictFiles are the files that conflicted, see WithConflictFiles.
+	ConflictFiles []string `json:"conflict_files,omitempty"`
 }
 
 func (RegisterRequest) definition() string   { return "register.schema.json#/$defs/request" }
