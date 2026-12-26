@@ -1,3 +1,4 @@
+import { chooseRegion } from '../room/region';
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -122,6 +123,7 @@ afterEach(() => {
   TestBed.inject(Follower).stop();
   element.remove();
   vi.useRealTimers();
+  chooseRegion('auto');
 });
 
 describe('the list of items', () => {
@@ -335,17 +337,22 @@ describe('the list of items', () => {
     expect(params().has('page')).toBe(false);
   });
 
-  it('writes the range of a page in English with a German browser', async () => {
+  it('writes the range of a page with German figures with a German browser', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
     await render('/items', many());
     const range = () => clean(page().querySelector('.range')!);
 
-    expect(range()).toBe('1 - 50 of 2,000');
+    expect(range()).toBe('1 - 50 of 2.000');
     // The report of Helix, which writes 2000, is off.
     expect(table().querySelector('.hx-paginator-report')).toBeNull();
 
     await press('Next page');
+    expect(range()).toBe('51 - 100 of 2.000');
+
+    // Another region counts at once.
+    chooseRegion('en-US');
+    await settle();
     expect(range()).toBe('51 - 100 of 2,000');
   });
 

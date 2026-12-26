@@ -1,4 +1,4 @@
-import { dateParts, number } from './format';
+import { dateParts, figureLocale, number, numericDate } from './format';
 
 const units: [number, string][] = [
   [86_400, 'd'],
@@ -23,37 +23,44 @@ export function relative(from: number, now: number): string {
   return ahead > 0 ? `in ${span(from, now)}` : `${span(from, now)} ago`;
 }
 
-const twoDigits = {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-} as const;
 /** `h23`: midnight is 00, not 24. */
 const clock = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
 
-/** The date alone in the time zone of the browser: "25.12.2026". */
-export function date(time: number): string {
-  const part = dateParts(time, twoDigits);
-  return `${part('day')}.${part('month')}.${part('year')}`;
+/**
+ * The time of day as the region has it: of 24 hours, "17:17", or of 12 with the English AM and PM,
+ * "05:17 PM".
+ */
+function timeWords(time: number, seconds = false): string {
+  const region = new Intl.DateTimeFormat(figureLocale(), {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const twelve = ['h11', 'h12'].includes(region.resolvedOptions().hourCycle ?? '');
+  const part = dateParts(time, {
+    ...clock,
+    hourCycle: twelve ? 'h12' : 'h23',
+    second: '2-digit',
+  });
+  const parts = region.formatToParts(time);
+  const between = parts[parts.findIndex((p) => p.type === 'hour') + 1]?.value;
+  // A word between them, such as "h", is not English.
+  const colon = between && !/\p{L}/u.test(between) ? between : ':';
+  const figures = [part('hour'), part('minute'), ...(seconds ? [part('second')] : [])].join(colon);
+  return twelve ? `${figures} ${part('dayPeriod')}` : figures;
 }
+
+/** The date alone in the time zone of the browser: "25.12.2026". */
+export const date = (time: number) => numericDate(time);
 
 /** Date and time in the time zone of the browser: "25.12.2026, 17:17:44". */
-export function exact(time: number): string {
-  const part = dateParts(time, { ...twoDigits, ...clock, second: '2-digit' });
-  return `${part('day')}.${part('month')}.${part('year')}, ${part('hour')}:${part('minute')}:${part('second')}`;
-}
+export const exact = (time: number) => `${date(time)}, ${timeWords(time, true)}`;
 
 /** The time of day alone: "17:17". */
-export function timeOfDay(time: number): string {
-  const part = dateParts(time, clock);
-  return `${part('hour')}:${part('minute')}`;
-}
+export const timeOfDay = (time: number) => timeWords(time);
 
-/** The day alone, with its weekday: "Friday, 25.12.2026". */
-export function day(time: number): string {
-  const part = dateParts(time, { ...twoDigits, weekday: 'long' });
-  return `${part('weekday')}, ${part('day')}.${part('month')}.${part('year')}`;
-}
+/** The day alone, with its English weekday: "Friday, 25.12.2026". */
+export const day = (time: number) =>
+  `${dateParts(time, { weekday: 'long' })('weekday')}, ${date(time)}`;
 
 /** The weekday ("mon") and time of day ("17:17") of an instant in a zone, as a schedule writes them. */
 export function wallClock(at: number, timeZone: string): { day: string; time: string } | undefined {

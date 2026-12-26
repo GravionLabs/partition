@@ -496,7 +496,7 @@ const address = /^(job|event)-\d+$/;
           } @else if (!entries().length) {
             <p>Nothing happened yet.</p>
           }
-          @for (group of days(); track group.day) {
+          @for (group of days(); track group.key) {
             <h3>{{ group.day }}</h3>
             <ol class="timeline">
               @for (entry of group.entries; track entry.id) {
@@ -794,17 +794,19 @@ export class ItemPage {
   );
   /** The entries under the day they happened on, the newest first. */
   protected readonly days = computed(() => {
-    const days = new Map<string, Entry[]>();
+    const days = new Map<string, { day: string; entries: Entry[] }>();
     for (const entry of this.entries()) {
-      const name = day(Date.parse(entry.time));
-      const entries = days.get(name);
-      if (entries) {
-        entries.push(entry);
+      const time = Date.parse(entry.time);
+      // Not the heading: it changes with the region, and a day drawn anew closes what is open.
+      const key = new Date(time).toDateString();
+      const group = days.get(key);
+      if (group) {
+        group.entries.push(entry);
       } else {
-        days.set(name, [entry]);
+        days.set(key, { day: day(time), entries: [entry] });
       }
     }
-    return [...days].map(([day, entries]) => ({ day, entries }));
+    return [...days].map(([key, group]) => ({ key, ...group }));
   });
   protected readonly bar = computed(() => {
     const item = this.item();
