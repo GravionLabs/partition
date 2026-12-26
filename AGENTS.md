@@ -52,7 +52,16 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/store.md`        | the store and its guarantees                 |
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |
-| `docs/running.md`      | running the dispatcher and workers           |
+| `docs/running.md`      | from nothing to a running instance, stop and remove, links to the pages below |
+| `docs/updating.md`     | backup, update, the way back, moving a worker |
+| `docs/items.md`        | a person and an item: ready mark, findings, take over, give back, take a merge back |
+| `docs/queue.md`        | pause, priority, slots, items in work, daily cost limit |
+| `docs/watching.md`     | state, health, coding agent, idle instance, notifications |
+| `docs/services.md`     | services, closed terminals, tmux             |
+| `docs/container.md`    | the dispatcher with Docker Compose           |
+| `docs/logs.md`         | the log server Seq                           |
+| `docs/releases.md`     | releases and candidates                      |
+| `docs/gate.md`         | the gate, its turn and what stopped runs leave |
 | `docs/web-app.md`      | the web app, its certificates and sign-in    |
 | `docs/tasks.md`        | tasks: sessions that deliver no issue        |
 | `docs/refinement.md`   | guide: refinement and project reviews; a test reads the lines of its example |
@@ -82,7 +91,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 
 ## Commands
 
-Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes, `deploy`, which waits for [its turn](docs/running.md#heavy-tests-take-turns), 60 (`-timeout` in `verify.sh`) and the job `verify` of CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
+Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes, `deploy`, which waits for [its turn](docs/gate.md#heavy-tests-take-turns), 60 (`-timeout` in `verify.sh`) and the job `verify` of CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |
@@ -99,7 +108,7 @@ Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -r
 
 `scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet` and `gofmt` run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/`, `schema/protocol/` or a Go file of `internal/protocol`, `internal/dispatcher` or `internal/flow` changes and built when a test needs it; the site in `site/` is tested and built when `site/`, `docs/`, `web/src/app/`, `README.md` or `GLOSSARY.md` changes. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
 
-A session runs `scripts/verify.sh --changed --local`, the gate `.agents/config.json` names. It leaves to the checks of the pull request: of a package reached only through the app embedded in `internal/web`, every test but those that use the app or a browser (`apps` in `scripts/changed-paths.json`, a new one is added there); `deploy` and `scripts` when they are reached only because they start the binary; and, for a change of only `*.spec.ts` files or `web/src/testing/`, every Go test but those a rule names. The rest is as with `--changed`, and the output names what is left and why ([running.md](docs/running.md#the-gate)).
+A session runs `scripts/verify.sh --changed --local`, the gate `.agents/config.json` names. It leaves to the checks of the pull request: of a package reached only through the app embedded in `internal/web`, every test but those that use the app or a browser (`apps` in `scripts/changed-paths.json`, a new one is added there); `deploy` and `scripts` when they are reached only because they start the binary; and, for a change of only `*.spec.ts` files or `web/src/testing/`, every Go test but those a rule names. The rest is as with `--changed`, and the output names what is left and why ([gate.md](docs/gate.md#the-gate)).
 
 `scripts/verify.sh` first installs, lints, tests and builds the web app; then, in `site/`, installs, tests and builds the site, whose build fails on a dead link or a missing picture; without Node.js it skips both and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
@@ -127,6 +136,7 @@ CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull re
 
 - Write everything in US English.
 - A new term goes into [GLOSSARY.md](GLOSSARY.md), and documents use its words.
+- A feature documents itself on the page of its subject, such as `docs/queue.md` or `docs/web-app.md`, not in `docs/running.md`, which only leads from nothing to a running instance.
 - Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set. Tests that need Postgres skip unless `PARTITION_TEST_DATABASE_URL` is set.
 - Run `scripts/verify.sh --changed --local` before a commit. Never use `--no-verify`. Everything runs before a merge into `main`, for a release and for a candidate.
 - Work in `web/`: follow [docs/STYLEGUIDE.md](docs/STYLEGUIDE.md) and the base guide it names; look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).

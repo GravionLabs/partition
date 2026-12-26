@@ -1,0 +1,209 @@
+# Updating and moving
+
+How a running instance gets a new version, how to go back and how a worker moves. Every command runs where [the guide to run it](running.md) keeps its files. A new installation is in [install from a release](running.md#install-from-a-release).
+
+### Back up the database
+
+partition has no backup format of its own: [`backup.command`](configuration.md#backup) of `partition.yaml` says how a backup is made. Run it by hand on `server`, with the database URL the dispatcher has:
+
+```sh
+export PARTITION_DATABASE_URL=…      # as for db migrate
+partition db backup                  # reads partition.yaml of this directory
+partition db backup --config /path/to/partition.yaml
+```
+
+The command runs in the directory of `partition.yaml`, writes to your terminal and ends with its exit status; the dispatcher goes on serving meanwhile. It cannot ask you for anything, such as a password. After 1 hour, or with Ctrl-C, its processes are killed and the run counts as failed. Without `backup.command` `db backup` says so and fails; it fails too when the run cannot be recorded in the database.
+
+`partition status` shows when the last good backup ended, or `none recorded`, and warns when it is older than [`backup.warn_after`](configuration.md#backup). The backup before a migration of an [exchange](#exchange-the-running-dispatcher) counts too. partition starts no backup on a time of its own.
+
+### Update
+
+With processes started with `--pid-file`, [one command](#update-with-one-command) updates a machine. A running dispatcher can also [exchange itself](#exchange-the-running-dispatcher) instead of steps 2, 4 and 5 below.
+
+**Update the dispatcher first, then the workers.** A new dispatcher takes the messages of older workers; an older dispatcher ignores what it does not know, for example the [shares](worker.md#shares) of a worker. After an update, [`partition status`](watching.md#read-the-state) shows the version of the dispatcher and of each worker, and which workers differ. This is the one rule for the order; other pages link here.
+
+1. Ctrl-C in each worker terminal, and wait until it says `Stopped.`, so running sessions report to the dispatcher that gave them out.
+2. Ctrl-C in the dispatcher terminal.
+3. On `server`, [install](running.md#install-from-a-release) the new version and take [its files of `deploy/`](running.md#the-files-of-deploy). Copy `deploy/.env` into the new `deploy/`, and your own files beside `deploy/` into the new directory: `partition.yaml` and the files it names by a relative path, `dispatcher.crt`, `dispatcher.key`, and, if you have them, `worker.yaml`, the token files and the [certificates for browsers](web-app.md#certificates-for-browsers). `cp -p` keeps the mode 0600 of keys and tokens. Change full paths in these files that still point to the old directory. Steps 4 to 6 run in the new directory. With a binary built from the repository the directory stays the same, and there is nothing to copy. The database volume stays, as long as the folder is still called `deploy`. A running Postgres needs nothing.
+4. `partition db migrate`, then `partition config check partition.yaml`.
+5. Start the [dispatcher](running.md#5-start-the-dispatcher-on-server).
+6. On each worker machine, install the same version and start the [worker](running.md#6-start-the-workers) in the directory that holds its `worker.yaml` and token file. If you take the files of `deploy/` there too, copy these two into the new directory first.
+
+A worker started with `--pid-file` need not be stopped in step 1 when the new version replaces its binary in place and it stays in its directory, and the update needs no other order (see the exceptions): after the dispatcher runs again, install on its machine and run `partition restart --pid-file worker.pid`. It lets its sessions end and goes on in the same terminal ([what you see](worker.md#exchange-for-the-installed-binary)). Such a worker goes on running during step 2, and a session whose heartbeat is not answered for 15 minutes, for a worker of 0.10.0 or before 90 s, is stopped: before step 2, [`pause`](queue.md#pause) and wait until [`partition status`](watching.md#read-the-state) shows no running session, and `unpause` after step 5.
+
+Exceptions:
+
+- **From a version without `inherit`.** After the update a session no longer gets the whole environment of the worker, only a [default list](worker.md#environment-of-a-session), so a build or a login that needs another variable fails until you name it in `inherit` of `worker.yaml`. After you installed the new version, run `partition worker --check` with the arguments of the worker to see what is held back. An older worker refuses the key, so it cannot be started with it: add it once the new version is installed. A worker reads the file only at its start or exchange, so after a change of a running new worker, run `partition restart --pid-file worker.pid` or stop and start it. Remove the key before you go back.
+- **From a version without the kind of an item (before migration `0008`).** The dispatcher must be stopped (step 2) and the database dumped before step 4. An older binary does not run on the new schema, so the dump is the only way back. Dump while Postgres runs, from the directory of `deploy/`, into a file with mode 0600 outside the repository:
+
+  ```sh
+  (umask 077 && docker compose --file deploy/compose.yaml exec -T postgres \
+    pg_dump -U partition --format=custom partition > partition.dump)
+  ```
+
+- **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6 or later.
+- **From a version that found the GitHub App by itself.** Older versions read the app from a default file or from environment variables under older names. Neither is read any more, and the dispatcher does not start without an app named in one of three ways: `github.app_id` and `github.app_key_file`, `github.app_config` naming a JSON file with them, or the variables `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE`, which come before the file ([configuration.md](configuration.md#keys)). Set one of these before step 4; a key file that others can read is refused, so `chmod 600` it.
+
+### Update with one command
+
+`partition update --restart <pid file>...` installs the release and then has the processes of the pid files go on as it, one after the other in the order of the arguments. It asks the next one only when the pid file of the one before names the new version. **The default order is the dispatcher first, then the workers**, as under [update](#update); where the notes of a release or an exception there ask for another one, give the files in that order.
+
+It needs, on each machine:
+
+- `partition` installed [from a release](running.md#with-partition-update), and every process started from that binary with `--pid-file`;
+- on `server`, [`backup.command`](configuration.md#backup) in `partition.yaml`, for a release with migrations.
+
+It acts on the processes of the machine it runs on only. A process of a version that cannot do this yet (no `<pid file>.state` beside its pid file) is exchanged too, but the command knows less about it: it cannot show what it waits for or see a refusal (its terminal does), applies no limit, and, when the process ends, puts nothing back. The command itself is that of the installed binary: to get `--restart` the first time, run `partition update` alone, then `partition update --restart …`.
+
+A process is one of two kinds, and the command treats each in its own way:
+
+- **Started by hand** in a terminal: without `PARTITION_SERVICE` in its environment.
+- **Of a service:** its unit or property list sets `PARTITION_SERVICE`, `systemd:<unit>` (such as `systemd:partition-worker.service`) or `launchd:<label>`. `dispatch` and `worker` refuse another value at the start, and a worker does not hand it on to its sessions. Nothing is guessed: a service without the variable counts as started by hand, and the command would start a second process beside the one of the manager.
+
+**`server`**, with its dispatcher and its worker, each in its own terminal, started as in steps [5](running.md#5-start-the-dispatcher-on-server) and [6](running.md#6-start-the-workers) with one flag more:
+
+```sh
+partition dispatch … --pid-file dispatcher.pid        # terminal of the dispatcher
+partition worker … --pid-file worker.pid              # terminal of the worker
+```
+
+In a third terminal, in the same directory:
+
+```sh
+partition update --check                                        # what is installed and what is there
+partition update --restart dispatcher.pid worker.pid            # or with --version 0.2.0
+partition status --dispatcher https://<server name>:8443 …      # all have the new version
+```
+
+The dispatcher [exchanges itself](#exchange-the-running-dispatcher), with backup and migration; then the worker pulls no more, lets its sessions end and goes on as the new version. Both stay in their terminals, or their services, with their process ids. A service is updated with the same command: give it the pid files its processes were started with.
+
+**A second machine**, after `server`, with its worker started with `--pid-file worker.pid`; name the version `server` got:
+
+```sh
+partition update --version 0.2.0 --restart worker.pid
+```
+
+**While it waits** it says for what, such as `waiting for 2 sessions to end`. Ctrl-C ends the command and nothing else: the sessions go on, the new binary stays installed, a process already asked still goes on as it when it is ready, and the command lists which process has which version. Run it again to go on; processes that have the version are left alone.
+
+**Going back.** `--limit` (3 minutes by default) is the time a process has to come up once it left the old version; waiting for sessions does not count.
+
+| What happens | What the command does |
+| :-- | :-- |
+| The checks of a process refuse the new version, or its backup or migration fails | the process goes on as before; the version before is put back; nothing after it is asked |
+| A process started by hand ends, or does not come up within the limit | it is stopped if it still runs, the version before is put back and the process is started on it, with its arguments and directory, **in the terminal of the command**, which it takes over |
+| A process of a service does not come up within the limit, also when it ended and its manager started it again | the service is stopped through its manager, the version before is put back and the manager starts it; the command starts no process itself. A start of the manager that comes up with the new version within the limit counts as up |
+| The manager cannot stop the service | nothing is put back or started; the command names the steps by hand |
+| The same after a migration ran that the version before runs on ([marked compatible](store.md#compatible-migrations) with it) | as in the two rows above; no backup is restored, the database stays migrated |
+| The same after another migration, whichever process fails | nothing is put back or started; a service that did not come up is stopped, so that its manager starts nothing either; it names the migrations, the backup command and the steps of [the way back](#the-way-back) |
+
+The commands of the managers, which the command runs and names when it cannot:
+
+| | stop | start |
+| :-- | :-- | :-- |
+| systemd | `systemctl --user stop <unit>` | `systemctl --user reset-failed <unit>`, then `systemctl --user start <unit>` |
+| launchd | `launchctl bootout gui/<uid>/<label>` | `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/<label>.plist` |
+
+Processes exchanged before the one that failed keep the new version until you ask them with `partition restart`; the command names them. It never starts a process that did not run when it was called, and a pid file without a running process is refused before anything is installed. On Linux the process is started with the environment it had; on macOS with that of the command, so set there what the process needs.
+
+The [files of `deploy/`](running.md#the-files-of-deploy) stay as they are: the command replaces the binary only. When a release changes them, or for an exception under [update](#update), take the steps there.
+
+### Exchange the running dispatcher
+
+Start the dispatcher with `--pid-file`, as a worker, and name a command that backs up the database in `partition.yaml` ([configuration.md](configuration.md#backup)):
+
+```yaml
+backup:
+  command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition-before-update.dump
+```
+
+```sh
+partition dispatch … --pid-file dispatcher.pid     # step 5, one flag more
+partition update                                   # or install by hand
+partition restart --pid-file dispatcher.pid        # in another terminal
+```
+
+The pid file is written once the listeners are open. The new version must replace the file the dispatcher was started from, and it runs in the same directory with the same flags, `partition.yaml` and environment. Then:
+
+1. **Checks, while it goes on serving.** It runs the installed binary with `version`, `config check` with its own `partition.yaml` and `db pending`, which names the missing migrations. When a check fails, when the database has migrations the installed binary does not know and that are not [marked compatible](store.md#compatible-migrations) with it, or when migrations are missing and `partition.yaml` had no `backup.command` at the start, it says why and nothing changes.
+2. **It stops serving.** Workers keep their sessions and try again.
+3. **Only with missing migrations:** it runs `backup.command`, at most 60 s, [recorded](#back-up-the-database) as a backup by hand is, and then `db migrate` of the installed binary, which has to end within 75 s after the stop, and has 10 s in any case. When the command or the migration fails, or the backup cannot be recorded, nothing is migrated, and it serves again as the old version on the old schema.
+4. **It replaces itself** with the installed binary (`exec`); process id and terminal stay. The log says `serving again` with the time `without_service`, also when it goes on as the old version.
+
+A worker gives a session up after 15 minutes without an answered heartbeat, and it sends one every 30 s, one that is not answered again after 5 s; after the start the dispatcher [spares the leases](protocol.md#leases-and-outages), so an exchange costs no session. A worker of 0.10.0 or before gives a session up after 90 s: for it a time without service below a minute costs no session, a backup that comes near its 60 s can. The dispatcher does not take its time limits from your database, so try how long the command takes. Workers of a version before this one send the next heartbeat only after 30 s and may give a session up after 30 s without service.
+
+The command has to fail when the backup fails, and it writes the file itself: its output is dropped. In a pipe, `/bin/sh` takes the status of the last command only. Each exchange with migrations runs it again, so write a new file or keep the one before (`partition-$(date +%F-%H%M).dump`).
+
+#### The way back
+
+When every migration since the old version is [marked compatible](store.md#compatible-migrations) with it, which an update that skipped a release usually is not, it runs on the new schema: `partition update --back` and a restart are all, and nothing is lost. With `PARTITION_DATABASE_URL` set, as on `server`, `update --back` asks the kept binary first, and changes nothing when it cannot run on the database; it names the migrations and `backup.command`, read from `partition.yaml` of the current directory. Without the variable, as on a worker machine, it goes back unchecked and says so. A kept version from before `db pending` cannot be asked: unset the variable after the database is restored.
+
+Otherwise the old binary does not run any more, and does not start on a schema with migrations it does not know. Stop the dispatcher, restore the dump of before the migration, which loses what happened since, and put the old binary back (`partition update --back`):
+
+```sh
+docker compose --file deploy/compose.yaml exec -T postgres \
+  pg_restore -U partition --dbname=partition --clean --if-exists --single-transaction < partition-before-update.dump
+```
+
+`--clean` drops what the dump holds before it creates it. A migration may have added objects the dump does not know; then drop and create the database first (`dropdb`, `createdb` in the same container) and restore without `--clean`.
+
+### Move a worker
+
+To another terminal or pane of the same machine: Ctrl-C, wait for `Stopped.`, start the same command there.
+
+To another machine: stop the worker, install the same version there with its files of `deploy/`, copy `worker.yaml` and adjust `name`, `tags`, `repositories` and `accounts`, then make a token for it on `server` and stop the old one:
+
+```sh
+(umask 077; partition token create alice desktop > desktop.token)
+partition token revoke alice laptop
+```
+
+Commits a session had not pushed stay on the old machine, on [kept branches](worker.md#kept-branches). Do not run two workers with one token: the dispatcher takes them for one.
+
+An admin does the same in the [web app](web-app.md#add-and-remove-workers).
+
+`token create` with the name of an existing worker replaces its token. The running worker is refused at its next request: it drops its sessions without reporting them, and ends.
+
+## Take the settings over into the store
+
+A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. The settings moved so far are `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`; a file without these keys needs only step 1. A key imported by an earlier release is deleted from the file already. The user of `--by` must exist, and each user of a repository needs its grant (`partition user grant`), since an imported repository is switched on.
+
+1. Keep a copy of `partition.yaml`, back up the database, install the new version and run `partition db migrate`. The running dispatcher goes on with what it read at start.
+2. Run `partition config import partition.yaml --by <user>`. It writes the settings that moved, as events of that user, all of them or none, and names the keys to delete. It does not change the file. It is refused for a setting the store holds already: then the store's value holds; compare it with `partition settings show`.
+3. Check with `partition settings show`, delete the named keys and run `partition restart --pid-file <file>`. The dispatcher prints the limit when it serves again; `partition status` shows what holds for each worker.
+
+Do not delete a key before its import: the file would be accepted and the dispatcher would run without the setting. An exchange with a file that still has the key is refused and changes nothing.
+
+The way back to the version before needs the kept copy of the file: put it back, then install the version before (`partition update --back`, then `partition restart --pid-file <file>`). The changes of these settings made in the store since the import are lost to that version; add them to the file by hand.
+
+## The old names of the labels
+
+The labels `agent:auto`, `agent:plan` and `agent:proposal` are now `partition:auto`, `partition:plan` and `partition:proposal`. An update changes nothing: in each repository [both names count](configuration.md#the-old-names-of-the-labels) until a person ends its changeover.
+
+Change over one repository after the other, on `server`, with `PARTITION_DATABASE_URL` set and your own `gh` login, which needs write access to the repository:
+
+1. Correct the documents outside partition that name `agent:auto`, such as a decision record or a prompt of another repository, and whatever else reads the old names. A person does this first; the command changes no document.
+2. Change the repository over:
+
+   ```sh
+   partition labels rename <owner/repo> --by <user>
+   ```
+
+   It shows what it will do and does it after a yes, or with `--yes`. A label that has only the old name is renamed on GitHub, so every issue has the new name at once. Where both labels exist, each issue with the old one gets the new one too, also a closed one, and is named. A new label of which neither name exists is created. The accept label and the plan label of the repository are set to the new names when they had an old one, also an accept label that came from the instance, whose own setting stays. No label is deleted, and no issue is withdrawn or accepted again.
+3. If the command was interrupted, run it again. It does what is left, and after a finished run it says that there is nothing to change.
+4. Where both labels existed, delete the old one on GitHub after step 2: each of its issues has the new one by then.
+5. End the changeover, after which only the new names count in the repository:
+
+   ```sh
+   partition labels rename --end <owner/repo> --by <user>
+   ```
+
+   It names the open issues that still have an old label and stops, also for one that has the new one too; take the old label off them, or run step 2 again for those that lack the new one. With `--force` it ends it anyway, and an issue that has only an old accept label is then withdrawn. It asks like step 2.
+6. Once every repository is changed over, set the accept label of the instance with `partition settings labels --accept partition:auto --by <user>` if it had the old name. `partition settings repo set <owner/repo> --inherit accept-label --by <user>` lets a repository take it from the instance again.
+
+The way back, while the changeover of the repository has not ended:
+
+```sh
+partition labels rename --back <owner/repo> --by <user>
+```
+
+It renames the labels to the old names, or where both exist gives the issues with the new one the old one too, and sets the accept label and the plan label of the repository back. It creates and deletes no label. partition goes on writing the new names, so a new label can appear again; it counts all the same. After the end, `partition settings repo set <owner/repo> --old-labels-ended=false --by <user>` lets the old names count again, and `--back` works then. An issue that was withdrawn at the end is accepted again once one of the names of its accept label counts.

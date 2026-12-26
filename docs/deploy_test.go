@@ -23,11 +23,11 @@ func TestTheWebAppHasOneDefaultPort(t *testing.T) {
 	count := 0
 	for _, path := range []string{
 		"../deploy/compose.dispatcher.web.yaml", "../deploy/compose.demo.yaml",
-		"../deploy/.env.example", "../deploy/service.env.example", "running.md", "web-app.md",
+		"../deploy/.env.example", "../deploy/service.env.example", "running.md", "services.md", "container.md", "web-app.md",
 	} {
 		for _, m := range named.FindAllStringSubmatch(read(t, path), -1) {
 			// The guide says how to keep the port the default was before.
-			if m[4] == "8444" && path == "running.md" {
+			if m[4] == "8444" && path == "container.md" {
 				continue
 			}
 			count++
@@ -51,7 +51,10 @@ func TestTheWebAppHasOneDefaultPort(t *testing.T) {
 func TestTheEnvExampleHasEveryOptionalVariableOfTheGuide(t *testing.T) {
 	t.Parallel()
 	// The variables of Keycloak stand with the sign-in.
-	guide := read(t, "running.md") + read(t, "web-app.md")
+	var guide string
+	for _, page := range []string{"running.md", "container.md", "logs.md", "web-app.md"} {
+		guide += read(t, page)
+	}
 	example := read(t, "../deploy/.env.example")
 	files, err := filepath.Glob("../deploy/compose*.yaml")
 	if err != nil {
@@ -84,14 +87,14 @@ func TestTheEnvExampleHasEveryOptionalVariableOfTheGuide(t *testing.T) {
 
 func TestTheGuideNamesTheVariablesOfTheServices(t *testing.T) {
 	t.Parallel()
-	guide := read(t, "running.md")
+	guide := read(t, "services.md")
 	variables := regexp.MustCompile(`(?m)^([A-Z_]+)=`).FindAllStringSubmatch(read(t, "../deploy/service.env.example"), -1)
 	if len(variables) == 0 {
 		t.Fatal("service.env.example sets no variable")
 	}
 	for _, m := range variables {
 		if !strings.Contains(guide, "| `"+m[1]+"` |") {
-			t.Errorf("docs/running.md has no line for %s of service.env", m[1])
+			t.Errorf("docs/services.md has no line for %s of service.env", m[1])
 		}
 	}
 }

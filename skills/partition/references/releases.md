@@ -4,7 +4,7 @@ On the machine of the dispatcher, with `PARTITION_DATABASE_URL` set, unless a ro
 
 ## Releases
 
-A release takes one commit of the base of a repository with a `release` section ([releases](https://github.com/GravionLabs/partition/blob/main/docs/running.md#releases), [the section](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#releases)). Read `status` before every other step.
+A release takes one commit of the base of a repository with a `release` section ([releases](https://github.com/GravionLabs/partition/blob/main/docs/releases.md#releases), [the section](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#releases)). Read `status` before every other step.
 
 | Command | When to use it |
 | :-- | :-- |
@@ -13,7 +13,7 @@ A release takes one commit of the base of a repository with a `release` section 
 | `partition release approve <user> <owner/repo> <candidate>` | a candidate waits and the person has judged what was tried and what was not; partition then merges it into the default branch |
 | `partition release continue <owner/repo>` | the release is in `asking` and the reason it gives has been dealt with |
 | `partition release stop <owner/repo>` | the release shall end without being released; its pull request is closed and its branch deleted |
-| `partition release withdraw --reason <text> <owner/repo> <version>` | a published release must not be installed any more ([withdraw a release](https://github.com/GravionLabs/partition/blob/main/docs/running.md#withdraw-a-release)); on any machine, without the database, with the person's `gh` login |
+| `partition release withdraw --reason <text> <owner/repo> <version>` | a published release must not be installed any more ([withdraw a release](https://github.com/GravionLabs/partition/blob/main/docs/releases.md#withdraw-a-release)); on any machine, without the database, with the person's `gh` login |
 
 `withdraw` shows what it will write and asks. Without `--yes` and with `< /dev/null` it shows this and writes nothing. `--issue <n>` names the open issue that has the fault already.
 
@@ -46,7 +46,7 @@ To refine several issues in one run, with `refine start`, `show` and `discard`: 
 
 ## Notifications
 
-The dispatcher sends a short message when an item needs a person ([notifications](https://github.com/GravionLabs/partition/blob/main/docs/running.md#notifications)). It is off without `notify.url_file` in `partition.yaml`, which it reads at its start; a change of the file takes a restart of the dispatcher, with a yes of its own.
+The dispatcher sends a short message when an item needs a person ([notifications](https://github.com/GravionLabs/partition/blob/main/docs/watching.md#notifications)). It is off without `notify.url_file` in `partition.yaml`, which it reads at its start; a change of the file takes a restart of the dispatcher, with a yes of its own.
 
 | Command | When to use it |
 | :-- | :-- |

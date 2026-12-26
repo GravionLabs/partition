@@ -1,4 +1,4 @@
-// The messages to the owner (docs/running.md#notifications): the cases there
+// The messages to the owner (docs/watching.md#notifications): the cases there
 // are to tell and which of them were told.
 
 package store
