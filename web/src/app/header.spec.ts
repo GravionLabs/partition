@@ -307,6 +307,10 @@ describe('the header of a page', () => {
       expect(control.closest('hx-select')).not.toBeNull();
       expect(header.querySelector(`label[for="${id}"]`)?.textContent!.trim()).toBeTruthy();
     }
-    expect(element.querySelectorAll('app-filter-select').length).toBe(filters.length);
+    // The label of the open issues filters their card, not the page.
+    const ofPage = [...element.querySelectorAll('app-filter-select')].filter(
+      (select) => !select.closest('app-open-issues'),
+    );
+    expect(ofPage.length).toBe(filters.length);
   });
 });

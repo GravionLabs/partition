@@ -1,26 +1,47 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { HxButton, HxCard, HxEmptyState, HxPageHeader } from '@gravionlabs/helix-ui';
 import { Api } from '../data/api';
+import { Me } from '../data/me';
 import { injectPolled } from '../data/poll';
-import type { ReadIntake } from '../data/read';
+import type { ReadIntake, ReadSetting } from '../data/read';
 import { StateStore } from '../data/state.store';
 import { Ago } from '../room/ago';
 import { GitHubLink } from '../room/github-link';
 import { injectNow, injectRepoFilter } from '../room/page';
 import { RepoFilter } from '../room/repo-filter';
 import { issue } from '../room/view';
+import { HandToPartition } from './handover-dialog';
 import { readyCommand, reasonWords, repoIntake } from './intake';
+import { OpenIssues } from './open-issues';
 
 /** How often the list is read again; the stream has no event of it. */
 export const intakeEvery = 30_000;
 
 /**
  * What waits before it can be an item: per repository the open proposals and the issues that are
- * not accepted. The page shows and links; where a ready mark is missing it names the command.
+ * not accepted, and the other open issues of a chosen repository. A person with the right hands one
+ * over; where a ready mark is missing the page also names the command.
  */
 @Component({
   selector: 'app-intake-page',
-  imports: [Ago, GitHubLink, HxButton, HxCard, HxEmptyState, HxPageHeader, RepoFilter],
+  imports: [
+    Ago,
+    GitHubLink,
+    HandToPartition,
+    HxButton,
+    HxCard,
+    HxEmptyState,
+    HxPageHeader,
+    OpenIssues,
+    RepoFilter,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -133,6 +154,18 @@ export const intakeEvery = 30_000;
                       >
                         <i class="pi pi-copy" aria-hidden="true"></i>&nbsp;Copy
                       </button>
+                      @if (me.changes(i.user)) {
+                        <button
+                          hx-button
+                          size="small"
+                          type="button"
+                          class="hand-over"
+                          [attr.aria-label]="'Hand over to partition: #' + i.number"
+                          (click)="handTo.ask({ repo: i.repo, number: i.number })"
+                        >
+                          Hand over to partition
+                        </button>
+                      }
                     </p>
                     <p class="muted">
                       Run it on <code>server</code>. It shows the text and asks first.
@@ -149,6 +182,12 @@ export const intakeEvery = 30_000;
         <p role="status">Reading the intake …</p>
       }
       <p class="copied muted" role="status">{{ copied() }}</p>
+      <app-hand-to-partition #handTo [settings]="settings()" (handedOver)="reload()" />
+      @if (chosen(); as repo) {
+        <app-open-issues [repo]="repo" (handOver)="handTo.ask($event)" />
+      } @else if (repoNames().length) {
+        <p class="choose muted">Choose a repository above to see its other open issues.</p>
+      }
     }
   `,
 })
@@ -159,20 +198,41 @@ export class IntakePage {
   private readonly api = inject(Api);
   protected readonly copied = signal('');
 
-  /** "missing" for a dispatcher without the endpoint. */
-  protected readonly polled = injectPolled<ReadIntake | 'missing'>(intakeEvery, () => ({
-    key: 'intake',
+  protected readonly me = inject(Me);
+  private readonly openIssues = viewChild(OpenIssues);
+  /** Counts the handovers: the lists are read again after one. */
+  private readonly handedOver = signal(0);
+
+  /** The settings of the repositories the person sees; null until they are read. */
+  private readonly stored = injectPolled<ReadSetting[]>(intakeEvery, () => ({
+    key: 'settings',
     read: async (signal) => {
-      const response = await this.api.get('/v1/intake', signal);
-      if (response.status === 404) {
-        return 'missing';
-      }
+      const response = await this.api.get('/v1/settings', signal);
       if (!response.ok) {
-        throw new Error(`intake: ${response.status}`);
+        throw new Error(`settings: ${response.status}`);
       }
-      return (await response.json()) as ReadIntake;
+      return ((await response.json()) as { settings: ReadSetting[] }).settings;
     },
   }));
+  protected readonly settings = this.stored.value;
+
+  /** "missing" for a dispatcher without the endpoint. */
+  protected readonly polled = injectPolled<ReadIntake | 'missing'>(intakeEvery, () => {
+    this.handedOver();
+    return {
+      key: 'intake',
+      read: async (signal) => {
+        const response = await this.api.get('/v1/intake', signal);
+        if (response.status === 404) {
+          return 'missing';
+        }
+        if (!response.ok) {
+          throw new Error(`intake: ${response.status}`);
+        }
+        return (await response.json()) as ReadIntake;
+      },
+    };
+  });
 
   protected readonly intake = computed(() => {
     const value = this.polled.value();
@@ -187,14 +247,28 @@ export class IntakePage {
     return [
       ...new Set([
         ...this.filter.repos(),
+        // Also a repository that has nothing in partition yet.
+        ...(this.settings() ?? []).flatMap((s) =>
+          s.name === 'repository' && s.repo ? [s.repo] : [],
+        ),
         ...(intake ? repoIntake(intake, '').map((r) => r.repo) : []),
       ]),
     ].sort();
   });
 
+  /** The repository whose open issues are listed: that of the filter, or the only one. */
+  protected readonly chosen = computed(
+    () => this.filter.repo() || (this.repoNames().length === 1 ? this.repoNames()[0] : ''),
+  );
+
   protected readonly link = issue;
   protected readonly words = reasonWords;
   protected readonly command = readyCommand;
+
+  protected reload(): void {
+    this.handedOver.update((n) => n + 1);
+    this.openIssues()?.reload();
+  }
 
   protected async copy(line: string): Promise<void> {
     this.copied.set('');

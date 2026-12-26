@@ -612,6 +612,33 @@ func (d *loader) intake(ctx context.Context) error {
 			return err
 		}
 	}
+	return d.openIssues(ctx)
+}
+
+// openIssues leaves the open issues a person can hand over: those of the intake
+// with a text, and some that partition does not have yet.
+func (d *loader) openIssues(ctx context.Context) error {
+	for _, i := range []struct {
+		repo   string
+		number int
+		title  string
+		labels []string
+		age    time.Duration
+	}{
+		{Shop, 116, "Cache the product list between builds", []string{"partition:proposal"}, 3 * time.Hour},
+		{Shop, 117, "Let a customer change the delivery date", []string{"ready"}, 26 * time.Hour},
+		{Shop, 118, "Show how many items are left in stock", []string{"enhancement"}, 6 * time.Hour},
+		{Shop, 119, "The basket forgets the discount code", []string{"bug"}, 3 * 24 * time.Hour},
+		{Mobile, 48, "Open the order from the notification", []string{"enhancement"}, 9 * 24 * time.Hour},
+	} {
+		body := "## Desired behavior\n\n" + i.title + ".\n\n## Acceptance criteria\n\n1. It works as the title says (test)."
+		if err := d.note(ctx, eventOpen, fmt.Sprintf("open/%s#%d", i.repo, i.number), openIssue{
+			Repo: i.repo, Number: i.number, Title: i.title, Body: body, Labels: i.labels,
+			Created: d.clock.Add(-i.age).UTC(),
+		}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

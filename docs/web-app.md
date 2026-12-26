@@ -217,18 +217,28 @@ The same page [in the dark theme](https://gravionlabs.github.io/partition/pictur
 
 ### The intake
 
-**Intake** in the navigation (`/intake`) lists, per repository, what waits before it can be an [item](../GLOSSARY.md#item): the open [proposals](flow.md#proposals-from-a-report) and the open issues with the accept label that are not accepted, from [`GET /v1/intake`](read.md#intake). The repository filter narrows the page to one. No event of the stream says that the list changed, so the page reads it every 30 s while it is visible.
+**Intake** in the navigation (`/intake`) lists, per repository, what waits before it can be an [item](../GLOSSARY.md#item): the open [proposals](flow.md#proposals-from-a-report) and the open issues with the accept label that are not accepted, from [`GET /v1/intake`](read.md#intake), and below them the other open issues of one repository. The repository filter narrows the page to one. No event of the stream says that the list changed, so the page reads it every 30 s while it is visible.
 
 Each entry has the number and title of the issue (the number alone for one without a title) as a link to GitHub, the reason in words and how long ago the issue was opened, or **Age unknown**. A reason the app does not know is shown as the dispatcher names it.
 
 - A proposal, an issue without a [ready mark](github-app.md#the-ready-mark) and one whose mark is for another text show [`partition issue ready <owner/repo#n>`](running.md#mark-an-issue-as-ready) with a button that copies it. Run it on `server`; it shows the text and asks first.
 - A skip label, an open blocker and a `Requires:` line that is not met show what ends the wait, and no command.
 
-A repository whose issues were not read completely since the dispatcher started is named as such. Without an entry and without such a repository the page says **Nothing waits.** It says when the list cannot be read, and when the dispatcher runs an older version without it. The page shows and links only: it sets no mark.
+A repository whose issues were not read completely since the dispatcher started is named as such. Without an entry and without such a repository the page says **Nothing waits.** It says when the list cannot be read, and when the dispatcher runs an older version without it. A person with the right also [hands an issue over](#hand-an-issue-over) there.
 
 ![The intake of the demo: two repositories with a proposal and an issue without a ready mark, each with the command to copy, and blocked issues.](https://gravionlabs.github.io/partition/pictures/intake-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/intake-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-narrow-dark.png).
+
+#### Hand an issue over
+
+The card **Open issues of** a repository lists the [open issues partition does not have yet](read.md#open-issues), each with number, title, age, labels and whether it waits for the refinement. It is the repository of the filter, or the only one. **Filter by text** looks in number and title, **Label** shows the issues with one label.
+
+**Hand over to partition**, at each of them and beside the command of an entry of the intake, opens a dialog with title and text, control and invisible characters written as `\u{…}`. **Mark as ready** releases that text; **Refine**, only where the refinement is switched on, adds the refine label and says when a run may take the issue. Then the page says what was done: [running](running.md#web-app). A text that changed meanwhile is shown anew, and nothing is handed over. The buttons are there only for a person with [the right](read.md#hand-an-issue-over). The writes are [`POST /v1/ready` and `POST /v1/refine`](read.md#hand-an-issue-over).
+
+![The open issues of a repository of the demo with the filters and the button to hand each over.](https://gravionlabs.github.io/partition/pictures/intake-open-light.png)
+
+The same [in the dark theme](https://gravionlabs.github.io/partition/pictures/intake-open-dark.png), at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-open-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-open-narrow-dark.png), and the dialog [light](https://gravionlabs.github.io/partition/pictures/intake-handover-light.png), [dark](https://gravionlabs.github.io/partition/pictures/intake-handover-dark.png), at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-handover-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-handover-narrow-dark.png).
 
 ### The flows
 

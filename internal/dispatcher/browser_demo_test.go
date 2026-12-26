@@ -61,6 +61,7 @@ var demoPages = []demoPage{
 	// The tasks of a new database are numbered from 1.
 	{"taskPages", "/tasks/acme/shop/1", `document.querySelector('app-tasks-page li.opened') !== null`, false},
 	{"intake", "/intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`, false},
+	{"intake", "/intake?repo=acme%2Fshop", `document.querySelector('app-open-issues [data-open]') !== null && document.querySelector('app-intake-page .command .hand-over') !== null`, false},
 	{"items", "/items", `document.querySelectorAll('app-items-page [data-item]').length > 3`, false},
 	{"items", demoPeriod(time.Now()), `document.querySelectorAll('app-period-items [data-item]').length > 3`, false},
 	{"releases", "/releases", `document.querySelector('app-releases-page .command') !== null`, false},
@@ -157,6 +158,11 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 		t.Fatal(err)
 	}
 
+	intake, err := demo.LoadIntake(ctx, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	signer := webauthtest.New(t)
 	idp := dispatcher.NewBrowserIssuer(t, signer, account, func() string { return "boss hand" }, time.Now)
 	verifier, err := webauth.New(webauth.Options{
@@ -170,6 +176,7 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 		Store:          s,
 		RepoUsers:      map[string]string{demo.Shop: demo.User, demo.Mobile: demo.User},
 		ReleaseRepos:   []string{demo.Shop, demo.Mobile},
+		OpenIssues:     intake,
 		Blocked:        func() ([]store.BlockedIssue, []string) { return blocked, nil },
 		Web:            &dispatcher.WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
 		WorkerListener: dispatcher.WorkerListener{URL: "https://localhost:8443", Fingerprint: strings.Repeat("0", 64)},

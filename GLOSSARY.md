@@ -312,6 +312,14 @@ Names: command line "running" in `partition status`; protocol `session` and the 
 
 _Avoid_: run (of a workflow), agent, task
 
+### Session mark
+
+A session mark is the variable in the environment of a session that names the worker, its run, the job and the lease, by which the worker [ends what the session left](docs/worker.md#what-a-session-leaves-behind).
+
+Names: command line none; protocol none; labels none; web app none. The environment has `PARTITION_SESSION_MARK`.
+
+_Avoid_: tag, marker (that is the `.cleanup` file of a worktree)
+
 ### Share
 
 A share is the number of slots of a worker that are kept for one repository.

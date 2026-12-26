@@ -31,7 +31,7 @@ scripts/demo.sh
 
 It needs Docker with Compose, Go and Node.js with npm, and Bash. It builds the web app and the image from the clone ([build the image](#build-the-image)), starts Postgres, Keycloak, the dispatcher and a proxy, brings the data in with [`partition demo load`](commands.md#set-up) and prints the address `https://localhost:8449`, the user `demo` and its password. Passwords and certificates are made at the first start and stay in volumes of the demo. The browser warns once, because the certificate is self-signed.
 
-The demo shows one moment: items that run, wait, are handed over, blocked or merged, a running, a finished and a failed task, two workers, a release that waits for approval, ended releases, an intake with a proposal and an issue without a ready mark, and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
+The demo shows one moment: items that run, wait, are handed over, blocked or merged, a running, a finished and a failed task, two workers, a release that waits for approval, ended releases, an intake with a proposal and an issue without a ready mark, open issues to hand over, and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
 
 **The demo is not for operation.** Do not put real data into it and do not use it as an instance: its certificate is self-signed, its passwords are printed, and its workers and sessions are invented.
 
@@ -53,7 +53,7 @@ scripts/screenshots.sh                   # all pages
 scripts/screenshots.sh board settings    # these pages only
 ```
 
-The pages are `control-room`, `control-room-empty`, `first-steps`, `board`, `items`, `releases`, `intake`, `flow-list`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`; together they cover every route of the web app, which a test checks. Each is taken light and dark, at 1280 and at 400 pixels, at twice the density. Below 48rem an item has no flow diagram, so the narrow pictures of `item-flow` show its timeline. With names, the script takes each named page and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
+The pages are `control-room`, `control-room-empty`, `first-steps`, `board`, `items`, `releases`, `intake`, `intake-open`, `intake-handover`, `flow-list`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`; together they cover every route of the web app, which a test checks. Each is taken light and dark, at 1280 and at 400 pixels, at twice the density. Below 48rem an item has no flow diagram, so the narrow pictures of `item-flow` show its timeline. With names, the script takes each named page and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
 It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages and removes that project again. `control-room-empty` is the control room of an instance that is new: the demo is filled, so the browser empties what that page reads. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
@@ -1062,7 +1062,14 @@ Its page **Dashboard** (`/dashboard`) has, below the figures of the period, two 
 
 Each figure says what it counts and whether it is better or worse than in the period of the same length before. A figure without data says `No data`, never 0.
 
-Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
+Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub, and the other open issues of a chosen repository, filtered by text and label. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
+
+**Hand over to partition** stands at each of these open issues, and beside the command of an entry. It reads the issue from GitHub and shows title and text, with control and invisible characters written as `\u{…}`, before it asks:
+
+- **Mark as ready** releases the text shown, as [`partition issue ready`](#mark-an-issue-as-ready) does; the dispatcher writes the accept label and the mark with the GitHub App. The page then says whether the mark is written or still to be written, and what holds the issue back: a skip label, an open blocker or a `Requires:` line. When the title or text changed meanwhile, nothing is handed over and the new text is shown.
+- **Refine** adds the refine label and releases nothing. It is there only for a repository with the [refinement](flow.md#refine-runs) switched on, and says when the next run may take the issue: by command, at a time of day or 10 minutes after the last label.
+
+The buttons are there for `partition-admin`, and for `partition-operator` in the repositories of their own user ([who may hand an issue over](read.md#hand-an-issue-over)). The demo has such issues, but no GitHub App, so it hands none over.
 
 ### Open the logs of an item
 

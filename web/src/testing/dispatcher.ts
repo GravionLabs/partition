@@ -7,6 +7,8 @@ import type {
   ReadFlows,
   ReadPrompts,
   ReadIntake,
+  ReadOpenIssue,
+  ReadOpenIssues,
   ReadReachable,
   ReadReport,
   ReadReportRates,
@@ -141,7 +143,9 @@ export const reportItem = (more: Partial<ReadReportItem> = {}): ReadReportItem =
 });
 
 export const report = (
-  more: Partial<Omit<ReadReport, 'rates'>> & { rates?: Partial<ReadReportRates> } = {},
+  more: Partial<Omit<ReadReport, 'rates'>> & {
+    rates?: Partial<ReadReportRates>;
+  } = {},
 ): ReadReport => ({
   version: 1,
   since: '2026-12-22T00:00:00Z',
@@ -277,6 +281,33 @@ export class Dispatcher {
   };
   /** Answers of GET /v1/intake that come before the usual one, in order. */
   readonly intakeReads: Answer[] = [];
+  /** What GET /v1/open-issues answers now, but for the repository it is asked for. */
+  openIssues: ReadOpenIssues = {
+    version: 1,
+    repo: 'acme/shop',
+    read_at: '2026-12-22T10:00:00Z',
+    refinement: false,
+    issues: [],
+  };
+  /** Answers of GET /v1/open-issues that come before the usual one, in order. */
+  readonly openIssueLists: Answer[] = [];
+  /** What GET /v1/open-issue answers now, with the repository and number it is asked for. */
+  openIssue: ReadOpenIssue = {
+    version: 1,
+    repo: 'acme/shop',
+    number: 1,
+    title: 'Remember the basket',
+    body: 'The basket is there after a reload.',
+    body_sha256: 'a'.repeat(64),
+    read_at: '2026-12-22T10:00:00Z',
+    refinement: false,
+  };
+  /** Answers of GET /v1/open-issue that come before the usual one, in order. */
+  readonly openIssueReads: Answer[] = [];
+  /** Answers of POST /v1/ready, in order; without one the mark is written. */
+  readonly readies: Answer[] = [];
+  /** Answers of POST /v1/refine, in order; without one the label is added. */
+  readonly refines: Answer[] = [];
   /** What GET /v1/settings answers now. */
   settings: ReadSetting[] = [];
   /** Answers of GET /v1/settings that come before the usual one, in order. */
@@ -357,6 +388,33 @@ export class Dispatcher {
         throw answer;
       }
       return answer ?? json(this.intake);
+    }
+    if (url.pathname === '/v1/open-issues') {
+      const answer = this.openIssueLists.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer ?? json({ ...this.openIssues, repo: url.searchParams.get('repo') });
+    }
+    if (url.pathname === '/v1/open-issue') {
+      const answer = this.openIssueReads.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      const repo = url.searchParams.get('repo');
+      return answer ?? json({ ...this.openIssue, repo, number: Number(number) });
+    }
+    if (url.pathname === '/v1/ready' || url.pathname === '/v1/refine') {
+      const ready = url.pathname === '/v1/ready';
+      const answer = (ready ? this.readies : this.refines).shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      const { repo, number } = JSON.parse(String(init.body));
+      const done = ready
+        ? { mark: 'written', skip_labels: [], blockers: [], requires: [] }
+        : { label: 'partition:refine', added: true };
+      return answer ?? json({ version: 1, repo, number, ...done });
     }
     if (url.pathname === '/v1/me') {
       return json(this.me);
@@ -532,8 +590,7 @@ export class Dispatcher {
       const until = Date.parse(url.searchParams.get('until') ?? '');
       // The current period ends now; only the one before ends earlier.
       return (
-        answer ??
-        json(this.earlierReport && until < Date.now() ? this.earlierReport : this.report)
+        answer ?? json(this.earlierReport && until < Date.now() ? this.earlierReport : this.report)
       );
     }
     if (url.pathname === '/v1/trends') {
