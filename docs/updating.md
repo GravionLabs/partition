@@ -2,7 +2,7 @@
 
 How a running instance gets a new version, how to go back and how a worker moves. Every command runs where [the guide to run it](running.md) keeps its files. A new installation is in [install from a release](running.md#install-from-a-release).
 
-### Back up the database
+## Back up the database
 
 partition has no backup format of its own: [`backup.command`](configuration.md#backup) of `partition.yaml` says how a backup is made. Run it by hand on `server`, with the database URL the dispatcher has:
 
@@ -16,7 +16,7 @@ The command runs in the directory of `partition.yaml`, writes to your terminal a
 
 `partition status` shows when the last good backup ended, or `none recorded`, and warns when it is older than [`backup.warn_after`](configuration.md#backup). The backup before a migration of an [exchange](#exchange-the-running-dispatcher) counts too. partition starts no backup on a time of its own.
 
-### Update
+## Update
 
 With processes started with `--pid-file`, [one command](#update-with-one-command) updates a machine. A running dispatcher can also [exchange itself](#exchange-the-running-dispatcher) instead of steps 2, 4 and 5 below.
 
@@ -44,7 +44,7 @@ Exceptions:
 - **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6 or later.
 - **From a version that found the GitHub App by itself.** Older versions read the app from a default file or from environment variables under older names. Neither is read any more, and the dispatcher does not start without an app named in one of three ways: `github.app_id` and `github.app_key_file`, `github.app_config` naming a JSON file with them, or the variables `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE`, which come before the file ([configuration.md](configuration.md#keys)). Set one of these before step 4; a key file that others can read is refused, so `chmod 600` it.
 
-### Update with one command
+## Update with one command
 
 `partition update --restart <pid file>...` installs the release and then has the processes of the pid files go on as it, one after the other in the order of the arguments. It asks the next one only when the pid file of the one before names the new version. **The default order is the dispatcher first, then the workers**, as under [update](#update); where the notes of a release or an exception there ask for another one, give the files in that order.
 
@@ -107,7 +107,7 @@ Processes exchanged before the one that failed keep the new version until you as
 
 The [files of `deploy/`](running.md#the-files-of-deploy) stay as they are: the command replaces the binary only. When a release changes them, or for an exception under [update](#update), take the steps there.
 
-### Exchange the running dispatcher
+## Exchange the running dispatcher
 
 Start the dispatcher with `--pid-file`, as a worker, and name a command that backs up the database in `partition.yaml` ([configuration.md](configuration.md#backup)):
 
@@ -133,7 +133,7 @@ A worker gives a session up after 15 minutes without an answered heartbeat, and 
 
 The command has to fail when the backup fails, and it writes the file itself: its output is dropped. In a pipe, `/bin/sh` takes the status of the last command only. Each exchange with migrations runs it again, so write a new file or keep the one before (`partition-$(date +%F-%H%M).dump`).
 
-#### The way back
+### The way back
 
 When every migration since the old version is [marked compatible](store.md#compatible-migrations) with it, which an update that skipped a release usually is not, it runs on the new schema: `partition update --back` and a restart are all, and nothing is lost. With `PARTITION_DATABASE_URL` set, as on `server`, `update --back` asks the kept binary first, and changes nothing when it cannot run on the database; it names the migrations and `backup.command`, read from `partition.yaml` of the current directory. Without the variable, as on a worker machine, it goes back unchecked and says so. A kept version from before `db pending` cannot be asked: unset the variable after the database is restored.
 
@@ -146,7 +146,7 @@ docker compose --file deploy/compose.yaml exec -T postgres \
 
 `--clean` drops what the dump holds before it creates it. A migration may have added objects the dump does not know; then drop and create the database first (`dropdb`, `createdb` in the same container) and restore without `--clean`.
 
-### Move a worker
+## Move a worker
 
 To another terminal or pane of the same machine: Ctrl-C, wait for `Stopped.`, start the same command there.
 

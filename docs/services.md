@@ -103,7 +103,7 @@ systemctl --user daemon-reload
 
 Then [start by hand](running.md#5-start-the-dispatcher-on-server) as before. `up -d` without the file takes the restart policy away again.
 
-### A machine that slept or was restarted
+## A machine that slept or was restarted
 
 A lease ends 2 minutes after the last heartbeat, but only while the dispatcher runs: after a start it spares the leases that were live when it last ran for 5 minutes, and a worker keeps a session for 15 minutes while its heartbeats get no answer ([leases and outages](protocol.md#leases-and-outages)). So an outage of the dispatcher, of at most 15 minutes, ends no session of a worker that runs on.
 
@@ -111,12 +111,12 @@ A lease ends 2 minutes after the last heartbeat, but only while the dispatcher r
 - **A worker machine was restarted:** nothing of partition runs. Start the worker again ([step 6](running.md#6-start-the-workers)); it cleans up the worktrees left over.
 - **`server` was restarted,** without [services](#run-as-services): start the database, the dispatcher and its worker again (steps [1](running.md#1-database-on-server), [5](running.md#5-start-the-dispatcher-on-server) and [6](running.md#6-start-the-workers)), with `PARTITION_DATABASE_URL` set as before, and Keycloak and Seq if you use them. The event log lets the dispatcher resume where it stopped. Workers elsewhere keep trying and need no restart; their sessions go on when the dispatcher is back within 15 minutes. A session of the worker on `server` ended with the machine: its lease expires 5 minutes after the start.
 
-### A closed terminal
+## A closed terminal
 
 - **Of a worker:** the worker gets SIGHUP and takes no new job, but closing the terminal can end the running sessions at once. With any shell, the signal can arrive twice, and the worker takes the second one like a second Ctrl-C, without the `grace` time. What is stopped is reported as `cancelled`. To let running sessions finish, press Ctrl-C and wait for `Stopped.` before you close the terminal.
 - **Of the dispatcher:** it ends at once, without finishing open requests. Workers keep trying; a session whose heartbeat is not answered for 15 minutes is stopped. Start the dispatcher again.
 
-### tmux and poimen
+## tmux and poimen
 
 To keep a worker or the dispatcher running after its window closes, run it in [tmux](https://github.com/tmux/tmux/wiki), which you start by hand; it is no service and does not survive a reboot (for that, [run as services](#run-as-services)):
 
