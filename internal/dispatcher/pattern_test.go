@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,14 @@ func (e *proposeEnv) noticed(pattern string) []patternNote {
 	return out
 }
 
+// threeSessions gives an item the conflict sessions of a pattern.
+func (e *proposeEnv) threeSessions(item int) {
+	ref := ref(item)
+	for n := range 3 {
+		e.event(store.SourceDispatcher, flow.EventConflictSession, &ref, map[string]any{"conflicts": n + 1})
+	}
+}
+
 // answer ends the session of the observation with one entry about an event.
 func (e *proposeEnv) seen(position int64) {
 	e.t.Helper()
@@ -102,6 +111,23 @@ func TestTheThirdConflictSessionOfAnItemIsAPattern(t *testing.T) {
 	e.started(1)
 	n := e.noticed(patternItem)
 	if len(n) != 1 || n[0].Items[0] != 7 || len(n[0].Events) != 3 {
+		t.Fatalf("%+v", n)
+	}
+}
+
+// The counter of an item starts anew when it is given back or accepted again.
+func TestTheConflictSessionsOfAnItemCountWhenItsCounterStartsAnew(t *testing.T) {
+	e := newPatternEnv(t, ReactorOptions{})
+	item := ref(7)
+	session := func(n int) {
+		e.event(store.SourceDispatcher, flow.EventConflictSession, &item, map[string]any{"conflicts": n})
+	}
+	session(1)
+	session(2)
+	e.started(0)
+	session(1)
+	e.started(1)
+	if n := e.noticed(patternItem); len(n) != 1 || len(n[0].Events) != 3 {
 		t.Fatalf("%+v", n)
 	}
 }
@@ -296,11 +322,66 @@ func TestOneObservationOfAPatternRunsAtATime(t *testing.T) {
 	e := newPatternEnv(t, ReactorOptions{})
 	e.fiveConflicts("a.go")
 	e.started(1)
-	item := ref(7)
-	e.event(store.SourceDispatcher, flow.EventConflictSession, &item, map[string]any{"conflicts": 3})
+	e.threeSessions(7)
 	e.started(1)
 	e.seen(e.noticed(patternFile)[0].position)
 	e.started(2)
+}
+
+// bothConfigured gives the policy of a task in repo and in otherRepo.
+func bothConfigured(r, kind string) (flow.Policy, error) {
+	if r == otherRepo {
+		r = repo
+	}
+	return configured(r, kind)
+}
+
+// observed are the repositories of the observations, oldest first.
+func (e *proposeEnv) observed() []string {
+	var out []string
+	for _, t := range e.observations() {
+		out = append(out, t.Ref.Repo)
+	}
+	return out
+}
+
+func TestOneObservationOfAPatternRunsAtATimeInTheInstance(t *testing.T) {
+	e := newPatternEnv(t, ReactorOptions{PatternRepos: []string{repo, otherRepo}, TaskPolicy: bothConfigured})
+	e.fiveConflicts("a.go")
+	for i := range 5 {
+		e.event(store.SourceDispatcher, store.EventJobResult, &store.ItemRef{Repo: otherRepo, Number: 10 + i},
+			map[string]any{"outcome": "succeeded", "result": map[string]any{"conflict_files": []string{"b.go"}}})
+	}
+	e.started(1)
+	if got := e.observed(); !slices.Equal(got, []string{repo}) {
+		t.Fatalf("observed %v", got)
+	}
+	e.seen(e.noticed(patternFile)[0].position)
+	e.started(2)
+	if got := e.observed(); !slices.Equal(got, []string{repo, otherRepo}) {
+		t.Fatalf("observed %v", got)
+	}
+}
+
+func TestTheObservationOfAPatternHoldsBackARhythmOfAnotherRepository(t *testing.T) {
+	var e *proposeEnv
+	reviews := []config.RepoRhythm{}
+	others := map[string][]config.RepoRhythm{flow.KindObserve: {{Repo: otherRepo, Rhythm: daily}}}
+	e = newPatternEnv(t, ReactorOptions{TaskPolicy: bothConfigured, Repositories: func() ReactorRepositories {
+		return rhythmRepos{fixedReactor{e.reactor}, &reviews, others}
+	}})
+	e.event(store.SourceDispatcher, store.EventJobResult, &store.ItemRef{Repo: otherRepo, Number: 1},
+		map[string]any{"outcome": "succeeded"})
+	e.fiveConflicts("a.go")
+	e.started(1)
+	// The rhythm is due while the observation of the pattern runs.
+	e.clock.Advance(24 * time.Hour)
+	e.started(1)
+	e.seen(e.noticed(patternFile)[0].position)
+	e.started(2)
+	if got := e.observed(); !slices.Equal(got, []string{repo, otherRepo}) {
+		t.Fatalf("observed %v", got)
+	}
 }
 
 func TestAnObservationKnowsWhatWaitedAndWhenItWasIdle(t *testing.T) {
@@ -403,8 +484,7 @@ func TestAHeldBackPatternStaysDueAtTheCostLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.react()
-	item := ref(7)
-	e.event(store.SourceDispatcher, flow.EventConflictSession, &item, map[string]any{"conflicts": 3})
+	e.threeSessions(7)
 	e.started(1)
 	// A person goes past the limit with a cheap run; then the pattern, still
 	// due, starts.

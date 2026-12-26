@@ -264,13 +264,7 @@ func (r *Reactor) noticePatterns(ctx context.Context, repo string, now time.Time
 	}
 	seen := map[store.ItemRef]bool{}
 	for _, ev := range sessions {
-		var p struct {
-			Conflicts int `json:"conflicts"`
-		}
-		if err := json.Unmarshal(ev.Payload, &p); err != nil {
-			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
-		}
-		if p.Conflicts < patternItemSessions || ev.Item == nil || seen[*ev.Item] {
+		if ev.Item == nil || seen[*ev.Item] {
 			continue
 		}
 		seen[*ev.Item] = true
@@ -283,6 +277,11 @@ func (r *Reactor) noticePatterns(ctx context.Context, repo string, now time.Time
 			if e.Type == flow.EventConflictSession {
 				n.Events = append(n.Events, e.Position)
 			}
+		}
+		// The sessions of the whole history count: the counter in the payload
+		// starts anew when the item is given back or accepted again.
+		if len(n.Events) < patternItemSessions {
+			continue
 		}
 		n.Figures = []string{fmt.Sprintf("item #%d got %s that solve conflicts", ev.Item.Number, count(len(n.Events), "session"))}
 		add(patternItem, strconv.Itoa(ev.Item.Number), n)
