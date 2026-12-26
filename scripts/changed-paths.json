@@ -27,6 +27,7 @@
     {"paths": ["docs/flow.md"], "tests": ["internal/flow"], "why": "compared with the registry and the actions of the flows"},
     {"paths": ["docs/read.md"], "tests": ["internal/dispatcher"], "why": "compared with the fields of a stream event"},
     {"paths": ["docs/store.md"], "tests": ["internal/store"], "why": "compared with the tables of the migrations"},
+    {"paths": ["docs/refinement.md"], "tests": ["internal/dispatcher"], "why": "the lines of its example are read as the dispatcher reads a comment"},
     {"paths": ["docs/endpoints.md"], "tests": ["internal/dispatcher"], "why": "compared with the registered routes"},
     {"paths": ["docs/mcp-tools.md"], "tests": ["internal/mcp"], "why": "compared with the registered tools"},
     {"paths": ["internal/*/*.go", "internal/*/*/*.go", "cmd/*/*.go"], "tests": ["docs"], "why": "the reference of events is compared with these sources"},

@@ -1411,7 +1411,7 @@ Many open pull requests change the same files, and each merge can bring the othe
 
 ## Start a task
 
-This section is on the page [Tasks](tasks.md#start-a-task).
+This section is on the page [Tasks](tasks.md#start-a-task). The guide [Refinement and project reviews](refinement.md) explains how to have issues refined and a project reviewed.
 
 The dispatcher also starts three kinds by itself, on a rhythm a person set per repository with `partition settings repo set`, within the limits of the kind and of the [day](#daily-cost-limit) and not while [paused](#pause): a [project review](configuration.md#rhythm-of-project-reviews) every few weeks, and an [observation and a `learn` task](configuration.md#rhythms-of-observe-and-learn) every few days or weeks. `partition settings repo show` says when each is due and why none starts.
 
