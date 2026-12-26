@@ -264,6 +264,14 @@ Names: command line `flows.<name>` in `partition.yaml`; protocol `policy` of a r
 
 _Avoid_: profile, configuration (the whole file), flow
 
+### Pattern
+
+A pattern is a disturbance that comes back or stops the work, noticed by a fixed threshold in the event log, without a model: conflicts of an item or in a file, a red base after green checks, or an idle instance ([flow.md](docs/flow.md#patterns)).
+
+Names: command line `settings repo set --observe-patterns`; protocol `observe_patterns`, the events `pattern.noticed` and `pattern.commented`; labels none; web app "Observe patterns of disturbances" in the settings.
+
+_Avoid_: anomaly, incident
+
 ### Protected path
 
 A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it or an admin allowed the issue all of them, and some of them never, as listed in the binary for the repository of partition and in `partition.yaml` for any repository.
@@ -327,6 +335,14 @@ The release success rate is the share of the releases that ended in a period as 
 Names: command line `report`; protocol `release_figures.success_rate`; labels none; web app "Release success rate".
 
 _Avoid_: deployment frequency, change failure rate
+
+### Target
+
+A target is what a person wants one of four figures of the [report](docs/report.md#targets) to be at most or, for the release success rate, at least; it is met or missed, and nothing acts on it.
+
+Names: command line `settings targets`; protocol `targets`; labels none; web app "Targets".
+
+_Avoid_: goal, threshold, objective (which is an issue level)
 
 ### Route
 

@@ -37,6 +37,8 @@ type ReactorRepositories interface {
 	// SecretScanningRepositories is that of *config.File.
 	SecretScanningRepositories() []string
 	ProposalRepositories() []string
+	// PatternRepositories is that of *config.File.
+	PatternRepositories() []string
 	// Labels are the accept and skip labels of a repository.
 	Labels(repo string) config.Labels
 	// ProposalLabels are the names under which a proposal is found.
@@ -150,6 +152,7 @@ func (f fixedReactor) Base(repo string) string {
 func (f fixedReactor) Repositories() []string         { return f.r.learnRepos }
 func (f fixedReactor) RedBaseRepositories() []string  { return f.r.redBaseRepos }
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
+func (f fixedReactor) PatternRepositories() []string  { return f.r.patternRepos }
 func (f fixedReactor) ProposalLabels(string) []string {
 	return config.LabelNames(config.ProposalLabel, false)
 }

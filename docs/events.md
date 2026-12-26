@@ -170,7 +170,7 @@ Source `dispatcher`, events of no item.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `instance.idle_started` | `dispatcher` | `instance.idle_started/<start of the quiet time>` | `since`, `session` (the last lease before it, 0 without one), `repo` and `number` of the item that holds up the most | the dispatcher, when the [instance is idle](watching.md#idle-instance) | the state, the notifier, report |
+| `instance.idle_started` | `dispatcher` | `instance.idle_started/<start of the quiet time>` | `since`, `session` (the last lease before it, 0 without one), `repo` and `number` of the item that holds up the most, `holds_most` (the repository whose items hold up the most released issues) | the dispatcher, when the [instance is idle](watching.md#idle-instance) | the state, the notifier, report |
 | `instance.idle_ended` | `dispatcher` | `instance.idle_ended/<start of the quiet time>` | `since` | the dispatcher, when it is idle no longer | the state, report |
 
 ## What the reactions of a repository record
@@ -179,9 +179,12 @@ Source `dispatcher`, events of no item unless the key names one.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `proposal.written` | `dispatcher` | `proposal/<repo>/<entry>` | `repo`, `issue`, `entry`, `fingerprints`, `phase`, `cause` | the reactor, after it made an issue of a [proposal](github-app.md#proposals) | proposals, observe and learn tasks |
+| `pattern.noticed` | `dispatcher` | `pattern/<repo>/<fingerprint>/<last event of the evidence>` | `repo`, `pattern`, `subject`, `at`, `figures`, `items`, `files`, `events` | the reactor, for a [pattern](flow.md#patterns) | the reactor |
+| `pattern.commented` | `dispatcher` | `pattern-commented/<repo>#<issue>/<through>` | `repo`, `issue`, `through`, `at` | the reactor, after it added figures to a proposal of a pattern | the reactor |
+| `issue.waiting` | `dispatcher` | `waiting/<repo>#<n>/<position of the one before, 0 without one>` | `repo`, `number`, `blockers` (`repo`, `number`, `state`; none when it waits no more) | the reactor, when what a released issue waits for changes | observe tasks |
+| `proposal.written` | `dispatcher` | `proposal/<repo>/<entry>` | `repo`, `issue`, `entry`, `fingerprints`, `phase`, `cause`, and of a pattern `through`, `at` | the reactor, after it made an issue of a [proposal](github-app.md#proposals) | proposals, observe and learn tasks |
 | `proposal.skipped` | `dispatcher` | `proposal/<repo>/<entry>` | `repo`, `issue`, `entry`, `reason` | the reactor, when it makes none | proposals, learn tasks |
-| `proposal.state` | `dispatcher` | `proposal-state/<repo>#<issue>/<time>/<open>` | `repo`, `issue`, `open` | the reactor, when the issue of a proposal opens or closes | proposals, observe and learn tasks |
+| `proposal.state` | `dispatcher` | `proposal-state/<repo>#<issue>/<time>/<open>` | `repo`, `issue`, `open`, `declined` | the reactor, when the issue of a proposal opens or closes | proposals, observe and learn tasks |
 | `report.accepted` | `dispatcher` | `report/<task>/<position>` | the kept entries of the report of an observe task | the reactor | proposals, `partition task show` |
 | `report.entry_refused` | `dispatcher` | `report-refused/<task>/<position>/<entry>` | `entry`, `reason`, `report` | the reactor | `partition task show` |
 | `rules.accepted` | `dispatcher` | `rules/<task>/<position>` | the kept rules of a learn task | the reactor | proposals, `partition task show` |
@@ -248,7 +251,7 @@ Source `dispatcher`, events of no item.
 | `dispatch.paused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `kind` (`new_items`; absent for everything), `reason`, `by`, `via` | [`partition pause`](queue.md) and `POST /v1/pause` | the store, the reactor, read side |
 | `dispatch.unpaused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `by`, `via` | `partition unpause` and `POST /v1/unpause` | the store, the reactor, read side |
 | `priority.changed` | `dispatcher` | `priority/<repo>/<number>/<position>` | `repo`, `number`, `old`, `new`, `by`, `via`, `reason` | [`partition priority`](queue.md#priority-of-an-issue), `POST /v1/priority`, and the end of a priority at a merge or close | the store, read side |
-| `setting.changed` | `dispatcher` | `setting/<position>` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `by` | a change of a [setting](store.md#settings) | the store, workers' settings, read side |
+| `setting.changed` | `dispatcher` | `setting/<position>` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `by` | a change of a [setting](store.md#settings), a [target](configuration.md#targets) among them | the store, workers' settings, read side |
 
 ## Measurements and the demo
 

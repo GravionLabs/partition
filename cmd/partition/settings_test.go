@@ -185,6 +185,9 @@ func TestRepositoryCommands(t *testing.T) {
 	repo(0, "show", nil, `"dependency_issues":true`)
 	repo(0, "set", []string{"o/r", "--dependency-issues=false", "--by", "alice"}, "Changed")
 	repo(0, "show", nil, `"dependency_issues":false`)
+	repo(0, "set", []string{"o/r", "--observe-patterns", "--by", "alice"}, "Changed")
+	repo(0, "show", nil, `"observe_patterns":true`)
+	repo(0, "set", []string{"o/r", "--observe-patterns=false", "--by", "alice"}, "Changed")
 	repo(0, "off", []string{"o/r", "--by", "alice"}, "switched off")
 	settings, err := s.Settings(context.Background())
 	if err != nil {

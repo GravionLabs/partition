@@ -203,6 +203,7 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | `--secret-scanning-alerts` | the dispatcher reads the [secret scanning alerts](github-app.md#secret-scanning-alerts), sends a [message](#notifications) for new ones and counts the open ones in the [state](read.md#secret-scanning-alerts); it writes no issue; default off. In the store it is the key `secret_scanning`. Switching it on needs `--config` and the permission Secret scanning alerts: read of the app, else it is refused |
 | `--config` | `partition.yaml` with the `github` section; `--code-scanning-issues` and `--secret-scanning-alerts` ask GitHub with its app for the permission |
 | `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow) or of a [project review](flow.md#reviewing-a-project), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
+| `--observe-patterns` | a [pattern of disturbances](#patterns-that-start-an-observation) starts one observation and leads to one proposal; default `false`. It needs the `github` section and a repository of the store, but not `--proposals`. In the store it is the key `observe_patterns` |
 | `--review-proposals-limit` | the most open proposals of [project reviews](flow.md#findings-of-a-project-review), 1 to 50, default 10. They count neither for the 10 open proposals of the other sources nor against the start of an observation |
 | `--open-items-limit` | how many items may be in work before [no new one is started](queue.md#limit-the-items-in-work), 0 to 100; `0` starts none; default no limit |
 | `--refine-proposals` | the proposals of project reviews also get the refine label and `pbi`, so that the next [refine run](flow.md#refine-runs) takes them; default `false`. Refused without `--refine-issues`, and when `pbi` is the accept label, or the plan label with `--plan-issues` |
@@ -239,6 +240,19 @@ partition settings labels                                       # print them
 ```
 
 The labels are compared without case. An empty accept label, one that is also a skip label and `partition:refinement`, the label of a [collecting issue](github-app.md#the-collecting-issue), are refused.
+
+### Patterns that start an observation
+
+With `--observe-patterns` the dispatcher [notices patterns](flow.md#patterns) in the event log, without a model. It is off by default. The thresholds are fixed:
+
+| Pattern | Noticed when |
+| :-- | :-- |
+| conflicts of an item | an item gets its third session that solves conflicts |
+| conflicts in a file | one file was in the conflicts of five sessions of the repository within 24 hours |
+| a red base after green checks | the base turned red and every commit since the last green one came from a pull request of an item whose last checks were green |
+| the idle instance | the instance [became idle](watching.md#idle-instance) and items of the repository hold up the most released issues |
+
+The limits of a start are those of an observation by rhythm ([`tasks.observe`](#tasks), the daily cost limit, the pause, 10 open proposals). A pattern that is held back stays due. A pattern whose observation gave no proposal is not observed again within 7 days, and then only when it is noticed again. New figures of a pattern with an open proposal are added as a comment, at most once every 24 hours.
 
 ### Rhythm of project reviews
 
@@ -391,7 +405,7 @@ After its time, and when it is interrupted, its processes are killed; so is what
 
 ## Settings in the store
 
-A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit) the [schedule of the slots](#schedule-of-the-slots) of each worker and the [settings of the workers](#settings-of-the-workers). The old keys of the first three, `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`, are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](updating.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](updating.md#take-the-settings-over-into-the-store) with `partition config import`.
+A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit), the [targets](#targets), the [schedule of the slots](#schedule-of-the-slots) of each worker and the [settings of the workers](#settings-of-the-workers). The old keys of the repositories and labels, the cost limit and the schedule, `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`, are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](updating.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](updating.md#take-the-settings-over-into-the-store) with `partition config import`.
 
 Every change is an event with the user, the time, the old and the new value. `partition settings show` prints the settings with who changed each and when. Only an admin changes a setting of the instance; a schedule and the settings of one worker are settings of that worker, the defaults of the workers one of the instance: on `server` whoever can write the database counts as one, and `--by` names the user of the event. A change applies without a restart.
 
@@ -403,6 +417,28 @@ partition settings cost-limit --clear --by alice
 ```
 
 Once the known cost of the day has reached the limit, no new session starts; see [queue.md](queue.md#daily-cost-limit). The amount is positive. `--time-zone` is the IANA name of the zone whose midnight begins the day; without it the zone is `UTC`, also when the limit before had another one. `Local` is refused. A change applies from the next claim on. A day counts the sessions that ended in it. The cost comes with the result of a session, so running ones can go beyond the limit, and a session without a known cost counts nothing. With a subscription it is a figure and not a bill. Without a setting, or after `--clear`, there is no limit.
+
+## Targets
+
+```sh
+partition settings targets                                          # show them
+partition settings targets lead-p85 36h --by alice
+partition settings targets handover-rate 20% --by alice
+partition settings targets conflicts-per-item 0.1 --by alice
+partition settings targets release-success-rate 95% --by alice
+partition settings targets handover-rate --clear --by alice
+```
+
+A target says when one of four figures of the [report](report.md#targets) is good enough. There is no default: without a target the report and the dashboard are as before. The targets are of the instance, one for all repositories.
+
+| Figure | Value | Stored as |
+| :-- | :-- | :-- |
+| `lead-p85` | a positive time such as `36h` or `90m` | `target_lead_p85_seconds` |
+| `handover-rate` | a share from 0 % to 100 %, as `20%` or `0.2` | `target_handover_rate` |
+| `conflicts-per-item` | a number of 0 or more | `target_conflicts_per_merged_item` |
+| `release-success-rate` | a share from 0 % to 100 %, at least which | `target_release_success_rate` |
+
+Every change is the event `setting.changed` with the user, and `partition settings targets` shows who changed each and when. A change applies to the next report. A missed target starts, stops and changes nothing.
 
 ## Schedule of the slots
 

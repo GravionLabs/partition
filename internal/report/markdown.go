@@ -22,6 +22,10 @@ func (r Report) Markdown(w io.Writer) error {
 		fmt.Fprintf(&b, ", %s", r.Repo)
 	}
 	t := r.Totals
+	if len(r.Targets) > 0 {
+		b.WriteString("\n")
+		targetsMarkdown(&b, r.Targets)
+	}
 	b.WriteString("\n\n| Figure | Value |\n| :-- | :-- |\n")
 	for _, row := range [][2]string{
 		{"Merged by partition", fmt.Sprint(t.Merged)},
