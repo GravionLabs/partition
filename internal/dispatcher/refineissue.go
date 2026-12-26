@@ -65,6 +65,14 @@ type RefinementTracker interface {
 	// WriteRefined writes the title, text and missing blockers of a released
 	// version; events.ErrRefineRefused says that they can never be written.
 	WriteRefined(ctx context.Context, repo string, number int, w events.RefinedWrite) error
+	// SplitContext returns what is linked to an issue that is to be split.
+	SplitContext(ctx context.Context, repo string, number int) (events.SplitContext, error)
+	// LinkSubIssue makes the issue a sub-issue of parent, <owner>/<repo>#<n>,
+	// unless it is one; events.ErrRefineRefused says that it never can be.
+	LinkSubIssue(ctx context.Context, parent, repo string, number int) error
+	// AddBlockers adds those of the blockers that are missing and removes none;
+	// events.ErrRefineRefused says that one can never be added.
+	AddBlockers(ctx context.Context, repo string, number int, blockers []string) error
 	// RemoveIssueLabels takes those of the labels off the issue that it has
 	// and returns the ones it keeps.
 	RemoveIssueLabels(ctx context.Context, repo string, number int, names []string) ([]string, error)
@@ -484,10 +492,22 @@ func versionComments(run, version int, e refineEntry) []string {
 		}
 		return strings.Join(list, ", ")
 	}
+	// What a release writes into the issue: with a split, its first part.
+	title, body := v.Title, v.Body
 	blocks := []block{
 		plain("Title:"), code("text", v.Title),
 		plain("Blockers and issues that change the same files:"),
 		code("text", "Blockers: "+none(v.Blockers)+"\nSame files: "+none(v.SameFiles)),
+	}
+	number, parts := strconv.Itoa(e.number), strconv.Itoa(len(v.Parts))
+	if len(v.Parts) > 0 {
+		title, body = v.Parts[0].Title, v.Parts[0].Body
+		blocks = []block{
+			plain("Proposed split of #" + number + " into " + parts + " parts, which are released together: a release of #" +
+				number + " writes part 1 into it and creates each other part as an issue. " +
+				"A part that waits for no other part also waits for what blocks #" + number + " already."),
+			plain("Issues that change the same files:"), code("text", none(v.SameFiles)),
+		}
 	}
 	switch {
 	case e.now.Gone:
@@ -500,19 +520,21 @@ func versionComments(run, version int, e refineEntry) []string {
 		}
 		diff := lineDiff(
 			strings.ReplaceAll(e.now.Title+"\n\n"+e.now.Body, "\r\n", "\n"),
-			strings.ReplaceAll(v.Title+"\n\n"+v.Body, "\r\n", "\n"))
+			strings.ReplaceAll(title+"\n\n"+body, "\r\n", "\n"))
 		if diff == "" {
 			blocks = append(blocks, plain("No line of the title or text differs."))
 		} else {
 			blocks = append(blocks, plain(against), code("diff", diff))
 		}
 	}
-	blocks = append(blocks, folded("The complete text", v.Body))
+	if len(v.Parts) == 0 {
+		blocks = append(blocks, folded("The complete text", v.Body))
+	}
 	for i, p := range v.Parts {
 		n := strconv.Itoa(i + 1)
-		blocks = append(blocks, plain("Proposed split, issue "+n+":"),
-			code("text", p.Title+"\nBlockers: "+none(p.Blockers)),
-			folded("The complete text of issue "+n+" of the split", p.Body))
+		blocks = append(blocks, plain("Part "+n+" of "+parts+", version "+strconv.Itoa(version)+" of #"+number+":"),
+			code("text", p.Title+"\nBlockers: "+none(partBlockers(*v, i))),
+			folded("The complete text of part "+n, p.Body))
 	}
 	return refinementComments(run, "issue="+strconv.Itoa(e.number)+" version="+strconv.Itoa(version),
 		"Version "+strconv.Itoa(version)+" of #"+strconv.Itoa(e.number), blocks)
