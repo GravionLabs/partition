@@ -320,9 +320,9 @@ describe("the codes of the dispatcher", () => {
 
   const merges = [
     ...constants("internal/flow", "Refused\\w+").values(),
-    ...[
-      ...read("internal/dispatcher/reactor.go").matchAll(/refuse\("(\w+)"\)/g),
-    ].map(([, c]) => c),
+    ...goFiles("internal/dispatcher")
+      .flatMap((file) => [...read(file).matchAll(/refuse\("(\w+)"\)/g)])
+      .map(([, c]) => c),
   ];
 
   it.each([...new Set(merges)])(
