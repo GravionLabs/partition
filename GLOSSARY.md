@@ -128,6 +128,14 @@ Names: command line `health`; protocol `GET /healthz` with the parts `store`, `r
 
 _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
+### Heavy test
+
+A heavy test is a test of `deploy` that loads a machine with containers and a browser for minutes (the demo, the image, the pictures), so on one machine only one runs at a time: it takes the turn, a lock on a file.
+
+Names: command line `PARTITION_TURN_FILE`; protocol none; labels none; web app none.
+
+_Avoid_: slow test, integration test, end-to-end test
+
 ### Intake
 
 The intake is what waits before it can be an item: the open proposals and the issues with the accept label that are not accepted.
@@ -199,6 +207,14 @@ A part is one of the stretches the time from accepted to merged of an item is sp
 Names: command line the table of the parts of `partition report`; protocol none; labels none; web app none.
 
 _Avoid_: phase, stage
+
+### Pass
+
+A pass is one stay of an item in a step, from the time it came into it, or began in it, to the time it left; a step can have several sessions in one pass, or none.
+
+Names: command line none; protocol none, counted from `item.step_changed`; labels none; web app "pass".
+
+_Avoid_: visit, round (of a step)
 
 ### Picture
 

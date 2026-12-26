@@ -95,6 +95,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	if _, err := os.Stat("../internal/web/static/app/index.html"); err != nil {
 		t.Skip("the web app is not built: npm run build in web/")
 	}
+	heavyTurn(t, 15*time.Minute)
 	var env []string
 	for _, v := range os.Environ() {
 		if !strings.HasPrefix(v, "PARTITION_DEMO_") && !strings.HasPrefix(v, "COMPOSE_") {
@@ -111,7 +112,9 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	image := id + ":demo"
 	env = append(env, "PARTITION_DEMO_PROJECT="+id, "PARTITION_DEMO_PORT="+port,
 		// A name of the caller's Compose must not lead elsewhere.
-		"COMPOSE_PROJECT_NAME=partition-somewhere-else")
+		"COMPOSE_PROJECT_NAME=partition-somewhere-else",
+		// screenshots.sh runs within the turn of this test and takes none.
+		"PARTITION_TURN_HELD=1")
 	run := runner(t, env)
 
 	// The image is built as the script builds it, under a name of this test.

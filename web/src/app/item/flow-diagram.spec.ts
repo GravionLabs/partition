@@ -95,45 +95,50 @@ const past = [
   lease(4, 2, 'review'),
 ];
 
+/** A wide window, the observers of sizes and a dispatcher that knows the flows. */
+function stubBrowser(): void {
+  wide = true;
+  // jsdom has none, and the graph library watches the size of its nodes.
+  observers = [];
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      private readonly watched = new Set<Element>();
+      constructor(callback: () => void) {
+        observers.push({ callback, watched: this.watched });
+      }
+      observe(target: Element): void {
+        this.watched.add(target);
+      }
+      unobserve(target: Element): void {
+        this.watched.delete(target);
+      }
+      disconnect(): void {
+        this.watched.clear();
+      }
+    },
+  );
+  window.matchMedia = (query: string) =>
+    ({
+      get matches() {
+        return query.startsWith('(min-width') && wide;
+      },
+      media: query,
+      addEventListener: (_: string, listener: () => void) => {
+        if (query.startsWith('(min-width')) {
+          resized = listener;
+        }
+      },
+      removeEventListener: () => undefined,
+    }) as unknown as MediaQueryList;
+  dispatcher = new Dispatcher();
+  dispatcher.flows = flows;
+}
+
 describe('the diagram of an item', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: Date.parse('2026-12-22T11:00:00Z') });
-    wide = true;
-    // jsdom has none, and the graph library watches the size of its nodes.
-    observers = [];
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        private readonly watched = new Set<Element>();
-        constructor(callback: () => void) {
-          observers.push({ callback, watched: this.watched });
-        }
-        observe(target: Element): void {
-          this.watched.add(target);
-        }
-        unobserve(target: Element): void {
-          this.watched.delete(target);
-        }
-        disconnect(): void {
-          this.watched.clear();
-        }
-      },
-    );
-    window.matchMedia = (query: string) =>
-      ({
-        get matches() {
-          return query.startsWith('(min-width') && wide;
-        },
-        media: query,
-        addEventListener: (_: string, listener: () => void) => {
-          if (query.startsWith('(min-width')) {
-            resized = listener;
-          }
-        },
-        removeEventListener: () => undefined,
-      }) as unknown as MediaQueryList;
-    dispatcher = new Dispatcher();
-    dispatcher.flows = flows;
+    stubBrowser();
     dispatcher.snapshot = state(4, { items: [item(42, 'review')] });
     dispatcher.itemParts = { 0: part(past, 4) };
   });
@@ -494,5 +499,112 @@ describe('the diagram of an item', () => {
       await settle(10);
       expect(view().scale).not.toBe(1.5);
     });
+  });
+});
+
+describe('the counts of the diagram of an item', () => {
+  beforeEach(() => vi.useFakeTimers({ now: Date.parse('2026-12-22T11:00:00Z') }));
+
+  afterEach(() => {
+    TestBed.inject(Follower).stop();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const events = [
+    ...past,
+    step(5, 'review', 'fix'),
+    step(6, 'fix', 'review'),
+    lease(7, 3, 'review'),
+  ];
+
+  async function counts(): Promise<void> {
+    stubBrowser();
+    dispatcher.snapshot = state(7, { items: [item(42, 'review')] });
+    dispatcher.itemParts = { 0: part(events, 7) };
+    await render();
+    await open('Flow');
+  }
+
+  const badge = (id: string) => node(id)!.querySelector('hx-badge')?.textContent!.trim();
+  const tooltip = () => document.querySelector('[role="tooltip"]')?.textContent!.trim();
+  const content = (id: string) => node(id)!.querySelector<HTMLElement>('.step')!;
+
+  it('has a badge with the passes on each step the item was in, beside name and state', async () => {
+    await counts();
+
+    expect(badge('new')).toBe('1×');
+    expect(badge('implement')).toBe('1×');
+    expect(badge('review')).toBe('2×');
+    expect(badge('fix')).toBe('1×');
+    expect(badge('merge')).toBeUndefined();
+    expect(content('review').querySelector('.hx-flow-label')!.textContent!.trim()).toBe('review');
+    expect(content('review').querySelector('.hx-flow-state')!.textContent!.trim()).toBe('current');
+  });
+
+  it.each([
+    ['hover', 'mouseenter', 'mouseleave'],
+    ['keyboard focus', 'focus', 'blur'],
+  ])('opens a tooltip with passes and sessions on %s', async (how, on, off) => {
+    await counts();
+    const act = async (name: string) => {
+      if (how === 'hover') {
+        content('review').dispatchEvent(new MouseEvent(name));
+      } else if (name === 'focus') {
+        node('review')!.focus();
+      } else {
+        node('review')!.blur();
+      }
+      await settle(200);
+    };
+
+    expect(tooltip()).toBeUndefined();
+    await act(on);
+    expect(tooltip()).toBe('2 passes, 2 sessions');
+    await act(off);
+    expect(tooltip()).toBeUndefined();
+  });
+
+  it('closes the tooltip on Escape and when the view moves', async () => {
+    await counts();
+    for (const event of [
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
+      new WheelEvent('wheel', { bubbles: true }),
+    ]) {
+      node('fix')!.blur();
+      node('fix')!.focus();
+      await settle(200);
+      expect(tooltip()).toBe('1 pass, 0 sessions');
+
+      node('fix')!.dispatchEvent(event);
+      await settle();
+      expect(tooltip()).toBeUndefined();
+    }
+  });
+
+  it('opens no tooltip for a step the item was not in', async () => {
+    await counts();
+    node('merge')!.focus();
+    content('merge').dispatchEvent(new MouseEvent('mouseenter'));
+    await settle(200);
+
+    expect(tooltip()).toBeUndefined();
+  });
+
+  it('says passes, sessions and the number of each way in the list for screen readers', async () => {
+    await counts();
+    const list = element.querySelector('app-flow-diagram .hx-flow-list')!;
+    const texts = [...list.querySelectorAll(':scope > li')].map((li) =>
+      li.firstChild!.textContent!.trim(),
+    );
+
+    expect(texts).toContain('review, current, 2 passes, 2 sessions');
+    expect(texts).toContain('new, done, 1 pass, 0 sessions');
+    expect(texts).toContain('merge, open');
+    const ways = [...list.querySelectorAll('ul li')].map((li) => li.textContent!.trim());
+    expect(ways).toContain('to fix, 1×, done');
+    expect(ways).toContain('to review, 1×, done');
+    expect(ways).toContain('to merge, open');
   });
 });

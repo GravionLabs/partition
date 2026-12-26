@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"bufio"
 	"maps"
 	"os"
 	"os/exec"
@@ -8,6 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/turn"
 )
 
 // pageNames are the names screenshots.sh takes as arguments.
@@ -50,6 +54,12 @@ func TestPicturesOfNamedPages(t *testing.T) {
 	}
 }
 
+// stubGo starts the go of a screenshotsScript: the turn is taken by the real
+// program of the repository.
+const stubGo = `#!/bin/sh
+if [ "$1" = run ]; then exec "$REAL_GO" -C "$REAL_REPO" "$@"; fi
+`
+
 // screenshotsScript is screenshots.sh in a tree of its own, with a docker, a go
 // and a demo.sh that only pretend.
 type screenshotsScript struct {
@@ -64,11 +74,10 @@ func newScreenshotsScript(t *testing.T) *screenshotsScript {
 	}
 	s := &screenshotsScript{t: t, root: t.TempDir(), target: t.TempDir()}
 	s.write("scripts/screenshots.sh", readFile(t, "../scripts/screenshots.sh"))
-	s.write("scripts/demo.sh", "touch \"$STUB/called\"\nprintf 'Address: https://localhost:1\\nUser: u\\nPassword: p\\n'\n")
+	s.write("scripts/demo.sh", "touch \"$STUB/called\" \"$STUB/demo\"\nprintf 'Address: https://localhost:1\\nUser: u\\nPassword: p\\n'\n")
 	s.write("bin/docker", "#!/bin/sh\ntouch \"$STUB/called\"\n")
 	// The test of the pictures: one file a page, then the answer of STUB_EXIT.
-	s.write("bin/go", `#!/bin/sh
-touch "$STUB/called"
+	s.write("bin/go", stubGo+`touch "$STUB/called"
 printf '%s' "$PARTITION_PICTURES_PAGES" >"$STUB/pages"
 printf '%s|%s' "$PARTITION_DEMO_CLOCK" "$PARTITION_PICTURES_CLOCK" >"$STUB/clock"
 for page in ${PARTITION_PICTURES_PAGES:-all}; do echo new >"$PARTITION_PICTURES_DIR/$page-light.png"; done
@@ -94,14 +103,30 @@ func (s *screenshotsScript) write(name, text string) {
 }
 
 func (s *screenshotsScript) run(exit string, args ...string) (string, error) {
+	out, err := s.command(exit, args...).CombinedOutput()
+	return string(out), err
+}
+
+func (s *screenshotsScript) command(exit string, args ...string) *exec.Cmd {
+	s.t.Helper()
+	real, err := exec.LookPath("go")
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	repo, err := filepath.Abs("..")
+	if err != nil {
+		s.t.Fatal(err)
+	}
 	cmd := exec.Command("bash", append([]string{filepath.Join(s.root, "scripts/screenshots.sh")}, args...)...)
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(s.root, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"STUB="+s.root, "STUB_EXIT="+exit, "PARTITION_CHROME=chrome", "PARTITION_DEMO_IMAGE=image",
 		"PARTITION_SCREENSHOTS_PROJECT=stub", "PARTITION_SCREENSHOTS_DIR="+s.target,
 		// Pages of the caller must not reach the pictures.
-		"PARTITION_PICTURES_PAGES=settings")
-	out, err := cmd.CombinedOutput()
-	return string(out), err
+		"PARTITION_PICTURES_PAGES=settings",
+		// A turn of its own: that of the machine may be held by the caller.
+		"PARTITION_TURN_FILE="+filepath.Join(s.root, "turn"), "PARTITION_TURN_HELD=",
+		"REAL_GO="+real, "REAL_REPO="+repo)
+	return cmd
 }
 
 func (s *screenshotsScript) contents() map[string]string {
@@ -170,6 +195,57 @@ func TestScreenshotsWritesOnlyTheNamedPages(t *testing.T) {
 	}
 }
 
+// screenshots.sh waits for a heavy test that runs, and starts nothing before.
+func TestScreenshotsWaitsForItsTurn(t *testing.T) {
+	s := newScreenshotsScript(t)
+	lock := filepath.Join(s.root, "turn")
+	first := startHolder(t, lock)
+	await(t, first.lines, "has the turn")
+
+	cmd := s.command("0", "board")
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	lines, ended := make(chan string, 100), make(chan error, 1)
+	go func() {
+		for scanner := bufio.NewScanner(stderr); scanner.Scan(); {
+			lines <- scanner.Text()
+		}
+		ended <- cmd.Wait()
+	}()
+	if line := await(t, lines, "waiting for the turn"); !strings.Contains(line, "held by TestHoldsTheTurn") {
+		t.Errorf("%q does not name the holder", line)
+	}
+	if _, err := os.Stat(filepath.Join(s.root, "demo")); !os.IsNotExist(err) {
+		t.Errorf("the demo started beside the holder: %v", err)
+	}
+	first.stdin.Close()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("the script did not take its turn")
+	}
+	if got := s.contents()["board-light.png"]; got != "new\n" {
+		t.Errorf("board-light.png = %q", got)
+	}
+	// The script made the file of the turn for others and freed it at its end.
+	heavy := startHolder(t, lock)
+	await(t, heavy.lines, "has the turn")
+
+	if want := `${PARTITION_TURN_FILE:-` + turn.Path() + `}`; os.Getenv("PARTITION_TURN_FILE") == "" &&
+		!strings.Contains(readFile(t, "../scripts/screenshots.sh"), want) {
+		t.Errorf("screenshots.sh lacks %s", want)
+	}
+}
+
 // The release workflow quotes the end of the output, so the removal of the demo
 // does not come after the cause, unless it fails itself.
 func TestScreenshotsEndsWithTheCause(t *testing.T) {
@@ -189,7 +265,7 @@ func TestScreenshotsEndsWithTheCause(t *testing.T) {
 fi
 printf 'Address: https://localhost:1\\nUser: u\\nPassword: p\\n'
 `)
-			s.write("bin/go", "#!/bin/sh\necho 'the page shows an error'\nexit 1\n")
+			s.write("bin/go", stubGo+"echo 'the page shows an error'\nexit 1\n")
 			out, err := s.run("0", "board")
 			if err == nil {
 				t.Fatalf("a failed run succeeded:\n%s", out)

@@ -56,6 +56,7 @@
     {"paths": ["scripts/", ".github/"], "tests": ["docs"], "why": "docs/ compares their environment variables with its reference"}
   ],
   "starts": [
+    {"package": "deploy", "runs": "scripts/turn", "why": "screenshots.sh takes its turn with it"},
     {"package": "deploy", "runs": "cmd/partition", "why": "its tests run the binary in an image and a demo, with containers and a browser"},
     {"package": "scripts", "runs": "cmd/partition", "why": "its tests build the binary and try it as a candidate, with containers"}
   ]
