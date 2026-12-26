@@ -183,6 +183,49 @@ func TestAProposalThatWasNotCarriedOutIsNotMeasured(t *testing.T) {
 	}
 }
 
+// The states are not read while no proposal is open and --proposals is off, as
+// with --observe-patterns alone, so the issue is read before its figure.
+func TestAProposalOpenedAgainUnseenIsMeasuredAfterItsSecondClose(t *testing.T) {
+	for name, closedAgain := range map[string]bool{"still open": false, "closed again": true} {
+		t.Run(name, func(t *testing.T) {
+			e := newPatternEnv(t, ReactorOptions{})
+			e.version("1")
+			e.fiveConflicts("a.go")
+			e.started(1)
+			e.seen(e.noticed(patternFile)[0].Events[0])
+			number := e.created(1)[0].Number
+			e.carriedOut(number)
+			e.clock.Advance(time.Hour)
+			e.issues.ReopenProposal(number)
+			e.react()
+			if closedAgain {
+				e.clock.Advance(time.Hour)
+				e.issues.CloseProposal(number, "completed", e.clock.Now())
+			}
+			e.clock.Advance(2 * measureSpan)
+			e.react()
+			e.comments(number, 0)
+			if !closedAgain {
+				e.clock.Advance(time.Hour)
+				e.issues.CloseProposal(number, "completed", e.clock.Now())
+			}
+			// The second fix is installed; its figure is that of this version.
+			e.react()
+			e.clock.Advance(time.Hour)
+			e.version("3")
+			installed := e.clock.Now()
+			e.clock.Advance(measureSpan - time.Minute)
+			e.react()
+			e.comments(number, 0)
+			e.clock.Advance(time.Minute)
+			e.react()
+			if got, want := e.comments(number, 1)[0], installed.UTC().Format("2006-01-02 15:04"); !strings.Contains(got, want) {
+				t.Errorf("lacks %q:\n%s", want, got)
+			}
+		})
+	}
+}
+
 func TestAProposalWithoutAKnownFigureIsNotMeasured(t *testing.T) {
 	e := newProposeEnv(t, ReactorOptions{})
 	number := e.proposed("happiness")

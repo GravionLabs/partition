@@ -487,20 +487,26 @@ func (r *Reactor) recordStates(ctx context.Context, repo string, log proposalLog
 			continue
 		}
 		closedAt, done := completed[n]
-		data, err := json.Marshal(proposalRecord{Repo: repo, Issue: n, Open: &open, Declined: declined[n],
-			Completed: done, ClosedAt: closedAt})
-		if err != nil {
-			return err
-		}
-		// A new key per change: an issue may open and close again and again.
-		if _, _, err := r.store.AppendEvent(ctx, store.NewEvent{
-			Source: store.SourceDispatcher, Type: EventProposalState, Payload: data,
-			Key: fmt.Sprintf("proposal-state/%s#%d/%d/%t", repo, n, r.now().UnixNano(), open),
-		}); err != nil {
+		if err := r.recordState(ctx, proposalRecord{Repo: repo, Issue: n, Open: &open, Declined: declined[n],
+			Completed: done, ClosedAt: closedAt}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// recordState records the state a proposal was read in.
+func (r *Reactor) recordState(ctx context.Context, record proposalRecord) error {
+	data, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	// A new key per change: an issue may open and close again and again.
+	_, _, err = r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+		Source: store.SourceDispatcher, Type: EventProposalState, Payload: data,
+		Key: fmt.Sprintf("proposal-state/%s#%d/%d/%t", record.Repo, record.Issue, r.now().UnixNano(), *record.Open),
+	})
+	return err
 }
 
 // writeProposal writes the issue of an entry, or records why there is none. It

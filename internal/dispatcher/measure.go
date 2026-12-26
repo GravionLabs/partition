@@ -170,6 +170,17 @@ func (r *Reactor) measureProposal(ctx context.Context, key string, m measured) e
 	if now.Before(installed.Time.Add(measureSpan)) || now.Before(wait.at) {
 		return nil
 	}
+	// Without a record it is tried again, after a longer wait each time.
+	later := func(err error) {
+		r.log.Warn("the figure of a proposal was not written", "repo", m.repo, "issue", m.issue, "error", err)
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		next := min(max(2*wait.wait, closeRetry), closeRetryMax)
+		r.measureRetries[key] = retry{at: now.Add(next), wait: next}
+	}
+	if still, err := r.stillCarriedOut(ctx, m, later); err != nil || !still {
+		return err
+	}
 	effect, err := report.ReadEffect(ctx, r.store, report.EffectQuery{
 		Repo: m.repo, Figure: m.measure.Figure, Files: m.measure.Files, Direction: m.measure.Direction,
 		// The last event of the evidence is in the period before.
@@ -179,12 +190,7 @@ func (r *Reactor) measureProposal(ctx context.Context, key string, m measured) e
 		return err
 	}
 	if err := r.proposer.CommentProposal(ctx, m.repo, m.issue, measureMark, effect.Markdown()); err != nil {
-		// Without a record it is tried again, after a longer wait each time.
-		r.log.Warn("the figure of a proposal was not written", "repo", m.repo, "issue", m.issue, "error", err)
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		next := min(max(2*wait.wait, closeRetry), closeRetryMax)
-		r.measureRetries[key] = retry{at: now.Add(next), wait: next}
+		later(err)
 		return nil
 	}
 	data, err := json.Marshal(measuredRecord{Repo: m.repo, Issue: m.issue, Effect: effect})
@@ -196,4 +202,33 @@ func (r *Reactor) measureProposal(ctx context.Context, key string, m measured) e
 		Key: "proposal-measured/" + key,
 	})
 	return err
+}
+
+// stillCarriedOut reads the issue before its figure is written: the states are
+// not read while no proposal of its repository is open (proposeRepo), so the log
+// may lack that it was opened again. What differs from the log is recorded, and
+// nothing is written now. A failed read is given to later.
+func (r *Reactor) stillCarriedOut(ctx context.Context, m measured, later func(error)) (bool, error) {
+	ctx, set := r.pin(ctx)
+	existing, err := r.proposer.Proposals(ctx, m.repo, set.ProposalLabels(m.repo), []int{m.issue})
+	if err != nil {
+		later(err)
+		return false, nil
+	}
+	// One that is gone counts as closed, and not as completed.
+	open := false
+	record := proposalRecord{Repo: m.repo, Issue: m.issue, Open: &open}
+	for _, p := range existing {
+		if p.Number != m.issue {
+			continue
+		}
+		open, record.Declined = p.Open, p.Declined()
+		if !p.Open && p.StateReason == "completed" {
+			record.Completed, record.ClosedAt = true, p.ClosedAt
+		}
+	}
+	if record.Completed && record.ClosedAt.Equal(m.closedAt) {
+		return true, nil
+	}
+	return false, r.recordState(ctx, record)
 }
