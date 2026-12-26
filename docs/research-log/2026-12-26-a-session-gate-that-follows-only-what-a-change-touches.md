@@ -27,7 +27,7 @@
   | #803 | 21 | 21 |
   | #806 | 17 | 17 |
 
-  Duration of the web change: 325 s (`internal/dispatcher` 240 s, `cmd/partition` 169 s, `deploy` 30 s, the web app included) before, 52 s with `--local`.
+  Duration of the web change: 325 s (`internal/dispatcher` 240 s, `cmd/partition` 169 s, `deploy` 30 s, the web app included) before, 52 s with `--local`. No Chrome was on the `PATH`, so both runs skipped the browser tests. A second run of the full selection with `PARTITION_CHROME` took 706 s in `internal/dispatcher` and 247 s in `cmd/partition` and was stopped after 15 minutes, before the end; the same run with `--local` was not measured. The browser tests stay in the narrower run, so the gain on a machine with Chrome is smaller than these two figures say and is not known.
   Most of these merges also changed Go files that `internal/dispatcher`, `cmd/partition` or `deploy` depend on, and those still run.
 - Consequence: the gain is in changes of the web app alone, and in `deploy` and `scripts` where only the binary reaches them. A test that is red only in CI starts a fix session: a week after `--local` became the gate, count the pull requests whose `verify` failed in a test that `--local` left out, in a new entry.
 - Issues: #843, #680
