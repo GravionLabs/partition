@@ -1,0 +1,138 @@
+{
+ "about": "Every pull request of a train conflicts, so all are left out and the train ends without a run of the checks.",
+ "state": {
+  "base": "release/next",
+  "head": "base0",
+  "size": 2,
+  "wait_seconds": 600
+ },
+ "steps": [
+  {
+   "event": {
+    "kind": "board",
+    "time": "2030-01-02T08:00:00Z",
+    "pull": 11,
+    "head": "h11"
+   },
+   "decisions": [
+    {
+     "kind": "wait",
+     "code": "waiting",
+     "reason": "The train is not full, so it waits for more until its time to leave.",
+     "at": "2030-01-02T08:10:00Z"
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 2,
+    "wait_seconds": 600,
+    "waiting": [
+     {
+      "pull": 11,
+      "head": "h11",
+      "boarded": "2030-01-02T08:00:00Z"
+     }
+    ]
+   }
+  },
+  {
+   "event": {
+    "kind": "board",
+    "time": "2030-01-02T08:01:00Z",
+    "pull": 12,
+    "head": "h12"
+   },
+   "decisions": [
+    {
+     "kind": "build",
+     "code": "full",
+     "reason": "The train is full.",
+     "train": 1,
+     "branch": "partition/train/release/next/1",
+     "base_commit": "base0",
+     "cars": [
+      {
+       "pull": 11,
+       "head": "h11"
+      },
+      {
+       "pull": 12,
+       "head": "h12"
+      }
+     ]
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 2,
+    "wait_seconds": 600,
+    "train": {
+     "number": 1,
+     "phase": "building",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z"
+       },
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       }
+      ]
+     ]
+    },
+    "last": 1
+   }
+  },
+  {
+   "event": {
+    "kind": "built",
+    "time": "2030-01-02T08:03:00Z",
+    "train": 1,
+    "conflicts": [
+     11,
+     12
+    ]
+   },
+   "decisions": [
+    {
+     "kind": "left_out",
+     "code": "conflict",
+     "reason": "It conflicts with the base or with a pull request before it.",
+     "pull": 11,
+     "head": "h11"
+    },
+    {
+     "kind": "left_out",
+     "code": "conflict",
+     "reason": "It conflicts with the base or with a pull request before it.",
+     "pull": 12,
+     "head": "h12"
+    },
+    {
+     "kind": "close",
+     "code": "conflict",
+     "reason": "Every pull request of the train conflicts.",
+     "train": 1,
+     "branch": "partition/train/release/next/1"
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 2,
+    "wait_seconds": 600,
+    "last": 1,
+    "ended": {
+     "11": "2030-01-02T08:03:00Z",
+     "12": "2030-01-02T08:03:00Z"
+    }
+   }
+  }
+ ]
+}

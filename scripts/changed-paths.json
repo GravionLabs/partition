@@ -44,6 +44,7 @@
     {"paths": ["site/"], "tests": ["docs"], "why": "tests of docs/ read pages of the site"},
     {"paths": ["site/public/favicon.svg"], "tests": ["internal/web"], "why": "compared with the icon of the web app"},
     {"paths": ["testdata/flow/"], "tests": ["internal/flow"], "why": "the fixtures of the flows"},
+    {"paths": ["testdata/train/"], "tests": ["internal/train"], "why": "the fixtures of the merge train"},
     {"paths": ["web/src/app/flows/catalog.ts"], "tests": ["internal/flow"], "why": "a test compares it with the registry of the flows"},
     {"paths": ["deploy/"], "tests": ["deploy", "docs"], "why": "what the containers, the demo, the image and the sign-in start; docs/ checks the names in it"},
     {"paths": ["deploy/partition.example.yaml"], "tests": ["internal/config", "cmd/partition"], "why": "loaded by their tests"},

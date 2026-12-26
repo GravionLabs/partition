@@ -1,0 +1,593 @@
+{
+ "about": "A withdrawal and a moved base while a merge is under way wait for its answer.",
+ "state": {
+  "base": "release/next",
+  "head": "base0",
+  "size": 3,
+  "wait_seconds": 600
+ },
+ "steps": [
+  {
+   "event": {
+    "kind": "board",
+    "time": "2030-01-02T08:00:00Z",
+    "pull": 11,
+    "head": "h11"
+   },
+   "decisions": [
+    {
+     "kind": "wait",
+     "code": "waiting",
+     "reason": "The train is not full, so it waits for more until its time to leave.",
+     "at": "2030-01-02T08:10:00Z"
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 3,
+    "wait_seconds": 600,
+    "waiting": [
+     {
+      "pull": 11,
+      "head": "h11",
+      "boarded": "2030-01-02T08:00:00Z"
+     }
+    ]
+   }
+  },
+  {
+   "event": {
+    "kind": "board",
+    "time": "2030-01-02T08:01:00Z",
+    "pull": 12,
+    "head": "h12"
+   },
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 3,
+    "wait_seconds": 600,
+    "waiting": [
+     {
+      "pull": 11,
+      "head": "h11",
+      "boarded": "2030-01-02T08:00:00Z"
+     },
+     {
+      "pull": 12,
+      "head": "h12",
+      "boarded": "2030-01-02T08:01:00Z"
+     }
+    ]
+   }
+  },
+  {
+   "event": {
+    "kind": "board",
+    "time": "2030-01-02T08:02:00Z",
+    "pull": 13,
+    "head": "h13"
+   },
+   "decisions": [
+    {
+     "kind": "build",
+     "code": "full",
+     "reason": "The train is full.",
+     "train": 1,
+     "branch": "partition/train/release/next/1",
+     "base_commit": "base0",
+     "cars": [
+      {
+       "pull": 11,
+       "head": "h11"
+      },
+      {
+       "pull": 12,
+       "head": "h12"
+      },
+      {
+       "pull": 13,
+       "head": "h13"
+      }
+     ]
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 3,
+    "wait_seconds": 600,
+    "train": {
+     "number": 1,
+     "phase": "building",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z"
+       },
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       },
+       {
+        "pull": 13,
+        "head": "h13",
+        "boarded": "2030-01-02T08:02:00Z"
+       }
+      ]
+     ]
+    },
+    "last": 1
+   }
+  },
+  {
+   "event": {
+    "kind": "built",
+    "time": "2030-01-02T08:03:00Z",
+    "commit": "tree1",
+    "train": 1
+   },
+   "decisions": [
+    {
+     "kind": "check",
+     "code": "built",
+     "reason": "The train is built.",
+     "train": 1,
+     "branch": "partition/train/release/next/1",
+     "commit": "tree1",
+     "attempt": 1
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 3,
+    "wait_seconds": 600,
+    "train": {
+     "number": 1,
+     "phase": "testing",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z"
+       },
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       },
+       {
+        "pull": 13,
+        "head": "h13",
+        "boarded": "2030-01-02T08:02:00Z"
+       }
+      ]
+     ],
+     "commit": "tree1",
+     "attempt": 1
+    },
+    "last": 1
+   }
+  },
+  {
+   "event": {
+    "kind": "checked",
+    "time": "2030-01-02T08:20:00Z",
+    "commit": "tree1",
+    "train": 1,
+    "attempt": 1,
+    "green": true
+   },
+   "decisions": [
+    {
+     "kind": "merge",
+     "code": "green",
+     "reason": "The train it is on passed the checks.",
+     "train": 1,
+     "base_commit": "base0",
+     "commit": "tree1",
+     "pull": 11,
+     "head": "h11"
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 3,
+    "wait_seconds": 600,
+    "train": {
+     "number": 1,
+     "phase": "merging",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z"
+       },
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       },
+       {
+        "pull": 13,
+        "head": "h13",
+        "boarded": "2030-01-02T08:02:00Z"
+       }
+      ]
+     ],
+     "commit": "tree1",
+     "attempt": 1
+    },
+    "last": 1
+   }
+  },
+  {
+   "event": {
+    "kind": "withdraw",
+    "time": "2030-01-02T08:21:00Z",
+    "pull": 12
+   },
+   "decisions": [
+    {
+     "kind": "withdrawn",
+     "code": "withdrawn",
+     "reason": "The pull request was withdrawn.",
+     "pull": 12,
+     "head": "h12"
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 3,
+    "wait_seconds": 600,
+    "train": {
+     "number": 1,
+     "phase": "merging",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z"
+       },
+       {
+        "pull": 13,
+        "head": "h13",
+        "boarded": "2030-01-02T08:02:00Z"
+       }
+      ]
+     ],
+     "commit": "tree1",
+     "attempt": 1,
+     "drop": "withdrawn"
+    },
+    "last": 1,
+    "ended": {
+     "12": "2030-01-02T08:21:00Z"
+    }
+   }
+  },
+  {
+   "event": {
+    "kind": "withdraw",
+    "time": "2030-01-02T08:22:00Z",
+    "pull": 11
+   },
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 3,
+    "wait_seconds": 600,
+    "train": {
+     "number": 1,
+     "phase": "merging",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z",
+        "leaving": "withdrawn"
+       },
+       {
+        "pull": 13,
+        "head": "h13",
+        "boarded": "2030-01-02T08:02:00Z"
+       }
+      ]
+     ],
+     "commit": "tree1",
+     "attempt": 1,
+     "drop": "withdrawn"
+    },
+    "last": 1,
+    "ended": {
+     "12": "2030-01-02T08:21:00Z"
+    }
+   }
+  },
+  {
+   "event": {
+    "kind": "base_moved",
+    "time": "2030-01-02T08:23:00Z",
+    "commit": "other"
+   },
+   "state": {
+    "base": "release/next",
+    "head": "other",
+    "head_at": "2030-01-02T08:23:00Z",
+    "size": 3,
+    "wait_seconds": 600,
+    "train": {
+     "number": 1,
+     "phase": "merging",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z",
+        "leaving": "withdrawn"
+       },
+       {
+        "pull": 13,
+        "head": "h13",
+        "boarded": "2030-01-02T08:02:00Z"
+       }
+      ]
+     ],
+     "commit": "tree1",
+     "attempt": 1,
+     "drop": "withdrawn",
+     "moved": true
+    },
+    "last": 1,
+    "ended": {
+     "12": "2030-01-02T08:21:00Z"
+    }
+   }
+  },
+  {
+   "event": {
+    "kind": "merged",
+    "time": "2030-01-02T08:24:00Z",
+    "pull": 11,
+    "commit": "m11",
+    "train": 1
+   },
+   "decisions": [
+    {
+     "kind": "merged",
+     "code": "merged",
+     "reason": "The pull request is merged.",
+     "pull": 11,
+     "head": "h11"
+    },
+    {
+     "kind": "close",
+     "code": "withdrawn",
+     "reason": "A pull request on the train was withdrawn, so it is dropped.",
+     "train": 1,
+     "branch": "partition/train/release/next/1"
+    },
+    {
+     "kind": "build",
+     "code": "rebuilt",
+     "reason": "The train was dropped, so those still on it are built anew.",
+     "train": 2,
+     "branch": "partition/train/release/next/2",
+     "base_commit": "other",
+     "cars": [
+      {
+       "pull": 13,
+       "head": "h13"
+      }
+     ]
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "other",
+    "head_at": "2030-01-02T08:23:00Z",
+    "size": 3,
+    "wait_seconds": 600,
+    "train": {
+     "number": 2,
+     "phase": "building",
+     "groups": [
+      [
+       {
+        "pull": 13,
+        "head": "h13",
+        "boarded": "2030-01-02T08:02:00Z"
+       }
+      ]
+     ]
+    },
+    "last": 2,
+    "ended": {
+     "11": "2030-01-02T08:24:00Z",
+     "12": "2030-01-02T08:21:00Z"
+    }
+   }
+  },
+  {
+   "event": {
+    "kind": "built",
+    "time": "2030-01-02T08:25:00Z",
+    "commit": "tree2",
+    "train": 2
+   },
+   "decisions": [
+    {
+     "kind": "check",
+     "code": "built",
+     "reason": "The train is built.",
+     "train": 2,
+     "branch": "partition/train/release/next/2",
+     "commit": "tree2",
+     "attempt": 1
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "other",
+    "head_at": "2030-01-02T08:23:00Z",
+    "size": 3,
+    "wait_seconds": 600,
+    "train": {
+     "number": 2,
+     "phase": "testing",
+     "groups": [
+      [
+       {
+        "pull": 13,
+        "head": "h13",
+        "boarded": "2030-01-02T08:02:00Z"
+       }
+      ]
+     ],
+     "commit": "tree2",
+     "attempt": 1
+    },
+    "last": 2,
+    "ended": {
+     "11": "2030-01-02T08:24:00Z",
+     "12": "2030-01-02T08:21:00Z"
+    }
+   }
+  },
+  {
+   "event": {
+    "kind": "checked",
+    "time": "2030-01-02T08:40:00Z",
+    "commit": "tree2",
+    "train": 2,
+    "attempt": 1,
+    "green": true
+   },
+   "decisions": [
+    {
+     "kind": "merge",
+     "code": "green",
+     "reason": "The train it is on passed the checks.",
+     "train": 2,
+     "base_commit": "other",
+     "commit": "tree2",
+     "pull": 13,
+     "head": "h13"
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "other",
+    "head_at": "2030-01-02T08:23:00Z",
+    "size": 3,
+    "wait_seconds": 600,
+    "train": {
+     "number": 2,
+     "phase": "merging",
+     "groups": [
+      [
+       {
+        "pull": 13,
+        "head": "h13",
+        "boarded": "2030-01-02T08:02:00Z"
+       }
+      ]
+     ],
+     "commit": "tree2",
+     "attempt": 1
+    },
+    "last": 2,
+    "ended": {
+     "11": "2030-01-02T08:24:00Z",
+     "12": "2030-01-02T08:21:00Z"
+    }
+   }
+  },
+  {
+   "event": {
+    "kind": "head_changed",
+    "time": "2030-01-02T08:41:00Z",
+    "pull": 13,
+    "head": "h13b"
+   },
+   "state": {
+    "base": "release/next",
+    "head": "other",
+    "head_at": "2030-01-02T08:23:00Z",
+    "size": 3,
+    "wait_seconds": 600,
+    "train": {
+     "number": 2,
+     "phase": "merging",
+     "groups": [
+      [
+       {
+        "pull": 13,
+        "head": "h13",
+        "boarded": "2030-01-02T08:02:00Z",
+        "leaving": "head_changed"
+       }
+      ]
+     ],
+     "commit": "tree2",
+     "attempt": 1,
+     "drop": "head_changed"
+    },
+    "last": 2,
+    "ended": {
+     "11": "2030-01-02T08:24:00Z",
+     "12": "2030-01-02T08:21:00Z"
+    }
+   }
+  },
+  {
+   "event": {
+    "kind": "merge_failed",
+    "time": "2030-01-02T08:42:00Z",
+    "pull": 13,
+    "train": 2
+   },
+   "decisions": [
+    {
+     "kind": "left_out",
+     "code": "head_changed",
+     "reason": "Its head changed, so it has to get on again.",
+     "pull": 13,
+     "head": "h13"
+    },
+    {
+     "kind": "close",
+     "code": "head_changed",
+     "reason": "A head on the train changed, so it is dropped.",
+     "train": 2,
+     "branch": "partition/train/release/next/2"
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "other",
+    "head_at": "2030-01-02T08:23:00Z",
+    "size": 3,
+    "wait_seconds": 600,
+    "last": 2,
+    "ended": {
+     "11": "2030-01-02T08:24:00Z",
+     "12": "2030-01-02T08:21:00Z",
+     "13": "2030-01-02T08:42:00Z"
+    }
+   }
+  }
+ ]
+}
