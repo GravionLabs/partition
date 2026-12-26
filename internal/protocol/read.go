@@ -614,6 +614,33 @@ type ReadUnreadableRepo struct {
 	Since time.Time `json:"since"`
 }
 
+// The reasons an item holds up released issues of an idle instance.
+const (
+	HolderHandedOver  = "handed_over"
+	HolderNotReleased = "not_released"
+	HolderMergedOpen  = "merged_open"
+)
+
+// ReadIdle is the idle time of the instance that has not ended.
+type ReadIdle struct {
+	Since time.Time `json:"since"`
+	// Holders are the items that hold up released issues, those that hold up
+	// the most first.
+	Holders []ReadIdleHolder `json:"holders"`
+}
+
+// ReadIdleHolder is an item that waits for a person, or a blocker.
+type ReadIdleHolder struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	// Title is empty when the dispatcher does not know it.
+	Title  string `json:"title,omitempty"`
+	Reason string `json:"reason"`
+	// Holds is the number of released issues it holds up, over any number of
+	// steps; 0 for a handed-over item nothing else waits for.
+	Holds int `json:"holds"`
+}
+
 // ReadState is the answer of GET /v1/state.
 type ReadState struct {
 	Version  int       `json:"version"`
@@ -637,6 +664,8 @@ type ReadState struct {
 	Pauses []ReadPause `json:"pauses,omitzero"`
 	// CostLimit is nil without a limit for the cost of a day.
 	CostLimit *ReadCostLimit `json:"cost_limit,omitempty"`
+	// Idle is nil while the instance is not idle.
+	Idle *ReadIdle `json:"idle,omitempty"`
 	// Tasks are no items, and their sessions are not in WaitingJobs and
 	// Leases (ADR 0006). A dispatcher of an older release sends none.
 	Tasks []ReadTask `json:"tasks,omitzero"`

@@ -80,6 +80,29 @@
     "read_at": {
       "$ref": "common.schema.json#/$defs/timestamp"
     },
+    "idle": {
+      "type": "object",
+      "required": ["since", "holders"],
+      "additionalProperties": false,
+      "properties": {
+        "since": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "holders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["repo", "number", "reason", "holds"],
+            "additionalProperties": false,
+            "properties": {
+              "repo": { "type": "string" },
+              "number": { "type": "integer", "minimum": 1 },
+              "title": { "type": "string" },
+              "reason": { "enum": ["handed_over", "not_released", "merged_open"] },
+              "holds": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
     "cost_limit": {
       "type": "object",
       "required": ["day", "time_zone", "limit_usd", "spent_usd", "state", "sessions_without_cost", "without_cost"],

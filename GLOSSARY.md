@@ -104,6 +104,14 @@ Names: command line "Handed over" in `partition status`; protocol the step `hand
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
+### Idle instance
+
+The instance is idle when nothing runs although a worker has a free slot, because all that is released waits for a person or for a blocker ([running.md](docs/running.md#idle-instance)).
+
+Names: command line "Idle since" in `partition status`; protocol `idle` of the state, the events `instance.idle_started` and `instance.idle_ended`, the reason `idle`; labels none; web app "Idle".
+
+_Avoid_: stalled, stuck
+
 ### Handover code
 
 A handover code is the word from a closed list that names the kind of the reason of a handover.

@@ -163,6 +163,8 @@ export interface ReadState {
   rhythms?: ReadRhythm[];
   /** Absent without a limit for the cost of a day. */
   cost_limit?: ReadCostLimit;
+  /** Absent while the instance is not idle. */
+  idle?: ReadIdle;
   /** The bases that are red; a dispatcher of an older release sends none. */
   red_bases?: ReadRedBase[];
   /** The open secret scanning alerts per repository; absent without one. */
@@ -186,6 +188,22 @@ export interface ReadBackup {
 }
 
 /** The cost of the current day against its limit. */
+export interface ReadIdle {
+  since: string;
+  /** The items that hold up released issues, those that hold up the most first. */
+  holders: ReadIdleHolder[];
+}
+
+export interface ReadIdleHolder {
+  repo: string;
+  number: number;
+  /** Absent when the dispatcher does not know it. */
+  title?: string;
+  reason: 'handed_over' | 'not_released' | 'merged_open';
+  /** How many released issues it holds up, over any number of steps. */
+  holds: number;
+}
+
 export interface ReadCostLimit {
   /** `YYYY-MM-DD` in `time_zone`. */
   day: string;

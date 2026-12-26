@@ -135,6 +135,10 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	for i, b := range out.BlockedIssues {
 		out.BlockedIssues[i].Priority, out.BlockedIssues[i].RaisedBy = priorityOf(state.Priorities, b.Repo, b.Number)
 	}
+	if err := s.addIdle(r.Context(), &out, reader, users); err != nil {
+		s.internal(w, r, err)
+		return
+	}
 	out.Rhythms, err = RhythmStatuses(r.Context(), s.store, func(kind string) []config.RepoRhythm {
 		// Each belongs to the user of its repository.
 		return slices.DeleteFunc(set.Rhythms(kind), func(rh config.RepoRhythm) bool {

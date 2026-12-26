@@ -155,6 +155,8 @@ type Server struct {
 	blocked      func() ([]store.BlockedIssue, []string)
 	blockedOf    func(repos []string) ([]store.BlockedIssue, []string)
 	unreadableOf func(repos []string) []store.UnreadableRepo
+	// idle is what the server knows of the idle time.
+	idle         idleState
 	held         func(repos []string) ([]store.HeldIssue, []string)
 	seenProposal func(repo string, number int) (SeenProposal, bool)
 	// recorded are the release repositories of the last recorded start.
@@ -541,6 +543,9 @@ func (s *Server) RunExpiry(ctx context.Context) {
 		case <-ticker.C:
 			_ = s.ExpireOnce(ctx)
 			s.logCost(ctx)
+			if err := s.followIdle(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error("looking for an idle instance failed", "error", err)
+			}
 			if err := s.recordReleaseRepos(ctx); err != nil && ctx.Err() == nil {
 				s.log.Error("recording the release repositories failed", "error", err)
 			}
