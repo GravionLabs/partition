@@ -96,10 +96,6 @@ function ways(transitions: Transition[]): Way[] {
       display: block;
       text-decoration: none;
     }
-    a[hx-list-row][aria-current] {
-      outline: 2px solid var(--h-primary-color);
-      outline-offset: -2px;
-    }
     .cause {
       display: block;
       color: var(--h-text-muted-color);
