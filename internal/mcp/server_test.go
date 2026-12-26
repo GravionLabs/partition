@@ -315,3 +315,25 @@ func TestTheStateSaysSinceWhenTheInstanceIsIdle(t *testing.T) {
 		}
 	}
 }
+
+// A failed task needs a person only while it asks something of them.
+func TestTheStateLeavesOutAFailedTaskThatAsksNothing(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		task := func(n int) protocol.ReadTask {
+			return protocol.ReadTask{Repo: "o/r", Number: n, Kind: "answer", Step: "failed"}
+		}
+		overtaken, dismissed, settled := task(1), task(2), task(3)
+		overtaken.OvertakenBy, dismissed.DismissedBy, settled.Settled = 4, "alice", protocol.SettledPullMerged
+		_ = json.NewEncoder(w).Encode(protocol.ReadState{Version: 1, Tasks: []protocol.ReadTask{overtaken, dismissed, settled, task(4)}})
+	}))
+	t.Cleanup(server.Close)
+	state, isError := result(t, session(t, server.URL, pinOf(server), call(1, "state", "{}"))[0])
+	if isError || !strings.Contains(state, "o/r#task-4") {
+		t.Fatalf("%v %s", isError, state)
+	}
+	for _, gone := range []string{"o/r#task-1", "o/r#task-2", "o/r#task-3"} {
+		if strings.Contains(state, gone) {
+			t.Errorf("%s is listed: %s", gone, state)
+		}
+	}
+}

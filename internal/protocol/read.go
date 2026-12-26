@@ -422,6 +422,44 @@ type SlotsLimit struct {
 	By    string     `json:"by"`
 }
 
+// PathDismissTask is the write that dismisses a failed task, a POST on the web
+// listener only (docs/read.md). Its body is a DismissTaskRequest.
+const PathDismissTask = "/v1/dismiss-task"
+
+// Why a dismissal is refused, beside RefusedNoRight.
+const (
+	// RefusedNoTask: there is no such task, or the person may not see it.
+	RefusedNoTask = "no_task"
+	// RefusedNotFailed: only a failed task is dismissed.
+	RefusedNotFailed = "not_failed"
+)
+
+// DismissTaskRequest asks to dismiss a failed task; Number is that of the task.
+type DismissTaskRequest struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// DismissTaskResponse is the answer of a DismissTaskRequest. Changed is false
+// for a task that was dismissed already.
+type DismissTaskResponse struct {
+	Version int    `json:"version"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	Changed bool   `json:"changed"`
+}
+
+// DecodeDismissTask reads the body of a dismissal.
+func DecodeDismissTask(data []byte) (DismissTaskRequest, error) {
+	return decodeWrite[DismissTaskRequest]("dismiss-task.schema.json", data)
+}
+
+// ValidateDismissTaskResponse checks the answer of a dismissal.
+func ValidateDismissTaskResponse(data []byte) error {
+	_, err := check("dismiss-task-response.schema.json", data)
+	return err
+}
+
 // GiveBackRequest asks to give a handed-over item back.
 type GiveBackRequest struct {
 	Repo   string `json:"repo"`
@@ -853,7 +891,28 @@ type ReadTask struct {
 	// log names as written by it; absent without one, which also holds for the
 	// kinds the log names none for. A dispatcher of an older release sends none.
 	Wrote []ReadWritten `json:"wrote,omitempty"`
+	// OvertakenBy, DismissedBy and Settled are of a failed task only; with any
+	// of them it asks nothing of a person anymore. OvertakenBy is the newest
+	// newer task for the same work, DismissedBy the person who dismissed it,
+	// and Settled, of a sync task, what became of its release pull request.
+	OvertakenBy int    `json:"overtaken_by,omitempty"`
+	DismissedBy string `json:"dismissed_by,omitempty"`
+	Settled     string `json:"settled,omitempty"`
 }
+
+// AsksPerson reports whether a failed task still asks something of a person
+// (docs/flow.md, "Failed tasks").
+func (t ReadTask) AsksPerson() bool {
+	return t.Step == "failed" && t.OvertakenBy == 0 && t.DismissedBy == "" && t.Settled == ""
+}
+
+// The values of ReadTask.Settled: the release pull request of the task is
+// merged or closed, or no longer conflicts.
+const (
+	SettledPullMerged = "pull_merged"
+	SettledPullClosed = "pull_closed"
+	SettledPullClean  = "pull_clean"
+)
 
 // The types of a ReadWritten.
 const (

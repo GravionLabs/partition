@@ -359,7 +359,7 @@ const elsewhere = [
   ...['release.pull_requested', 'release.pull_read', 'release.merge_requested'],
   ...['release.merge_answered', 'release.release_run_requested', 'release.release_run_read'],
   ...['release.sync_stopped', 'release.sync_commented', 'release.sync_checked'],
-  ...['task.requested', 'task.dropped'],
+  ...['task.requested', 'task.dropped', 'task.dismissed'],
   // What the reactions of a repository record.
   ...['proposal.written', 'proposal.skipped', 'proposal.state', 'report.accepted'],
   ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
@@ -375,6 +375,8 @@ const elsewhere = [
   ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
   ...['worker.added', 'worker.token_replaced'],
   ...['user.grant_revoked', 'user.disabled', 'user.enabled'],
+  // Of the instance.
+  ...['instance.idle_started', 'instance.idle_ended'],
   ...['worker.removed', 'worker.slots_limited', 'worker.slots_unlimited', 'dispatch.paused'],
   ...['dispatch.unpaused', 'priority.changed', 'setting.changed', 'demo.loaded', 'demo.blocked', 'demo.intake'],
 ];

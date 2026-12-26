@@ -577,6 +577,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "overtaken_by": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "dismissed_by": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "settled": {
+            "enum": ["pull_merged", "pull_closed", "pull_clean"]
+          },
           "wrote": {
             "type": "array",
             "items": {

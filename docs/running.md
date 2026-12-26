@@ -951,7 +951,7 @@ Give the token file as an absolute path and keep it at mode 0600. The command ho
 
 | Tool | Answers |
 | :-- | :-- |
-| `state` | what needs a person, what runs and what waits, with the reason; blocked issues, pauses and the cost limit; `repo` limits it |
+| `state` | what needs a person, what runs and what waits, with the reason; a failed task only while it [asks something of a person](flow.md#failed-tasks); blocked issues, pauses and the cost limit; `repo` limits it |
 | `workers` | the workers with slots, limits, accounts at their limit, kept worktrees, version and last heartbeat |
 | `item` | one item (`repo`, `number`) with its step, the findings and evidence of its reviews and its events |
 | `figures` | the [figures of a period](read.md#figures-of-a-period) (`since`, optionally `until` and `repo`) |
@@ -1448,6 +1448,15 @@ The others wait and say for whom: the test or script, its process and its direct
 `--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet` and `gofmt` always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
 
 In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a pull request into `main`, for a [release](#releases) and for a [candidate](#a-release-candidate). The check is named `verify` in every case.
+
+### What stopped test runs left behind
+
+A test run that is killed, or that `go test` stops for its time limit, does not run its cleanup, and the containers of its Compose projects stay running. Before a test of `deploy` starts its stack, and before `scripts/verify.sh` starts its database, the containers, volumes and networks of those projects are removed:
+
+- only Compose projects named `partition-*test-<pid>`, also with more after the process id, such as `partition-test-4711` of the gate or `partition-demo-test-4711-<number>` of the demo test,
+- and only when no process with that id runs.
+
+Every other project stays, `partition-demo`, `partition-keycloak` and the projects of `screenshots.sh`, `try-candidate.sh` and `check-previous.sh` among them. The process is looked for where the cleanup runs: do not let test runs of several machines, or of containers with process ids of their own, share one Docker daemon, or one removes what another is using. Each project that is removed is named on standard error, and so is a removal that fails; neither fails the tests.
 
 ## Releases
 
