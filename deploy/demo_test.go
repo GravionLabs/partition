@@ -95,6 +95,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	if _, err := os.Stat("../internal/web/static/app/index.html"); err != nil {
 		t.Skip("the web app is not built: npm run build in web/")
 	}
+	heavyTurn(t, 15*time.Minute)
 	var env []string
 	for _, v := range os.Environ() {
 		if !strings.HasPrefix(v, "PARTITION_DEMO_") && !strings.HasPrefix(v, "COMPOSE_") {
@@ -111,7 +112,9 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	image := id + ":demo"
 	env = append(env, "PARTITION_DEMO_PROJECT="+id, "PARTITION_DEMO_PORT="+port,
 		// A name of the caller's Compose must not lead elsewhere.
-		"COMPOSE_PROJECT_NAME=partition-somewhere-else")
+		"COMPOSE_PROJECT_NAME=partition-somewhere-else",
+		// screenshots.sh runs within the turn of this test and takes none.
+		"PARTITION_TURN_HELD=1")
 	run := runner(t, env)
 
 	// The image is built as the script builds it, under a name of this test.
@@ -198,7 +201,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	rows("needs", 5)
 	rows("running", 3)
 	rows("waiting", 5)
-	b.Expect("blocked issues", `document.querySelector('#waiting-list').textContent.includes('Blocked by acme/shop#111.')`)
+	b.Expect("blocked issues", `document.querySelector('#waiting-list').textContent.replace(/\s+/g, ' ').includes('Waits for #111.')`)
 	b.Expect("workers that are not silent", `document.querySelectorAll('app-workers li').length === 2
 		&& document.querySelector('app-workers .silent') === null`)
 	b.Until("the figures of today", `(() => {
@@ -283,13 +286,7 @@ func screenshots(t *testing.T, env []string, image, running string) {
 		t.Fatalf("screenshots.sh: %v\n%s", err, out)
 	}
 	left(running + "-pictures")
-	var want []string
-	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "releases", "releases-narrow", "intake", "intake-narrow", "flows", "flows-narrow", "workers", "workers-narrow", "tasks", "tasks-narrow", "dashboard", "dashboard-narrow", "settings", "settings-workers", "settings-workers-narrow", "settings-worker", "settings-worker-narrow", "item-handed-over", "item-handed-over-narrow", "item-flow", "item-merged-by-person"} {
-		for _, theme := range []string{"dark", "light"} {
-			want = append(want, page+"-"+theme+".png")
-		}
-	}
-	for _, name := range want {
+	for _, name := range files(t) {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			t.Error(err)

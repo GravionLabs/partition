@@ -70,7 +70,7 @@ func TestTheStateSaysWhatATaskWroteAndWhen(t *testing.T) {
 			want[ref.Number] = append(want[ref.Number], protocol.ReadWritten{Type: protocol.WrittenIssue, Number: n})
 		}
 	}
-	for i, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview} {
+	for i, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindReleaseCheck} {
 		ref := task(kind, "p", flow.StepDone)
 		proposal(ref, 10+i)
 		issues(ref, 10+i)
@@ -102,7 +102,7 @@ func TestTheStateSaysWhatATaskWroteAndWhen(t *testing.T) {
 	task(flow.KindAnswer, "r", flow.StepRunning)
 
 	state := e.state(e.readToken("owner", false))
-	if len(state.Tasks) != 15 {
+	if len(state.Tasks) != 16 {
 		t.Fatalf("%d tasks", len(state.Tasks))
 	}
 	for _, got := range state.Tasks {

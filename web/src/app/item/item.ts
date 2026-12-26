@@ -35,6 +35,7 @@ import { PageTitle } from "../page-title";
 import { Ago } from "../room/ago";
 import { injectNow } from "../room/page";
 import { handover, More, Prose } from "../room/reason";
+import { WaitsFor } from "../room/waits-for";
 import { dollars, number } from "../room/format";
 import { day, span, timeOfDay } from "../room/time";
 import { poimenLink } from "../room/view";
@@ -138,13 +139,40 @@ const address = /^(job|event)-\d+$/;
     Prose,
     RouterLink,
     More,
+    WaitsFor,
   ],
   providers: [ItemEvents],
+  host: { "[class.fills]": "fills()" },
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
       display: block;
       overflow-wrap: anywhere;
+    }
+    /*
+     * The frame of the pages gives the page the height the window leaves (pause-frame.ts). With the
+     * diagram, what stands above it leaves it the rest; in a low window the page scrolls.
+     */
+    :host.fills {
+      display: flex;
+      flex-direction: column;
+    }
+    :host.fills > * {
+      flex: none;
+    }
+    /* Margins do not collapse in a column of flex: nothing moves when the tab changes. */
+    :host.fills > p {
+      margin-top: 0;
+    }
+    :host.fills > hx-tabs > p:empty {
+      margin: 0;
+    }
+    :host.fills > hx-tabs,
+    :host.fills > hx-tabs > section:not([hidden]),
+    :host.fills app-flow-diagram {
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
     }
     a:not([hx-button]) {
       color: var(--h-primary-color);
@@ -373,7 +401,9 @@ const address = /^(job|event)-\d+$/;
       @for (item of priority(); track item.repo + "#" + item.number) {
         <app-priority [target]="item" tagged />
       }
-      @if (item()?.step === "handover") {
+      @if (item()?.waits_for_blockers; as blockers) {
+        <p><app-waits-for [repo]="ref().repo" [blockers]="blockers" /></p>
+      } @else if (item()?.step === "handover") {
         <!-- The banner of the guide. Not live: its age would be read again with every minute. -->
         <hx-message class="needs" severity="warn" icon="pi pi-user" aria-live="off">
           <p>
@@ -767,6 +797,8 @@ export class ItemPage {
   protected readonly view = computed(() =>
     this.drawn() && this.tab() === "flow" ? "flow" : "timeline",
   );
+  /** The diagram takes the height the window leaves; the timeline scrolls with the page. */
+  protected readonly fills = computed(() => this.view() === "flow");
   /** Whether the diagram shows all disturbances, kept while its tab is closed. */
   protected readonly disturbances = signal(false);
   /** The step a person chose in the diagram. */

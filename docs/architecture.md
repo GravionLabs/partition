@@ -254,6 +254,7 @@ classDiagram
   class Tracker {
     <<interface>>
     Handover(item, reason)
+    Mark(item)
     Resume(item)
     Mirror(item, step)
     Close(item, pull)

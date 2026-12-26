@@ -20,6 +20,8 @@ type ReactorRepositories interface {
 	CloseIssues(repo string) bool
 	DeleteBranches(repo string) bool
 	FlakyIssues(repo string) bool
+	// ProtectedPaths is that of *config.File.
+	ProtectedPaths(repo string) []string
 	// Accepting says whether new tasks start for the repository.
 	Accepting(repo string) bool
 	// Repositories are all of them, also those that accept nothing: what
@@ -102,6 +104,12 @@ func (f fixedReactor) DeleteBranches(repo string) bool {
 }
 func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
+}
+func (f fixedReactor) ProtectedPaths(repo string) []string {
+	if f.r.protectedPaths == nil {
+		return nil
+	}
+	return f.r.protectedPaths(repo)
 }
 func (f fixedReactor) Accepting(string) bool { return true }
 func (f fixedReactor) Name(repo string) (string, bool) {

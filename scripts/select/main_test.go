@@ -463,7 +463,12 @@ func TestVerify(t *testing.T) {
 		return []string{"npm ci full=" + full + " in site", "npm test full=" + full + " in site", "npm run build full=" + full + " in site"}
 	}
 	tested := func(packages ...string) string {
-		return "go test -race -timeout 30m example.com/partition/" + strings.Join(packages, " example.com/partition/") + " full="
+		// deploy waits for its turn behind other runs.
+		limit := "30m"
+		if slices.Contains(packages, "deploy") {
+			limit = "60m"
+		}
+		return "go test -race -timeout " + limit + " example.com/partition/" + strings.Join(packages, " example.com/partition/") + " full="
 	}
 	// The containers of deploy take the network from the browsers of the others.
 	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", tested("a", "b") + "1", tested("deploy") + "1"})

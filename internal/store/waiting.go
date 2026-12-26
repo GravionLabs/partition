@@ -108,7 +108,7 @@ func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob,
 }
 
 // limitReasonsTx sets the reason of the jobs the limit of open items of their
-// repository holds back. What a person has to change first, a pause, the limit
+// repository or a pause of new items holds back. What a person has to change first, a pause, the limit
 // for the cost of the day or a missing right, stays the reason.
 func limitReasonsTx(ctx context.Context, tx pgx.Tx, work InWork, jobs []WaitingJob) error {
 	items := make([]ItemRef, len(jobs))
@@ -125,6 +125,9 @@ func limitReasonsTx(ctx context.Context, tx pgx.Tx, work InWork, jobs []WaitingJ
 		default:
 			if held[j.Item] {
 				jobs[i].Reason, jobs[i].takeable = protocol.WaitOpenItemsLimit, false
+				if _, paused := work.pauses.CoveringNewItems(j.Item.Repo); paused {
+					jobs[i].Reason = protocol.WaitPaused
+				}
 			}
 		}
 	}
@@ -189,7 +192,7 @@ func (s *Store) queueTx(ctx context.Context, tx pgx.Tx, work InWork, pauses Paus
 	if err := s.waitReasonsTx(ctx, tx, jobs, pauses, costReached, now); err != nil {
 		return nil, err
 	}
-	if err := limitReasonsTx(ctx, tx, work, jobs); err != nil {
+	if err := limitReasonsTx(ctx, tx, work.under(pauses), jobs); err != nil {
 		return nil, err
 	}
 	var takeable []int64

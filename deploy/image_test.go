@@ -69,6 +69,7 @@ func TestTheImageRunsTheDispatcherWithCompose(t *testing.T) {
 	if exec.Command("docker", "info").Run() != nil || exec.Command("docker", "compose", "version").Run() != nil {
 		t.Skip("Docker with Compose is not available")
 	}
+	heavyTurn(t, 5*time.Minute)
 	var env []string
 	// A value of the caller would win over the env file of this test.
 	for _, v := range os.Environ() {

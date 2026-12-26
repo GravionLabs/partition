@@ -38,6 +38,10 @@ The dispatcher sees the merge with its next read of GitHub (every 5 minutes by d
 
 ![The page of the item acme/shop #103 in the step merged: its header has Open pull request #206 as the main action beside Open issue, it says that a person merged it after the handover, and the timeline shows the merge of pull request #206 by a person above the entry for the handover, each with its details, and the sessions tagged with their outcomes, the review with the reviewed commit and its criteria.](https://gravionlabs.github.io/partition/pictures/item-merged-by-person-light.png)
 
+## When the item only waits for a blocker
+
+An item whose issue was taken back and is released again (its accept label, a ready mark for its current text, no skip label) while an issue that blocks it is open asks nothing of you. The label `agent:handover` goes, without a comment. The web app and `partition status` list it with the issues that [wait for a blocker](read.md#issues-that-wait-for-a-blocker), as "waits for #796", not under **Needs you** or **Handed over**, and it starts anew once the last blocker is closed. Take the accept label off again before that and it is a handover again, with its label. `partition issue ready --check <owner/repo#n>` names the open blockers.
+
 ## Other ways out
 
 `partition item` commands run on the machine of the dispatcher, with `PARTITION_DATABASE_URL` set.
@@ -73,10 +77,10 @@ A reason may go on after a semicolon or colon with what a repair session found o
 
 ### `protected_path`
 
-Only for items of the repository of partition itself on `default` v12 or later ([protected paths](flow.md#protected-paths)).
+Only for items on `default` v12 or later, of the repository of partition itself and of a repository that names `protected_paths` in `partition.yaml` ([protected paths](flow.md#protected-paths), [the setting](configuration.md#protected-paths)).
 
 - The reason says: `changes protected paths a person has to merge`
-- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](running.md#mark-an-issue-as-ready) anew: the item starts again with that line. Workflow files, `docs/adr/`, the list of protected paths and `scripts/verify.sh` you always merge yourself.
+- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](running.md#mark-an-issue-as-ready) anew: the item starts again with that line. In the repository of partition you always merge workflow files, `docs/adr/`, the list of protected paths and `scripts/verify.sh` yourself.
 
 ### `merge_refused`
 

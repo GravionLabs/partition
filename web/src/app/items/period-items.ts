@@ -13,10 +13,10 @@ import { Api } from '../data/api';
 import { injectPolled } from '../data/poll';
 import type { ReadReport, ReadReportItem } from '../data/read';
 import { StateStore } from '../data/state.store';
-import { dollars, locales, number } from '../room/format';
+import { dollars, number, pageRange } from '../room/format';
 import { injectRepoFilter } from '../room/page';
 import { RepoFilter } from '../room/repo-filter';
-import { span } from '../room/time';
+import { date, span } from '../room/time';
 import { timeNames } from '../room/times';
 import { readEvery } from '../room/today';
 import { itemPage } from '../room/view';
@@ -115,6 +115,7 @@ function row(item: ReadReportItem, title: string): Row {
           (sortFieldChange)="change({ sort: $event, page: null })"
           (sortOrderChange)="change({ dir: $event === -1 ? 'desc' : null, page: null })"
           paginator
+          [showCurrentPageReport]="false"
           [rows]="size"
           [first]="first()"
           (firstChange)="change({ page: $event ? $event / size + 1 : null })"
@@ -154,6 +155,7 @@ function row(item: ReadReportItem, title: string): Row {
             <span class="label">Review rounds</span>{{ number(row.rounds) }}
           </ng-template>
         </hx-data-table>
+        <p class="range" aria-live="polite">{{ pageRange(first(), size, rows.length) }}</p>
       }
     } @else if (!failed()) {
       <p role="status">Reading the items…</p>
@@ -172,6 +174,7 @@ export class PeriodItems {
   });
   protected readonly filter = injectRepoFilter();
   protected readonly number = number;
+  protected readonly pageRange = pageRange;
   protected readonly dollars = dollars;
   protected readonly size = size;
   protected readonly leadName = timeNames.lead;
@@ -207,11 +210,10 @@ export class PeriodItems {
   });
   protected readonly subtitle = computed(() => {
     const { since, until, outcome, day } = this.period();
-    const date = new Intl.DateTimeFormat(locales(), { month: 'short', day: 'numeric' });
     const range = day ? dayRange(day) : { since, until };
-    const from = date.format(Date.parse(range.since));
+    const from = date(Date.parse(range.since));
     // `until` is the first moment after the period.
-    const to = date.format(Date.parse(range.until) - 1);
+    const to = date(Date.parse(range.until) - 1);
     return `${titles[outcome]}, ${from === to ? from : `${from} to ${to}`}`;
   });
   protected readonly all = computed<Params>(() =>

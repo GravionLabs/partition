@@ -133,6 +133,9 @@ type CodeHost interface {
 // and the step as a status. A tracker without a status returns nil from Mirror.
 type Tracker interface {
 	Handover(ctx context.Context, item store.ItemRef, reason string) error
+	// Mark adds the mark of a handover again, without a comment; one that is
+	// there already is no error.
+	Mark(ctx context.Context, item store.ItemRef) error
 	// Resume takes back the mark of a handover; one that is gone is no error.
 	Resume(ctx context.Context, item store.ItemRef) error
 	Mirror(ctx context.Context, item store.ItemRef, step string) error
@@ -177,7 +180,7 @@ type ReactorOptions struct {
 	Route func(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
 	// Repositories gives the current repositories and their settings; with it
 	// Route, TaskPolicy, ReleasePolicy, CloseIssues, FlakyIssues,
-	// RedBaseRepos, ProposalRepos and LearnRepos are not used. A decision, and
+	// ProtectedPaths, RedBaseRepos, ProposalRepos and LearnRepos are not used. A decision, and
 	// each other piece of work of a pass, asks once.
 	Repositories func() ReactorRepositories
 	// TaskPolicy gives the policy of a task of a kind in a repository,
@@ -194,6 +197,10 @@ type ReactorOptions struct {
 	// MilestoneRepos those where a done one starts a release.
 	ReleaseRepos   []string
 	MilestoneRepos []string
+	// BlockedOf gives the issues of the repositories that wait only for open
+	// blockers, and the repositories that were not read yet, see
+	// followBlockers; nil knows of none, and then no label is changed.
+	BlockedOf func(repos []string) ([]store.BlockedIssue, []string)
 	// Tracker receives the handover and mirror writes; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
@@ -206,6 +213,9 @@ type ReactorOptions struct {
 	// DeleteBranches says whether the branch of the merged pull request of an
 	// item is deleted in this repository; nil deletes none.
 	DeleteBranches func(repo string) bool
+	// ProtectedPaths are the paths protected in a repository on top of the list
+	// of the binary; nil protects none.
+	ProtectedPaths func(repo string) []string
 	// Closed is called after such a close with the repository, so that its
 	// reader can look for the issues that waited. It must not block. May be nil.
 	Closed func(repo string)
@@ -287,6 +297,8 @@ type Reactor struct {
 	tasks   func(repo, kind string) (flow.Policy, error)
 	tracker Tracker
 	host    CodeHost
+	// blockedOf is ReactorOptions.BlockedOf, nil without it.
+	blockedOf func(repos []string) ([]store.BlockedIssue, []string)
 
 	releases                     func(repo string) (flow.Policy, error)
 	releaseHost                  ReleaseHost
@@ -303,6 +315,7 @@ type Reactor struct {
 	closeIssues func(repo string) bool
 	// deleteBranches is ReactorOptions.DeleteBranches.
 	deleteBranches func(repo string) bool
+	protectedPaths func(repo string) []string
 	closed         func(repo string)
 	// passed is when ProcessAll last ended without an error.
 	passed atomic.Pointer[time.Time]
@@ -400,7 +413,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
-		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[timedWrite]retry{}, deleteBranches: opts.DeleteBranches, mergeWaits: map[string]mergeWait{},
+		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos,
 		syncHost:     opts.Sync, syncRetries: map[string]retry{},
@@ -409,7 +422,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		alertsMissing: map[string]bool{},
 		scanning:      opts.CodeScanning, codeScanningRepos: opts.CodeScanningRepos,
 		secrets: opts.SecretScanning, secretRepos: opts.SecretScanningRepos,
-		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
+		releases: opts.ReleasePolicy, releaseHost: opts.Releases, blockedOf: opts.BlockedOf,
 		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
 		milestoneNext: map[string]time.Time{}, onDefault: map[string]bool{},
 		plans: opts.Plans, planRetries: map[string]retry{},
@@ -540,7 +553,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -606,7 +619,7 @@ func (r *Reactor) processAll(ctx context.Context) error {
 	}
 	var closes []store.ItemRef
 	for _, kind := range []string{
-		writeClose, writeUnmark, flow.ActionCloseRelease, flow.ActionPublishReport, writeDeleteBranch,
+		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, writeDeleteBranch,
 	} {
 		refs, err := r.store.OpenWrites(ctx, EventTrackerWrite, kind, keyWriteDone)
 		if err != nil {
@@ -1373,6 +1386,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 				behind = r.waitsFor(ctx, m.key, ref.Repo, m.Pull, facts, first)
 				return behind != nil
 			}
+			m.listed = r.repositories().ProtectedPaths(ref.Repo)
 			typ, outcome := r.merge(ctx, ref, m.mergeRequest)
 			if behind != nil && typ == "" {
 				r.log.Info("merge waits", "item", ref.String(), "pull", m.Pull, "behind", behind.Item.String())
@@ -1601,6 +1615,9 @@ func (r *Reactor) writeTried(ref store.ItemRef, kind string, failure error) {
 type mergeRequest struct {
 	Request int64 `json:"request"`
 	flow.Action
+	// listed are the paths the configuration protects in the repository, read
+	// anew for each merge.
+	listed []string
 	// withdrawn, when set, is asked right before the merge call; a withdrawal
 	// since the request refuses the merge.
 	withdrawn func(ctx context.Context) (bool, error)
@@ -1765,12 +1782,19 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 		if done[w.ID] {
 			continue
 		}
-		// A later handover sets the label anew: its removal asked for before
-		// it is over.
-		if w.Action.Kind == flow.ActionHandover {
+		// A later handover or mark sets the label anew: its removal asked for
+		// before is over. So is a mark before a later removal.
+		var superseded string
+		switch w.Action.Kind {
+		case flow.ActionHandover, writeMark:
+			superseded = writeUnmark
+		case flow.ActionResume, writeUnmark:
+			superseded = writeMark
+		}
+		if superseded != "" {
 			var over []write
 			writes = slices.DeleteFunc(writes, func(o write) bool {
-				if o.Action.Kind != writeUnmark {
+				if o.Action.Kind != superseded {
 					return false
 				}
 				over = append(over, o)
@@ -1921,14 +1945,14 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 		o.Reason, o.Error = reason, why
 		return flow.EventMergeRefused, o
 	}
-	if m.Protected != nil && strings.EqualFold(ref.Repo, ownRepo) {
+	if own := strings.EqualFold(ref.Repo, ownRepo); m.Protected != nil && (own || len(m.listed) > 0) {
 		files, why, err := r.host.PullFiles(ctx, ref.Repo, m.Pull, state)
 		if err != nil {
 			o.Error = err.Error()
 			return flow.EventMergeFailed, o
 		}
 		if why == "" {
-			why = protectedChanges(m.Pull, files, m.Protected.Touches)
+			why = protectedChanges(m.Pull, files, m.Protected.Touches, own, m.listed)
 		}
 		if why != "" {
 			o.Reason, o.Error = flow.RefusedProtectedPath, why
@@ -2111,6 +2135,8 @@ func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) e
 		return r.tracker.Handover(ctx, ref, a.Reason)
 	case flow.ActionResume, writeUnmark:
 		return r.tracker.Resume(ctx, ref)
+	case writeMark:
+		return r.tracker.Mark(ctx, ref)
 	case flow.ActionMirror:
 		return r.tracker.Mirror(ctx, ref, a.Step)
 	case writeClose:

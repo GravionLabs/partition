@@ -232,13 +232,11 @@ func rhythmBlocked(ctx context.Context, s *store.Store, st rhythmState, kind, re
 	if err != nil {
 		return "", "", err
 	}
-	for _, p := range pauses {
-		switch {
-		case p.Repo == "":
+	if p, paused := pauses.Covering(repo); paused {
+		if p.Repo == "" {
 			return protocol.RhythmPaused, "the instance is paused", nil
-		case strings.EqualFold(p.Repo, repo):
-			return protocol.RhythmPaused, "the repository is paused", nil
 		}
+		return protocol.RhythmPaused, "the repository is paused", nil
 	}
 	for _, t := range st.tasks {
 		if strings.EqualFold(t.Ref.Repo, repo) && !taskEnded(t.Step) {

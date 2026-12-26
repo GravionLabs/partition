@@ -36,7 +36,7 @@ func TestTheTouchesLineCoversProtectedPaths(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			why := protectedChanges(12, c.files, c.touches)
+			why := protectedChanges(12, c.files, c.touches, true, nil)
 			if (why == "") != (len(c.refused) == 0) {
 				t.Fatalf("reason %q, want %q refused", why, c.refused)
 			}
@@ -54,7 +54,7 @@ func TestAReasonNamesTheFirstProtectedPaths(t *testing.T) {
 	for i := range maxProtectedNamed + 2 {
 		files = append(files, fmt.Sprintf("internal/%02d.go", i))
 	}
-	why := protectedChanges(12, append(files, files[0]), nil)
+	why := protectedChanges(12, append(files, files[0]), nil, true, nil)
 	if !strings.Contains(why, events.Code(files[maxProtectedNamed-1])+" and 2 more;") || strings.Contains(why, files[maxProtectedNamed]) {
 		t.Errorf("reason %q", why)
 	}
@@ -85,7 +85,7 @@ func (e *reactEnv) approveChanging(touches []string, files ...string) {
 func TestAProtectedPathTheAcceptedTextDoesNotNameIsLeftToAPerson(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{CloseIssues: func(string) bool { return true }})
 	e.approveChanging([]string{"internal/flow/"}, "internal/flow/a.go", "internal/store/a.go", "docs/flow.md")
-	want := "the merge was refused: protected_path: " + protectedChanges(12, []string{"internal/store/a.go"}, nil)
+	want := "the merge was refused: protected_path: " + protectedChanges(12, []string{"internal/store/a.go"}, nil, true, nil)
 	if got := e.handovers(); e.step() != flow.StepHandover || len(e.host.Merges()) != 0 || !slices.Equal(got, []string{want}) {
 		t.Fatalf("step %s, merges %+v, handovers %q", e.step(), e.host.Merges(), got)
 	}
@@ -144,5 +144,79 @@ func TestTheRuleHoldsForThisRepositoryAndMergesNothingItCannotRead(t *testing.T)
 				t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
 			}
 		})
+	}
+}
+
+// Another repository has the paths of its configuration and no others, with the
+// rule of the Touches: line; this one has them on top of the list of the binary.
+func TestTheConfigurationProtectsMoreAndNeverLess(t *testing.T) {
+	const other = "GravionLabs/sandbox"
+	cases := []struct {
+		name, repo             string
+		listed, touches, files []string
+		refused                []string
+	}{
+		{"no list", other, nil, nil, []string{"go.mod", "secret/a"}, nil},
+		{"a folder", other, []string{"secret/"}, nil, []string{"secret/a", "go.mod"}, []string{"secret/a"}},
+		{"a file", other, []string{"Makefile"}, nil, []string{"Makefile", "Makefile.in"}, []string{"Makefile"}},
+		{"covered", other, []string{"secret"}, []string{"secret/"}, []string{"secret/a"}, nil},
+		{"added to the list of the binary", repo, []string{"docs/security.md"}, nil,
+			[]string{"docs/security.md", "docs/flow.md", "go.mod"}, []string{"docs/security.md", "go.mod"}},
+		{"added and covered", repo, []string{"docs/security.md"}, []string{"docs/"}, []string{"docs/security.md"}, nil},
+		{"the list of the binary stays", repo, []string{"secret/"}, []string{"secret/", "scripts/"}, []string{"scripts/verify.sh"}, []string{"scripts/verify.sh"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m := approvedA
+			m.Protected, m.listed = &flow.ProtectedMerge{Touches: c.touches}, c.listed
+			host := &stubHost{reads: []events.PullState{open(headA, "success")}, files: c.files}
+			typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: c.repo, Number: 7}, m)
+			want := flow.EventMergeDone
+			if c.refused != nil {
+				want = flow.EventMergeRefused
+			}
+			if typ != want || (c.refused != nil) != (o.Reason == flow.RefusedProtectedPath) {
+				t.Fatalf("merge = %s %+v, want %s", typ, o, want)
+			}
+			for _, f := range c.files {
+				if named := strings.Contains(o.Error, events.Code(f)+","); named && !slices.Contains(c.refused, f) {
+					t.Errorf("%s named in %q", f, o.Error)
+				}
+			}
+			for _, f := range c.refused {
+				if !strings.Contains(o.Error, events.Code(f)) {
+					t.Errorf("%s not named in %q", f, o.Error)
+				}
+			}
+			if own := c.repo == repo; o.Error != "" && strings.Contains(o.Error, "never merges") != own {
+				t.Errorf("reason %q", o.Error)
+			}
+		})
+	}
+}
+
+// The list of another repository merges nothing it cannot read, and a list the
+// code host cuts off goes to a person.
+func TestAListedPathMergesNothingItCannotRead(t *testing.T) {
+	m := approvedA
+	m.Protected, m.listed = &flow.ProtectedMerge{}, []string{"secret/"}
+	for want, h := range map[string]stubHost{
+		flow.EventMergeFailed:  {filesErr: errors.New("HTTP 502")},
+		flow.EventMergeRefused: {filesCut: "pull request #12 changes 3001 files"},
+	} {
+		h.reads = []events.PullState{open(headA, "success")}
+		typ, _ := (&Reactor{host: &h}).merge(context.Background(), store.ItemRef{Repo: "GravionLabs/sandbox", Number: 7}, m)
+		if typ != want || len(h.merged) != 0 {
+			t.Errorf("merge = %s, merged %q; want %s", typ, h.merged, want)
+		}
+	}
+}
+
+func TestTheReactionLoopReadsTheConfiguredPaths(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{ProtectedPaths: func(string) []string { return []string{"docs/security.md"} }})
+	e.approveChanging(nil, "docs/security.md")
+	want := "the merge was refused: protected_path: " + protectedChanges(12, []string{"docs/security.md"}, nil, true, []string{"docs/security.md"})
+	if got := e.handovers(); e.step() != flow.StepHandover || len(e.host.Merges()) != 0 || !slices.Equal(got, []string{want}) {
+		t.Errorf("step %s, merges %+v, handovers %q", e.step(), e.host.Merges(), got)
 	}
 }

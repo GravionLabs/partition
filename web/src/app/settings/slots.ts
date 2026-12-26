@@ -4,7 +4,7 @@
  */
 import type { ReadWorker } from '../data/read';
 import { browserZone, number, sameZone } from '../room/format';
-import { exact } from '../room/time';
+import { exact, wallClock } from '../room/time';
 import { days, type Schedule, type ScheduleEntry } from './values';
 
 export const slotCount = (n: number) => `${number(n)} ${n === 1 ? 'slot' : 'slots'}`;
@@ -38,27 +38,6 @@ export function limitLine(worker: ReadWorker): string | null {
     return `Limit: ${slotCount(worker.limit)}, decided by ${decides(worker)}${until}${open}.`;
   }
   return end ? `Decided by ${decides(worker)}${until}.` : null;
-}
-
-/** The day and the time of day of an instant in a zone, as an entry writes them. */
-function wallClock(at: number, timeZone: string): { day: string; time: string } | undefined {
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      weekday: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    }).formatToParts(at);
-    const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-    return {
-      day: part('weekday').toLowerCase(),
-      time: `${part('hour')}:${part('minute')}`,
-    };
-  } catch {
-    // A zone the browser does not know.
-    return undefined;
-  }
 }
 
 function endsAt(entry: ScheduleEntry, day: string, time: string): boolean {

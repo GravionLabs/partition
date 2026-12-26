@@ -8,9 +8,20 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// limited reports whether a limit of open items may hold back a job of the
-// repository. Without the rules of the items in work nothing is counted.
+// under returns the rules with the pauses that hold: one of new items is a
+// limit of 0 for what it covers, whatever limit is set.
+func (w InWork) under(pauses Pauses) InWork {
+	w.pauses = pauses
+	return w
+}
+
+// limited reports whether a limit of open items or a pause of new items may
+// hold back a job of the repository. Without the rules of the items in work
+// nothing is counted, and a pause still holds.
 func (w InWork) limited(repo string) bool {
+	if _, paused := w.pauses.CoveringNewItems(repo); paused {
+		return true
+	}
 	_, ok := w.Limits[strings.ToLower(repo)]
 	return ok && w.Accepted != ""
 }
@@ -37,9 +48,9 @@ func dropAboveLimit(ctx context.Context, tx pgx.Tx, work InWork, candidates []*c
 }
 
 // aboveLimitTx returns which of the items the limit of open items of their
-// repository keeps from their first session: issues no session was ever started
-// of, in a repository with as many items in work as its limit or more. An item
-// that was started goes on, whatever the limit is.
+// repository or a pause of new items keeps from their first session: issues no
+// session was ever started of, in a repository that is paused so or has as many
+// items in work as its limit or more. An item that was started goes on.
 func aboveLimitTx(ctx context.Context, tx pgx.Tx, work InWork, items []ItemRef) (map[ItemRef]bool, error) {
 	var repos []string
 	var numbers []int
@@ -65,6 +76,16 @@ func aboveLimitTx(ctx context.Context, tx pgx.Tx, work InWork, items []ItemRef) 
 	})
 	if err != nil || len(fresh) == 0 {
 		return held, err
+	}
+	fresh = slices.DeleteFunc(fresh, func(item ItemRef) bool {
+		_, paused := work.pauses.CoveringNewItems(item.Repo)
+		if paused {
+			held[item] = true
+		}
+		return paused
+	})
+	if len(fresh) == 0 {
+		return held, nil
 	}
 	slices.Sort(repos)
 	open, err := itemsInWorkTx(ctx, tx, work, slices.Compact(repos), false)

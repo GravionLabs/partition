@@ -53,6 +53,7 @@ const (
 	WriteHandover = "handover"
 	WriteMirror   = "mirror"
 	WriteResume   = "resume"
+	WriteMark     = "mark"
 	WriteClose    = "close"
 	// WriteUnplan is the removal of a plan label; the text is the label.
 	WriteUnplan = "unplan"
@@ -238,6 +239,20 @@ func (t *Tracker) Handover(_ context.Context, item store.ItemRef, reason string)
 		t.labels[item] = append(t.labels[item], "agent:handover")
 	}
 	t.writes = append(t.writes, Write{Item: item, Kind: WriteHandover, Text: reason})
+	return nil
+}
+
+// Mark adds the label agent:handover, without a comment.
+func (t *Tracker) Mark(_ context.Context, item store.ItemRef) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	if !slices.Contains(t.labels[item], "agent:handover") {
+		t.labels[item] = append(t.labels[item], "agent:handover")
+	}
+	t.writes = append(t.writes, Write{Item: item, Kind: WriteMark})
 	return nil
 }
 

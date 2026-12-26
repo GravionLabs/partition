@@ -847,6 +847,24 @@ func (f *File) labels(r Repo) Labels {
 	return l.WithAccept(l.Accept, r.OldLabelsEnded)
 }
 
+// checkPaths refuses a list of folders and files of a repository that names
+// none, or an entry that can match no file and would switch its rule off
+// unseen. A nil list is a key that is left out, which without says the effect
+// of.
+func checkPaths(key string, paths []string, without string) error {
+	if paths != nil && len(paths) == 0 {
+		return fmt.Errorf("%s: names no path; leave the key out to %s", key, without)
+	}
+	for i, pattern := range paths {
+		clean := strings.TrimSuffix(pattern, "/")
+		if clean == "" || clean != path.Clean(clean) || clean == "." || clean == ".." || strings.HasPrefix(clean, "/") ||
+			strings.HasPrefix(clean, "../") || strings.ContainsAny(clean, "*?[\\") {
+			return fmt.Errorf("%s[%d]: %q is not a folder or file of the repository, such as web/; patterns are not read", key, i, pattern)
+		}
+	}
+	return nil
+}
+
 // resolve checks a flows entry and builds its policy from the defaults of the
 // flow.
 func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolved, error) {
@@ -910,16 +928,8 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 		if _, ok := fl.(flow.PolicyPictures); !ok {
 			return none, fmt.Errorf("%s.pictures: flow %s does not know it", key, named)
 		}
-		if len(spec.Pictures) == 0 {
-			return none, fmt.Errorf("%s.pictures: names no path; leave the key out to ask for no pictures", key)
-		}
-		for i, pattern := range spec.Pictures {
-			// A pattern that can match no file would switch the rule off unseen.
-			clean := strings.TrimSuffix(pattern, "/")
-			if clean == "" || clean != path.Clean(clean) || clean == "." || clean == ".." || strings.HasPrefix(clean, "/") ||
-				strings.HasPrefix(clean, "../") || strings.ContainsAny(clean, "*?[\\") {
-				return none, fmt.Errorf("%s.pictures[%d]: %q is not a folder or file of the repository, such as web/; patterns are not read", key, i, pattern)
-			}
+		if err := checkPaths(key+".pictures", spec.Pictures, "ask for no pictures"); err != nil {
+			return none, err
 		}
 		p.Pictures = slices.Clone(spec.Pictures)
 	}

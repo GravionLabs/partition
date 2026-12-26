@@ -33,6 +33,9 @@ type reportFinding struct {
 	// review is set for a finding of a project review: item is then its task
 	// and published the event with which it ended.
 	review *protocol.ProjectFinding
+	// check is set for a point of a release check: item and published are then
+	// as for a review, and finding is empty.
+	check *checkedPoint
 }
 
 // severities are those of a finding, the most severe first.
@@ -125,6 +128,9 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 		}
 	}
 	print := findingFingerprint(found.finding)
+	if found.check != nil {
+		print = checkFingerprint(found.check.point)
+	}
 	record.Fingerprints = []string{print}
 	var completed []events.ProposalIssue
 	// The proposals of project reviews and the others have a limit each.
@@ -169,7 +175,9 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 	}
 	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints}
 	var issue events.NewProposal
-	if review {
+	if found.check != nil {
+		issue = checkIssue(mark, *found, failedBefore)
+	} else if review {
 		// The log knows no file of a task.
 		issue = reviewIssue(mark, *found, failedBefore)
 		issue.Labels = append(issue.Labels, labels...)
@@ -178,7 +186,7 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 		if err != nil {
 			return nil, err
 		}
-		issue = findingIssue(mark, *found, paths, failedBefore)
+		issue = findingIssue(mark, *found, paths, failedBefore, r.repositories().ProtectedPaths(repo)...)
 	}
 	number, err := r.proposer.CreateProposal(ctx, repo, issue)
 	if err != nil {
@@ -209,7 +217,7 @@ func (r *Reactor) askedBefore(ctx context.Context, item store.ItemRef, position 
 
 // findingIssue writes the issue of a finding from its template. Outside the
 // fences only what the log and the dispatcher say stands.
-func findingIssue(mark events.ProposalMark, found reportFinding, paths []string, failedBefore []int) events.NewProposal {
+func findingIssue(mark events.ProposalMark, found reportFinding, paths []string, failedBefore []int, listed ...string) events.NewProposal {
 	f := found.finding
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\nA report found this, its check confirmed it, and the partition dispatcher wrote it. It is not released: "+
@@ -233,7 +241,7 @@ func findingIssue(mark events.ProposalMark, found reportFinding, paths []string,
 		"2. A test or a check of the gate shows it, where one can.\n")
 
 	b.WriteString("\n")
-	pathSection(&b, paths)
+	pathSection(&b, paths, listed...)
 
 	title := fmt.Sprintf("[PBI] proposal: %s finding %d of the report of issue %d", f.Severity, found.number, found.item.Number)
 	return events.NewProposal{Title: title, Body: b.String(), Labels: []string{config.ProposalLabel}}

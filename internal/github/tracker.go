@@ -756,13 +756,18 @@ func (c *Client) newestRelease(ctx context.Context, repo string) (string, error)
 // reason. Adding a label twice changes nothing, so a retry after a failed
 // comment repeats no label.
 func (c *Client) Handover(ctx context.Context, item store.ItemRef, reason string) error {
-	n := strconv.Itoa(item.Number)
-	if err := c.post(ctx, item.Repo, "/issues/{n}/labels", "/issues/"+n+"/labels",
-		map[string]any{"labels": []string{HandoverLabel}}); err != nil {
+	if err := c.Mark(ctx, item); err != nil {
 		return err
 	}
+	n := strconv.Itoa(item.Number)
 	return c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments",
 		map[string]any{"body": "Handed over to a person by the partition dispatcher: " + reason + "."})
+}
+
+// Mark adds the label agent:handover to the item, without a comment.
+func (c *Client) Mark(ctx context.Context, item store.ItemRef) error {
+	return c.post(ctx, item.Repo, "/issues/{n}/labels", "/issues/"+strconv.Itoa(item.Number)+"/labels",
+		map[string]any{"labels": []string{HandoverLabel}})
 }
 
 // Resume removes the label of a handover. A label someone removed already is

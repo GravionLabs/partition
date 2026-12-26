@@ -192,10 +192,31 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	s, err := store.New(pool, store.Options{})
+	// The clock of the machine, but for a demo with a fixed one.
+	now := time.Now
+	s, err := store.New(pool, store.Options{Now: func() time.Time { return now() }})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
+	}
+	// Without GitHub the database may hold a demo. Its clock is set before
+	// anything is written.
+	demoed := false
+	if gh == nil {
+		if demoed, err = demo.Loaded(ctx, s); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+	}
+	if demoed {
+		at, err := demo.Clock(os.Getenv(demo.EnvClock))
+		if err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+		if !at.IsZero() {
+			now = func() time.Time { return at }
+		}
 	}
 	// Whoever needs the repositories or their settings while the dispatcher
 	// runs asks here (ADR 0010).
@@ -248,26 +269,19 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var seenProposal func(string, int) (dispatcher.SeenProposal, bool)
 	// Without GitHub the blocked issues and the intake of a demo are those it
 	// brought in.
-	demoed := false
-	if source == nil {
-		if demoed, err = demo.Loaded(ctx, s); err != nil {
+	if demoed {
+		issues, err := demo.Blocked(ctx, s)
+		if err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
 		}
-		if demoed {
-			issues, err := demo.Blocked(ctx, s)
-			if err != nil {
-				fmt.Fprintf(stderr, "partition: %v\n", err)
-				return 1
-			}
-			blocked = func() ([]store.BlockedIssue, []string) { return issues, nil }
-			intake, err := demo.LoadIntake(ctx, s)
-			if err != nil {
-				fmt.Fprintf(stderr, "partition: %v\n", err)
-				return 1
-			}
-			held, seenProposal = intake.HeldOf, intake.SeenProposal
+		blocked = func() ([]store.BlockedIssue, []string) { return issues, nil }
+		intake, err := demo.LoadIntake(ctx, s)
+		if err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
 		}
+		held, seenProposal = intake.HeldOf, intake.SeenProposal
 	}
 	var tracker dispatcher.Tracker
 	var host dispatcher.CodeHost
@@ -300,10 +314,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
 		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync,
-		Issues: issues, Dependencies: dependencies, CodeScanning: scanning, SecretScanning: secrets, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
+		BlockedOf: blockedOf,
+		Issues:    issues, Dependencies: dependencies, CodeScanning: scanning, SecretScanning: secrets, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
 		Rhythms:     rhythms,
 		Refinements: refinements,
 		Writes:      writes,
+		Now:         now,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -341,6 +357,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			Reactor:               reactor.Loop(),
 			Reader:                readerLoop,
 			Issues:                reactor,
+			Now:                   now,
 		})
 		if err != nil {
 			return nil, err

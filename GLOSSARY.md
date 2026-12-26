@@ -128,6 +128,14 @@ Names: command line `health`; protocol `GET /healthz` with the parts `store`, `r
 
 _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
+### Heavy test
+
+A heavy test is a test of `deploy` that loads a machine with containers and a browser for minutes (the demo, the image, the pictures), so on one machine only one runs at a time: it takes the turn, a lock on a file.
+
+Names: command line `PARTITION_TURN_FILE`; protocol none; labels none; web app none.
+
+_Avoid_: slow test, integration test, end-to-end test
+
 ### Intake
 
 The intake is what waits before it can be an item: the open proposals and the issues with the accept label that are not accepted.
@@ -150,7 +158,7 @@ The items in work limit is how many items of a repository may be in work before 
 
 Names: command line `settings repo set --open-items-limit`; protocol `open_items_limit`, also the reason a job waits; labels none; web app "Items in work".
 
-_Avoid_: slot limit (which is that of a worker), pause (which also stops merges)
+_Avoid_: slot limit (which is that of a worker), pause of new items (which starts none for a while, whatever the limit)
 
 ### Job
 
@@ -200,6 +208,14 @@ Names: command line the table of the parts of `partition report`; protocol none;
 
 _Avoid_: phase, stage
 
+### Pass
+
+A pass is one stay of an item in a step, from the time it came into it, or began in it, to the time it left; a step can have several sessions in one pass, or none.
+
+Names: command line none; protocol none, counted from `item.step_changed`; labels none; web app "pass".
+
+_Avoid_: visit, round (of a step)
+
 ### Picture
 
 A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request; a policy names the paths whose change needs one, and its review names each it looked at.
@@ -226,9 +242,9 @@ _Avoid_: profile, configuration (the whole file), flow
 
 ### Protected path
 
-A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it, and some of them never.
+A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it, and some of them never, as listed in the binary for the repository of partition and in `partition.yaml` for any repository.
 
-Names: command line none; protocol the reason `protected_path` and `protected` of the action `merge`; labels none; web app "The pull request changes a protected path, so a person has to merge it."
+Names: configuration `repositories.<owner/repo>.protected_paths`; command line none; protocol the reason `protected_path` and `protected` of the action `merge`; labels none; web app "The pull request changes a protected path, so a person has to merge it."
 
 _Avoid_: forbidden path, locked file
 
