@@ -56,6 +56,7 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `GET /v1/prompts` | a linked person | — | [`read-prompts`](../schema/protocol/read-prompts.schema.json) |
 | `POST /v1/prompts` | `partition-prompt-editor` ([prompts](read.md#read-and-change-prompts)) | [`prompt-change`](../schema/protocol/prompt-change.schema.json) | [`prompt-change-response`](../schema/protocol/prompt-change-response.schema.json), also with 409 |
 | `GET /v1/github/repositories` | `partition-admin` | — | [`read-repositories`](../schema/protocol/read-repositories.schema.json) |
+| `GET /v1/github/repository-check` | `partition-admin` | — | [`read-repository-check`](../schema/protocol/read-repository-check.schema.json) |
 | `POST /v1/take-over` | `partition-operator`, for their own items; with `partition-admin` too, for every item | [`take-over`](../schema/protocol/take-over.schema.json) | [`take-over-response`](../schema/protocol/take-over-response.schema.json) |
 | `POST /v1/give-back` | `partition-operator`, for their own items; with `partition-admin` too, for every item | [`give-back`](../schema/protocol/give-back.schema.json) | [`give-back-response`](../schema/protocol/give-back-response.schema.json) |
 | `POST /v1/dismiss-task` | `partition-operator`, for their own tasks; with `partition-admin` too, for every task | [`dismiss-task`](../schema/protocol/dismiss-task.schema.json) | [`dismiss-task-response`](../schema/protocol/dismiss-task-response.schema.json) |
