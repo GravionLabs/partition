@@ -389,8 +389,8 @@ func ruleIssue(mark events.ProposalMark, repo string, rule protocol.RuleProposal
 	b.WriteString("\n## Paths\n\n")
 	switch {
 	case measure.path == "":
-		b.WriteString("The files of this measure are not known, so there is no `Touches:` line. Every path outside `docs/` and " +
-			"`site/src/content/` is protected: a change there needs one before the dispatcher may merge it.\n")
+		b.WriteString("The files of this measure are not known, so there is no `Touches:` line. Every path outside " +
+			openPaths + " is protected: a change there needs one before the dispatcher may merge it.\n")
 	default:
 		fmt.Fprintf(&b, "Touches: %s\n", measure.path)
 		if holdsProtected(measure.path, listed) {

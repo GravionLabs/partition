@@ -18,6 +18,15 @@ import (
 // ownRepo is the repository the list of the binary is that of.
 const ownRepo = "GravionLabs/partition"
 
+// openPaths names in the text of a proposal what protectedPath leaves open.
+const openPaths = "`docs/`, `site/src/content/`, `GLOSSARY.md` and most of `web/src/`"
+
+// closedInWeb are the paths of web/src/ that stay protected: the sign-in, the
+// calls to the dispatcher, what starts the app and what its tests stand on.
+var closedInWeb = []string{
+	"web/src/app/auth", "web/src/app/data/api.ts", "web/src/main.ts", "web/src/app/app.config.ts", "web/src/testing",
+}
+
 // maxProtectedNamed is how many paths a reason names.
 const maxProtectedNamed = 10
 
@@ -48,13 +57,14 @@ func covered(touches []string, name string) bool {
 }
 
 // protectedChanges says why a person has to merge a pull request that touches
-// these paths, and is empty when none has to. own says that it is one of this
+// these paths, and is empty when none has to. gone are those of them it takes
+// away: a test file of an open path is protected against that. own says that it is one of this
 // repository, for which the list of the binary holds; listed are the paths the
 // configuration protects.
-func protectedChanges(number int, files, touches []string, own bool, listed []string) string {
+func protectedChanges(number int, files, gone, touches []string, own bool, listed []string) string {
 	var found []string
 	for _, f := range files {
-		builtin := own && protectedPath(f) && (neverMerged(f) || !covered(touches, f))
+		builtin := own && (protectedPath(f) || strings.HasSuffix(f, ".spec.ts") && slices.Contains(gone, f)) && (neverMerged(f) || !covered(touches, f))
 		if (builtin || covered(listed, f) && !covered(touches, f)) && !slices.Contains(found, events.Code(f)) {
 			found = append(found, events.Code(f))
 		}
@@ -89,6 +99,11 @@ func protectedPath(name string) bool {
 	case strings.HasPrefix(clean, "docs/"):
 		// A directory below docs/ holds no ADR; docs/ itself does.
 		return false
+	case strings.HasPrefix(clean, "web/src/"):
+		// A directory above a closed path holds it.
+		return slices.ContainsFunc(closedInWeb, func(c string) bool {
+			return covered([]string{c}, clean) || covered([]string{clean}, c)
+		})
 	}
-	return true
+	return clean != "GLOSSARY.md"
 }
