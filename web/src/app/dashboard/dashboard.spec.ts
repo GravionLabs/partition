@@ -990,6 +990,15 @@ describe('the dashboard', () => {
     });
   };
 
+  it('does not compare the wait with a period that lacks the fields', async () => {
+    measured();
+    delete dispatcher.earlierReport!.median_waited_for_first_session_seconds;
+    delete dispatcher.earlierReport!.wait_reasons;
+    await render();
+    expect(page().textContent).toContain('No comparison: no data for the 7 days before.');
+    expect(page().textContent).not.toContain('NaN');
+  });
+
   it('shows the figures of quality, each in words against the period before', async () => {
     measured();
     await render();
@@ -1270,6 +1279,8 @@ describe('the dashboard', () => {
     const old = report();
     delete old.release_figures;
     delete old.releases;
+    delete old.median_waited_for_first_session_seconds;
+    delete old.wait_reasons;
     dispatcher.report = old;
     await render();
     expect(page().querySelector('app-release-section')).toBeNull();

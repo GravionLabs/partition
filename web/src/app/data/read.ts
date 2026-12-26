@@ -522,10 +522,10 @@ export interface ReadReport {
     fix_sessions: number;
   }[];
   rates: ReadReportRates;
-  /** Null when nothing was recorded of why the items waited. */
-  median_waited_for_first_session_seconds: number | null;
-  /** The two waits of the merged items by reason, per wait the longest first. */
-  wait_reasons: ReadReportWait[];
+  /** Null when nothing was recorded of why the items waited; absent from an older dispatcher. */
+  median_waited_for_first_session_seconds?: number | null;
+  /** The two waits of the merged items by reason, per wait the longest first; absent as above. */
+  wait_reasons?: ReadReportWait[];
   items: ReadReportItem[];
   /** Both absent from an older dispatcher. The releases are the newest first. */
   release_figures?: ReadReleaseFigures;

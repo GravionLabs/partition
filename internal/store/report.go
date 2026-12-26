@@ -112,7 +112,7 @@ type Records struct {
 	// Defects are the reports and withdrawals of bug issues up to now, also
 	// after the period: a fault counts for the period its cause was merged in.
 	Defects []Event
-	// Waits are the reasons recorded for the Jobs, in the order of the log, and
+	// JobWaits are the reasons recorded for the Jobs, in the order of the log, and
 	// WaitGaps the times in which the queue was not judged.
 	JobWaits []JobWaiting
 	WaitGaps []WaitGap

@@ -26,8 +26,6 @@
     "bases",
     "flaky_checks",
     "rates",
-    "median_waited_for_first_session_seconds",
-    "wait_reasons",
     "items"
   ],
   "properties": {
@@ -176,11 +174,12 @@
       }
     },
     "median_waited_for_first_session_seconds": {
-      "description": "Null when nothing was recorded of why the items waited.",
+      "description": "Null when nothing was recorded of why the items waited. A dispatcher of an older version does not send it.",
       "type": ["integer", "null"],
       "minimum": 0
     },
     "wait_reasons": {
+      "description": "A dispatcher of an older version does not send them.",
       "type": "array",
       "items": {
         "type": "object",

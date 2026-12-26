@@ -244,7 +244,7 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
 function firstWait(now: ReadReport, before: ReadReport, days: number): Figure {
   const spec: Spec = {
     label: 'Median wait for the first session',
-    pick: (r) => r.median_waited_for_first_session_seconds,
+    pick: (r) => r.median_waited_for_first_session_seconds ?? null,
     text: (seconds) => span(0, seconds * 1000),
     better: 'lower',
     counts: () =>
@@ -255,7 +255,7 @@ function firstWait(now: ReadReport, before: ReadReport, days: number): Figure {
   if (out.value === noValue) {
     return out;
   }
-  const reasons = now.wait_reasons
+  const reasons = (now.wait_reasons ?? [])
     .filter((w) => w.part === 'waited_for_first_session')
     .slice(0, topReasons)
     .map((w) => {
