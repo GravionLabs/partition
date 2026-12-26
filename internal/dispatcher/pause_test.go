@@ -191,3 +191,18 @@ func TestAPauseDoesNotUseUpTheWaitForARedBase(t *testing.T) {
 		})
 	}
 }
+
+func TestAnApprovedItemIsMergedDuringAPauseOfNewItems(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	review := e.toReview()
+	if _, _, err := e.store.PauseNewItems(e.ctx, "", "drain", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	e.approve(review, headA)
+	e.checks(events.ConclusionSuccess)
+	e.react()
+	e.react()
+	if e.step() != flow.StepMerged || len(e.host.Merges()) != 1 || e.events(EventMergeHeld) != 0 {
+		t.Errorf("step %s, merges %+v", e.step(), e.host.Merges())
+	}
+}

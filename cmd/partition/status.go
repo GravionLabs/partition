@@ -268,6 +268,9 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		switch {
 		case i.Step == flow.StepClosed || i.Step == flow.StepDone || (i.Inactive != "" && !busy[name] && len(jobs[name]) == 0):
 			inactive++
+		case len(i.WaitsForBlockers) > 0:
+			// Listed with the issues that wait for a blocker, and a session
+			// that still runs under Running.
 		case i.Step == flow.StepHandover && i.Inactive == "":
 			reason := clean(i.HandoverReason)
 			if reason == "" {
@@ -294,8 +297,8 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	}
 	var blocked, unread []string
 	for _, i := range state.BlockedIssues {
-		blocked = append(blocked, fmt.Sprintf("%s\tblocked by %s\tread %s\t%s",
-			item(i.Repo, i.Number), clean(strings.Join(i.Blockers, ", ")), since(i.ReadAt), clean(i.Title)))
+		blocked = append(blocked, fmt.Sprintf("%s\twaits for %s\tread %s\t%s",
+			item(i.Repo, i.Number), clean(blockerNames(i.Repo, i.Blockers)), since(i.ReadAt), clean(i.Title)))
 	}
 	for _, repo := range state.UnreadRepos {
 		unread = append(unread, clean(repo))
@@ -400,6 +403,11 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		if reason == "" {
 			reason = "no reason given"
 		}
+		if p.Kind == protocol.PauseNewItems {
+			reason += " (new items only)"
+		} else {
+			reason += " (everything)"
+		}
 		paused = append(paused, fmt.Sprintf("%s\tsince %s\tby %s\t%s", scope, since(p.Since), clean(p.By), reason))
 	}
 	if len(paused) > 0 {
@@ -462,6 +470,19 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	}
 	_, err := w.Write(out.Bytes())
 	return err
+}
+
+// blockerNames names the blockers of an issue of the repository: #n for one of
+// it, owner/repo#n for one of another.
+func blockerNames(repo string, blockers []string) string {
+	names := make([]string, len(blockers))
+	for n, b := range blockers {
+		names[n] = b
+		if of, number, found := strings.Cut(b, "#"); found && strings.EqualFold(of, repo) {
+			names[n] = "#" + number
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // waitText words the reasons of a waiting job that a code alone does not say;

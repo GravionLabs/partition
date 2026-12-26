@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { Renewal, Session, Start } from '../app/auth/session';
 import type {
+  ReadMe,
   ReadEvent,
   ReadEventData,
   ReadFlows,
@@ -264,7 +265,7 @@ export class Dispatcher {
   /** What GET /v1/flows answers now; without one the dispatcher has no such path. */
   flows?: ReadFlows;
   /** What GET /v1/me answers. */
-  me = { user: 'alice', roles: ['operator'] };
+  me: ReadMe = { user: 'alice', roles: ['operator'] };
   /** What GET /v1/intake answers now. */
   intake: ReadIntake = {
     version: 1,

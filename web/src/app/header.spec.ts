@@ -124,6 +124,7 @@ describe('the header of a page', () => {
     ['/settings/repositories/acme/shop/settings', ['Settings', 'acme/shop']],
     ['/settings/no/such/page', ['Settings']],
     ['/items/acme/shop/42', ['Control room', '#42']],
+    ['/first-steps', ['First steps']],
   ])('has the breadcrumb of %s in the top bar, and no other', async (path, entries) => {
     await render(path);
 
@@ -237,7 +238,7 @@ describe('the header of a page', () => {
         ['Work', ['Board', 'Intake', 'Items', 'Releases']],
         ['Factory', ['Flows', 'Tasks', 'Workers']],
         ['Insight', ['Dashboard']],
-        // The documentation, a group of its own.
+        // The first steps and the documentation, a group of its own.
         ['', ['Help']],
         ['', ['Settings']],
       ]),

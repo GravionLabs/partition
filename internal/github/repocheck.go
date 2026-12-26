@@ -53,6 +53,38 @@ func (c *Client) BranchHead(ctx context.Context, repo, branch string) (string, e
 	return c.refHead(ctx, repo, branch)
 }
 
+// MergeSettings is what a repository does with branches on a merge.
+type MergeSettings struct {
+	DefaultBranch string
+	// DeleteBranchOnMerge is nil when GitHub does not name the setting.
+	DeleteBranchOnMerge *bool
+}
+
+// MergeSettings reads the merge settings of a repository. GitHub leaves them
+// out for a token that may not write contents, so this read, which writes
+// nothing, asks for such a token; without that right of the app it reads with
+// the read token.
+func (c *Client) MergeSettings(ctx context.Context, repo string) (MergeSettings, error) {
+	var none MergeSettings
+	r := request{method: http.MethodGet, route: "/repos/{repo}", url: c.apiURL + "/repos/" + repo, scope: scopeSettings}
+	a, err := c.installation(ctx, repo, "core", r)
+	if errors.Is(err, errNoSettingsRight) {
+		r.scope = scopeRead
+		a, err = c.installation(ctx, repo, "core", r)
+	}
+	if err != nil {
+		return none, err
+	}
+	var out struct {
+		DefaultBranch       string `json:"default_branch"`
+		DeleteBranchOnMerge *bool  `json:"delete_branch_on_merge"`
+	}
+	if err := json.Unmarshal(a.body, &out); err != nil {
+		return none, fmt.Errorf("github: /repos/{repo}: %w", err)
+	}
+	return MergeSettings{DefaultBranch: out.DefaultBranch, DeleteBranchOnMerge: out.DeleteBranchOnMerge}, nil
+}
+
 // Labels returns the names of the labels of a repository.
 func (c *Client) Labels(ctx context.Context, repo string) ([]string, error) {
 	found, err := list[label](ctx, c, repo, "/labels", "/labels?per_page=100")

@@ -53,11 +53,11 @@ scripts/screenshots.sh                   # all pages
 scripts/screenshots.sh board settings    # these pages only
 ```
 
-The pages are `control-room`, `board`, `items`, `releases`, `intake`, `flow-list`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`; together they cover every route of the web app, which a test checks. Each is taken light and dark, at 1280 and at 400 pixels, at twice the density. Below 48rem an item has no flow diagram, so the narrow pictures of `item-flow` show its timeline. With names, the script takes each named page and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
+The pages are `control-room`, `control-room-empty`, `first-steps`, `board`, `items`, `releases`, `intake`, `flow-list`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`; together they cover every route of the web app, which a test checks. Each is taken light and dark, at 1280 and at 400 pixels, at twice the density. Below 48rem an item has no flow diagram, so the narrow pictures of `item-flow` show its timeline. With names, the script takes each named page and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages and removes that project again. `control-room-empty` is the control room of an instance that is new: the demo is filled, so the browser empties what that page reads. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
-The locale is `en-US`, the time zone UTC and the clock of the demo and of its pages is fixed (`PARTITION_DEMO_CLOCK`, [variables](environment.md)), so two runs show the same times. No gate compares pictures.
+The locale is `en-US`, so every picture has the [regional format](web-app.md#web-app) of the United States, the time zone UTC and the clock of the demo and of its pages is fixed (`PARTITION_DEMO_CLOCK`, [variables](environment.md)), so two runs show the same times. No gate compares pictures.
 
 After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered, look at their pictures and show them in the pull request, but commit none: push them to the branch `partition/pictures` of the repository and link them by the name of that branch, as `https://github.com/GravionLabs/partition/blob/partition/pictures/<issue>/<file>.png?raw=true` ([steps](../.agents/skills/web-page/SKILL.md)).
 
@@ -216,6 +216,8 @@ partition settings repo on acme/shop --by alice
 
 A repository starts switched off and is switched on once its user has the grant; its keys and the labels are in [configuration.md](configuration.md#repositories-and-labels). Once the app is configured ([step 4](#4-configuration)), [check the repository](#check-a-repository) before you switch it on, or any repository you add later.
 
+Look at **Automatically delete head branches** in the settings of the repository on GitHub (`delete_branch_on_merge`). With it on, a base that is not the default branch, such as `release/next`, is deleted when its release pull request is merged, also against a ruleset when an admin merges, and partition cannot read it then. Switch it off; [the check](#check-a-repository) warns about it.
+
 The subshell with `umask 077` creates each token file at mode 0600 from the start, so no other user can read it, not even for a moment.
 
 `partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `laptop.token` to `laptop` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
@@ -320,6 +322,7 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 | :-- | :-- |
 | the accept label and the labels partition writes exist | those of the switched-on features, and `partition:proposal` always, since learn tasks write it; the old name of a label counts while its [changeover](configuration.md#the-old-names-of-the-labels) has not ended |
 | the head of the base has a check run or commit status | a pull request without any check is never merged ([gates](flow.md#gates)) |
+| the base branch is not deleted on merge | `yes` when the base is the default branch or the repository does not delete head branches on merge (`delete_branch_on_merge`), `unknown` when GitHub does not name the setting, as to an app without Contents: write |
 | `AGENTS.md` is at the root of the base and names a gate | a session is told to run the gate that file names. The check is about form: a line with the word "gate" and a command in backticks; without such a line the answer is `unknown` |
 
 What it sends to GitHub is in [github-app.md](github-app.md#check-a-repository).
@@ -836,7 +839,7 @@ The dispatcher takes an issue only with the accept label of its repository and a
 partition issue ready <owner/repo#n>
 ```
 
-With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not. Both also [warn](github-app.md#the-ready-mark) of what the text lacks for a session that delivers code, such as acceptance criteria; a warning refuses nothing. Neither needs the dispatcher.
+With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not, and names the open blockers with repository and number. Both also [warn](github-app.md#the-ready-mark) of what the text lacks for a session that delivers code, such as acceptance criteria; a warning refuses nothing. Neither needs the dispatcher.
 
 ## The old names of the labels
 
@@ -901,10 +904,10 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Repositories that cannot be read:** those whose [last read failed](read.md#repositories-that-cannot-be-read), with the code, since when, the reason and, for a missing base, the branch. Only while there is one.
 - **Cost:** the known [cost of the day](#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
 - **Releases:** the open [releases](#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
-- **Handed over:** the items that need a person, with the reason.
+- **Handed over:** the items that need a person, with the reason. One that is released again and waits only for blockers is not among them.
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
-- **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet.
+- **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with what each waits for (`waits for #796`), the time of the read and the title. Most are no items yet; one can be a handed-over item [released again](handover.md#when-the-item-only-waits-for-a-blocker).
 - **Blockers unknown, repository not read yet:** those repositories. Only while there is one.
 - **Tasks:** the [tasks](tasks.md#start-a-task) that are not done or dropped, with what they do; the done and dropped ones are only counted. Only when there is a task.
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat; when a worker keeps [worktrees of stopped sessions](worker.md#kept-branches), how many and the size of their files (`kept worktrees: 2, 1.4 GB`). A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
@@ -992,7 +995,7 @@ Without `--write` or without a sign-in the server has only the tools that read, 
 
 | Tool | Changes | Role |
 | :-- | :-- | :-- |
-| `pause`, `unpause` | the pause of a repository (`repo`), or without it of the instance; `pause` takes a `reason` | `partition-admin`; a repository of yours also `partition-operator` |
+| `pause`, `unpause` | the pause of a repository (`repo`), or without it of the instance; `pause` takes a `kind`, `all` (the default) or [`new_items`](#pause-new-items-only), and a `reason` | `partition-admin`; a repository of yours also `partition-operator` |
 | `set_slots` | the limit of the slots of a worker (`user`, `worker`, `slots`, optionally `until`); `slots` null removes it | `partition-operator` for your workers, with `partition-admin` too for every worker |
 | `give_back` | a handed-over item (`repo`, `number`) goes back to partition | as for [Hand over to poimen](web-app.md#hand-over-to-poimen) |
 | `set_cost_limit` | the cost limit of a day (`usd`, optionally `time_zone`); `usd` null ends it | `partition-admin` |
@@ -1061,14 +1064,33 @@ Each figure says what it counts and whether it is better or worse than in the pe
 
 Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
 
+### Open the logs of an item
+
+With [`web.log_viewer_url`](configuration.md#web-app), the address of the pages of the [log viewer](#logs-seq-on-server) (`https://<server name>:8444`, not that of `--logs-url`), the page of an item has **Open logs** for the item and for each session in its timeline. Each opens the viewer in a new tab with the [search for that item or session](#search-for-one-item): `item = 'acme/shop#147'` or `job = 'job-17'`. The viewer asks for its own login: the sign-in of the web app does not reach it. Without the key there is no link. A search finds what the viewer holds, which needs the [log lines sent to it](#send-the-log-lines).
+
 ### Help in the web app
 
-- **Your name in the top bar** is a button. It opens a panel with your name, the user of partition your account is linked to, each of your roles with a line on what it may do, and **Sign out**. Without a role it says that you only see what is yours. Until the dispatcher has answered who you are, the panel has the name and **Sign out**. Enter and Space open it with the focus on your name, and Escape closes it and gives the focus back to the button.
+- **Your name in the top bar** is a button. It opens a panel with your name, the user of partition your account is linked to, each of your roles with a line on what it may do, the [**Regional format**](web-app.md#web-app) of dates, times, numbers and amounts, and **Sign out**. Without a role it says that you only see what is yours. Until the dispatcher has answered who you are, the panel has the name, the regional format and **Sign out**. Enter and Space open it with the focus on your name, and Escape closes it and gives the focus back to the button.
 - **A document the app names** is a link to its page of the documentation, which opens in a new tab.
 - **What can I do?** of a handover, under **Needs you** and on the page of the item, opens the section of [the guide](handover.md#reasons-by-code) for its code. A handover without a code, such as one recorded before there were codes, leads to the top of the guide.
-- **Help** in the navigation opens the documentation in a new tab.
+- **Help** in the navigation has two entries: **Documentation** opens the documentation in a new tab, and **First steps** opens the [checklist](#first-steps).
 
-The documentation is the public site. [`web.docs_url`](configuration.md#web-app) points the links elsewhere, such as for an instance without internet access, and an empty value switches them off: then the names stay as text, and **What can I do?** and **Help** are not there.
+The documentation is the public site. [`web.docs_url`](configuration.md#web-app) points the links elsewhere, such as for an instance without internet access, and an empty value switches them off: then the names stay as text, and **What can I do?** and **Documentation** are not there.
+
+### First steps
+
+While the instance shows you no item, the control room is a checklist of the steps to the first delivery; [what needs you](web-app.md#what-needs-you) stands above it when there is a row. It goes with the first item, without a reload, and **First steps** under **Help** in the navigation (`/first-steps`) opens it again. Each step is **Done**, **Not done** or **The app cannot see this**, each with an icon, and the first one that is not done is highlighted; a step the app cannot see is never done and does not hold the highlight. Each links to the page of the settings or the section of this guide that completes it, and says who can do it when your role does not.
+
+| Step | Done when |
+| :-- | :-- |
+| A worker was seen | the state has a time at which one of your workers was seen |
+| A repository is added and switched on | one of the repositories you are shown is on |
+| Its user may work on it | never: the app cannot see the grant; the step names [the command](#take-a-right-away) |
+| The GitHub App reaches it | the app lists a repository that is on, or, while none is, one that is added; only an admin is shown this, and an instance without a GitHub App says so |
+| The accept label exists | never: the app has the name of the label, not whether GitHub has it |
+| An issue is ready | there is an item, or an issue that waits for a blocker |
+
+The list of the GitHub App is asked for once, when the checklist opens.
 
 ## Certificates for browsers
 
@@ -1105,7 +1127,7 @@ A signed-in person can do the same through the web listener, with the role `part
 
 ## Give a handed-over item back
 
-An item with the label `agent:handover` waits for a person ([handover](../GLOSSARY.md#handover); the web app says **Needs you**). [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. The web app shows a handover as one short sentence, with the recorded reason behind **more** ([a handover in the web app](web-app.md#a-handover-in-the-web-app)); `partition status` and the comment on the issue show the recorded reason.
+An item with the label `agent:handover` waits for a person ([handover](../GLOSSARY.md#handover); the web app says **Needs you**). One that only [waits for a blocker](handover.md#when-the-item-only-waits-for-a-blocker) has no label and waits for nobody. [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. The web app shows a handover as one short sentence, with the recorded reason behind **more** ([a handover in the web app](web-app.md#a-handover-in-the-web-app)); `partition status` and the comment on the issue show the recorded reason.
 
 To [give it back](../GLOSSARY.md#give-back) to partition, on `server`, with `PARTITION_DATABASE_URL` set:
 
@@ -1274,7 +1296,7 @@ partition unpause
 
 Both take `--repo <owner/repo>` for one repository. A pause of a repository that is granted to no user is refused, so a mistyped name does not look like a pause.
 
-While paused:
+While everything is paused (for new items only, [see below](#pause-new-items-only)):
 
 - no job is given out, and no merge is asked for or done: an approved item waits;
 - running sessions end as usual, with their heartbeats and results;
@@ -1286,7 +1308,20 @@ While paused:
 
 A merge call that was already on its way to GitHub when the pause began still ends.
 
-A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its reason, since when and who asked, and a waiting job names `paused` as its reason. The web app [shows it on every page, and sets and lifts it](web-app.md#pause-and-unpause-in-the-web-app). A second `pause` or `unpause` changes nothing; a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its kind, its reason, since when and who asked, and a waiting job names `paused` as its reason. The web app [shows it on every page, and sets and lifts it](web-app.md#pause-and-unpause-in-the-web-app). A second `pause` or `unpause` changes nothing, except that a pause of everything replaces one of [new items](#pause-new-items-only); a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+
+### Pause new items only
+
+To let the work in hand be finished without starting more, pause the new items:
+
+```sh
+partition pause --new-items --reason "too many open pull requests"
+partition pause --new-items --repo acme/website
+```
+
+No issue gets its first session; a waiting one names `paused` as its reason. What was started goes on until it is merged: reviews, fixes, conflicts, merges and timers, also an item a person gives back. Tasks, rhythms and releases go on too. The [limit of the items in work](#limit-the-items-in-work) of a repository stays as it is and holds again after the pause.
+
+`partition unpause` ends this pause as every other. To go from a pause of everything to one of new items, end it first.
 
 ## Priority of an issue
 
@@ -1352,7 +1387,7 @@ A number set by hand comes before the schedule until it ends or is cleared; then
 
 ## Limit the items in work
 
-A pause also stops merges. To let the work on a repository drain without starting more, give it a limit:
+To let the work on a repository drain for a while, [pause its new items](#pause-new-items-only). To keep the number of its open items small all the time, give it a limit:
 
 ```sh
 partition settings repo set acme/website --open-items-limit 5 --by alice

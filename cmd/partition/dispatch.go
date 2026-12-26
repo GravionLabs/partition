@@ -314,7 +314,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
 		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync,
-		Issues: issues, Dependencies: dependencies, CodeScanning: scanning, SecretScanning: secrets, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
+		BlockedOf: blockedOf,
+		Issues:    issues, Dependencies: dependencies, CodeScanning: scanning, SecretScanning: secrets, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
 		Rhythms:     rhythms,
 		Refinements: refinements,
 		Writes:      writes,
@@ -586,7 +587,7 @@ func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	}
 	return &dispatcher.WebOptions{
 		Verifier: verifier, Issuer: c.Issuer, IssuerOrigin: c.Origin(), ClientID: c.ClientID,
-		CLIClientID: c.CLIClientID, DocsURL: c.DocsURL, PromptEditorRole: c.PromptEditorRole,
+		CLIClientID: c.CLIClientID, DocsURL: c.DocsURL, LogViewerURL: c.LogViewerURL, PromptEditorRole: c.PromptEditorRole,
 	}, nil
 }
 

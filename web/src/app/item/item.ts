@@ -35,6 +35,7 @@ import { PageTitle } from "../page-title";
 import { Ago } from "../room/ago";
 import { injectNow } from "../room/page";
 import { handover, More, Prose } from "../room/reason";
+import { WaitsFor } from "../room/waits-for";
 import { dollars, number } from "../room/format";
 import { day, span, timeOfDay } from "../room/time";
 import { poimenLink } from "../room/view";
@@ -45,6 +46,7 @@ import { HandoverHelp } from "../handover-help";
 import { GiveBack } from "./give-back";
 import { HandOver } from "./hand-over";
 import { ItemEvents } from "./item-events";
+import { logSearch } from "./logs";
 import { PriorityChoice } from "./priority";
 import { summary } from "./summary";
 import {
@@ -138,6 +140,7 @@ const address = /^(job|event)-\d+$/;
     Prose,
     RouterLink,
     More,
+    WaitsFor,
   ],
   providers: [ItemEvents],
   host: { "[class.fills]": "fills()" },
@@ -336,6 +339,20 @@ const address = /^(job|event)-\d+$/;
           @for (key of [ref().repo + "#" + ref().number]; track key) {
             <app-give-back [item]="stored()" />
           }
+          @if (itemLogs(); as link) {
+            <a
+              hx-button
+              variant="outlined"
+              severity="secondary"
+              [href]="link"
+              target="_blank"
+              rel="noopener noreferrer"
+              [attr.aria-label]="
+                'Open logs of ' + ref().repo + ' #' + ref().number
+              "
+              >Open logs</a
+            >
+          }
           @if (item()?.pull; as pull) {
             <a
               hx-button
@@ -398,7 +415,9 @@ const address = /^(job|event)-\d+$/;
       @for (item of priority(); track item.repo + "#" + item.number) {
         <app-priority [target]="item" tagged />
       }
-      @if (item()?.step === "handover") {
+      @if (item()?.waits_for_blockers; as blockers) {
+        <p><app-waits-for [repo]="ref().repo" [blockers]="blockers" /></p>
+      } @else if (item()?.step === "handover") {
         <!-- The banner of the guide. Not live: its age would be read again with every minute. -->
         <hx-message class="needs" severity="warn" icon="pi pi-user" aria-live="off">
           <p>
@@ -476,7 +495,7 @@ const address = /^(job|event)-\d+$/;
           } @else if (!entries().length) {
             <p>Nothing happened yet.</p>
           }
-          @for (group of days(); track group.day) {
+          @for (group of days(); track group.key) {
             <h3>{{ group.day }}</h3>
             <ol class="timeline">
               @for (entry of group.entries; track entry.id) {
@@ -503,6 +522,18 @@ const address = /^(job|event)-\d+$/;
                       (click)="show(entry.id)"
                       >Link</a
                     >
+                    @if (entry.kind === "session") {
+                      @if (sessionLogs(entry); as link) {
+                        <a
+                          class="logs"
+                          [href]="link"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          [attr.aria-label]="'Open logs of ' + entry.id"
+                          >Open logs</a
+                        >
+                      }
+                    }
                   </p>
                   @if (entry.kind === "note") {
                     <p><app-prose [text]="entry.text" /></p>
@@ -729,6 +760,14 @@ export class ItemPage {
     const item = this.item();
     return item && poimenLink(item);
   });
+  private readonly me = inject(Me);
+  /** The address of the log viewer; only a dispatcher that has one says it. */
+  private readonly logViewer = computed(() => this.me.me()?.log_viewer_url);
+  protected readonly itemLogs = computed(() => {
+    const viewer = this.logViewer();
+    const { repo, number } = this.ref();
+    return viewer && logSearch(viewer, "item", `${repo}#${number}`);
+  });
   private readonly handOver = viewChild(HandOver);
   /** The one main action, by the state of the item. */
   protected readonly main = computed(() => {
@@ -753,17 +792,19 @@ export class ItemPage {
   );
   /** The entries under the day they happened on, the newest first. */
   protected readonly days = computed(() => {
-    const days = new Map<string, Entry[]>();
+    const days = new Map<string, { day: string; entries: Entry[] }>();
     for (const entry of this.entries()) {
-      const name = day(Date.parse(entry.time));
-      const entries = days.get(name);
-      if (entries) {
-        entries.push(entry);
+      const time = Date.parse(entry.time);
+      // Not the heading: it changes with the region, and a day drawn anew closes what is open.
+      const key = new Date(time).toDateString();
+      const group = days.get(key);
+      if (group) {
+        group.entries.push(entry);
       } else {
-        days.set(name, [entry]);
+        days.set(key, { day: day(time), entries: [entry] });
       }
     }
-    return [...days].map(([day, entries]) => ({ day, entries }));
+    return [...days].map(([key, group]) => ({ key, ...group }));
   });
   protected readonly bar = computed(() => {
     const item = this.item();
@@ -847,7 +888,13 @@ export class ItemPage {
       title.trail.set(null);
     });
     // Roles may have changed since another page read them.
-    inject(Me).outdate();
+    this.me.outdate();
+    // Also for who is offered no write: the links into the logs come with it.
+    effect(() => {
+      this.item();
+      this.me.me();
+      untracked(() => void this.me.read());
+    });
     effect(() => {
       const { repo, number } = this.ref();
       untracked(() => {
@@ -924,6 +971,11 @@ export class ItemPage {
     const budget = item.budget ? ` of ${number(item.budget)}` : "";
     const reviews = item.flow.name === "default" ? ", reviews not counted" : "";
     return `${number(item.sessions_used)}${budget} sessions used${reviews}`;
+  }
+
+  protected sessionLogs({ id }: Session): string | undefined {
+    const viewer = this.logViewer();
+    return viewer && logSearch(viewer, "job", id);
   }
 
   protected pullUrl(pull: number): string {

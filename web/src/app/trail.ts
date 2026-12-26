@@ -63,6 +63,10 @@ export class Trail {
     const segments =
       this.address()?.root.children[PRIMARY_OUTLET]?.segments.map((s) => s.path) ?? [];
     const [first = '', second] = segments;
+    // "Help" opens it: no page of the navigation has it.
+    if (first === 'first-steps') {
+      return [{ label: 'First steps' }];
+    }
     const entry = pages.find((page) => page.url === `/${first}`) ?? pages[0];
     const thing =
       first === 'flows'

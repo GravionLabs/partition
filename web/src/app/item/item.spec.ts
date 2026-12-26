@@ -1,3 +1,4 @@
+import { chooseRegion } from '../room/region';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Dispatcher, FakeSession, item, origin, state } from '../../testing/dispatcher';
@@ -11,6 +12,7 @@ import { Me } from '../data/me';
 import { Follower } from '../data/follower';
 import type { ReadEvent } from '../data/read';
 import { refusals, takeOverWithin } from './hand-over';
+import logSearches from '../../testing/log-search.json';
 import { retryAfter } from './item-events';
 
 let dispatcher: Dispatcher;
@@ -95,8 +97,51 @@ describe('ItemPage', () => {
   });
 
   afterEach(() => {
+    chooseRegion('auto');
     TestBed.inject(Follower).stop();
     vi.useRealTimers();
+  });
+
+  const logLinks = () =>
+    [...element.querySelectorAll<HTMLAnchorElement>('app-item a')].filter(
+      (a) => a.textContent!.trim() === 'Open logs',
+    );
+
+  it('links the item and each session into the log viewer of the dispatcher', async () => {
+    const viewer = 'https://logs.example:8444';
+    dispatcher.me = { user: 'alice', roles: [], log_viewer_url: viewer };
+    await render();
+
+    const sessions = entries().filter((id) => id!.startsWith('job-'));
+    expect(sessions.length).toBeGreaterThan(1);
+    const search = (filter: string) => `${viewer}/#/events?filter=${encodeURIComponent(filter)}`;
+    const links = logLinks();
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      search(logSearches.item.search),
+      // The fixture names the search of one session; the others differ in their job only.
+      ...sessions.map((id) =>
+        search(logSearches.session.search.replace(`job-${logSearches.session.job}`, id!)),
+      ),
+    ]);
+    // Encoded: nothing of a value ends the parameter or starts a fragment of its own.
+    expect(links[0].getAttribute('href')).toContain('filter=item%20%3D%20');
+    expect(links[0].getAttribute('href')).toContain('acme%2Fshop%2342');
+    expect(links.map((a) => a.target)).toEqual(links.map(() => '_blank'));
+    expect(links.map((a) => a.rel)).toEqual(links.map(() => 'noopener noreferrer'));
+    expect(links[0].getAttribute('aria-label')).toBe('Open logs of acme/shop #42');
+    expect(entry(sessions[0]!).querySelector('a.logs')!.getAttribute('aria-label')).toBe(
+      `Open logs of ${sessions[0]}`,
+    );
+  });
+
+  it('shows no link into the logs when the dispatcher names no viewer', async () => {
+    // Also an older dispatcher, which does not know the field.
+    await render();
+
+    expect(meReads()).toBeGreaterThan(0);
+    expect(entries().some((id) => id!.startsWith('job-'))).toBe(true);
+    expect(logLinks()).toEqual([]);
+    expect(page()).not.toContain('Open logs');
   });
 
   it('shows what the item is, its steps, links and all parts of its past', async () => {
@@ -222,6 +267,20 @@ describe('ItemPage', () => {
     });
   });
 
+  it('writes its days anew with another region, and leaves open what is open', async () => {
+    dispatcher.snapshot = state(16, { items: [merged()], read_at: '2026-12-22T11:00:00Z' });
+    await render();
+    const details = element.querySelector<HTMLDetailsElement>('app-item ol.timeline details')!;
+    details.open = true;
+
+    chooseRegion('de-DE');
+    await settle();
+
+    expect(element.querySelector('app-item h3')!.textContent).toBe('Tuesday, 22.12.2026');
+    expect(element.querySelector('app-item ol.timeline details')).toBe(details);
+    expect(details.open).toBe(true);
+  });
+
   it('puts the entries under their day, with the time of day and a relative time', async () => {
     dispatcher.itemParts = {
       0: part(
@@ -233,7 +292,7 @@ describe('ItemPage', () => {
     await render();
 
     const headings = [...element.querySelectorAll('app-item h3')].map((h) => h.textContent);
-    expect(headings).toEqual(['Tuesday, 22.12.2026', 'Monday, 21.12.2026']);
+    expect(headings).toEqual(['Tuesday, 12/22/2026', 'Monday, 12/21/2026']);
     const lists = [...element.querySelectorAll('app-item ol.timeline')];
     expect(lists[1].querySelector('[data-entry]')!.getAttribute('data-entry')).toBe('event-0');
 
@@ -241,7 +300,7 @@ describe('ItemPage', () => {
     expect(clock.textContent!.trim()).toMatch(/^\d{1,2}:01/);
     expect(clock.getAttribute('datetime')).toBe('2026-12-22T10:01:00Z');
     expect(ago.querySelector('[aria-hidden="true"]')!.textContent).toBe('59 min ago');
-    expect(ago.querySelector('.read')!.textContent).toMatch(/22\.12\.2026, \d{2}:01:00/);
+    expect(ago.querySelector('.read')!.textContent).toMatch(/12\/22\/2026, \d{2}:01:00/);
   });
 
   it.each([
@@ -341,12 +400,12 @@ describe('ItemPage', () => {
     expect(before.querySelectorAll('[data-detail]')).toHaveLength(4);
   });
 
-  it('writes the cost of a session in English with a German browser', async () => {
+  it('writes the cost of a session as a German browser has it', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
     await render();
 
     // The space before the sign does not break; `page` makes a plain one of it.
-    expect(page()).toContain('8 min · $1.23 · pull request #57');
+    expect(page()).toContain('8 min · 1,23 $ · pull request #57');
     vi.restoreAllMocks();
   });
 
@@ -383,7 +442,33 @@ describe('ItemPage', () => {
     const age = element.querySelector('app-item .needs app-ago time')!;
     expect(age.getAttribute('datetime')).toBe('2026-12-22T09:00:00Z');
     expect(age.querySelector('[aria-hidden="true"]')!.textContent).toMatch(/ ago$/);
-    expect(age.querySelector('.read')!.textContent).toContain('22.12.2026');
+    expect(age.querySelector('.read')!.textContent).toContain('12/22/2026');
+  });
+
+  it('says for a released item what it waits for, with a link, instead of that it needs you', async () => {
+    dispatcher.snapshot = state(16, {
+      items: [
+        {
+          ...merged(),
+          step: 'handover',
+          handover_reason: 'red',
+          can_give_back: true,
+          waits_for_blockers: ['acme/shop#796', 'other/lib#7'],
+        },
+      ],
+    });
+    await render();
+
+    expect(element.querySelector('app-item .needs')).toBeNull();
+    expect(page()).not.toContain('Needs you');
+    expect(page()).toContain('Waits for #796, other/lib#7.');
+    expect(
+      [...element.querySelectorAll('app-waits-for a')].map((a) => a.getAttribute('href')),
+    ).toEqual([
+      'https://github.com/acme/shop/issues/796',
+      'https://github.com/other/lib/issues/7',
+    ]);
+    expect(element.querySelector('app-item')!.textContent).not.toContain('Give back to partition');
   });
 
   it('shows the sentence of the code of a handover, with the recorded reason behind "more"', async () => {
@@ -510,7 +595,7 @@ describe('ItemPage', () => {
     ]);
   });
 
-  it('writes the tokens of a session in English with a German browser', async () => {
+  it('writes the tokens of a session as a German browser has it', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
     const usage = { models: [{ model: 'claude-large', input_tokens: 1500, output_tokens: 300 }] };
     dispatcher.itemParts = {
@@ -521,7 +606,7 @@ describe('ItemPage', () => {
     };
     await render();
 
-    expect(page()).toContain('claude-large: tokens in 1,500, out 300');
+    expect(page()).toContain('claude-large: tokens in 1.500, out 300');
     vi.restoreAllMocks();
   });
 

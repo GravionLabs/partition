@@ -318,8 +318,9 @@ export class App {
     };
   });
   /**
-   * The pages of the app in their sections, and "Help" unless the links into the documentation are
-   * off. A group without a section cannot be closed: "Control room" on top, "Settings" at the end.
+   * The pages of the app in their sections, and "Help" with the checklist of the first steps and,
+   * unless the links into the documentation are off, the documentation. A group without a section
+   * cannot be closed: "Control room" on top, "Help" and "Settings" at the end.
    */
   protected readonly navGroups = computed<HxNavGroup[]>(() => {
     const help = this.docs.url();
@@ -337,19 +338,34 @@ export class App {
         routerLink: url,
       });
     }
-    // It is no page of the app: the frame has no link for it, so a command opens it.
-    if (help) {
-      groups.splice(-1, 0, {
-        items: [
-          {
-            label: 'Help',
-            icon: 'pi pi-question-circle',
-            path: 'help',
-            command: () => void this.window?.open(help, '_blank', 'noopener'),
-          },
-        ],
-      });
-    }
+    groups.splice(-1, 0, {
+      items: [
+        {
+          label: 'Help',
+          icon: 'pi pi-question-circle',
+          path: 'help',
+          items: [
+            // It is no page of the app: the frame has no link for it, so a command opens it.
+            ...(help
+              ? [
+                  {
+                    label: 'Documentation',
+                    icon: 'pi pi-book',
+                    path: 'help/documentation',
+                    command: () => void this.window?.open(help, '_blank', 'noopener'),
+                  },
+                ]
+              : []),
+            {
+              label: 'First steps',
+              icon: 'pi pi-flag',
+              path: 'first-steps',
+              routerLink: '/first-steps',
+            },
+          ],
+        },
+      ],
+    });
     return groups;
   });
   protected readonly topbarActions = computed<HxTopbarActionConfig[]>(() => [
@@ -368,7 +384,7 @@ export class App {
     afterNextRender(() => this.palette()?.open(), { injector: this.injector });
   }
   /**
-   * Enter on an entry of the navigation without a route, such as "Help": it has no `href`, so the
+   * Enter on an entry of the navigation without a route, such as "Documentation": it has no `href`, so the
    * browser does not click it, and the frame handles Enter only for an entry with entries below.
    */
   protected activate(event: Event): void {

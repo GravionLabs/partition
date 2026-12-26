@@ -158,7 +158,7 @@ The items in work limit is how many items of a repository may be in work before 
 
 Names: command line `settings repo set --open-items-limit`; protocol `open_items_limit`, also the reason a job waits; labels none; web app "Items in work".
 
-_Avoid_: slot limit (which is that of a worker), pause (which also stops merges)
+_Avoid_: slot limit (which is that of a worker), pause of new items (which starts none for a while, whatever the limit)
 
 ### Job
 
@@ -447,3 +447,11 @@ A worker is the process on a machine that runs jobs of its user as sessions.
 Names: command line `partition worker`; protocol `worker`, and `/v1/register`; labels `needs:<tag>` asks for a worker with that tag; web app "Workers".
 
 _Avoid_: runner, agent, executor
+
+### Regional format
+
+The regional format is how the web app writes dates, times, numbers and amounts for one browser, chosen by the person or taken from its language, while the words stay English.
+
+Names: command line none; protocol none; labels none; web app "Regional format".
+
+_Avoid_: locale, language setting

@@ -315,29 +315,30 @@ describe('App', () => {
     expect(element.querySelector('h1')?.textContent).toBe('The dispatcher cannot be reached');
   });
 
-  it('says that an instance is empty', async () => {
+  it('shows an empty instance the first steps', async () => {
     dispatcher.snapshot = state(0);
 
     const element = await render('/');
 
-    expect(element.querySelector('app-control-room h2')?.textContent).toBe('Nothing here yet');
+    expect(element.querySelectorAll('app-control-room app-checklist li')).toHaveLength(6);
   });
 
-  it('loads no chart code and no page but the control room with the first load', () => {
+  it('loads no chart code and no page with the first load', () => {
     const { files, packages } = firstLoad();
 
     // The walk is one that finds what is there.
-    expect(files.some((file) => file.endsWith('/app/room/control-room.ts'))).toBe(true);
+    expect(files.some((file) => file.endsWith('/app/pause/pause-frame.ts'))).toBe(true);
     expect(packages).toContain('@gravionlabs/helix-app/web');
     expect(packages.filter((name) => /chart/i.test(name))).toEqual([]);
     expect(
       files.filter((file) =>
-        /\/(board|dashboard-page|trend-chart|settings-page|item\/item|items-page|workers-page|releases-page|intake-page|flows-page|flow-page)\.ts$/.test(file),
+        /\/(control-room|checklist|first-steps|board|dashboard-page|trend-chart|settings-page|item\/item|items-page|workers-page|releases-page|intake-page|flows-page|flow-page)\.ts$/.test(file),
       ),
     ).toEqual([]);
   });
 
   it.each([
+    ['/', 'app-control-room'],
     ['/board', 'app-board'],
     ['/dashboard', 'app-dashboard-page'],
     ['/items', 'app-items-page'],

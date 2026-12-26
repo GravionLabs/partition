@@ -34,7 +34,7 @@ partition db migrate
 | `partition token revoke-read <user>` | revokes the user's read token |
 | `partition item take <user> <owner/repo#n>` | takes over an item in work: ends its lease and job and hands it over ([flow.md](flow.md)) |
 | `partition item resume <user> <owner/repo#n>` | gives a handed-over item back ([flow.md](flow.md)) |
-| `partition pause [--repo <owner/repo>] [--reason <text>]` | stops new work and merges ([running.md](running.md#pause)) |
+| `partition pause [--repo <owner/repo>] [--new-items] [--reason <text>]` | stops new work and merges, or with `--new-items` only new items ([running.md](running.md#pause)) |
 | `partition unpause [--repo <owner/repo>]` | ends that pause |
 | `partition slots <user> <worker> [<n>]` | limits the slots a worker uses ([running.md](running.md#limit-the-slots-of-a-worker)) |
 | `partition report --since <time>` | prints the figures of a period, reads only ([report.md](report.md#report)) |
@@ -139,9 +139,9 @@ erDiagram
 
 ## Pauses
 
-A pause is no table but two events of the dispatcher of no item, `dispatch.paused` and `dispatch.unpaused`, with `repo` (none for the instance), `reason` (of a pause, where given), `by`, the user who made the change, and `via`, `web` for a change on the [web listener](read.md) and left out for the command line. Of the events of one scope the last one counts. The key is `pause/<repo>/<position of the pause event before>`.
+A pause is no table but two events of the dispatcher of no item, `dispatch.paused` and `dispatch.unpaused`, with `repo` (none for the instance), `kind` (`new_items` for a [pause of new items](running.md#pause-new-items-only), none for one of everything), `reason` (of a pause, where given), `by`, the user who made the change, and `via`, `web` for a change on the [web listener](read.md) and left out for the command line. Of the events of one scope the last one counts. The key is `pause/<repo>/<position of the pause event before>`.
 
-A change takes an advisory lock alone and a claim shares it: once `partition pause` returns, no job of its scope is leased. Migration `0010` indexes these events and the held merges.
+A change takes an advisory lock alone and a claim shares it: once `partition pause` returns, no job of its scope is leased, or with `--new-items` no first session of an issue of it. Migration `0010` indexes these events and the held merges.
 
 ## Slot limits
 

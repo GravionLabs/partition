@@ -2066,11 +2066,11 @@ describe('what applies now and next', () => {
       slots_until: '2026-12-27T21:00:00Z',
     };
     expect(next(starts, [night], 'Europe/Berlin')).toContain(
-      'Next: on 27.12.2026, 21:00:00 in UTC the entry from 22:00 to 06:00 in Europe/Berlin ' +
+      'Next: on 12/27/2026, 09:00:00 PM in UTC the entry from 22:00 to 06:00 in Europe/Berlin ' +
         'applies: 2 slots.',
     );
     expect(next({ ...starts, slots_by: 'by_hand', limit: 1 }, [night], 'Europe/Berlin')).toContain(
-      'the limit ends on 27.12.2026, 21:00:00 in UTC;',
+      'the limit ends on 12/27/2026, 09:00:00 PM in UTC;',
     );
     // One zone under two names needs no name.
     expect(next(starts, [night], 'Etc/UTC')).not.toContain(' in ');
