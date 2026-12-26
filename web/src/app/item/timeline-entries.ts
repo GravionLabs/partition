@@ -27,6 +27,8 @@ import type { Entry, Session } from "./timeline";
         display: block;
       }
       h3 {
+        /* The global style takes the margin of a first child, and the first day is one here. */
+        margin-top: 1.5rem;
         font-size: var(--h-font-size-md);
       }
       ol.timeline {
