@@ -285,6 +285,8 @@ type Report struct {
 	Tasks []TaskKind `json:"tasks"`
 	// Releases are those open at some time of the period.
 	Releases []Release `json:"releases"`
+	// ConflictFiles are the files with the most conflicts of the period.
+	ConflictFiles []ConflictFile `json:"conflict_files"`
 	// Findings are those of the reviews of the period.
 	Findings Findings `json:"findings"`
 	// Rates are derived from the figures above.
@@ -397,6 +399,8 @@ func ofItems(records store.Records, items map[store.ItemRef]bool) store.Records 
 	records.Sessions = slices.DeleteFunc(slices.Clone(records.Sessions),
 		func(r store.SessionRecord) bool { return !items[r.Item] })
 	records.Events = slices.DeleteFunc(slices.Clone(records.Events),
+		func(e store.Event) bool { return !items[*e.Item] })
+	records.Conflicts = slices.DeleteFunc(slices.Clone(records.Conflicts),
 		func(e store.Event) bool { return !items[*e.Item] })
 	records.Reviews = slices.DeleteFunc(slices.Clone(records.Reviews),
 		func(e store.ReviewEvent) bool { return !items[*e.Item] })
@@ -549,6 +553,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return Report{}, err
 	}
 	if out.Releases, err = buildReleases(records, period); err != nil {
+		return Report{}, err
+	}
+	if out.ConflictFiles, err = buildConflictFiles(records.Conflicts); err != nil {
 		return Report{}, err
 	}
 	if out.Findings, err = buildFindings(records.Reviews, period, out.Items); err != nil {

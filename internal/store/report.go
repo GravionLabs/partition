@@ -97,6 +97,9 @@ type Records struct {
 	// results of its review and implement sessions and the events that name its
 	// pull request.
 	Reviews []ReviewEvent
+	// Conflicts are the job.result events of the period, of issues and tasks,
+	// whose result names files that conflicted.
+	Conflicts []Event
 	// Releases are those requested before the end of the period.
 	Releases []ReleaseRecord
 	// TaskEvents are the requests and step changes of every task that was
@@ -333,6 +336,18 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	}
 	if out.Reviews, err = reviewEvents(ctx, tx, since, until, repo, reviews); err != nil {
 		return out, fmt.Errorf("store: records: reviews: %w", err)
+	}
+	rows, err = tx.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
+		FROM events
+		WHERE source = $4 AND type = $5 AND created_at >= $1 AND created_at < $2 AND item_repo IS NOT NULL
+			AND ($3 = '' OR item_repo = $3) AND payload->'result' ? 'conflict_files'
+		ORDER BY position`, since, until, repo, SourceDispatcher, EventJobResult)
+	if err != nil {
+		return out, fmt.Errorf("store: records: conflicts: %w", err)
+	}
+	if out.Conflicts, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: conflicts: %w", err)
 	}
 	if out.Releases, err = releaseRecords(ctx, tx, until, repo, taskTypes); err != nil {
 		return out, fmt.Errorf("store: records: releases: %w", err)

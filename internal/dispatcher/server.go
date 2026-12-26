@@ -982,13 +982,21 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request, id store.Identit
 	// logged as an event, without an item.
 	ref, _ := leaseRef(req.Lease)
 	ref.FencingToken = req.FencingToken
-	if info, ok := s.leaseJob(r, id, ref); ok && len(req.Result) > 0 {
+	info, ok := s.leaseJob(r, id, ref)
+	if ok && len(req.Result) > 0 {
 		if err := protocol.ValidateResult(info.Session.ResultSchema, req.Result); err != nil {
 			rec.set(func(r *record) { r.outcome = "invalid" })
 			httpError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
+	// The log keeps a bounded list of names, and only of a session that can
+	// push a merge.
+	var conflicts []string
+	if schema := info.Session.ResultSchema; schema == protocol.ResultCommits || schema == protocol.ResultPullRequest {
+		conflicts = protocol.ConflictFilesOf(req.Result)
+	}
+	req.Result = protocol.WithConflictFiles(req.Result, conflicts)
 	err := s.store.Complete(r.Context(), id.WorkerID, ref, store.Completion{
 		Outcome: req.Outcome, Result: req.Result, Summary: req.Summary, Usage: req.Usage,
 	})

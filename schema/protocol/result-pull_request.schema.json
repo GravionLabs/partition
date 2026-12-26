@@ -7,6 +7,9 @@
   "properties": {
     "number": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
     "head_commit": { "$ref": "common.schema.json#/$defs/commit" },
+    "conflict_files": {
+      "description": "The files that conflicted in the merges of the session, as the worker asks git, at most 50; a worker of an older version names none. The shape is not enforced, so a result is never refused for it: the dispatcher keeps names only and cuts the list."
+    },
     "reproduction": {
       "description": "What an implement session shows of a bug, in the shape of $defs/reproduction. That shape is not enforced: a worker drops a result that is refused, so a result is never refused for its reproduction. The flow takes a reproduction of another shape as missing."
     }

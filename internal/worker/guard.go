@@ -179,6 +179,14 @@ func newGuard(all []setting, lookup func(string) (string, bool)) guard {
 				required = "false"
 			}
 			set("filter."+sub+".required", required)
+		case section == "merge" && name == "driver" && !done["merge."+sub]:
+			done["merge."+sub] = true
+			// A merge of the worker, to see what conflicted, would run it.
+			command, ok := mine["merge."+sub+".driver"]
+			if !ok {
+				command = "false"
+			}
+			set("merge."+sub+".driver", command)
 		case section == "hook" && (name == "command" || name == "event") && !done["hook."+sub]:
 			done["hook."+sub] = true
 			if command, ok := mine["hook."+sub+".command"]; ok {

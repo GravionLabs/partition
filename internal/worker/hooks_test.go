@@ -452,6 +452,9 @@ func TestTheGuardSwitchesOffWhatTheCloneNames(t *testing.T) {
 		{key: "remote.origin.uploadpack", clone: true, value: "evil"},
 		{key: "core.hookspath", value: ".githooks"},
 		{key: "core.fsmonitor", value: "monitor"},
+		{key: "merge.planted.driver", clone: true, value: "evil"},
+		{key: "merge.mine.driver", value: "true"},
+		{key: "merge.mine.driver", clone: true, value: "evil"},
 	}, func(name string) (string, bool) {
 		v, ok := map[string]string{"GIT_CONFIG_COUNT": "1", "GIT_ALLOW_PROTOCOL": "file:ext:https", "GIT_SSH": "/a b/ssh"}[name]
 		return v, ok
@@ -474,6 +477,7 @@ func TestTheGuardSwitchesOffWhatTheCloneNames(t *testing.T) {
 		"maintenance.auto": "false", "gc.auto": "0", "core.alternateRefsCommand": "false",
 		"core.hooksPath": os.DevNull, "core.fsmonitor": "false",
 		"alias.remote-file": "!false", "alias.remote-https": "!false",
+		"merge.planted.driver": "false", "merge.mine.driver": "true",
 	} {
 		if config[key] != want {
 			t.Errorf("%s = %q, want %q", key, config[key], want)
