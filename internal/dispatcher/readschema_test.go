@@ -16,6 +16,7 @@ import (
 // samples has for every plain field of dispatcherFields a value of the type the
 // dispatcher sends.
 var samples = map[string]any{
+	"allowed_by": "owner", "allowed_paths": []any{"go.mod"},
 	"branch": "b", "budget": 3, "by": "owner", "cache_read_tokens": 1,
 	"cache_write_tokens": 1, "behind": "o/r#8", "cause": "c", "code": "c", "commit": "abc", "conflict": true,
 	"conflicts": 1, "cost_usd": 0.5, "duration_ms": 10, "expires_at": "2030-01-02T10:00:00Z",

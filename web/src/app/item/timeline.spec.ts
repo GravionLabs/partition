@@ -340,6 +340,25 @@ describe('a withdrawal', () => {
   });
 });
 
+describe('the permission for protected paths', () => {
+  it.each([
+    ['item.paths_allowed', { by: 'owner' }, 'All protected paths allowed by owner.'],
+    [
+      'item.paths_disallowed',
+      { by: 'owner' },
+      'The permission for all protected paths was taken back by owner.',
+    ],
+    [
+      'item.merge_done',
+      { pull: 57, allowed_paths: ['go.mod'], allowed_by: 'owner' },
+      'Merged pull request #57, with protected paths owner allowed.',
+    ],
+    ['item.merge_done', { pull: 57 }, 'Merged pull request #57.'],
+  ])('says who gave it: %s', (type, data, says) => {
+    expect(notes(together([[type, data]])).map((n) => n.text)).toEqual([says]);
+  });
+});
+
 /** The types of docs/events.md that are of no item of an issue. */
 const elsewhere = [
   // Of a repository, not of an item.

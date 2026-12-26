@@ -242,7 +242,7 @@ _Avoid_: profile, configuration (the whole file), flow
 
 ### Protected path
 
-A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it, and some of them never, as listed in the binary for the repository of partition and in `partition.yaml` for any repository.
+A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it or an admin allowed the issue all of them, and some of them never, as listed in the binary for the repository of partition and in `partition.yaml` for any repository.
 
 Names: configuration `repositories.<owner/repo>.protected_paths`; command line none; protocol the reason `protected_path` and `protected` of the action `merge`; labels none; web app "The pull request changes a protected path, so a person has to merge it."
 

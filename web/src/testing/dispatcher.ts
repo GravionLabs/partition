@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { Renewal, Session, Start } from '../app/auth/session';
 import type {
+  AllowedPaths,
   ReadMe,
   ReadEvent,
   ReadEventData,
@@ -304,6 +305,10 @@ export class Dispatcher {
   readonly takeOvers: Answer[] = [];
   /** Answers of POST /v1/give-back, in order; without one the give-back is done. */
   readonly giveBacks: Answer[] = [];
+  /** What GET /v1/allowed-paths answers now; without one the dispatcher has no such path. */
+  allowed?: AllowedPaths;
+  /** Answers of POST /v1/allowed-paths, in order; without one the change is done. */
+  readonly allowances: Answer[] = [];
   /** Answers of POST /v1/dismiss-task, in order; without one the dismissal is done. */
   readonly dismissals: Answer[] = [];
   /** Answers of POST /v1/pause and /v1/unpause, in order; without one the change is done. */
@@ -394,6 +399,29 @@ export class Dispatcher {
         return Promise.race([answer, aborted]);
       }
       return json({ version: 1, ...JSON.parse(String(init.body)) });
+    }
+    if (url.pathname === '/v1/allowed-paths') {
+      if (init.method === 'POST') {
+        const answer = this.allowances.shift();
+        if (answer instanceof Error) {
+          throw answer;
+        }
+        if (answer) {
+          // As fetch does, an answer that is still out fails when the request is aborted.
+          const aborted = new Promise<never>((_, reject) =>
+            init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+          );
+          return Promise.race([answer, aborted]);
+        }
+        const { allow } = JSON.parse(String(init.body)) as { allow: boolean };
+        this.allowed = {
+          ...this.allowed!,
+          allowed: allow,
+          by: allow ? this.me.user : undefined,
+          since: allow ? '2026-12-22T11:00:00Z' : undefined,
+        };
+      }
+      return this.allowed ? json(this.allowed) : json({ error: 'not found' }, 404);
     }
     if (url.pathname === '/v1/dismiss-task') {
       const answer = this.dismissals.shift();
