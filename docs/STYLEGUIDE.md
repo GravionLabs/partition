@@ -102,6 +102,25 @@ A worker has one tag; the first that applies counts: silent, at its limit, other
 | Not met  | `danger`           | `pi pi-times`  | Not met  |
 | Repeated | `warn`             | `pi pi-replay` | Repeated |
 
+### Step of an item
+
+The rows under **Running** and **Waiting** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad.
+
+| Step        | Color (`severity`) | Icon                | Text                 |
+| :---------- | :----------------- | :------------------ | :------------------- |
+| New         | `secondary`        | `pi pi-plus-circle` | New                  |
+| Implement   | `secondary`        | `pi pi-code`        | Implement            |
+| Checks      | `secondary`        | `pi pi-list-check`  | Checks               |
+| Review      | `secondary`        | `pi pi-eye`         | Review               |
+| Fix         | `secondary`        | `pi pi-wrench`      | Fix                  |
+| Repair      | `secondary`        | `pi pi-hammer`      | Repair               |
+| Merge       | `secondary`        | `pi pi-code-branch` | Merge                |
+| Handover    | `secondary`        | `pi pi-user`        | Handover             |
+| Not started | `secondary`        | `pi pi-circle`      | Not started          |
+| any other   | `secondary`        | `pi pi-circle`      | the name of the step |
+
+**Not started** is a blocked issue that is no item. A step of another flow, such as one of the report flow, is "any other".
+
 A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `secondary`, except "High priority", which is `warn`.
 
 ## Figures
