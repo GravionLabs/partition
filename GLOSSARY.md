@@ -208,6 +208,14 @@ Names: command line "running" in `partition status`; protocol `lease_id`, `lease
 
 _Avoid_: lock, claim, reservation
 
+### Merge train
+
+A merge train is the approved pull requests of one base that are tested together, on top of its head, and merged in the order in which they got on only when that run is green.
+
+Names: command line none; protocol none, `internal/train` holds its rules and nothing drives them yet; labels none; web app none.
+
+_Avoid_: merge queue, batch, stack
+
 ### Palette
 
 The palette is the search of the web app that Ctrl K opens and that jumps to an item, a page, a worker, the settings of a repository or a control of the current page, and writes nothing.

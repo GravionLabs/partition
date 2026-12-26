@@ -1,0 +1,556 @@
+{
+ "about": "A train of two is red twice and split; the second pull request is at fault.",
+ "state": {
+  "base": "release/next",
+  "head": "base0",
+  "size": 2,
+  "wait_seconds": 600
+ },
+ "steps": [
+  {
+   "event": {
+    "kind": "board",
+    "time": "2030-01-02T08:00:00Z",
+    "pull": 11,
+    "head": "h11"
+   },
+   "decisions": [
+    {
+     "kind": "wait",
+     "code": "waiting",
+     "reason": "The train is not full, so it waits for more until its time to leave.",
+     "at": "2030-01-02T08:10:00Z"
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 2,
+    "wait_seconds": 600,
+    "waiting": [
+     {
+      "pull": 11,
+      "head": "h11",
+      "boarded": "2030-01-02T08:00:00Z"
+     }
+    ]
+   }
+  },
+  {
+   "event": {
+    "kind": "board",
+    "time": "2030-01-02T08:01:00Z",
+    "pull": 12,
+    "head": "h12"
+   },
+   "decisions": [
+    {
+     "kind": "build",
+     "code": "full",
+     "reason": "The train is full.",
+     "train": 1,
+     "branch": "partition/train/release/next/1",
+     "base_commit": "base0",
+     "cars": [
+      {
+       "pull": 11,
+       "head": "h11"
+      },
+      {
+       "pull": 12,
+       "head": "h12"
+      }
+     ]
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 2,
+    "wait_seconds": 600,
+    "train": {
+     "number": 1,
+     "phase": "building",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z"
+       },
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       }
+      ]
+     ]
+    },
+    "last": 1
+   }
+  },
+  {
+   "event": {
+    "kind": "built",
+    "time": "2030-01-02T08:03:00Z",
+    "commit": "tree1",
+    "train": 1
+   },
+   "decisions": [
+    {
+     "kind": "check",
+     "code": "built",
+     "reason": "The train is built.",
+     "train": 1,
+     "branch": "partition/train/release/next/1",
+     "commit": "tree1",
+     "attempt": 1
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 2,
+    "wait_seconds": 600,
+    "train": {
+     "number": 1,
+     "phase": "testing",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z"
+       },
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       }
+      ]
+     ],
+     "commit": "tree1",
+     "attempt": 1
+    },
+    "last": 1
+   }
+  },
+  {
+   "event": {
+    "kind": "checked",
+    "time": "2030-01-02T08:20:00Z",
+    "commit": "tree1",
+    "train": 1,
+    "attempt": 1,
+    "failed": [
+     "verify"
+    ]
+   },
+   "decisions": [
+    {
+     "kind": "check",
+     "code": "repeat",
+     "reason": "The checks failed, so they run once more on the same commit.",
+     "train": 1,
+     "branch": "partition/train/release/next/1",
+     "commit": "tree1",
+     "attempt": 2
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 2,
+    "wait_seconds": 600,
+    "train": {
+     "number": 1,
+     "phase": "testing",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z"
+       },
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       }
+      ]
+     ],
+     "commit": "tree1",
+     "attempt": 2,
+     "failed": [
+      "verify"
+     ]
+    },
+    "last": 1
+   }
+  },
+  {
+   "event": {
+    "kind": "checked",
+    "time": "2030-01-02T08:40:00Z",
+    "commit": "tree1",
+    "train": 1,
+    "attempt": 2,
+    "failed": [
+     "verify"
+    ]
+   },
+   "decisions": [
+    {
+     "kind": "close",
+     "code": "split",
+     "reason": "The checks failed twice, so the train is split.",
+     "train": 1,
+     "branch": "partition/train/release/next/1"
+    },
+    {
+     "kind": "build",
+     "code": "split",
+     "reason": "The checks failed twice, so the first half is tested by itself.",
+     "train": 2,
+     "branch": "partition/train/release/next/2",
+     "base_commit": "base0",
+     "cars": [
+      {
+       "pull": 11,
+       "head": "h11"
+      }
+     ]
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 2,
+    "wait_seconds": 600,
+    "train": {
+     "number": 2,
+     "phase": "building",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z"
+       }
+      ],
+      [
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       }
+      ]
+     ]
+    },
+    "last": 2
+   }
+  },
+  {
+   "event": {
+    "kind": "built",
+    "time": "2030-01-02T08:41:00Z",
+    "commit": "tree2",
+    "train": 2
+   },
+   "decisions": [
+    {
+     "kind": "check",
+     "code": "built",
+     "reason": "The train is built.",
+     "train": 2,
+     "branch": "partition/train/release/next/2",
+     "commit": "tree2",
+     "attempt": 1
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 2,
+    "wait_seconds": 600,
+    "train": {
+     "number": 2,
+     "phase": "testing",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z"
+       }
+      ],
+      [
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       }
+      ]
+     ],
+     "commit": "tree2",
+     "attempt": 1
+    },
+    "last": 2
+   }
+  },
+  {
+   "event": {
+    "kind": "checked",
+    "time": "2030-01-02T09:00:00Z",
+    "commit": "tree2",
+    "train": 2,
+    "attempt": 1,
+    "green": true
+   },
+   "decisions": [
+    {
+     "kind": "merge",
+     "code": "green",
+     "reason": "The train it is on passed the checks.",
+     "train": 2,
+     "base_commit": "base0",
+     "commit": "tree2",
+     "pull": 11,
+     "head": "h11"
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "base0",
+    "size": 2,
+    "wait_seconds": 600,
+    "train": {
+     "number": 2,
+     "phase": "merging",
+     "groups": [
+      [
+       {
+        "pull": 11,
+        "head": "h11",
+        "boarded": "2030-01-02T08:00:00Z"
+       }
+      ],
+      [
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       }
+      ]
+     ],
+     "commit": "tree2",
+     "attempt": 1
+    },
+    "last": 2
+   }
+  },
+  {
+   "event": {
+    "kind": "merged",
+    "time": "2030-01-02T09:01:00Z",
+    "pull": 11,
+    "commit": "m11",
+    "train": 2
+   },
+   "decisions": [
+    {
+     "kind": "merged",
+     "code": "merged",
+     "reason": "The pull request is merged.",
+     "pull": 11,
+     "head": "h11"
+    },
+    {
+     "kind": "close",
+     "code": "merged",
+     "reason": "All of the train is merged.",
+     "train": 2,
+     "branch": "partition/train/release/next/2"
+    },
+    {
+     "kind": "build",
+     "code": "next_half",
+     "reason": "The part before is done, so the next one is built on the base as it is now.",
+     "train": 3,
+     "branch": "partition/train/release/next/3",
+     "base_commit": "m11",
+     "cars": [
+      {
+       "pull": 12,
+       "head": "h12"
+      }
+     ]
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "m11",
+    "head_at": "2030-01-02T09:01:00Z",
+    "size": 2,
+    "wait_seconds": 600,
+    "train": {
+     "number": 3,
+     "phase": "building",
+     "groups": [
+      [
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       }
+      ]
+     ]
+    },
+    "last": 3,
+    "ended": {
+     "11": "2030-01-02T09:01:00Z"
+    }
+   }
+  },
+  {
+   "event": {
+    "kind": "built",
+    "time": "2030-01-02T09:02:00Z",
+    "commit": "tree3",
+    "train": 3
+   },
+   "decisions": [
+    {
+     "kind": "check",
+     "code": "built",
+     "reason": "The train is built.",
+     "train": 3,
+     "branch": "partition/train/release/next/3",
+     "commit": "tree3",
+     "attempt": 1
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "m11",
+    "head_at": "2030-01-02T09:01:00Z",
+    "size": 2,
+    "wait_seconds": 600,
+    "train": {
+     "number": 3,
+     "phase": "testing",
+     "groups": [
+      [
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       }
+      ]
+     ],
+     "commit": "tree3",
+     "attempt": 1
+    },
+    "last": 3,
+    "ended": {
+     "11": "2030-01-02T09:01:00Z"
+    }
+   }
+  },
+  {
+   "event": {
+    "kind": "checked",
+    "time": "2030-01-02T09:20:00Z",
+    "commit": "tree3",
+    "train": 3,
+    "attempt": 1,
+    "failed": [
+     "verify"
+    ]
+   },
+   "decisions": [
+    {
+     "kind": "check",
+     "code": "repeat",
+     "reason": "The checks failed, so they run once more on the same commit.",
+     "train": 3,
+     "branch": "partition/train/release/next/3",
+     "commit": "tree3",
+     "attempt": 2
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "m11",
+    "head_at": "2030-01-02T09:01:00Z",
+    "size": 2,
+    "wait_seconds": 600,
+    "train": {
+     "number": 3,
+     "phase": "testing",
+     "groups": [
+      [
+       {
+        "pull": 12,
+        "head": "h12",
+        "boarded": "2030-01-02T08:01:00Z"
+       }
+      ]
+     ],
+     "commit": "tree3",
+     "attempt": 2,
+     "failed": [
+      "verify"
+     ]
+    },
+    "last": 3,
+    "ended": {
+     "11": "2030-01-02T09:01:00Z"
+    }
+   }
+  },
+  {
+   "event": {
+    "kind": "checked",
+    "time": "2030-01-02T09:40:00Z",
+    "commit": "tree3",
+    "train": 3,
+    "attempt": 2,
+    "failed": [
+     "verify"
+    ]
+   },
+   "decisions": [
+    {
+     "kind": "left_out",
+     "code": "red",
+     "reason": "The checks verify failed twice with this pull request alone.",
+     "pull": 12,
+     "head": "h12",
+     "checks": [
+      "verify"
+     ]
+    },
+    {
+     "kind": "close",
+     "code": "red",
+     "reason": "The pull request of the train is at fault.",
+     "train": 3,
+     "branch": "partition/train/release/next/3"
+    }
+   ],
+   "state": {
+    "base": "release/next",
+    "head": "m11",
+    "head_at": "2030-01-02T09:01:00Z",
+    "size": 2,
+    "wait_seconds": 600,
+    "last": 3,
+    "ended": {
+     "11": "2030-01-02T09:01:00Z",
+     "12": "2030-01-02T09:40:00Z"
+    }
+   }
+  }
+ ]
+}

@@ -238,7 +238,7 @@ With the step `review` switched off, `implement` is followed by `checks`, which 
 
 ## Built to change
 
-Two things are expected to change, so the design keeps them behind seams.
+Three things are expected to change, so the design keeps them behind seams.
 
 **The flow.** A declarative workflow language would need code escape hatches for the control flow. So the flow is code, but exchangeable:
 
@@ -247,6 +247,16 @@ Two things are expected to change, so the design keeps them behind seams.
 - Configuration chooses the flow per repository or label and sets its policy: steps on or off, prompt, tier and harness per role, budget, named gates.
 - An item finishes on the flow version it started with.
 - Flows are Go in this repository first. A flow as a subprocess and gates that are scripts are [not built yet](running.md#not-built-yet).
+
+**The merge train.** A [merge train](../GLOSSARY.md#merge-train) tests several approved pull requests together before it merges them. Its rules are a package of their own, `internal/train`, which nothing calls yet; the dispatcher is to drive it ([#240](https://github.com/GravionLabs/partition/issues/240)), and a GitHub Action could do so later.
+
+- It is a pure function, as a flow is: the state of the train of one base and an event in, a new state and decisions out. It does no I/O, reads no clock and imports no other package of this repository.
+- State, events and decisions are plain data that JSON holds without a loss. They name pull requests, commits and branches, never items, jobs or leases.
+- A train leaves when it is full or the first one has waited long enough. Its heads are merged onto the head of the base on the branch `partition/train/<base>/<number>`; one that conflicts is left out.
+- Green, the pull requests are merged one after the other, each with the head it has to have and the commit the base has to be at. Red, the checks run once more on the same commit; green then names them as flaky, red again splits the train in halves, the first the larger one. One that is red twice by itself is left out.
+- A changed head, a withdrawal and a base moved by another hand drop the train, and those still on it are built anew. While a merge is under way they wait for its answer. A merge the host refuses for no such reason leaves that pull request out.
+- Whoever drives it hands over events in the order in which they happened, gives every new one a time later than the one before (also when the host gives both the same; a redelivery keeps its own, and a new event with the time of another may be ignored), makes a merge only for the head and the base the decision names, reports a changed head or a moved base before the failed merge they cause, and tries a build, a run of the checks or a failure that may pass again by itself.
+- Fixtures in `testdata/train/` and random runs with a simulated host hold it to these rules.
 
 **The tracker.** GitHub is the first adapter, not the model:
 

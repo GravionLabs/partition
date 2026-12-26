@@ -26,6 +26,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `internal/leftovers/`  | removes the Compose projects of test runs that stopped |
 | `internal/flow/`       | the flow interface, gates and the flows      |
 | `internal/report/`     | the figures of a period from the event log   |
+| `internal/train/`      | the rules of a merge train, without I/O      |
 | `internal/restart/`    | exchanges a process for the installed binary |
 | `internal/signin/`     | sign-in of a person at the command line      |
 | `internal/turn/`       | the turn of the heavy tests of `deploy` on a machine |
@@ -34,6 +35,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `web/`                 | the web app: Angular with Helix (ADR 0007)   |
 | `schema/`              | JSON Schemas: protocol, flow, agent-events   |
 | `testdata/flow/`       | JSON fixtures every flow is held to          |
+| `testdata/train/`      | JSON fixtures of the merge train             |
 | `deploy/`              | compose files, user units, Keycloak, examples |
 | `Dockerfile`           | image of the dispatcher from a finished binary |
 | `scripts/verify.sh`    | the gate                                     |
