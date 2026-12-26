@@ -30,8 +30,8 @@ const (
 	// separated: a worker that a session started keeps the marks it got.
 	markVariable = "PARTITION_SESSION_MARK"
 
-	projectLabel    = "com.docker.compose.project"
-	workingDirLabel = "com.docker.compose.project.working_dir"
+	composeProject    = "com.docker.compose.project"
+	composeWorkingDir = "com.docker.compose.project.working_dir"
 
 	dockerTimeout = time.Minute
 	// killRounds is how often the processes of a session are looked for again,
@@ -276,7 +276,7 @@ func (r *repositories) removeContainers(ctx context.Context, w *worktree) bool {
 	}
 
 	mine := func(c container) bool {
-		dir := c.Config.Labels[workingDirLabel]
+		dir := c.Config.Labels[composeWorkingDir]
 		return dir != "" && within(w.Path, dir)
 	}
 	// A worker that shares the clone cleans up its own.
@@ -307,10 +307,10 @@ func (r *repositories) removeContainers(ctx context.Context, w *worktree) bool {
 		labels := c.Config.Labels
 		switch {
 		case mine(c) && !later(c.Created):
-			if p := labels[projectLabel]; p != "" && !slices.Contains(projects, p) {
+			if p := labels[composeProject]; p != "" && !slices.Contains(projects, p) {
 				projects = append(projects, p)
 			}
-		case labels[workingDirLabel] == "" && !later(c.Created) && (!c.Created.Before(w.Created) ||
+		case labels[composeWorkingDir] == "" && !later(c.Created) && (!c.Created.Before(w.Created) ||
 			slices.ContainsFunc(c.Mounts, func(m struct{ Source string }) bool { return within(w.Path, m.Source) })):
 			log.Warn("container looks left over, not removed", "container", strings.TrimPrefix(c.Name, "/"),
 				"reason", "it has no working directory of Compose")
@@ -323,7 +323,7 @@ func (r *repositories) removeContainers(ctx context.Context, w *worktree) bool {
 		var own []container
 		shared := false
 		for _, c := range all {
-			if c.Config.Labels[projectLabel] != project {
+			if c.Config.Labels[composeProject] != project {
 				continue
 			}
 			if mine(c) && !later(c.Created) {
@@ -364,7 +364,7 @@ func (r *repositories) removeContainers(ctx context.Context, w *worktree) bool {
 // the session, such as the data of a database of the person.
 func (r *repositories) removeOfProject(ctx context.Context, kind, format, project string, since, until time.Time) bool {
 	log := r.logger(ctx)
-	out, _, err := r.docker(ctx, kind, "ls", "--quiet", "--filter", "label="+projectLabel+"="+project)
+	out, _, err := r.docker(ctx, kind, "ls", "--quiet", "--filter", "label="+composeProject+"="+project)
 	if err != nil {
 		log.Warn("left over "+kind+"s not looked for", "project", project, "error", err)
 		return false

@@ -51,7 +51,7 @@ func (d *fakeDocker) run(_ context.Context, args ...string) (string, bool, error
 	list := func(all []fakeObject) string {
 		var names []string
 		for _, o := range all {
-			if len(args) < 5 || args[4] == "label="+projectLabel+"="+o.project {
+			if len(args) < 5 || args[4] == "label="+composeProject+"="+o.project {
 				names = append(names, o.name)
 			}
 		}
@@ -74,7 +74,7 @@ func (d *fakeDocker) run(_ context.Context, args ...string) (string, bool, error
 			o := find(d.containers, id)
 			labels := map[string]string{}
 			if o.project != "" {
-				labels[projectLabel], labels[workingDirLabel] = o.project, o.dir
+				labels[composeProject], labels[composeWorkingDir] = o.project, o.dir
 			}
 			c := container{ID: o.name, Name: "/" + o.name, Created: o.created}
 			c.Config.Labels = labels
