@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -103,6 +104,8 @@ type harnessRun struct {
 	resultFile string
 	eventsDir  string
 	killAfter  time.Duration
+	// mark goes to the environment of the session; "" sets none.
+	mark string
 	// deadline is when the session is stopped for its time limit.
 	deadline time.Time
 	// onTool is called for each tool the session uses.
@@ -139,6 +142,10 @@ func (h harnessRun) start() (agentSession, *exec.Cmd) {
 	cmd := session.command()
 	env, _ := h.inherit.split(os.Environ())
 	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
+	if h.mark != "" {
+		marks := append(marksIn(os.Environ()), h.mark)
+		cmd.Env = append(cmd.Env, markVariable+"="+strings.Join(marks, ","))
+	}
 	return session, cmd
 }
 
@@ -184,7 +191,7 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 			err = cause
 		}
 	}
-	// Nothing the session started outlives it.
+	// The group at once; what left it is ended by its mark (leftovers.go).
 	_ = signalGroup(pid, syscall.SIGKILL)
 	ended := time.Now()
 	end.err = err

@@ -164,6 +164,8 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, even
 		resultFile: filepath.Join(temp, "result.json"), eventsDir: filepath.Join(temp, "events"),
 		killAfter: w.timing.killAfter,
 	}
+	own := mark{worker: w.repos.worker, pid: os.Getpid(), run: w.runID, job: job.JobID, lease: job.LeaseID}
+	run.mark = own.String()
 	if err := os.Mkdir(run.eventsDir, 0o700); err != nil {
 		log.Error("no events directory", "error", err)
 		return failed("The worker could not prepare the session."), tree
@@ -201,6 +203,8 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, even
 	defer stop()
 	readLast := w.watchQuota(log, events)
 	end := run.run(limited)
+	// Whatever way it ended; the containers go with the worktree.
+	w.endProcesses(log, func(m mark) bool { return m == own }, tree.Path)
 	atLimit := end.err != nil && !end.resetsAt.IsZero()
 	if atLimit {
 		w.pulling.Lock()

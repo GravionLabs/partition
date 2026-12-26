@@ -95,7 +95,7 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 - **The network of a session**: partition limits no connection; a session can send what it can read to any host.
 - A worktree is no sandbox. Which commands the agent may run is what the harness and the `args` of the [worker configuration](worker.md#configuration) allow; partition adds no limit.
 - **The shared clone**: a later session of the same repository still runs the hooks and settings an earlier one left in the clone. The worker only logs that they changed ([what the worker runs in the clone](worker.md#what-the-worker-runs-in-the-clone)).
-- A process that leaves the process group of its session is not stopped with it.
+- A process that drops the [session mark](worker.md#what-a-session-leaves-behind) from its environment and leaves the process group of its session is not stopped with it. Neither is a container the session started outside Compose or with a working directory outside its worktree, nor a process whose environment macOS does not show.
 - Text of others can instruct an agent. Some prompts, such as those of [planning](../internal/flow/prompts/plan.md) and [repair](../internal/flow/prompts/repair.md), tell the session that such text is data and no instruction; those of implement, review and fix do not. In either case it is a request to a model that nothing checks.
 
 ## Display

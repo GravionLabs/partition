@@ -211,6 +211,11 @@ usage_result() {
   echo '{"type":"result","is_error":false,"num_turns":4,"total_cost_usd":'"$1"',"modelUsage":{"small":{"inputTokens":7,"outputTokens":8},"large":{"inputTokens":5,"outputTokens":900,"cacheReadInputTokens":120,"cacheCreationInputTokens":105,"costUSD":0.4}}}'
 }
 case "$prompt" in
+leave)
+  setsid sh -c 'echo $$ > "$TRACE/orphan"; exec sleep 60' </dev/null >/dev/null 2>&1 &
+  # Until it has left the group, which the worker ends at once.
+  while [ ! -s "$TRACE/orphan" ]; do sleep 0.02; done
+  result ;;
 ok)
   echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}}'
   echo '{"v":1,"seq":1,"ts":"2026-12-19T10:00:00Z","run":"inner","type":"run.started","tone":"neutral","profiles":[],"host":{}}' > "$AGENT_EVENTS_DIR/inner.jsonl"
@@ -366,6 +371,8 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.worker.repos.gh = gh
+	// No test reaches the docker of the machine.
+	f.worker.repos.docker = (&fakeDocker{}).run
 	f.worker.timing = timing{
 		heartbeat: 20 * time.Millisecond, leaseTimeout: 5 * time.Second, killAfter: 200 * time.Millisecond,
 		pull: 10 * time.Millisecond, retry: 10 * time.Millisecond,

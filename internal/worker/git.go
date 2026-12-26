@@ -40,6 +40,10 @@ type repositories struct {
 	clone   time.Duration
 	log     *slog.Logger
 
+	// worker names the worker in the markers, see workerID.
+	worker string
+	docker func(ctx context.Context, args ...string) (string, bool, error)
+
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex
 	active map[string]bool
@@ -63,6 +67,19 @@ type worktree struct {
 	// Kept is set before the commits of the session move to a kept branch.
 	// From then on the worktree is never removed.
 	Kept bool `json:"kept,omitempty"`
+	// Worker is who made the worktree and Created when, before its session.
+	// Ended is when its containers were first looked for, and Projects are the
+	// Compose projects that could not be removed yet.
+	Worker   string     `json:"worker,omitempty"`
+	Created  time.Time  `json:"created,omitzero"`
+	Ended    *time.Time `json:"ended,omitempty"`
+	Projects []string   `json:"projects,omitempty"`
+	// Settled is set when the worktree itself is done with and only its
+	// containers are tried again: a kept one is not detached a second time.
+	Settled bool `json:"settled,omitempty"`
+
+	// removed, when set, is what removeContainers said of this worktree.
+	removed *bool
 }
 
 type logKey struct{}
@@ -203,6 +220,7 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places)
 	w := &worktree{
 		Clone: clone, Path: filepath.Join(clone, at.WorktreeDir, name), PID: os.Getpid(),
 		Repo: s.Repo, Item: s.Repo + "#" + s.Item, Role: s.Role, Job: job.JobID, Lease: job.LeaseID,
+		Worker: r.worker, Created: time.Now(),
 	}
 	var add []string
 	var start string
@@ -255,18 +273,53 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places)
 // remove drops the worktree of a finished job. A failure is logged and tried
 // again later.
 func (r *repositories) remove(ctx context.Context, w *worktree) {
+	// Without the lock: other jobs of the clone need not wait for docker. The
+	// worktree is still active, so no sweep touches it.
+	r.cleanContainers(context.WithValue(ctx, logKey{}, r.jobLogger(w)), w)
 	defer r.lock(w.Clone)()
 	r.setActive(w.Path, false)
 	r.removeLocked(ctx, w)
 }
 
-func (r *repositories) removeLocked(ctx context.Context, w *worktree) {
-	log := logs.Context(r.log,
+func (r *repositories) jobLogger(w *worktree) *slog.Logger {
+	return logs.Context(r.log,
 		slog.String("repo", w.Repo), slog.String("item", w.Item), slog.String("role", w.Role),
 		slog.String("job", w.Job), slog.String("lease", w.Lease))
+}
+
+// cleanContainers removes the containers of a worktree once and records in the
+// marker what is left to try.
+func (r *repositories) cleanContainers(ctx context.Context, w *worktree) bool {
+	if w.removed != nil {
+		return *w.removed
+	}
+	done := r.removeContainers(ctx, w)
+	w.removed = &done
+	if !done {
+		if err := writeMarker(w); err != nil {
+			r.logger(ctx).Warn("worktree marker not written", "worktree", w.Path, "error", err)
+		}
+	}
+	return done
+}
+
+func (r *repositories) removeLocked(ctx context.Context, w *worktree) {
+	log := r.jobLogger(w)
 	ctx = context.WithValue(ctx, logKey{}, log)
-	if err := r.tryRemove(ctx, w); err != nil {
-		log.Warn("worktree not removed, tried again later", "worktree", w.Path, "error", err)
+	// Before the worktree: a container may hold files of it.
+	done := r.cleanContainers(ctx, w)
+	if !w.Settled {
+		if err := r.tryRemove(ctx, w); err != nil {
+			log.Warn("worktree not removed, tried again later", "worktree", w.Path, "error", err)
+			return
+		}
+	}
+	// The marker is what brings the next try.
+	if !done {
+		w.Settled = true
+		if err := writeMarker(w); err != nil {
+			log.Warn("worktree marker not written", "worktree", w.Path, "error", err)
+		}
 		return
 	}
 	if err := os.Remove(w.Path + markerSuffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
