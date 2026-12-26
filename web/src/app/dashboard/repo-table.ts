@@ -112,9 +112,8 @@ const columns: Column[] = [
     td {
       text-align: right;
     }
-    /* The body cells are of this template, the tbody around them is not. */
-    th,
-    td {
+    /* On the row, not on each cell: a cell of its own with a pointer would be a control. */
+    :host ::ng-deep tbody tr {
       cursor: pointer;
     }
     a {
