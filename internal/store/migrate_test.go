@@ -267,6 +267,40 @@ func TestPendingMigrationsAfterASkippedRelease(t *testing.T) {
 	}
 }
 
+// A migration of release/next keeps its number: a database that applied 0021
+// there as expiry_runs gets the tables of the wait reasons on top.
+func TestMigrateAddsTheWaitTablesAfterTheExpiryRuns(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	ctx := context.Background()
+	pool, err := Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	before := fstest.MapFS{}
+	names := []string{"0021_expiry_runs.sql"}
+	for _, f := range mustMigrationFiles(t)[:20] {
+		names = append(names, f.name)
+	}
+	for _, name := range names {
+		body, err := migrations.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before["migrations/"+name] = &fstest.MapFile{Data: body}
+	}
+	if _, err := migrate(ctx, pool, before); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	var there bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('wait_judged') IS NOT NULL AND to_regclass('wait_gaps') IS NOT NULL`).Scan(&there); err != nil || !there {
+		t.Errorf("the tables of the wait reasons are there: %v, %v", there, err)
+	}
+}
+
 func mustMigrationFiles(t *testing.T) []migration {
 	t.Helper()
 	files, err := migrationFiles(migrations)

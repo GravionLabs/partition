@@ -110,11 +110,11 @@ Two branches built side by side can take the same number, and git sees no confli
 | `user_accounts` | the `sub` of an account of the identity provider, its user, creation time; a user may have several, an account one user (migration `0005`) |
 | `viewer_position` | one row: the stream position up to which the events were sent to the viewer (migration `0006`) |
 | `leases` | job, worker, item with its kind, fencing token, expiry, release (`completed` or `expired`) |
-| `expiry_runs` | one row: when the expiry of leases last ran (migration `0022`, compatible from release 0.10.0: a version before does not know it) |
+| `expiry_runs` | one row: when the expiry of leases last ran (migration `0021`, compatible from release 0.10.0: a version before does not know it) |
 | `notify_cases` | per message case of the owner: key, reason, item, the silent worker and when it was last seen, creation and done time, the message that told it and whether that was a summary (migration `0007`) |
 | `notify_position` | one row: the stream position up to which the log was read for handovers (migration `0007`) |
-| `wait_judged` | one row: when the dispatcher last judged [why the jobs wait](#why-jobs-wait) (migration `0021`) |
-| `wait_gaps` | the times in which it did not: `since`, `until` (migration `0021`) |
+| `wait_judged` | one row: when the dispatcher last judged [why the jobs wait](#why-jobs-wait) (migration `0022`) |
+| `wait_gaps` | the times in which it did not: `since`, `until` (migration `0022`) |
 | `settings` | the current [settings](#settings): repository or user and worker (none for the instance), name, JSON value (migration `0014`) |
 
 How the tables relate. A solid line is a foreign key; a dashed line names a row by a repository and a number, which no constraint holds. `partition_migrations`, `settings`, `viewer_position`, `notify_position`, `expiry_runs`, `wait_judged` and `wait_gaps` stand alone: a setting names its user and worker by name.
@@ -145,7 +145,7 @@ erDiagram
 
 ## Why jobs wait
 
-The dispatcher judges the waiting jobs at most once a minute, by the same code as `GET /v1/state`, and records the reason of a job in a `job.waiting` event of no item when it first judges it and when the reason changes ([events.md](events.md#why-jobs-wait)). The last record of a job is found by the partial index `events_job_waiting`. `wait_judged` keeps when the queue was judged last; a judgment more than two minutes after the one before adds that time to `wait_gaps`, and a report counts it, and the time since a judgment that is more than two minutes old, as `unknown`. Migration `0021` is compatible from release 0.10.0: a version before reads none of it, and while it runs nothing is judged, which shows as such a gap.
+The dispatcher judges the waiting jobs at most once a minute, by the same code as `GET /v1/state`, and records the reason of a job in a `job.waiting` event of no item when it first judges it and when the reason changes ([events.md](events.md#why-jobs-wait)). The last record of a job is found by the partial index `events_job_waiting`. `wait_judged` keeps when the queue was judged last; a judgment more than two minutes after the one before adds that time to `wait_gaps`, and a report counts it, and the time since a judgment that is more than two minutes old, as `unknown`. Migration `0022` is compatible from release 0.10.0: a version before reads none of it, and while it runs nothing is judged, which shows as such a gap.
 
 ## Pauses
 
