@@ -141,7 +141,7 @@ func (r *Reactor) waitsFor(ctx context.Context, key string, repo string, pull in
 }
 
 func (r *Reactor) filesOf(ctx context.Context, repo string, pull int, facts events.PullState) ([]string, error) {
-	files, why, err := r.host.PullFiles(ctx, repo, pull, facts)
+	files, _, why, err := r.host.PullFiles(ctx, repo, pull, facts)
 	if err == nil && why != "" {
 		err = fmt.Errorf("no whole list of files: %s", why)
 	}

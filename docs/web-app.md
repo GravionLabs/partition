@@ -103,6 +103,10 @@ Every page says its name once, in its header; the repository filter and the othe
 
 An item whose merge waits for a red base says **Waits for the red base of owner/repo.**, in **Waiting** here and on the [board](#the-board). Once the base is green, the reason and the row and the text in the status bar go by themselves: at once for a token of everything, which gets the event, else with the next read of the state.
 
+#### The idle instance
+
+While the [instance is idle](running.md#idle-instance), **Idle** stands at the head of the lists, also above the checklist: since when, and a list of the items that hold up released issues, those that hold up the most first, each with **Handed over**, **Not released** or **Merged but still open** and how many issues it holds up. A row opens the page of the item, and on GitHub what is no item. The repository filter narrows the list, not the heading: the idle time is that of the instance. It goes without a reload when the idle time ends.
+
 #### The order under Waiting
 
 **Place 1**, **Place 2** and so on say in which order waiting jobs start when slots get free. A [place](read.md#places-of-the-waiting-jobs) is counted among the jobs of one user that a free slot is all they wait for, in the order a worker that could take every one of them would take them. It is no promise and no estimate of a time: it holds while nothing else starts, ends or arrives, a worker without the tags of place 1 takes a later one, and a change of a priority or of the work in progress changes it. **Waiting** lists the jobs with a place first, by place, and of the same place of several users the oldest first. Everything else follows, [high first and low last](#priority-in-the-web-app), jobs by age before the issues that wait for a blocker. A job that waits for another reason has no place. Places can have gaps, as for a job of a [task](read.md#tasks), which is not listed there, or with the repository filter. A dispatcher of an older version of partition sends no places, and then the whole list has that second order.

@@ -464,6 +464,43 @@ describe('ControlRoom', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  const idleSection = () => element.querySelector('section[aria-labelledby="idle"]');
+
+  it('says since when the instance is idle and what holds up the most', async () => {
+    await render(
+      state(10, {
+        items: [item(1, 'handover')],
+        idle: {
+          since: '2026-12-22T09:00:00Z',
+          holders: [
+            { repo: 'acme/shop', number: 7, title: 'Pay by card', reason: 'not_released', holds: 3 },
+            { repo: 'acme/shop', number: 1, reason: 'handed_over', holds: 1 },
+            { repo: 'acme/shop', number: 8, reason: 'merged_open', holds: 0 },
+          ],
+        },
+      }),
+    );
+
+    const section = idleSection()!;
+    expect(section.querySelector('h2')!.textContent).toContain('since');
+    expect(section.querySelector('time')!.getAttribute('datetime')).toBe('2026-12-22T09:00:00Z');
+    const rows = [...section.querySelectorAll<HTMLAnchorElement>('li > a')];
+    expect(rows.map((a) => a.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      expect.stringContaining('Not released · holds up 3 issues'),
+      expect.stringContaining('Handed over · holds up 1 issue'),
+      expect.stringContaining('Merged but still open'),
+    ]);
+    expect(rows[0].textContent).toContain('Pay by card');
+    expect(rows[0].getAttribute('href')).toBe('https://github.com/acme/shop/issues/7');
+    expect(rows[1].getAttribute('href')).toBe('/items/acme/shop/1');
+  });
+
+  it('says nothing of idle while the instance is not', async () => {
+    await render(state(10, { items: [item(1, 'handover')] }));
+
+    expect(idleSection()).toBeNull();
+  });
+
   const needsRows = () => [
     ...element.querySelectorAll<HTMLAnchorElement>('section[aria-labelledby="needs"] li > a:not(.poimen)'),
   ];

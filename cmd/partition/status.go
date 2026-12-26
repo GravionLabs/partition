@@ -156,6 +156,12 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.Pauses = slices.DeleteFunc(state.Pauses, func(p protocol.ReadPause) bool { return p.Repo != "" && other(p.Repo) })
 	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	state.Releases = slices.DeleteFunc(state.Releases, func(r protocol.ReadRelease) bool { return other(r.Repo) })
+	if state.Idle != nil {
+		// The idle time is that of the instance.
+		idle := *state.Idle
+		idle.Holders = slices.DeleteFunc(slices.Clone(idle.Holders), func(h protocol.ReadIdleHolder) bool { return other(h.Repo) })
+		state.Idle = &idle
+	}
 	return state
 }
 
@@ -216,6 +222,19 @@ func clean(text string) string {
 		}
 		return r
 	}, text)
+}
+
+// holderText says why an item holds up released issues.
+func holderText(reason string) string {
+	switch reason {
+	case protocol.HolderHandedOver:
+		return "handed over"
+	case protocol.HolderNotReleased:
+		return "not released"
+	case protocol.HolderMergedOpen:
+		return "merged but still open"
+	}
+	return reason
 }
 
 // versionText names a version for a person.
@@ -412,6 +431,15 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	}
 	if len(paused) > 0 {
 		section("Paused", paused)
+	}
+	if i := state.Idle; i != nil {
+		var holders []string
+		for _, h := range i.Holders {
+			holders = append(holders, fmt.Sprintf("%s\t%s\tholds up %d\t%s",
+				item(h.Repo, h.Number), holderText(clean(h.Reason)), h.Holds, clean(h.Title)))
+		}
+		fmt.Fprintf(&out, "Idle since %s: released issues wait for a person or a blocker\n\n", since(i.Since))
+		section("Holding up", holders)
 	}
 	var unreadable []string
 	for _, r := range state.UnreadableRepos {
