@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -85,7 +86,8 @@ func (w *startedWorker) serve(rw http.ResponseWriter, r *http.Request) {
 			w.t.Error(err)
 		}
 		// One registration a start: those after it say what the worker keeps.
-		if req.KeptWorktrees == nil {
+		// A helper says that from its first one on, with a version of its own.
+		if req.KeptWorktrees == nil || len(w.versions) > 0 && w.versions[len(w.versions)-1] != req.Version {
 			w.versions = append(w.versions, req.Version)
 		}
 		resp = &protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server"}
@@ -152,7 +154,11 @@ func startWorker(t *testing.T, session bool) *startedWorker {
 	build(t, w.binary, "1.0.0")
 
 	harness := filepath.Join(dir, "claude")
-	script := "#!/bin/sh\necho > '" + dir + "/started'\nwhile [ ! -e '" + dir + "/go' ]; do sleep 0.05; done\n" +
+	// A session waits for "go" or for the file of its worktree, and fails when
+	// that worktree is gone.
+	script := "#!/bin/sh\nname=${PWD##*/}\necho > '" + dir + "/started'\necho > '" + dir + "/started-'$name\n" +
+		"while [ ! -e '" + dir + "/go' ] && ! ls '" + dir + "'/go-* 2>/dev/null | while read f; do case $name in *\"${f##*/go-}\"-*) echo y;; esac; done | grep -q y; do sleep 0.05; done\n" +
+		"git rev-parse --verify -q HEAD >/dev/null || exit 1\n" +
 		`echo '{"branch":"b","head_commit":"0123456789012345678901234567890123456789"}' > "$PARTITION_RESULT"` + "\n"
 	if err := os.WriteFile(harness, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -163,7 +169,7 @@ func startWorker(t *testing.T, session bool) *startedWorker {
 		command(t, dir, "git", "init", "-q", "--bare", "-b", "main", origin)
 		command(t, dir, "git", "clone", "-q", origin, clone)
 		command(t, clone, "git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first")
-		command(t, clone, "git", "push", "-q", "origin", "HEAD:main")
+		command(t, clone, "git", "push", "-q", "origin", "HEAD:main", "HEAD:feat/2", "HEAD:feat/3")
 		// The server runs already and reads the jobs under the lock.
 		w.mu.Lock()
 		w.jobs = []protocol.Job{{
@@ -208,8 +214,9 @@ func (w *startedWorker) launch(dispatcher, token string) {
 func (w *startedWorker) configure(server *httptest.Server, harness string) string {
 	w.t.Helper()
 	w.config = filepath.Join(w.dir, "worker.yaml")
-	config := fmt.Sprintf("slots: 1\ngrace: 200ms\nrepositories: %s/Source/{owner}/{repo}\ndispatcher_fingerprint: sha256:%x\nharnesses:\n  - {harness: claude, accounts: [a], command: %s}\n",
-		w.dir, sha256.Sum256(server.Certificate().Raw), harness)
+	slots := cmp.Or(os.Getenv("WORKER_TEST_SLOTS"), "1")
+	config := fmt.Sprintf("slots: %s\ngrace: 200ms\nrepositories: %s/Source/{owner}/{repo}\ndispatcher_fingerprint: sha256:%x\nharnesses:\n  - {harness: claude, accounts: [a], command: %s}\n",
+		slots, w.dir, sha256.Sum256(server.Certificate().Raw), harness)
 	token := filepath.Join(w.dir, "token")
 	for path, content := range map[string]string{w.config: config, token: "a-token-of-the-test"} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
@@ -300,13 +307,8 @@ func TestRestartOfABuiltWorker(t *testing.T) {
 	if left, err := os.ReadDir(filepath.Join(w.dir, "tmp")); err != nil || len(left) != 0 {
 		t.Errorf("temporary files: %v %v", left, err)
 	}
-	parents, err := exec.Command("ps", "-A", "-o", "ppid=").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if slices.Contains(strings.Fields(string(parents)), strconv.Itoa(w.cmd.Process.Pid)) {
-		t.Error("a child is left")
-	}
+	// The helper of the exchange ends by itself.
+	w.waitFor("no child", func() bool { return len(w.children()) == 0 })
 	w.stop(syscall.SIGTERM)
 }
 

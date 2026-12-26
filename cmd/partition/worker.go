@@ -66,8 +66,16 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 		Dispatcher: *dispatcher, Token: token, Config: config, Version: version,
 		Logger: logger,
 	}
+	if !*check {
+		if options.Helps, options.From, err = worker.Inherited(); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+	}
+	// A helper has no pid file of its own and takes no request.
+	helper := options.Helps != nil
 	requests := make(chan os.Signal, 1)
-	if *pidFile != "" && !*check {
+	if *pidFile != "" && !*check && !helper {
 		if err := restart.CheckPIDFile(*pidFile); err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
@@ -98,8 +106,8 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		options.Exchange = worker.Exchange{
 			Requests: requests,
-			Waiting: func(sessions int) {
-				report(restart.State{Phase: restart.PhaseWaiting, Sessions: sessions})
+			Waiting: func(sessions int, newWork string) {
+				report(restart.State{Phase: restart.PhaseWaiting, Sessions: sessions, NewWork: newWork})
 			},
 			Failed: func(err error) {
 				report(restart.State{Phase: restart.PhaseRefused, Why: err.Error()})
@@ -107,7 +115,10 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 			Check: func(ctx context.Context) (string, error) {
 				return restart.Try(ctx, path, append([]string{"worker", "--check"}, args...))
 			},
-			Exec: func(ctx context.Context) error {
+			Start: func() (*worker.Peer, error) {
+				return worker.StartHelper(path, os.Args[1:])
+			},
+			Exec: func(ctx context.Context, env []string) error {
 				// What is buffered for the viewer would go with the process.
 				if shipper != nil {
 					shipper.Close()
@@ -119,7 +130,7 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 				// waits for it.
 				signal.Ignore(restart.Signal)
 				report(restart.State{Phase: restart.PhaseExchanging})
-				err := syscall.Exec(path, os.Args, os.Environ())
+				err := syscall.Exec(path, os.Args, append(os.Environ(), env...))
 				signal.Notify(requests, restart.Signal)
 				return fmt.Errorf("exec %s: %w", path, err)
 			},
@@ -137,6 +148,7 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 
 	// SIGHUP too: sessions run in process groups of their own and would
 	// outlive a closed terminal.
+	// A helper is stopped by its worker, which the signals of a terminal reach.
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(signals)
@@ -150,12 +162,16 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 		close(now)
 	}()
 
-	fmt.Fprintf(stdout, "Working for %s; stop with Ctrl-C, twice to end the sessions at once.\n", *dispatcher)
+	if !helper {
+		fmt.Fprintf(stdout, "Working for %s; stop with Ctrl-C, twice to end the sessions at once.\n", *dispatcher)
+	}
 	if err := w.Run(ctx, now); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	fmt.Fprintln(stdout, "Stopped.")
+	if !helper {
+		fmt.Fprintln(stdout, "Stopped.")
+	}
 	return 0
 }
 

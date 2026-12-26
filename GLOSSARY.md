@@ -104,6 +104,14 @@ Names: command line "Handed over" in `partition status`; protocol the step `hand
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
+### Helper worker
+
+A helper worker is the second process of a worker during its exchange for the installed binary: the new version, which pulls jobs while the old process ends its sessions.
+
+Names: command line "helper" in the log of `partition worker`; protocol none, it registers with the token of its worker; labels none; web app none.
+
+_Avoid_: child worker, second worker
+
 ### Idle instance
 
 The instance is idle when nothing runs although a worker has a free slot, because all that is released waits for a person or for a blocker ([watching.md](docs/watching.md#idle-instance)).

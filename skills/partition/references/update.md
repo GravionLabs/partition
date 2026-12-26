@@ -26,11 +26,11 @@ Name the pid file of the dispatcher first. On a second machine, after the dispat
 partition update --version <version> --restart <pid file>
 ```
 
-The command waits for running sessions. A process that does not come up is put back, and one started by hand then runs in the terminal of the command: run it in a terminal the person keeps, not in a session of yours that ends. Without pid files, the person follows the [steps by hand](https://github.com/GravionLabs/partition/blob/main/docs/updating.md#update).
+The command waits for running sessions; a worker takes new jobs with the new version meanwhile. A process that does not come up is put back, and one started by hand then runs in the terminal of the command: run it in a terminal the person keeps, not in a session of yours that ends. Without pid files, the person follows the [steps by hand](https://github.com/GravionLabs/partition/blob/main/docs/updating.md#update).
 
 ## Restart
 
-Have a process go on as the installed binary; a worker lets its sessions end first:
+Have a process go on as the installed binary; the new version of a worker takes new jobs at once, while the old process ends its sessions:
 
 ```sh
 partition restart --pid-file <file>
