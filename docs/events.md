@@ -48,7 +48,7 @@ Written by the store, source `dispatcher`, when a [lease](../GLOSSARY.md#lease) 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `job.leased` | `dispatcher` | `leased/<lease>` | `job`, `lease`, `fencing_token`, `user`, `worker`, `expires_at` | a [pull](protocol.md#pull) that leases a job | read side, web app |
-| `job.result` | `dispatcher` | `result/<lease>` | `job`, `lease`, `outcome`, `result`, `summary`, `usage` | a [result](protocol.md#result) under a live lease | flows `default`, `task`, `draft`, `report`; the reactor, proposals, observe tasks, `partition task show`, read side, report, web app |
+| `job.result` | `dispatcher` | `result/<lease>` | `job`, `lease`, `outcome`, `result`, `summary`, `usage` | a [result](protocol.md#result) under a live lease; the `result` of a session that solved a conflict may name the [files that conflicted](protocol.md#files-that-conflicted) | flows `default`, `task`, `draft`, `report`; the reactor, proposals, observe tasks, `partition task show`, read side, report, web app |
 | `job.result_refused` | `dispatcher` | `result_refused/<lease>/<fencing token>/<worker id>` | `job`, `lease`, `fencing_token`, `worker_id`, `outcome`, `result`, `summary`, `usage` | a result whose lease no longer holds | report, web app |
 | `job.lease_lost` | `dispatcher` | `lease_lost/<lease>` | `job`, `lease`, `fencing_token`, `worker_id` | the expiry of a lease | flows `default`, `task`, `draft`, `report`; the reactor, proposals, observe tasks, report, web app |
 | `job.dropped` | `dispatcher` | `dropped/<job>` | `job`, `lease` (when a worker had it) | the store, when a job is taken from the queue or its session is stopped | flows `default` from v4, `task`; the reactor, web app |

@@ -228,19 +228,26 @@ func TestTheInputOfAnObservationHasTheDataInMarkedBlocks(t *testing.T) {
 	}
 	e.react()
 	e.end(e.take(), protocol.OutcomeFailed)
+	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
+		Source: store.SourceDispatcher, Key: "solved", Type: store.EventJobResult, Item: &ref,
+		Payload: json.RawMessage(`{"outcome":"succeeded","result":{"conflict_files":["docs/running.md"]}}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	input, err := ObserveInput(e.ctx, e.store, repo, since, start.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
 	mark := strings.Fields(input[strings.Index(input, "<<<data report "):])[2]
-	for _, name := range []string{"report", "comparison", "handovers", "failed-sessions"} {
+	for _, name := range []string{"report", "comparison", "handovers", "failed-sessions", "conflict-files"} {
 		if !strings.Contains(input, "<<<data "+name+" "+mark+"\n") || !strings.Contains(input, "\ndata "+name+" "+mark+">>>") {
 			t.Errorf("no marked block %s:\n%s", name, input)
 		}
 	}
 	for _, want := range []string{
 		fmt.Sprintf("- event %d, %s#7, ", position, repo), "budget used data handovers 0>>>", "role observe: it ended", "| Figure | Before | After |",
+		"<<<data conflict-files " + mark + "\n- " + repo + ", docs/running.md: sessions 1, items 1\n",
 	} {
 		if !strings.Contains(input, want) {
 			t.Errorf("the input lacks %q:\n%s", want, input)
