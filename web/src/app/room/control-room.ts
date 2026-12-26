@@ -116,8 +116,12 @@ import { Workers } from "./workers";
       transform: rotate(-90deg);
     }
     section:first-child h2,
+    .needs h2,
     aside h2 {
       margin-top: 0;
+    }
+    .idle {
+      margin-bottom: 1.5rem;
     }
     /* The only colored area, in the colors of a warning of Helix, which follow the theme. */
     .needs {
@@ -144,7 +148,7 @@ import { Workers } from "./workers";
     <app-notify-problem />
     <ng-template #idling>
       @if (store.state()?.idle; as idle) {
-        <section aria-labelledby="idle">
+        <section class="idle" aria-labelledby="idle">
           <h2 id="idle">Idle <span>since <app-ago [at]="idle.since" [now]="now()" /></span></h2>
           <p>
             Nothing runs: released issues wait for a person or for a blocker. These hold them up,
