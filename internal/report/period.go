@@ -72,7 +72,7 @@ func (p *Period) Trends(location *time.Location) (Trends, error) {
 }
 
 // Report is the report of what the reader may see only: the figures, items, red
-// bases, flaky checks and bug issues. Who sees all gets the report of Read.
+// bases, flaky checks, bug issues and releases. Who sees all gets the report of Read.
 func (p *Period) Report() (Report, error) {
 	records := p.records
 	if !p.reader.All {

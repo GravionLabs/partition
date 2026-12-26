@@ -1194,7 +1194,8 @@ type ReadTotals struct {
 
 // ReadReport is the answer of GET /v1/report: the quality and disturbance
 // figures of the period since until, without until, the rates derived from
-// them and its items, of what the reader may see. It has no text of a finding
+// them, its items and the releases that ended in it, of what the reader may
+// see. It has no text of a finding
 // and no reason of a handover.
 type ReadReport struct {
 	Version int       `json:"version"`

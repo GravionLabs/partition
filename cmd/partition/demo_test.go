@@ -150,6 +150,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 		t.Errorf("kinds of the findings: %v, want %v", kinds, want)
 	}
 	// One release waits for an approval, and each repository has an ended one.
+	// The state has the two newest of each.
 	// None is left to the flow, so the waiting one stays in its step.
 	releases := map[string]string{}
 	for _, r := range state.Releases {
@@ -158,7 +159,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 			t.Errorf("%s has no time of its step", r.Ref)
 		}
 	}
-	if releases[demo.Shop] != "approval released " || releases[demo.Mobile] != "failed " {
+	if releases[demo.Shop] != "approval released " || releases[demo.Mobile] != "failed stopped " {
 		t.Errorf("releases: %v", releases)
 	}
 	behind, err := s.ItemsBehind(ctx)

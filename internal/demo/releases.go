@@ -12,7 +12,8 @@ import (
 )
 
 // releases leaves the shop with a released release and one that waits for the
-// approval of its candidate, and the mobile app with one that failed.
+// approval of its candidate, and the mobile app with one that failed; each has
+// an older one of the week before, released and stopped.
 //
 // Unlike the rest of the demo they are written as they stand, not decided by
 // the flow: the flow would set timers, and without GitHub the dispatcher of the
