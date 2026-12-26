@@ -50,6 +50,10 @@ Users, their workers, tokens and rights are part of the model and the protocol. 
 - Sessions are jobs: the dispatcher holds the state of every item (implement, review, fix, merge) and hands out each agent session as one job.
 - Workers pull jobs over HTTPS in the LAN, with one token each.
 - A leased job has a heartbeat every 30 s and a lease of 2 min. Each lease has a fencing token; a heartbeat or result with an old token is refused.
+- Amendment (#471, 2026-12-26), decided by the owner: a session survives an outage of the dispatcher.
+  - A worker keeps a session for 15 minutes while its heartbeats get no answer. An answer that the lease is lost still stops it at once.
+  - After a start the dispatcher spares the leases that were live when its expiry last ran, for 5 minutes. Nobody handed out jobs while it was down, so no other worker can have one of them.
+  - The price: when only the network of a worker is gone, the dispatcher goes on and gives the job to another worker after the lease time. Two sessions can then work on one item for up to 15 minutes. The fencing token refuses the result of the older one.
 - Capabilities are tags of a worker, matched against the `needs:<tag>` labels of the item.
 - The dispatcher merges.
 
