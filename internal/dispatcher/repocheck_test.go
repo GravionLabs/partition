@@ -398,3 +398,66 @@ func TestNamesGate(t *testing.T) {
 		}
 	}
 }
+
+const lineConfig = ".agents/config.json has the gate AGENTS.md names"
+
+func TestTheGateOfTheSettingsFile(t *testing.T) {
+	t.Parallel()
+	broken := errors.New("github: HTTP 500")
+	config := func(content string) func(*repoFake) {
+		return func(f *repoFake) { f.files[".agents/config.json"] = content }
+	}
+	both := func(content, agents string) func(*repoFake) {
+		return func(f *repoFake) { config(content)(f); f.files["AGENTS.md"] = agents }
+	}
+	const same = `{"gate": "make verify"}`
+	for name, c := range map[string]struct {
+		change func(*repoFake)
+		want   string
+		// reason and do are parts of what the line says.
+		reason, do string
+	}{
+		"the same":                   {config(same), CheckYes, "", ""},
+		"other keys":                 {config(`{"x": 1, "gate": " make verify "}`), CheckYes, "", ""},
+		"false":                      {config(`{"gate": false}`), CheckYes, "", ""},
+		"false, no file":             {func(f *repoFake) { config(`{"gate": false}`)(f); delete(f.files, "AGENTS.md") }, CheckYes, "", ""},
+		"second span of a gate line": {both(same, "Gate: `a` or `make verify`.\n"), CheckYes, "", ""},
+		"second gate line":           {both(same, "Gate: `a`.\nThe gate is `make verify`.\n"), CheckYes, "", ""},
+		"a pipe in a table":          {both(`{"gate": "a | b"}`, "| `a \\| b` | the gate |\n"), CheckYes, "", ""},
+		"no key":                     {config(`{}`), CheckNo, "has no gate", "add the key gate"},
+		"null":                       {config(`{"gate": null}`), CheckNo, "has no gate", "add the key gate"},
+		"an empty command":           {config(`{"gate": " "}`), CheckNo, "has no gate", "add the key gate"},
+		"another command":            {config(`{"gate": "make test"}`), CheckNo, `names "make test"`, "the same command"},
+		"named beside the gate":      {both(same, "Run `make verify`.\nThe gate is `make`.\n"), CheckNo, `names "make verify"`, "the same command"},
+		"AGENTS.md without a gate":   {both(same, "Nothing.\n"), CheckNo, "names no gate", "the same command"},
+		"no AGENTS.md":               {func(f *repoFake) { config(same)(f); delete(f.files, "AGENTS.md") }, CheckNo, "names no gate", "the same command"},
+		"AGENTS.md not read": {func(f *repoFake) { config(same)(f); f.fail["AGENTS.md"] = broken }, CheckUnknown,
+			"AGENTS.md was not read: github: HTTP 500", "readable"},
+		"not read":       {func(f *repoFake) { f.fail[".agents/config.json"] = broken }, CheckUnknown, "HTTP 500", "again"},
+		"base not read":  {func(f *repoFake) { f.fail["base"] = broken }, CheckUnknown, "HTTP 500", "base readable"},
+		"not JSON":       {config(`{"gate": `), CheckUnknown, "not parsed", "JSON object"},
+		"empty":          {config(``), CheckUnknown, "not parsed", "JSON object"},
+		"not an object":  {config(`["make"]`), CheckUnknown, "not parsed", "JSON object"},
+		"null file":      {config(`null`), CheckUnknown, "not a JSON object", "JSON object"},
+		"true":           {config(`{"gate": true}`), CheckUnknown, "neither a command nor false", "JSON object"},
+		"a list of them": {config(`{"gate": ["make verify"]}`), CheckUnknown, "neither a command nor false", "JSON object"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRepoFake()
+			c.change(f)
+			l := state(t, f.list(checkedRepo), lineConfig)
+			if l.State != c.want || l.Required || !strings.Contains(l.Reason, c.reason) || !strings.Contains(l.Do, c.do) {
+				t.Errorf("%+v, want %s as advice, %q, %q", l, c.want, c.reason, c.do)
+			}
+		})
+	}
+}
+
+func TestARepositoryWithoutASettingsFileHasNoLineOfIt(t *testing.T) {
+	t.Parallel()
+	for _, l := range newRepoFake().list(checkedRepo) {
+		if l.Name == lineConfig {
+			t.Errorf("unexpected line %+v", l)
+		}
+	}
+}
