@@ -39,7 +39,7 @@ The app writes the collecting issue, its comments, the released texts, their blo
 - **A project review** is two sessions, four when the check sends the report back.
 - **Refined proposals** add up: each proposal of a review with `--refine-proposals` is one more session of a later run.
 
-A refine run has **no cost limit of its own**, and no start asks for `--allow-cost`. What holds it is the [daily cost limit](running.md#daily-cost-limit): once it is reached, no new session starts.
+A refine run has **no cost limit of its own**, and no start asks for `--allow-cost`. What holds it is the [daily cost limit](queue.md#daily-cost-limit): once it is reached, no new session starts.
 
 ```sh
 partition settings cost-limit 40 --time-zone Europe/Berlin --by alice
@@ -214,7 +214,7 @@ With `--proposals`, each confirmed finding of a review that ended `done` becomes
 
 ### From proposal to refinement
 
-With `--refine-proposals` a proposal also gets the refine label and `pbi`, so the next refine run takes it; with `--refine-on-label` that run starts by itself. Without the flag, set the refine label and `pbi` or `bug` on the proposals you want. Close the others, as not planned to decline them. Either way a proposal turns into work only by your decision: your release line in the collecting issue, or, without a refinement, your own ready mark with [`partition issue ready`](running.md#mark-an-issue-as-ready) or [`POST /v1/ready`](read.md#hand-an-issue-over).
+With `--refine-proposals` a proposal also gets the refine label and `pbi`, so the next refine run takes it; with `--refine-on-label` that run starts by itself. Without the flag, set the refine label and `pbi` or `bug` on the proposals you want. Close the others, as not planned to decline them. Either way a proposal turns into work only by your decision: your release line in the collecting issue, or, without a refinement, your own ready mark with [`partition issue ready`](items.md#mark-an-issue-as-ready) or [`POST /v1/ready`](read.md#hand-an-issue-over).
 
 A hexagon is where you decide:
 
@@ -242,7 +242,7 @@ With `--refine-proposals` partition labels the proposals itself; you still decid
 | :-- | :-- | :-- | :-- |
 | `partition:refine`, the refine label | asks partition to refine the issue | you, on GitHub or with [`POST /v1/refine`](read.md#hand-an-issue-over); partition on a proposal of a project review with `--refine-proposals` | partition when the issue is released, and from the issues not released when you close the collecting issue; you |
 | `needs-refinement` | only that a text is not ready; used outside partition too. It starts and collects nothing | you or another tool; partition never | you or that tool; partition only at a release, when `--refine-clears` names it |
-| `ready`, the default accept label | asks for the delivery; counts only with a [ready mark](github-app.md#the-ready-mark) | you, with [`partition issue ready`](running.md#mark-an-issue-as-ready) or [`POST /v1/ready`](read.md#hand-an-issue-over); partition when you release an issue of a refine run | you; [`partition item revert`](github-app.md#taking-a-merge-back) |
+| `ready`, the default accept label | asks for the delivery; counts only with a [ready mark](github-app.md#the-ready-mark) | you, with [`partition issue ready`](items.md#mark-an-issue-as-ready) or [`POST /v1/ready`](read.md#hand-an-issue-over); partition when you release an issue of a refine run | you; [`partition item revert`](github-app.md#taking-a-merge-back) |
 
 A repository can name its [accept label](configuration.md#repositories-and-labels) and its refine label differently. partition also marks the collecting issue with `partition:refinement`; [every label](issues.md#labels) is in one table.
 
@@ -255,7 +255,7 @@ A repository can name its [accept label](configuration.md#repositories-and-label
 - **A review session fails.** The task is `failed`, and `task show` prints a report given before the failure as not checked. No proposal is written.
 - **You close the collecting issue.** What is not released is discarded within 5 minutes: the refine labels come off and no text is changed. Setting the label again is not enough to refine such an issue later: a run without `--issue` leaves out an issue whose title and text are those of its last refinement. Change the issue and set the label, or name it with `partition refine start acme/website --issue 12`.
 - **You discard the run** with `partition refine discard acme/website`: the run ends, a written collecting issue stays open and says so, and the labels stay. A new run without `--issue` still leaves out an issue that has a result and did not change: change it, or name it with `--issue`.
-- **The repository is paused or switched off.** A [pause](running.md#pause) holds the sessions. A repository that is switched off also releases nothing until it is switched on; your comments wait.
+- **The repository is paused or switched off.** A [pause](queue.md#pause) holds the sessions. A repository that is switched off also releases nothing until it is switched on; your comments wait.
 
 ## What partition never does without you
 

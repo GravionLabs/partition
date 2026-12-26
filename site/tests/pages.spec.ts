@@ -49,6 +49,12 @@ describe('the pages from docs/', () => {
     );
   });
 
+  it('publishes each page of a subject of running.md, with a description', () => {
+    const subjects = [...read('../../docs/running.md').split('\n## Operate\n')[1]!.split('\n## ')[0]!.matchAll(/\]\(([\w-]+)\.md\)/g)].map(([, name = '']) => name);
+    expect(subjects).toEqual(expect.arrayContaining(['updating', 'items', 'queue', 'watching', 'services', 'container', 'logs', 'releases', 'gate']));
+    for (const name of subjects) expect((pages as Record<string, string>)[name], name).toMatch(/^.{30,}\.$/);
+  });
+
   it('publishes the guide to the refinement, with a link to GitHub for each diagram', () => {
     const text = page(read('../../docs/refinement.md'), pages.refinement, source('refinement'));
     expect(text).toContain('title: "Refinement and project reviews"');

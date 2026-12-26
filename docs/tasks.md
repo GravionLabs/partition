@@ -9,9 +9,22 @@ partition task start answer acme/website
 partition task start answer acme/website --cause 4f2a9c1
 ```
 
-The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one (of [`refine`](#refine-an-issue) the task of the same issue). A task of a repository that the [store does not hold](configuration.md#repositories-and-labels) ends as `failed`. [`partition status`](running.md#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
+The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one (of [`refine`](#refine-an-issue) the task of the same issue). A task of a repository that the [store does not hold](configuration.md#repositories-and-labels) ends as `failed`. [`partition status`](watching.md#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
 
 `--needs <tag>` names a tag the worker must have, such as `browser`, as the label `needs:<tag>` does for an issue; give it once per tag. When no worker of a user of the repository has all of them, the command says that the task waits.
+
+The dispatcher also starts three kinds by itself, on a rhythm a person set per repository with `partition settings repo set`, within the limits of the kind and of the [day](queue.md#daily-cost-limit) and not while [paused](queue.md#pause): a [project review](configuration.md#rhythm-of-project-reviews) every few weeks, and an [observation and a `learn` task](configuration.md#rhythms-of-observe-and-learn) every few days or weeks. `partition settings repo show` says when each is due and why none starts. The guide [Refinement and project reviews](refinement.md) explains how to have issues refined and a project reviewed.
+
+### Onboard a repository
+
+```sh
+partition task start onboard acme/website
+partition task show 'acme/website#task-16'
+```
+
+An [`onboard`](flow.md#onboarding-a-repository) task opens one pull request with what the repository lacks to be delivered: a gate script for its stack and a first `AGENTS.md`; the body names each line of the [repository check](running.md#check-a-repository) it answers and lists the labels to create. The command reads the repository with your `gh` login (or `GH_TOKEN`), as [`issue ready`](commands.md#partition-issue-ready) does, so [add the repository](configuration.md#repositories-and-labels) to the store first; it may still be switched off, and a worker of its user needs the [grant](running.md#3-the-user-the-repository-and-the-tokens). When only labels are missing, it names them and starts nothing.
+
+Read the pull request and merge it yourself: partition never does. `task show` names it and says when its body or a commit message is not as asked. Then create the labels. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`.
 
 ### Observe a period
 
@@ -90,7 +103,7 @@ partition task start acceptance acme/website --since 4f2a9c1
 partition task start acceptance acme/website --since 2026-12-22T08:00
 ```
 
-The session is given the items merged since a point, by partition or by hand, with their numbers and titles; merges that were [taken back](running.md#take-a-merge-back) are left out. `--since` names that point:
+The session is given the items merged since a point, by partition or by hand, with their numbers and titles; merges that were [taken back](items.md#take-a-merge-back) are left out. `--since` names that point:
 
 | `--since` | Items merged |
 | :-- | :-- |
@@ -102,7 +115,7 @@ How the product is built and started belongs to its repository: the session read
 
 What it writes:
 
-- per fault one issue with the label `bug` and neither a ready mark nor the accept label, with the steps, what was expected, what happened, the commit and, when it is known, [`Caused by: #<item>`](running.md#name-the-cause-of-a-bug); a fault that has an open issue gets a comment there;
+- per fault one issue with the label `bug` and neither a ready mark nor the accept label, with the steps, what was expected, what happened, the commit and, when it is known, [`Caused by: #<item>`](items.md#name-the-cause-of-a-bug); a fault that has an open issue gets a comment there;
 - the summary of its `job.result`: for each item and for the main path works, does not work or could not be tried, and why.
 
 It changes no code, pushes nothing and sets no other label. What it started is stopped with it, as for every session. As with every kind, the same `--cause` starts one task, and without one an unfinished `acceptance` task of the repository is returned: its items are those it was started with.

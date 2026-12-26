@@ -35,15 +35,17 @@ partition settings labels
    partition repo check --config <partition.yaml> <owner/repo>
    ```
 
+   For a missing `AGENTS.md` or gate, `partition task start onboard <owner/repo>` opens a pull request with them, which the person merges ([onboard a repository](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#onboard-a-repository)); ask first.
+
 4. Switch it on. From now on its accepted issues are delivered and merged without a person.
 
    ```sh
    partition settings repo on <owner/repo> --by <user>
    ```
 
-5. Check with `partition settings repo show <owner/repo>`. An issue is delivered only once a person [marked it as ready](https://github.com/GravionLabs/partition/blob/main/docs/running.md#mark-an-issue-as-ready).
+5. Check with `partition settings repo show <owner/repo>`. An issue is delivered only once a person [marked it as ready](https://github.com/GravionLabs/partition/blob/main/docs/items.md#mark-an-issue-as-ready).
 
-Change keys with `partition settings repo set <owner/repo> --base <branch> --by <user>`; every key is [listed](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#repositories-and-labels). The labels `partition:auto`, `partition:plan` and `partition:proposal` had names with `agent:`, which count too until `partition labels rename --end <owner/repo> --by <user>`; `partition labels rename <owner/repo> --by <user>` renames them on GitHub first, and `--back` returns ([steps](https://github.com/GravionLabs/partition/blob/main/docs/running.md#the-old-names-of-the-labels)) ([old names](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#the-old-names-of-the-labels)). A running dispatcher takes a new `--release` section within seconds, without a restart. `partition settings repo off <owner/repo> --by <user>` accepts nothing new and lets items in work go on.
+Change keys with `partition settings repo set <owner/repo> --base <branch> --by <user>`; every key is [listed](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#repositories-and-labels). The labels `partition:auto`, `partition:plan` and `partition:proposal` had names with `agent:`, which count too until `partition labels rename --end <owner/repo> --by <user>`; `partition labels rename <owner/repo> --by <user>` renames them on GitHub first, and `--back` returns ([steps](https://github.com/GravionLabs/partition/blob/main/docs/updating.md#the-old-names-of-the-labels)) ([old names](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#the-old-names-of-the-labels)). A running dispatcher takes a new `--release` section within seconds, without a restart. `partition settings repo off <owner/repo> --by <user>` accepts nothing new and lets items in work go on.
 
 ## Remove a repository
 

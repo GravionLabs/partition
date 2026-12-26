@@ -97,7 +97,7 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 			if len(unknown) != 0 {
 				return fail(fmt.Errorf("the version before cannot run on the database, which has the migrations %s, so nothing is changed. "+
 					"The backup is what %s wrote before them.\nTo go back: 1. stop the dispatcher and the workers; 2. restore that "+
-					"backup with pg_restore (docs/running.md, \"The way back\"); 3. partition update --back; 4. start the dispatcher, "+
+					"backup with pg_restore (docs/updating.md, \"The way back\"); 3. partition update --back; 4. start the dispatcher, "+
 					"then the workers", strings.Join(unknown, ", "), backupName()))
 			}
 		}

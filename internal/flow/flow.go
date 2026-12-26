@@ -493,7 +493,7 @@ func Builtin() *Registry {
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
 		ProjectReview{}, Release{}, ReleaseV2{},
-		Task{Kind: KindReleaseCheck})
+		Task{Kind: KindReleaseCheck}, Task{Kind: KindOnboard})
 	if err != nil {
 		panic(err)
 	}

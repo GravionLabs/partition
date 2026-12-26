@@ -1,5 +1,5 @@
 // The limits of the known cost of the kinds of task that have some: observe,
-// learn and project-review. All are of one repository.
+// learn, project-review and onboard. All are of one repository.
 
 package dispatcher
 
@@ -41,6 +41,8 @@ var costKinds = map[string]costKind{
 		RunCostUSD: flow.DefaultLearnRunCostUSD, WeekCostUSD: flow.DefaultLearnWeekCostUSD}},
 	flow.KindProjectReview: {EventProjectReviewLimits, "project-review-limits/", CostLimits{
 		RunCostUSD: flow.DefaultProjectReviewRunCostUSD, WeekCostUSD: flow.DefaultProjectReviewWeekCostUSD}},
+	flow.KindOnboard: {EventOnboardLimits, "onboard-limits/", CostLimits{
+		RunCostUSD: flow.DefaultOnboardRunCostUSD, WeekCostUSD: flow.DefaultOnboardWeekCostUSD}},
 }
 
 // DefaultCostLimits are the limits of a kind without a setting.

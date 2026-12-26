@@ -106,7 +106,7 @@ _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
 ### Idle instance
 
-The instance is idle when nothing runs although a worker has a free slot, because all that is released waits for a person or for a blocker ([running.md](docs/running.md#idle-instance)).
+The instance is idle when nothing runs although a worker has a free slot, because all that is released waits for a person or for a blocker ([watching.md](docs/watching.md#idle-instance)).
 
 Names: command line "Idle since" in `partition status`; protocol `idle` of the state, the events `instance.idle_started` and `instance.idle_ended`, the reason `idle`; labels none; web app "Idle".
 
@@ -304,6 +304,14 @@ Names: command line `partition release`; protocol `releases`; labels none; web a
 
 _Avoid_: release for the ready mark or for a version of partition, deployment
 
+### Release success rate
+
+The release success rate is the share of the releases that ended in a period as released, among those that ended as released, failed or stopped.
+
+Names: command line `report`; protocol `release_figures.success_rate`; labels none; web app "Release success rate".
+
+_Avoid_: deployment frequency, change failure rate
+
 ### Route
 
 A route is the rule that chooses the policy of an item by its repository or a label.
@@ -399,6 +407,14 @@ A project review is a task that reports where a repository stands as a project, 
 Names: command line `task start project-review`; protocol `project_review`; labels none; web app none.
 
 _Avoid_: project audit, `flow:review` (which reviews an application for an issue)
+
+### Onboarding
+
+Onboarding a repository is giving it what it lacks to be delivered, a gate script and an `AGENTS.md`, in one pull request of an `onboard` task, which a person merges.
+
+Names: command line `task start onboard`; protocol `pull_request`; labels none; web app none.
+
+_Avoid_: setup, bootstrap
 
 ### Rhythm
 

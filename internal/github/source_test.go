@@ -267,6 +267,32 @@ func TestAForkPullRequestBelongsToNoItem(t *testing.T) {
 	}
 }
 
+// The pull request of a task, such as that of onboard, delivers no item,
+// though its body closes an issue, as one filled from a template does.
+func TestAPullRequestOfATaskBelongsToNoItem(t *testing.T) {
+	f := newFake(t)
+	s, log := newSource(t, f)
+	pr := pullJSON(9, "open", sha1)
+	pr["head"] = m{"sha": sha1, "ref": "agent/task-16", "repo": m{"full_name": repo}}
+	pr["body"] = "Closes #4"
+	deliver(t, s, "pull_request", m{"action": "opened", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+	pr["head"] = m{"sha": sha2, "ref": "agent/task-16", "repo": m{"full_name": repo}}
+	deliver(t, s, "pull_request", m{"action": "synchronize", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+	pr["merged"] = true
+	deliver(t, s, "pull_request", m{"action": "closed", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+
+	equal(t, log.keys(),
+		"pull_request.opened "+repo+"#9/head/"+sha1,
+		"pull_request.head_changed "+repo+"#9/head/"+sha2,
+		"pull_request.merged "+repo+"#9/merged",
+	)
+	for _, ev := range log.events {
+		if ev.Item != nil {
+			t.Errorf("%s touches the item %s", ev.Type, ev.Item)
+		}
+	}
+}
+
 // A pull request into another branch than the base of its repository, such as
 // a release pull request, delivers no item, whatever its body and branch say.
 func TestAPullRequestIntoAnotherBranchBelongsToNoItem(t *testing.T) {

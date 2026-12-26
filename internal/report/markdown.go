@@ -116,6 +116,7 @@ func (r Report) Markdown(w io.Writer) error {
 		}
 	}
 	r.Groups.markdown(&b)
+	releaseFiguresMarkdown(&b, r.Releases, r.ReleaseFigures)
 	releasesMarkdown(&b, r.Releases)
 	r.Defects.markdown(&b)
 	r.Findings.markdown(&b)

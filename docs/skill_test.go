@@ -123,7 +123,7 @@ func TestLinkProblem(t *testing.T) {
 		"../SKILL.md#mcp-tools",
 		"#from-another-machine",
 		docsURL + "running.md",
-		docsURL + "running.md#mark-an-issue-as-ready",
+		docsURL + "items.md#mark-an-issue-as-ready",
 		"https://example.com/page",
 	} {
 		if problem, _ := linkProblem(t, file, fine); problem != "" {
@@ -181,7 +181,7 @@ func TestTheSkillCoversAcceptingAndRefining(t *testing.T) {
 
 func TestTheSkillIsInstalledWithNpx(t *testing.T) {
 	t.Parallel()
-	_, section, _ := strings.Cut(read(t, "running.md"), "\n## A skill for Claude Code\n")
+	_, section, _ := strings.Cut(read(t, "watching.md"), "\n## A skill for Claude Code\n")
 	section, _, _ = strings.Cut(section, "\n## ")
 	for _, want := range []string{
 		"npx skills add GravionLabs/partition --skill partition -g",
@@ -190,11 +190,11 @@ func TestTheSkillIsInstalledWithNpx(t *testing.T) {
 		"rm ~/.claude/skills/partition",
 	} {
 		if !strings.Contains(section, want) {
-			t.Errorf("running.md does not say %q", want)
+			t.Errorf("watching.md does not say %q", want)
 		}
 	}
 	if strings.Contains(section, "ln -s") {
-		t.Error("running.md still installs the skill as a link")
+		t.Error("watching.md still installs the skill as a link")
 	}
 }
 

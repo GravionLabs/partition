@@ -41,7 +41,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	for entry, want := range map[string]string{
-		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [acceptance answer candidate learn observe plan project-review red-base refine refine-answers release-check sync]`,
+		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [acceptance answer candidate learn observe onboard plan project-review red-base refine refine-answers release-check sync]`,
 		"answer: {budget: 0}":                "tasks.answer.budget: 0 is not from 1",
 		"answer: {prompt: prompts/no.md}":    "tasks.answer.prompt: open",
 		"answer: {prompt: prompts/empty.md}": "tasks.answer.prompt:",
@@ -106,7 +106,7 @@ func TestTheCostLimitsOfAnObservation(t *testing.T) {
 	for entry, want := range map[string]string{
 		"observe: {run_cost_usd: 0}":     "tasks.observe.run_cost_usd: is a positive amount",
 		"observe: {week_cost_usd: .inf}": "tasks.observe.week_cost_usd: is a positive amount",
-		"answer: {run_cost_usd: 1}":      "only the kinds observe, learn and project-review",
+		"answer: {run_cost_usd: 1}":      "only the kinds observe, learn, project-review and onboard",
 	} {
 		if _, err := load("tasks:\n  " + entry + "\n"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", entry, err, want)
@@ -183,5 +183,22 @@ func TestTheTierOfAProjectReviewIsStrongUnlessSet(t *testing.T) {
 		if p.Tier != tier || p.Budget != flow.DefaultProjectReviewBudget || p.Prompt(flow.RoleProjectReviewCheck) == "" {
 			t.Errorf("%q: tier %s, budget %d", entry, p.Tier, p.Budget)
 		}
+	}
+}
+
+func TestAnOnboardTaskOfARepositoryThatIsOffAndItsCostLimits(t *testing.T) {
+	f, err := LoadMoved(writeFile(t, validFile+"tasks:\n  onboard: {run_cost_usd: 2, week_cost_usd: 6}\n"), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run, week := f.TaskCostLimits(flow.KindOnboard); run != 2 || week != 6 {
+		t.Errorf("set %v, %v", run, week)
+	}
+	f.Repos[0].Off = true
+	if _, err := f.TaskPolicy(f.Repos[0].Repo, flow.KindOnboard); err != nil {
+		t.Errorf("onboard: %v", err)
+	}
+	if _, err := f.TaskPolicy(f.Repos[0].Repo, flow.KindAnswer); !errors.Is(err, flow.ErrRepoNotConfigured) {
+		t.Errorf("answer: %v", err)
 	}
 }
