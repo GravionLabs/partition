@@ -281,7 +281,7 @@ const notSent: string[] = [
 ];
 
 /** Files that refuse requests no page makes yet; the page brings their sentences. */
-const notRead = ["openissues.go", "webissue.go"];
+const notRead = ["openissues.go", "repocheckweb.go", "webissue.go"];
 
 describe("the codes of the dispatcher", () => {
   const waits = constants("internal/protocol", "Wait[A-Z]\\w*");

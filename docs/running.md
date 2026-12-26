@@ -325,7 +325,7 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 | the base branch is not deleted on merge | `yes` when the base is the default branch or the repository does not delete head branches on merge (`delete_branch_on_merge`), `unknown` when GitHub does not name the setting, as to an app without Contents: write |
 | `AGENTS.md` is at the root of the base and names a gate | a session is told to run the gate that file names. The check is about form: a line with the word "gate" and a command in backticks; without such a line the answer is `unknown` |
 
-What it sends to GitHub is in [github-app.md](github-app.md#check-a-repository).
+What it sends to GitHub is in [github-app.md](github-app.md#check-a-repository). An admin gets the same list on the web listener with [`GET /v1/github/repository-check`](read.md#check-a-repository).
 
 ## 5. Start the dispatcher on server
 

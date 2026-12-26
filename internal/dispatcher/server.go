@@ -101,6 +101,9 @@ type Options struct {
 	// ReachableRepositories reads the repositories the GitHub App can reach,
 	// see github.Client.ReachableRepositories; nil without a GitHub App.
 	ReachableRepositories func(context.Context) (protocol.ReachableRepositories, error)
+	// RepositoryCheck is what GET /v1/github/repository-check is made of; nil
+	// without a GitHub App.
+	RepositoryCheck *RepositoryCheckSource
 	// Installation reads the installation of the GitHub App on a repository,
 	// see github.Client.Installation; nil without a GitHub App, and code
 	// scanning issues and secret scanning alerts are then switched on for no
@@ -182,6 +185,8 @@ type Server struct {
 	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
 	reachable      reachableList
 	workerListener WorkerListener
+	checkSource    *RepositoryCheckSource
+	checks         repositoryChecks
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -230,6 +235,7 @@ func New(opts Options) (*Server, error) {
 		installation:   opts.Installation,
 		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
+		checkSource:    opts.RepositoryCheck,
 
 		reactorLoop: opts.Reactor,
 		readerLoop:  opts.Reader,

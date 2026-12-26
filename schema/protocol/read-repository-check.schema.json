@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-repository-check.schema.json",
+  "title": "what a repository lacks to be delivered",
+  "type": "object",
+  "required": ["version", "repo", "base", "lines", "read_at"],
+  "properties": {
+    "version": { "const": 1 },
+    "repo": { "type": "string", "minLength": 3 },
+    "base": { "type": "string" },
+    "lines": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["requirement", "required", "state"],
+        "properties": {
+          "requirement": { "type": "string", "minLength": 1 },
+          "required": { "type": "boolean" },
+          "state": { "enum": ["yes", "no", "unknown"] },
+          "reason": { "type": "string" },
+          "do": { "type": "string" },
+          "doc": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "read_at": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}
