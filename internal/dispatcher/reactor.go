@@ -39,13 +39,6 @@ const (
 	// EventClaimReleased records the end of a claim a flow gave back; its
 	// payload is a flow.Claim.
 	EventClaimReleased = "item.claim_released"
-	// EventTrackerWrite asks for a write to the tracker, a handover, a mirror
-	// or a close, done after the commit.
-	EventTrackerWrite = "tracker.write"
-	// EventTrackerWriteDone and EventTrackerWriteFailed are its outcomes. A
-	// failed write is tried again after the next event of the item.
-	EventTrackerWriteDone   = "tracker.write_done"
-	EventTrackerWriteFailed = "tracker.write_failed"
 )
 
 // InWork tells a claim which items are in work, those whose files the new
@@ -523,7 +516,7 @@ func (r *Reactor) processAll(ctx context.Context) error {
 	for _, kind := range []string{
 		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, writeDeleteBranch,
 	} {
-		refs, err := r.store.OpenWrites(ctx, EventTrackerWrite, kind, keyWriteDone)
+		refs, err := r.store.OpenWrites(ctx, events.TrackerWrite, kind, keyWriteDone)
 		if err != nil {
 			return errors.Join(failed, err)
 		}
@@ -567,7 +560,7 @@ func (r *Reactor) processItem(ctx context.Context, ref store.ItemRef, closeDue b
 			// The outcome of a write is no new event for the writes: a
 			// done write of one pass would else try the failed write of
 			// the same pass again.
-			due = due || (ev.Type != EventTrackerWriteFailed && ev.Type != EventTrackerWriteDone)
+			due = due || (ev.Type != events.TrackerWriteFailed && ev.Type != events.TrackerWriteDone)
 			last = ev.Position
 			continue
 		}

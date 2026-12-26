@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -218,7 +219,7 @@ func TestTheInputOfAnObservationHasTheDataInMarkedBlocks(t *testing.T) {
 	}
 	ref := store.ItemRef{Repo: repo, Number: 7}
 	position, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Key: "w", Type: EventTrackerWrite, Item: &ref, Payload: handover,
+		Source: store.SourceDispatcher, Key: "w", Type: events.TrackerWrite, Item: &ref, Payload: handover,
 	})
 	if err != nil {
 		t.Fatal(err)

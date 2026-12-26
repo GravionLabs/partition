@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -247,7 +248,7 @@ func rhythmBlocked(ctx context.Context, s *store.Store, st rhythmState, kind, re
 	if kind == flow.KindObserve {
 		var proposals int
 		if err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-			proposals, err = s.OpenProposalsTx(ctx, tx, repo, EventProposalWritten, EventProposalState, reviewEntry)
+			proposals, err = s.OpenProposalsTx(ctx, tx, repo, events.ProposalWritten, events.ProposalState, reviewEntry)
 			return err
 		}); err != nil {
 			return "", "", err

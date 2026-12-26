@@ -408,7 +408,7 @@ func TestAFailedTrackerWriteIsRecordedAndTriedAgainOnTheNextEvent(t *testing.T) 
 		t.Fatal(err)
 	}
 	e.react()
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = 'GitHub is down'`, EventTrackerWriteFailed); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = 'GitHub is down'`, events.TrackerWriteFailed); n != 1 {
 		t.Errorf("%d recorded failures, want 1", n)
 	}
 	e.tracker.Fail(nil)
@@ -421,7 +421,7 @@ func TestAFailedTrackerWriteIsRecordedAndTriedAgainOnTheNextEvent(t *testing.T) 
 	if got := e.writes(); !slices.Equal(got, []string{"mirror implement"}) {
 		t.Errorf("writes %q, want the mirror once", got)
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventTrackerWriteDone); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.TrackerWriteDone); n != 1 {
 		t.Errorf("%d done events, want 1", n)
 	}
 	e.react()
@@ -499,17 +499,17 @@ func TestATrackerSlowerThanTheQueryTimeoutHandsOverOnce(t *testing.T) {
 	if handovers != 1 {
 		t.Errorf("%d handover writes, want 1", handovers)
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = $2`, EventTrackerWriteDone, flow.ActionHandover); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = $2`, events.TrackerWriteDone, flow.ActionHandover); n != 1 {
 		t.Errorf("%d recorded handovers, want 1", n)
 	}
 }
 
 func TestATrackerFailureAfterTheQueryTimeoutIsRecorded(t *testing.T) {
 	e := slowEnv(t, errors.New("GitHub is slow and down"))
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = 'GitHub is slow and down'`, EventTrackerWriteFailed); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = 'GitHub is slow and down'`, events.TrackerWriteFailed); n != 1 {
 		t.Errorf("%d recorded failures, want 1", n)
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = $2`, EventTrackerWriteDone, flow.ActionHandover); n != 0 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = $2`, events.TrackerWriteDone, flow.ActionHandover); n != 0 {
 		t.Errorf("%d recorded handovers, want none", n)
 	}
 }
@@ -522,7 +522,7 @@ func TestWithoutATrackerEveryWriteIsRecordedAsFailed(t *testing.T) {
 	}
 	e.react()
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = $2`,
-		EventTrackerWriteFailed, errNoTracker.Error()); n != 1 {
+		events.TrackerWriteFailed, errNoTracker.Error()); n != 1 {
 		t.Errorf("%d recorded failures, want 1", n)
 	}
 	if n := e.count(`SELECT count(*) FROM river_job`); n != 1 {

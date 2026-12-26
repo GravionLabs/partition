@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -266,7 +267,7 @@ func TestAStopBetweenAReviewsIssueAndItsRecordWritesNoSecond(t *testing.T) {
 	e.projectReview(nil, reviewed("high", protocol.PartGap, "Slow", "a.go"))
 	e.clock.Advance(time.Hour)
 	e.created(1)
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventProposalWritten); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.ProposalWritten); n != 1 {
 		t.Errorf("%d records", n)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -87,7 +88,7 @@ func TestEachConfirmedFindingOfAReportGivesOneProposal(t *testing.T) {
 	if len(e.tracker.Labels(store.ItemRef{Repo: repo, Number: p.Number})) != 0 {
 		t.Error("a label was added")
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventProposalWritten); n != 2 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.ProposalWritten); n != 2 {
 		t.Errorf("%d records", n)
 	}
 	// Nothing is written twice.
@@ -242,7 +243,7 @@ func TestAStopBetweenAFindingsIssueAndItsRecordWritesNoSecond(t *testing.T) {
 	e.answer(7, nil, finding("high", "Slow", "a.go"))
 	e.clock.Advance(time.Hour)
 	e.created(1)
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventProposalWritten); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.ProposalWritten); n != 1 {
 		t.Errorf("%d records", n)
 	}
 }

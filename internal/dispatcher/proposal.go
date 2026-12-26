@@ -33,13 +33,9 @@ import (
 
 // Events of the proposals, all of the dispatcher and of no item.
 const (
-	// EventProposalWritten records the issue of an entry of a report.
-	EventProposalWritten = "proposal.written"
 	// EventProposalSkipped records an entry for which nothing is written, and
 	// why.
 	EventProposalSkipped = "proposal.skipped"
-	// EventProposalState records that a proposal was seen open or closed.
-	EventProposalState = "proposal.state"
 )
 
 const (
@@ -143,7 +139,7 @@ func (r *Reactor) propose(ctx context.Context) error {
 			}
 		}
 	}
-	open, err := r.store.OpenProposalRepos(ctx, EventProposalWritten, EventProposalState)
+	open, err := r.store.OpenProposalRepos(ctx, events.ProposalWritten, events.ProposalState)
 	if err != nil {
 		return errors.Join(failed, err)
 	}
@@ -198,7 +194,7 @@ type proposalLog struct {
 // oldest first.
 func proposalEvents(ctx context.Context, s *store.Store) ([]store.Event, error) {
 	var all []store.Event
-	for _, typ := range []string{EventProposalWritten, EventProposalSkipped, EventProposalState} {
+	for _, typ := range []string{events.ProposalWritten, EventProposalSkipped, events.ProposalState} {
 		found, err := s.RepoEventsSince(ctx, store.SourceDispatcher, typ, time.Time{})
 		if err != nil {
 			return nil, err
@@ -229,7 +225,7 @@ func readProposalLog(ctx context.Context, s *store.Store, repo string) (proposal
 			out.settled[p.Entry] = true
 		}
 		switch ev.Type {
-		case EventProposalWritten:
+		case events.ProposalWritten:
 			out.open[p.Issue] = true
 			out.written[taskOf(p.Entry)]++
 			if p.Cause != "" {
@@ -241,7 +237,7 @@ func readProposalLog(ctx context.Context, s *store.Store, repo string) (proposal
 			if len(p.Fingerprints) > 0 {
 				out.marks[p.Issue] = events.ProposalMark{Entry: p.Entry, Fingerprints: p.Fingerprints, Phase: p.Phase}
 			}
-		case EventProposalState:
+		case events.ProposalState:
 			out.open[p.Issue] = p.Open == nil || *p.Open
 			out.declined[p.Issue] = p.Declined
 			if !out.open[p.Issue] {
@@ -503,7 +499,7 @@ func (r *Reactor) recordState(ctx context.Context, record proposalRecord) error 
 	}
 	// A new key per change: an issue may open and close again and again.
 	_, _, err = r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
-		Source: store.SourceDispatcher, Type: EventProposalState, Payload: data,
+		Source: store.SourceDispatcher, Type: events.ProposalState, Payload: data,
 		Key: fmt.Sprintf("proposal-state/%s#%d/%d/%t", record.Repo, record.Issue, r.now().UnixNano(), *record.Open),
 	})
 	return err
@@ -527,7 +523,7 @@ func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry
 			if record.Measure, err = r.measureOf(ctx, p); err != nil {
 				return nil, err
 			}
-			return nil, r.recordProposal(ctx, EventProposalWritten, key, record)
+			return nil, r.recordProposal(ctx, events.ProposalWritten, key, record)
 		}
 	}
 	all, err := r.store.EvidenceAt(ctx, p.entry.Events)
@@ -596,7 +592,7 @@ func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry
 	}
 	record.Issue, record.Phase = number, ev.phase
 	r.log.Info("proposal written", "repo", repo, "entry", p.id, "issue", number)
-	if err := r.recordProposal(ctx, EventProposalWritten, key, record); err != nil {
+	if err := r.recordProposal(ctx, events.ProposalWritten, key, record); err != nil {
 		return nil, err
 	}
 	return &events.ProposalIssue{Number: number, Open: true, Mark: mark}, nil
@@ -743,7 +739,7 @@ type redPhase struct {
 func (r *Reactor) handoverPhases(ctx context.Context, repo string, all []store.Evidence) ([]redPhase, error) {
 	var handovers []store.Evidence
 	for _, e := range all {
-		if e.Source != store.SourceDispatcher || e.Type != EventTrackerWrite || e.Item == nil {
+		if e.Source != store.SourceDispatcher || e.Type != events.TrackerWrite || e.Item == nil {
 			continue
 		}
 		var w write
@@ -862,7 +858,7 @@ func readEvidence(all []store.Evidence, phases []redPhase) (grounds, error) {
 			}
 		case e.Source == events.SourceGitHub && e.Type == events.CheckFlaky && p.Check != "":
 			add(classCheck, "flaky check", p.Check)
-		case e.Source == store.SourceDispatcher && e.Type == EventTrackerWrite && p.Action.Kind == flow.ActionHandover:
+		case e.Source == store.SourceDispatcher && e.Type == events.TrackerWrite && p.Action.Kind == flow.ActionHandover:
 			add(classHandover, "handover", role, handoverKind(p.Action.Reason))
 		case e.Source == store.SourceDispatcher && e.Type == store.EventJobResult && p.Outcome == string(protocol.OutcomeFailed):
 			add(classSession, "failed session", role)

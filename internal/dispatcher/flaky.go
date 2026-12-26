@@ -17,14 +17,10 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// EventFlakyReported records that a case of a flaky check needs no write any
-// more. It is of no item.
-const EventFlakyReported = "check.flaky_reported"
-
 // flakyWindow is how long a case counts towards an issue.
 const flakyWindow = 14 * 24 * time.Hour
 
-// keyFlakyReported is the prefix of the key of EventFlakyReported; the key of
+// keyFlakyReported is the prefix of the key of events.FlakyReported; the key of
 // the check.flaky follows.
 const keyFlakyReported = "reported/"
 
@@ -56,7 +52,7 @@ func (r *Reactor) reportFlaky(ctx context.Context) error {
 	if err != nil || len(seen) == 0 {
 		return err
 	}
-	records, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, EventFlakyReported, time.Time{})
+	records, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, events.FlakyReported, time.Time{})
 	if err != nil {
 		return err
 	}
@@ -116,7 +112,7 @@ func (r *Reactor) reportFlaky(ctx context.Context) error {
 				return err
 			}
 			if _, _, err := r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
-				Source: store.SourceDispatcher, Key: keyFlakyReported + ev.Key, Type: EventFlakyReported, Payload: data,
+				Source: store.SourceDispatcher, Key: keyFlakyReported + ev.Key, Type: events.FlakyReported, Payload: data,
 			}); err != nil {
 				return err
 			}

@@ -17,10 +17,7 @@ import (
 )
 
 const (
-	// EventMergeWaits records that a merge that was asked for waits for that
-	// of another item; the request stays open.
-	EventMergeWaits = "item.merge_waits"
-	keyMergeWaits   = "waits/"
+	keyMergeWaits = "waits/"
 
 	// conflictFirst is how long after its last conflict an item goes first.
 	conflictFirst = 30 * time.Minute

@@ -158,7 +158,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			typ, outcome := r.merge(ctx, ref, m.mergeRequest)
 			if behind != nil && typ == "" {
 				r.log.Info("merge waits", "item", ref.String(), "pull", m.Pull, "behind", behind.Item.String())
-				if err := record(EventMergeWaits, keyMergeWaits+m.key+"/"+behind.Item.String(), mergeWaits{
+				if err := record(events.MergeWaits, keyMergeWaits+m.key+"/"+behind.Item.String(), mergeWaits{
 					Request: m.Request, Pull: m.Pull, Head: m.Head, Behind: behind.Item.String(),
 				}); err != nil {
 					return fmt.Errorf("recording the wait of #%d: %w", m.Pull, err)
@@ -299,7 +299,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			default:
 				failure = r.write(ctx, ref, w.Action)
 			}
-			typ, key := EventTrackerWriteDone, keyWriteDone+w.ID
+			typ, key := events.TrackerWriteDone, keyWriteDone+w.ID
 			unlabeled = unlabeled || (failure != nil && w.Action.Kind == flow.ActionHandover)
 			if timed(w.Action.Kind) {
 				r.writeTried(ref, w.Action.Kind, failure)
@@ -307,7 +307,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			if failure != nil {
 				r.log.Warn("tracker write failed", "item", ref.String(), "kind", w.Action.Kind, "error", failure)
 				outcome["error"] = failure.Error()
-				typ, key = EventTrackerWriteFailed, fmt.Sprintf("failed/%s/%d", w.ID, after)
+				typ, key = events.TrackerWriteFailed, fmt.Sprintf("failed/%s/%d", w.ID, after)
 			} else {
 				r.log.Info("tracker written", "item", ref.String(), "kind", w.Action.Kind)
 			}
@@ -389,11 +389,11 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 	for _, ev := range all {
 		var w write
 		switch ev.Type {
-		case EventTrackerWriteDone:
+		case events.TrackerWriteDone:
 			if json.Unmarshal(ev.Payload, &w) == nil {
 				done[w.ID] = true
 			}
-		case EventTrackerWrite:
+		case events.TrackerWrite:
 			if err := json.Unmarshal(ev.Payload, &w); err != nil {
 				return nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
@@ -492,7 +492,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 				if err != nil {
 					return nil, nil, nil, nil, nil, nil, nil, err
 				}
-				if err := r.appendTx(ctx, tx, ref, EventTrackerWriteDone, keyWriteDone+o.ID, body); err != nil {
+				if err := r.appendTx(ctx, tx, ref, events.TrackerWriteDone, keyWriteDone+o.ID, body); err != nil {
 					return nil, nil, nil, nil, nil, nil, nil, err
 				}
 			}
@@ -543,7 +543,7 @@ func (r *Reactor) recordPublished(ctx context.Context, held store.Held, ref stor
 		return err
 	}
 	return held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		if err := r.appendTx(ctx, tx, ref, EventTrackerWriteDone, keyWriteDone+id, done); err != nil {
+		if err := r.appendTx(ctx, tx, ref, events.TrackerWriteDone, keyWriteDone+id, done); err != nil {
 			return err
 		}
 		return r.appendTx(ctx, tx, ref, flow.EventReportPublished, "published/"+id, published)

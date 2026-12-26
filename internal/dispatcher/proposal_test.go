@@ -98,7 +98,7 @@ func (e *proposeEnv) red(checks ...string) int64 {
 
 func (e *proposeEnv) handedOver(number int, reason string) int64 {
 	ref := store.ItemRef{Repo: repo, Number: number}
-	return e.event(store.SourceDispatcher, EventTrackerWrite, &ref,
+	return e.event(store.SourceDispatcher, events.TrackerWrite, &ref,
 		write{ID: "w", Action: flow.Action{Kind: flow.ActionHandover, Reason: reason}})
 }
 
@@ -271,7 +271,7 @@ func TestAProposalWhoseMarkAPersonRemovedIsStillKnown(t *testing.T) {
 	e.report(entryJSON("fault", "b", "t", red))
 	e.created(1)
 	e.skipped("open proposal")
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'open' = 'false'`, EventProposalState); n != 0 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'open' = 'false'`, events.ProposalState); n != 0 {
 		t.Errorf("recorded as closed %d times", n)
 	}
 	// The phase comes from the log too.
@@ -407,13 +407,13 @@ func TestAStopBetweenTheWriteAndItsRecordWritesNoSecondProposal(t *testing.T) {
 	e.issues.cut = true
 	e.report(entryJSON("fault", "a", "t", e.handedOver(7, "stuck")))
 	e.created(1)
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventProposalWritten); n != 0 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.ProposalWritten); n != 0 {
 		t.Fatalf("%d records", n)
 	}
 	// Another reactor, as after a restart, with no wait to remember.
 	clear(e.reactor.proposalRetries)
 	e.created(1)
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventProposalWritten); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.ProposalWritten); n != 1 {
 		t.Errorf("%d records", n)
 	}
 }
@@ -462,7 +462,7 @@ func TestWithoutTheSettingThereIsNoProposal(t *testing.T) {
 func TestWithTenOpenProposalsNoObservationStarts(t *testing.T) {
 	e := newProposeEnv(t, ReactorOptions{})
 	open := func(number int) {
-		e.event(store.SourceDispatcher, EventProposalWritten, nil, proposalRecord{Repo: repo, Issue: number})
+		e.event(store.SourceDispatcher, events.ProposalWritten, nil, proposalRecord{Repo: repo, Issue: number})
 	}
 	for n := range maxOpenProposals - 1 {
 		open(n + 1)
@@ -476,7 +476,7 @@ func TestWithTenOpenProposalsNoObservationStarts(t *testing.T) {
 		t.Fatalf("start: %v", err)
 	}
 	no := false
-	e.event(store.SourceDispatcher, EventProposalState, nil, proposalRecord{Repo: repo, Issue: 99, Open: &no})
+	e.event(store.SourceDispatcher, events.ProposalState, nil, proposalRecord{Repo: repo, Issue: 99, Open: &no})
 	if _, err := e.observe(true, start); err != nil && strings.Contains(err.Error(), "proposals") {
 		t.Fatal(err)
 	}
@@ -491,9 +491,9 @@ func TestWithTheSettingOffClosedProposalsLetAnObservationStart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e.event(store.SourceDispatcher, EventProposalWritten, nil, proposalRecord{Repo: repo, Issue: n})
+		e.event(store.SourceDispatcher, events.ProposalWritten, nil, proposalRecord{Repo: repo, Issue: n})
 	}
-	e.event(store.SourceDispatcher, EventProposalWritten, nil, proposalRecord{Repo: "acme/gone", Issue: 1})
+	e.event(store.SourceDispatcher, events.ProposalWritten, nil, proposalRecord{Repo: "acme/gone", Issue: 1})
 	later := start.Add(100 * time.Hour)
 	first := e.created(maxOpenProposals)[0]
 	if _, err := e.observe(true, later); err == nil || !strings.Contains(err.Error(), "10 proposals of "+repo+" are open") {
@@ -506,7 +506,7 @@ func TestWithTheSettingOffClosedProposalsLetAnObservationStart(t *testing.T) {
 	if _, err := e.observe(true, later); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventProposalState); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.ProposalState); n != 1 {
 		t.Errorf("%d states", n)
 	}
 }
@@ -518,7 +518,7 @@ func TestAClosedProposalIsRecorded(t *testing.T) {
 	e.issues.CloseProposal(p.Number, "completed", e.clock.Now())
 	e.clock.Advance(proposalStates)
 	e.react()
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'open' = 'false'`, EventProposalState); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'open' = 'false'`, events.ProposalState); n != 1 {
 		t.Errorf("%d states", n)
 	}
 }

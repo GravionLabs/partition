@@ -281,7 +281,7 @@ func (r *Reactor) writeRule(ctx context.Context, repo string, p pendingEntry, ex
 		if e.Mark.Entry == p.id {
 			record.Issue, record.Fingerprints = e.Number, e.Mark.Fingerprints
 			written[taskOf(p.id)]++
-			return nil, r.recordProposal(ctx, EventProposalWritten, key, record)
+			return nil, r.recordProposal(ctx, events.ProposalWritten, key, record)
 		}
 	}
 	cause := fingerprint("cause", causeName(p.rule.Rule.Cause))
@@ -326,7 +326,7 @@ func (r *Reactor) writeRule(ctx context.Context, repo string, p pendingEntry, ex
 	written[taskOf(p.id)]++
 	record.Issue = number
 	r.log.Info("proposal written", "repo", repo, "entry", p.id, "issue", number)
-	if err := r.recordProposal(ctx, EventProposalWritten, key, record); err != nil {
+	if err := r.recordProposal(ctx, events.ProposalWritten, key, record); err != nil {
 		return nil, err
 	}
 	return &events.ProposalIssue{Number: number, Open: true, Mark: mark}, nil

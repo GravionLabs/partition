@@ -100,7 +100,7 @@ func (e *reactEnv) baseIs(typ, commit string) {
 
 func (e *reactEnv) records() int {
 	e.t.Helper()
-	return e.count(`SELECT count(*) FROM events WHERE type = $1`, EventDependencyReported)
+	return e.count(`SELECT count(*) FROM events WHERE type = $1`, events.DependencyReported)
 }
 
 func TestARedDependencyUpdateGetsOneIssue(t *testing.T) {
@@ -329,7 +329,7 @@ func TestAStoredRepositoryWithoutTheKeyHasNoDependencyIssues(t *testing.T) {
 
 func TestTheViewerSeesTheFieldsOfADependencyRecord(t *testing.T) {
 	got := viewerData(store.StreamEvent{Event: store.Event{
-		Source: store.SourceDispatcher, Type: EventDependencyReported,
+		Source: store.SourceDispatcher, Type: events.DependencyReported,
 		Payload: json.RawMessage(`{"repo":"o/r","pull":12,"head":"a","news":"red","issue":3,"other":"x"}`),
 	}})
 	for _, key := range []string{"repo", "pull", "head", "news", "issue"} {

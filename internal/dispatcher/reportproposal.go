@@ -124,7 +124,7 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 	for _, e := range existing {
 		if e.Mark.Entry == p.id {
 			record.Issue, record.Fingerprints = e.Number, e.Mark.Fingerprints
-			return nil, r.recordProposal(ctx, EventProposalWritten, key, record)
+			return nil, r.recordProposal(ctx, events.ProposalWritten, key, record)
 		}
 	}
 	print := findingFingerprint(found.finding)
@@ -194,7 +194,7 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 	}
 	record.Issue = number
 	r.log.Info("proposal written", "repo", repo, "entry", p.id, "issue", number)
-	if err := r.recordProposal(ctx, EventProposalWritten, key, record); err != nil {
+	if err := r.recordProposal(ctx, events.ProposalWritten, key, record); err != nil {
 		return nil, err
 	}
 	return &events.ProposalIssue{Number: number, Open: true, Mark: mark}, nil

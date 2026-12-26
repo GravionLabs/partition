@@ -49,7 +49,7 @@ func (e *reactEnv) closes() []string {
 
 func (e *reactEnv) closeFailures() int {
 	e.t.Helper()
-	return e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = 'close'`, EventTrackerWriteFailed)
+	return e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = 'close'`, events.TrackerWriteFailed)
 }
 
 func TestAMergeClosesTheIssueOnceAndWakesTheReader(t *testing.T) {
@@ -131,7 +131,7 @@ func TestAnIssueClosedAlreadyIsLeftAlone(t *testing.T) {
 	if got := e.closes(); len(got) != 0 {
 		t.Errorf("closes %q", got)
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = 'close'`, EventTrackerWriteDone); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = 'close'`, events.TrackerWriteDone); n != 1 {
 		t.Errorf("%d closes recorded as done, want 1", n)
 	}
 }
@@ -233,7 +233,7 @@ func TestAnItemThatWaitedForTheMergedOneStartsAtOnce(t *testing.T) {
 		switch {
 		case ev.Type == flow.EventMergeDone:
 			merged = ev.Position
-		case ev.Type == EventTrackerWriteDone && strings.HasSuffix(ev.Key, "/"+writeClose):
+		case ev.Type == events.TrackerWriteDone && strings.HasSuffix(ev.Key, "/"+writeClose):
 			closed = ev.Position
 		case ev.Type == events.ItemAccepted && *ev.Item == ref(8):
 			accepted = ev.Position

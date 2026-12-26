@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -297,7 +298,7 @@ func TestALogRhythmStartsNothingWhileSomethingHoldsItBack(t *testing.T) {
 			for n := range maxOpenProposals {
 				payload := fmt.Sprintf(`{"repo":%q,"issue":%d,"entry":"e%d"}`, repo, n+1, n)
 				if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
-					Source: store.SourceDispatcher, Key: fmt.Sprint("p", n), Type: EventProposalWritten, Payload: json.RawMessage(payload),
+					Source: store.SourceDispatcher, Key: fmt.Sprint("p", n), Type: events.ProposalWritten, Payload: json.RawMessage(payload),
 				}); err != nil {
 					e.t.Fatal(err)
 				}
