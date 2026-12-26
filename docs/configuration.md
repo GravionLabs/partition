@@ -577,7 +577,7 @@ partition settings repo set acme/shop --by alice \
 | :-- | :-- |
 | `--candidate-workflow` | the name of the workflow file that builds a candidate |
 | `--release-workflow` | the name of the workflow file that is followed after the merge |
-| `--release-start` | `person` (default): only `partition release start` starts a release. `milestone`: a [done milestone](flow.md#the-start-by-a-done-milestone) starts one too. `person` alone adds no release section |
+| `--release-start` | `person` (default): only `partition release start` starts a release. `milestone`: a [done milestone](flow.md#the-start-by-a-done-milestone) starts one too, and partition [closes a milestone](flow.md#the-close-of-a-released-milestone) after a release brought its work out. `person` alone adds no release section |
 | `--release-check` | the path of a file of the repository, such as `docs/release-check.md`, that says what to [check after a release](flow.md#the-check-after-a-release); each point that does not hold becomes a [proposed issue](flow.md#faults-of-the-check-after-a-release), also without `--proposals`; default none, and empty removes it |
 | `--test` | `false` when nothing can be tried; default `true` |
 | `--test-needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate) or to [check a release](flow.md#the-check-after-a-release); default none |

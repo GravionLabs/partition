@@ -97,7 +97,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
 	releaseWorkflow := flags.String("release-workflow", "", "the workflow followed after the merge of a release")
-	releaseStart := flags.String("release-start", "", "who starts a release: person, or milestone for a done milestone too")
+	releaseStart := flags.String("release-start", "", "who starts a release: person, or milestone for a done milestone too, which is closed once released")
 	releaseCheck := flags.String("release-check", "", "the file with the instructions of the check after a release; empty for none")
 	test := flags.Bool("test", true, "a session tries the candidate")
 	testNeeds := flags.String("test-needs", "", "the tags of a worker that tries a candidate, separated by commas")

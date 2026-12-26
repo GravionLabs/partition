@@ -1,11 +1,13 @@
 // The milestones of a repository with their issues (ADR 0008, "When a milestone
-// is done"). It only reads: partition creates, changes and closes none.
+// is done") and the close of a released one, the one write: partition creates
+// and renames none, moves no issue between them and opens none again.
 
 package github
 
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -326,6 +328,12 @@ func (c *Client) milestoneIssue(ctx context.Context, read *milestoneRead, n *mil
 		out.Below = append(out.Below, i)
 	}
 	return out, nil
+}
+
+// CloseMilestone closes a milestone with the token that may write issues.
+func (c *Client) CloseMilestone(ctx context.Context, repo string, number int) error {
+	return c.write(ctx, http.MethodPatch, repo, "/milestones/{n}", "/milestones/"+strconv.Itoa(number),
+		map[string]any{"state": "closed"})
 }
 
 // Lacking returns those of the commits that ref does not hold; an empty ref is
