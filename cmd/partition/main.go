@@ -174,6 +174,7 @@ Commands:
   settings repo set <owner/repo> [keys] --by <user>
                                  change keys of a repository: --base, --user,
                                  --accept-label, --skip-labels, --close-issues,
+                                 --delete-branches,
                                  --flaky-issues, --red-base-issues,
                                  --dependency-issues, --proposals,
                                  --code-scanning-issues, --code-scanning-severity,
