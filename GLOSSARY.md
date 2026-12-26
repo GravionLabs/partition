@@ -304,6 +304,14 @@ Names: command line `partition release`; protocol `releases`; labels none; web a
 
 _Avoid_: release for the ready mark or for a version of partition, deployment
 
+### Release success rate
+
+The release success rate is the share of the releases that ended in a period as released, among those that ended as released, failed or stopped.
+
+Names: command line `report`; protocol `release_figures.success_rate`; labels none; web app "Release success rate".
+
+_Avoid_: deployment frequency, change failure rate
+
 ### Route
 
 A route is the rule that chooses the policy of an item by its repository or a label.

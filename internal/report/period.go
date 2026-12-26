@@ -5,6 +5,7 @@ package report
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -71,7 +72,7 @@ func (p *Period) Trends(location *time.Location) (Trends, error) {
 }
 
 // Report is the report of what the reader may see only: the figures, items, red
-// bases, flaky checks and bug issues. Who sees all gets the report of Read.
+// bases, flaky checks, bug issues and releases. Who sees all gets the report of Read.
 func (p *Period) Report() (Report, error) {
 	records := p.records
 	if !p.reader.All {
@@ -80,6 +81,19 @@ func (p *Period) Report() (Report, error) {
 		if err != nil {
 			return Report{}, err
 		}
+		records.Releases = releasesOf(records.Releases, p.reader, p.repoUsers)
 	}
 	return build(records, p.since, p.end, p.repo)
+}
+
+// releasesOf keeps the releases the reader sees in the state: as their owner,
+// and without one by the map of repositories to users. It leaves the given
+// ones as they are.
+func releasesOf(releases []store.ReleaseRecord, reader store.Reader, repoUsers map[string]string) []store.ReleaseRecord {
+	return slices.DeleteFunc(slices.Clone(releases), func(r store.ReleaseRecord) bool {
+		if r.Owner != "" {
+			return r.Owner != reader.User
+		}
+		return !reader.SeesRepo(repoUsers, r.Ref.Repo)
+	})
 }
