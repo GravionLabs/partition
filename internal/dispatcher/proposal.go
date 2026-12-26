@@ -99,6 +99,13 @@ type proposalRecord struct {
 	// event it holds and when it was written.
 	Through int64     `json:"through,omitempty"`
 	At      time.Time `json:"at,omitzero"`
+	// Measure is that of a written issue whose figure can be compared
+	// (measure.go).
+	Measure *proposalMeasure `json:"measure,omitempty"`
+	// Completed and ClosedAt are those of a closed issue: whether it was closed
+	// as completed, and when.
+	Completed bool      `json:"completed,omitempty"`
+	ClosedAt  time.Time `json:"closed_at,omitzero"`
 }
 
 const keyProposal = "proposal/"
@@ -462,8 +469,12 @@ func (r *Reactor) proposalFailed(repo string, err error) {
 // seen. One that is gone counts as closed.
 func (r *Reactor) recordStates(ctx context.Context, repo string, log proposalLog, existing []events.ProposalIssue) error {
 	seen, declined := map[int]bool{}, map[int]bool{}
+	completed := map[int]time.Time{}
 	for _, p := range existing {
 		seen[p.Number], declined[p.Number] = p.Open, p.Declined()
+		if !p.Open && p.StateReason == "completed" {
+			completed[p.Number] = p.ClosedAt
+		}
 	}
 	for n := range log.open {
 		if _, ok := seen[n]; !ok {
@@ -475,7 +486,9 @@ func (r *Reactor) recordStates(ctx context.Context, repo string, log proposalLog
 		if was, known := log.open[n]; known && was == open || !known && !open {
 			continue
 		}
-		data, err := json.Marshal(proposalRecord{Repo: repo, Issue: n, Open: &open, Declined: declined[n]})
+		closedAt, done := completed[n]
+		data, err := json.Marshal(proposalRecord{Repo: repo, Issue: n, Open: &open, Declined: declined[n],
+			Completed: done, ClosedAt: closedAt})
 		if err != nil {
 			return err
 		}
@@ -504,6 +517,10 @@ func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry
 	for _, e := range existing {
 		if e.Mark.Entry == p.id {
 			record.Issue, record.Fingerprints, record.Phase = e.Number, e.Mark.Fingerprints, e.Mark.Phase
+			var err error
+			if record.Measure, err = r.measureOf(ctx, p); err != nil {
+				return nil, err
+			}
 			return nil, r.recordProposal(ctx, EventProposalWritten, key, record)
 		}
 	}
@@ -562,6 +579,9 @@ func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry
 	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints, Phase: ev.phase}
 	paths, err := r.evidencePaths(ctx, ev)
 	if err != nil {
+		return nil, err
+	}
+	if record.Measure, err = r.measureOf(ctx, p); err != nil {
 		return nil, err
 	}
 	number, err := r.proposer.CreateProposal(ctx, repo, proposalIssue(mark, p.entry, ev, paths, failedBefore, r.repositories().ProtectedPaths(repo)...))
@@ -659,24 +679,34 @@ func (r *Reactor) fixHeld(ctx context.Context, ev grounds, closed events.Proposa
 	if ev.phase != "" {
 		return ev.phase == closed.Mark.Phase || !ev.phaseStart.After(closed.ClosedAt), nil
 	}
-	starts, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, store.EventDispatcherStarted, time.Time{})
+	installed, err := r.installedAfter(ctx, closed.ClosedAt)
 	if err != nil {
 		return false, err
 	}
-	version, installed := "", int64(0)
+	return installed == nil || slices.ContainsFunc(ev.all, func(e store.Evidence) bool { return e.Position < installed.Position }), nil
+}
+
+// installedAfter is the first start of a new version of the dispatcher after at,
+// nil without one.
+func (r *Reactor) installedAfter(ctx context.Context, at time.Time) (*store.Event, error) {
+	starts, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, store.EventDispatcherStarted, time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	version := ""
 	for _, s := range starts {
 		var p struct {
 			Version string `json:"version"`
 		}
 		if err := json.Unmarshal(s.Payload, &p); err != nil {
-			return false, fmt.Errorf("event %d: %w", s.Position, err)
+			return nil, fmt.Errorf("event %d: %w", s.Position, err)
 		}
-		if installed == 0 && s.Time.After(closed.ClosedAt) && p.Version != version {
-			installed = s.Position
+		if s.Time.After(at) && p.Version != version {
+			return &s, nil
 		}
 		version = p.Version
 	}
-	return installed == 0 || slices.ContainsFunc(ev.all, func(e store.Evidence) bool { return e.Position < installed }), nil
+	return nil, nil
 }
 
 // grounds is what the log says about the events of an entry.
