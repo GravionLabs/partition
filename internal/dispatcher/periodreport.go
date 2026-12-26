@@ -4,8 +4,10 @@
 package dispatcher
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -66,6 +68,27 @@ func readReport(r report.Report, out protocol.ReadReport) protocol.ReadReport {
 			Repo: f.Repo, Check: f.Check, Commits: f.Commits, FixSessions: f.FixSessions,
 		})
 	}
+
+	f := r.ReleaseFigures
+	out.ReleaseFigures = protocol.ReadReleaseFigures{
+		Released: f.Released, Failed: f.Failed, Stopped: f.Stopped, Empty: f.Empty,
+		SuccessRate: f.SuccessRate, MedianLeadSeconds: wholeSeconds(f.MedianLead),
+	}
+	out.Releases = []protocol.ReadReportRelease{}
+	for _, release := range r.Releases {
+		if release.EndedAt == nil {
+			continue
+		}
+		out.Releases = append(out.Releases, protocol.ReadReportRelease{
+			Repo: release.Repo, Number: release.Number, Step: release.Step, Version: release.Version,
+			RequestedAt: release.RequestedAt, EndedAt: *release.EndedAt,
+			DurationSeconds: *wholeSeconds(release.Duration), URL: release.URL,
+		})
+	}
+	// The newest first; numbers grow with each start.
+	slices.SortFunc(out.Releases, func(a, b protocol.ReadReportRelease) int {
+		return cmp.Or(b.EndedAt.Compare(a.EndedAt), cmp.Compare(b.Number, a.Number))
+	})
 
 	rates := r.Rates
 	out.Rates = protocol.ReadReportRates{

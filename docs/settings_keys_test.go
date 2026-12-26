@@ -30,7 +30,12 @@ var fields = map[string][]string{
 	// The names of a term in the protocol.
 	"GLOSSARY.md": {"repos", "open_items_limit", "accept_label", "old_labels_ended", "rhythms"},
 	// The reason a job waits and the tool of the MCP server.
-	"running.md": {"daily_cost_limit", "open_items_limit", "workers", "secret_scanning"},
+	// The name of a page of the pictures.
+	"running.md": {"workers"},
+	// The reason a job waits.
+	"queue.md": {"daily_cost_limit", "open_items_limit"},
+	// The sections of status and the code of a message.
+	"watching.md": {"workers", "secret_scanning"},
 	// The reason of a message and the key in the store.
 	"configuration.md": {"secret_scanning"},
 	// A shape of a result.
@@ -48,7 +53,7 @@ var fields = map[string][]string{
 // file, so they name them.
 var takeOver = map[string]string{
 	"configuration.md": "## Settings in the store",
-	"running.md":       "## Take the settings over into the store",
+	"updating.md":      "## Take the settings over into the store",
 }
 
 // refusedKeys are the keys partition.yaml is refused with: those the settings

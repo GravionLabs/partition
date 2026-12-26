@@ -268,7 +268,7 @@ describe('the checklist of the first steps', () => {
       [`${docs}/running#take-a-right-away`],
       [`${docs}/github-app#settings-of-the-app`],
       ['/settings/labels', `${docs}/running#check-a-repository`],
-      [`${docs}/running#mark-an-issue-as-ready`],
+      [`${docs}/items#mark-an-issue-as-ready`],
     ]);
     expect(element.querySelector('app-checklist .who')).toBeNull();
   });

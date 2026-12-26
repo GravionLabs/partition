@@ -15,9 +15,9 @@ import Workflow from '../../components/Workflow.astro';
 | Worker, `partition worker` | takes jobs of its user and runs each as a session of Claude Code in a git worktree |
 | [Web app](/web-app#web-app), optional | shows in a browser what runs, waits and needs a person; served by the dispatcher on a listener of its own |
 | [Sign-in](/web-app#sign-in-keycloak-on-server), optional | an identity provider, such as Keycloak; the web app and `partition mcp --write` need it |
-| [Log viewer](/running#logs-seq-on-server), optional | Seq takes the log lines of dispatcher and workers and the events |
-| [MCP server](/running#ask-from-a-coding-agent), `partition mcp`, optional | lets a coding agent ask for the state and, signed in with `--write`, make a few changes such as a pause |
-| [Notifier](/running#notifications), optional | part of the dispatcher; sends a short message when an item needs a person or a worker is silent |
+| [Log viewer](/logs#logs-seq-on-server), optional | Seq takes the log lines of dispatcher and workers and the events |
+| [MCP server](/watching#ask-from-a-coding-agent), `partition mcp`, optional | lets a coding agent ask for the state and, signed in with `--write`, make a few changes such as a pause |
+| [Notifier](/watching#notifications), optional | part of the dispatcher; sends a short message when an item needs a person or a worker is silent |
 
 What each word means is in the [glossary](/glossary).
 
@@ -50,13 +50,13 @@ The way of an issue is one part of a loop: what goes wrong or costs too much bec
 
 | Step | Who does it today | Planned, not built |
 | :-- | :-- | :-- |
-| Observe | a person starts a session with [`partition task start observe`](/tasks#observe-a-period), or a [rhythm](/configuration#rhythms-of-observe-and-learn) does; a person also has [`partition status`](/running#read-the-state), the [report](/report#report) and the logs | |
-| Issue | partition writes the report of that session, and the findings of a [report that answers an issue](/flow#the-report-flow) or of a [project review](/flow#reviewing-a-project), as [proposals](/flow#proposals-from-a-report), in a repository with `--proposals` on, or a person writes the issue; a person [marks it as ready](/running#mark-an-issue-as-ready) | partition marks some as ready itself, within limits ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)) |
+| Observe | a person starts a session with [`partition task start observe`](/tasks#observe-a-period), or a [rhythm](/configuration#rhythms-of-observe-and-learn) does; a person also has [`partition status`](/watching#read-the-state), the [report](/report#report) and the logs | |
+| Issue | partition writes the report of that session, and the findings of a [report that answers an issue](/flow#the-report-flow) or of a [project review](/flow#reviewing-a-project), as [proposals](/flow#proposals-from-a-report), in a repository with `--proposals` on, or a person writes the issue; a person [marks it as ready](/items#mark-an-issue-as-ready) | partition marks some as ready itself, within limits ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)) |
 | Delivery | partition, as in [the way of an issue](#the-way-of-an-issue) | lessons a person accepted reach later sessions ([#153](https://github.com/GravionLabs/partition/issues/153)) |
 | Learn | a person starts a session with [`partition task start learn`](/tasks#learn-from-findings), or a [rhythm](/configuration#rhythms-of-observe-and-learn) does; partition writes its [proposals](/flow#learning-from-findings), which a person marks as ready | |
-| Candidate and test | the workflows of a repository with a [`release` section](/configuration#releases) [build a candidate](/running#a-release-candidate) and a session [tries it](/flow#the-test-of-a-candidate); its [faults become issues](/flow#faults-and-the-loop), which a person marks as ready | partition marks such faults as ready within limits ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)) |
-| Release | a person [approves with one step](/running#releases) and partition does the merge; the workflows of the repository publish and partition [follows that run](/flow#the-release-run) | |
-| Installation | a person runs [`partition update --restart`](/running#update-with-one-command) on each machine, which exchanges the running processes and puts a bad version back | |
+| Candidate and test | the workflows of a repository with a [`release` section](/configuration#releases) [build a candidate](/releases#a-release-candidate) and a session [tries it](/flow#the-test-of-a-candidate); its [faults become issues](/flow#faults-and-the-loop), which a person marks as ready | partition marks such faults as ready within limits ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)) |
+| Release | a person [approves with one step](/releases#releases) and partition does the merge; the workflows of the repository publish and partition [follows that run](/flow#the-release-run) | |
+| Installation | a person runs [`partition update --restart`](/updating#update-with-one-command) on each machine, which exchanges the running processes and puts a bad version back | |
 | Compare the figures | a person runs the report on [two periods](/report#compare-two-periods) and judges | |
 
 The loop is not for partition alone: observing, candidates and releases are for every repository partition delivers.

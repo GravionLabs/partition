@@ -60,7 +60,7 @@ These rules are:
 - The request carries the title and the SHA-256 of the body that were shown. When GitHub has another title or text, nothing is recorded or written, and the app shows the new text.
 - One request hands over one issue. There is no "hand over all".
 - The answer says whether the mark is written or still to be written, and what still holds the issue back: a skip label, an open blocker, a `Requires:` line. The handover removes no skip label.
-- It works during a [pause](../running.md#pause) too. The issue is accepted and its sessions wait.
+- It works during a [pause](../queue.md#pause) too. The issue is accepted and its sessions wait.
 
 ### To the refinement
 

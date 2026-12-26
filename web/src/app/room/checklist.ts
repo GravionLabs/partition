@@ -32,7 +32,7 @@ type Reach = ReadReachable | 'no_github' | 'failed' | null;
 
 /**
  * The steps from a new instance to its first delivery, each with what the app can read of it
- * (docs/running.md, "First steps"). The grant and the accept label are not readable.
+ * (docs/web-app.md, "First steps"). The grant and the accept label are not readable.
  */
 @Component({
   selector: 'app-checklist',
@@ -188,7 +188,7 @@ type Reach = ReadReachable | 'no_github' | 'failed' | null;
                 <p>Not read yet, so what waits there is unknown: {{ unread().join(', ') }}.</p>
               }
               <p class="links">
-                <app-doc-link name="docs/running.md" section="mark-an-issue-as-ready" label="Guide: mark an issue as ready" />
+                <app-doc-link name="docs/items.md" section="mark-an-issue-as-ready" label="Guide: mark an issue as ready" />
               </p>
             }
           }

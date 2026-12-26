@@ -49,7 +49,7 @@ The worker announces its name, its tags, its harnesses with their accounts, its 
 }
 ```
 
-`version` is optional: the version of the worker's binary, 1 to 64 characters without control characters; another one is an invalid message. A worker that sends none is shown as unknown. A dispatcher that does not know the field ignores it ([order of an update](running.md#update)).
+`version` is optional: the version of the worker's binary, 1 to 64 characters without control characters; another one is an invalid message. A worker that sends none is shown as unknown. A dispatcher that does not know the field ignores it ([order of an update](updating.md#update)).
 
 The answer names the user and the worker the token belongs to:
 
@@ -136,7 +136,7 @@ A key that is left out is not set. `revision` changes with every change of the d
 
 ## pull
 
-The worker says how many slots are free and, per harness account, whether it is at its limit. `resets_at` is required when `at_limit` is true. The dispatcher gives out no job while the worker runs as many sessions as it may: its registered slots, or a lower [limit of them](running.md#limit-the-slots-of-a-worker), set by hand or by the [schedule](configuration.md#schedule-of-the-slots). `free_slots` does not know that limit, and no message changed for it.
+The worker says how many slots are free and, per harness account, whether it is at its limit. `resets_at` is required when `at_limit` is true. The dispatcher gives out no job while the worker runs as many sessions as it may: its registered slots, or a lower [limit of them](queue.md#limit-the-slots-of-a-worker), set by hand or by the [schedule](configuration.md#schedule-of-the-slots). `free_slots` does not know that limit, and no message changed for it.
 
 ```json pull.request
 {
@@ -160,7 +160,7 @@ The worker says how many slots are free and, per harness account, whether it is 
 }
 ```
 
-A dispatcher that does not know `repos` ignores it ([order of an update](running.md#update)).
+A dispatcher that does not know `repos` ignores it ([order of an update](updating.md#update)).
 
 The answer holds no job:
 
@@ -718,7 +718,7 @@ data: {"version":1,"position":131,"time":"2026-12-19T10:01:06Z","type":"step.sta
 
 ## The dispatcher
 
-`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). You start it by hand on `server`, or it [runs there as a service](running.md#run-as-services) of your account.
+`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). You start it by hand on `server`, or it [runs there as a service](services.md#run-as-services) of your account.
 
 ```sh
 partition cert init --host server.lan          # writes dispatcher.crt and dispatcher.key (mode 0600), prints the fingerprint

@@ -1,6 +1,6 @@
 # The image of the dispatcher, with the web app in it. It compiles nothing: the
 # build context holds the finished binary `partition` of a release archive.
-# Build it with scripts/build-image.sh (docs/running.md, "The dispatcher in a
+# Build it with scripts/build-image.sh (docs/container.md, "The dispatcher in a
 # container").
 #
 # The base has the root certificates, the time zones and a user without root
