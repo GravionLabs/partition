@@ -138,14 +138,22 @@ A section that follows another one has `--h-space-6` above its heading.
 - An `h2` is `--h-font-size-lg`, an `h3` `--h-font-size-md`.
 - A heading is in the words of the thing it shows. A count beside it is secondary text.
 
+## The frame
+
+The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a style of `app.ts` adds what the layout has no place for and changes none of these.
+
+- The top bar has the breadcrumb at its left: home, the entry of the navigation, then the thing the page shows (`trail.ts`). Every entry but the last is a link that keeps the query of the address. It is one line: a long name is shortened.
+- The search of the app is at the top of the navigation, also when it is collapsed or a drawer.
+- The entries of the navigation are in sections that close: Work, Factory, Insight. Control room on top and Settings at the end stand alone. A new page gets its section in `palette/pages.ts`.
+
 ## Header of a page
 
 - Every page starts with `hx-page-header`. Two have none: the settings, whose view of Helix brings its own titles, and the views without a state (sign-in, unreachable), which have no frame.
 - A page of the navigation has its name there as `title` and, as `subtitle`, the question it answers ("What needs a person?").
-- A page below another one (an item) has the name of its thing as `title` and the way back as `breadcrumb`.
+- A page below another one (an item, a flow) has the name of its thing as `title`. The way back is in the breadcrumb of the top bar, never above the title: no page header has a `breadcrumb`.
 - The actions of the page are in `hxPageActions` of the header. Facts about the thing stand below the header as tags, not in the subtitle.
 - A filter of the page is in `hxPageActions` of the header, in a `div` with the class `page-actions` together with the actions, or in the heading of the column it filters. Several are side by side, each an `app-filter-select`; on a narrow page each has a line, with labels and selects aligned.
-- A page is named once: its header says its name, and the top bar does not repeat it. No breadcrumb ends with the title.
+- A page is named once: its header is the one heading with its name, and the top bar has no title. The breadcrumb of the top bar says where the page stands, not what it is called: its last entry may be the word of the title.
 - A table with pages is at most as high as the window: its rows scroll within it, between its headings and its page buttons. On a narrow page, where a row is a block, the page scrolls.
 
 ## A page at 400 px
