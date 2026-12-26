@@ -104,6 +104,14 @@ Names: command line "Handed over" in `partition status`; protocol the step `hand
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
+### Idle instance
+
+The instance is idle when nothing runs although a worker has a free slot, because all that is released waits for a person or for a blocker ([running.md](docs/running.md#idle-instance)).
+
+Names: command line "Idle since" in `partition status`; protocol `idle` of the state, the events `instance.idle_started` and `instance.idle_ended`, the reason `idle`; labels none; web app "Idle".
+
+_Avoid_: stalled, stuck
+
 ### Handover code
 
 A handover code is the word from a closed list that names the kind of the reason of a handover.
@@ -311,6 +319,14 @@ A session is one run of a coding agent on a worker, which does one job.
 Names: command line "running" in `partition status`; protocol `session` and the events of a session; labels none; web app "session" (its sign-in also speaks of a session).
 
 _Avoid_: run (of a workflow), agent, task
+
+### Session mark
+
+A session mark is the variable in the environment of a session that names the worker, its run, the job and the lease, by which the worker [ends what the session left](docs/worker.md#what-a-session-leaves-behind).
+
+Names: command line none; protocol none; labels none; web app none. The environment has `PARTITION_SESSION_MARK`.
+
+_Avoid_: tag, marker (that is the `.cleanup` file of a worktree)
 
 ### Share
 

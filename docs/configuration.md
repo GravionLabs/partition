@@ -638,6 +638,7 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | `refinement` | the [collecting issue](github-app.md#the-collecting-issue) of a refine run was written; `number` is that of the collecting issue and `questions` the number of open questions |
 | `worker_silent` | a worker that was not seen for 10 minutes holds a lease or has a job waiting for it; the item is that of the lease, else of the oldest such job |
 | `worker_back` | that worker is seen again |
+| `idle` | the [instance is idle](running.md#idle-instance): nothing runs although workers have free slots; `number` and `url` are those of the item that holds up the most, and there is no title |
 | `secret_scanning` | a repository with [`secret_scanning`](github-app.md#secret-scanning-alerts) has new secret scanning alerts; there is no `number`, and `url` is the list of the alerts |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
 | `test` | `partition notify test` |

@@ -103,6 +103,10 @@ Every page says its name once, in its header; the repository filter and the othe
 
 An item whose merge waits for a red base says **Waits for the red base of owner/repo.**, in **Waiting** here and on the [board](#the-board). Once the base is green, the reason and the row and the text in the status bar go by themselves: at once for a token of everything, which gets the event, else with the next read of the state.
 
+#### The idle instance
+
+While the [instance is idle](running.md#idle-instance), **Idle** stands at the head of the lists, also above the checklist: since when, and a list of the items that hold up released issues, those that hold up the most first, each with **Handed over**, **Not released** or **Merged but still open** and how many issues it holds up. A row opens the page of the item, and on GitHub what is no item. The repository filter narrows the list, not the heading: the idle time is that of the instance. It goes without a reload when the idle time ends.
+
 #### The order under Waiting
 
 **Place 1**, **Place 2** and so on say in which order waiting jobs start when slots get free. A [place](read.md#places-of-the-waiting-jobs) is counted among the jobs of one user that a free slot is all they wait for, in the order a worker that could take every one of them would take them. It is no promise and no estimate of a time: it holds while nothing else starts, ends or arrives, a worker without the tags of place 1 takes a later one, and a change of a priority or of the work in progress changes it. **Waiting** lists the jobs with a place first, by place, and of the same place of several users the oldest first. Everything else follows, [high first and low last](#priority-in-the-web-app), jobs by age before the issues that wait for a blocker. A job that waits for another reason has no place. Places can have gaps, as for a job of a [task](read.md#tasks), which is not listed there, or with the repository filter. A dispatcher of an older version of partition sends no places, and then the whole list has that second order.
@@ -187,13 +191,13 @@ With a period in its address (`/items?since=<time>&until=<time>`) the page `/ite
 
 ### All items
 
-**Items** in the navigation (`/items`) is, without a [period](#the-items-of-a-period) in the address, a table of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used and pull request. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A row opens the [page of the item](#the-page-of-an-item), and going back shows the list as it was. The pull request opens on GitHub in a new tab.
+**Items** in the navigation (`/items`) is, without a [period](#the-items-of-a-period) in the address, a grid ([AG Grid](STYLEGUIDE.md#ag-grid-or-hx-data-table)) of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used and pull request. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A click on a row, or the link of its title, opens the [page of the item](#the-page-of-an-item), and going back shows the same choice. The pull request opens on GitHub in a new tab. The rows scroll without pages, also with some thousand items.
 
-The search and the filters are in the headings of their columns; the repository filter is at the right of the page's header, as on the other pages. The search below **Title** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. The choices below **Step**, **User** and **Priority** filter the list, and **Mine** below **User** leaves the items of your user. The headings stay when nothing fits. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. The table shows 50 rows at a time.
+The search and the filters are in the headings of their columns; the repository filter is at the right of the page's header, as on the other pages, and filters the column **Repository**. The search below **Title** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. **Number** and **Pull request** are filtered by the first digits of a number, **Sessions** by the exact count. The choices below **Step**, **User** and **Priority** filter the list, and **Mine** below **User** leaves the items of your user. The headings stay when nothing fits. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. A column is made wider by dragging the edge of its heading and moved by dragging the heading; with the keyboard, on the button that sorts it, **Alt** and an arrow widen it and **Shift** and an arrow move it. Widths and order hold while the page is open and are not part of the address.
 
-Search, filters, sorting and the page of rows are part of the address (`/items?q=login&step=merged&sort=sessions&dir=desc`), so they survive a reload and can be kept as a bookmark. The repository filter is that of the other pages; nothing else of this address is carried to another page. The table is as high as the window leaves it: its rows scroll, and the headings with the filters and the page buttons stay in sight. In a narrow window each row is a block, the column headings, which sort, stand above the rows, and the whole page scrolls.
+Search, filters and sorting are part of the address (`/items?q=login&step=merged&sort=sessions&dir=desc`; the filters of the columns of numbers are `number`, `sessions` and `pull`), so they survive a reload and can be kept as a bookmark. An address of before the rows scrolled may name a page (`page=3`): the grid scrolls to the first row of it, 50 rows a page. The repository filter is that of the other pages; nothing else of this address is carried to another page. In a narrow window each row is a block, the headings, which sort and filter, stand above the grid, and the page scrolls to the rows.
 
-![The list of items of the demo: a table with number, title, repository, user, step, priority, sessions and pull request, with the search and the filters for user, step and priority in the headings of their columns.](https://gravionlabs.github.io/partition/pictures/items-light.png)
+![The list of items of the demo: a grid with number, title, repository, user, step, priority, sessions and pull request, with the search and the filters in the headings of their columns.](https://gravionlabs.github.io/partition/pictures/items-light.png)
 
 The same list [in the dark theme](https://gravionlabs.github.io/partition/pictures/items-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/items-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/items-narrow-dark.png).
 
@@ -217,18 +221,28 @@ The same page [in the dark theme](https://gravionlabs.github.io/partition/pictur
 
 ### The intake
 
-**Intake** in the navigation (`/intake`) lists, per repository, what waits before it can be an [item](../GLOSSARY.md#item): the open [proposals](flow.md#proposals-from-a-report) and the open issues with the accept label that are not accepted, from [`GET /v1/intake`](read.md#intake). The repository filter narrows the page to one. No event of the stream says that the list changed, so the page reads it every 30 s while it is visible.
+**Intake** in the navigation (`/intake`) lists, per repository, what waits before it can be an [item](../GLOSSARY.md#item): the open [proposals](flow.md#proposals-from-a-report) and the open issues with the accept label that are not accepted, from [`GET /v1/intake`](read.md#intake), and below them the other open issues of one repository. The repository filter narrows the page to one. No event of the stream says that the list changed, so the page reads it every 30 s while it is visible.
 
 Each entry has the number and title of the issue (the number alone for one without a title) as a link to GitHub, the reason in words and how long ago the issue was opened, or **Age unknown**. A reason the app does not know is shown as the dispatcher names it.
 
 - A proposal, an issue without a [ready mark](github-app.md#the-ready-mark) and one whose mark is for another text show [`partition issue ready <owner/repo#n>`](running.md#mark-an-issue-as-ready) with a button that copies it. Run it on `server`; it shows the text and asks first.
 - A skip label, an open blocker and a `Requires:` line that is not met show what ends the wait, and no command.
 
-A repository whose issues were not read completely since the dispatcher started is named as such. Without an entry and without such a repository the page says **Nothing waits.** It says when the list cannot be read, and when the dispatcher runs an older version without it. The page shows and links only: it sets no mark.
+A repository whose issues were not read completely since the dispatcher started is named as such. Without an entry and without such a repository the page says **Nothing waits.** It says when the list cannot be read, and when the dispatcher runs an older version without it. A person with the right also [hands an issue over](#hand-an-issue-over) there.
 
 ![The intake of the demo: two repositories with a proposal and an issue without a ready mark, each with the command to copy, and blocked issues.](https://gravionlabs.github.io/partition/pictures/intake-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/intake-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-narrow-dark.png).
+
+#### Hand an issue over
+
+The card **Open issues of** a repository lists the [open issues partition does not have yet](read.md#open-issues), each with number, title, age, labels and whether it waits for the refinement. It is the repository of the filter, or the only one. **Filter by text** looks in number and title, **Label** shows the issues with one label.
+
+**Hand over to partition**, at each of them and beside the command of an entry of the intake, opens a dialog with title and text, control and invisible characters written as `\u{…}`. **Mark as ready** releases that text; **Refine**, only where the refinement is switched on, adds the refine label and says when a run may take the issue. Then the page says what was done: [running](running.md#web-app). A text that changed meanwhile is shown anew, and nothing is handed over. The buttons are there only for a person with [the right](read.md#hand-an-issue-over). The writes are [`POST /v1/ready` and `POST /v1/refine`](read.md#hand-an-issue-over).
+
+![The open issues of a repository of the demo with the filters and the button to hand each over.](https://gravionlabs.github.io/partition/pictures/intake-open-light.png)
+
+The same [in the dark theme](https://gravionlabs.github.io/partition/pictures/intake-open-dark.png), at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-open-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-open-narrow-dark.png), and the dialog [light](https://gravionlabs.github.io/partition/pictures/intake-handover-light.png), [dark](https://gravionlabs.github.io/partition/pictures/intake-handover-dark.png), at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-handover-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-handover-narrow-dark.png).
 
 ### The flows
 

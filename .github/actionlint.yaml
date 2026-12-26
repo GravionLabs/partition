@@ -1,0 +1,7 @@
+# Configuration of actionlint, the job lint-workflows of .github/workflows/ci.yml. Every exception has its reason.
+paths:
+  # GitHub knows concurrency.queue, actionlint 1.7.12 does not yet. Without queue: max a new run cancels the one
+  # that waits for its turn.
+  .github/workflows/release-branch.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

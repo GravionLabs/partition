@@ -7,6 +7,8 @@ package demo
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +18,8 @@ import (
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/github"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -37,6 +41,7 @@ const (
 	eventLoaded   = "demo.loaded"
 	eventBlocked  = "demo.blocked"
 	eventIntake   = "demo.intake"
+	eventOpen     = "demo.open_issue"
 	keyLoaded     = "loaded"
 	keepSeenEvery = 30 * time.Second
 )
@@ -74,11 +79,24 @@ type intake struct {
 	Created time.Time `json:"created_at"`
 }
 
+// openIssue is the payload of eventOpen: an open issue of GitHub, with its
+// text.
+type openIssue struct {
+	Repo    string    `json:"repo"`
+	Number  int       `json:"number"`
+	Title   string    `json:"title"`
+	Body    string    `json:"body"`
+	Labels  []string  `json:"labels"`
+	Created time.Time `json:"created_at"`
+}
+
 // Intake is what the intake of the demo holds beyond its log: in operation the
-// reader of GitHub and the reaction loop keep it in memory.
+// reader of GitHub and the reaction loop keep it in memory, and the open issues
+// are read from GitHub.
 type Intake struct {
 	held      []store.HeldIssue
 	proposals map[store.ItemRef]dispatcher.SeenProposal
+	open      []openIssue
 }
 
 // LoadIntake reads the intake of a loaded demo.
@@ -102,7 +120,44 @@ func LoadIntake(ctx context.Context, s *store.Store) (Intake, error) {
 			Ref: ref, Title: i.Title, CreatedAt: i.Created, ReadAt: ev.Time, Code: i.Code,
 		})
 	}
+	if evs, err = s.RepoEventsSince(ctx, source, eventOpen, time.Time{}); err != nil {
+		return out, err
+	}
+	for _, ev := range evs {
+		var i openIssue
+		if err := json.Unmarshal(ev.Payload, &i); err != nil {
+			return out, fmt.Errorf("demo: event %d: %w", ev.Position, err)
+		}
+		out.open = append(out.open, i)
+	}
 	return out, nil
+}
+
+// OpenIssues returns the open issues of a repository of the demo, as GitHub
+// would; the dispatcher leaves out what partition has.
+func (i Intake) OpenIssues(_ context.Context, repo string) ([]protocol.ReadListedIssue, error) {
+	out := []protocol.ReadListedIssue{}
+	for _, o := range i.open {
+		if o.Repo == repo {
+			out = append(out, protocol.ReadListedIssue{
+				Number: o.Number, Title: o.Title, Labels: append([]string{}, o.Labels...), CreatedAt: o.Created,
+			})
+		}
+	}
+	return out, nil
+}
+
+// OpenIssue returns the text and the labels of an open issue of the demo.
+func (i Intake) OpenIssue(_ context.Context, repo string, number int) (protocol.ReadOpenIssue, []string, error) {
+	for _, o := range i.open {
+		if o.Repo == repo && o.Number == number {
+			sum := sha256.Sum256([]byte(o.Body))
+			return protocol.ReadOpenIssue{
+				Number: number, Title: o.Title, Body: o.Body, BodySHA256: hex.EncodeToString(sum[:]),
+			}, o.Labels, nil
+		}
+	}
+	return protocol.ReadOpenIssue{}, nil, github.ErrNotFound
 }
 
 // HeldOf returns the issues of the repositories that are not accepted; every
@@ -168,12 +223,14 @@ func KeepSeen(ctx context.Context, s *store.Store, log *slog.Logger) {
 
 // repositories are those of the demo, as the store holds them.
 func repositories() []config.Repo {
+	refineAt := "07:00 Europe/Berlin"
 	untried := false
 	release := func() *config.ReleaseSpec {
 		return &config.ReleaseSpec{CandidateWorkflow: "candidate.yml", Test: &untried, Faults: config.FaultsPropose}
 	}
 	return []config.Repo{
-		{Repo: Shop, Base: "main", User: User, Release: release()},
+		// The refinement is switched on for one, so that the demo offers it.
+		{Repo: Shop, Base: "main", User: User, Release: release(), RefineIssues: true, RefineAt: &refineAt},
 		{Repo: Mobile, Base: "main", User: User, Release: release()},
 	}
 }

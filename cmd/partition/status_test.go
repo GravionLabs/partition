@@ -500,3 +500,36 @@ func TestPrintKeptWorktrees(t *testing.T) {
 		t.Errorf("kept worktrees of one repository: %+v", got)
 	}
 }
+
+func TestPrintStatusSaysSinceWhenTheInstanceIsIdle(t *testing.T) {
+	now := time.Date(2026, 12, 26, 4, 0, 0, 0, time.UTC)
+	state := protocol.ReadState{ReadAt: now, Idle: &protocol.ReadIdle{Since: now.Add(-time.Hour), Holders: []protocol.ReadIdleHolder{
+		{Repo: "o/r", Number: 7, Reason: protocol.HolderNotReleased, Holds: 3, Title: "Pay\x1b[2J by card"},
+		{Repo: "o/r", Number: 1, Reason: protocol.HolderHandedOver, Holds: 1},
+		{Repo: "o/other", Number: 8, Reason: protocol.HolderMergedOpen},
+	}}}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, out.String(),
+		"Idle since 2026-12-26 03:00Z (1h0m0s ago)", "Holding up (3)",
+		"o/r#7", "not released", "holds up 3", "Pay[2J by card",
+		"o/r#1", "handed over", "holds up 1", "o/other#8", "merged but still open", "holds up 0")
+
+	out.Reset()
+	if err := printStatus(&out, onlyRepo(state, "o/r")); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "o/other") || !strings.Contains(out.String(), "o/r#7") {
+		t.Errorf("one repository:\n%s", out.String())
+	}
+
+	out.Reset()
+	if err := printStatus(&out, protocol.ReadState{ReadAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "Idle") {
+		t.Errorf("not idle:\n%s", out.String())
+	}
+}

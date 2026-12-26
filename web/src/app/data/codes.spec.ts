@@ -2,6 +2,7 @@
 // refused, why an item was handed over, why an issue is not accepted, why a repository cannot be read and why a write is refused. A new code of the Go side without a sentence fails here.
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { handoverRefusals } from "../intake/handover";
 import { intakeSentences } from "../intake/intake";
 import { allowPathsRefusals } from "../item/allowed-paths";
 import { giveBackRefusals } from "../item/give-back";
@@ -54,7 +55,9 @@ function handoverCodes(): string[] {
   expect(list, "no HandoverCodes in handover.go").not.toBeNull();
   const values = constants("internal/flow", "(?:Code|Refused)\\w+");
   return [...list![1].matchAll(/(Code\w+),/g)].map(([, constant]) => {
-    const alias = new RegExp(`\\t${constant} = (Refused\\w+)`).exec(source)?.[1];
+    const alias = new RegExp(`\\t${constant} = (Refused\\w+)`).exec(
+      source,
+    )?.[1];
     const value = values.get(alias ?? constant);
     expect(value, `${constant} has no value`).toBeDefined();
     return value!;
@@ -167,7 +170,21 @@ interface Write {
   sentences: Record<string, string>;
 }
 
+const issueWrite = {
+  from: ["webissue.go", "webwrites.go:decodeBody", "take.go:userOn"],
+  app: "intake/handover-dialog.ts",
+  sentences: handoverRefusals,
+};
+
 const writes: Record<string, Write> = {
+  "/v1/ready": issueWrite,
+  "/v1/refine": issueWrite,
+  // A read that is refused in words too; the list of the open issues is the same file.
+  "/v1/open-issue": {
+    from: ["openissues.go"],
+    app: "intake/handover-dialog.ts",
+    sentences: handoverRefusals,
+  },
   "/v1/take-over": {
     from: [
       "takeover.go:takeOverHandler",
@@ -288,24 +305,8 @@ const branches: Record<string, (app: string) => string> = {
   running_sessions: () => "error === 'running_sessions'",
 };
 
-/** Refusals of requests the app does not send. */
-const notSent: string[] = [
-  // /v1/open-issue: no page reads it yet.
-  "no_issue",
-  // /v1/ready and /v1/refine: the app does not hand an issue over yet (#659).
-  "pull_request",
-  "issue_closed",
-  "collecting_issue",
-  "already_item",
-  "issue_changed",
-  "repository_off",
-  "refinement_off",
-  "github_write_failed",
-  "release_ended",
-];
-
 /** Files that refuse requests no page makes yet; the page brings their sentences. */
-const notRead = ["openissues.go", "repocheckweb.go", "webissue.go"];
+const notRead = ["repocheckweb.go"];
 
 describe("the codes of the dispatcher", () => {
   const waits = constants("internal/protocol", "Wait[A-Z]\\w*");
@@ -369,11 +370,7 @@ describe("the codes of the dispatcher", () => {
     expect(merges).toContain("gates");
     const listed = Object.values(writes).flatMap((w) => w.from);
     const sent = new Set(listed.flatMap(codesOf));
-    expect(
-      [...protocolCodes.values()].filter(
-        (c) => !sent.has(c) && !notSent.includes(c),
-      ),
-    ).toEqual([]);
+    expect([...protocolCodes.values()].filter((c) => !sent.has(c))).toEqual([]);
     const files = new Set(listed.map((where) => where.split(":")[0]));
     const refusing = goFiles("internal/dispatcher")
       .filter((file) => read(file).includes("protocol.Refused"))

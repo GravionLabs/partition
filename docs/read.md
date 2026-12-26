@@ -45,7 +45,7 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/report?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [report of the period](#report-of-a-period): its quality and disturbance figures, their rates and its items.
 - **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
 - **`GET /v1/intake`** answers with the [intake](#intake): the open proposals and the issues with the accept label that are not accepted, each with the reason.
-- **`GET /v1/open-issues?repo=<owner/repo>`** answers with the [open issues partition does not have yet](#open-issues), and **`GET /v1/open-issue?repo=<owner/repo>&number=<n>`** with the text of one of them.
+- **`GET /v1/open-issues?repo=<owner/repo>`** answers with the [open issues partition does not have yet](#open-issues), and **`GET /v1/open-issue?repo=<owner/repo>&number=<n>`** with the text of an open issue.
 
 [`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the report of a period or the flows, and answers the tool calls of the Model Context Protocol. With `--write` it also calls the [web listener](#a-signed-in-person), as the signed-in person, for its writes and what they need to read.
 
@@ -604,6 +604,18 @@ The list is what the last read found, by the reader or a webhook of the issue. A
 
 No event says that the list changed: read the state again.
 
+## Idle instance
+
+While the [instance is idle](running.md#idle-instance) the state has `idle`: `since`, when the quiet time began, and `holders`, the items that hold up released issues, those that hold up the most first. Each has `repo`, `number`, `title` when the dispatcher knows it, `reason` and `holds`, the number of released issues it holds up over any number of steps of blockers.
+
+| `reason` | What holds up |
+| :-- | :-- |
+| `handed_over` | an item that is handed over; `holds` is 0 when nothing else waits for it |
+| `not_released` | an open blocker that was not released |
+| `merged_open` | a blocker whose item is merged, while its issue is still open |
+
+A reader gets the holders of the repositories of its user and, without their title, the direct blockers of the blocked issues it sees; with `--all` every one. `idle` is left out while the instance is not idle, also by a dispatcher of an older version of partition. The events `instance.idle_started` and `instance.idle_ended` say that it changed.
+
 ## Repositories that cannot be read
 
 `unreadable_repos` of the state names each repository whose last read by the reader failed, also a read of a single item. It is left out when there is none, also by a dispatcher of an older version of partition. A reader sees those of the repositories of its user, with `--all` every one. Each has `repo`, `code`, `reason`, a fixed sentence without the text of an error, `since`, the first failure in a row, and, for a missing base, `branch`.
@@ -661,13 +673,15 @@ A reader sees the repositories of its user, with `--all` every one, in `issues` 
 
 `GET /v1/open-issues?repo=<owner/repo>` lists the open issues of one repository that partition does not have yet, so that a person can read one before handing it over. `GET /v1/open-issue?repo=<owner/repo>&number=<n>` gives the text of one of them. The shapes are [`read-open-issues.schema.json`](../schema/protocol/read-open-issues.schema.json) and [`read-open-issue.schema.json`](../schema/protocol/read-open-issue.schema.json).
 
-Left out, in the list and as a text, are the pull requests and every issue partition has:
+Left out of the list are the pull requests and every issue partition has:
 
 - an item, ended or not
 - an open [proposal](flow.md#proposals-from-a-report), by the event log or by its label
 - a collecting issue of a refine run
 - an issue of the [intake](#intake)
 - an issue with the accept label: it is an item or in the intake, at the latest after the next read of the reader
+
+The text is given of more: also of a proposal and of an issue of the intake, so that a person can read them before [handing them over](#hand-an-issue-over). That of an item, of a collecting issue and of a pull request is not.
 
 The list has `repo`, `read_at`, `refinement`, which says whether the refinement is switched on for the repository, and `issues` by number, each with `number`, `title`, `labels`, `created_at` and `refine`, which says that it has the refine label. The text has `repo`, `number`, `title`, `body`, `body_sha256`, the hash of the [ready mark](github-app.md#the-ready-mark), `read_at` and `refinement`.
 

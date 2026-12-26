@@ -267,8 +267,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		blockedOf, held, unreadableOf = source.BlockedOf, source.HeldOf, source.UnreadableOf
 	}
 	var seenProposal func(string, int) (dispatcher.SeenProposal, bool)
-	// Without GitHub the blocked issues and the intake of a demo are those it
-	// brought in.
+	openReader := openIssues(gh)
+	// Without GitHub the blocked issues, the intake and the open issues of a
+	// demo are those it brought in.
 	if demoed {
 		issues, err := demo.Blocked(ctx, s)
 		if err != nil {
@@ -281,7 +282,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
 		}
-		held, seenProposal = intake.HeldOf, intake.SeenProposal
+		held, seenProposal, openReader = intake.HeldOf, intake.SeenProposal, intake
 	}
 	var tracker dispatcher.Tracker
 	var host dispatcher.CodeHost
@@ -350,7 +351,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			Held:         held, SeenProposal: seenProposal,
 			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
 			ReachableRepositories: reachableRepositories(gh),
-			OpenIssues:            openIssues(gh),
+			OpenIssues:            openReader,
 			Installation:          installations(gh),
 			RepositoryCheck:       repositoryCheckSource(gh, settings),
 			WorkerListener:        workerListener(pair, *listen),

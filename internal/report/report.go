@@ -295,6 +295,9 @@ type Report struct {
 	ConflictFiles []ConflictFile `json:"conflict_files"`
 	// Findings are those of the reviews of the period.
 	Findings Findings `json:"findings"`
+	// Idle is the time of the period in which the instance was idle. It is of
+	// the instance, so no filter for a repository or a reader changes it.
+	Idle IdleTime `json:"idle"`
 	// Rates are derived from the figures above.
 	Rates Rates `json:"rates"`
 	// CommandTime is that of the sessions of the items that started in the
@@ -448,6 +451,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return Report{}, err
 	}
 	if out.grouped, err = groupData(records, period); err != nil {
+		return Report{}, err
+	}
+	if out.Idle, err = buildIdle(records.Idle, period); err != nil {
 		return Report{}, err
 	}
 	out.CommandTime = commandTimes(out.grouped.sessions)

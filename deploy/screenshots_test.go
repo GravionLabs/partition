@@ -135,11 +135,14 @@ func viewport(b *browsertest.Browser, width, height int) {
 const (
 	roomData = `document.querySelectorAll('app-rows li > a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
 	// The marks are done once the person and the settings are read.
-	emptyData  = `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`
-	boardData  = `document.querySelectorAll('app-board a').length > 0`
-	itemsData  = `document.querySelectorAll('app-items-page [data-item]').length > 3`
-	itemData   = `document.querySelectorAll('app-item [data-entry]').length > 3`
-	intakeData = `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`
+	emptyData      = `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`
+	boardData      = `document.querySelectorAll('app-board a').length > 0`
+	itemsData      = `document.querySelectorAll('app-items-page [data-item]').length > 3`
+	itemData       = `document.querySelectorAll('app-item [data-entry]').length > 3`
+	intakeData     = `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`
+	openIssuesData = `document.querySelector('app-open-issues [data-open]') !== null`
+	// The dialog is opened as soon as its button is there, once.
+	handoverData = `(document.querySelector('[role="dialog"]') ? document.querySelector('[role="dialog"] pre') !== null : (document.querySelector('app-open-issues button.hand-over')?.click(), false))`
 	// The diagram is behind a tab, which is opened as soon as it is there. A
 	// narrow page has neither: the app draws the diagram from 48rem on.
 	flowData = `(!matchMedia('(min-width: 48rem)').matches || document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null || (document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`
@@ -168,6 +171,8 @@ var picturePages = []struct {
 	{"items", "/items", itemsData},
 	{"releases", "/releases", releasesData},
 	{"intake", "/intake", intakeData},
+	{"intake-open", "/intake?repo=acme%2Fshop", openIssuesData},
+	{"intake-handover", "/intake?repo=acme%2Fshop", handoverData},
 	{"flow-list", "/flows", flowListData},
 	{"flows", "/flows/default", flowsData},
 	{"workers", "/workers", workersData},
