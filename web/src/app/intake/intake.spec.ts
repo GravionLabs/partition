@@ -27,7 +27,10 @@ async function render(path = '/intake'): Promise<void> {
       appConfig.providers,
       { provide: Session, useValue: new FakeSession() },
       { provide: FETCH, useValue: dispatcher.fetch },
-      { provide: BROWSER, useValue: { href: () => origin + path, assign: () => undefined } },
+      {
+        provide: BROWSER,
+        useValue: { href: () => origin + path, assign: () => undefined },
+      },
     ],
   });
   const fixture = TestBed.createComponent(App);
@@ -129,7 +132,7 @@ describe('the page of the intake', () => {
         'partition issue ready acme/shop#3',
       );
       expect(clean(row(3))).toContain('It shows the text and asks first.');
-      row(3).querySelector<HTMLButtonElement>('.command button')!.click();
+      row(3).querySelector<HTMLButtonElement>('.command [aria-label^="Copy"]')!.click();
       await settle();
       expect(written).toEqual(['partition issue ready acme/shop#3']);
       expect(clean(page().querySelector('.copied')!)).toBe(
@@ -146,7 +149,7 @@ describe('the page of the intake', () => {
     dispatcher.intake = intake([entry(3)]);
     await render();
 
-    row(3).querySelector<HTMLButtonElement>('.command button')!.click();
+    row(3).querySelector<HTMLButtonElement>('.command [aria-label^="Copy"]')!.click();
     await settle();
 
     expect(clean(page().querySelector('.copied')!)).toContain('Copying failed');

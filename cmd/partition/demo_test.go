@@ -217,7 +217,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	server, err := dispatcher.New(dispatcher.Options{
-		Store: s, Held: intake.HeldOf, SeenProposal: intake.SeenProposal,
+		Store: s, Held: intake.HeldOf, SeenProposal: intake.SeenProposal, OpenIssues: intake,
 		Repositories: func() dispatcher.ReadRepositories { return repos.Current() },
 	})
 	if err != nil {
@@ -245,6 +245,37 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	wantIntake := []string{"acme/mobile#47 blocked", "acme/shop#115 blocked", "acme/shop#116 proposal", "acme/shop#117 no_mark"}
 	if !slices.Equal(entries, wantIntake) || len(listed.UnreadRepos) != 0 {
 		t.Errorf("intake: %v, unread %v", entries, listed.UnreadRepos)
+	}
+
+	// The open issues are those partition does not have, and the text of an
+	// issue of the intake is there to be handed over. One repository refines.
+	get := func(path string, out any) {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		request.Header.Set("Authorization", "Bearer "+token)
+		answer := httptest.NewRecorder()
+		server.Handler().ServeHTTP(answer, request)
+		if err := json.Unmarshal(answer.Body.Bytes(), out); err != nil || answer.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, answer.Code, answer.Body)
+		}
+	}
+	for repo, want := range map[string][]int{demo.Shop: {118, 119}, demo.Mobile: {48}} {
+		var open protocol.ReadOpenIssues
+		get(protocol.PathOpenIssues+"?repo="+repo, &open)
+		var numbers []int
+		for _, i := range open.Issues {
+			numbers = append(numbers, i.Number)
+		}
+		if !slices.Equal(numbers, want) || open.Refinement != (repo == demo.Shop) {
+			t.Errorf("open issues of %s: %v, refinement %t", repo, numbers, open.Refinement)
+		}
+	}
+	for _, number := range []int{116, 117, 118} {
+		var text protocol.ReadOpenIssue
+		get(fmt.Sprintf("%s?repo=%s&number=%d", protocol.PathOpenIssue, demo.Shop, number), &text)
+		if text.Title == "" || text.Body == "" {
+			t.Errorf("#%d: %+v", number, text)
+		}
 	}
 
 	// The dispatcher of the demo has no tracker and no code host; it finds

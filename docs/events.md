@@ -239,3 +239,4 @@ These wake no flow.
 | `demo.loaded` | `demo` | `loaded` | empty object | [the demo](running.md), once its data is in | the demo |
 | `demo.blocked` | `demo` | `blocked/<repo>#<n>` | the issue that waits for blockers | the demo | the demo |
 | `demo.intake` | `demo` | `intake/<repo>#<n>` | an issue of the [intake](read.md#intake), with its reason | the demo | the demo |
+| `demo.open_issue` | `demo` | `open/<repo>#<n>` | an open issue with its text, to hand over | the demo | the demo |
