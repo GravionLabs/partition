@@ -38,6 +38,7 @@ A task is a session that delivers no issue; it costs money like any session ([st
 | `learn` | review findings come back and rules against them are wanted; `--since` takes a time, and `--allow-cost` as `observe` |
 | `refine` | one issue is to be checked against the code; it needs `--issue <n>`, writes nothing, and `task show` prints the new text and questions |
 | `project-review` | where the repository stands as a project, what is missing and what comparable projects offer is wanted; its sessions write nothing (with proposals on, each confirmed finding becomes a proposed issue), and `task show` prints the report, which may name a security flaw. It takes several `<owner/repo>`, one task for each, and needs `--allow-cost` once a [cost limit of it](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks) was passed |
+| `onboard` | a repository of the store lacks `AGENTS.md` or a gate in it; it opens one pull request, which the person merges, and lists the labels to create. It needs `--allow-cost` once a [cost limit of it](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks) was passed |
 
 `--cause <text>` names what the task is for, so that the same cause starts one task. `--needs <tag>` asks for a worker with that tag, such as `browser`. Some kinds write issues on GitHub: say which before you ask for the yes.
 

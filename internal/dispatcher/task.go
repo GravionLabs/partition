@@ -39,10 +39,12 @@ type TaskRequest struct {
 	// them, and there Ref is the branch of the session.
 	Base  string
 	Limit int
+	// Lines is flow.TaskRequest.Lines; only flow.KindOnboard has it.
+	Lines []string
 	// AllowCost starts a task past its cost limits, and Now is the clock of
 	// those limits and, of flow.KindObserve, of the day; nil is time.Now. Only
-	// the kinds flow.KindObserve, flow.KindLearn and flow.KindProjectReview
-	// have them.
+	// the kinds flow.KindObserve, flow.KindLearn, flow.KindProjectReview and
+	// flow.KindOnboard have them.
 	AllowCost bool
 	Now       func() time.Time
 	// byRhythm says that a rhythm starts the task: its time, and not the 24
@@ -65,7 +67,7 @@ func StartTask(ctx context.Context, s *store.Store, flows *flow.Registry, reques
 	}
 	task := store.NewTask{
 		Repo: request.Repo, Flow: f.Name(), Version: f.Version(), Cause: request.Cause, Input: request.Input,
-		Needs: request.Needs, PerInput: request.Kind == flow.KindRefine, Ref: request.Ref, Base: request.Base, Limit: request.Limit, Requested: flow.EventTaskRequested, StepNew: flow.StepNew, Ended: flow.TaskSteps(), AllowCost: request.AllowCost,
+		Needs: request.Needs, PerInput: request.Kind == flow.KindRefine, Ref: request.Ref, Base: request.Base, Limit: request.Limit, Lines: request.Lines, Requested: flow.EventTaskRequested, StepNew: flow.StepNew, Ended: flow.TaskSteps(), AllowCost: request.AllowCost,
 	}
 	if request.Given != nil {
 		given, err := json.Marshal(request.Given)
@@ -90,6 +92,8 @@ func StartTask(ctx context.Context, s *store.Store, flows *flow.Registry, reques
 		task.Check = observeLimits(s, request.AllowCost, request.byRhythm, now())
 	case flow.KindLearn:
 		task.Check = learnLimits(s, request.AllowCost, request.byRhythm, now())
+	case flow.KindOnboard:
+		task.Check = onboardLimits(s, request.AllowCost, now())
 	case flow.KindProjectReview:
 		task.Check = projectReviewLimits(s, request.AllowCost, now())
 	}
