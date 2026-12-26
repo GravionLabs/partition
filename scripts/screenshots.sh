@@ -8,7 +8,7 @@
 # the machine. The clock of the demo and of its pages is fixed, so that two runs
 # show the same times.
 # Usage: screenshots.sh [<page>...]
-# The pages are control-room, board, items, releases, intake, flow-list, flows, workers, tasks, dashboard,
+# The pages are control-room, control-room-empty, first-steps, board, items, releases, intake, flow-list, flows, workers, tasks, dashboard,
 # settings, settings-workers, settings-worker, item-handed-over, item-flow and item-merged-by-person; each is taken light and dark, wide and narrow.
 # Without a page all are taken. No other file of the target is written.
 # Needs Docker with Compose, Go, Chrome and, to build the image, Node.js with
@@ -25,7 +25,7 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 # The pages of picturePages in deploy/screenshots_test.go; a test compares them.
-pages="control-room board items releases intake flow-list flows workers tasks dashboard settings settings-workers settings-worker item-handed-over item-flow item-merged-by-person"
+pages="control-room control-room-empty first-steps board items releases intake flow-list flows workers tasks dashboard settings settings-workers settings-worker item-handed-over item-flow item-merged-by-person"
 for name in "$@"; do
 	known=
 	for page in $pages; do
