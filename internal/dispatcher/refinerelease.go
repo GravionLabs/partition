@@ -4,7 +4,8 @@
 // issue the title and text of the version that was shown, the missing
 // blockers, the release (ADR 0009) and the labels, in this order. Every step
 // asks first whether it is done, so an interrupted release is finished later
-// and writes nothing twice. No session takes part.
+// and writes nothing twice. No session takes part. A version with a split is
+// carried out by refinesplit.go.
 
 package dispatcher
 
@@ -61,6 +62,9 @@ type refineReleaseRecord struct {
 	Issue  int      `json:"issue,omitempty"`
 	Reason string   `json:"reason,omitempty"`
 	Skip   []string `json:"skip,omitempty"`
+	// Parts are the issues of the other parts of a split, also of one that was
+	// not released after all.
+	Parts []int `json:"parts,omitempty"`
 }
 
 // refineReleaseIssue is an issue a comment releases, with the version that was
@@ -388,7 +392,13 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 				return fmt.Errorf("event %d: %w", done.Position, err)
 			}
 		} else {
-			skip, err := r.releaseVersion(ctx, set, run, collecting, record.By, position, i)
+			var skip []string
+			var err error
+			if len(i.Text.Parts) > 0 {
+				skip, out.Parts, err = r.releaseSplit(ctx, set, run, collecting, c.ID, record.By, position, i)
+			} else {
+				skip, err = r.releaseVersion(ctx, set, run, collecting, record.By, position, i)
+			}
 			switch {
 			case errors.Is(err, events.ErrRefineRefused):
 				out.Reason = events.RefusedReason(err)
@@ -403,9 +413,23 @@ func (r *Reactor) releaseByComment(ctx context.Context, set ReactorRepositories,
 			}
 			r.log.Info("release of a refined issue", "repo", run.repo, "run", run.number, "issue", i.Number, "left_out", out.Reason)
 		}
+		var parts []string
+		for _, n := range out.Parts {
+			parts = append(parts, "#"+strconv.Itoa(n))
+		}
 		switch {
+		case out.Reason != "" && len(parts) > 0:
+			say = append(say, plain(fmt.Sprintf("#%d is not released: %s. The issues of its other parts stay open: %s.",
+				i.Number, out.Reason, strings.Join(parts, ", "))))
 		case out.Reason != "":
 			say = append(say, plain(fmt.Sprintf("#%d is not released: %s.", i.Number, out.Reason)))
+		case len(parts) > 0:
+			held := ""
+			if len(out.Skip) > 0 {
+				held = fmt.Sprintf(" None of them starts while it has the label `%s`.", strings.Join(out.Skip, "`, `"))
+			}
+			say = append(say, plain(fmt.Sprintf("#%d is released as part 1 of its split, with the other parts %s.%s",
+				i.Number, strings.Join(parts, ", "), held)))
 		case len(out.Skip) > 0:
 			say = append(say, plain(fmt.Sprintf("#%d is released and will not start while it has the label `%s`.",
 				i.Number, strings.Join(out.Skip, "`, `"))))
@@ -515,8 +539,8 @@ func planRelease(run *refineRun, log refineShown, entries []refineEntry, c relea
 			reason = "there is a newer version than the one shown when the comment was written"
 		case open[n]:
 			reason = "it has an open question"
-		case len(e.result.Parts) > 0:
-			reason = "a split is proposed, whose issues partition does not create yet"
+		case len(e.result.Parts) > protocol.MaxRefinementParts:
+			reason = "its split has more than " + strconv.Itoa(protocol.MaxRefinementParts) + " parts"
 		default:
 			record.Issues = append(record.Issues, refineReleaseIssue{Number: n, Version: shown, Text: *e.result})
 			continue
@@ -580,24 +604,36 @@ func (r *Reactor) releaseVersion(ctx context.Context, set ReactorRepositories, r
 				return nil, &refineTrackerError{err}
 			}
 		}
-		now, err := r.refinements.RefinedIssue(ctx, run.repo, i.Number)
-		if err != nil {
-			return nil, &refineTrackerError{err}
-		}
-		err = r.ReleaseIssue(ctx, events.Release{
-			Repo: run.repo, Issue: i.Number, BodySHA256: sum, By: by,
-			Reason:   "released in the collecting issue #" + strconv.Itoa(collecting),
-			NoAccept: hasName(now.Labels, interactiveLabel),
-		})
-		if errors.Is(err, events.ErrReleaseEnded) {
+		if err := r.releaseText(ctx, run, collecting, by, i.Number, sum); err != nil {
 			return nil, err
 		}
-		if err != nil {
-			return nil, &refineTrackerError{err}
-		}
 	}
+	return r.clearRefineLabels(ctx, set, run, i.Number)
+}
+
+// releaseText releases the text with the hash of an issue, without the accept
+// label when a person works on it.
+func (r *Reactor) releaseText(ctx context.Context, run *refineRun, collecting int, by string, number int, sum string) error {
+	now, err := r.refinements.RefinedIssue(ctx, run.repo, number)
+	if err != nil {
+		return &refineTrackerError{err}
+	}
+	err = r.ReleaseIssue(ctx, events.Release{
+		Repo: run.repo, Issue: number, BodySHA256: sum, By: by,
+		Reason:   "released in the collecting issue #" + strconv.Itoa(collecting),
+		NoAccept: hasName(now.Labels, interactiveLabel),
+	})
+	if err != nil && !errors.Is(err, events.ErrReleaseEnded) {
+		return &refineTrackerError{err}
+	}
+	return err
+}
+
+// clearRefineLabels takes the refine label and those of others off a released
+// issue and returns the skip labels it keeps.
+func (r *Reactor) clearRefineLabels(ctx context.Context, set ReactorRepositories, run *refineRun, number int) ([]string, error) {
 	label, clears := set.RefineLabels(run.repo)
-	kept, err := r.refinements.RemoveIssueLabels(ctx, run.repo, i.Number, append([]string{label}, clears...))
+	kept, err := r.refinements.RemoveIssueLabels(ctx, run.repo, number, append([]string{label}, clears...))
 	if err != nil {
 		return nil, &refineTrackerError{err}
 	}

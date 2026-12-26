@@ -265,3 +265,7 @@ func TestNothingOfTheBranchOfThePicturesIsMerged(t *testing.T) {
 		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
 	}
 }
+
+func (h *stubHost) DeleteMergedBranch(context.Context, string, int, string) (string, string, error) {
+	return "", "", nil
+}

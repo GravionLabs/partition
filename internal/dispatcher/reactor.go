@@ -72,6 +72,10 @@ const keyWriteDone = "done/"
 // the dispatcher merged. No flow asks for it: it follows from the merge.
 const writeClose = "close"
 
+// writeDeleteBranch is the kind of the tracker write that deletes the branch
+// of the merged pull request of an item. It is tried by time like a close.
+const writeDeleteBranch = "delete_branch"
+
 // The wait before a failed close is tried again without an event of its item,
 // which a merged item may never get. It doubles with each failure.
 const (
@@ -117,6 +121,12 @@ type CodeHost interface {
 	// Merge merges the pull request only when head is its head, and returns
 	// the commit the merge made.
 	Merge(ctx context.Context, repo string, number int, head, method string) (string, error)
+	// DeleteMergedBranch deletes the head branch of a merged pull request. It
+	// keeps one of another repository, one that is no longer at the merged
+	// commit, the default branch, base, a protected branch and one another
+	// open pull request is from or into, and says why in kept. A branch that is
+	// gone already is no error.
+	DeleteMergedBranch(ctx context.Context, repo string, number int, base string) (branch, kept string, err error)
 }
 
 // Tracker is what the reaction loop writes to the tracker: a handover, its end
@@ -200,6 +210,9 @@ type ReactorOptions struct {
 	// CloseIssues says whether a merge by the dispatcher closes the issue of
 	// the item in this repository; nil closes none.
 	CloseIssues func(repo string) bool
+	// DeleteBranches says whether the branch of the merged pull request of an
+	// item is deleted in this repository; nil deletes none.
+	DeleteBranches func(repo string) bool
 	// ProtectedPaths are the paths protected in a repository on top of the list
 	// of the binary; nil protects none.
 	ProtectedPaths func(repo string) []string
@@ -302,15 +315,17 @@ type Reactor struct {
 	pause         time.Duration
 	log           *slog.Logger
 
-	closeIssues    func(repo string) bool
+	closeIssues func(repo string) bool
+	// deleteBranches is ReactorOptions.DeleteBranches.
+	deleteBranches func(repo string) bool
 	protectedPaths func(repo string) []string
 	closed         func(repo string)
 	// passed is when ProcessAll last ended without an error.
 	passed atomic.Pointer[time.Time]
 	mu     sync.Mutex
-	// retries holds the closes that failed in this process. After a restart
-	// each open close is tried at once.
-	retries map[store.ItemRef]retry
+	// retries holds the writes tried by time that failed in this process, each
+	// kind of an item by itself. After a restart each open one is tried at once.
+	retries map[timedWrite]retry
 	// mergeWaits holds the merges that wait for that of another item, by the
 	// key of their request. After a restart each is read at once.
 	mergeWaits map[string]mergeWait
@@ -382,6 +397,12 @@ type Reactor struct {
 	fault func(ctx context.Context, tx store.Tx) error
 }
 
+// timedWrite names the writes of one kind of an item.
+type timedWrite struct {
+	ref  store.ItemRef
+	kind string
+}
+
 // retry is when a failed write is tried again, and the wait that led there.
 type retry struct {
 	at   time.Time
@@ -396,7 +417,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
-		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, closed: opts.Closed, retries: map[store.ItemRef]retry{}, mergeWaits: map[string]mergeWait{},
+		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos,
 		syncHost:     opts.Sync, onboardHost: opts.Onboard, syncRetries: map[string]retry{},
@@ -600,31 +621,16 @@ func (r *Reactor) processAll(ctx context.Context) error {
 		}
 		pulls = append(pulls, refs...)
 	}
-	drops, err := r.store.OpenWrites(ctx, EventTrackerWrite, flow.ActionCloseRelease, keyWriteDone)
-	if err != nil {
-		return errors.Join(failed, err)
+	var closes []store.ItemRef
+	for _, kind := range []string{
+		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, writeDeleteBranch,
+	} {
+		refs, err := r.store.OpenWrites(ctx, EventTrackerWrite, kind, keyWriteDone)
+		if err != nil {
+			return errors.Join(failed, err)
+		}
+		closes = append(closes, slices.DeleteFunc(refs, func(ref store.ItemRef) bool { return r.writeWaits(ref, kind) })...)
 	}
-	closes, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeClose, keyWriteDone)
-	if err != nil {
-		return errors.Join(failed, err)
-	}
-	unmarks, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeUnmark, keyWriteDone)
-	if err != nil {
-		return errors.Join(failed, err)
-	}
-	closes = append(closes, unmarks...)
-	marks, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeMark, keyWriteDone)
-	if err != nil {
-		return errors.Join(failed, err)
-	}
-	closes = append(closes, marks...)
-	closes = append(closes, drops...)
-	publishes, err := r.store.OpenWrites(ctx, EventTrackerWrite, flow.ActionPublishReport, keyWriteDone)
-	if err != nil {
-		return errors.Join(failed, err)
-	}
-	closes = append(closes, publishes...)
-	closes = slices.DeleteFunc(closes, r.closeWaits)
 	for _, ref := range slices.Concat(open, held, reads, bases, starts, runs, tests, faultWrites, faultReads, pulls, closes) {
 		if !slices.Contains(items, ref) {
 			items = append(items, ref)
@@ -900,7 +906,7 @@ func refuseWrites(kind store.Kind, f flow.Flow, d flow.Decision) error {
 			continue
 		}
 		switch a.Kind {
-		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, flow.ActionPublishReport:
+		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, writeDeleteBranch, flow.ActionPublishReport:
 			return fmt.Errorf("a %s may not %s", kind, a.Kind)
 		}
 	}
@@ -1105,6 +1111,12 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			return err
 		}
 	}
+	// After the close, so that a deletion never holds it up.
+	if item.Ref.Kind == store.KindIssue && d.Step == flow.StepMerged && in.Step != flow.StepMerged && set.DeleteBranches(item.Ref.Repo) {
+		if err := r.requestBranchDeletion(ctx, tx, item.Ref, ev); err != nil {
+			return err
+		}
+	}
 	if f.Name() == flow.KindCandidate && d.Step != in.Step && slices.Contains(flow.TaskSteps(), d.Step) {
 		if err := r.tellRelease(ctx, tx, item.Ref, ev, d); err != nil {
 			return err
@@ -1165,6 +1177,30 @@ func (r *Reactor) closeForPerson(ctx context.Context, tx store.Tx, ref store.Ite
 		return nil
 	}
 	w := write{ID: fmt.Sprintf("write/%s/%s", refused, writeClose), Action: flow.Action{Kind: writeClose, Pull: merged.Pull}}
+	body, err := json.Marshal(w)
+	if err != nil {
+		return err
+	}
+	return r.appendTx(ctx, tx, ref, EventTrackerWrite, w.ID, body)
+}
+
+// requestBranchDeletion asks for the deletion of the branch of the pull
+// request the event reports merged, by the dispatcher or by a person, once per
+// pull request.
+func (r *Reactor) requestBranchDeletion(ctx context.Context, tx store.Tx, ref store.ItemRef, ev *store.Event) error {
+	var merged struct {
+		Pull int `json:"pull"`
+	}
+	if err := json.Unmarshal(ev.Payload, &merged); err != nil {
+		return err
+	}
+	if merged.Pull <= 0 {
+		return nil
+	}
+	w := write{
+		ID:     fmt.Sprintf("write/%s/%s/%d", ref, writeDeleteBranch, merged.Pull),
+		Action: flow.Action{Kind: writeDeleteBranch, Pull: merged.Pull},
+	}
 	body, err := json.Marshal(w)
 	if err != nil {
 		return err
@@ -1302,7 +1338,15 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		// handover that a removal of its label waits for.
 		unmarking := slices.ContainsFunc(writes, func(w write) bool { return w.Action.Kind == writeUnmark })
 		writes = slices.DeleteFunc(writes, func(w write) bool {
-			return !writesDue && (!closeDue || (!timed(w.Action.Kind) && (!unmarking || w.Action.Kind != flow.ActionHandover)))
+			switch {
+			case writesDue:
+				return false
+			case !closeDue:
+				return true
+			case timed(w.Action.Kind):
+				return r.writeWaits(ref, w.Action.Kind)
+			}
+			return !unmarking || w.Action.Kind != flow.ActionHandover
 		})
 		// A merge that waits for another one is no work of this pass, or the
 		// passes of the item would not end.
@@ -1486,16 +1530,24 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			}
 			var failure error
 			withheld := false
-			if w.Action.Kind == flow.ActionPublishReport {
+			outcome := map[string]any{"id": w.ID, "kind": w.Action.Kind}
+			switch w.Action.Kind {
+			case flow.ActionPublishReport:
 				withheld, failure = r.publish(ctx, ref, w.Action)
-			} else {
+			case writeDeleteBranch:
+				branch, kept, err := r.deleteBranch(ctx, set, ref, w.Action.Pull)
+				failure = err
+				if kept != "" {
+					r.log.Info("branch kept", "item", ref.String(), "pull", w.Action.Pull, "branch", branch, "reason", kept)
+					outcome["branch"], outcome["kept"] = branch, kept
+				}
+			default:
 				failure = r.write(ctx, ref, w.Action)
 			}
-			outcome := map[string]any{"id": w.ID, "kind": w.Action.Kind}
 			typ, key := EventTrackerWriteDone, keyWriteDone+w.ID
 			unlabeled = unlabeled || (failure != nil && w.Action.Kind == flow.ActionHandover)
 			if timed(w.Action.Kind) {
-				r.closeTried(ref, failure)
+				r.writeTried(ref, w.Action.Kind, failure)
 			}
 			if failure != nil {
 				r.log.Warn("tracker write failed", "item", ref.String(), "kind", w.Action.Kind, "error", failure)
@@ -1528,25 +1580,38 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 	return ran, err
 }
 
-// closeWaits reports whether the close of an item failed and its wait is not
-// over.
-func (r *Reactor) closeWaits(ref store.ItemRef) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.now().Before(r.retries[ref].at)
+// deleteBranch deletes the branch of a merged pull request, unless the setting
+// was switched off since the write was asked for.
+func (r *Reactor) deleteBranch(ctx context.Context, set ReactorRepositories, ref store.ItemRef, pull int) (string, string, error) {
+	switch {
+	case !set.DeleteBranches(ref.Repo):
+		return "", "delete_branches is off", nil
+	case r.host == nil:
+		return "", "", errNoCodeHost
+	}
+	return r.host.DeleteMergedBranch(ctx, ref.Repo, pull, set.Base(ref.Repo))
 }
 
-// closeTried sets the wait after a failed close, and forgets it after one that
-// is done.
-func (r *Reactor) closeTried(ref store.ItemRef, failure error) {
+// writeWaits reports whether a write of the kind of an item failed and its wait
+// is not over.
+func (r *Reactor) writeWaits(ref store.ItemRef, kind string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.now().Before(r.retries[timedWrite{ref, kind}].at)
+}
+
+// writeTried sets the wait after a failed write, and forgets it after one that
+// is done.
+func (r *Reactor) writeTried(ref store.ItemRef, kind string, failure error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := timedWrite{ref, kind}
 	if failure == nil {
-		delete(r.retries, ref)
+		delete(r.retries, key)
 		return
 	}
-	wait := min(max(2*r.retries[ref].wait, closeRetry), closeRetryMax)
-	r.retries[ref] = retry{at: r.now().Add(wait), wait: wait}
+	wait := min(max(2*r.retries[key].wait, closeRetry), closeRetryMax)
+	r.retries[key] = retry{at: r.now().Add(wait), wait: wait}
 }
 
 // mergeRequest is the payload of item.merge_requested: the merge action and

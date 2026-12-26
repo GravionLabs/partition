@@ -716,6 +716,26 @@ export interface ReadReachable {
   read_at: string;
 }
 
+/** The answer of GET /v1/github/repository-check: what a repository lacks to be delivered. */
+export interface ReadRepositoryCheck {
+  version: number;
+  repo: string;
+  /** The branch that was checked; empty when the default branch was not read. */
+  base: string;
+  /** The required lines first. */
+  lines: {
+    requirement: string;
+    /** Delivery needs it; else the line is advice. */
+    required: boolean;
+    state: 'yes' | 'no' | 'unknown';
+    /** Why the state is not `yes`, what to do and the link; absent on `yes`. */
+    reason?: string;
+    do?: string;
+    doc?: string;
+  }[];
+  read_at: string;
+}
+
 /** The answer of GET /v1/flows: the registered flows and the routes that lead to them. */
 export interface ReadFlows {
   version: number;

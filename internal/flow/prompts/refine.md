@@ -22,7 +22,7 @@ Compare every claim of the text with the base: each file and symbol it names, wh
 - "blockers": every issue that has to be done first, as `#12` or `owner/repo#12`; none is `[]`.
 - "size": "S", "M" or "L".
 - "same_files": the open issues (`gh issue list --repo {repo} --state open --limit 500 --json number,title,body`) that will change the same files, by their `Touches:` line or their text; not the issue itself.
-- "parts": only when the issue should be split, at least two, each with title, body and blockers; a part that waits for an earlier one names it as `part 1`. A "fine" issue has none.
+- "parts": only when the issue should be split, at least 2 and at most 6, each with title, body and blockers; a part that waits for an earlier one names it as `part 1`. A release writes the first part into the issue, so it replaces the text, and creates each other part as an issue of its own: each body stands alone. A part that waits for no other part also waits for "blockers". A "fine" issue has none.
 - "questions": at most 10, each with the question, at least two options, "recommendation" as the number of the option you recommend (from 1) and the "reason" for it. The body is the text your recommendations give.
 
 In no text of the result write a ready mark (an HTML comment that begins with `ready:`), a mark of partition (an HTML comment that begins with `partition`) or a line that begins with `/release`, also not as a quotation or an example: such a result is refused.

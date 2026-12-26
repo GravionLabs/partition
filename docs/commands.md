@@ -250,6 +250,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--accept-label <label>` | the accept label of the repository |
 | `--skip-labels <a,b>` | the skip labels of the repository; empty names none |
 | `--close-issues` | close the issue after a merge; default `false` |
+| `--delete-branches` | delete the branch of a merged pull request of an item; default `true`, `--delete-branches=false` switches it off |
 | `--flaky-issues` | create an issue for a flaky check; default `false` |
 | `--red-base-issues` | look into a base that turns red; default `false` |
 | `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
