@@ -202,7 +202,8 @@ func (st rhythmState) due(kind string, r config.RepoRhythm, now time.Time) time.
 		}
 	}
 	for _, t := range st.tasks {
-		if !strings.EqualFold(t.Ref.Repo, r.Repo) {
+		// A pattern's observation is about its pattern and moves no rhythm.
+		if !strings.EqualFold(t.Ref.Repo, r.Repo) || patternStarted(t.Cause) {
 			continue
 		}
 		if t.Step == flow.StepDone {
@@ -350,7 +351,7 @@ func (r *Reactor) startRhythm(ctx context.Context, kind string, of rhythmKind, r
 	slices.SortStableFunc(due, func(a, b candidate) int { return a.due.Compare(b.due) })
 	running := ""
 	for _, t := range st.tasks {
-		if _, ok := rhythmStarted(t); ok && !taskEnded(t.Step) {
+		if _, ok := rhythmStarted(t); (ok || patternStarted(t.Cause)) && !taskEnded(t.Step) {
 			running = t.Ref.String()
 		}
 	}
@@ -370,7 +371,7 @@ func (r *Reactor) startRhythm(ctx context.Context, kind string, of rhythmKind, r
 			continue
 		}
 		if code == "" && running != "" {
-			code, reason = protocol.RhythmWaiting, "it waits until "+running+", which a rhythm started, has ended"
+			code, reason = protocol.RhythmWaiting, "it waits until "+running+", which the dispatcher started by itself, has ended"
 		}
 		if code == "" && of.base != nil && r.rhythmHost == nil {
 			code, reason = protocol.RhythmUnread, "the dispatcher does not read GitHub"

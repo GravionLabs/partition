@@ -391,6 +391,7 @@ const elsewhere = [
     'rhythm.noted',
     'check.flaky_reported',
   ],
+  ...['pattern.noticed', 'pattern.commented', 'issue.waiting'],
   ...['milestones.judged'],
   ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
   ...['code_scanning.read', 'code_scanning.due', 'code_scanning.reported'],

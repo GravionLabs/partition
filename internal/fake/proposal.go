@@ -58,6 +58,31 @@ func (t *Tracker) CreateProposal(_ context.Context, repo string, p events.NewPro
 	return number, nil
 }
 
+// CommentProposal keeps the comment, once per mark.
+func (t *Tracker) CommentProposal(_ context.Context, repo string, number int, mark, body string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	text := mark + "\n" + body
+	if slices.ContainsFunc(t.comments[number], func(c string) bool { return strings.HasPrefix(c, mark) }) {
+		return nil
+	}
+	if t.comments == nil {
+		t.comments = map[int][]string{}
+	}
+	t.comments[number] = append(t.comments[number], text)
+	return nil
+}
+
+// ProposalComments returns the comments on a proposal.
+func (t *Tracker) ProposalComments(number int) []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.comments[number])
+}
+
 // Created returns the proposals so far, in order.
 func (t *Tracker) Created() []Proposal {
 	t.mu.Lock()

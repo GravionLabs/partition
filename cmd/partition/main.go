@@ -177,6 +177,7 @@ Commands:
                                  --delete-branches,
                                  --flaky-issues, --red-base-issues,
                                  --dependency-issues, --proposals,
+                                 --observe-patterns,
                                  --code-scanning-issues, --code-scanning-severity,
                                  --code-scanning-days, --code-scanning-label,
                                  --secret-scanning-alerts,

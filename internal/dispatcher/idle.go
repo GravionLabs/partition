@@ -8,6 +8,7 @@ package dispatcher
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -116,6 +117,7 @@ func (s *Server) followIdle(ctx context.Context) error {
 	}
 	idle := store.Idle{Since: s.idle.quietSince.UTC(), Session: activity.LastSession}
 	idle.Repo, idle.Number = judged.most(state)
+	idle.HoldsMost = holdsMost(idleHolders(state))
 	if err := s.store.StartIdle(ctx, idle); err != nil {
 		return err
 	}
@@ -187,6 +189,22 @@ func (j idleJudgement) most(state protocol.ReadState) (string, int) {
 		return state.BlockedIssues[0].Repo, state.BlockedIssues[0].Number
 	}
 	return "", 0
+}
+
+// holdsMost is the repository whose holders hold up the most released issues
+// together, the first by name of equal ones; empty when none holds one up.
+func holdsMost(holders []protocol.ReadIdleHolder) string {
+	sums := map[string]int{}
+	for _, h := range holders {
+		sums[h.Repo] += h.Holds
+	}
+	best := ""
+	for _, repo := range slices.Sorted(maps.Keys(sums)) {
+		if sums[repo] > sums[best] {
+			best = repo
+		}
+	}
+	return best
 }
 
 // waitsForPerson says that the item waits for a person: handed over, not inactive,

@@ -79,8 +79,10 @@ type Tracker struct {
 
 	mu     sync.Mutex
 	writes []Write
-	labels map[store.ItemRef][]string
-	closed map[store.ItemRef]bool
+	// comments are those of the proposals, by number.
+	comments map[int][]string
+	labels   map[store.ItemRef][]string
+	closed   map[store.ItemRef]bool
 	// waiting maps an item to the open one that blocks it.
 	waiting map[store.ItemRef]store.ItemRef
 	// flaky holds the open issue of each check of a repository.

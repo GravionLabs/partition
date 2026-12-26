@@ -1018,6 +1018,17 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('Refine proposals of project reviews');
   });
 
+  it('switches the observation of patterns on', async () => {
+    await openShop();
+
+    box('observe_patterns').click();
+    await press('Save switches', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({ value: { observe_patterns: true } });
+    expect(text(sheet())).toContain('Observe patterns of disturbances');
+  });
+
   it('saves how many items may be in work, also none', async () => {
     await openShop();
 

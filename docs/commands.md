@@ -261,6 +261,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--secret-scanning-alerts` | notify new secret scanning alerts and count the open ones; default `false`; needs `--config` to switch on |
 | `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` and `--secret-scanning-alerts` |
 | `--proposals` | write proposals as issues; default `false` |
+| `--observe-patterns` | a pattern of disturbances starts an observation and leads to one proposal; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
 | `--open-items-limit <n>` | how many items may be in work before no new one is started, 0 to 100; `0` starts none; default no limit |
 | `--refine-proposals` | proposals of project reviews get the refine label and `pbi`; default `false` |

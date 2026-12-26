@@ -35,3 +35,10 @@ func TestProposalsAreOffUnlessARepositorySetsThem(t *testing.T) {
 		}
 	}
 }
+
+func TestARepositoryAsksForPatternsByItself(t *testing.T) {
+	f := &File{Repos: []Repo{{Repo: "o/a", ObservePatterns: true}, {Repo: "o/b", Proposals: true}}}
+	if got := f.PatternRepositories(); !slices.Equal(got, []string{"o/a"}) {
+		t.Errorf("got %v", got)
+	}
+}

@@ -60,7 +60,10 @@ func (l *lateProposals) CreateProposal(ctx context.Context, repo string, p event
 func newProposeEnv(t *testing.T, opts ReactorOptions) *proposeEnv {
 	t.Helper()
 	issues := &lateProposals{}
-	opts.TaskPolicy, opts.Proposals = configured, issues
+	if opts.TaskPolicy == nil {
+		opts.TaskPolicy = configured
+	}
+	opts.Proposals = issues
 	if opts.ProposalRepos == nil {
 		opts.ProposalRepos = []string{repo}
 	}

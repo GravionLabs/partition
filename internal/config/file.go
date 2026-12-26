@@ -195,6 +195,10 @@ type Repo struct {
 	// report of a watching session and each confirmed finding of a published
 	// report, without releasing it.
 	Proposals bool `yaml:"proposals" json:"proposals"`
+	// ObservePatterns makes the dispatcher notice a pattern of conflicts, red
+	// bases and idle times, start one observe task about it and write one
+	// proposal from its report.
+	ObservePatterns bool `yaml:"observe_patterns" json:"observe_patterns,omitempty"`
 	// ReviewProposalsLimit is the most open proposals of project reviews,
 	// which Proposals writes too; nil is DefaultReviewProposalsLimit.
 	ReviewProposalsLimit *int `yaml:"review_proposals_limit" json:"review_proposals_limit,omitempty"`
@@ -1186,6 +1190,18 @@ func (f *File) RedBaseRepositories() []string {
 	var names []string
 	for _, r := range f.Repos {
 		if r.RedBaseIssues {
+			names = append(names, r.Repo)
+		}
+	}
+	return names
+}
+
+// PatternRepositories returns the names of the repositories with
+// observe_patterns.
+func (f *File) PatternRepositories() []string {
+	var names []string
+	for _, r := range f.Repos {
+		if r.ObservePatterns {
 			names = append(names, r.Repo)
 		}
 	}
