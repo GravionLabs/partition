@@ -6,6 +6,7 @@ import {
   output,
 } from "@angular/core";
 import { RouterLink } from "@angular/router";
+import { HxEmptyState, HxSkeleton } from "@gravionlabs/helix-ui";
 import { Ago } from "../room/ago";
 import { number } from "../room/format";
 import { More, Prose } from "../room/reason";
@@ -15,16 +16,31 @@ import { logSearch } from "./logs";
 import { SessionDetails } from "./session-details";
 import type { Entry, Session } from "./timeline";
 
-/** The entries of the timeline, under the days they happened on. */
+/**
+ * The entries of the timeline, under the days they happened on; before them the loading state, or
+ * the empty state when there are none.
+ */
 @Component({
   selector: "app-timeline-entries",
-  imports: [Ago, More, Prose, RouterLink, SessionDetails],
+  imports: [
+    Ago,
+    HxEmptyState,
+    HxSkeleton,
+    More,
+    Prose,
+    RouterLink,
+    SessionDetails,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     itemText,
     `
       :host {
         display: block;
+      }
+      .reading {
+        display: grid;
+        gap: var(--h-space-3);
       }
       h3 {
         /* The global style takes the margin of a first child, and the first day is one here. */
@@ -64,6 +80,20 @@ import type { Entry, Session } from "./timeline";
     `,
   ],
   template: `
+    @if (loading()) {
+      <div class="reading" role="status">
+        <span class="unseen">Reading what happened …</span>
+        @for (entry of [1, 2, 3]; track entry) {
+          <hx-skeleton height="4rem" />
+        }
+      </div>
+    } @else if (!entries().length) {
+      <hx-empty-state
+        icon="pi pi-history"
+        [headingLevel]="3"
+        title="Nothing happened yet."
+      />
+    }
     @for (group of days(); track group.key) {
       <h3>{{ group.day }}</h3>
       <ol class="timeline">
@@ -159,6 +189,8 @@ import type { Entry, Session } from "./timeline";
 })
 export class TimelineEntries {
   readonly entries = input.required<Entry[]>();
+  /** Whether the history is still being read for the first time. */
+  readonly loading = input(false);
   /** The repository of the item. */
   readonly repo = input.required<string>();
   readonly now = input.required<number>();

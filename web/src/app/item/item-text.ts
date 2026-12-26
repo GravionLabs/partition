@@ -10,4 +10,13 @@ export const itemText = `
   p {
     margin: 0.25rem 0;
   }
+  /* Read out, not shown. */
+  .unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 `;

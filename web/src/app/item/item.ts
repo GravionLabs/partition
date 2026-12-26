@@ -16,9 +16,7 @@ import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router } from "@angular/router";
 import {
   HxButton,
-  HxEmptyState,
   HxPageHeader,
-  HxSkeleton,
   HxTab,
   HxTabList,
   HxTabs,
@@ -59,9 +57,7 @@ const address = /^(job|event)-\d+$/;
     AllowedPathsOfItem,
     FlowDiagram,
     HxButton,
-    HxEmptyState,
     HxPageHeader,
-    HxSkeleton,
     HxTab,
     HxTabList,
     HxTabs,
@@ -112,19 +108,6 @@ const address = /^(job|event)-\d+$/;
       }
       h2 {
         font-size: 1.125rem;
-      }
-      .reading {
-        display: grid;
-        gap: var(--h-space-3);
-      }
-      /* The tab shows the name already; the heading stays for a screen reader. */
-      .unseen {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        margin: 0;
-        overflow: hidden;
-        clip-path: inset(50%);
       }
     `,
   ],
@@ -209,22 +192,10 @@ const address = /^(job|event)-\d+$/;
           [attr.aria-labelledby]="drawn() ? tabs.tabId('timeline') : 'timeline'"
           [hidden]="view() !== 'timeline'"
         >
+          <!-- The tab shows the name already; the heading stays for a screen reader. -->
           <h2 id="timeline" [class.unseen]="drawn()">Timeline</h2>
-          @if (history.status() === "loading") {
-            <div class="reading" role="status">
-              <span class="unseen">Reading what happened …</span>
-              @for (entry of [1, 2, 3]; track entry) {
-                <hx-skeleton height="4rem" />
-              }
-            </div>
-          } @else if (!entries().length) {
-            <hx-empty-state
-              icon="pi pi-history"
-              [headingLevel]="3"
-              title="Nothing happened yet."
-            />
-          }
           <app-timeline-entries
+            [loading]="history.status() === 'loading'"
             [entries]="entries()"
             [repo]="ref().repo"
             [now]="now()"
