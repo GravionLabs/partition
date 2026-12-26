@@ -477,7 +477,7 @@ There is one exception, for the pull request that [resolves the conflict of a re
 
 GitHub lets a token without `workflows` bring a workflow file that another branch of the repository has with the same content to a branch with a push; that it does so for a merge through the API too has not been tried against GitHub. A merge it refuses is a failed merge call, which is tried again and then told to a person.
 
-`PullFiles(repo, pr, facts)` reads the same list for the [protected paths](flow.md#protected-paths) and returns every path, a renamed file with both; GitHub does not count the second read while the pages are unchanged. `NeedsPerson(repo, pr, facts)` reads `GET /repos/{repo}/pulls/{pr}/files` with the read token and gives the reason, which names up to three of the files.
+`PullFiles(repo, pr, facts)` reads the same list for the [protected paths](flow.md#protected-paths) and returns every path, a renamed file with both, and which of them the pull request takes away: a removed file and the old name of a renamed one; GitHub does not count the second read while the pages are unchanged. `NeedsPerson(repo, pr, facts)` reads `GET /repos/{repo}/pulls/{pr}/files` with the read token and gives the reason, which names up to three of the files.
 
 - A renamed file counts with its old and its new path. GraphQL names only the new one, so the files are not a field of the `PullState` query.
 - **Cost**: one REST request per 100 changed files, so one for most merges, and only when the read before the merge found nothing else against it. The number of files comes with `PullState` and costs nothing more. The answers hold the patches and are not cached.

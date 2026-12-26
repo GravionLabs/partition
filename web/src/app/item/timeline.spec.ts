@@ -380,6 +380,8 @@ const elsewhere = [
   ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
   ...['worker.added', 'worker.token_replaced'],
   ...['user.grant_revoked', 'user.disabled', 'user.enabled'],
+  // Of the instance.
+  ...['instance.idle_started', 'instance.idle_ended'],
   ...['worker.removed', 'worker.slots_limited', 'worker.slots_unlimited', 'dispatch.paused'],
   ...[
     'dispatch.unpaused',

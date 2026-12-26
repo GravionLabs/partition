@@ -55,6 +55,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/running.md`      | running the dispatcher and workers           |
 | `docs/web-app.md`      | the web app, its certificates and sign-in    |
 | `docs/tasks.md`        | tasks: sessions that deliver no issue        |
+| `docs/refinement.md`   | guide: refinement and project reviews; a test reads the lines of its example |
 | `docs/report.md`       | the report of a period and its figures       |
 | `docs/commands.md`     | every command and flag, written by hand; tests compare it with usage and flags |
 | `docs/events.md`                       | reference of event types; a test compares it with the sources |

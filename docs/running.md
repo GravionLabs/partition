@@ -903,6 +903,7 @@ partition status --dispatcher https://<server name>:8443 --token-file alice.read
 The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher, the [last good backup](#back-up-the-database) and then these sections, in this order:
 
 - **Paused:** the [pauses](#pause), with since when, who asked and the reason. Only while something is paused.
+- **Holding up:** only while the instance is [idle](#idle-instance), below a line that says since when: the items that hold up released issues, those that hold up the most first, each with its reason (`handed over`, `not released` or `merged but still open`) and how many issues it holds up.
 - **Repositories that cannot be read:** those whose [last read failed](read.md#repositories-that-cannot-be-read), with the code, since when, the reason and, for a missing base, the branch. Only while there is one.
 - **Cost:** the known [cost of the day](#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
 - **Releases:** the open [releases](#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
@@ -1030,9 +1031,21 @@ rm ~/.claude/skills/partition
 
 With the [MCP server](#ask-from-a-coding-agent) added too, the agent reads the state through it.
 
+## Idle instance
+
+The workers are healthy and have free slots, and still nothing runs, because all that is released waits for a person or for a blocker. The dispatcher calls the instance idle when for 15 minutes
+
+- no session ran and no job waited for a worker,
+- a worker with a free slot was seen (its last request is at most 5 minutes old, its user is not disabled), and
+- at least one released issue waits for an open blocker, or one item is handed over and neither inactive nor released again to wait for blockers only.
+
+It is not idle while dispatch is [paused](#pause) for the instance, while the cost limit of the day is reached, while the slots are at 0 by hand or by schedule, or when nothing is released at all. What only waits in a paused repository does not count. In the minutes after a start, when the workers were not seen and the repositories not read yet, an idle time neither begins nor ends.
+
+The log has `instance.idle_started` and `instance.idle_ended` ([events](events.md)). [`partition status`](#read-the-state), [`GET /v1/state`](read.md#idle-instance) and the [start page](web-app.md) say since when, and name what holds up released issues, those that hold up the most first, over any number of steps of blockers. A blocker that is in work, for example one that waits for checks, is not named. With [`notify`](#notifications) one message goes out per idle time, and the next one only after a session ran. The [report](report.md) shows the idle time of a period.
+
 ## Notifications
 
-With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person or a secret scanning alert is new, so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
+With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, a secret scanning alert is new or the [instance is idle](#idle-instance), so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
 
 ```sh
 mkdir -p ~/.config/partition
@@ -1045,6 +1058,7 @@ The message leaves the machine: it names the repository and the number of the it
 - A [conflicting release pull request](flow.md#a-conflicting-release-pull-request) that no session takes on, or whose solution partition does not merge, is told once each, with the reason `release_conflict`.
 - A [collecting issue](github-app.md#the-collecting-issue) of a refine run is told once, when it was first written, with the reason `refinement`: the number and link are those of the collecting issue, and the message names the number of open questions.
 - New [secret scanning alerts](github-app.md#secret-scanning-alerts) of a repository are told with the reason `secret_scanning`: one message for those of one read, with the repository and the link to its list of alerts, and nothing of an alert.
+- An [idle instance](#idle-instance) is told once per idle time with the reason `idle`, the number and link those of the item that holds up the most (if all blockers are in work, of the first released issue that waits). The next message needs a session in between, also after a pause ended the idle time.
 - A handover is told once; a second handover of the same item is a new message. Handovers older than an hour, for example from before the section was added, are not told.
 - A worker is silent when it was not seen for 10 minutes while it holds a lease or a job waits for it. It is told once, and once when it is back. A worker you stopped is told too, as soon as a job waits for it. In the first 10 minutes after a start of the dispatcher no worker counts as silent.
 - At most 10 messages go out in 10 minutes. What is beyond that becomes one `many` message with the number of cases; further cases then wait until the 10 minutes are over. `partition status` shows them all.
@@ -1420,7 +1434,7 @@ Many open pull requests change the same files, and each merge can bring the othe
 
 ## Start a task
 
-This section is on the page [Tasks](tasks.md#start-a-task).
+This section is on the page [Tasks](tasks.md#start-a-task). The guide [Refinement and project reviews](refinement.md) explains how to have issues refined and a project reviewed.
 
 The dispatcher also starts three kinds by itself, on a rhythm a person set per repository with `partition settings repo set`, within the limits of the kind and of the [day](#daily-cost-limit) and not while [paused](#pause): a [project review](configuration.md#rhythm-of-project-reviews) every few weeks, and an [observation and a `learn` task](configuration.md#rhythms-of-observe-and-learn) every few days or weeks. `partition settings repo show` says when each is due and why none starts.
 

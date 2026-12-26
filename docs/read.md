@@ -591,6 +591,18 @@ The list is what the last read found, by the reader or a webhook of the issue. A
 
 No event says that the list changed: read the state again.
 
+## Idle instance
+
+While the [instance is idle](running.md#idle-instance) the state has `idle`: `since`, when the quiet time began, and `holders`, the items that hold up released issues, those that hold up the most first. Each has `repo`, `number`, `title` when the dispatcher knows it, `reason` and `holds`, the number of released issues it holds up over any number of steps of blockers.
+
+| `reason` | What holds up |
+| :-- | :-- |
+| `handed_over` | an item that is handed over; `holds` is 0 when nothing else waits for it |
+| `not_released` | an open blocker that was not released |
+| `merged_open` | a blocker whose item is merged, while its issue is still open |
+
+A reader gets the holders of the repositories of its user and, without their title, the direct blockers of the blocked issues it sees; with `--all` every one. `idle` is left out while the instance is not idle, also by a dispatcher of an older version of partition. The events `instance.idle_started` and `instance.idle_ended` say that it changed.
+
 ## Repositories that cannot be read
 
 `unreadable_repos` of the state names each repository whose last read by the reader failed, also a read of a single item. It is left out when there is none, also by a dispatcher of an older version of partition. A reader sees those of the repositories of its user, with `--all` every one. Each has `repo`, `code`, `reason`, a fixed sentence without the text of an error, `since`, the first failure in a row, and, for a missing base, `branch`.

@@ -1,4 +1,4 @@
-import type { ReadFlows, ReadItem, ReadState, ReadTask, ReadWaitingJob, ReadWorker } from '../data/read';
+import type { ReadFlows, ReadIdleHolder, ReadItem, ReadState, ReadTask, ReadWaitingJob, ReadWorker } from '../data/read';
 import type { PriorityTarget } from '../item/priority';
 import { blockerLinks } from './waits-for';
 
@@ -171,6 +171,31 @@ export function itemRow(
     route: itemPage(e.repo, e.number),
     ...priorityOf(item),
   };
+}
+
+const holderReasons: Record<ReadIdleHolder['reason'], string> = {
+  handed_over: 'Handed over',
+  not_released: 'Not released',
+  merged_open: 'Merged but still open',
+};
+
+/**
+ * What holds up released issues of an idle instance, in the order of the state. `repo` narrows
+ * them, "" is every repository.
+ */
+export function idleRows(state: ReadState, repo: string): Row[] {
+  const items = new Map(state.items.map((i) => [`${i.repo}#${i.number}`, i]));
+  return (state.idle?.holders ?? [])
+    .filter((h) => !repo || h.repo === repo)
+    .map((h) => {
+      const item = items.get(`${h.repo}#${h.number}`);
+      const holds =
+        h.holds === 0 ? '' : ` · holds up ${h.holds} ${h.holds === 1 ? 'issue' : 'issues'}`;
+      return {
+        ...itemRow(h, item, `idle-${h.repo}#${h.number}`, holderReasons[h.reason] + holds, undefined, h.title),
+        ...(item ? {} : { route: undefined, href: issue(h.repo, h.number) }),
+      };
+    });
 }
 
 /**

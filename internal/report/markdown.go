@@ -42,6 +42,7 @@ func (r Report) Markdown(w io.Writer) error {
 		{"Lease losses", fmt.Sprint(t.LeaseLosses)},
 		{"Double takes", fmt.Sprint(t.DoubleTakes)},
 		{"Cost", t.Cost.String()},
+		{"Idle, everything waiting", r.Idle.String()},
 		{"Refused results of lost leases", count(r.RefusedLost)},
 		{"From a GitHub event as read to the lease, median", r.EventToLease.figure(r.EventToLease.Median)},
 		{"From a GitHub event as read to the lease, maximum", r.EventToLease.figure(r.EventToLease.Max)},
