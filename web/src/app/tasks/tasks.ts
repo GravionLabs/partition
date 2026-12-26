@@ -11,6 +11,7 @@ export const kindSentences: Record<string, string> = {
   candidate: "Tries the candidate of a release and reports what works.",
   learn: "Proposes rules for review findings that come back.",
   observe: "Looks at a period and reports what went wrong or cost too much.",
+  onboard: "Opens a pull request with what a repository lacks to be delivered.",
   plan: "Proposes a better text for an issue, compared with the code.",
   "project-review":
     "Reviews the repository as a project; a second session checks the report.",
