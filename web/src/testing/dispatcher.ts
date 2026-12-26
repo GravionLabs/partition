@@ -250,6 +250,8 @@ export class Dispatcher {
   earlier?: ReadTotals;
   /** The report of a period that ended before today, when it differs. */
   earlierReport?: ReadReport;
+  /** Answers of GET /v1/totals that come before the usual one, in order. */
+  readonly totalsAnswers: Answer[] = [];
   /** Answers of GET /v1/report that come before the usual one, in order. */
   readonly reportAnswers: Answer[] = [];
   /** Answers of GET /v1/trends that come before the usual one, in order. */
@@ -512,6 +514,13 @@ export class Dispatcher {
       );
     }
     if (url.pathname === '/v1/totals') {
+      const answer = this.totalsAnswers.shift();
+      if (answer !== undefined) {
+        if (answer instanceof Error) {
+          throw answer;
+        }
+        return answer;
+      }
       const until = Date.parse(url.searchParams.get('until') ?? '');
       return json(this.earlier && until <= Date.now() ? this.earlier : this.figures);
     }

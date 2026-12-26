@@ -329,9 +329,9 @@ const keyboard = `(() => {
 	// what was there before by 3 to 1 (WCAG 2.2, 2.4.13). A fainter change, such
 	// as a border that turns from one gray into another, is not seen.
 	const seen = (focused, rest) => [...focused].some(([at, now]) => contrast(now.rgb, rest.get(at)?.rgb ?? now.under) >= 3);
-	// Of a group that the arrows move in, such as tabs or a tree, Tab reaches one.
-	const member = '[role=tab], [role=radio], [role=menuitem], [role=treeitem], input[type=radio]';
-	const group = (n) => n.closest(member) && (n.closest('[role=tablist], [role=radiogroup], [role=menu], [role=tree], fieldset') ||
+	// Of a group that the arrows move in, such as tabs, a tree or a list of the library, Tab reaches one.
+	const member = '[role=tab], [role=radio], [role=menuitem], [role=treeitem], input[type=radio], .hx-list-row';
+	const group = (n) => n.closest(member) && (n.closest('[role=tablist], [role=radiogroup], [role=menu], [role=tree], hx-list, fieldset') ||
 		(n.matches('input[type=radio][name]') ? n.name : null));
 	let wanted = [];
 	const reached = new Set();

@@ -18,6 +18,8 @@ import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import {
   HxButton,
+  HxEmptyState,
+  HxSkeleton,
   HxMessage,
   HxPageHeader,
   HxStatCard,
@@ -129,7 +131,9 @@ const address = /^(job|event)-\d+$/;
     HandOver,
     HandoverHelp,
     HxButton,
-  HxMessage,
+    HxEmptyState,
+    HxSkeleton,
+    HxMessage,
     HxPageHeader,
     HxStatCard,
     HxTab,
@@ -252,6 +256,10 @@ const address = /^(job|event)-\d+$/;
     }
     h3 {
       font-size: var(--h-font-size-md);
+    }
+    .reading {
+      display: grid;
+      gap: var(--h-space-3);
     }
     ol.timeline {
       margin: 0;
@@ -491,9 +499,18 @@ const address = /^(job|event)-\d+$/;
         >
           <h2 id="timeline" [class.unseen]="drawn()">Timeline</h2>
           @if (history.status() === "loading") {
-            <p role="status">Reading what happened …</p>
+            <div class="reading" role="status">
+              <span class="unseen">Reading what happened …</span>
+              @for (entry of [1, 2, 3]; track entry) {
+                <hx-skeleton height="4rem" />
+              }
+            </div>
           } @else if (!entries().length) {
-            <p>Nothing happened yet.</p>
+            <hx-empty-state
+              icon="pi pi-history"
+              [headingLevel]="3"
+              title="Nothing happened yet."
+            />
           }
           @for (group of days(); track group.key) {
             <h3>{{ group.day }}</h3>

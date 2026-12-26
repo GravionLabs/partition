@@ -158,6 +158,7 @@ import { Workers } from "./workers";
       <div id="needs-list" [hidden]="folds.closed('needs')">
         <app-rows
           [rows]="needs()"
+          label="Needs you"
           empty="Nothing needs you."
           [now]="now()"
           [repos]="filter.named()"
@@ -198,6 +199,7 @@ import { Workers } from "./workers";
               <div id="running-list" [hidden]="folds.closed('running')">
                 <app-rows
                   [rows]="lists.running"
+                  label="Running"
                   empty="Nothing is running."
                   [now]="now()"
                   [repos]="filter.named()"
@@ -219,6 +221,7 @@ import { Workers } from "./workers";
               <div id="waiting-list" [hidden]="folds.closed('waiting')">
                 <app-rows
                   [rows]="lists.waiting"
+                  label="Waiting"
                   empty="Nothing is waiting."
                   [now]="now()"
                   [repos]="filter.named()"
