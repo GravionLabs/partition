@@ -43,7 +43,8 @@ func TestThePromptOfAnOnboardTaskAsksForTheRunOfTheGate(t *testing.T) {
 	policy := DefaultTaskPolicy("owner", "main", KindOnboard)
 	text := policy.Prompt(KindOnboard)
 	for _, want := range []string{"Run the gate, the one you wrote", "also when the gate fails",
-		`heading "Result of the gate"`, "`passed` or `failed`", "at most 50 lines and 4000 characters", "no token, password, key"} {
+		`heading "Result of the gate"`, "`passed` or `failed`", "at most 50 lines and 4000 characters", "no token, password, key",
+		"the time you are stopped at", "10 minutes before that time"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the prompt lacks %q", want)
 		}

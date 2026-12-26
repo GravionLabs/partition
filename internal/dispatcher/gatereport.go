@@ -30,6 +30,18 @@ var (
 	gateVerdict = regexp.MustCompile(`(?i):[ \t*_]*\b(passed|failed)\b`)
 )
 
+// withoutCode removes the code spans of a line, so that no verdict is read
+// inside a command. A span that holds only the verdict keeps its word.
+func withoutCode(line string) string {
+	return codeSpan.ReplaceAllStringFunc(line, func(span string) string {
+		word := strings.TrimSpace(strings.Trim(span, "`"))
+		if strings.EqualFold(word, gatePassed) || strings.EqualFold(word, gateFailed) {
+			return word
+		}
+		return ""
+	})
+}
+
 // gateReport reads the section "Result of the gate" of a body: gatePassed or
 // gateFailed, or "" when it does not say which, and what is wrong with the
 // section. The first line of text in it gives the result; of a gate that
@@ -63,7 +75,7 @@ func gateReport(body string) (result string, problems []string) {
 		}
 		if section && !first && strings.TrimSpace(line) != "" {
 			first = true
-			if m := gateVerdict.FindStringSubmatch(codeSpan.ReplaceAllString(line, "")); m != nil {
+			if m := gateVerdict.FindStringSubmatch(withoutCode(line)); m != nil {
 				result = strings.ToLower(m[1])
 			}
 		}

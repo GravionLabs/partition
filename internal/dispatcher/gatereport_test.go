@@ -25,6 +25,9 @@ func TestGateReport(t *testing.T) {
 	}{
 		"passed":                   {head + "`scripts/verify.sh`: passed\n", gatePassed, nil},
 		"CRLF and another case":    {"### result of the gate ##\r\n\r\n`npm run test:failed`: **Passed**\r\n", gatePassed, nil},
+		"passed in backticks":      {head + "`scripts/verify.sh`: `passed`\n", gatePassed, nil},
+		"failed in backticks":      {head + "`scripts/verify.sh`: `failed` (exit status 1)\n" + block(1, "boom"), gateFailed, nil},
+		"negated in backticks":     {head + "`x`: not `passed`\n", "", []string{noResult}},
 		"failed":                   {failed + block(maxGateOutputLines, "boom"), gateFailed, nil},
 		"a heading in the output":  {failed + "~~~~\n## ok\n```\nx\n```\n~~~~\n## Next\n", gateFailed, nil},
 		"an empty body":            {"", "", []string{noHeading}},
