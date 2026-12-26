@@ -23,6 +23,8 @@ type InWork struct {
 	// before no session of a new one is given out; 0 starts none. A repository
 	// without an entry has no limit.
 	Limits map[string]int
+	// pauses are those that hold, see under.
+	pauses Pauses
 }
 
 // candidate is a job a claim may take.
