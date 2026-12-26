@@ -304,6 +304,8 @@ export class Dispatcher {
   readonly takeOvers: Answer[] = [];
   /** Answers of POST /v1/give-back, in order; without one the give-back is done. */
   readonly giveBacks: Answer[] = [];
+  /** Answers of POST /v1/dismiss-task, in order; without one the dismissal is done. */
+  readonly dismissals: Answer[] = [];
   /** Answers of POST /v1/pause and /v1/unpause, in order; without one the change is done. */
   readonly pauses: Answer[] = [];
   readonly streams: Stream[] = [];
@@ -392,6 +394,13 @@ export class Dispatcher {
         return Promise.race([answer, aborted]);
       }
       return json({ version: 1, ...JSON.parse(String(init.body)) });
+    }
+    if (url.pathname === '/v1/dismiss-task') {
+      const answer = this.dismissals.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), changed: true });
     }
     if (url.pathname === '/v1/slots') {
       const answer = this.slots.shift();

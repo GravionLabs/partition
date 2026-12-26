@@ -950,7 +950,7 @@ Give the token file as an absolute path and keep it at mode 0600. The command ho
 
 | Tool | Answers |
 | :-- | :-- |
-| `state` | what needs a person, what runs and what waits, with the reason; blocked issues, pauses and the cost limit; `repo` limits it |
+| `state` | what needs a person, what runs and what waits, with the reason; a failed task only while it [asks something of a person](flow.md#failed-tasks); blocked issues, pauses and the cost limit; `repo` limits it |
 | `workers` | the workers with slots, limits, accounts at their limit, kept worktrees, version and last heartbeat |
 | `item` | one item (`repo`, `number`) with its step, the findings and evidence of its reviews and its events |
 | `figures` | the [figures of a period](read.md#figures-of-a-period) (`since`, optionally `until` and `repo`) |
