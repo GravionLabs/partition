@@ -273,6 +273,39 @@ curl --cacert ca.crt -H "Authorization: Bearer <access token>" https://<server n
 
 The read of the whole list takes at most `request_timeout`. A request that waits for it longer than that gets 503 `request timeout`, and the listener goes on serving. Schema: [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json).
 
+## Check a repository
+
+`GET /v1/github/repository-check?repo=<owner/repo>` on the [web listener](web-app.md#web-app) lists, for an admin, what a repository lacks to be delivered: the lines of [`partition repo check`](running.md#check-a-repository). It only reads. It takes the role `partition-admin` as the [list of repositories](#repositories-the-github-app-can-reach) does, with the same refusals, and the listener of the workers does not have it.
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer <access token>" "https://<server name>:<port>/v1/github/repository-check?repo=acme/api"
+```
+
+```json
+{"version":1,
+ "repo":"acme/api",
+ "base":"main",
+ "lines":[
+  {"requirement":"the app is installed for the repository","required":true,"state":"yes"},
+  {"requirement":"the user of the repository exists and has the grant","required":true,"state":"no",
+   "reason":"the store holds no user for the repository",
+   "do":"add it with partition settings repo add, then partition user grant",
+   "doc":"https://github.com/GravionLabs/partition/blob/main/docs/running.md#3-the-user-the-repository-and-the-tokens"}],
+ "read_at":"2026-12-26T10:00:00Z"}
+```
+
+- **`lines`** are those of the command, the required ones first. `required` says whether delivery needs the line, else it is advice; `state` is `yes`, `no` or `unknown`. A line that is not `yes` has `reason`, `do` (what to do) and `doc` (the link to the documentation).
+- **`base`** is the branch that was checked: the one the store holds for the repository, else its default branch. It is empty when that could not be read; the lines that need it are `unknown`.
+- **`read_at`** is when GitHub was read. GitHub is asked only when a check is asked for, and what it answered is kept for an hour. What the store holds is asked for each answer, so the line of the user and the grant is always current; a change of another [setting of the repository](configuration.md#repositories-and-labels) reads GitHub anew. `?refresh=true` reads anew. Requests at the same time for one repository read GitHub once, so one that asks anew while a read runs gets that one.
+- A read of GitHub ends after `request_timeout`, not with the request that started it. One that was cut off, or of which GitHub answered nothing, is not kept and leaves the kept answer as it was. That something is not there, such as an app that is not installed, is an answer.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 400 | `invalid` | `repo` is not `owner/repo`, or `refresh` is neither `true` nor `false` |
+| 404 | `no_github` | the instance has no GitHub App |
+
+A request that waits longer than `request_timeout` gets 503 `request timeout`. A read of GitHub that fails is no error of the request: its lines are `unknown`. Schema: [`read-repository-check.schema.json`](../schema/protocol/read-repository-check.schema.json).
+
 ## Take an item over
 
 `POST /v1/take-over` on the [web listener](web-app.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.

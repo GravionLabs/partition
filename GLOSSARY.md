@@ -416,6 +416,14 @@ Names: command line none; protocol `refine.commented`, `refine.answered` and the
 
 _Avoid_: reply, feedback
 
+### Split
+
+A split is the parts, 2 to 6, that a [refinement](#refinement) proposes in place of one issue; a release writes the first into the issue and creates the others beside it.
+
+Names: command line none; protocol `parts`, `refine.split_planned` and `refine.part_created`; labels none; web app none.
+
+_Avoid_: breakdown (which is that of a Feature)
+
 ### Refine run
 
 A refine run is the refinement of several issues of one repository together, with one `refine` task for each, started by a person, at a time of day or shortly after the refine label was set.

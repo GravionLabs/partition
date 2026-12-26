@@ -294,6 +294,9 @@ const branches: Record<string, (app: string) => string> = {
   running_sessions: () => "error === 'running_sessions'",
 };
 
+/** Files that refuse requests no page makes yet; the page brings their sentences. */
+const notRead = ["repocheckweb.go"];
+
 describe("the codes of the dispatcher", () => {
   const waits = constants("internal/protocol", "Wait[A-Z]\\w*");
 
@@ -361,7 +364,9 @@ describe("the codes of the dispatcher", () => {
     const refusing = goFiles("internal/dispatcher")
       .filter((file) => read(file).includes("protocol.Refused"))
       .map((file) => file.split("/").pop()!);
-    expect(refusing.filter((file) => !files.has(file))).toEqual([]);
+    expect(
+      refusing.filter((file) => !files.has(file) && !notRead.includes(file)),
+    ).toEqual([]);
   });
 
   it("has a sentence for every code of an unreadable repository, and no other sentence", () => {
