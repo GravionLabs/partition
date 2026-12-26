@@ -77,7 +77,7 @@ func signInDemo(b *browsertest.Browser, address, user, password string) {
 	b.Until("the sign-in page", button+` !== undefined`, time.Minute)
 	b.Eval(button + `.click()`)
 	b.Until("the form of Keycloak", `document.querySelector('#username') !== null && location.origin === '`+address+`'`, time.Minute)
-	b.Eval(`document.querySelector('#username').value = '` + user + `'; document.querySelector('#password').value = '` + password + `';
+	b.Do("signing in", `document.querySelector('#username').value = '`+user+`'; document.querySelector('#password').value = '`+password+`';
 		document.querySelector('#kc-login').click()`)
 }
 

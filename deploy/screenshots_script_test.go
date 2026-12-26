@@ -263,7 +263,7 @@ func TestScreenshotsEndsWithTheCause(t *testing.T) {
 	while [ $i -lt 52 ]; do echo "Container $i Removed" >&2; i=$((i + 1)); done
 	exit `+c.down+`
 fi
-printf 'Address: https://localhost:1\\nUser: u\\nPassword: p\\n'
+printf 'Address: https://localhost:1\nUser: u\nPassword: p\n'
 `)
 			s.write("bin/go", stubGo+"echo 'the page shows an error'\nexit 1\n")
 			out, err := s.run("0", "board")
@@ -278,5 +278,81 @@ printf 'Address: https://localhost:1\\nUser: u\\nPassword: p\\n'
 				t.Errorf("the cause is not at the end:\n%s", out)
 			}
 		})
+	}
+}
+
+// A failed run prints the logs of its demo before it removes it, without a
+// secret, and ends with what failed; its status is that of the failure. A run
+// that succeeds prints none.
+func TestScreenshotsPrintsTheLogsOfAFailedRun(t *testing.T) {
+	secret := strings.Repeat("0a1b2c3d", 6)
+	// demo stands for a demo.sh whose logs end with the status.
+	demo := func(logs string) string {
+		return `case "${1:-}" in
+logs)
+	echo "logs $*" >>"$STUB/calls"
+	cat <<'END'
+dispatcher-1  | level=ERROR msg=first-line-of-the-log
+postgres-1    | STATEMENT: CREATE ROLE keycloak LOGIN PASSWORD 'word-one'
+postgres-1    | ` + secret + `
+keycloak-1    | redirect https://user:word-two@localhost/cb?code=word-three&state=word-four failed
+keycloak-1    | "access_token":"word-five" Authorization: Bearer word-six
+keycloak-1    | eyJhbGciOiJ9.eyJzdWIiOiJ9.word-seven client_secret=word-eight
+END
+	exit ` + logs + ` ;;
+down) echo down >>"$STUB/calls"; exit 0 ;;
+esac
+printf 'Address: https://localhost:1\nUser: u\nPassword: p\n'
+`
+	}
+	run := func(t *testing.T, logs, test string) (string, int, string) {
+		t.Helper()
+		s := newScreenshotsScript(t)
+		s.write("scripts/demo.sh", demo(logs))
+		s.write("bin/go", stubGo+`for page in ${PARTITION_PICTURES_PAGES:-all}; do echo new >"$PARTITION_PICTURES_DIR/$page-light.png"; done
+echo 'the page shows an error'
+exit `+test+"\n")
+		cmd := s.command("0", "board")
+		out, _ := cmd.CombinedOutput()
+		return string(out), cmd.ProcessState.ExitCode(), readFile(t, filepath.Join(s.root, "calls"))
+	}
+	const calls = "logs logs --no-color --timestamps --tail 200\ndown\n"
+
+	out, status, called := run(t, "0", "3")
+	if status != 3 || called != calls {
+		t.Errorf("status %d, calls %q", status, called)
+	}
+	if !strings.Contains(out, "first-line-of-the-log") || !strings.HasSuffix(out, "\nthe page shows an error\n") {
+		t.Errorf("got %s", out)
+	}
+	if strings.Contains(out, secret) || strings.Contains(out, "word-") {
+		t.Errorf("a secret: %s", out)
+	}
+
+	out, status, called = run(t, "7", "3")
+	if status != 3 || called != calls || !strings.Contains(out, "could not read the logs of the demo\n") ||
+		!strings.HasSuffix(out, "\nthe page shows an error\n") {
+		t.Errorf("unreadable logs: status %d, calls %q\n%s", status, called, out)
+	}
+
+	out, status, called = run(t, "0", "0")
+	if status != 0 || called != "down\n" || strings.Contains(out, "first-line-of-the-log") {
+		t.Errorf("a run that succeeds: status %d, calls %q\n%s", status, called, out)
+	}
+}
+
+// A demo that does not start has its logs printed too, and its error last.
+func TestScreenshotsEndsWithWhyTheDemoDidNotStart(t *testing.T) {
+	s := newScreenshotsScript(t)
+	s.write("scripts/demo.sh", `case "${1:-}" in
+logs) echo "the log" ;;
+down) ;;
+*) echo "the proxy is unhealthy" >&2; exit 4 ;;
+esac
+`)
+	cmd := s.command("0", "board")
+	out, _ := cmd.CombinedOutput()
+	if status := cmd.ProcessState.ExitCode(); status != 4 || !strings.HasSuffix(string(out), "the log\nthe proxy is unhealthy\n") {
+		t.Errorf("status %d\n%s", status, out)
 	}
 }
