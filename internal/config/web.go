@@ -37,6 +37,10 @@ type Web struct {
 	// PromptEditorRole is the role that changes prompts; without the key it is
 	// DefaultPromptEditorRole.
 	PromptEditorRole string `yaml:"prompt_editor_role"`
+	// LogViewerURL is the address of the pages of the log viewer, which the web
+	// app links into; without a slash at its end once checked, empty without
+	// the key.
+	LogViewerURL string `yaml:"log_viewer_url"`
 	// DocsURLKey is web.docs_url as written: a missing key and an empty value
 	// mean different things.
 	DocsURLKey yaml.Node `yaml:"docs_url"`
@@ -78,10 +82,15 @@ func (w *Web) check(file string) error {
 			return fmt.Errorf("web.%s: is required", f.key)
 		}
 	}
-	for _, f := range []struct{ key, value string }{{"issuer", w.Issuer}, {"keys_url", w.KeysURL}} {
+	for _, f := range []struct{ key, value string }{{"issuer", w.Issuer}, {"keys_url", w.KeysURL}, {"log_viewer_url", w.LogViewerURL}} {
+		// Only the log viewer can be empty here: it is optional.
+		if f.value == "" {
+			continue
+		}
 		u, err := url.Parse(f.value)
+		// An empty query or fragment is one too.
 		if err != nil || u.Scheme != "https" || !hostAndPort.MatchString(u.Host) ||
-			u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			u.User != nil || strings.ContainsAny(f.value, "?#") {
 			// The value is not repeated: it may hold a password.
 			return fmt.Errorf("web.%s: is not an https address without user, query and fragment", f.key)
 		}
@@ -96,6 +105,7 @@ func (w *Web) check(file string) error {
 	if w.PromptEditorRole == w.AdminRole || w.PromptEditorRole == w.OperatorRole {
 		return errors.New("web.prompt_editor_role: is the same as web.admin_role or web.operator_role")
 	}
+	w.LogViewerURL = strings.TrimRight(w.LogViewerURL, "/")
 	var err error
 	if w.DocsURL, err = docsURL(w.DocsURLKey); err != nil {
 		return err

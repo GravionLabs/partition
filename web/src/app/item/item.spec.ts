@@ -11,6 +11,7 @@ import { Me } from '../data/me';
 import { Follower } from '../data/follower';
 import type { ReadEvent } from '../data/read';
 import { refusals, takeOverWithin } from './hand-over';
+import logSearches from '../../testing/log-search.json';
 import { retryAfter } from './item-events';
 
 let dispatcher: Dispatcher;
@@ -97,6 +98,48 @@ describe('ItemPage', () => {
   afterEach(() => {
     TestBed.inject(Follower).stop();
     vi.useRealTimers();
+  });
+
+  const logLinks = () =>
+    [...element.querySelectorAll<HTMLAnchorElement>('app-item a')].filter(
+      (a) => a.textContent!.trim() === 'Open logs',
+    );
+
+  it('links the item and each session into the log viewer of the dispatcher', async () => {
+    const viewer = 'https://logs.example:8444';
+    dispatcher.me = { user: 'alice', roles: [], log_viewer_url: viewer };
+    await render();
+
+    const sessions = entries().filter((id) => id!.startsWith('job-'));
+    expect(sessions.length).toBeGreaterThan(1);
+    const search = (filter: string) => `${viewer}/#/events?filter=${encodeURIComponent(filter)}`;
+    const links = logLinks();
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      search(logSearches.item.search),
+      // The fixture names the search of one session; the others differ in their job only.
+      ...sessions.map((id) =>
+        search(logSearches.session.search.replace(`job-${logSearches.session.job}`, id!)),
+      ),
+    ]);
+    // Encoded: nothing of a value ends the parameter or starts a fragment of its own.
+    expect(links[0].getAttribute('href')).toContain('filter=item%20%3D%20');
+    expect(links[0].getAttribute('href')).toContain('acme%2Fshop%2342');
+    expect(links.map((a) => a.target)).toEqual(links.map(() => '_blank'));
+    expect(links.map((a) => a.rel)).toEqual(links.map(() => 'noopener noreferrer'));
+    expect(links[0].getAttribute('aria-label')).toBe('Open logs of acme/shop #42');
+    expect(entry(sessions[0]!).querySelector('a.logs')!.getAttribute('aria-label')).toBe(
+      `Open logs of ${sessions[0]}`,
+    );
+  });
+
+  it('shows no link into the logs when the dispatcher names no viewer', async () => {
+    // Also an older dispatcher, which does not know the field.
+    await render();
+
+    expect(meReads()).toBeGreaterThan(0);
+    expect(entries().some((id) => id!.startsWith('job-'))).toBe(true);
+    expect(logLinks()).toEqual([]);
+    expect(page()).not.toContain('Open logs');
   });
 
   it('shows what the item is, its steps, links and all parts of its past', async () => {

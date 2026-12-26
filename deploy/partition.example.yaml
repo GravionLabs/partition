@@ -67,6 +67,10 @@ github:
 #   # The documentation the web app links into; without the key the public
 #   # site, and an empty value ("") switches the links off.
 #   docs_url: https://gravionlabs.github.io/partition
+#   # The pages of the log viewer, which the page of an item links into with
+#   # "Open logs"; without the key there is no link. Not the address of
+#   # --logs-url, which takes the lines in on another port (45341).
+#   log_viewer_url: https://server:8444
 
 # A short message when an item is handed over or a worker falls silent; off
 # without this section. The file, mode 0600, holds one https address, which may

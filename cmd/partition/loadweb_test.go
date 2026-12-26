@@ -22,3 +22,20 @@ func TestLoadWebHandsOnTheDocsURL(t *testing.T) {
 		}
 	}
 }
+
+// loadWeb hands the address of the log viewer on: without it no page links into
+// the viewer.
+func TestLoadWebHandsOnTheLogViewerURL(t *testing.T) {
+	for _, address := range []string{"https://logs.example:8444", ""} {
+		web, err := loadWeb(config.Web{
+			Issuer: "https://sign-in.example/realms/p", Audience: "partition",
+			KeysURL: "https://sign-in.example/keys", LogViewerURL: address,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if web.LogViewerURL != address {
+			t.Errorf("log viewer url = %q, want %q", web.LogViewerURL, address)
+		}
+	}
+}
