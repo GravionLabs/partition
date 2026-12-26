@@ -73,7 +73,7 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "the containers", files: []string{"deploy/compose.yaml"}, web: "build",
 			tests: []string{"deploy", "docs"}, exactlyTests: true},
 		{name: "the sign-in", files: []string{"deploy/keycloak/check.sh"}, web: "build",
-			tests: []string{"deploy", "docs"}, exactlyTests: true},
+			tests: []string{"deploy", "docs", "scripts/select"}, exactlyTests: true},
 		{name: "the image", files: []string{"Dockerfile"}, web: "build", tests: []string{"deploy"}, exactlyTests: true},
 		{name: "test data of a package", files: []string{"internal/github/testdata/issues_labeled.json"}, web: "none",
 			tests: []string{"internal/github"}, exactlyTests: true},
@@ -441,7 +441,7 @@ func fake(t *testing.T) (dir string, env []string) {
 	for _, name := range []string{"npm", "node", "gofmt"} {
 		files["bin/"+name] = script
 	}
-	files["bin/go"] = "#!/bin/sh\nif [ \"$1\" = list ]; then shift; [ \"$*\" = ./... ] && set -- ./a ./deploy ./b; " +
+	files["bin/go"] = "#!/bin/sh\nif [ \"$1\" = list ]; then shift; [ \"$*\" = ./... ] && set -- ./a ./deploy ./b ./scripts ./scripts/select; " +
 		"for p; do echo \"example.com/partition/${p#./}\"; done; exit; fi\n" + strings.TrimPrefix(script, "#!/bin/sh\n") +
 		"[ \"$1 $2\" != \"run ./scripts/leftovers\" ] || exit \"${LEFTOVERS_STATUS:-0}\"\n" +
 		"if [ \"$1\" = run ]; then printf '%s' \"$PLAN\"; exit \"${PLAN_STATUS:-0}\"; fi\n" +
@@ -463,16 +463,16 @@ func TestVerify(t *testing.T) {
 	site := func(full string) []string {
 		return []string{"npm ci full=" + full + " in site", "npm test full=" + full + " in site", "npm run build full=" + full + " in site"}
 	}
-	tested := func(packages ...string) string {
-		// deploy waits for its turn behind other runs.
-		limit := "30m"
-		if slices.Contains(packages, "deploy") {
-			limit = "60m"
-		}
-		return "go test -race -timeout " + limit + " example.com/partition/" + strings.Join(packages, " example.com/partition/") + " full="
+	named := func(packages []string) string {
+		return " example.com/partition/" + strings.Join(packages, " example.com/partition/") + " full="
 	}
-	// The containers of deploy take the network from the browsers of the others.
-	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", tested("a", "b") + "1", tested("deploy") + "1"})
+	tested := func(packages ...string) string { return "go test -race -timeout 30m" + named(packages) }
+	// The packages with containers, one after the other; deploy waits for its
+	// turn behind other runs.
+	alone := func(packages ...string) string { return "go test -race -timeout 60m -p 1" + named(packages) }
+	// The containers of deploy and scripts take the network from the browsers
+	// of the others.
+	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", tested("a", "b", "scripts/select") + "1", alone("deploy", "scripts") + "1"})
 	for _, c := range []struct {
 		name, plan, status string
 		args               []string
@@ -485,7 +485,9 @@ func TestVerify(t *testing.T) {
 		{name: "packages", args: []string{"--changed", "abc"}, plan: "all=0\nweb=none\nsite=0\npackage=./a\npackage=./b\n",
 			want: []string{"go vet ./... full=", tested("a", "b")}},
 		{name: "deploy alone", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\npackage=./deploy\n",
-			want: []string{"go vet ./... full=", tested("deploy")}},
+			want: []string{"go vet ./... full=", alone("deploy")}},
+		{name: "containers apart", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\npackage=./scripts\npackage=./a\npackage=./deploy\n",
+			want: []string{"go vet ./... full=", tested("a"), alone("scripts", "deploy")}},
 		{name: "the site", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=1\npackage=./a\n",
 			want: slices.Concat(site(""), []string{"go vet ./... full=", tested("a")})},
 		// The selection of a base commit that does not know the site.
@@ -562,7 +564,7 @@ func TestVerify(t *testing.T) {
 	cmd.Env = append(env, "PLAN=all=0\nweb=none\nsite=0\npackage=./deploy\npackage=./a\n", "TEST_STATUS=1")
 	out, err := cmd.CombinedOutput()
 	log, _ := os.ReadFile(filepath.Join(dir, "log"))
-	if err == nil || !strings.Contains(string(log), tested("a")) || !strings.Contains(string(log), tested("deploy")) {
+	if err == nil || !strings.Contains(string(log), tested("a")) || !strings.Contains(string(log), alone("deploy")) {
 		t.Errorf("tests that fail: %v, %s\n%s", err, out, log)
 	}
 	// Without Node.js the site and the web app are left out, and it says so.

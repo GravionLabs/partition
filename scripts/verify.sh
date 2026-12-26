@@ -110,12 +110,13 @@ fi
 # random runs past the 10 minutes go test allows a package by default, on the
 # runner of CI above all.
 #
-# deploy comes last and alone: it starts and stops containers, and on Linux each
-# changes the networks of the machine, upon which Chrome gives up every request
-# that is open (ERR_NETWORK_CHANGED). The browser tests of other packages would
-# fail by it.
+# deploy and scripts start and stop containers. They come last, one package after
+# the other: on Linux each container changes the networks of the machine, upon
+# which Chrome gives up every request that is open (ERR_NETWORK_CHANGED), and the
+# browser tests of other packages, or of deploy itself, would fail by it. A test of
+# scripts/select finds the packages that use containers; name a new one below.
 #
-# Its heavy tests take turns with those of other runs on the machine
+# The heavy tests of deploy take turns with those of other runs on the machine
 # (docs/running.md), and the wait counts against its time limit.
 listed=''
 if [[ ${#packages[@]} -gt 0 ]]; then
@@ -125,7 +126,7 @@ beside=() alone=()
 while IFS= read -r package; do
 	case $package in
 	'') ;;
-	*/partition/deploy) alone+=("$package") ;;
+	*/partition/deploy | */partition/scripts) alone+=("$package") ;;
 	*) beside+=("$package") ;;
 	esac
 done <<<"$listed"
@@ -133,14 +134,14 @@ failed=0
 if [[ ${#beside[@]} -gt 0 ]]; then
 	go test -race -timeout 30m "${beside[@]}" || failed=1
 fi
-# The packages of which only some tests run, one after the other, so that deploy
-# is alone here too.
+# The packages of which only some tests run, one after the other, so that those
+# with containers are alone here too.
 for entry in ${only[@]+"${only[@]}"}; do
 	package=${entry%%=*} limit=30m
 	[[ "$package" != ./deploy ]] || limit=60m
 	go test -race -timeout "$limit" -run "${entry#*=}" "$package" || failed=1
 done
 if [[ ${#alone[@]} -gt 0 ]]; then
-	go test -race -timeout 60m "${alone[@]}" || failed=1
+	go test -race -timeout 60m -p 1 "${alone[@]}" || failed=1
 fi
 exit "$failed"
