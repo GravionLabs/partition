@@ -10,119 +10,47 @@ import {
   inject,
   Injector,
   signal,
-  type Signal,
   untracked,
-  viewChild,
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
-import { ActivatedRoute, Router, RouterLink } from "@angular/router";
+import { ActivatedRoute, Router } from "@angular/router";
 import {
   HxButton,
-  HxEmptyState,
-  HxSkeleton,
-  HxMessage,
   HxPageHeader,
-  HxStatCard,
   HxTab,
   HxTabList,
   HxTabs,
-  HxTag,
   type HxMenuItem,
-  type HxTagSeverity,
 } from "@gravionlabs/helix-ui";
 import { injectFlows } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
 import { PageTitle } from "../page-title";
-import { Ago } from "../room/ago";
 import { injectNow } from "../room/page";
-import { handover, More, Prose } from "../room/reason";
 import { WaitsFor } from "../room/waits-for";
-import { dollars, number } from "../room/format";
-import { day, span, timeOfDay } from "../room/time";
+import { number } from "../room/format";
 import { poimenLink } from "../room/view";
 import {
   handoverAction,
   lastReview,
   lastSession,
 } from "../room/handover-action";
+import { AllowedPathsOfItem } from "./allowed-paths";
 import { diagram } from "./diagram";
 import { FlowDiagram } from "./flow-diagram";
-import type { ReadItem } from "../data/read";
-import { HandoverHelp } from "../handover-help";
-import { AllowedPathsOfItem } from "./allowed-paths";
-import { GiveBack } from "./give-back";
-import { HandOver } from "./hand-over";
+import { ItemActions } from "./item-actions";
 import { ItemEvents } from "./item-events";
-import { logSearch } from "./logs";
+import { ItemFacts } from "./item-facts";
+import { ItemHandover } from "./item-handover";
+import { ItemSteps } from "./item-steps";
+import { ItemSummary } from "./item-summary";
+import { itemText } from "./item-text";
 import { PriorityChoice } from "./priority";
 import { summary } from "./summary";
-import {
-  mergedByPerson,
-  steps,
-  timeline,
-  type Entry,
-  type ModelTokens,
-  type Session,
-} from "./timeline";
-import { commitUrl, fileUrl, type ReviewFinding } from "./review";
-
-/** An outcome as its tag shows it: the table of states of docs/STYLEGUIDE.md. */
-interface Tag {
-  severity: HxTagSeverity;
-  icon: string;
-  value: string;
-}
-
-const tags = {
-  running: { severity: "info", icon: "pi pi-play", value: "Running" },
-  succeeded: {
-    severity: "success",
-    icon: "pi pi-check-circle",
-    value: "Succeeded",
-  },
-  failed: { severity: "danger", icon: "pi pi-times-circle", value: "Failed" },
-  lost: { severity: "danger", icon: "pi pi-question-circle", value: "Lost" },
-  cancelled: {
-    severity: "secondary",
-    icon: "pi pi-stop-circle",
-    value: "Stopped",
-  },
-  changes: {
-    severity: "warn",
-    icon: "pi pi-pencil",
-    value: "Changes asked for",
-  },
-  approve: { severity: "success", icon: "pi pi-thumbs-up", value: "Approved" },
-} satisfies Record<string, Tag>;
-
-/** The pages of the app by the first part of their address, as the way back names them. */
-const pages: Record<string, string> = {
-  "": "Control room",
-  board: "Board",
-  items: "Items",
-  workers: "Workers",
-  releases: "Releases",
-  dashboard: "Dashboard",
-  settings: "Settings",
-};
-
-/** From this width on the page draws the diagram; below, the bar. */
-export const wideFrom = "(min-width: 48rem)";
-
-/** Whether the page is wide enough for the diagram; call it in an injection context. */
-function injectWide(): Signal<boolean> {
-  const query = globalThis.matchMedia?.(wideFrom);
-  const wide = signal(!!query?.matches);
-  if (query) {
-    const changed = () => wide.set(query.matches);
-    query.addEventListener("change", changed);
-    inject(DestroyRef).onDestroy(() =>
-      query.removeEventListener("change", changed),
-    );
-  }
-  return wide;
-}
+import { mergedByPerson, steps, timeline, type Entry } from "./timeline";
+import { TimelineEntries } from "./timeline-entries";
+import { wayBack } from "./way-back";
+import { injectWide } from "./wide";
 
 /** The address of an entry, or of an event folded into one. */
 const address = /^(job|event)-\d+$/;
@@ -131,198 +59,63 @@ const address = /^(job|event)-\d+$/;
 @Component({
   selector: "app-item",
   imports: [
-    Ago,
-    FlowDiagram,
     AllowedPathsOfItem,
-    GiveBack,
-    HandOver,
-    HandoverHelp,
+    FlowDiagram,
     HxButton,
-    HxEmptyState,
-    HxSkeleton,
-    HxMessage,
     HxPageHeader,
-    HxStatCard,
     HxTab,
     HxTabList,
     HxTabs,
-    HxTag,
+    ItemActions,
+    ItemFacts,
+    ItemHandover,
+    ItemSteps,
+    ItemSummary,
     PriorityChoice,
-    Prose,
-    RouterLink,
-    More,
+    TimelineEntries,
     WaitsFor,
   ],
   providers: [ItemEvents],
   host: { "[class.fills]": "fills()" },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: `
-    :host {
-      display: block;
-      overflow-wrap: anywhere;
-    }
-    /*
-     * The frame of the pages gives the page the height the window leaves (pause-frame.ts). With the
-     * diagram, what stands above it leaves it the rest; in a low window the page scrolls.
-     */
-    :host.fills {
-      display: flex;
-      flex-direction: column;
-    }
-    :host.fills > * {
-      flex: none;
-    }
-    /* Margins do not collapse in a column of flex: nothing moves when the tab changes. */
-    :host.fills > p {
-      margin-top: 0;
-    }
-    :host.fills > hx-tabs > p:empty {
-      margin: 0;
-    }
-    :host.fills > hx-tabs,
-    :host.fills > hx-tabs > section:not([hidden]),
-    :host.fills app-flow-diagram {
-      display: flex;
-      flex: 1 0 auto;
-      flex-direction: column;
-    }
-    a:not([hx-button]) {
-      color: var(--h-primary-color);
-    }
-    a[hx-button] {
-      text-decoration: none;
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--h-space-2);
-    }
-    /* Their buttons stand in the row of actions, and what they answer below it. */
-    app-hand-over,
-    app-give-back {
-      display: contents;
-    }
-    .actions ::ng-deep [role="status"] {
-      flex: 1 0 100%;
-      order: 1;
-      margin: 0;
-    }
-    /* Out of the flow while it says nothing, so that it takes no gap; it stays a live region. */
-    .actions ::ng-deep [role="status"]:empty {
-      position: absolute;
-    }
-    .facts {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--h-space-2);
-      margin: 0 0 var(--h-space-3);
-    }
-    .steps {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.375rem;
-      margin: 1.25rem 0;
-      padding: 0;
-      list-style: none;
-    }
-    .steps li {
-      flex: 1;
-      border-top: 0.375rem solid var(--h-content-border-color);
-      padding-top: 0.375rem;
-      color: var(--h-text-muted-color);
-    }
-    .steps .done {
-      border-color: var(--h-primary-color);
-    }
-    .steps .current {
-      font-weight: 600;
-      color: var(--h-text-color);
-    }
-    .needs {
-      display: block;
-      margin-bottom: var(--h-space-3);
-    }
-    h2 {
-      font-size: 1.125rem;
-    }
-    /* The tab shows the name already; the heading stays for a screen reader. */
-    .unseen {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      margin: 0;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-    .summary {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
-      gap: 1rem;
-      margin-bottom: 1rem;
-    }
-    h3 {
-      font-size: var(--h-font-size-md);
-    }
-    .reading {
-      display: grid;
-      gap: var(--h-space-3);
-    }
-    ol.timeline {
-      margin: 0;
-      padding: 0 0 0 1.5rem;
-      list-style: none;
-      border-left: 2px solid var(--h-content-border-color);
-    }
-    .timeline > li {
-      margin-bottom: 1.25rem;
-      scroll-margin-top: 5rem;
-    }
-    .when,
-    .more {
-      font-size: 0.875rem;
-      color: var(--h-text-muted-color);
-    }
-    .when {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--h-space-1) var(--h-space-2);
-    }
-    .title {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--h-space-2);
-      font-weight: 600;
-    }
-    .details {
-      padding-left: var(--h-space-4);
-    }
-    .details li {
-      margin-top: var(--h-space-2);
-    }
-    .target {
-      outline: 2px solid var(--h-primary-color);
-      outline-offset: 0.25rem;
-    }
-    summary {
-      cursor: pointer;
-    }
-    p {
-      margin: 0.25rem 0;
-    }
-    code {
-      font-size: 0.875rem;
-    }
-    h4 {
-      margin: var(--h-space-2) 0 var(--h-space-1);
-      font-size: var(--h-font-size-md);
-    }
-    .findings li,
-    .criteria li {
-      margin-bottom: var(--h-space-2);
-    }
-  `,
+  styles: [
+    itemText,
+    `
+      :host {
+        display: block;
+        overflow-wrap: anywhere;
+      }
+      /*
+       * The frame of the pages gives the page the height the window leaves (pause-frame.ts). With the
+       * diagram, what stands above it leaves it the rest; in a low window the page scrolls.
+       */
+      :host.fills {
+        display: flex;
+        flex-direction: column;
+      }
+      :host.fills > * {
+        flex: none;
+      }
+      /* Margins do not collapse in a column of flex: nothing moves when the tab changes. */
+      :host.fills > p,
+      :host.fills > app-item-handover ::ng-deep > p {
+        margin-top: 0;
+      }
+      :host.fills > hx-tabs > p:empty {
+        margin: 0;
+      }
+      :host.fills > hx-tabs,
+      :host.fills > hx-tabs > section:not([hidden]),
+      :host.fills app-flow-diagram {
+        display: flex;
+        flex: 1 0 auto;
+        flex-direction: column;
+      }
+      h2 {
+        font-size: 1.125rem;
+      }
+    `,
+  ],
   template: `
     @if (history.status() === "none") {
       <hx-page-header title="No such item" />
@@ -331,132 +124,22 @@ const address = /^(job|event)-\d+$/;
       <hx-page-header
         [title]="item()?.title || '#' + ref().number"
       >
-        <!--
-          The one place for the actions of the item: a later one, such as the approval of #384, is
-          added here, and gets its place in the choice of the main action (\`main\`).
-        -->
-        <div hxPageActions class="actions">
-          @for (key of [ref().repo + "#" + ref().number]; track key) {
-            <app-hand-over [item]="item()" (takenOver)="taken.set(key)" />
-          }
-          @if (action(); as step) {
-            @if (step.kind === "link") {
-              <a
-                hx-button
-                [variant]="main() === 'action' ? 'filled' : 'outlined'"
-                [severity]="main() === 'action' ? 'primary' : 'secondary'"
-                [href]="step.href"
-                target="_blank"
-                rel="noopener noreferrer"
-                [attr.aria-label]="step.name"
-                >{{ step.label }}</a
-              >
-            } @else if (step.kind === "entry") {
-              <a
-                hx-button
-                [variant]="main() === 'action' ? 'filled' : 'outlined'"
-                [severity]="main() === 'action' ? 'primary' : 'secondary'"
-                [routerLink]="[]"
-                queryParamsHandling="preserve"
-                [fragment]="step.fragment"
-                [attr.aria-label]="step.name"
-                (click)="show(step.fragment)"
-                >{{ step.label }}</a
-              >
-            }
-          }
-          @if (poimen(); as link) {
-            <a
-              hx-button
-              [variant]="main() === 'poimen' ? 'filled' : 'outlined'"
-              [severity]="main() === 'poimen' ? 'primary' : 'secondary'"
-              [href]="link"
-              [attr.aria-label]="
-                'Open in poimen: ' + ref().repo + ' #' + ref().number
-              "
-              >Open in poimen</a
-            >
-          }
-          @for (key of [ref().repo + "#" + ref().number]; track key) {
-            <app-give-back
-              [item]="stored()"
-              [main]="main() === 'give-back'"
-            />
-          }
-          @if (itemLogs(); as link) {
-            <a
-              hx-button
-              variant="outlined"
-              severity="secondary"
-              [href]="link"
-              target="_blank"
-              rel="noopener noreferrer"
-              [attr.aria-label]="
-                'Open logs of ' + ref().repo + ' #' + ref().number
-              "
-              >Open logs</a
-            >
-          }
-          @if (otherPull(); as pull) {
-            <a
-              hx-button
-              [variant]="main() === 'pull' ? 'filled' : 'outlined'"
-              [severity]="main() === 'pull' ? 'primary' : 'secondary'"
-              [href]="pullUrl(pull)"
-              target="_blank"
-              rel="noopener noreferrer"
-              >Open pull request #{{ pull }}</a
-            >
-          }
-          @if (actionHref() !== issueUrl()) {
-            <a
-              hx-button
-              [variant]="main() === 'issue' ? 'filled' : 'outlined'"
-              [severity]="main() === 'issue' ? 'primary' : 'secondary'"
-              [href]="issueUrl()"
-              target="_blank"
-              rel="noopener noreferrer"
-              >Open issue</a
-            >
-          }
-        </div>
-      </hx-page-header>
-      <div class="facts">
-        <hx-tag
-          severity="secondary"
-          [value]="ref().repo + ' #' + ref().number"
+        <app-item-actions
+          hxPageActions
+          class="actions"
+          [ref]="ref()"
+          [item]="item()"
+          [stored]="stored()"
+          [poimen]="poimen()"
+          [logViewer]="logViewer()"
+          [action]="action()"
+          (show)="show($event)"
+          (takenOver)="taken.set($event)"
         />
-        @if (item(); as item) {
-          <hx-tag severity="secondary" [value]="'step ' + item.step" />
-          <hx-tag
-            severity="secondary"
-            [value]="'flow ' + item.flow.name + ' v' + item.flow.version"
-          />
-          <hx-tag
-            [severity]="item.priority === 'high' ? 'warn' : 'secondary'"
-            [value]="priorityWords(item.priority)"
-          />
-          <hx-tag severity="secondary" [value]="used(item)" />
-        }
-      </div>
+      </hx-page-header>
+      <app-item-facts [name]="ref().repo + ' #' + ref().number" [item]="item()" />
       @if (totals(); as totals) {
-        <section class="summary" aria-label="Summary">
-          <hx-stat-card label="Known cost" [value]="money(totals.costUsd)">
-            <p class="more">
-              known for {{ number(totals.sessionsWithCost) }} of
-              {{ number(totals.sessionsEnded) }} sessions
-            </p>
-          </hx-stat-card>
-          <hx-stat-card label="Time worked" [value]="length(totals.workedMs)" />
-          <hx-stat-card label="Time waited" [value]="length(totals.waitedMs)" />
-          <hx-stat-card label="Sessions" [value]="number(totals.sessions)">
-            <p class="more">{{ perRole(totals.roles) }}</p>
-          </hx-stat-card>
-          <hx-stat-card
-            label="Review rounds"
-            [value]="number(totals.reviewRounds)"
-          />
-        </section>
+        <app-item-summary [totals]="totals" />
       }
       @for (item of priority(); track item.repo + "#" + item.number) {
         <app-priority [target]="item" tagged />
@@ -476,46 +159,15 @@ const address = /^(job|event)-\d+$/;
       @if (item()?.waits_for_blockers; as blockers) {
         <p><app-waits-for [repo]="ref().repo" [blockers]="blockers" /></p>
       } @else if (item()?.step === "handover") {
-        <!-- The banner of the guide. Not live: its age would be read again with every minute. -->
-        <hx-message class="needs" severity="warn" icon="pi pi-user" aria-live="off">
-          <p>
-            <strong>Needs you.</strong>&ngsp;<app-prose
-              [text]="reason().line"
-            />
-            @if (item()?.handover_since; as since) {
-              &ngsp;·&ngsp;<app-ago [at]="since" [now]="now()" />
-            }
-          </p>
-          @if (reason().detail; as detail) {
-            <app-more [text]="detail" />
-          }
-          <app-handover-help [code]="item()?.handover_code" />
-        </hx-message>
-        @if (byPerson()) {
-          <p>A person merged it after the handover.</p>
-        }
-        @if (poimen()) {
-          <p class="more">
-            poimen has to be installed on this computer: a browser does not say
-            when nothing opens.
-          </p>
-        }
+        <app-item-handover
+          [item]="item()!"
+          [now]="now()"
+          [byPerson]="byPerson()"
+          [poimen]="poimen()"
+        />
       }
       @if (!drawn() && item()?.step !== "handover" && bar().length) {
-        <ol class="steps" aria-label="Steps">
-          @for (step of bar(); track step.name) {
-            <li
-              [class.done]="step.done"
-              [class.current]="step.current"
-              [attr.aria-current]="step.current ? 'step' : null"
-            >
-              {{ step.name }}
-              @if (step.skipped) {
-                <span class="more">: {{ step.skipped }}</span>
-              }
-            </li>
-          }
-        </ol>
+        <app-item-steps [bar]="bar()" />
       }
       @if (item()?.step === "merged" && byPerson()) {
         <p>A person merged it after the handover.</p>
@@ -547,209 +199,18 @@ const address = /^(job|event)-\d+$/;
           [attr.aria-labelledby]="drawn() ? tabs.tabId('timeline') : 'timeline'"
           [hidden]="view() !== 'timeline'"
         >
+          <!-- The tab shows the name already; the heading stays for a screen reader. -->
           <h2 id="timeline" [class.unseen]="drawn()">Timeline</h2>
-          @if (history.status() === "loading") {
-            <div class="reading" role="status">
-              <span class="unseen">Reading what happened …</span>
-              @for (entry of [1, 2, 3]; track entry) {
-                <hx-skeleton height="4rem" />
-              }
-            </div>
-          } @else if (!entries().length) {
-            <hx-empty-state
-              icon="pi pi-history"
-              [headingLevel]="3"
-              title="Nothing happened yet."
-            />
-          }
-          @for (group of days(); track group.key) {
-            <h3>{{ group.day }}</h3>
-            <ol class="timeline">
-              @for (entry of group.entries; track entry.id) {
-                <li
-                  [attr.data-entry]="entry.id"
-                  [attr.data-step]="entry.step || null"
-                  [class.target]="
-                    entry.id === target() ||
-                    (entry.kind === 'session' && entry.step === marked())
-                  "
-                  tabindex="-1"
-                >
-                  <p class="when">
-                    <time [attr.datetime]="entry.time" aria-hidden="true">{{
-                      clock(entry.time)
-                    }}</time>
-                    <app-ago [at]="entry.time" [now]="now()" />
-                    <a
-                      [routerLink]="[]"
-                      [fragment]="entry.id"
-                      [attr.aria-label]="
-                        'Link to the entry of ' + clock(entry.time)
-                      "
-                      (click)="show(entry.id)"
-                      >Link</a
-                    >
-                    @if (entry.kind === "session") {
-                      @if (sessionLogs(entry); as link) {
-                        <a
-                          class="logs"
-                          [href]="link"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          [attr.aria-label]="'Open logs of ' + entry.id"
-                          >Open logs</a
-                        >
-                      }
-                    }
-                  </p>
-                  @if (entry.kind === "note") {
-                    <p><app-prose [text]="entry.text" /></p>
-                    @if (entry.reason) {
-                      <app-more [text]="entry.reason" />
-                    }
-                    @if (entry.details.length) {
-                      <details>
-                        <summary class="more">
-                          details ({{ number(entry.details.length) }} events)
-                        </summary>
-                        <ol class="details">
-                          @for (detail of entry.details; track detail.id) {
-                            <li
-                              [attr.data-detail]="detail.id"
-                              [class.target]="
-                                detail.id === fragment() &&
-                                detail.id !== entry.id
-                              "
-                              tabindex="-1"
-                            >
-                              <p class="when">
-                                <time [attr.datetime]="detail.time">{{
-                                  clock(detail.time)
-                                }}</time>
-                                <a
-                                  [routerLink]="[]"
-                                  [fragment]="detail.id"
-                                  [attr.aria-label]="
-                                    'Link to the event of ' + clock(detail.time)
-                                  "
-                                  (click)="show(detail.id)"
-                                  >Link</a
-                                >
-                              </p>
-                              <p><app-prose [text]="detail.text" /></p>
-                            </li>
-                          }
-                        </ol>
-                      </details>
-                    }
-                  } @else {
-                    <p class="title">
-                      <span>{{ title(entry) }}</span>
-                      @if (tag(entry); as tag) {
-                        <hx-tag
-                          [severity]="tag.severity"
-                          [icon]="tag.icon"
-                          [value]="tag.value"
-                        />
-                      }
-                    </p>
-                    @if (facts(entry); as facts) {
-                      <p class="more">{{ facts }}</p>
-                    }
-                    @if (entry.models.length) {
-                      <ul class="more models" aria-label="Models">
-                        @for (model of entry.models; track $index) {
-                          <li>{{ tokens(model) }}</li>
-                        }
-                      </ul>
-                    }
-                    @if (entry.summary) {
-                      <p><app-prose [text]="entry.summary" /></p>
-                    }
-                    @if (entry.review; as review) {
-                      <p class="more">
-                        Reviewed commit
-                        @if (commit(review.commit); as href) {
-                          <a [href]="href" target="_blank" rel="noopener noreferrer"
-                            ><code>{{ review.commit.slice(0, 7) }}</code></a
-                          >
-                        } @else {
-                          <code>{{ review.commit.slice(0, 7) }}</code>
-                        }
-                      </p>
-                    }
-                    @if (entry.findings.length) {
-                      <ul class="findings">
-                        @for (finding of entry.findings; track $index) {
-                          <li>
-                            @if (finding.kind) {
-                              <hx-tag
-                                class="kind"
-                                severity="secondary"
-                                [value]="finding.kind"
-                              />
-                            }
-                            @if (finding.repeated) {
-                              <hx-tag
-                                class="repeated"
-                                severity="warn"
-                                icon="pi pi-replay"
-                                value="Repeated"
-                              />
-                            }
-                            {{ finding.text }}
-                            @if (finding.path) {
-                              @if (file(entry, finding); as href) {
-                                <a [href]="href" target="_blank" rel="noopener noreferrer"
-                                  ><code>{{ place(finding) }}</code></a
-                                >
-                              } @else {
-                                <code>{{ place(finding) }}</code>
-                              }
-                            }
-                          </li>
-                        }
-                      </ul>
-                    }
-                    @if (entry.review; as review) {
-                      <h4>Criteria</h4>
-                      @if (review.evidence.length) {
-                        <ul class="criteria">
-                          @for (shown of review.evidence; track $index) {
-                            <li>
-                              <hx-tag
-                                [severity]="shown.met ? 'success' : 'danger'"
-                                [icon]="shown.met ? 'pi pi-check' : 'pi pi-times'"
-                                [value]="shown.met ? 'Met' : 'Not met'"
-                              />
-                              {{ shown.criterion }}
-                              @if (shown.test) {
-                                <div class="more">Test: <code>{{ shown.test }}</code></div>
-                              }
-                              @if (shown.path || shown.symbol) {
-                                <div class="more">
-                                  In:{{ " " }}<code>{{ shown.path }}</code
-                                  >{{ " " }}<code>{{ shown.symbol }}</code>
-                                </div>
-                              }
-                              @if (shown.note) {
-                                <div class="more">{{ shown.note }}</div>
-                              }
-                            </li>
-                          }
-                        </ul>
-                      } @else {
-                        <p class="more">This review gave no evidence for the criteria.</p>
-                      }
-                    }
-                    @for (other of entry.others; track $index) {
-                      <p class="more">{{ other }}</p>
-                    }
-                  }
-                </li>
-              }
-            </ol>
-          }
+          <app-timeline-entries
+            [loading]="history.status() === 'loading'"
+            [entries]="entries()"
+            [repo]="ref().repo"
+            [now]="now()"
+            [fragment]="target()"
+            [marked]="marked()"
+            [logViewer]="logViewer()"
+            (show)="show($event)"
+          />
         </section>
         @if (view() === "flow" && drawn(); as drawn) {
           <section
@@ -829,13 +290,7 @@ export class ItemPage {
   });
   private readonly me = inject(Me);
   /** The address of the log viewer; only a dispatcher that has one says it. */
-  private readonly logViewer = computed(() => this.me.me()?.log_viewer_url);
-  protected readonly itemLogs = computed(() => {
-    const viewer = this.logViewer();
-    const { repo, number } = this.ref();
-    return viewer && logSearch(viewer, "item", `${repo}#${number}`);
-  });
-  private readonly handOver = viewChild(HandOver);
+  protected readonly logViewer = computed(() => this.me.me()?.log_viewer_url);
   /** The step that solves the handover, chosen by its code. */
   protected readonly action = computed(() => {
     const item = this.item();
@@ -847,63 +302,21 @@ export class ItemPage {
       ? undefined
       : step;
   });
-  protected readonly actionHref = computed(() => {
-    const step = this.action();
-    return step?.kind === "link" ? step.href : undefined;
-  });
-  /** The pull request, when the main action does not lead to it already. */
-  protected readonly otherPull = computed(() => {
-    const pull = this.item()?.pull;
-    return pull && this.actionHref() !== this.pullUrl(pull) ? pull : undefined;
-  });
-  /** The entry the address names, also one it names by what it is. */
+  /** The entry or event the address names, also one it names by what it is. */
   protected readonly target = computed(() =>
     this.entryOf(this.fragment() ?? ""),
   );
-  /** The one main action, by the state of the item. */
-  protected readonly main = computed(() => {
-    if (this.handOver()?.shown()) {
-      return "hand-over";
-    }
-    const step = this.action();
-    if (step?.kind === "give_back") {
-      return "give-back";
-    }
-    if (step && step.kind !== "poimen") {
-      return "action";
-    }
-    if (this.poimen()) {
-      return "poimen";
-    }
-    return this.item()?.pull ? "pull" : "issue";
-  });
   /** The breadcrumb: the way back to the page the person came from, then the item itself. */
   protected readonly trail = computed<HxMenuItem[]>(() => {
     const { repo, number } = this.ref();
     return [
-      untracked(() => this.back(`/items/${repo}/${number}`)),
+      untracked(() => wayBack(this.router, this.route, `/items/${repo}/${number}`)),
       { label: `#${number}` },
     ];
   });
   protected readonly entries = computed(() =>
     timeline(this.history.events(), this.history.findings()),
   );
-  /** The entries under the day they happened on, the newest first. */
-  protected readonly days = computed(() => {
-    const days = new Map<string, { day: string; entries: Entry[] }>();
-    for (const entry of this.entries()) {
-      const time = Date.parse(entry.time);
-      // Not the heading: it changes with the region, and a day drawn anew closes what is open.
-      const key = new Date(time).toDateString();
-      const group = days.get(key);
-      if (group) {
-        group.entries.push(entry);
-      } else {
-        days.set(key, { day: day(time), entries: [entry] });
-      }
-    }
-    return [...days].map(([key, group]) => ({ key, ...group }));
-  });
   protected readonly bar = computed(() => {
     const item = this.item();
     // Before the whole history is read the bar would claim too little.
@@ -955,12 +368,6 @@ export class ItemPage {
   });
   protected readonly byPerson = computed(
     () => !!mergedByPerson(this.history.events()),
-  );
-  protected readonly reason = computed(() =>
-    handover(this.item()?.handover_code, this.item()?.handover_reason),
-  );
-  protected readonly issueUrl = computed(
-    () => `https://github.com/${this.ref().repo}/issues/${this.ref().number}`,
   );
   /** The figures of the item, once its whole history is read: before, they would claim too little. */
   protected readonly totals = computed(() =>
@@ -1036,67 +443,18 @@ export class ItemPage {
   }
 
   /**
-   * The page shown before this one, with the parameters of its address; the control room after a
-   * direct visit.
+   * The id of the entry a fragment names: the last review, else the last session, and the last
+   * session by what they are; every other fragment as it is.
    */
-  private back(here: string): HxMenuItem {
-    const navigation =
-      this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
-    const from = navigation?.previousNavigation?.finalUrl;
-    const path = from?.toString().split(/[?#]/)[0] ?? "";
-    let label = "Control room";
-    let link = this.router.createUrlTree(["/"], {
-      queryParams: this.route.snapshot.queryParams,
-    });
-    // The same item again, as after a link to one of its entries, is not a way back.
-    if (from && path !== here) {
-      const [, first = "", , , number] = path.split("/");
-      if (Object.hasOwn(pages, first)) {
-        label = first === "items" && number ? `#${number}` : pages[first];
-        link = from;
-      }
+  private entryOf(fragment: string): string {
+    if (fragment !== lastReview && fragment !== lastSession) {
+      return fragment;
     }
-    // hx-breadcrumb hands this to routerLink, which also takes a UrlTree; it passes no queryParams.
-    return { label, routerLink: link as unknown as string };
-  }
-
-  protected priorityWords(priority: "high" | "low" | undefined): string {
-    const name = priority ?? "normal";
-    return `${name[0].toUpperCase()}${name.slice(1)} priority`;
-  }
-
-  protected used(item: ReadItem): string {
-    const budget = item.budget ? ` of ${number(item.budget)}` : "";
-    const reviews = item.flow.name === "default" ? ", reviews not counted" : "";
-    return `${number(item.sessions_used)}${budget} sessions used${reviews}`;
-  }
-
-  protected sessionLogs({ id }: Session): string | undefined {
-    const viewer = this.logViewer();
-    return viewer && logSearch(viewer, "job", id);
-  }
-
-  protected pullUrl(pull: number): string {
-    return `https://github.com/${this.ref().repo}/pull/${pull}`;
-  }
-
-  protected readonly number = number;
-
-  protected commit(commit: string): string | undefined {
-    return commitUrl(this.ref().repo, commit);
-  }
-
-  protected file(session: Session, { path, line }: ReviewFinding): string | undefined {
-    const commit = session.review?.commit;
-    return commit && path ? fileUrl(this.ref().repo, commit, path, line) : undefined;
-  }
-
-  protected place({ path, line }: ReviewFinding): string {
-    return `${path}${line ? `:${line}` : ""}`;
-  }
-
-  protected clock(time: string): string {
-    return timeOfDay(Date.parse(time));
+    // The newest first.
+    const sessions = this.entries().filter((e) => e.kind === "session");
+    const review =
+      fragment === lastReview && sessions.find((s) => s.role === "review");
+    return (review || sessions[0])?.id ?? "";
   }
 
   /** Brings an entry into view, in the tab of the timeline, and opens the details it is folded into. */
@@ -1131,21 +489,6 @@ export class ItemPage {
     return true;
   }
 
-  /**
-   * The id of the entry a fragment names: the last review, else the last session, and the last
-   * session by what they are; every other fragment as it is.
-   */
-  private entryOf(fragment: string): string {
-    if (fragment !== lastReview && fragment !== lastSession) {
-      return fragment;
-    }
-    // The newest first.
-    const sessions = this.entries().filter((e) => e.kind === "session");
-    const review =
-      fragment === lastReview && sessions.find((s) => s.role === "review");
-    return (review || sessions[0])?.id ?? "";
-  }
-
   /** Shows the sessions of a step in the timeline: they are marked, and the newest is brought into view. */
   protected choose(step: string): void {
     this.chosen.set(step);
@@ -1166,62 +509,5 @@ export class ItemPage {
     return this.entries().filter(
       (e) => e.kind === "session" && e.step === step,
     );
-  }
-
-  protected tag({ outcome, verdict }: Session): Tag {
-    // A review that ended has the tag of its verdict.
-    return outcome === "succeeded" &&
-      (verdict === "approve" || verdict === "changes")
-      ? tags[verdict]
-      : tags[outcome];
-  }
-
-  protected title(session: Session): string {
-    const role = session.role || "session";
-    const name = role[0].toUpperCase() + role.slice(1);
-    const on = session.worker ? ` on ${session.worker}` : "";
-    return `${name}${on}`;
-  }
-
-  protected money(usd: number | undefined): string {
-    return usd === undefined ? "unknown" : dollars(usd);
-  }
-
-  protected length(ms: number): string {
-    return span(0, ms);
-  }
-
-  protected perRole(roles: { role: string; sessions: number }[]): string {
-    return (
-      roles.map((r) => `${number(r.sessions)} ${r.role}`).join(" · ") ||
-      "none yet"
-    );
-  }
-
-  protected tokens({ model, inputTokens, outputTokens }: ModelTokens): string {
-    const known = (n: number | undefined) =>
-      n === undefined ? "unknown" : number(n);
-    return `${model}: tokens in ${known(inputTokens)}, out ${known(outputTokens)}`;
-  }
-
-  protected facts(session: Session): string {
-    const count = session.findings.length;
-    const running = session.outcome === "running";
-    const start = Date.parse(session.time);
-    return [
-      running && `running for ${span(start, Math.max(start, this.now()))}`,
-      session.durationMs !== undefined && span(0, session.durationMs),
-      session.costUsd !== undefined && dollars(session.costUsd),
-      !running && session.costUsd === undefined && "cost unknown",
-      session.turns !== undefined &&
-        `${number(session.turns)} ${session.turns === 1 ? "turn" : "turns"}`,
-      count && `${number(count)} ${count === 1 ? "finding" : "findings"}`,
-      session.pull && `pull request #${session.pull}`,
-      session.tools &&
-        `${number(session.tools)} tool ${session.tools === 1 ? "call" : "calls"}, last ${session.lastTool}`,
-      session.refused && "the result came too late and was not taken",
-    ]
-      .filter(Boolean)
-      .join(" · ");
   }
 }
