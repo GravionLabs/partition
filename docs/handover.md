@@ -132,6 +132,13 @@ Only for items on `default` v12 or later, of the repository of partition itself 
 - The reason says: `named no reproduction of the bug`
 - What to do: add to the issue how to reproduce the bug and accept it again, or deliver the fix yourself.
 
+### `nothing_fixed`
+
+Only for items on `default` v15 or later ([fixes that change nothing](flow.md#fixes-that-change-nothing)).
+
+- The reason says: `two fix sessions in a row changed nothing`
+- What to do: read the last finding, decide it, and change the issue or the branch before you give the item back; an issue with a changed text is accepted again instead ([repair the branch](#repair-the-branch-and-give-the-item-back)). Given back as it is, it goes the same way once more. The reason ends with what the last session said.
+
 ### `repair_escalated`
 
 - The reason says: `a repair session looked at it and a person has to decide`

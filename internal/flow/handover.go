@@ -27,6 +27,9 @@ const (
 	CodeCriteriaUnproven = "criteria_unproven"
 	// CodeNoReproduction: two implement sessions named no reproduction of the bug.
 	CodeNoReproduction = "no_reproduction"
+	// CodeNothingFixed: two fix sessions in a row left the head a review asked
+	// to change.
+	CodeNothingFixed = "nothing_fixed"
 	// CodeRepairEscalated: a repair session says that a person has to decide.
 	CodeRepairEscalated = "repair_escalated"
 	// CodeChecksTimeout: the checks did not finish in time.
@@ -77,6 +80,7 @@ var HandoverCodes = []string{
 	CodeResultUnusable,
 	CodeCriteriaUnproven,
 	CodeNoReproduction,
+	CodeNothingFixed,
 	CodeRepairEscalated,
 	CodeChecksTimeout,
 	CodeBaseRed,
