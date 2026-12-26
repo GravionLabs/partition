@@ -267,6 +267,18 @@ func (r *repositories) removeContainers(ctx context.Context, w *worktree, silent
 		log.Warn("containers not looked for: the worktree is a symbolic link", "worktree", w.Path)
 		return true
 	}
+	// What appears after the first try is not of the session, which had ended.
+	// The time is set before docker is asked: it reaches the marker also when
+	// the containers cannot be listed.
+	var until time.Time
+	if w.Ended != nil {
+		until = *w.Ended
+	} else {
+		now := time.Now()
+		w.Ended = &now
+	}
+	later := func(t time.Time) bool { return !until.IsZero() && t.After(until) }
+
 	if *silent {
 		return false
 	}
@@ -296,16 +308,6 @@ func (r *repositories) removeContainers(ctx context.Context, w *worktree, silent
 		}
 		return !left
 	}
-
-	// What appears after the first try is not of the session, which had ended.
-	var until time.Time
-	if w.Ended != nil {
-		until = *w.Ended
-	} else {
-		now := time.Now()
-		w.Ended = &now
-	}
-	later := func(t time.Time) bool { return !until.IsZero() && t.After(until) }
 
 	projects := slices.Clone(w.Projects)
 	for _, c := range all {

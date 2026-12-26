@@ -378,6 +378,56 @@ func TestContainersThatCannotBeListedDoNotFailTheJob(t *testing.T) {
 	f.wantLog("left over containers not looked for")
 }
 
+// What a person starts in a kept worktree after a listing that failed is not of
+// the session either.
+func TestWhatStartsAfterAFailedListingIsLeft(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		silent bool
+	}{{"listing failed", false}, {"docker not asked", true}} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixture(t)
+			d := &fakeDocker{fail: "ps --all --quiet --no-trunc"}
+			f.worker.repos.docker = d.run
+			places := f.worker.inForce().places
+			tree, err := f.worker.repos.prepare(context.Background(), job("ok"), places)
+			if err != nil {
+				t.Fatal(err)
+			}
+			commit(t, tree.Path, "unpushed")
+			silent := test.silent
+			f.worker.repos.setActive(tree.Path, false)
+			unlock := f.worker.repos.lock(tree.Clone)
+			f.worker.repos.removeLocked(context.Background(), tree, &silent)
+			unlock()
+			if !exists(tree.Path) || !exists(tree.Path+markerSuffix) {
+				t.Fatal("want the kept worktree and its marker")
+			}
+
+			d.fail = ""
+			later := time.Now().Add(time.Hour)
+			d.containers = []fakeObject{{name: "persons-db", project: "person", dir: tree.Path, created: later}}
+			d.volumes = []fakeObject{{name: "persons-data", project: "person", created: later}}
+			// The run that made the worktree has ended.
+			var marker worktree
+			if err := json.Unmarshal([]byte(read(t, tree.Path+markerSuffix)), &marker); err != nil {
+				t.Fatal(err)
+			}
+			marker.PID = deadPID(t)
+			if err := writeMarker(&marker); err != nil {
+				t.Fatal(err)
+			}
+			f.worker.repos.sweep(context.Background(), places)
+			if got := d.took(); len(got) != 0 {
+				t.Errorf("removed %q, want nothing", got)
+			}
+			if exists(tree.Path + markerSuffix) {
+				t.Error("the marker is left")
+			}
+		})
+	}
+}
+
 func TestADockerThatDoesNotAnswerIsAskedOnceInASweep(t *testing.T) {
 	f := newFixture(t)
 	d := &fakeDocker{fail: "ps --all --quiet --no-trunc"}
