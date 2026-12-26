@@ -45,6 +45,7 @@ export const handoverSentences: Record<string, string> = {
   result_unusable: 'The result of a session cannot be used.',
   criteria_unproven: 'The reviews did not show that every criterion is met.',
   no_reproduction: 'No session named a reproduction of the bug.',
+  nothing_fixed: 'Two fix sessions in a row changed nothing.',
   repair_escalated: 'A repair session says that a person has to decide.',
   checks_timeout: 'The checks did not finish in time.',
   base_red: 'The checks of the pull request and of its base are red.',
