@@ -15,7 +15,7 @@ Change no title or body, write no comment, set or remove no label and create no 
 ## The result
 
 - "questions": one entry for every question that is open, and one for an answered question only when an answer changes its decision. "number" is that of the question, "state" is "answered" with "text" the decision in one sentence, or "open" with "text" what is unclear. "As recommended" answers with the recommended option. A question no answer speaks of is "open".
-- "issues": only an issue with a question you answered, or one an answer names as `#<number>`; each with its complete new "title", "body", "blockers", "size", "same_files" and, when it is still split, all "parts". Never a change to apply. An issue with a question you answered is always there, also when its text stays as it is. A result with any other issue is refused.
+- "issues": only an issue with a question you answered, or one an answer names as `#<number>`; each with its complete new "title", "body", "blockers", "size", "same_files" and, when it is still split, all "parts" (at most 6; the first one replaces the text of the issue). Never a change to apply. An issue with a question you answered is always there, also when its text stays as it is. A result with any other issue is refused.
 - The body, also of each part, has a heading `Acceptance criteria` with a list of criteria that can be tested, a `Tests:` line, a `Touches:` line, a heading `Risk` and a heading `Out of scope`, each with text. It is at most 60,000 characters.
 - Write no `## Decisions` section: the dispatcher writes the decisions there, and drops what you write under that heading.
 - Name no person anywhere: no name, no login, no mention and no address.
