@@ -526,6 +526,12 @@ describe('Board, narrow', () => {
 });
 
 describe('Workers page', () => {
+  it('shows the empty state without a worker', async () => {
+    await render(state(10, { workers: [] }), '/workers');
+
+    expect(clean(element.querySelector('app-worker-cards hx-empty-state')!)).toBe('No worker.');
+  });
+
   const blocks = () => [...element.querySelectorAll('app-workers-page li')].map(clean);
 
   it('shows slots with sessions, tags, heartbeat and accounts at a limit', async () => {
