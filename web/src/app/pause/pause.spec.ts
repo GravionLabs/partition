@@ -144,8 +144,8 @@ describe('pauses', () => {
       await render(path);
 
       expect(banners().map(text)).toEqual([
-        `Paused: the instanceReason: update of the machinesBy carol, since ${exact(Date.parse(since))}. Unpause`,
-        `Paused: repository acme/shopNo reason was given.By alice, since ${exact(Date.parse(since))}. Unpause`,
+        `Everything paused: the instanceReason: update of the machinesBy carol, since ${exact(Date.parse(since))}. Unpause`,
+        `Everything paused: repository acme/shopNo reason was given.By alice, since ${exact(Date.parse(since))}. Unpause`,
       ]);
     },
   );
@@ -161,7 +161,7 @@ describe('pauses', () => {
     await settle(15_000);
 
     expect(element.querySelector('app-pause [aria-live="polite"]')).toBe(live);
-    expect(live.textContent).toContain('Paused: the instance');
+    expect(live.textContent).toContain('Everything paused: the instance');
     expect(live.querySelector('.pi-pause')).not.toBeNull();
   });
 
@@ -184,13 +184,13 @@ describe('pauses', () => {
     await settle(1);
 
     expect(dialog()).toBeNull();
-    expect(sent()).toEqual([['/v1/pause', { repo: 'acme/shop', reason: 'update' }]]);
+    expect(sent()).toEqual([['/v1/pause', { repo: 'acme/shop', kind: 'new_items', reason: 'update' }]]);
 
     const reads = dispatcher.stateReads;
     done(Dispatcher.answer({ version: 1, changed: true, pauses: [] }));
     await settle(1);
 
-    expect(text(answer())).toBe('Paused acme/shop. Sessions that run go on.');
+    expect(text(answer())).toBe('Paused new items of acme/shop. Items in work go on.');
     expect(document.activeElement).toBe(answer());
     expect(dispatcher.stateReads).toBeGreaterThan(reads);
   });
@@ -200,8 +200,8 @@ describe('pauses', () => {
 
     await pause('The whole instance');
 
-    expect(sent()).toEqual([['/v1/pause', { reason: 'update' }]]);
-    expect(text(answer())).toContain('Paused the instance.');
+    expect(sent()).toEqual([['/v1/pause', { kind: 'new_items', reason: 'update' }]]);
+    expect(text(answer())).toContain('Paused new items of the instance.');
   });
 
   it('does not send without a scope and a reason', async () => {
@@ -223,7 +223,7 @@ describe('pauses', () => {
 
     await confirmPause();
 
-    expect(sent()).toEqual([['/v1/pause', { repo: 'bob/tool', reason: 'update' }]]);
+    expect(sent()).toEqual([['/v1/pause', { repo: 'bob/tool', kind: 'new_items', reason: 'update' }]]);
   });
 
   it('offers no scope that is paused already, and chooses the only one left', async () => {
@@ -234,7 +234,52 @@ describe('pauses', () => {
 
     await confirmPause();
 
-    expect(sent()).toEqual([['/v1/pause', { repo: 'bob/tool', reason: 'update' }]]);
+    expect(sent()).toEqual([['/v1/pause', { repo: 'bob/tool', kind: 'new_items', reason: 'update' }]]);
+  });
+
+  it('pauses everything, also what has a pause of new items, and says that it is replaced', async () => {
+    dispatcher.snapshot = paused({ ...ofShop, kind: 'new_items' });
+    await render();
+    expect(text(banners()[0])).toContain('New items paused: repository acme/shop');
+    await askPause();
+    const radio = (value: string) =>
+      dialog()!.querySelector<HTMLInputElement>(`input[type="radio"][value="${value}"]`)!;
+    expect(radio('new_items').checked).toBe(true);
+    expect(dialog()!.textContent).toContain('Items in work go on: reviews, fixes and merges.');
+    expect(dialog()!.textContent).toContain('nothing is merged. Sessions that run go on.');
+    await openScopes();
+    expect(options().map(text)).toEqual(['The whole instance', 'bob/tool']);
+    options()[0].click();
+    await settle(1);
+
+    radio('all').click();
+    await settle(1);
+    await choose('acme/shop');
+    await type('update');
+    dispatcher.pauses.push(
+      Dispatcher.answer({ version: 1, changed: true, replaced: true, pauses: [] }),
+    );
+    await confirmPause();
+
+    expect(sent()).toEqual([['/v1/pause', { repo: 'acme/shop', kind: 'all', reason: 'update' }]]);
+    expect(text(answer())).toBe(
+      'Paused acme/shop. Sessions that run go on. This replaces the pause of new items.',
+    );
+  });
+
+  it('says that new items stay paused in the instance after the unpause of a repository', async () => {
+    const ofNew: ReadPause = { ...ofInstance, kind: 'new_items' };
+    dispatcher.snapshot = paused(ofShop, ofNew);
+    dispatcher.pauses.push(Dispatcher.answer({ version: 1, changed: true, pauses: [ofNew] }));
+    await render();
+    button('Unpause', banners()[0])!.click();
+    await settle(1);
+    expect(dialog()!.textContent).toContain('New items stay paused in the instance.');
+
+    button('Unpause', dialog()!)!.click();
+    await settle(1);
+
+    expect(text(answer())).toBe('Unpaused acme/shop. New items stay paused in the instance.');
   });
 
   it('offers an operator their own repositories', async () => {

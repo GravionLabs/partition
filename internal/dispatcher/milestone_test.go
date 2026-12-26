@@ -142,6 +142,18 @@ func TestAMilestoneStartsAtMostOneRelease(t *testing.T) {
 	}
 }
 
+func TestAPauseOfNewItemsLetsAMilestoneStartItsRelease(t *testing.T) {
+	e := newMilestoneEnv(t, true)
+	e.host.SetMilestones(repo, doneMilestone(3, commitA))
+	if _, _, err := e.store.PauseNewItems(e.ctx, "", "drain", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	e.pass()
+	if e.releases() != 1 {
+		t.Fatalf("%d releases", e.releases())
+	}
+}
+
 func TestMilestonesThatStartNothing(t *testing.T) {
 	noFeature := doneMilestone(3, commitA)
 	noFeature.Issues[0].Feature = false

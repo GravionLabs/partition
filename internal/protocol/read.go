@@ -244,20 +244,32 @@ const (
 	RefusedGivenBack = "given_back_already"
 )
 
+// Kinds of a pause.
+const (
+	// PauseAll: nothing new starts and nothing is merged.
+	PauseAll = "all"
+	// PauseNewItems: no issue gets its first session; what was started goes on.
+	PauseNewItems = "new_items"
+)
+
 // PauseRequest asks to pause or unpause a repository, or with an empty Repo
-// the instance. Reason is that of a pause.
+// the instance. Kind, PauseAll or PauseNewItems, and Reason are those of a
+// pause; without a Kind it is PauseAll.
 type PauseRequest struct {
 	Repo   string `json:"repo,omitempty"`
+	Kind   string `json:"kind,omitempty"`
 	Reason string `json:"reason,omitempty"`
 }
 
 // PauseResponse is the answer of a pause or unpause: whether anything
 // changed, and the pauses that hold the scope now.
 type PauseResponse struct {
-	Version int         `json:"version"`
-	Repo    string      `json:"repo,omitempty"`
-	Changed bool        `json:"changed"`
-	Pauses  []ReadPause `json:"pauses"`
+	Version int    `json:"version"`
+	Repo    string `json:"repo,omitempty"`
+	Changed bool   `json:"changed"`
+	// Replaced says that a pause of everything replaced one of new items.
+	Replaced bool        `json:"replaced,omitempty"`
+	Pauses   []ReadPause `json:"pauses"`
 }
 
 // PriorityRequest asks to set the priority of an issue: high, normal or low.
@@ -779,7 +791,10 @@ type ReadCostLimit struct {
 // ReadPause is a pause: no new work starts in its scope.
 type ReadPause struct {
 	// Repo is the paused repository, empty for the instance.
-	Repo   string    `json:"repo,omitempty"`
+	Repo string `json:"repo,omitempty"`
+	// Kind is PauseNewItems, or empty for a pause of everything, which is all a
+	// dispatcher of an older release has.
+	Kind   string    `json:"kind,omitempty"`
 	Reason string    `json:"reason,omitempty"`
 	By     string    `json:"by"`
 	Since  time.Time `json:"since"`

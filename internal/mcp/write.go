@@ -61,8 +61,8 @@ func (s *Server) writeTools() []tool {
 	repo := text("the repository, as owner/repo; without it the whole instance")
 	user, worker := text("the user of the worker"), text("the name of the worker")
 	return []tool{
-		newWriteTool("pause", "Pause", "Start nothing new and merge nothing; running sessions end.",
-			map[string]any{"repo": repo, "reason": text("why")}, nil, s.pauseTool(protocol.PathPause)),
+		newWriteTool("pause", "Pause", "Start nothing new and merge nothing, or with the kind new_items only start no new item; running sessions end.",
+			map[string]any{"repo": repo, "kind": map[string]any{"type": "string", "enum": []string{protocol.PauseAll, protocol.PauseNewItems}, "description": "what stops: all, the default, or new_items, with which started items go on until they are merged"}, "reason": text("why")}, nil, s.pauseTool(protocol.PathPause)),
 		newWriteTool("unpause", "End a pause", "End a pause.",
 			map[string]any{"repo": repo}, nil, s.pauseTool(protocol.PathUnpause)),
 		newWriteTool("set_slots", "Limit the slots of a worker",
@@ -217,6 +217,9 @@ func (s *Server) pauseTool(path string) func(context.Context, json.RawMessage) (
 		}
 		out := changed(map[string]any{"pauses": before}, map[string]any{"pauses": response.Pauses})
 		out.fields["changed"] = response.Changed
+		if response.Replaced {
+			out.fields["replaced"] = true
+		}
 		return out, nil
 	}
 }

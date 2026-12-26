@@ -235,6 +235,7 @@ describe('types of the read side', () => {
 
     const state = [
       'pauses[].since',
+      'pauses[].kind',
       'tasks[].kind',
       'releases[].candidate.commit',
       'dispatcher_version',

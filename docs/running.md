@@ -992,7 +992,7 @@ Without `--write` or without a sign-in the server has only the tools that read, 
 
 | Tool | Changes | Role |
 | :-- | :-- | :-- |
-| `pause`, `unpause` | the pause of a repository (`repo`), or without it of the instance; `pause` takes a `reason` | `partition-admin`; a repository of yours also `partition-operator` |
+| `pause`, `unpause` | the pause of a repository (`repo`), or without it of the instance; `pause` takes a `kind`, `all` (the default) or [`new_items`](#pause-new-items-only), and a `reason` | `partition-admin`; a repository of yours also `partition-operator` |
 | `set_slots` | the limit of the slots of a worker (`user`, `worker`, `slots`, optionally `until`); `slots` null removes it | `partition-operator` for your workers, with `partition-admin` too for every worker |
 | `give_back` | a handed-over item (`repo`, `number`) goes back to partition | as for [Hand over to poimen](web-app.md#hand-over-to-poimen) |
 | `set_cost_limit` | the cost limit of a day (`usd`, optionally `time_zone`); `usd` null ends it | `partition-admin` |
@@ -1274,7 +1274,7 @@ partition unpause
 
 Both take `--repo <owner/repo>` for one repository. A pause of a repository that is granted to no user is refused, so a mistyped name does not look like a pause.
 
-While paused:
+While everything is paused (for new items only, [see below](#pause-new-items-only)):
 
 - no job is given out, and no merge is asked for or done: an approved item waits;
 - running sessions end as usual, with their heartbeats and results;
@@ -1286,7 +1286,20 @@ While paused:
 
 A merge call that was already on its way to GitHub when the pause began still ends.
 
-A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its reason, since when and who asked, and a waiting job names `paused` as its reason. The web app [shows it on every page, and sets and lifts it](web-app.md#pause-and-unpause-in-the-web-app). A second `pause` or `unpause` changes nothing; a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its kind, its reason, since when and who asked, and a waiting job names `paused` as its reason. The web app [shows it on every page, and sets and lifts it](web-app.md#pause-and-unpause-in-the-web-app). A second `pause` or `unpause` changes nothing, except that a pause of everything replaces one of [new items](#pause-new-items-only); a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+
+### Pause new items only
+
+To let the work in hand be finished without starting more, pause the new items:
+
+```sh
+partition pause --new-items --reason "too many open pull requests"
+partition pause --new-items --repo acme/website
+```
+
+No issue gets its first session; a waiting one names `paused` as its reason. What was started goes on until it is merged: reviews, fixes, conflicts, merges and timers, also an item a person gives back. Tasks, rhythms and releases go on too. The [limit of the items in work](#limit-the-items-in-work) of a repository stays as it is and holds again after the pause.
+
+`partition unpause` ends this pause as every other. To go from a pause of everything to one of new items, end it first.
 
 ## Priority of an issue
 
@@ -1352,7 +1365,7 @@ A number set by hand comes before the schedule until it ends or is cleared; then
 
 ## Limit the items in work
 
-A pause also stops merges. To let the work on a repository drain without starting more, give it a limit:
+To let the work on a repository drain for a while, [pause its new items](#pause-new-items-only). To keep the number of its open items small all the time, give it a limit:
 
 ```sh
 partition settings repo set acme/website --open-items-limit 5 --by alice

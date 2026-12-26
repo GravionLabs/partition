@@ -213,6 +213,8 @@ export interface ReadRhythm {
 export interface ReadPause {
   /** Absent for a pause of the instance. */
   repo?: string;
+  /** Absent for a pause of everything. */
+  kind?: 'new_items';
   reason?: string;
   by: string;
   since: string;

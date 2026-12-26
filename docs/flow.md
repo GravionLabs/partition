@@ -1010,7 +1010,7 @@ While the conflict of an item is solved, reviewed and checked, a merge of the sa
 
 ## Pauses
 
-[`partition pause`](running.md#pause) stops new work in the instance or one repository. Flows go on deciding every event: the reaction loop holds back what the decisions ask for. The one thing a flow learns of pauses is `paused_seconds` of an event: how long the repository of the item had been paused up to the time of the event, by itself or with the instance.
+[`partition pause`](running.md#pause) stops new work in the instance or one repository. A [pause of new items](running.md#pause-new-items-only) only keeps issues without a session from starting, at the claim; no flow and no reaction sees it. Everywhere else in this document "paused" means a pause of everything. Flows go on deciding every event: the reaction loop holds back what the decisions ask for. The one thing a flow learns of pauses is `paused_seconds` of an event: how long the repository of the item had been paused up to the time of the event, by itself or with the instance.
 
 - A `merge` action gives `item.merge_held` instead of `item.merge_requested`. After the pause the request is appended with the same payload, and the merge judges the pull request as it is then.
 - A request that was open when the pause began stays open. The pause is asked about once more right before the merge call.
