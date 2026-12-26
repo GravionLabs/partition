@@ -91,11 +91,17 @@ func TestAMissedTargetStopsNothing(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
-			Source: store.SourceDispatcher, Key: fmt.Sprintf("target/%d", n), Type: flow.EventStepChanged, Item: &item,
-			Payload: []byte(`{"to":"merged"}`),
-		}); err != nil {
-			t.Fatal(err)
+		for _, ev := range []store.NewEvent{
+			{Source: events.SourceGitHub, Type: events.ItemAccepted, Payload: []byte(`{"number":1}`)},
+			// One was with a person first, so the handover rate is above 0.
+			{Source: store.SourceDispatcher, Type: flow.EventStepChanged,
+				Payload: []byte(`{"to":"` + map[bool]string{true: flow.StepHandover, false: flow.StepImplement}[n == 0] + `"}`)},
+			{Source: store.SourceDispatcher, Type: flow.EventStepChanged, Payload: []byte(`{"to":"merged"}`)},
+		} {
+			ev.Key, ev.Item = fmt.Sprintf("target/%d/%s/%s", n, ev.Type, ev.Payload), &item
+			if _, _, err := e.store.AppendEvent(e.ctx, ev); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	read, err := report.Read(e.ctx, e.store, start, e.clock.Now().Add(time.Minute), "")
