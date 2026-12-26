@@ -325,10 +325,17 @@ func (s *Server) StopStreams() { s.stop() }
 
 // Serve serves HTTPS, HTTP/1.1 only, on ln until ctx ends and runs the expiry loop meanwhile.
 // When ctx ends, pull hands out no job any more, the open event streams end,
-// the listener closes, open requests finish and Serve returns. Leases stay as they are; if the
-// dispatcher stays down, they expire when it runs again.
+// the listener closes, open requests finish and Serve returns. Leases stay as they are.
+//
+// Before it answers or expires anything, it spares the leases that were live
+// when the expiry last ran, see store.SpareLeases: their workers keep their
+// sessions while the dispatcher is down, and report after the start.
 func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Config) error {
 	if err := checkTLS(tlsConfig); err != nil {
+		return err
+	}
+	if err := s.spareLeases(ctx); err != nil {
+		ln.Close()
 		return err
 	}
 	if err := s.recordStart(ctx); err != nil {
@@ -368,6 +375,18 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 	stopExpiry()
 	<-expiryDone
 	return s.shutdown(srv, served)
+}
+
+// spareLeases runs store.SpareLeases at the server's clock.
+func (s *Server) spareLeases(ctx context.Context) error {
+	spared, err := s.store.SpareLeases(context.WithoutCancel(ctx), s.now())
+	if err != nil {
+		return fmt.Errorf("dispatcher: spare the leases: %w", err)
+	}
+	if spared > 0 {
+		s.log.Info("leases spared after the start", "leases", spared, "for", store.SparingTime.String())
+	}
+	return nil
 }
 
 // recordStart appends the version of this start to the event log.

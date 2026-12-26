@@ -240,6 +240,9 @@ const (
 	RefusedWithdrawn = "withdrawn"
 	// RefusedSessionRuns: a session of the item still runs.
 	RefusedSessionRuns = "session_running"
+	// RefusedNoPermission: the item takes no permission for protected paths: it
+	// is merged or closed, or its repository has no list of them.
+	RefusedNoPermission = "no_permission_possible"
 	// RefusedGivenBack: it was given back and that is not taken yet.
 	RefusedGivenBack = "given_back_already"
 )
@@ -457,6 +460,51 @@ func DecodeDismissTask(data []byte) (DismissTaskRequest, error) {
 // ValidateDismissTaskResponse checks the answer of a dismissal.
 func ValidateDismissTaskResponse(data []byte) error {
 	_, err := check("dismiss-task-response.schema.json", data)
+	return err
+}
+
+// PathAllowedPaths takes the query parameters repo and number, and a POST an
+// AllowPathsRequest.
+const PathAllowedPaths = "/v1/allowed-paths"
+
+// AllowPathsRequest allows an issue every protected path, or takes that back.
+type AllowPathsRequest struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Allow  bool   `json:"allow"`
+	// BodySHA256 is that of the accepted text the person saw; it is not needed
+	// to take the permission back.
+	BodySHA256 string `json:"body_sha256,omitempty"`
+}
+
+// AllowedPaths is the permission of an issue to change protected paths.
+type AllowedPaths struct {
+	Version int    `json:"version"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	// MayChange says that the reader may give the permission, or take it back.
+	MayChange bool `json:"may_change"`
+	// BodySHA256 is that of the accepted text, empty without one.
+	BodySHA256 string `json:"body_sha256"`
+	Allowed    bool   `json:"allowed"`
+	// By and Since are who gave the permission that holds, and when.
+	By    string     `json:"by,omitempty"`
+	Since *time.Time `json:"since,omitempty"`
+	// Never are the paths a person merges also with the permission.
+	Never []string `json:"never"`
+	// Merged are the paths the merge changed by the permission of MergedBy.
+	Merged   []string `json:"merged"`
+	MergedBy string   `json:"merged_by,omitempty"`
+}
+
+// DecodeAllowPaths reads the body of a permission.
+func DecodeAllowPaths(data []byte) (AllowPathsRequest, error) {
+	return decodeWrite[AllowPathsRequest]("allow-paths.schema.json", data)
+}
+
+// ValidateAllowedPaths checks an answer with a permission.
+func ValidateAllowedPaths(data []byte) error {
+	_, err := check("allowed-paths.schema.json", data)
 	return err
 }
 

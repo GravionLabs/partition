@@ -5,6 +5,7 @@ import {
   inject,
   input,
 } from "@angular/core";
+import { HxSkeleton } from "@gravionlabs/helix-ui";
 import { Api } from "../data/api";
 import { injectPolled } from "../data/poll";
 import type { ReadTotals } from "../data/read";
@@ -27,7 +28,7 @@ export function day(now: number): { since: string; until: string } {
 /** The figures of today, as plain lines of name and value. */
 @Component({
   selector: "app-today",
-  imports: [Ago, TimesExplained],
+  imports: [Ago, HxSkeleton, TimesExplained],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -49,6 +50,17 @@ export function day(now: number): { since: string; until: string } {
     }
     app-times-explained {
       margin-top: 0.75rem;
+    }
+    hx-skeleton {
+      margin-bottom: var(--h-space-2);
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
     :host > p {
       margin: 0.5rem 0 0;
@@ -94,6 +106,13 @@ export function day(now: number): { since: string; until: string } {
       }
     } @else if (failed()) {
       <p>The figures could not be read.</p>
+    } @else {
+      <div role="status">
+        <span class="sr-only">Reading the figures of today …</span>
+        @for (line of [1, 2, 3, 4]; track line) {
+          <hx-skeleton />
+        }
+      </div>
     }
   `,
 })

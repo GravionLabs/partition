@@ -130,6 +130,9 @@ type Item struct {
 	ReviewRounds int  `json:"review_rounds"`
 	Conflicts    int  `json:"conflicts"`
 	Cost         Cost `json:"cost"`
+	// AllowedPaths are the protected paths the merge changed by the permission
+	// of an admin.
+	AllowedPaths []string `json:"allowed_paths,omitempty"`
 
 	handovers int
 	// reasons are those of the handovers in the period, codes their codes.
@@ -189,6 +192,9 @@ type Worker struct {
 type Totals struct {
 	Merged       int `json:"merged"`
 	MergedByHand int `json:"merged_by_hand"`
+	// MergedByPermission are those of Merged that changed protected paths only
+	// the permission of an admin covered (ADR 0009).
+	MergedByPermission int `json:"merged_by_permission"`
 	// Reverted are the items whose merge was taken back in the period. One
 	// that was not merged again since counts neither as merged nor as open.
 	Reverted int `json:"reverted"`
@@ -526,6 +532,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 			out.Totals.MergedByHand++
 		default:
 			out.Totals.Merged++
+			if len(item.AllowedPaths) > 0 {
+				out.Totals.MergedByPermission++
+			}
 			leads = append(leads, time.Duration(*item.Lead))
 			if item.WaitedForStart != nil {
 				firstWaits = append(firstWaits, time.Duration(*item.WaitedForStart))
@@ -685,11 +694,13 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		at := ev.Time.UTC()
 		in := !at.Before(period.from)
 		var p struct {
-			From     string      `json:"from"`
-			To       string      `json:"to"`
-			Reason   string      `json:"reason"`
-			Conflict bool        `json:"conflict"`
-			Action   flow.Action `json:"action"`
+			From     string `json:"from"`
+			To       string `json:"to"`
+			Reason   string `json:"reason"`
+			Conflict bool   `json:"conflict"`
+			// AllowedPaths are those of a merge, see flow.MergeOutcome.
+			AllowedPaths []string    `json:"allowed_paths"`
+			Action       flow.Action `json:"action"`
 		}
 		if err := json.Unmarshal(ev.Payload, &p); err != nil {
 			return Item{}, fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
@@ -702,7 +713,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		case events.ItemReverted:
 			// The item starts anew; MergedAt stays for the faults of the merge.
 			stop(at)
-			item.Step, item.inPeriod, mergeDone, reverted = flow.StepNew, false, false, true
+			item.Step, item.inPeriod, mergeDone, reverted, item.AllowedPaths = flow.StepNew, false, false, true, nil
 			item.takenBack = item.takenBack || in
 		case events.ItemAccepted:
 			if reverted {
@@ -744,7 +755,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 				merged()
 			}
 		case flow.EventMergeDone:
-			mergeDone = true
+			mergeDone, item.AllowedPaths = true, p.AllowedPaths
 		case flow.EventMergeRefused:
 			if in && p.Reason == flow.RefusedConflict {
 				item.Conflicts++

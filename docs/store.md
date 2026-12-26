@@ -110,13 +110,14 @@ Two branches built side by side can take the same number, and git sees no confli
 | `user_accounts` | the `sub` of an account of the identity provider, its user, creation time; a user may have several, an account one user (migration `0005`) |
 | `viewer_position` | one row: the stream position up to which the events were sent to the viewer (migration `0006`) |
 | `leases` | job, worker, item with its kind, fencing token, expiry, release (`completed` or `expired`) |
+| `expiry_runs` | one row: when the expiry of leases last ran (migration `0022`, compatible from release 0.10.0: a version before does not know it) |
 | `notify_cases` | per message case of the owner: key, reason, item, the silent worker and when it was last seen, creation and done time, the message that told it and whether that was a summary (migration `0007`) |
 | `notify_position` | one row: the stream position up to which the log was read for handovers (migration `0007`) |
 | `wait_judged` | one row: when the dispatcher last judged [why the jobs wait](#why-jobs-wait) (migration `0021`) |
 | `wait_gaps` | the times in which it did not: `since`, `until` (migration `0021`) |
 | `settings` | the current [settings](#settings): repository or user and worker (none for the instance), name, JSON value (migration `0014`) |
 
-How the tables relate. A solid line is a foreign key; a dashed line names a row by a repository and a number, which no constraint holds. `partition_migrations`, `settings`, `viewer_position`, `notify_position`, `wait_judged` and `wait_gaps` stand alone: a setting names its user and worker by name.
+How the tables relate. A solid line is a foreign key; a dashed line names a row by a repository and a number, which no constraint holds. `partition_migrations`, `settings`, `viewer_position`, `notify_position`, `expiry_runs`, `wait_judged` and `wait_gaps` stand alone: a setting names its user and worker by name.
 
 ```mermaid
 erDiagram
@@ -139,6 +140,7 @@ erDiagram
     notify_position
     wait_judged
     wait_gaps
+    expiry_runs
 ```
 
 ## Why jobs wait
@@ -217,7 +219,8 @@ A release ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [flow.md]
 - **A result and its event are one.** `Complete` releases the lease, finalizes the River job and appends `job.result` with the outcome, result, summary and, when the worker reports it, usage in one transaction. A result on a lease that no longer holds is `ErrLeaseLost` and is appended as `job.result_refused` (on the lease's item when the lease exists); a resent refusal is stored once.
 - **Session events name their worker.** `AppendSessionEvents` stores each event with the source `worker:<user>/<worker>` and the key `<lease>/<id>`.
 - **A job can be taken back.** `CancelJobsTx` ends the jobs of an item, waiting or running, in the caller's transaction: the lease is released as `expired`, so every later call of its worker is `ErrLeaseLost` and its result is kept as `job.result_refused`, the job is cancelled and `job.dropped` is appended. It waits for a claim that is under way and ends that lease too. No `job.lease_lost` follows, and the report does not count the lease as lost. `partition item take` uses it with `item.taken_over` in one transaction under the lock of the item.
-- **Expiry.** `ExpireLeases(now)` releases every expired lease, discards its job and appends `job.lease_lost`; the flow of the item decides whether the session runs again. It and `Complete` lock the lease row, so exactly one of them wins a race.
+- **Expiry.** `ExpireLeases(now)` releases every expired lease, discards its job and appends `job.lease_lost`; the flow of the item decides whether the session runs again. It and `Complete` lock the lease row, so exactly one of them wins a race. It records `now` as its last run.
+- **Sparing after a start.** `SpareLeases(now)` extends every unreleased lease whose expiry lies after the last run of the expiry to at least `now` plus 5 minutes (`SparingTime`); before the first run it extends none ([leases and outages](protocol.md#leases-and-outages)).
 - **Timeouts.** Every call is bounded by `Options.QueryTimeout`. A lost connection is an error, and the transaction leaves no lease behind.
 - **A fake clock.** Times come from `Options.Now` or the `now` argument of `ExpireLeases`, not from the database, but for two: the claim compares the time a job was queued with the database's `now()`, for the one-hour rule above, since River sets that time, and `partition_migrations.applied_at` is the database's.
 

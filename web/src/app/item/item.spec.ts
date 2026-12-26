@@ -659,10 +659,20 @@ describe('ItemPage', () => {
     expect(asked()).toBe(before);
   });
 
+  it('shows the empty state for an item without history', async () => {
+    dispatcher.itemParts = { 0: part([], 16) };
+    await render();
+
+    const empty = element.querySelector('app-item hx-empty-state')!;
+    expect(empty.textContent!.trim()).toBe('Nothing happened yet.');
+    expect(element.querySelector('app-item hx-skeleton')).toBeNull();
+  });
+
   it('asks again for a part it could not read', async () => {
     dispatcher.itemParts = { 0: new TypeError('offline') };
     await render();
     expect(page()).toContain('Reading what happened');
+    expect(element.querySelector('app-item [role="status"] hx-skeleton')).not.toBeNull();
 
     dispatcher.itemParts = { 0: part(recorded, 16) };
     await settle(retryAfter);

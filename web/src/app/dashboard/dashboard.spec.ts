@@ -617,6 +617,9 @@ describe('the dashboard', () => {
     dispatcher.figures = totals();
     await render();
     expect(clean(page())).toContain('Nothing happened in these 7 days');
+    expect(clean(page().querySelector('[role="status"] hx-empty-state')!)).toContain(
+      'Nothing happened in these 7 days',
+    );
     expect(clean(page())).not.toContain('did not run');
     expect(page().querySelector('app-trend-chart')).toBeNull();
     expect(cards()[0]).toContain('No data');
@@ -1109,6 +1112,16 @@ describe('the dashboard', () => {
     dispatcher.earlier = { ...dispatcher.earlier!, read_at: at(0) };
     await render();
     expect(readAt()).toBe(at(0));
+  });
+
+  it('shows skeletons until the figures are first read', async () => {
+    // An answer that never comes.
+    dispatcher.trendAnswers.push(new Promise<Response>(() => {}) as unknown as Response);
+    await render();
+
+    const loading = page().querySelector('[role="status"]:has(hx-skeleton)')!;
+    expect(clean(loading.querySelector('.sr-only')!)).toBe('Reading the figures…');
+    expect(cards()).toHaveLength(0);
   });
 
   it('shows skeletons until the report is read, with the text for screen readers', async () => {

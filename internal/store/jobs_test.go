@@ -593,6 +593,50 @@ func TestExpireLeasesDiscardsTheJobs(t *testing.T) {
 	}
 }
 
+// A start spares the leases that were live when the expiry last ran, and no
+// others (ADR 0004).
+func TestSpareLeasesSparesTheLeasesLiveAtTheLastExpiry(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(3))
+	e.enqueue(repo, 1)
+	e.enqueue(repo, 2)
+	ran := e.claim(w, free(1))
+
+	// Before the first run of the expiry nothing is known to have been live.
+	if n, err := e.store.SpareLeases(e.ctx, e.clock.Now()); err != nil || n != 0 {
+		t.Fatalf("SpareLeases before any run = %d, %v", n, err)
+	}
+	// It runs out before the last run, which does not happen to release it.
+	e.clock.Advance(time.Minute)
+	live := e.claim(w, free(1))
+	if _, err := e.store.ExpireLeases(e.ctx, e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(e.ctx, `UPDATE leases SET expires_at = $2 WHERE id = $1`, ran.LeaseRef.LeaseID, e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	e.clock.Advance(time.Hour)
+	start := e.clock.Now()
+	for i, want := range []int64{1, 0} { // a second start at once changes nothing
+		if n, err := e.store.SpareLeases(e.ctx, start); err != nil || n != want {
+			t.Fatalf("SpareLeases %d = %d, %v; want %d", i, n, err, want)
+		}
+	}
+	jobs, err := e.store.ExpireLeases(e.ctx, start.Add(SparingTime-time.Microsecond))
+	if err != nil || !slices.Equal(jobs, []int64{ran.JobID}) {
+		t.Fatalf("ExpireLeases in the sparing time = %v, %v; want only job %d", jobs, err, ran.JobID)
+	}
+	jobs, err = e.store.ExpireLeases(e.ctx, start.Add(SparingTime))
+	if err != nil || !slices.Equal(jobs, []int64{live.JobID}) {
+		t.Fatalf("ExpireLeases after the sparing time = %v, %v; want job %d", jobs, err, live.JobID)
+	}
+	// A released lease is never taken up again.
+	if n, err := e.store.SpareLeases(e.ctx, start); err != nil || n != 0 {
+		t.Errorf("SpareLeases of released leases = %d, %v", n, err)
+	}
+}
+
 func TestExpireLeasesAndCompleteRaceWithOneWinner(t *testing.T) {
 	e := newEnv(t)
 	w := e.worker("owner", "mac", []string{repo}, claude(1))

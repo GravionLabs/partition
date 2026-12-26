@@ -123,6 +123,9 @@ func (f DefaultV12) Describe() Description { return describeDefault(f.Version())
 // Describe implements Describer.
 func (f DefaultV13) Describe() Description { return describeDefault(f.Version()) }
 
+// Describe implements Describer.
+func (f DefaultV14) Describe() Description { return describeDefault(f.Version()) }
+
 // describeDefault describes every version of the default flow, as decideDefault
 // decides for them.
 func describeDefault(version int) Description {
@@ -223,6 +226,9 @@ func describeDefault(version int) Description {
 			trouble(StepImplement, StepImplement, "the result names no reproduction of the bug: one more session is told what is missing"),
 			trouble(StepImplement, StepMerged, personMerged),
 		)
+	}
+	if version >= 14 {
+		t = append(t, trouble(StepHandover, StepMerge, "an admin allows the protected paths that kept the approved head from being merged"))
 	}
 	return Description{Steps: steps, Transitions: t}
 }
