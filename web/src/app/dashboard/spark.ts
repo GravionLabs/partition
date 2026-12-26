@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { HxChart } from '@gravionlabs/helix-ui/chart';
+import { locale } from '../room/format';
 
 /**
  * The course of a figure over the days of a period as a small line without axes. The chart is an
@@ -42,6 +43,8 @@ export class Spark {
   });
   protected readonly options = {
     animation: false,
+    // Without it chart.js writes numbers in the language of the browser.
+    locale,
     events: [],
     layout: { padding: 3 },
     scales: { x: { display: false }, y: { display: false, beginAtZero: true } },

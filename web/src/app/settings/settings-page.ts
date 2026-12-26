@@ -35,6 +35,7 @@ import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
 import { LabelForm } from './label-form';
 import { Prompts } from './prompts';
+import { browserZone } from '../room/format';
 import { defaultAcceptLabel, fixedLabels } from './labels';
 import { RepositoryAddForm } from './repository-add-form';
 import { RepositorySettings } from './repository-settings';
@@ -494,7 +495,7 @@ export class SettingsPage {
   protected readonly store = inject(StateStore);
   protected readonly now = injectNow();
   protected readonly fixedLabels = fixedLabels;
-  protected readonly timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  protected readonly timeZone = browserZone();
   private readonly me = inject(Me);
   /** Who the person is; a refusal of a write elsewhere does not take the settings away. */
   private readonly person = linkedSignal<ReadMe | null, ReadMe | null>({

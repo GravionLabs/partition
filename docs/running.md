@@ -836,7 +836,7 @@ The dispatcher takes an issue only with the accept label of its repository and a
 partition issue ready <owner/repo#n>
 ```
 
-With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not. Both also [warn](github-app.md#the-ready-mark) of what the text lacks for a session that delivers code, such as acceptance criteria; a warning refuses nothing. Neither needs the dispatcher.
+With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not, and names the open blockers with repository and number. Both also [warn](github-app.md#the-ready-mark) of what the text lacks for a session that delivers code, such as acceptance criteria; a warning refuses nothing. Neither needs the dispatcher.
 
 ## The old names of the labels
 
@@ -901,10 +901,10 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Repositories that cannot be read:** those whose [last read failed](read.md#repositories-that-cannot-be-read), with the code, since when, the reason and, for a missing base, the branch. Only while there is one.
 - **Cost:** the known [cost of the day](#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
 - **Releases:** the open [releases](#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
-- **Handed over:** the items that need a person, with the reason.
+- **Handed over:** the items that need a person, with the reason. One that is released again and waits only for blockers is not among them.
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
-- **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet.
+- **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with what each waits for (`waits for #796`), the time of the read and the title. Most are no items yet; one can be a handed-over item [released again](handover.md#when-the-item-only-waits-for-a-blocker).
 - **Blockers unknown, repository not read yet:** those repositories. Only while there is one.
 - **Tasks:** the [tasks](tasks.md#start-a-task) that are not done or dropped, with what they do; the done and dropped ones are only counted. Only when there is a task.
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat; when a worker keeps [worktrees of stopped sessions](worker.md#kept-branches), how many and the size of their files (`kept worktrees: 2, 1.4 GB`). A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
@@ -992,7 +992,7 @@ Without `--write` or without a sign-in the server has only the tools that read, 
 
 | Tool | Changes | Role |
 | :-- | :-- | :-- |
-| `pause`, `unpause` | the pause of a repository (`repo`), or without it of the instance; `pause` takes a `reason` | `partition-admin`; a repository of yours also `partition-operator` |
+| `pause`, `unpause` | the pause of a repository (`repo`), or without it of the instance; `pause` takes a `kind`, `all` (the default) or [`new_items`](#pause-new-items-only), and a `reason` | `partition-admin`; a repository of yours also `partition-operator` |
 | `set_slots` | the limit of the slots of a worker (`user`, `worker`, `slots`, optionally `until`); `slots` null removes it | `partition-operator` for your workers, with `partition-admin` too for every worker |
 | `give_back` | a handed-over item (`repo`, `number`) goes back to partition | as for [Hand over to poimen](web-app.md#hand-over-to-poimen) |
 | `set_cost_limit` | the cost limit of a day (`usd`, optionally `time_zone`); `usd` null ends it | `partition-admin` |
@@ -1105,7 +1105,7 @@ A signed-in person can do the same through the web listener, with the role `part
 
 ## Give a handed-over item back
 
-An item with the label `agent:handover` waits for a person ([handover](../GLOSSARY.md#handover); the web app says **Needs you**). [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. The web app shows a handover as one short sentence, with the recorded reason behind **more** ([a handover in the web app](web-app.md#a-handover-in-the-web-app)); `partition status` and the comment on the issue show the recorded reason.
+An item with the label `agent:handover` waits for a person ([handover](../GLOSSARY.md#handover); the web app says **Needs you**). One that only [waits for a blocker](handover.md#when-the-item-only-waits-for-a-blocker) has no label and waits for nobody. [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. The web app shows a handover as one short sentence, with the recorded reason behind **more** ([a handover in the web app](web-app.md#a-handover-in-the-web-app)); `partition status` and the comment on the issue show the recorded reason.
 
 To [give it back](../GLOSSARY.md#give-back) to partition, on `server`, with `PARTITION_DATABASE_URL` set:
 
@@ -1274,7 +1274,7 @@ partition unpause
 
 Both take `--repo <owner/repo>` for one repository. A pause of a repository that is granted to no user is refused, so a mistyped name does not look like a pause.
 
-While paused:
+While everything is paused (for new items only, [see below](#pause-new-items-only)):
 
 - no job is given out, and no merge is asked for or done: an approved item waits;
 - running sessions end as usual, with their heartbeats and results;
@@ -1286,7 +1286,20 @@ While paused:
 
 A merge call that was already on its way to GitHub when the pause began still ends.
 
-A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its reason, since when and who asked, and a waiting job names `paused` as its reason. The web app [shows it on every page, and sets and lifts it](web-app.md#pause-and-unpause-in-the-web-app). A second `pause` or `unpause` changes nothing; a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its kind, its reason, since when and who asked, and a waiting job names `paused` as its reason. The web app [shows it on every page, and sets and lifts it](web-app.md#pause-and-unpause-in-the-web-app). A second `pause` or `unpause` changes nothing, except that a pause of everything replaces one of [new items](#pause-new-items-only); a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+
+### Pause new items only
+
+To let the work in hand be finished without starting more, pause the new items:
+
+```sh
+partition pause --new-items --reason "too many open pull requests"
+partition pause --new-items --repo acme/website
+```
+
+No issue gets its first session; a waiting one names `paused` as its reason. What was started goes on until it is merged: reviews, fixes, conflicts, merges and timers, also an item a person gives back. Tasks, rhythms and releases go on too. The [limit of the items in work](#limit-the-items-in-work) of a repository stays as it is and holds again after the pause.
+
+`partition unpause` ends this pause as every other. To go from a pause of everything to one of new items, end it first.
 
 ## Priority of an issue
 
@@ -1352,7 +1365,7 @@ A number set by hand comes before the schedule until it ends or is cleared; then
 
 ## Limit the items in work
 
-A pause also stops merges. To let the work on a repository drain without starting more, give it a limit:
+To let the work on a repository drain for a while, [pause its new items](#pause-new-items-only). To keep the number of its open items small all the time, give it a limit:
 
 ```sh
 partition settings repo set acme/website --open-items-limit 5 --by alice
@@ -1384,7 +1397,17 @@ scripts/verify.sh --changed     # what your change reaches; run it before a comm
 scripts/verify.sh               # everything, with PARTITION_TEST_FULL=1
 ```
 
-Both run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, and the job `verify` of CI 45.
+Both run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and the job `verify` of CI 45.
+
+### Heavy tests take turns
+
+The heavy tests of `deploy` start containers and a browser and load a machine for minutes, so on one machine only one of them runs at a time, whatever session or clone started it:
+
+- the demo test, `TestDemoStartsAndSignsIn`, with the pictures it has `screenshots.sh` take,
+- the image test, `TestTheImageRunsTheDispatcherWithCompose`,
+- [`scripts/screenshots.sh`](#pictures-of-the-web-app), also when a person runs it.
+
+The others wait and say for whom: the test or script, its process and its directory. A test gives up with that name before the time limit of `go test` would end it (15 minutes before for the demo test, 5 for the image test, at most half of what is left); the script waits until it is its turn. All other tests run beside them. The turn is a lock of the kernel on `/tmp/partition-deploy.lock`, so it is free again when its holder ends or dies; the file stays and need not be removed.
 
 `--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet` and `gofmt` always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
 

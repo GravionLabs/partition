@@ -57,6 +57,12 @@ hx-select {
   margin: 0 0 var(--h-space-2);
   color: var(--h-text-muted-color);
 }
+.range {
+  margin: var(--h-space-2) 0 0;
+  color: var(--h-text-muted-color);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .number {
   font-weight: 600;
   font-variant-numeric: tabular-nums;

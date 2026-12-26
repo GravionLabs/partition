@@ -335,6 +335,20 @@ describe('the list of items', () => {
     expect(params().has('page')).toBe(false);
   });
 
+  it('writes the range of a page in English with a German browser', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
+    await render('/items', many());
+    const range = () => clean(page().querySelector('.range')!);
+
+    expect(range()).toBe('1 - 50 of 2,000');
+    // The report of Helix, which writes 2000, is off.
+    expect(table().querySelector('.hx-paginator-report')).toBeNull();
+
+    await press('Next page');
+    expect(range()).toBe('51 - 100 of 2,000');
+  });
+
   it('starts at the first page with another repository', async () => {
     await render('/items?page=3', [...many(), { ...item(1), repo: 'acme/app' }]);
 

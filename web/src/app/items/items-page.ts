@@ -23,7 +23,7 @@ import {
 } from '@gravionlabs/helix-ui';
 import { Me } from '../data/me';
 import { StateStore } from '../data/state.store';
-import { number } from '../room/format';
+import { number, pageRange } from '../room/format';
 import { injectRepoFilter } from '../room/page';
 import { PriorityMark } from '../room/priority-mark';
 import { RepoFilter } from '../room/repo-filter';
@@ -94,6 +94,7 @@ const own = '\0mine';
       (sortFieldChange)="change({ sort: $event })"
       (sortOrderChange)="change({ dir: $event === -1 ? 'desc' : null })"
       paginator
+      [showCurrentPageReport]="false"
       [rows]="size"
       [first]="first()"
       (firstChange)="turn($event)"
@@ -177,6 +178,7 @@ const own = '\0mine';
         }
       </ng-template>
     </hx-data-table>
+    <p class="range" aria-live="polite">{{ pageRange(first(), size, rows().length) }}</p>
     }
     }
   `,
@@ -189,6 +191,7 @@ export class ItemsPage {
   private readonly route = inject(ActivatedRoute);
   protected readonly filter = injectRepoFilter();
   protected readonly number = number;
+  protected readonly pageRange = pageRange;
   protected readonly size = pageSize;
 
   private readonly query = toSignal(this.route.queryParamMap, {

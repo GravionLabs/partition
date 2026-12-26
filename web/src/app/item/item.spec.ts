@@ -233,7 +233,7 @@ describe('ItemPage', () => {
     await render();
 
     const headings = [...element.querySelectorAll('app-item h3')].map((h) => h.textContent);
-    expect(headings).toEqual(['Tuesday, December 22, 2026', 'Monday, December 21, 2026']);
+    expect(headings).toEqual(['Tuesday, 22.12.2026', 'Monday, 21.12.2026']);
     const lists = [...element.querySelectorAll('app-item ol.timeline')];
     expect(lists[1].querySelector('[data-entry]')!.getAttribute('data-entry')).toBe('event-0');
 
@@ -241,7 +241,7 @@ describe('ItemPage', () => {
     expect(clock.textContent!.trim()).toMatch(/^\d{1,2}:01/);
     expect(clock.getAttribute('datetime')).toBe('2026-12-22T10:01:00Z');
     expect(ago.querySelector('[aria-hidden="true"]')!.textContent).toBe('59 min ago');
-    expect(ago.querySelector('.read')!.textContent).toMatch(/Dec 22, 2026, \d{1,2}:01:00/);
+    expect(ago.querySelector('.read')!.textContent).toMatch(/22\.12\.2026, \d{2}:01:00/);
   });
 
   it.each([
@@ -341,12 +341,12 @@ describe('ItemPage', () => {
     expect(before.querySelectorAll('[data-detail]')).toHaveLength(4);
   });
 
-  it('writes the cost of a session as the locale of the browser does', async () => {
+  it('writes the cost of a session in English with a German browser', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
     await render();
 
     // The space before the sign does not break; `page` makes a plain one of it.
-    expect(page()).toContain('8 min · 1,23 $ · pull request #57');
+    expect(page()).toContain('8 min · $1.23 · pull request #57');
     vi.restoreAllMocks();
   });
 
@@ -383,7 +383,33 @@ describe('ItemPage', () => {
     const age = element.querySelector('app-item .needs app-ago time')!;
     expect(age.getAttribute('datetime')).toBe('2026-12-22T09:00:00Z');
     expect(age.querySelector('[aria-hidden="true"]')!.textContent).toMatch(/ ago$/);
-    expect(age.querySelector('.read')!.textContent).toContain('Dec 22, 2026');
+    expect(age.querySelector('.read')!.textContent).toContain('22.12.2026');
+  });
+
+  it('says for a released item what it waits for, with a link, instead of that it needs you', async () => {
+    dispatcher.snapshot = state(16, {
+      items: [
+        {
+          ...merged(),
+          step: 'handover',
+          handover_reason: 'red',
+          can_give_back: true,
+          waits_for_blockers: ['acme/shop#796', 'other/lib#7'],
+        },
+      ],
+    });
+    await render();
+
+    expect(element.querySelector('app-item .needs')).toBeNull();
+    expect(page()).not.toContain('Needs you');
+    expect(page()).toContain('Waits for #796, other/lib#7.');
+    expect(
+      [...element.querySelectorAll('app-waits-for a')].map((a) => a.getAttribute('href')),
+    ).toEqual([
+      'https://github.com/acme/shop/issues/796',
+      'https://github.com/other/lib/issues/7',
+    ]);
+    expect(element.querySelector('app-item')!.textContent).not.toContain('Give back to partition');
   });
 
   it('shows the sentence of the code of a handover, with the recorded reason behind "more"', async () => {
@@ -510,7 +536,7 @@ describe('ItemPage', () => {
     ]);
   });
 
-  it('writes the tokens of a session as the locale of the browser does', async () => {
+  it('writes the tokens of a session in English with a German browser', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
     const usage = { models: [{ model: 'claude-large', input_tokens: 1500, output_tokens: 300 }] };
     dispatcher.itemParts = {
@@ -521,7 +547,7 @@ describe('ItemPage', () => {
     };
     await render();
 
-    expect(page()).toContain('claude-large: tokens in 1.500, out 300');
+    expect(page()).toContain('claude-large: tokens in 1,500, out 300');
     vi.restoreAllMocks();
   });
 

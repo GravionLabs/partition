@@ -22,8 +22,10 @@ func pauseCommand(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	repo := flags.String("repo", "", "only this owner/repo, else the instance")
 	var reason string
+	var newItems bool
 	if name == "pause" {
-		usageOf += " [--reason <text>]"
+		usageOf += " [--new-items] [--reason <text>]"
+		flags.BoolVar(&newItems, "new-items", false, "only start no new item; started ones go on until they are merged")
 		flags.StringVar(&reason, "reason", "", "why, shown by partition status")
 	}
 	if err := flags.Parse(args[1:]); err != nil {
@@ -69,6 +71,9 @@ func pauseCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if name == "pause" {
 		change = func(ctx context.Context, repo, by string) (store.Pause, bool, error) {
+			if newItems {
+				return s.PauseNewItems(ctx, repo, strings.TrimSpace(reason), by)
+			}
 			return s.Pause(ctx, repo, strings.TrimSpace(reason), by)
 		}
 	}
@@ -77,15 +82,20 @@ func pauseCommand(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	switch {
+	case name == "pause" && changed && newItems:
+		fmt.Fprintf(stdout, "Paused new items of %s. Started items go on until they are merged.\n", scope)
 	case name == "pause" && changed:
 		fmt.Fprintf(stdout, "Paused %s. Running sessions end; nothing new starts and nothing is merged.\n", scope)
+		if held.Replaced {
+			fmt.Fprintln(stdout, "This replaces the pause of new items.")
+		}
 	case name == "pause":
 		why := clean(held.Reason)
 		if why == "" {
 			why = "no reason given"
 		}
-		fmt.Fprintf(stdout, "Nothing changed: %s is paused since %s by %s: %s\n",
-			scope, held.Since.Format(time.RFC3339), clean(held.By), why)
+		fmt.Fprintf(stdout, "Nothing changed: %s is paused%s since %s by %s: %s\n",
+			scope, onlyNewItems(held.Kind), held.Since.Format(time.RFC3339), clean(held.By), why)
 	case changed:
 		fmt.Fprintf(stdout, "Ended the pause of %s.\n", scope)
 	default:
@@ -100,13 +110,21 @@ func pauseCommand(args []string, stdout, stderr io.Writer) int {
 		for _, p := range rest {
 			switch {
 			case p.Repo == "":
-				fmt.Fprintln(stdout, "The instance is still paused.")
+				fmt.Fprintf(stdout, "The instance is still paused%s.\n", onlyNewItems(p.Kind))
 			case *repo == "":
-				fmt.Fprintf(stdout, "%s is still paused.\n", clean(p.Repo))
+				fmt.Fprintf(stdout, "%s is still paused%s.\n", clean(p.Repo), onlyNewItems(p.Kind))
 			}
 		}
 	}
 	return 0
+}
+
+// onlyNewItems says after "paused" that only new items are.
+func onlyNewItems(kind string) string {
+	if kind == store.PauseNewItems {
+		return " for new items only"
+	}
+	return ""
 }
 
 // whoAsks names the account of the person at this terminal.

@@ -144,6 +144,8 @@ Commands:
   pause [--repo <owner/repo>]    start nothing new and merge nothing, in the
     [--reason <text>]            instance or one repository; running sessions
                                  end
+    [--new-items]                with --new-items started items go on until they
+                                 are merged
   unpause [--repo <owner/repo>]  end that pause
   priority [<owner/repo#n> high|normal|low]
                                  set the priority of an issue, or list those

@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { type Params, Router, RouterLink } from '@angular/router';
 import { HxChart } from '@gravionlabs/helix-ui/chart';
-import { locales, number } from '../room/format';
+import { locale, number } from '../room/format';
 
 /** A link to the items behind a day or a count; `name` is how a screen reader names it. */
 export interface ItemsLink {
@@ -185,7 +185,7 @@ export class TrendChart {
   protected readonly options = computed(() => ({
     animation: false,
     // The ticks and the values of the tooltips.
-    locale: locales()[0],
+    locale,
     scales: {
       y: {
         beginAtZero: true,

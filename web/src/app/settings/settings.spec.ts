@@ -1,4 +1,5 @@
 import { Location } from '@angular/common';
+import { exact } from '../room/time';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Dispatcher, FakeSession, origin, reachable, state } from '../../testing/dispatcher';
@@ -1782,11 +1783,7 @@ describe('SettingsPage, the slots of a worker', () => {
   const limit = () => form('Limit of alice / mac');
   const input = (name: string) => field(name, limit());
   const shown = () => text(main());
-  const at = (time: string) =>
-    new Intl.DateTimeFormat('en-US', {
-      dateStyle: 'medium',
-      timeStyle: 'medium',
-    }).format(Date.parse(time));
+  const at = (time: string) => exact(Date.parse(time));
   const workers = (...list: ReadWorker[]) => {
     dispatcher.snapshot = state(10, { workers: list });
   };
@@ -2043,11 +2040,11 @@ describe('what applies now and next', () => {
       slots_until: '2026-12-27T21:00:00Z',
     };
     expect(next(starts, [night], 'Europe/Berlin')).toContain(
-      'Next: on Dec 27, 2026, 9:00:00 PM in UTC the entry from 22:00 to 06:00 in Europe/Berlin ' +
+      'Next: on 27.12.2026, 21:00:00 in UTC the entry from 22:00 to 06:00 in Europe/Berlin ' +
         'applies: 2 slots.',
     );
     expect(next({ ...starts, slots_by: 'by_hand', limit: 1 }, [night], 'Europe/Berlin')).toContain(
-      'the limit ends on Dec 27, 2026, 9:00:00 PM in UTC;',
+      'the limit ends on 27.12.2026, 21:00:00 in UTC;',
     );
     // One zone under two names needs no name.
     expect(next(starts, [night], 'Etc/UTC')).not.toContain(' in ');

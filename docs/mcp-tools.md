@@ -10,7 +10,7 @@ The other references: [endpoints](endpoints.md) and [events](events.md).
 | `workers` | read | the workers with their slots, limits, kept worktrees, version and last heartbeat | `GET /v1/state` |
 | `item` | read | one item with its step, the findings and evidence of its reviews and its events | `GET /v1/findings`, `GET /v1/state`, `GET /v1/item-events` |
 | `figures` | read | the figures of a period of at most 90 days | `GET /v1/totals` |
-| `pause` | write | start nothing new and merge nothing | `GET /v1/state`, `POST /v1/pause` |
+| `pause` | write | start nothing new and merge nothing, or only start no new item | `GET /v1/state`, `POST /v1/pause` |
 | `unpause` | write | end a pause | `GET /v1/state`, `POST /v1/unpause` |
 | `set_slots` | write | limit the slots of a worker, or remove the limit | `GET /v1/state`, `POST /v1/slots` |
 | `give_back` | write | give a handed-over item back | `GET /v1/state`, `POST /v1/give-back` |

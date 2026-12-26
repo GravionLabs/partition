@@ -101,7 +101,7 @@ describe('the items of a period', () => {
     expect(shown()).toHaveLength(4);
     const asked = dispatcher.requests.find((r) => r.url.pathname === '/v1/report')!.url.searchParams;
     expect(asked.get('repo')).toBe('acme/mobile');
-    expect(clean(page().querySelector('hx-page-header')!)).toContain('All items, Dec');
+    expect(clean(page().querySelector('hx-page-header')!)).toContain('All items, 21.12.2026 to 22.12.2026');
   });
 
   it('names lead time, sessions, cost and rounds, and what else happened', async () => {
@@ -167,6 +167,25 @@ describe('the items of a period', () => {
       expect(numbers()).toEqual([4, 1, 3, 2]);
     },
   );
+
+  it('writes the range of a page in English with a German browser', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
+    dispatcher.report = report({
+      items: Array.from({ length: 1234 }, (_, i) => reportItem({ number: i + 1 })),
+    });
+    await render(path());
+    const range = () => clean(page().querySelector('.range')!);
+
+    expect(count()).toBe('1,234 items');
+    expect(range()).toBe('1 - 50 of 1,234');
+    // The report of Helix, which writes 1234, is off.
+    expect(page().querySelector('.hx-paginator-report')).toBeNull();
+
+    page().querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click();
+    await settle();
+    expect(range()).toBe('51 - 100 of 1,234');
+  });
 
   it('opens the item of a row', async () => {
     await render(path({ outcome: 'merged' }));

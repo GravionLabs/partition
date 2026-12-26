@@ -135,12 +135,74 @@ describe('diagram', () => {
     expect(states('merged', byPerson)).toMatchObject({ merge: 'failed', merged: 'done' });
   });
 
-  it('names how often the item was in a step, when more than once', () => {
-    const past = way('new', 'implement', 'review', 'fix', 'review', 'fix', 'review');
-    const notes = Object.fromEntries(draw('review', past).nodes.map((n) => [n.id, n.note]));
-    expect(notes['review']).toBe('3 times');
-    expect(notes['fix']).toBe('2 times');
-    expect(notes['implement']).toBeUndefined();
+  const passes = (current: string, events: ReadEvent[], all = false) =>
+    Object.fromEntries(
+      draw(current, events, all)
+        .nodes.filter((n) => n.passes !== undefined)
+        .map((n) => [n.id, n.passes]),
+    );
+  const notes = (current: string, events: ReadEvent[]) =>
+    Object.fromEntries(draw(current, events).nodes.map((n) => [n.id, n.note]));
+  const times = (current: string, events: ReadEvent[], all = false) =>
+    Object.fromEntries(
+      draw(current, events, all)
+        .connections.filter((c) => c.label !== undefined)
+        .map((c) => [`${c.from}>${c.to}`, c.label]),
+    );
+
+  const rounds = () =>
+    way('new', 'implement', 'review', 'fix', 'review', 'merge', 'fix', 'review');
+
+  it('counts the passes of each step the item was in, the start step too, and no other', () => {
+    expect(passes('review', rounds(), true)).toEqual({
+      new: 1,
+      implement: 1,
+      review: 3,
+      fix: 2,
+      merge: 1,
+    });
+  });
+
+  it('counts the first step of an item no event has moved', () => {
+    expect(passes('new', [])).toEqual({ new: 1 });
+    expect(notes('new', [])['new']).toBe('1 pass, 0 sessions');
+  });
+
+  it('labels each way with how often it was taken, and no way that was not', () => {
+    expect(times('review', rounds(), true)).toEqual({
+      'new>implement': '1×',
+      'implement>review': '1×',
+      'review>fix': '1×',
+      'review>merge': '1×',
+      'merge>fix': '1×',
+      'fix>review': '2×',
+    });
+    const open = draw('review', rounds(), true).connections.filter((c) => c.state === 'open');
+    expect(open.length).toBeGreaterThan(0);
+    expect(open.every((c) => c.label === undefined)).toBe(true);
+  });
+
+  it('counts a way that stays in its step, which is no further pass', () => {
+    const past = [...way('new', 'implement'), ...session(1, 'implement', 'succeeded')];
+    past.push(...session(2, 'implement', 'succeeded'), ...session(3, 'implement'));
+    expect(times('implement', past)['implement>implement']).toBe('2×');
+    expect(notes('implement', past)['implement']).toBe('1 pass, 3 sessions');
+  });
+
+  it('says the passes and sessions of a step, a running session among them', () => {
+    const past = [
+      ...way('new', 'implement'),
+      ...session(1, 'implement', 'lost'),
+      ...session(2, 'implement', 'succeeded'),
+      step('implement', 'review'),
+      ...session(3, 'review'),
+    ];
+    expect(notes('review', past)).toMatchObject({
+      new: '1 pass, 0 sessions',
+      implement: '1 pass, 2 sessions',
+      review: '1 pass, 1 session',
+      fix: undefined,
+    });
   });
 
   it('draws a further session of a step after a result as the way that stays in it', () => {
@@ -154,13 +216,19 @@ describe('diagram', () => {
     expect(ways('implement', unreproduced)).toContain('implement>implement');
   });
 
-  it('starts anew after a merge that was taken back', () => {
+  it('starts anew after a merge that was taken back, states and counts', () => {
     const past = [
-      ...way('new', 'implement', 'review', 'fix', 'review', 'merge', 'merged'),
+      ...way('new', 'implement'),
+      ...session(1, 'implement', 'succeeded'),
+      ...way('implement', 'review', 'fix', 'review', 'merge', 'merged'),
       next('item.reverted', {}),
       ...way('new', 'implement'),
+      ...session(2, 'implement'),
     ];
     expect(states('implement', past)).toMatchObject({ review: 'open', implement: 'current' });
+    expect(passes('implement', past)).toEqual({ new: 1, implement: 1 });
+    expect(times('implement', past)).toEqual({ 'new>implement': '1×' });
+    expect(notes('implement', past)['implement']).toBe('1 pass, 1 session');
   });
 
   it('is nothing for a step the description does not know', () => {

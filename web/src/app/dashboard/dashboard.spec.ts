@@ -277,9 +277,9 @@ describe('the dashboard', () => {
     );
     // The days have no time of a delivery, so those cards draw nothing.
     expect(drawn).toEqual([
-      'img Merged per day, 2 days: 2 on Dec 21, 0 on Dec 22, lowest 0, highest 2.',
-      'img Handed over per day, 2 days: 1 on Dec 21, 0 on Dec 22, lowest 0, highest 1.',
-      'img Known cost per day, 2 days: $1.50 on Dec 21, $1.50 on Dec 21, lowest $1.50, ' +
+      'img Merged per day, 2 days: 2 on 21.12., 0 on 22.12., lowest 0, highest 2.',
+      'img Handed over per day, 2 days: 1 on 21.12., 0 on 22.12., lowest 0, highest 1.',
+      'img Known cost per day, 2 days: $1.50 on 21.12., $1.50 on 21.12., lowest $1.50, ' +
         'highest $1.50. Days without a value: 1.',
     ]);
     const lines = charts.filter((c) => !c.data.datasets[0]['label']);
@@ -307,7 +307,7 @@ describe('the dashboard', () => {
     expect(
       [...page().querySelectorAll('app-spark canvas')].map((c) => c.getAttribute('aria-label')),
     ).toContain(
-      'Accepted to merged median per day, 2 days: 10 min on Dec 21, 20 min on Dec 22, ' +
+      'Accepted to merged median per day, 2 days: 10 min on 21.12., 20 min on 22.12., ' +
         'lowest 10 min, highest 20 min.',
     );
   });
@@ -446,21 +446,23 @@ describe('the dashboard', () => {
     expect(chart.data.datasets[0]['data']).toEqual([1.53]);
   });
 
-  it('writes days, amounts and figures as the locale of the browser does', async () => {
+  it('writes days, amounts and figures in English with a German browser', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
     await render();
 
-    // Intl separates the sign with a space that does not break.
-    const plain = (text: string) => text.replace(/\s/g, ' ');
-    expect(plain(cards().at(-1)!)).toBe(
-      'Known cost | 3,50 $ | Better: down 1,50 $ from 5,00 $ in the 7 days before.',
+    expect(cards().at(-1)).toBe(
+      'Known cost | $3.50 | Better: down $1.50 from $5.00 in the 7 days before.',
     );
     const [, cost, times] = [...page().querySelectorAll('app-trend-chart table')];
-    expect(plain(clean(cost.querySelector('tbody tr')!))).toContain('21. Dez.');
-    expect(plain(clean(cost.querySelector('tbody td')!))).toBe('1,50 $');
-    expect(clean(times.querySelector('tbody td')!)).toBe('1,5');
-    const chart = charts.find((c) => c.data.datasets[0]['label'] === 'Known cost')!;
-    expect(chart.options).toMatchObject({ locale: 'de-DE' });
+    expect(clean(cost.querySelector('tbody tr')!)).toContain('21.12.');
+    expect(clean(cost.querySelector('tbody td')!)).toBe('$1.50');
+    expect(clean(times.querySelector('tbody td')!)).toBe('1.5');
+    // The charts of the library write their ticks, also those of the small ones, by this.
+    expect(charts.length).toBeGreaterThan(4);
+    for (const chart of charts) {
+      expect(chart.options).toMatchObject({ locale: 'en-US' });
+    }
     vi.restoreAllMocks();
   });
 
@@ -476,11 +478,11 @@ describe('the dashboard', () => {
     const tables = [...page().querySelectorAll('app-trend-chart table')].map((table) =>
       [...table.querySelectorAll('tr')].map((row) => [...row.children].map(clean).join(' ')),
     );
-    expect(tables[0]).toEqual(['Day Merged Handed over', 'Dec 21 2 1', 'Dec 22 0 0']);
-    expect(tables[1]).toEqual(['Day Known cost', 'Dec 21 $1.50', 'Dec 22 missing']);
-    expect(tables[2]).toEqual(['Day Working Waiting', 'Dec 21 1.5 0.5', 'Dec 22 missing missing']);
+    expect(tables[0]).toEqual(['Day Merged Handed over', '21.12. 2 1', '22.12. 0 0']);
+    expect(tables[1]).toEqual(['Day Known cost', '21.12. $1.50', '22.12. missing']);
+    expect(tables[2]).toEqual(['Day Working Waiting', '21.12. 1.5 0.5', '22.12. missing missing']);
     expect(tables[3][0]).toBe('Day alice / mac');
-    expect(tables[3][2]).toBe('Dec 22 no session');
+    expect(tables[3][2]).toBe('22.12. no session');
     // The table is reached with the keyboard.
     for (const region of page().querySelectorAll('app-trend-chart .values')) {
       expect(region.getAttribute('tabindex')).toBe('0');
@@ -716,7 +718,7 @@ describe('the dashboard', () => {
       const chart = page().querySelector('app-trend-chart')!;
       // The table of values: its summary and its links take the focus.
       chart.querySelector('details')!.open = true;
-      const of = chart.querySelector<HTMLAnchorElement>('a[aria-label="Items of Dec 21"]')!;
+      const of = chart.querySelector<HTMLAnchorElement>('a[aria-label="Items of 21.12."]')!;
       expect(of.getAttribute('href')).toContain('since=');
       of.focus();
       expect(document.activeElement).toBe(of);
@@ -729,7 +731,7 @@ describe('the dashboard', () => {
       for (const chart of page().querySelectorAll('app-trend-chart')) {
         expect(chart.querySelectorAll('tbody th a')).toHaveLength(2);
       }
-      await followed(link('Dec 21: 2 merged, show 2 items'));
+      await followed(link('21.12.: 2 merged, show 2 items'));
       expect(Object.fromEntries(address().searchParams)).toEqual({
         ...period(),
         outcome: 'merged',
@@ -753,12 +755,12 @@ describe('the dashboard', () => {
         days: [day('2026-12-21', { ...figures, merged: 0, handovers: 2, working_seconds: 60 })],
       });
       await render();
-      expect(link('Dec 21: 2 handed over, show 1 item').textContent!.trim()).toBe('2');
+      expect(link('21.12.: 2 handed over, show 1 item').textContent!.trim()).toBe('2');
 
       dispatcher.reportAnswers.push(new Error('down'));
       await settle(60_000);
       await settle(1);
-      expect(link('Dec 21: 2 handed over, show the items').textContent!.trim()).toBe('2');
+      expect(link('21.12.: 2 handed over, show the items').textContent!.trim()).toBe('2');
     });
 
     it('opens the items of the day of a clicked point of a chart', async () => {

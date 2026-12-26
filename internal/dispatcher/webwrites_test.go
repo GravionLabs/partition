@@ -404,3 +404,39 @@ func TestMalformedValuesOfAWriteAreRefusedAsInvalid(t *testing.T) {
 		t.Errorf("a reason of two lines: %d %s", status, body)
 	}
 }
+
+func TestAPauseFromTheWebStopsNewItemsOnlyOrEverything(t *testing.T) {
+	e := newPeopleEnv(t, Options{})
+	admin := e.access("owner", "boss")
+	for _, step := range []struct{ body, changed, kind string }{
+		{`{"kind":"new_items","reason":"drain"}`, `"changed":true`, store.PauseNewItems},
+		{`{"kind":"all","reason":"update"}`, `"changed":true,"replaced":true`, ""},
+		{`{"kind":"new_items"}`, `"changed":false`, ""},
+	} {
+		status, body := e.write(admin, protocol.PathPause, step.body)
+		if status != http.StatusOK || !strings.Contains(body, step.changed) {
+			t.Errorf("%s: %d %s", step.body, status, body)
+		}
+		if err := protocol.ValidatePauseResponse([]byte(body)); err != nil {
+			t.Errorf("%s: %v in %s", step.body, err, body)
+		}
+		pauses, err := e.store.Pauses(e.ctx)
+		if err != nil || len(pauses) != 1 || pauses[0].Kind != step.kind {
+			t.Errorf("%s: %+v %v", step.body, pauses, err)
+		}
+	}
+	if status, body := e.write(admin, protocol.PathPause, `{"kind":"some"}`); status != http.StatusBadRequest {
+		t.Errorf("an unknown kind: %d %s", status, body)
+	}
+	// A request without a kind is one for everything.
+	if status, body := e.write(admin, protocol.PathPause, `{"repo":"`+repo+`"}`); status != http.StatusOK || strings.Contains(body, `"replaced"`) {
+		t.Errorf("without a kind: %d %s", status, body)
+	}
+	pauses, err := e.store.Pauses(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, all := pauses.Covering(repo); !all || len(pauses) != 2 {
+		t.Errorf("without a kind: %+v", pauses)
+	}
+}

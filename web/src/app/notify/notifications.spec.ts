@@ -304,7 +304,7 @@ describe('Notifications', () => {
         },
       },
       'Cost limit: The cost limit of the day is reached',
-      'At least $21.00 of $20.00 on 2026-12-22 (UTC). No new session starts.',
+      'At least $21.00 of $20.00 on 22.12.2026 (UTC). No new session starts.',
     ],
     [
       'Refused setting',

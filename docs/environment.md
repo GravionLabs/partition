@@ -71,6 +71,8 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | `PARTITION_TEST_DATABASE_URL` | the database tests: [`storetest.go`](../internal/store/storetest/storetest.go) | a Postgres 18 for the tests; `verify.sh` sets it |
 | `PARTITION_TEST_FULL` | the tests of the flows: [`flow_test.go`](../internal/flow/flow_test.go) | `1` runs the random runs of older versions too |
 | `PARTITION_STORETEST_CHILD` | the tests of `storetest`: [`storetest_test.go`](../internal/store/storetest/storetest_test.go) | set by a test for the process it starts |
+| `PARTITION_TURN_FILE` | the [heavy tests of `deploy`](running.md#heavy-tests-take-turns): [`turn.go`](../internal/turn/turn.go), [`screenshots.sh`](../scripts/screenshots.sh) | the file the turn is a lock on, default `/tmp/partition-deploy.lock`; for tests |
+| `PARTITION_TURN_HELD` | `screenshots.sh`: [`screenshots.sh`](../scripts/screenshots.sh) | set by a caller that holds the turn, so the script takes none; the demo test sets it |
 | `PARTITION_STANDIN` | the sign-in test of `deploy`: [`keycloak_standin_test.go`](../deploy/keycloak_standin_test.go) | `1` runs it against a stand-in provider |
 | `PARTITION_SCREENSHOTS` | the browser tests: [`browser.go`](../internal/browsertest/browser.go) | a folder that gets a picture of each page |
 | `PARTITION_GATE_SELECTOR` | `verify.sh`: [`verify.sh`](../scripts/verify.sh) | a folder whose selection replaces that of `scripts/`; CI sets it |
