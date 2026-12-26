@@ -128,6 +128,15 @@ The earlier period is shown as *Before*, the later one as *After*, whichever opt
 - With fewer than 10 merged items in a period the report says that the figures say little (`says_little`). It does not judge whether a difference is chance.
 - Faults can still be added to a period later, so the *After* period looks better than it is.
 
+### The figure of a proposal
+
+The dispatcher compares the figure of a [proposal that was carried out](flow.md#the-figure-after-the-change) as `--compare` does, and writes the result on its issue.
+
+- **Periods.** Both are 7 days long. *Before* ends with the last event of the evidence, which it includes. *After* begins with the first start of a new version of the dispatcher after the issue was closed.
+- **Figure.** One of the figures per merged item, or one of the three median times. `handovers`, `conflicts`, `lease_losses`, `faults`, `sessions`, `review_rounds`, `session_minutes` and `cost_usd` are taken per merged item. For a pattern of files it is the [sessions whose conflicts had one of the files](protocol.md#files-that-conflicted), per merged item of the repository.
+- **Result.** `better` when the figure moved in the expected direction, `worse` when it did not, also when it did not move. `too few items to tell` with fewer than 10 merged items in one of the periods, or when the figure is unknown in one.
+- **Other changes** of the same time also count into the figure, and the comment says so. Nothing is undone or opened again by it.
+
 ### Counted figures
 
 A figure without data in the period is shown as `missing` (`null` in JSON), never as 0.
