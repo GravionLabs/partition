@@ -352,6 +352,22 @@ Names: command line `item take`; protocol `/v1/take-over` and the event `item.ta
 
 _Avoid_: cancel, assign, claim
 
+### Dismiss
+
+To dismiss is to say that a failed task asks nothing of a person anymore.
+
+Names: command line `task dismiss`; protocol `/v1/dismiss-task`, the event `task.dismissed` and `dismissed_by`; labels none; web app the button "Dismiss".
+
+_Avoid_: delete, close, acknowledge
+
+### Overtaken
+
+A failed task is overtaken once a newer task for the same work has started or is done.
+
+Names: command line none; protocol `overtaken_by`; labels none; web app "Overtaken by task".
+
+_Avoid_: superseded, replaced
+
 ### Task
 
 A task is a session that delivers no issue.
@@ -447,3 +463,11 @@ A worker is the process on a machine that runs jobs of its user as sessions.
 Names: command line `partition worker`; protocol `worker`, and `/v1/register`; labels `needs:<tag>` asks for a worker with that tag; web app "Workers".
 
 _Avoid_: runner, agent, executor
+
+### Regional format
+
+The regional format is how the web app writes dates, times, numbers and amounts for one browser, chosen by the person or taken from its language, while the words stay English.
+
+Names: command line none; protocol none; labels none; web app "Regional format".
+
+_Avoid_: locale, language setting

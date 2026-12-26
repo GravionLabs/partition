@@ -125,3 +125,46 @@ web:
 		}
 	}
 }
+
+func TestTheAddressOfTheLogViewer(t *testing.T) {
+	example, err := os.ReadFile("../../deploy/partition.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	load := func(line string) (*File, error) {
+		return LoadMoved(writeFile(t, string(example)+`
+web:
+  issuer: https://server:8443/realms/partition
+  audience: partition
+  client_id: app
+  keys_url: https://server:8443/keys
+  roles_claim: realm_access.roles
+  admin_role: boss
+  operator_role: hand
+`+line+"\n"), flow.Builtin())
+	}
+	for line, want := range map[string]string{
+		"": "", `  log_viewer_url: ""`: "",
+		"  log_viewer_url: https://server:8444":    "https://server:8444",
+		"  log_viewer_url: https://server:8444/":   "https://server:8444",
+		"  log_viewer_url: https://server/seq/":    "https://server/seq",
+		"  log_viewer_url: https://[fd00::1]:8444": "https://[fd00::1]:8444",
+	} {
+		f, err := load(line)
+		if err != nil || f.Web.LogViewerURL != want {
+			t.Errorf("%q: %v, want %q", line, err, want)
+		}
+	}
+	for _, value := range []string{
+		"javascript:alert(1)", "http://server:8444", "secret.example", "https://",
+		"https://u:secret@server", "https://server/?secret", "https://server/?",
+		"https://server/#secret", "https://server/#", "https://secret host",
+	} {
+		_, err := load("  log_viewer_url: '" + value + "'")
+		if err == nil || !strings.Contains(err.Error(), "web.log_viewer_url:") {
+			t.Errorf("%q: %v", value, err)
+		} else if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "alert") {
+			t.Errorf("%q: the message repeats the value: %v", value, err)
+		}
+	}
+}

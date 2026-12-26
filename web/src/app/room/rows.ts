@@ -4,7 +4,8 @@ import { RouterLink } from '@angular/router';
 import { HxButton, HxTag } from '@gravionlabs/helix-ui';
 import { Me } from '../data/me';
 import { HandoverHelp } from '../handover-help';
-import type { ReadItem } from '../data/read';
+import type { ReadItem, ReadTask } from '../data/read';
+import { mayDismiss } from '../tasks/dismiss';
 import { mayGiveBack } from '../item/give-back';
 import { PriorityChoice } from '../item/priority';
 import { Ago } from './ago';
@@ -82,7 +83,8 @@ import type { Row } from './view';
     app-handover-help {
       margin-left: 4.75rem;
     }
-    .give-back {
+    .give-back,
+    .dismiss {
       margin-left: 4.75rem;
       padding-bottom: 0.75rem;
     }
@@ -113,6 +115,7 @@ import type { Row } from './view';
       app-more,
       app-handover-help,
       .give-back,
+      .dismiss,
       app-priority,
       .waits {
         margin-left: 4rem;
@@ -209,6 +212,21 @@ import type { Row } from './view';
                 </button>
               </div>
             }
+            @if (row.failedTask && mayDismiss(row.failedTask, me)) {
+              <div class="dismiss" [attr.data-key]="row.key + ' dismiss'">
+                <button
+                  hx-button
+                  type="button"
+                  variant="outlined"
+                  size="small"
+                  [attr.aria-label]="'Dismiss task ' + row.failedTask.number + ' of ' + row.repo"
+                  [loading]="dismissing() === row.key"
+                  (click)="dismiss.emit(row.failedTask)"
+                >
+                  Dismiss
+                </button>
+              </div>
+            }
             @if (row.change) {
               <app-priority [target]="row.change" />
             }
@@ -229,7 +247,11 @@ export class Rows {
   /** The key of the item whose give-back is on its way. */
   readonly sending = input('');
   readonly giveBack = output<ReadItem>();
+  /** The key of the task whose dismissal is on its way. */
+  readonly dismissing = input('');
+  readonly dismiss = output<ReadTask>();
 
   protected readonly me = inject(Me);
   protected readonly mayGiveBack = mayGiveBack;
+  protected readonly mayDismiss = mayDismiss;
 }

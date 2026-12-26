@@ -96,6 +96,8 @@ export interface ReadMe {
   user: string;
   /** `admin` and `operator`, whatever the provider calls them. */
   roles: string[];
+  /** The address of the log viewer; absent without one, and from an older dispatcher. */
+  log_viewer_url?: string;
 }
 
 export interface ReadWaitingJob {
@@ -245,6 +247,14 @@ export interface ReadTask {
   ended_at?: string;
   /** Issues and pull requests of its repository that the log names as written by it. */
   wrote?: ReadWritten[];
+  /**
+   * Of a failed task only; with any of these it asks nothing of a person anymore: the newer task for
+   * the same work, the person who dismissed it, and of a sync task what became of its release pull
+   * request.
+   */
+  overtaken_by?: number;
+  dismissed_by?: string;
+  settled?: 'pull_merged' | 'pull_closed' | 'pull_clean';
 }
 
 export interface ReadWritten {

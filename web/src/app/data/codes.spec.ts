@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { intakeSentences } from "../intake/intake";
 import { giveBackRefusals } from "../item/give-back";
+import { dismissRefusals } from "../tasks/dismiss";
 import { refusals as takeOverRefusals } from "../item/hand-over";
 import { priorityRefusals } from "../item/priority";
 import { pauseRefusals } from "../pause/pause";
@@ -188,6 +189,16 @@ const writes: Record<string, Write> = {
     app: "item/give-back.ts",
     sentences: giveBackRefusals,
   },
+  "/v1/dismiss-task": {
+    from: [
+      "webwrites.go:dismissTaskHandler",
+      "webwrites.go:decodeBody",
+      "dismiss.go",
+      "take.go:userOn",
+    ],
+    app: "tasks/dismiss.ts",
+    sentences: dismissRefusals,
+  },
   // /v1/unpause is the same handler.
   "/v1/pause": {
     from: ["webwrites.go:pauseHandler", "webwrites.go:decodeBody"],
@@ -251,7 +262,9 @@ const branches: Record<string, (app: string) => string> = {
         ? "refused the take-over (status"
         : app.endsWith("give-back.ts")
           ? "refused the give-back (status"
-          : "refused the change (status",
+          : app.endsWith("dismiss.ts")
+            ? "refused the dismissal (status"
+            : "refused the change (status",
   too_large: (app) => branches["invalid"](app),
   no_item: () => "response.status === 404",
   invalid_value: () => "error === 'invalid_value'",
