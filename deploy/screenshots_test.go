@@ -2,9 +2,12 @@ package deploy
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -52,7 +55,8 @@ const pageState = `(() => {
 })()`
 
 // waitFor waits until the page is ready, two frames after it, and says what
-// error it shows instead.
+// error it shows instead. Its error names the requests of the browser first and
+// ends with the cause, which the end of the output of a run is to show.
 func waitFor(b *browsertest.Browser, data string, within time.Duration) error {
 	deadline := time.Now().Add(within)
 	for ready := 0; ; time.Sleep(50 * time.Millisecond) {
@@ -67,12 +71,12 @@ func waitFor(b *browsertest.Browser, data string, within time.Duration) error {
 			}
 			continue
 		case err == nil && text != "":
-			return fmt.Errorf("the page shows an %s", text)
+			return fmt.Errorf("%s\nthe page shows an %s", b.Requests(), text)
 		}
 		ready = 0
 		if time.Now().After(deadline) {
-			page, _ := b.Evaluate(`location.href + '\n' + document.body.innerText.slice(0, 2000)`)
-			return fmt.Errorf("not ready after %s (%v)\n%v", within, err, page)
+			page := b.Page()
+			return fmt.Errorf("%s\n%v\nnot ready after %s (%v)", b.Requests(), page, within, err)
 		}
 	}
 }
@@ -203,7 +207,7 @@ func TestTakeScreenshots(t *testing.T) {
 		b.Until(p.file, fmt.Sprintf(`location.pathname + location.search === '%s' && window.__pending !== undefined && document.readyState === 'complete'`, p.path), time.Minute)
 		data := fmt.Sprintf(`document.documentElement.classList.contains('app-dark') === %t && %s`, p.theme == "dark", p.data)
 		if err := waitFor(b, data, time.Minute); err != nil {
-			t.Fatalf("%s: %v", p.file, err)
+			t.Fatalf("%v\n%s: no picture", err, p.file)
 		}
 		height, err := b.Evaluate(fullHeight)
 		if err != nil {
@@ -212,7 +216,7 @@ func TestTakeScreenshots(t *testing.T) {
 		if full, ok := height.(float64); ok && int(full) > pictureHeight {
 			viewport(b, p.width, int(full))
 			if err := waitFor(b, data, time.Minute); err != nil {
-				t.Fatalf("%s: %v", p.file, err)
+				t.Fatalf("%v\n%s: no picture", err, p.file)
 			}
 		}
 		shot, err := shrink(b.Capture())
@@ -307,6 +311,54 @@ func TestPictureWaitsForDataAndRefusesAnError(t *testing.T) {
 			t.Errorf("%s: %v", body, err)
 		}
 	}
+}
+
+// The error of a wait holds the failed and the open requests of the browser
+// with their times, and no query.
+func TestAFailedWaitNamesTheRequests(t *testing.T) {
+	released := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/open":
+			<-released
+		case "/lost":
+			// The connection ends without an answer.
+			panic(http.ErrAbortHandler)
+		case "/bad":
+			w.WriteHeader(http.StatusBadGateway)
+		default:
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<body><p>here</p></body>`)
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(released) })
+	b := browsertest.Start(t, browsertest.Chrome(t))
+	b.Call("Page.navigate", map[string]any{"url": server.URL + "/?code=hunter2"})
+	b.Until("the page", `document.readyState === 'complete' && document.querySelector('p') !== null`, time.Minute)
+	b.Eval(`window.__pending = 0; fetch('/open?token=hunter3'); void 0`)
+	if _, err := b.Await(`Promise.allSettled([fetch('/lost?token=hunter4'), fetch('/bad?token=hunter5')]).then(() => true)`); err != nil {
+		t.Fatal(err)
+	}
+	check := func(cause string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatalf("%s: no error", cause)
+		}
+		got := err.Error()
+		at := `\n\d\d:\d\d:\d\d\.\d{3} GET ` + regexp.QuoteMeta(server.URL)
+		for _, want := range []string{at + `/open: no answer for `, at + `/lost: net::ERR_\w+`, at + `/bad: HTTP 502`, cause + `[^\n]*$`} {
+			if !regexp.MustCompile(want).MatchString(got) {
+				t.Errorf("no %s in %s", want, got)
+			}
+		}
+		if strings.Contains(got, "hunter") {
+			t.Errorf("a secret: %s", got)
+		}
+	}
+	check("not ready after ", waitFor(b, `false`, 200*time.Millisecond))
+	b.Eval(`document.body.innerHTML = '<app-gate><h1>The dispatcher cannot be reached</h1></app-gate>'`)
+	check("the page shows an error: The dispatcher cannot be reached", waitFor(b, `false`, time.Minute))
 }
 
 // A page goes by the clock of the machine until it reads the API, and then by
