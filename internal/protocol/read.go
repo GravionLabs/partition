@@ -295,6 +295,94 @@ func ValidatePriorityResponse(data []byte) error {
 	return err
 }
 
+// The paths of the writes of a signed-in person on an issue that is no item
+// (ADR 0014), both POST on the web listener only.
+const (
+	PathReady  = "/v1/ready"
+	PathRefine = "/v1/refine"
+)
+
+// Why a write on an issue is refused, beside RefusedNoRight, RefusedInvalid,
+// RefusedNoRepo, RefusedNoGitHub and RefusedGitHubRead.
+const (
+	RefusedPullRequest   = "pull_request"
+	RefusedIssueClosed   = "issue_closed"
+	RefusedCollecting    = "collecting_issue"
+	RefusedAlreadyItem   = "already_item"
+	RefusedIssueChanged  = "issue_changed"
+	RefusedRepositoryOff = "repository_off"
+	RefusedRefinementOff = "refinement_off"
+	RefusedGitHubWrite   = "github_write_failed"
+	RefusedReleaseEnded  = "release_ended"
+)
+
+// Whether the ready mark is on the issue.
+const (
+	MarkWritten = "written"
+	// MarkPending: the release is recorded and the dispatcher writes the mark
+	// later.
+	MarkPending = "pending"
+)
+
+// ReadyRequest asks to mark an issue as ready, with the title and the SHA-256
+// of the body, its line endings as LF, that the person saw.
+type ReadyRequest struct {
+	Repo       string `json:"repo"`
+	Number     int    `json:"number"`
+	Title      string `json:"title"`
+	BodySHA256 string `json:"body_sha256"`
+}
+
+// ReadyResponse is the answer of a ReadyRequest. SkipLabels, Blockers and
+// Requires are what still holds the issue back.
+type ReadyResponse struct {
+	Version    int      `json:"version"`
+	Repo       string   `json:"repo"`
+	Number     int      `json:"number"`
+	Mark       string   `json:"mark"`
+	SkipLabels []string `json:"skip_labels"`
+	Blockers   []string `json:"blockers"`
+	Requires   []string `json:"requires"`
+}
+
+// RefineRequest asks to give an issue to the refinement.
+type RefineRequest struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// RefineResponse is the answer of a RefineRequest. Added is false when the
+// issue had the label already.
+type RefineResponse struct {
+	Version int    `json:"version"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	Label   string `json:"label"`
+	Added   bool   `json:"added"`
+}
+
+// DecodeReady reads the body of a ready mark of the web app.
+func DecodeReady(data []byte) (ReadyRequest, error) {
+	return decodeWrite[ReadyRequest]("ready.schema.json", data)
+}
+
+// ValidateReadyResponse checks the answer of a ready mark.
+func ValidateReadyResponse(data []byte) error {
+	_, err := check("ready-response.schema.json", data)
+	return err
+}
+
+// DecodeRefine reads the body of a handover to the refinement.
+func DecodeRefine(data []byte) (RefineRequest, error) {
+	return decodeWrite[RefineRequest]("refine.schema.json", data)
+}
+
+// ValidateRefineResponse checks the answer of a handover to the refinement.
+func ValidateRefineResponse(data []byte) error {
+	_, err := check("refine-response.schema.json", data)
+	return err
+}
+
 // SlotsRequest asks to limit the slots of a worker, until a time or without
 // end; Slots nil removes the limit.
 type SlotsRequest struct {
@@ -461,8 +549,13 @@ func ValidateGiveBackResponse(data []byte) error {
 	return err
 }
 
-// MaxTotalsPeriod is the longest period of a ReadTotals.
-const MaxTotalsPeriod = 31 * 24 * time.Hour
+// MaxTotalsDays is the longest period of a ReadTotals, ReadTrends and
+// ReadReport in days. MaxTotalsPeriod is that in time: with the hour by which
+// days of a time zone are longer when the clocks are set back within them.
+const (
+	MaxTotalsDays   = 90
+	MaxTotalsPeriod = MaxTotalsDays*24*time.Hour + time.Hour
+)
 
 // WorkerSilentAfter is how long after it was last seen a worker counts as
 // silent.
@@ -540,6 +633,9 @@ type ReadState struct {
 	// RedBases are the reader's repositories whose base branch is red. A
 	// dispatcher of an older release sends none.
 	RedBases []ReadRedBase `json:"red_bases,omitzero"`
+	// SecretAlerts count the open secret scanning alerts of the reader's
+	// repositories; absent without one.
+	SecretAlerts []ReadSecretAlerts `json:"secret_alerts,omitzero"`
 	// Backup says how old the last good backup is. A dispatcher of an older
 	// release sends none.
 	Backup *ReadBackup `json:"backup,omitempty"`
@@ -554,6 +650,13 @@ type ReadRedBase struct {
 	Since  time.Time `json:"since"`
 	// URL is that of the first failed check, absent when it has none.
 	URL string `json:"url,omitempty"`
+}
+
+// ReadSecretAlerts is how many secret scanning alerts of a repository are
+// open. It says nothing of any of them.
+type ReadSecretAlerts struct {
+	Repo string `json:"repo"`
+	Open int    `json:"open"`
 }
 
 // ReadBackup is the last good backup of the store.
@@ -597,12 +700,22 @@ type ReadRhythm struct {
 	Skipped string `json:"skipped,omitempty"`
 }
 
+// ReadMilestone is the milestone of a release.
+type ReadMilestone struct {
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+}
+
 // ReadRelease is a release of the state.
 type ReadRelease struct {
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
-	User   string `json:"user"`
-	Step   string `json:"step"`
+	// Milestone is the one that started the release; absent for a start by a
+	// person. Left are its issues that are not in the candidate.
+	Milestone *ReadMilestone `json:"milestone,omitempty"`
+	Left      []string       `json:"left,omitempty"`
+	Repo      string         `json:"repo"`
+	Number    int            `json:"number"`
+	User      string         `json:"user"`
+	Step      string         `json:"step"`
 	// Open says that the release has not ended.
 	Open bool `json:"open"`
 	// Commit is the one the release took, Items are the issues it holds.
@@ -767,10 +880,36 @@ type ReadWorker struct {
 	// KeptWorktrees is the number of the kept worktrees on the machine of the
 	// worker and KeptBytes their size, as of its last registration. Both are
 	// absent when it did not report.
-	KeptWorktrees   *int           `json:"kept_worktrees,omitempty"`
-	KeptBytes       *int64         `json:"kept_bytes,omitempty"`
+	KeptWorktrees *int   `json:"kept_worktrees,omitempty"`
+	KeptBytes     *int64 `json:"kept_bytes,omitempty"`
+	// Kept are the kept worktrees the last registration named; absent for a
+	// worker that names none.
+	Kept            []ReadKept     `json:"kept,omitempty"`
 	LastSeen        *time.Time     `json:"last_seen,omitempty"`
 	AccountsAtLimit []LimitAccount `json:"accounts_at_limit"`
+}
+
+// Why the commits of a kept worktree are of no use any more.
+const (
+	// EndedMerged: its item is merged.
+	EndedMerged = "merged"
+	// EndedClosed: its item ended with its issue closed.
+	EndedClosed = "closed"
+)
+
+// ReadKept is a kept worktree of a worker and the item of its session.
+type ReadKept struct {
+	Job   string `json:"job"`
+	Lease string `json:"lease"`
+	// Repo and Number name the item; both are absent when the dispatcher does
+	// not know the lease or the reader may not see the item. Kind is that of
+	// an item that is no issue, "task" or "release".
+	Repo   string `json:"repo,omitempty"`
+	Number int    `json:"number,omitempty"`
+	Kind   string `json:"kind,omitempty"`
+	Title  string `json:"title,omitempty"`
+	// Ended is EndedMerged or EndedClosed, absent for every other item.
+	Ended string `json:"ended,omitempty"`
 }
 
 // LimitAccount is an account at its limit.
@@ -930,9 +1069,15 @@ type ReadTotals struct {
 	// MedianWaitedForStartSeconds and MedianStartToMergedSeconds split the
 	// lead time at the first session of each item; null when no merged item
 	// had one.
-	MedianWaitedForStartSeconds *int64   `json:"median_waited_for_start_seconds"`
-	MedianStartToMergedSeconds  *int64   `json:"median_start_to_merged_seconds"`
-	Cost                        ReadCost `json:"cost"`
+	MedianWaitedForStartSeconds *int64 `json:"median_waited_for_start_seconds"`
+	MedianStartToMergedSeconds  *int64 `json:"median_start_to_merged_seconds"`
+	// P85LeadSeconds, P85WaitedForStartSeconds and P85StartToMergedSeconds are
+	// the 85th percentiles of the three times, null when the median is. A
+	// dispatcher of an older release sends none.
+	P85LeadSeconds           *int64   `json:"p85_lead_seconds"`
+	P85WaitedForStartSeconds *int64   `json:"p85_waited_for_start_seconds"`
+	P85StartToMergedSeconds  *int64   `json:"p85_start_to_merged_seconds"`
+	Cost                     ReadCost `json:"cost"`
 }
 
 // ReadReport is the answer of GET /v1/report: the quality and disturbance
@@ -1086,9 +1231,15 @@ type ReadTrendFigures struct {
 	// MedianWaitedForStartSeconds and MedianStartToMergedSeconds split the
 	// lead time at the first session of each item; null when no merged item
 	// had one.
-	MedianWaitedForStartSeconds *int64   `json:"median_waited_for_start_seconds"`
-	MedianStartToMergedSeconds  *int64   `json:"median_start_to_merged_seconds"`
-	Cost                        ReadCost `json:"cost"`
+	MedianWaitedForStartSeconds *int64 `json:"median_waited_for_start_seconds"`
+	MedianStartToMergedSeconds  *int64 `json:"median_start_to_merged_seconds"`
+	// P85LeadSeconds, P85WaitedForStartSeconds and P85StartToMergedSeconds are
+	// the 85th percentiles of the three times, null when the median is. A
+	// dispatcher of an older release sends none.
+	P85LeadSeconds           *int64   `json:"p85_lead_seconds"`
+	P85WaitedForStartSeconds *int64   `json:"p85_waited_for_start_seconds"`
+	P85StartToMergedSeconds  *int64   `json:"p85_start_to_merged_seconds"`
+	Cost                     ReadCost `json:"cost"`
 	// WorkingSeconds and WaitingSeconds are null when no item was open.
 	WorkingSeconds *int64 `json:"working_seconds"`
 	WaitingSeconds *int64 `json:"waiting_seconds"`

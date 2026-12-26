@@ -1,8 +1,46 @@
 import type { ReadTotals, ReadTrends } from '../data/read';
 
 /** The lengths of a period in days; the first one is the default. */
-export const periods = [7, 30] as const;
+export const periods = [7, 30, 90] as const;
 export type Days = (typeof periods)[number];
+
+/** Which way of a figure is good. */
+export type Better = 'higher' | 'lower';
+
+/** The direction of a change, which the card draws as an arrow. */
+export type Way = 'up' | 'down';
+
+/** Which way a value that differs went, and whether that is good. */
+export function judge(value: number, then: number, better: Better) {
+  const way: Way = value > then ? 'up' : 'down';
+  return { way, word: (way === 'up') === (better === 'higher') ? 'Better' : 'Worse' };
+}
+
+/**
+ * What the small chart of a figure shows, for a screen reader: the first and the last day with a
+ * value, the lowest and the highest one, and how many days have none.
+ */
+export function courseText(
+  what: string,
+  days: string[],
+  values: (number | null)[],
+  text: (value: number) => string,
+): string {
+  const known = values.flatMap((value, at) => (value === null ? [] : [{ value, day: days[at] }]));
+  if (!known.length) {
+    return `${what}: no value on any day.`;
+  }
+  const first = known[0];
+  const last = known[known.length - 1];
+  const all = known.map((k) => k.value);
+  const without = values.length - known.length;
+  return (
+    `${what}, ${days.length} days: ${text(first.value)} on ${first.day}, ` +
+    `${text(last.value)} on ${last.day}, lowest ${text(Math.min(...all))}, ` +
+    `highest ${text(Math.max(...all))}.` +
+    (without ? ` Days without a value: ${without}.` : '')
+  );
+}
 
 /** The last `days` days of the browser, today included, and as many before them. */
 export function ranges(now: number, days: Days) {

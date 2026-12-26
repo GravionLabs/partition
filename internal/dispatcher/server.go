@@ -103,7 +103,8 @@ type Options struct {
 	ReachableRepositories func(context.Context) (protocol.ReachableRepositories, error)
 	// Installation reads the installation of the GitHub App on a repository,
 	// see github.Client.Installation; nil without a GitHub App, and code
-	// scanning issues are then switched on for no repository.
+	// scanning issues and secret scanning alerts are then switched on for no
+	// repository.
 	Installation func(ctx context.Context, repo string) (github.Installation, error)
 	// WorkerListener is how a worker reaches this dispatcher, for the steps of
 	// a new worker; without it no worker is added on the web listener.
@@ -115,6 +116,9 @@ type Options struct {
 	// SeenProposal gives what was read of a proposal since the start, see
 	// Reactor.SeenProposal; nil knows of none.
 	SeenProposal func(repo string, number int) (SeenProposal, bool)
+	// Issues carries out the writes of a person on an issue, see
+	// Reactor.ReadyIssue; without it they are refused as without a GitHub App.
+	Issues IssueWrites
 	// OpenIssues reads the open issues on GitHub for GET /v1/open-issues and
 	// /v1/open-issue, see github.Client.OpenIssues; nil without a GitHub App.
 	OpenIssues OpenIssueReader
@@ -168,6 +172,8 @@ type Server struct {
 	readReport func(context.Context, *store.Store, store.Reader, map[string]string,
 		time.Time, time.Time, string) (report.Report, error)
 	costLogged costLogged
+	// issueWrites carries out the writes of a person on an issue.
+	issueWrites IssueWrites
 	// openReader reads GitHub for openLists, listReachable for reachable; nil
 	// without a GitHub App.
 	openReader     OpenIssueReader
@@ -219,6 +225,7 @@ func New(opts Options) (*Server, error) {
 		viewerEvery:  opts.ViewerEvery,
 		flows:        flow.Builtin(),
 
+		issueWrites:    opts.Issues,
 		openReader:     opts.OpenIssues,
 		installation:   opts.Installation,
 		listReachable:  opts.ReachableRepositories,
@@ -784,7 +791,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
 		Revision: req.Revision, MaxSlots: req.MaxSlots, Refused: req.Refused,
-		KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes,
+		KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes, Kept: keptLeases(req.Kept),
 	})
 	if errors.Is(err, store.ErrRevokedToken) {
 		refuse(protocol.ReasonRevokedToken)
@@ -977,4 +984,20 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request, id store.Identit
 	}
 	rec.set(func(r *record) { r.outcome = string(req.Outcome) })
 	s.reply(w, r, http.StatusOK, &protocol.ResultResponse{Header: header, Status: protocol.StatusOK})
+}
+
+// keptLeases are the named worktrees by number; the schema holds the form, so
+// one that does not parse is left out.
+func keptLeases(named []protocol.KeptLease) []store.KeptLease {
+	var out []store.KeptLease
+	for _, k := range named {
+		job, jobOK := strings.CutPrefix(k.Job, jobPrefix)
+		lease, leaseOK := strings.CutPrefix(k.Lease, leasePrefix)
+		jobID, jobErr := strconv.ParseInt(job, 10, 64)
+		leaseID, leaseErr := strconv.ParseInt(lease, 10, 64)
+		if jobOK && leaseOK && jobErr == nil && leaseErr == nil {
+			out = append(out, store.KeptLease{JobID: jobID, LeaseID: leaseID})
+		}
+	}
+	return out
 }

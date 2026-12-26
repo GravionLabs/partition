@@ -28,7 +28,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -58,3 +58,79 @@ jobs:
             echo "gate: there is no selection in $BASE; everything runs"
           fi
           exec scripts/verify.sh
+
+  # The two jobs below publish nothing and need no token. Each tool is a release binary at a fixed version,
+  # checked against its hash: raise version and hash together. AGENTS.md says how to run them locally.
+  # A checked commit (inputs.ref) may be older than the configuration of a tool, as the base of a candidate
+  # run can be: the tool is then skipped with a notice. Without inputs.ref a missing file fails.
+  lint-workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Install actionlint and zizmor
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          curl -fsSL --retry 3 -o zizmor.tar.gz https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-x86_64-unknown-linux-gnu.tar.gz
+          sha256sum -c <<'SUMS'
+          8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz
+          bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b  zizmor.tar.gz
+          SUMS
+          mkdir tools
+          tar -xzf actionlint.tar.gz -C tools actionlint
+          tar -xzf zizmor.tar.gz -C tools zizmor
+          echo "$RUNNER_TEMP/tools" >>"$GITHUB_PATH"
+      - name: actionlint
+        run: actionlint
+      # Both run, so that one run shows the findings of both.
+      - name: zizmor
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          if [[ -n "$REF" && ! -e .github/zizmor.yml ]]; then
+            echo "::notice::zizmor is skipped: $REF has no .github/zizmor.yml"
+            exit 0
+          fi
+          zizmor --offline --config .github/zizmor.yml .github/workflows
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0 # a secret that was committed and removed is still committed
+          persist-credentials: false
+      - name: Install gitleaks
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          sha256sum -c <<'SUMS'
+          551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz
+          SUMS
+          mkdir tools
+          tar -xzf gitleaks.tar.gz -C tools gitleaks
+          echo "$RUNNER_TEMP/tools" >>"$GITHUB_PATH"
+      # .gitleaks.toml is the only allowlist, as each of its entries has a reason: a .gitleaksignore is
+      # removed and a gitleaks:allow comment does not count. A merge is compared with its first parent,
+      # or what only the merge brought in would not be seen.
+      - name: gitleaks
+        shell: bash
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          if [[ -n "$REF" && ! -e .gitleaks.toml ]]; then
+            echo "::notice::gitleaks is skipped: $REF has no .gitleaks.toml"
+            exit 0
+          fi
+          rm -f .gitleaksignore
+          gitleaks git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow --log-opts="--diff-merges=first-parent HEAD" .

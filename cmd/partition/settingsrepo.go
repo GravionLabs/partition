@@ -17,6 +17,7 @@ import (
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -76,7 +77,8 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	scanningSeverity := flags.String("code-scanning-severity", "", "the lowest severity that counts: low, medium, high (default) or critical")
 	scanningDays := flags.Int("code-scanning-days", 0, "how many days an alert stays open before it counts, 1 to 365, default 7")
 	scanningLabel := flags.String("code-scanning-label", "", "the label of the issue, default security")
-	configPath := flags.String("config", "", "partition.yaml with the github section, to check the permission of --code-scanning-issues")
+	secretsOn := flags.Bool("secret-scanning-alerts", false, "notify new secret scanning alerts and count the open ones; needs --config to switch on")
+	configPath := flags.String("config", "", "partition.yaml with the github section, to check the permission of --code-scanning-issues and --secret-scanning-alerts")
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
 	reviewLimit := flags.Int("review-proposals-limit", 0, "the most open proposals of project reviews, 1 to 50")
 	refineProposals := flags.Bool("refine-proposals", false, "proposals of project reviews get the refine label and pbi")
@@ -92,6 +94,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
 	releaseWorkflow := flags.String("release-workflow", "", "the workflow followed after the merge of a release")
+	releaseStart := flags.String("release-start", "", "who starts a release: person, or milestone for a done milestone too")
 	releaseCheck := flags.String("release-check", "", "the file with the instructions of the check after a release; empty for none")
 	test := flags.Bool("test", true, "a session tries the candidate")
 	testNeeds := flags.String("test-needs", "", "the tags of a worker that tries a candidate, separated by commas")
@@ -121,7 +124,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		keys--
 	}
 	// Elsewhere --config is a key too many, and is refused as one.
-	if given["config"] && given["code-scanning-issues"] {
+	if given["config"] && (given["code-scanning-issues"] || given["secret-scanning-alerts"]) {
 		keys--
 	}
 
@@ -196,6 +199,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		boolean("red-base-issues", &r.RedBaseIssues, *redBase)
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
+		boolean("secret-scanning-alerts", &r.SecretScanning, *secretsOn)
 		scanningKeys := given["code-scanning-severity"] || given["code-scanning-days"] || given["code-scanning-label"]
 		switch {
 		case given["code-scanning-issues"] && !*scanningOn:
@@ -305,7 +309,12 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 				return err
 			}
 		}
-		section := given["candidate-workflow"] || given["release-workflow"] || given["release-check"] || given["test"] || given["test-needs"]
+		if given["release-start"] && *releaseStart != config.StartPerson && *releaseStart != config.StartMilestone {
+			return fmt.Errorf("--release-start is %s or %s", config.StartPerson, config.StartMilestone)
+		}
+		// person is the default: it alone gives no repository a release section.
+		section := given["candidate-workflow"] || given["release-workflow"] || given["release-check"] || given["test"] || given["test-needs"] ||
+			given["release-start"] && *releaseStart == config.StartMilestone
 		if given["release"] && !*release {
 			if section {
 				return errors.New("--release=false removes the release section; it takes no key of it")
@@ -322,6 +331,9 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		text("candidate-workflow", &r.Release.CandidateWorkflow, *candidate)
 		text("release-workflow", &r.Release.ReleaseWorkflow, *releaseWorkflow)
 		text("release-check", &r.Release.Check, *releaseCheck)
+		if given["release-start"] {
+			r.Release.Start = *releaseStart
+		}
 		if given["test"] {
 			r.Release.Test = test
 		}
@@ -330,18 +342,24 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		return nil
 	}
-	var refusal error
+	var refusal, secretRefusal error
 	if given["code-scanning-issues"] && *scanningOn && config.ValidRepository(words[0]) {
 		refusal = codeScanningRefusal(context.Background(), *configPath, words[0])
 	}
+	if given["secret-scanning-alerts"] && *secretsOn && config.ValidRepository(words[0]) {
+		secretRefusal = secretScanningRefusal(context.Background(), *configPath, words[0])
+	}
 	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
 		changed, after, err := dispatcher.ChangeRepository(ctx, s, words[0], *by, func(r *config.Repo, exists bool) error {
-			had := r.CodeScanning != nil
+			had, hadSecrets := r.CodeScanning != nil, r.SecretScanning
 			if err := edit(r, exists); err != nil {
 				return err
 			}
 			if !had && r.CodeScanning != nil {
 				return refusal
+			}
+			if !hadSecrets && r.SecretScanning {
+				return secretRefusal
 			}
 			return nil
 		})
@@ -498,6 +516,9 @@ func labelsCommand(args []string, stdout, stderr io.Writer) int {
 	})
 }
 
+// permissionCheck is CodeScanningRefusal or SecretScanningRefusal.
+type permissionCheck func(context.Context, string, func(context.Context, string) (github.Installation, error)) error
+
 // codeScanningRefusal asks GitHub with the app of the partition.yaml at path
 // whether code scanning issues can be switched on for repo.
 func codeScanningRefusal(ctx context.Context, path, repo string) error {
@@ -508,18 +529,30 @@ func codeScanningRefusal(ctx context.Context, path, repo string) error {
 	if err != nil {
 		return err
 	}
-	return scanningRefusalOf(ctx, file, repo)
+	return scanningRefusalOf(ctx, file, repo, dispatcher.CodeScanningRefusal)
 }
 
-// scanningRefusalOf is codeScanningRefusal with a file that is read.
-func scanningRefusalOf(ctx context.Context, file *config.File, repo string) error {
+// secretScanningRefusal is codeScanningRefusal for secret scanning alerts.
+func secretScanningRefusal(ctx context.Context, path, repo string) error {
+	if path == "" {
+		return errors.New("switching secret scanning alerts on needs --config <partition.yaml>, to check the permission Secret scanning alerts: read of the GitHub App")
+	}
+	file, err := config.Load(path, flow.Builtin())
+	if err != nil {
+		return err
+	}
+	return scanningRefusalOf(ctx, file, repo, dispatcher.SecretScanningRefusal)
+}
+
+// scanningRefusalOf asks check with the app of a file that is read.
+func scanningRefusalOf(ctx context.Context, file *config.File, repo string, check permissionCheck) error {
 	if file.GitHub == nil {
-		return dispatcher.CodeScanningRefusal(ctx, repo, nil)
+		return check(ctx, repo, nil)
 	}
 	gh, err := loadGitHub(*file.GitHub, slog.New(slog.DiscardHandler))
 	if err != nil {
 		// The error can name the path of the key file, which is not printed.
 		return errors.New("the GitHub App cannot be loaded; partition config check says why")
 	}
-	return dispatcher.CodeScanningRefusal(ctx, repo, installations(gh))
+	return check(ctx, repo, installations(gh))
 }

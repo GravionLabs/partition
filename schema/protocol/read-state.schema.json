@@ -28,6 +28,18 @@
         "additionalProperties": false
       }
     },
+    "secret_alerts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "open"],
+        "properties": {
+          "repo": { "type": "string", "minLength": 3 },
+          "open": { "type": "integer", "minimum": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
     "rhythms": {
       "type": "array",
       "items": {
@@ -165,6 +177,24 @@
           },
           "kept_worktrees": { "type": "integer", "minimum": 0 },
           "kept_bytes": { "type": "integer", "minimum": 0 },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["job", "lease"],
+              "properties": {
+                "job": { "type": "string" },
+                "lease": { "type": "string" },
+                "repo": { "type": "string" },
+                "number": { "$ref": "common.schema.json#/$defs/count" },
+                "kind": { "enum": ["task", "release"] },
+                "title": { "type": "string" },
+                "ended": { "enum": ["merged", "closed"] }
+              },
+              "dependentRequired": { "repo": ["number"], "number": ["repo"], "ended": ["repo"] },
+              "additionalProperties": false
+            }
+          },
           "slots_until": {
             "$ref": "common.schema.json#/$defs/timestamp"
           },
@@ -683,6 +713,16 @@
           "open": { "type": "boolean" },
           "commit": { "type": "string" },
           "items": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+          "milestone": {
+            "type": "object",
+            "required": ["number", "title"],
+            "properties": {
+              "number": { "type": "integer", "minimum": 1 },
+              "title": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "left": { "type": "array", "items": { "type": "string" } },
           "candidate": {
             "type": "object",
             "required": ["commit"],

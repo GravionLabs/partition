@@ -29,13 +29,26 @@ type Slot = 'used' | 'free' | 'held';
   imports: [Ago, GitHubLink, HxCard, HxTag, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
-    ul {
+    .cards {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
       gap: var(--h-space-4);
       list-style: none;
       margin: 0;
       padding: 0;
+    }
+    .worktrees {
+      list-style: none;
+      margin: var(--h-space-1) 0;
+      padding: 0;
+      font-size: var(--h-font-size-sm);
+    }
+    .worktrees li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--h-space-1);
+      margin: var(--h-space-1) 0;
     }
     li {
       min-width: 0;
@@ -84,7 +97,7 @@ type Slot = 'used' | 'free' | 'held';
   `,
   template: `
     @if (workers().length) {
-      <ul>
+      <ul class="cards">
         @for (w of workers(); track w.user + '/' + w.name) {
           @let state = healthOf(w);
           @let work = workOf(w);
@@ -123,6 +136,34 @@ type Slot = 'used' | 'free' | 'held';
                   {{ w.kept_worktrees === 1 ? 'worktree' : 'worktrees' }},
                   {{ size(w.kept_bytes ?? 0) }} on disk
                 </p>
+              }
+              @if (w.kept?.length) {
+                <ul class="worktrees" [attr.aria-label]="'Kept worktrees of ' + w.name">
+                  @for (k of w.kept; track k.job + k.lease) {
+                    <li>
+                      @if (k.repo && !k.kind) {
+                        <a [routerLink]="page(k)" queryParamsHandling="preserve"
+                          >{{ k.repo }}#{{ k.number }}</a
+                        >
+                      } @else if (k.repo) {
+                        <span>{{ k.repo }} {{ k.kind }} {{ k.number }}</span>
+                      } @else {
+                        <span>Item unknown</span>
+                      }
+                      <span class="muted">{{ k.job }}-{{ k.lease }}</span>
+                      @if (k.ended) {
+                        <hx-tag
+                          severity="secondary"
+                          [value]="
+                            k.ended === 'merged'
+                              ? 'Safe to remove: merged'
+                              : 'Safe to remove: issue closed'
+                          "
+                        />
+                      }
+                    </li>
+                  }
+                </ul>
               }
               @for (at of w.accounts_at_limit; track at.harness + '/' + at.account) {
                 <p>
@@ -245,8 +286,8 @@ export class WorkerCards {
     );
   }
 
-  protected page(session: ReadLease): string[] {
-    return itemPage(session.repo, session.number);
+  protected page(of: { repo?: string; number?: number }): string[] {
+    return itemPage(of.repo!, of.number!);
   }
 
   /** As the dispatcher reads the settings (docs/read.md): an admin all, anyone else their own. */

@@ -277,3 +277,40 @@ func TestAnImportSwitchesCodeScanningIssuesOnOnlyWithThePermission(t *testing.T)
 	h.permissions["security_events"] = "read"
 	ran(t, 0, []string{"config", "import", path, "--by", "alice"}, "Imported repository o/r")
 }
+
+func TestSecretScanningAlertsAreSwitchedOnOnlyWithThePermission(t *testing.T) {
+	s := database(t)
+	h := newCheckHub(t)
+	path, _, _ := appConfig(t)
+	add := []string{"settings", "repo", "add", "o/r", "--by", "alice", "--base", "main", "--user", "alice", "--secret-scanning-alerts"}
+	ran(t, 1, add, "needs --config", "Secret scanning alerts: read")
+	ran(t, 1, append(add, "--config", path), "permission Secret scanning alerts: read")
+	ran(t, 0, []string{"settings", "show"}, "holds no setting")
+
+	h.permissions["secret_scanning_alerts"] = "read"
+	ran(t, 0, append(add, "--config", path), "Changed")
+	ran(t, 0, []string{"settings", "repo", "show"}, `"secret_scanning":true`)
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--by", "alice", "--secret-scanning-alerts=false"}, "Changed")
+	if stored, err := s.Settings(context.Background()); err != nil || strings.Contains(string(stored[0].Value), "secret_scanning") {
+		t.Error(stored, err)
+	}
+}
+
+func TestAnImportSwitchesSecretScanningAlertsOnOnlyWithThePermission(t *testing.T) {
+	database(t)
+	h := newCheckHub(t)
+	path, _, _ := appConfig(t)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, "repos:\n  - {repo: o/r, base: main, user: alice, secret_scanning: true}\n"...)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ran(t, 0, []string{"user", "grant", "alice", "o/r"})
+	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "permission Secret scanning alerts: read")
+	ran(t, 0, []string{"settings", "show"}, "holds no setting")
+	h.permissions["secret_scanning_alerts"] = "read"
+	ran(t, 0, []string{"config", "import", path, "--by", "alice"}, "Imported repository o/r")
+}

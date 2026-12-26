@@ -28,7 +28,7 @@ web:
   prompt_editor_role: partition-prompt-editor
 ```
 
-A signed-in person reads the [state, the event stream, the findings and the events of an item](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. Beside the [pause, slot limit and give-back](read.md#pause-slots-and-giving-back), which the app offers as [Pause and unpause in the web app](#pause-and-unpause-in-the-web-app), on the [page of a worker](#settings) and as [Give back to partition](#give-back-to-partition), there are two more writes: the roles may also [read and change settings](read.md#read-and-change-settings), in the app on [Settings](#settings), and [take an item over](read.md#take-an-item-over). A take-over needs the role `partition-operator`, for the person's own items, and `partition-admin` too for the items of other users; `partition-admin` alone takes nothing over. In the app this is [Hand over to poimen](#hand-over-to-poimen). The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
+A signed-in person reads the [state, the event stream, the findings and the events of an item](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. Beside the [pause, slot limit and give-back](read.md#pause-slots-and-giving-back), which the app offers as [Pause and unpause in the web app](#pause-and-unpause-in-the-web-app), on the [page of a worker](#settings) and as [Give back to partition](#give-back-to-partition), there are two more writes: the roles may also [read and change settings](read.md#read-and-change-settings), in the app on [Settings](#settings), and [take an item over](read.md#take-an-item-over). The listener also takes the writes that [hand an issue over](read.md#hand-an-issue-over), which the app does not offer yet. A take-over needs the role `partition-operator`, for the person's own items, and `partition-admin` too for the items of other users; `partition-admin` alone takes nothing over. In the app this is [Hand over to poimen](#hand-over-to-poimen). The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
 
 ### Open the app
 
@@ -43,6 +43,38 @@ Every page has the status bar of the app at its foot. It says whether what you s
 - **Connection lost, state from …**: the dispatcher does not answer. The age says up to when the shown state is known to be current. The bar turns red, and the content of the page is framed and begins with **Old data: the connection is lost.** until the stream is back. The app tries again by itself.
 
 Beside it stand the slots in use of all slots of the workers you see, silent ones included, and the version of the dispatcher. While a base is [red](read.md#red-bases), the bar says **The base of owner/repo is red**, or for more than one their number, as **2 bases are red**; pointing at it names each repository and branch. It goes when the base is green again. A worker that [runs another version](read.md#versions) than the dispatcher is named in a warning; pointing at it shows its version. On a narrow window the bar takes two lines.
+
+### Search and keyboard shortcuts
+
+**Ctrl K** (**Cmd K** on a Mac), or **Search** in the top bar, opens the palette from every page. It lists the pages and the fields and buttons of the current page, and what you type finds:
+
+- items, by number (`42` or `#42`, the exact number first) and by words of the title or the repository, at most 50 at a time;
+- pages, by name;
+- workers, by user and name; choosing one opens its page in the [settings](#settings);
+- repositories whose settings you may see; choosing one opens its [settings](#settings);
+- fields and buttons of the current page, by name; choosing one moves the focus there and presses nothing. Those in the rows of a list or a table are not listed.
+
+The arrow keys move, **Enter** opens the chosen entry, and **Escape** closes the palette and gives the focus back. The palette only navigates: it writes nothing, and it does not search the text of issues.
+
+| Keys | Does |
+| :-- | :-- |
+| **Ctrl K**, **Cmd K** on a Mac | Open the palette |
+| **?** | Show the shortcuts |
+| **g** then **c** | Go to the control room |
+| **g** then **b** | Go to the board |
+| **g** then **n** | Go to the intake |
+| **g** then **i** | Go to the items |
+| **g** then **r** | Go to the releases |
+| **g** then **f** | Go to the flows |
+| **g** then **t** | Go to the tasks |
+| **g** then **w** | Go to the workers |
+| **g** then **d** | Go to the dashboard |
+| **g** then **s** | Go to the settings |
+| **j**, **k** | Control room: the next or previous row |
+| **Enter** | Control room: open the row |
+| **Escape** | Close the palette or the list of shortcuts |
+
+The second key of **g** counts for 1.5 seconds. No shortcut acts while a field or a list that takes keys has the focus, or while a dialog is open.
 
 ### Repositories that cannot be read
 
@@ -108,13 +140,26 @@ Both pages show three medians of the items partition merged ([figures of a perio
 - **Waited for start**: from that acceptance to the start of the first session for the item. Marking many issues as ready at once makes this longer, not the delivery.
 - **Start to merged**: from the start of that session to the merge.
 
-Time behind a blocker is before the acceptance and in none of them. For one item the last two add up to the first; medians do not add up. An item merged without a session of partition counts in the first only. **What the times count**, below the figures, says this on the page and opens by keyboard and touch. With a dispatcher that does not send the two parts yet, the pages show **Accepted to merged** alone.
+The dashboard shows beside each median the 85th percentile: 85 of 100 such items took at most that long. Time behind a blocker is before the acceptance and in none of them. For one item the last two add up to the first; medians do not add up. An item merged without a session of partition counts in the first only. **What the times count**, below the figures, says this on the page and opens by keyboard and touch. With a dispatcher that does not send the two parts yet, the pages show **Accepted to merged** alone.
 
 ### The dashboard
 
-**Dashboard** in the navigation shows how deliveries develop over the last 7 or 30 days of your browser, today included and counted up to now, for all repositories or one. Period and repository are part of the address (`/dashboard?days=30&repo=<owner/repo>`), so a link and a reload show the same; without `days` it is 7.
+**Dashboard** in the navigation shows how deliveries develop over the last 7, 30 or 90 days of your browser, today included and counted up to now, for all repositories or one. Period and repository are part of the address (`/dashboard?days=90&repo=<owner/repo>`), so a link and a reload show the same; without `days` it is 7.
 
-At the top stand items merged by partition, handovers, the three [times](#the-times-of-a-delivery) and the known cost ([figures of a period](read.md#figures-of-a-period)), each with the change against the 7 or 30 days before. Where one of the two periods has no data for a figure, the page says so instead of a change. A period of which nothing is known, no merge, handover or session, shows `No data`.
+At the top stand items merged by partition, handovers, the three [times](#the-times-of-a-delivery) and the known cost ([figures of a period](read.md#figures-of-a-period)), each with the change against the 7, 30 or 90 days before: an arrow for the direction and, in words, **Better** or **Worse** (more items merged is better; fewer handovers, shorter times and less cost are better), or that it reads the same. Where one of the two periods has no data for a figure, the page says so instead of a change. A period of which nothing is known, no merge, handover or session, shows `No data`.
+
+The three times are medians, with the 85th percentile beside them (`p85_lead_seconds`, `p85_waited_for_start_seconds` and `p85_start_to_merged_seconds` of the [figures of a period](read.md#figures-of-a-period)); the table **Per repository** has it too. Below each figure a small line draws its course over the days of the period, for a time the median of each day; a day without a value is a gap. For a screen reader it is an image with a text: the first and last value, the lowest and highest, and how many days have none. A figure without a value on any day has no line.
+
+Below them, two sections have the figures of the [report of the period](read.md#report-of-a-period), worked out as [`partition report`](report.md#report) does, for the period and the one before:
+
+- **Quality:** the share of reviews that passed at the first try, review rounds per item in work, new findings per merged item with a card for each kind, faults after the merge per merged item, reverted merges, and the cost per merged item, with "known for n of m sessions" and a note where that makes it a lower bound.
+- **Disturbances:** the handover rate with its three most frequent reasons, conflicts, repair sessions, stopped sessions, lease losses, the time a base was red, added over the repositories, and flaky checks.
+
+Each card says what its figure counts and whether it is better or worse than in the period before, or that it reads the same. A figure without data in a period says `No data`, and no comparison is made with it; a red base or a flaky check that none was seen of says `None seen`. The period of these sections ends at the time they are read, so a base that is still red counts up to then. When the report cannot be read, the page says so and keeps the other figures.
+
+![The dashboard of the demo: cards with the figures of the period, then the sections Quality and Disturbances with a card per figure, each with its value, a sentence on the period before and what it counts, then the charts and the table per repository.](https://gravionlabs.github.io/partition/pictures/dashboard-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/dashboard-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/dashboard-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/dashboard-narrow-dark.png).
 
 The charts show per day of your time zone ([trends](read.md#trends-of-a-period)): items merged and handed over, the known cost in USD, working against waiting time in hours, and per worker the share of its slots in use in percent. Below each chart, **Values of …** opens the same numbers as a table. The table **Per repository** names the figures of each repository, the three times among them; a column heading sorts by it, and a row sets the repository filter. **All repositories** in the filter goes back.
 
@@ -222,7 +267,7 @@ Every entry, and every event in its details, has a **Link** with its address (`#
 
 The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs with [`scripts/verify.sh`](running.md#the-gate) when the change reaches it and Docker, Node.js and Chrome are there, and is skipped otherwise.
 
-The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible or [notifications](#notifications-of-the-browser) are on, reads the state again every 15 s. **Sign out** is in the top bar, beside your name; it also ends the session at Keycloak.
+The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible or [notifications](#notifications-of-the-browser) are on, reads the state again every 15 s. **Sign out** is in the panel that [your name in the top bar](running.md#help-in-the-web-app) opens; it also ends the session at Keycloak.
 
 The texts of the app are US English. Dates, times and numbers follow the language of your browser, with the 12 or 24 hours it has, and are shown in your time zone. Amounts are US dollars, with the sign your language uses for them; a form still takes an amount written with a point.
 
@@ -354,7 +399,7 @@ In **Running** the first started card is on top, in **Waiting** the one that wai
 - **one tag** for the health of the worker. The first that applies counts: **Silent** (not heard for two minutes), **At its limit** (an account of it is), **Other version** ([than the dispatcher](read.md#versions)), else **Live**.
 - its user, tags, last heartbeat and version; a worker that names no version has **Version unknown**, and a version that differs from that of the dispatcher is said to, whatever the tag is.
 - its slots as a bar, filled when in use, outlined when free and dashed when held back, with the three numbers. A [limit](running.md#limit-the-slots-of-a-worker) is named with who decides it, the schedule or a limit set by hand, and until when.
-- how many [worktrees of stopped sessions](worker.md#kept-branches) it keeps and the size of their files, as **2 kept worktrees, 1.4 GB on disk**; only while it keeps any.
+- how many [worktrees of stopped sessions](worker.md#kept-branches) it keeps and the size of their files, as **2 kept worktrees, 1.4 GB on disk**; only while it keeps any. Below it each of them with its item, which opens the [page of the item](#the-page-of-an-item), and its `<job>-<lease>`; the item of a task or release is named without a link, and one you may not see or the dispatcher does not know as **Item unknown**. One whose item is merged, or ended with its issue closed, has the tag **Safe to remove: merged** or **Safe to remove: issue closed** ([read.md](read.md#kept-worktrees)). The list is not narrowed by the repository filter.
 - each account at its limit, with the time it is free again.
 - its sessions (issue, role, since when; a session opens the [page of its item](#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab) and the [tasks](flow.md#tasks) that run on it (number, repository, kind, since when).
 - each setting it [refused](worker.md#settings-of-the-dispatcher), with the reason.
@@ -379,7 +424,7 @@ The period (`?days=30`) and the repository filter are part of the address. `/tas
 | Your session ended | the session at Keycloak is over, or was ended there | **Sign in again** |
 | Your account is not linked | the account sees nothing yet; the view shows its id | a person on `server` runs `partition user link <user> <id>`, then **Try again** |
 | Nothing here yet | the instance shows you no worker and no item | start a worker, or mark an issue as ready; it appears by itself |
-| The dispatcher cannot be reached | no state could be read, or the sign-in does not answer | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
+| The dispatcher cannot be reached | no state could be read, or the sign-in does not answer within 15 seconds | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
 
 **Connection lost** in the [status bar](#the-status-bar) means that the stream to the dispatcher broke. What you see may be old. The app tries again, with growing waits up to 30 s, and resumes after the last event it got; the mark disappears by itself.
 

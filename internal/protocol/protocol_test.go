@@ -344,12 +344,14 @@ func TestTheShapeOfTheEvidence(t *testing.T) {
 		`[{"criterion":"1","test":"TestA"}]`:                                                  false,
 		`[{"met":true,"test":"TestA"}]`:                                                       false,
 		`"all met"`:                                                                           false,
+		`[{"criterion":"1","met":true,"path":"a.go","pictures":["7/a.png"]}]`:                 true,
+		`[{"criterion":"1","met":true,"path":"a.go","pictures":"7/a.png"}]`:                   false,
 	} {
 		if _, err := check("result-verdict.schema.json#/$defs/evidence", []byte(body)); (err == nil) != valid {
 			t.Errorf("%s: valid %t, error %v", body, valid, err)
 		}
 	}
-	data := marshal(t, []Evidence{{Criterion: "1", Met: true, Test: "TestA", Path: "a.go", Symbol: "A", Note: "n"}})
+	data := marshal(t, []Evidence{{Criterion: "1", Met: true, Test: "TestA", Path: "a.go", Symbol: "A", Note: "n", Pictures: []string{"7/a.png"}}})
 	if _, err := check("result-verdict.schema.json#/$defs/evidence", data); err != nil {
 		t.Errorf("the Go type gives %s: %v", data, err)
 	}

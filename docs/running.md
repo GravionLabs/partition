@@ -80,7 +80,7 @@ This is the one place that names what partition does not do yet, with the issue 
 | A person approves the merge of a risky change | an approved commit with green checks is merged; only the flow `draft` leaves the merge of a pull request to a person | [#384](https://github.com/GravionLabs/partition/issues/384) |
 | Named kinds of work with labels of their own | the labels `flow:research` and `flow:review`, where a route names them | [#380](https://github.com/GravionLabs/partition/issues/380) |
 | A change of documentation only, held to documentation and reviewed cheaper | it takes the way of a change of code | [#382](https://github.com/GravionLabs/partition/issues/382) |
-| A release that starts by the label `release:candidate` or by a done milestone | a person starts it with `partition release start` | [#398](https://github.com/GravionLabs/partition/issues/398), [#399](https://github.com/GravionLabs/partition/issues/399) |
+| A release that starts by the label `release:candidate` | a person starts it with `partition release start`, or a [done milestone](flow.md#the-start-by-a-done-milestone) does | [#398](https://github.com/GravionLabs/partition/issues/398) |
 | A check of a waiting issue against the code before it starts | its session finds out while it works | [#247](https://github.com/GravionLabs/partition/issues/247) |
 | A published image of the dispatcher | [you build it](#build-the-image) from the archive of a release | [#291](https://github.com/GravionLabs/partition/issues/291) |
 | The worker as a service on macOS | on `laptop` you start it in a terminal | [#360](https://github.com/GravionLabs/partition/issues/360) |
@@ -251,6 +251,8 @@ First [create your GitHub App](github-app.md#create-your-app). Then, on `server`
 ```sh
 cp deploy/partition.example.yaml partition.yaml
 ```
+
+The policy of the example has `pictures: [web/]` ([pictures of a change](flow.md#pictures-of-a-change)): its implement, review and fix jobs wait for a worker with the tag `browser`. Give that tag to a machine that has a browser, or remove the key.
 
 In `partition.yaml`, set the id of your app and the file with its private key, which must have mode 0600:
 
@@ -905,7 +907,15 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Tasks:** the [tasks](tasks.md#start-a-task) that are not done or dropped, with what they do; the done and dropped ones are only counted. Only when there is a task.
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat; when a worker keeps [worktrees of stopped sessions](worker.md#kept-branches), how many and the size of their files (`kept worktrees: 2, 1.4 GB`). A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
-Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions, blocked issues and repositories that cannot be read to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions, blocked issues and repositories that cannot be read to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it.
+
+`--kept` prints, instead of those sections, the [kept worktrees](read.md#kept-worktrees) the workers named: of each the worker, its `<job>-<lease>`, its item, the title and, when its item is merged or ended with its issue closed, `safe to remove`. Under them it names how many a worker keeps without naming them, as an older one does. `--repo` limits the list to the items of one repository, and then names no such number; `--kept` does not go with `--json`.
+
+```sh
+partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex> --kept
+```
+
+When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
 ## Health
 
@@ -1015,7 +1025,7 @@ With the [MCP server](#ask-from-a-coding-agent) added too, the agent reads the s
 
 ## Notifications
 
-With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
+With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person or a secret scanning alert is new, so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
 
 ```sh
 mkdir -p ~/.config/partition
@@ -1023,10 +1033,11 @@ mkdir -p ~/.config/partition
 partition notify test --config partition.yaml
 ```
 
-The message leaves the machine: it names the repository and the number of the item, release pull request or collecting issue, a reason code, the link to the issue and for `refinement` the number of open questions, or for `many` only a count. What each code means is in [configuration.md](configuration.md#notifications).
+The message leaves the machine: it names the repository and the number of the item, release pull request or collecting issue, a reason code, the link to the issue and for `refinement` the number of open questions, for `secret_scanning` only the repository, the code and the link to its alerts, or for `many` only a count. What each code means is in [configuration.md](configuration.md#notifications).
 
 - A [conflicting release pull request](flow.md#a-conflicting-release-pull-request) that no session takes on, or whose solution partition does not merge, is told once each, with the reason `release_conflict`.
 - A [collecting issue](github-app.md#the-collecting-issue) of a refine run is told once, when it was first written, with the reason `refinement`: the number and link are those of the collecting issue, and the message names the number of open questions.
+- New [secret scanning alerts](github-app.md#secret-scanning-alerts) of a repository are told with the reason `secret_scanning`: one message for those of one read, with the repository and the link to its list of alerts, and nothing of an alert.
 - A handover is told once; a second handover of the same item is a new message. Handovers older than an hour, for example from before the section was added, are not told.
 - A worker is silent when it was not seen for 10 minutes while it holds a lease or a job waits for it. It is told once, and once when it is back. A worker you stopped is told too, as soon as a job waits for it. In the first 10 minutes after a start of the dispatcher no worker counts as silent.
 - At most 10 messages go out in 10 minutes. What is beyond that becomes one `many` message with the number of cases; further cases then wait until the 10 minutes are over. `partition status` shows them all.
@@ -1039,7 +1050,23 @@ The notifier runs beside the reaction loop: a receiver that is slow or down hold
 
 This section is on the page [The web app](web-app.md#web-app).
 
+Its page **Dashboard** (`/dashboard`) has, below the figures of the period, two sections with the figures of [`partition report`](report.md#report) for the same period and repository: [the dashboard](web-app.md#the-dashboard).
+
+- **Quality:** reviews passed at the first try, review rounds per item, new findings per merged item by kind, faults after the merge per merged item, reverted merges and the cost per merged item, with the number of sessions it is known for.
+- **Disturbances:** the handover rate with its three most frequent reasons, conflicts, repair sessions, stopped sessions, lease losses, the time a base was red and flaky checks.
+
+Each figure says what it counts and whether it is better or worse than in the period of the same length before. A figure without data says `No data`, never 0.
+
 Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
+
+### Help in the web app
+
+- **Your name in the top bar** is a button. It opens a panel with your name, the user of partition your account is linked to, each of your roles with a line on what it may do, and **Sign out**. Without a role it says that you only see what is yours. Until the dispatcher has answered who you are, the panel has the name and **Sign out**. Enter and Space open it with the focus on your name, and Escape closes it and gives the focus back to the button.
+- **A document the app names** is a link to its page of the documentation, which opens in a new tab.
+- **What can I do?** of a handover, under **Needs you** and on the page of the item, opens the section of [the guide](handover.md#reasons-by-code) for its code. A handover without a code, such as one recorded before there were codes, leads to the top of the guide.
+- **Help** in the navigation opens the documentation in a new tab.
+
+The documentation is the public site. [`web.docs_url`](configuration.md#web-app) points the links elsewhere, such as for an instance without internet access, and an empty value switches them off: then the names stay as text, and **What can I do?** and **Help** are not there.
 
 ## Certificates for browsers
 
@@ -1336,6 +1363,8 @@ scripts/verify.sh --changed     # what your change reaches; run it before a comm
 scripts/verify.sh               # everything, with PARTITION_TEST_FULL=1
 ```
 
+Both run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, and the job `verify` of CI 45.
+
 `--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet` and `gofmt` always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
 
 In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a pull request into `main`, for a [release](#releases) and for a [candidate](#a-release-candidate). The check is named `verify` in every case.
@@ -1355,6 +1384,8 @@ partition release stop acme/website
 ```
 
 - **`start`** starts a release, or names the one that runs: one per repository at a time. It is refused for a repository without a [`release` section](configuration.md#releases) in the store. A running dispatcher takes a new one within seconds; no restart is needed.
+- **A done milestone** starts a release in a repository set with `partition settings repo set <owner/repo> --release-start milestone --by <user>`; `--release-start person`, the default, switches that off. The rule is in [flow.md](flow.md#the-start-by-a-done-milestone). It needs your approval like every other.
+- **`status`** also names, with or without that setting, each open milestone that holds a Feature and the issues that hold it (open, handed over, with an open pull request, or with one merged into another branch than the base), and one that could not be read. It shows what the dispatcher read last; it reads every 5 minutes. A release a milestone started shows it as `cause`, and before the approval the issues of it that are not in the candidate.
 - **`status`** shows the step, the commit, the items, the candidate (its version, or the commit without `--candidate-workflow`), the link (the run while it builds, then the pre-release or the run that holds the artifact) and what the release waits for, or why the last one ended. A release in `building` that waits for a start names what failed, such as the missing right Actions: write. A run that fails, takes longer than 60 minutes or succeeds without a candidate ends the release as `failed`, with the link. A release in `testing` names the task that tries the candidate; the summary then says what was tried. A release in `asking` says why it asks. A release in `fixing` waits for the fault issues it names: read each, then mark it as ready (`partition issue ready`), merge a fix yourself, or close it without a merge to set the fault aside for this release; a handed-over one is marked. When all are merged or closed the next candidate is built by itself. A release in `preparing` makes the branch and the pull request into the default branch and waits for its checks; `status` shows the link. One in `approval` waits for you, with the items, what was tried, what could not be and the faults set aside. One in `merging` has asked for the merge. One in `releasing` is merged and follows the run of the workflow of `--release-workflow`; `status` shows that run, and after a success the version and link. When the run fails, does not appear within 10 minutes or does not finish within 60, the release asks you, with the failed job and its link: run it again on GitHub (partition follows by itself), or end the release with `stop`. partition starts and cancels no run.
 - **After a release**, with [`--release-check`](configuration.md#releases) set, one task of the kind `release-check` [checks what was published](flow.md#the-check-after-a-release). The release is over and does not wait for it; read what holds with `partition task show`.
 - **`approve <user> <owner/repo> <candidate>`** is the one step that lets a release reach the default branch. `<user>` is the user of the repository, `<candidate>` the version `status` shows, or the commit without `--candidate-workflow`. It is refused for any other user or candidate and while no candidate waits. partition then merges with a merge commit, only when the pull request still has the commit of the candidate and the default branch holds nothing the candidate has not; else the approval lapses and the release asks you. Merging the pull request on GitHub approves too; closing it stops the release.

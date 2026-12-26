@@ -1,0 +1,292 @@
+/**
+ * The figures of GET /v1/report as the dashboard shows them (docs/report.md), each compared with
+ * the period before. A figure without data says so and never shows 0.
+ */
+
+import type { ReadReport } from '../data/read';
+import { dollars, locales, number } from '../room/format';
+import { handoverSentences } from '../room/reason';
+import { span } from '../room/time';
+import { type Better, judge, type Way } from './figures';
+
+export interface Figure {
+  label: string;
+  value: string;
+  /** Better or worse than the period before, in words. */
+  change: string;
+  /** The direction of the change; none where there is nothing to compare or it reads the same. */
+  way?: Way;
+  /** What the figure counts. */
+  counts: string;
+  /** The most frequent reasons of the handovers. */
+  reasons?: string[];
+}
+
+export const noValue = 'No data';
+
+/** The reasons a handover rate names at most. */
+const topReasons = 3;
+
+/** Whether anything is known of the period: an item in work, or a disturbance. */
+function active(r: ReadReport): boolean {
+  return (
+    r.rates.review_rounds_per_item !== null ||
+    !!(r.merged || r.merged_by_hand || r.handovers || r.reverted || r.conflicts) ||
+    !!(r.lease_losses || r.stopped_sessions || r.repair_sessions) ||
+    !!(r.bases.length || r.flaky_checks.length)
+  );
+}
+
+/** Whether a session of the period is known. */
+function ran(r: ReadReport): boolean {
+  return (
+    !!(r.lease_losses || r.stopped_sessions || r.repair_sessions) ||
+    r.items.some((item) => Object.values(item.sessions).some((n) => n > 0))
+  );
+}
+
+/** Whether a review of the period is known. */
+const reviewed = (r: ReadReport) =>
+  r.rates.first_round_reviews > 0 || (r.rates.review_rounds_per_item ?? 0) > 0;
+
+const percent = (share: number) =>
+  new Intl.NumberFormat(locales(), { style: 'percent', maximumFractionDigits: 0 }).format(share);
+
+const ratio = (value: number) =>
+  new Intl.NumberFormat(locales(), { maximumFractionDigits: 2 }).format(value);
+
+const noneSeen = 'None seen';
+
+/** A time a base was red: in minutes below an hour, else in hours. */
+const redTime = (seconds: number) => {
+  if (!seconds) {
+    return noneSeen;
+  }
+  if (seconds < 3600) {
+    return span(0, seconds * 1000);
+  }
+  const hours = new Intl.NumberFormat(locales(), { maximumFractionDigits: 1 });
+  return `${hours.format(seconds / 3600)} h`;
+};
+
+const seen = (count: number) => (count ? number(count) : noneSeen);
+
+interface Spec {
+  label: string;
+  /** Null without data. */
+  pick: (r: ReadReport) => number | null;
+  text: (value: number) => string;
+  /** Which way is better. */
+  better: Better;
+  counts: (r: ReadReport) => string;
+}
+
+const reason = (code: string) => {
+  if (code === 'unknown') {
+    return 'No reason code was recorded.';
+  }
+  return Object.hasOwn(handoverSentences, code) ? handoverSentences[code] : code;
+};
+
+function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): Figure {
+  const past = `the ${number(days)} days before`;
+  const value = spec.pick(now);
+  const then = spec.pick(before);
+  let change: string;
+  let way: Way | undefined;
+  if (value === null) {
+    change = 'No comparison: no data for this period.';
+  } else if (then === null) {
+    change = `No comparison: no data for ${past}.`;
+  } else if (spec.text(value) === spec.text(then)) {
+    // What reads the same is not called better or worse.
+    change = `Neither better nor worse: the same as in ${past}.`;
+  } else {
+    const judged = judge(value, then, spec.better);
+    const { word } = judged;
+    way = judged.way;
+    const from = spec.text(then);
+    change =
+      from === noneSeen
+        ? `${word}: none was seen in ${past}.`
+        : `${word}: ${way} from ${from} in ${past}.`;
+  }
+  return {
+    label: spec.label,
+    value: value === null ? noValue : spec.text(value),
+    change,
+    way,
+    counts: spec.counts(now),
+  };
+}
+
+/** A count that is data once `known` says the period has any. */
+const count = (
+  label: string,
+  pick: (r: ReadReport) => number,
+  known: (r: ReadReport) => boolean,
+  counts: string,
+  text: (value: number) => string = number,
+): Spec => ({
+  label,
+  pick: (r) => (known(r) ? pick(r) : null),
+  text,
+  better: 'lower',
+  counts: () => counts,
+});
+
+/** The new findings per merged item of a kind; a kind a known period lacks has 0 there. */
+function findings(now: ReadReport, before: ReadReport): Spec[] {
+  const known = (r: ReadReport) => {
+    const list = r.rates.new_findings_per_merged_item;
+    return list && (list.length || reviewed(r)) ? list : null;
+  };
+  const kinds = [
+    ...new Set([...(known(now) ?? []), ...(known(before) ?? [])].map((k) => k.kind)),
+  ];
+  const counts =
+    'New review findings of the items merged in the period, divided by the number of these items.';
+  const spec = (label: string, kind?: string): Spec => ({
+    label,
+    pick: (r) => {
+      const list = known(r);
+      return list && (list.find((k) => k.kind === kind)?.findings_per_merged_item ?? 0);
+    },
+    text: ratio,
+    better: 'lower',
+    counts: () => counts,
+  });
+  return kinds.length
+    ? kinds.map((kind) => spec(`Findings per merged item: ${kind}`, kind))
+    : [spec('Findings per merged item')];
+}
+
+export function quality(now: ReadReport, before: ReadReport, days: number): Figure[] {
+  const specs: Spec[] = [
+    {
+      label: 'Reviews passed at the first try',
+      pick: (r) => r.rates.first_round_approval_share,
+      text: percent,
+      better: 'higher',
+      counts: (r) => {
+        const { first_round_approvals: approved, first_round_reviews: all } = r.rates;
+        const what = 'The share of the first reviews of an item that approved';
+        return all ? `${what}: ${number(approved)} of ${number(all)}.` : `${what}.`;
+      },
+    },
+    {
+      label: 'Review rounds per item',
+      pick: (r) => (reviewed(r) ? r.rates.review_rounds_per_item : null),
+      text: ratio,
+      better: 'lower',
+      counts: () =>
+        'Reviews that ended with a verdict, divided by the items in work in the period.',
+    },
+    ...findings(now, before),
+    {
+      label: 'Faults after the merge per merged item',
+      pick: (r) => r.rates.faults_per_merged_item,
+      text: ratio,
+      better: 'lower',
+      counts: (r) => {
+        const what =
+          'Bug issues that name an item merged in the period as their cause, divided by the ' +
+          'number of these items';
+        const faults = r.faults_after_merge;
+        const found =
+          r.rates.faults_per_merged_item === null
+            ? ''
+            : `: ${number(faults)} ${faults === 1 ? 'fault' : 'faults'}`;
+        return `${what}${found}. Later faults still count, so a young period looks better than it is.`;
+      },
+    },
+    count(
+      'Reverted merges',
+      (r) => r.reverted,
+      active,
+      'Items whose merge a person took back in the period.',
+    ),
+    {
+      label: 'Cost per merged item',
+      pick: (r) => r.rates.cost_usd_per_merged_item,
+      text: dollars,
+      better: 'lower',
+      counts: (r) => {
+        const { known_sessions: known, sessions } = r.rates.cost_per_merged_item_coverage;
+        const what = 'The known cost of the sessions of the merged items, divided by their number';
+        if (!sessions) {
+          return `${what}.`;
+        }
+        const bound = known < sessions ? ', so it is a lower bound' : '';
+        return `${what}; known for ${number(known)} of ${number(sessions)} sessions${bound}.`;
+      },
+    },
+  ];
+  return specs.map((spec) => {
+    const out = figure(spec, now, before, days);
+    const { known_sessions: known, sessions } = before.rates.cost_per_merged_item_coverage;
+    // A cost compared with a lower bound says so.
+    if (spec.text === dollars && out.value !== noValue && known < sessions) {
+      out.change += ` Then it was known for ${number(known)} of ${number(sessions)} sessions.`;
+    }
+    return out;
+  });
+}
+
+export function disturbances(now: ReadReport, before: ReadReport, days: number): Figure[] {
+  const handovers: Spec = {
+    label: 'Handover rate',
+    pick: (r) => r.rates.handover_rate,
+    text: percent,
+    better: 'lower',
+    counts: (r) =>
+      r.rates.handover_rate === null
+        ? 'The share of the items in work that were handed over to a person.'
+        : 'The share of the items in work that were handed over to a person. ' +
+          `Handovers in the period: ${number(r.handovers)}.`,
+  };
+  const rate = figure(handovers, now, before, days);
+  const reasons = now.rates.handover_codes
+    .slice(0, topReasons)
+    .map((c) => `${reason(c.code)} (${number(c.count)})`);
+  const red = (r: ReadReport) => r.bases.reduce((sum, base) => sum + base.red_seconds, 0);
+  return [
+    reasons.length ? { ...rate, reasons } : rate,
+    ...[
+      count(
+        'Conflicts',
+        (r) => r.conflicts,
+        active,
+        'Conflicts with the base, found before a review or at a merge.',
+      ),
+      count('Repair sessions', (r) => r.repair_sessions, ran, 'Sessions that repair a disturbance.'),
+      count(
+        'Stopped sessions',
+        (r) => r.stopped_sessions,
+        ran,
+        'Sessions that were cancelled before their result.',
+      ),
+      count(
+        'Lease losses',
+        (r) => r.lease_losses,
+        ran,
+        'Sessions whose worker was not heard from until the lease expired.',
+      ),
+      count(
+        'Time a base was red',
+        red,
+        active,
+        'How long the base branches of the repositories were seen red, added up.',
+        redTime,
+      ),
+      count(
+        'Flaky checks',
+        (r) => r.flaky_checks.length,
+        active,
+        'Checks that failed and later passed on the same commit. Only a check that was run ' +
+          'again shows it.',
+        seen,
+      ),
+    ].map((spec) => figure(spec, now, before, days)),
+  ];
+}

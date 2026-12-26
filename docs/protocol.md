@@ -36,7 +36,7 @@ A new optional field and a new result shape are additive and keep the version. A
 
 ## register
 
-The worker announces its name, its tags, its harnesses with their accounts, its number of slots and its version.
+The worker announces its name, its tags, its harnesses with their accounts, its number of slots and its version. A `harness` is the name of a [kind the worker has registered](worker.md#what-a-harness-has-to-provide).
 
 ```json register.request
 {
@@ -84,7 +84,7 @@ A worker that follows the [settings of the store](#settings-of-a-worker) also se
 | `max_slots` | the bound its machine sets for the slots, at least 1 |
 | `refused` | the keys it did not apply, at most 32, each with `key` (1 to 64 characters) and `reason` (at most 200), both without control characters |
 
-A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept-branches)), in two optional fields:
+A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept-branches)), in three optional fields:
 
 ```json register.request
 {
@@ -94,7 +94,8 @@ A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept
   "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
   "slots": 2,
   "kept_worktrees": 2,
-  "kept_bytes": 1400000000
+  "kept_bytes": 1400000000,
+  "kept": [{ "job": "job-41", "lease": "lease-57" }, { "job": "job-44", "lease": "lease-61" }]
 }
 ```
 
@@ -102,8 +103,9 @@ A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept
 | :-- | :-- |
 | `kept_worktrees` | the number of its kept worktrees, 0 when it has none |
 | `kept_bytes` | the size of their files in bytes |
+| `kept` | the `job` and `lease` of each kept worktree, at most 1000; left out without one |
 
-A worker sends both or neither: neither before it has counted them after its start and after a count that failed. The dispatcher takes one without the other as neither.
+A worker sends both figures or neither: neither before it has counted them after its start and after a count that failed. The dispatcher takes one without the other as neither, and then takes no `kept` either.
 
 A worker may register again while it runs, for example to say that it applies a new revision or that it keeps another worktree. Its leases stay. What a registration leaves out is none. A dispatcher that does not know the fields ignores them.
 
@@ -501,6 +503,7 @@ The field is additive, and the protocol version stays 1: a dispatcher and a work
 | `test` | the name of the test that shows it; `test` or `path` is required |
 | `path`, `symbol` | the file and the function, type or section in it that meets it |
 | `note` | what was run, whether a new test failed without the change, what could not be run |
+| `pictures` | the pictures the review looked at, as links or paths on `partition/pictures`; asked for when the policy needs [pictures](flow.md#pictures-of-a-change) |
 
 The field is additive: a result without it stays valid, and the protocol version stays 1. The shape is in `$defs/evidence` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: a dispatcher takes a result whose evidence has another shape and stores it as it is, and a worker sends it unchanged. A worker drops a refused result, so a check here would lose the verdict; what the evidence is worth is for the flow to say.
 
@@ -530,6 +533,8 @@ The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take
 
 The writes of a signed-in person on [pauses, the slots of a worker and handed-over items](read.md#pause-slots-and-giving-back), `POST /v1/pause`, `/v1/unpause`, `/v1/slots` and `/v1/give-back`, are on the web listener only. The shapes are [`pause.schema.json`](../schema/protocol/pause.schema.json), [`unpause.schema.json`](../schema/protocol/unpause.schema.json), [`pause-response.schema.json`](../schema/protocol/pause-response.schema.json), [`slots.schema.json`](../schema/protocol/slots.schema.json), [`slots-response.schema.json`](../schema/protocol/slots-response.schema.json), [`give-back.schema.json`](../schema/protocol/give-back.schema.json) and [`give-back-response.schema.json`](../schema/protocol/give-back-response.schema.json). That of the [priority of an issue](read.md#priority-of-an-issue), `POST /v1/priority`, has [`priority.schema.json`](../schema/protocol/priority.schema.json) and [`priority-response.schema.json`](../schema/protocol/priority-response.schema.json).
 
+The writes on an issue that is no item, to [hand it over](read.md#hand-an-issue-over), are on the web listener only: `POST /v1/ready` has [`ready.schema.json`](../schema/protocol/ready.schema.json) and [`ready-response.schema.json`](../schema/protocol/ready-response.schema.json), `POST /v1/refine` [`refine.schema.json`](../schema/protocol/refine.schema.json) and [`refine-response.schema.json`](../schema/protocol/refine-response.schema.json). A refusal is `{"error":"<code>"}` with the [code](read.md#hand-an-issue-over).
+
 A signed-in person [reads and changes settings](read.md#read-and-change-settings) with `GET /v1/settings` and `POST /v1/settings` on the web listener only: the cost limit, the schedules, the settings of the workers, the labels of the instance and the repositories. The shapes are [`settings.schema.json`](../schema/protocol/settings.schema.json), [`setting.schema.json`](../schema/protocol/setting.schema.json), [`setting-change.schema.json`](../schema/protocol/setting-change.schema.json), [`setting-change-response.schema.json`](../schema/protocol/setting-change-response.schema.json) and, for a change from an older state, [`setting-conflict.schema.json`](../schema/protocol/setting-conflict.schema.json).
 
 Same listener, certificate and pinning as above, with `Authorization: Bearer <read token>`. A missing, unknown or revoked token and a worker token have status 401.
@@ -540,9 +545,9 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | events | `GET /v1/events?after=<position>`, or the header `Last-Event-ID` | 200, `text/event-stream`; 400 without a position; 409 for one beyond the last |
 | findings | `GET /v1/findings?repo=<owner/repo>&number=<n>` | 200, the reviews of the item; 400 without both; 404 for no such item |
 | item events | `GET /v1/item-events?repo=<owner/repo>&number=<n>`, optionally `&after=<position>` and `&limit=<1 to 200>` | 200, a part of the events of the item; 400 without both or for a bad value; 404 for no such item; 409 for a position beyond the last |
-| totals | `GET /v1/totals?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [figures of the period](read.md#figures-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
-| trends | `GET /v1/trends?since=<time>&until=<time>&time_zone=<name>&repo=<owner/repo>` | 200, the [trends of the period](read.md#trends-of-a-period); 400 without `since`, a later `until` in RFC 3339 and a time zone, or for more than 31 days; `repo` is optional |
-| report | `GET /v1/report?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [report of the period](read.md#report-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
+| totals | `GET /v1/totals?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [figures of the period](read.md#figures-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 90 days and an hour; `repo` is optional |
+| trends | `GET /v1/trends?since=<time>&until=<time>&time_zone=<name>&repo=<owner/repo>` | 200, the [trends of the period](read.md#trends-of-a-period); 400 without `since`, a later `until` in RFC 3339 and a time zone, or for more than 90 days and an hour; `repo` is optional |
+| report | `GET /v1/report?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [report of the period](read.md#report-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 90 days and an hour; `repo` is optional |
 | flows | `GET /v1/flows` | 200, the [flows and the routes to them](read.md#flows-and-routes), the routes by repository only of those the reader may see |
 | intake | `GET /v1/intake` | 200, the [open proposals and the issues that are not accepted](read.md#intake), each with its code, only of repositories the reader may see |
 | open issues | `GET /v1/open-issues?repo=<owner/repo>`, optionally `&refresh=true` | 200, the [open issues partition does not have yet](read.md#open-issues); 400 without `repo` or for a bad value; 404 for no such repository and without a GitHub App; 502 when GitHub could not be read |
@@ -575,6 +580,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
 - `follows_settings`, `settings_revision`, `settings_current`, `max_slots` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
 - `kept_worktrees` and `kept_bytes` of a worker: what it keeps of stopped sessions, see [read.md](read.md#kept-worktrees). Both are left out for a worker that did not report.
+- `kept` of a worker: its kept worktrees, each with `job`, `lease`, the item (`repo`, `number`, `kind`, `title`) and `ended`, see [read.md](read.md#kept-worktrees).
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
 - The event `setting.changed` with `repo`, `user`, `worker`, `name`, `old`, `new` and `by` in `data`, see [read.md](read.md#settings).
 - `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. An open one names in `commands` what applies now (`approve`, `continue`, `stop`), an ended one has `ended_at`, a released one `released_version` where it is known; all three are optional. In the stream, an event of a release has `item` `null` and names it in `release`.
@@ -591,6 +597,10 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
     "user": "alice", "name": "laptop", "version": "0.2.0", "version_differs": true, "tags": ["macos"],
     "slots": 2, "used": 1, "free": 1, "last_seen": "2026-12-19T10:00:50Z",
     "kept_worktrees": 2, "kept_bytes": 1400000000,
+    "kept": [
+      { "job": "job-41", "lease": "lease-57", "repo": "acme/shop", "number": 38, "title": "[PBI] feat: show the total", "ended": "merged" },
+      { "job": "job-44", "lease": "lease-61", "repo": "acme/shop", "number": 42, "title": "[PBI] feat: add a basket" }
+    ],
     "accounts_at_limit": [{ "harness": "claude", "account": "work", "resets_at": "2026-12-19T15:00:00Z" }]
   }],
   "items": [{

@@ -10,9 +10,11 @@
   "rules": [
     {"paths": ["**/*.go"], "tests": ["scripts/select", "docs"], "why": "the rules are compared with what the Go files and tests read; docs/ holds the environment variables and listeners to them"},
     {"paths": ["web/"], "web": true, "changes": ["internal/web"], "why": "the web app is embedded in the binary, and tests of internal/web read its sources"},
+    {"paths": ["web/"], "tests": ["internal/browsertest", "internal/dispatcher"], "why": "the accessibility tests run axe-core of web/ on the app and read its routes"},
     {"paths": ["schema/protocol/"], "web": true, "changes": ["schema"], "why": "a test of web/ holds the types of the web app to these schemas"},
     {"paths": ["internal/protocol/*.go", "internal/dispatcher/*.go", "internal/flow/*.go"], "web": true, "why": "a test of web/ holds the sentences of the app to the codes of the dispatcher"},
     {"paths": ["site/", "docs/", "README.md", "GLOSSARY.md"], "site": true, "why": "the site is built from these, and its tests read them"},
+    {"paths": ["web/src/app/"], "site": true, "why": "a test of site/ holds the links of the app to the published pages"},
     {"paths": ["docs/", "README.md"], "tests": ["docs"], "why": "tests of docs/ check names, links and the research log"},
     {"paths": ["docs/events.md"], "web": true, "why": "a test of web/ holds the timeline of an item to the event types it lists"},
     {"paths": ["GLOSSARY.md"], "tests": ["docs"], "why": "tests of docs/ check its terms and the links to them"},
@@ -32,7 +34,7 @@
     {"paths": ["docs/github-app.md"], "tests": ["cmd/partition"], "why": "it names the requests of repo check, which its test counts"},
     {"paths": ["docs/issues.md"], "tests": ["internal/github", "internal/dispatcher"], "why": "their tests read its example and its table of lines"},
     {"paths": ["internal/flow/*.go", "internal/github/codehost.go"], "tests": ["docs"], "why": "the reasons of the handover guide are compared with these sources"},
-    {"paths": ["internal/dispatcher/*.go", "internal/events/*.go"], "tests": ["docs"], "why": "the class diagram of the README is compared with these sources"},
+    {"paths": ["internal/dispatcher/*.go", "internal/events/*.go"], "tests": ["docs"], "why": "the class diagram of docs/architecture.md is compared with these sources"},
     {"paths": ["skills/"], "tests": ["docs", "cmd/partition"], "why": "links, names and commands of the skill are checked"},
     {"paths": ["site/"], "tests": ["docs"], "why": "tests of docs/ read pages of the site"},
     {"paths": ["site/public/favicon.svg"], "tests": ["internal/web"], "why": "compared with the icon of the web app"},
@@ -47,6 +49,7 @@
     {"paths": ["scripts/candidate.sh"], "tests": ["cmd/partition"], "why": "run by its tests"},
     {"paths": ["scripts/try-candidate.sh", "scripts/candidate/"], "tests": ["scripts"], "why": "run by the tests of scripts/"},
     {"paths": ["scripts/check-previous.sh"], "why": "run by hand only, no test uses it"},
+    {"paths": ["AGENTS.md", ".github/zizmor.yml", ".gitleaks.toml"], "tests": ["scripts/select"], "why": "a test compares the tools of CI with their configuration and with how AGENTS.md runs them"},
     {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check the name of the second machine in it, its links to the glossary and that it names it"},
     {"paths": [".agents/skills/"], "why": "read by agents, no test uses them"},
     {"paths": ["scripts/", ".github/"], "tests": ["docs"], "why": "docs/ compares their environment variables with its reference"}

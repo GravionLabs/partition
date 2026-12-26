@@ -275,20 +275,23 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var issues dispatcher.IssueTracker
 	var dependencies dispatcher.DependencyTracker
 	var scanning dispatcher.CodeScanningTracker
+	var secrets dispatcher.SecretScanningTracker
 	var plans dispatcher.PlanTracker
 	var proposals dispatcher.ProposalTracker
 	var releases dispatcher.ReleaseHost
 	var sync dispatcher.SyncHost
 	var refinements dispatcher.RefinementTracker
 	var marks dispatcher.MarkTracker
+	var writes dispatcher.IssueWriteHost
 	var refine dispatcher.RefineSource
 	var rhythms dispatcher.RhythmHost
 	if gh != nil {
 		rhythms = gh.client
-		marks, refine = gh.client, gh.client
+		marks, refine, writes = gh.client, gh.client, gh.client
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
 		dependencies = gh.client
 		scanning = gh.client
+		secrets = gh.client
 		proposals = gh.client
 		releases = gh.client
 		sync = gh.client
@@ -297,9 +300,10 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
 		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync,
-		Issues: issues, Dependencies: dependencies, CodeScanning: scanning, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
+		Issues: issues, Dependencies: dependencies, CodeScanning: scanning, SecretScanning: secrets, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
 		Rhythms:     rhythms,
 		Refinements: refinements,
+		Writes:      writes,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -336,6 +340,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			BackupWarnAfter:       backupWarnAfter,
 			Reactor:               reactor.Loop(),
 			Reader:                readerLoop,
+			Issues:                reactor,
 		})
 		if err != nil {
 			return nil, err
@@ -565,7 +570,7 @@ func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	}
 	return &dispatcher.WebOptions{
 		Verifier: verifier, Issuer: c.Issuer, IssuerOrigin: c.Origin(), ClientID: c.ClientID,
-		CLIClientID: c.CLIClientID, PromptEditorRole: c.PromptEditorRole,
+		CLIClientID: c.CLIClientID, DocsURL: c.DocsURL, PromptEditorRole: c.PromptEditorRole,
 	}, nil
 }
 

@@ -29,7 +29,7 @@ partition has no app of its own and no default: each instance uses the app of th
 
 | Setting | Value |
 | :-- | :-- |
-| Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts); Code scanning alerts, for the [issue of code scanning alerts](#code-scanning-alerts) |
+| Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts); Code scanning alerts, for the [issue of code scanning alerts](#code-scanning-alerts); Secret scanning alerts, for the [notice of secret scanning alerts](#secret-scanning-alerts) |
 | Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
@@ -45,6 +45,8 @@ A token is limited to one repository and to read permissions, and is replaced 10
 **Dependabot alerts: read** is new with the [issue of dependency alerts](#dependency-alerts). Add it under **Permissions** of the app and accept the request on the installation. Until then, and where Dependabot alerts are disabled for a repository, no such issue is written, the log says once per start what is missing, and everything else goes on.
 
 **Code scanning alerts: read** (`security_events` in the API) is needed for the [issue of code scanning alerts](#code-scanning-alerts). Add it under **Permissions** of the app and accept the request on the installation. Without it the setting is refused. When it is taken away later, no such issue is written, the log says once per start what is missing, and everything else goes on.
+
+**Secret scanning alerts: read** (`secret_scanning_alerts` in the API) is needed for the [secret scanning alerts](#secret-scanning-alerts). Add it under **Permissions** of the app and accept the request on the installation. Without it the setting is refused. When it is taken away later, the alerts are not read, the log says once per start what is missing, and everything else goes on.
 
 `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` come before `github.app_id` and `github.app_key_file`, each on its own. A key file that others can read is refused. No error and no log line shows the key.
 
@@ -210,6 +212,17 @@ The first line of the body is a mark, `<!-- partition:code-scanning batch=<time>
 
 The log has the events `code_scanning.read`, with `repo` and `at`, before each read, `code_scanning.due`, with `repo`, `batch`, `alerts` and `at`, before an issue is written, and `code_scanning.reported`, with `issue` besides, once it is; all of the source `dispatcher`, with numbers of alerts and nothing that says where one is. The calls per read are `GET /repos/{repo}/code-scanning/alerts?state=open`, conditional, one per page of 100; only when an alert is due that no issue counts, `GET /repos/{repo}/issues?state=open` and, while a batch has no issue on record, `GET /repos/{repo}/issues?state=all&since=…`; and only for an issue to write, `GET /repos/{repo}`, for whether it is private, and `POST /repos/{repo}/issues`. The write uses the token that writes issues. Switching the setting on also calls `GET /repos/{repo}/installation`, for the permission.
 
+## Secret scanning alerts
+
+With `--secret-scanning-alerts` on for a repository (the setting `secret_scanning`, [configuration.md](configuration.md)) the dispatcher reads the open [secret scanning alerts](https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning) of the repository, at most once an hour and only while the repository is switched on. A security flaw goes to no public place: **no issue is written**, in a public and in a private repository. Instead
+
+- the [notifier](configuration.md#notifications) sends one message when a read finds alerts that the read before did not have, also an alert that was resolved and then reopened. The message names the repository and links its list of alerts, which GitHub shows only to those who may see it. It holds no secret, no type, no place and no number of an alert. Without `notify.url_file` nothing is sent, and an alert found then is not told later,
+- the [state](read.md#secret-scanning-alerts) counts the open alerts of the repository.
+
+The alerts are those GitHub lists by default; [generic patterns](https://docs.github.com/en/code-security/secret-scanning/introduction/supported-secret-scanning-patterns), which its API lists only when they are named, are not read. GitHub is asked to leave the secrets out of its answer (`hide_secret=true`), and of what it answers only the numbers of the alerts are kept. A failed read is tried again with the next one, an hour later, and leaves the count as it was; so do a missing permission and secret scanning that is not enabled. partition neither fixes nor closes an alert.
+
+The log has the events `secret_scanning.read`, with `repo` and `at`, before each read, and `secret_scanning.open`, with `repo`, `at`, `alerts` (the numbers of the open ones) and `new`, when they changed; both of the source `dispatcher`. The call is `GET /repos/{repo}/secret-scanning/alerts?state=open`, conditional, one per page of 100. Switching the setting on also calls `GET /repos/{repo}/installation`, for the permission.
+
 ## Proposals
 
 With `--proposals` on for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation and of the findings of a report or a project review as issues of the app, with the label `partition:proposal` and no label that makes them ready; with `--refine-proposals` those of project reviews also get the refine label and `pbi`. Until the [changeover of the repository ends](configuration.md#the-old-names-of-the-labels), proposals with the old label `agent:proposal` are found too, so none is written twice. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. For an issue the log records, the fingerprints and the phase come from the log, so a change of the body, the line too, changes nothing. Only an issue written just before a stop, without a record yet, is found again by that line.
@@ -300,7 +313,7 @@ Another tool may write the mark too: every comment of that form by such a person
 
 ### A mark of the app
 
-The dispatcher can mark an issue for a person who released its text ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md)). A [release in a refine run](flow.md#releasing-the-issues-of-a-run) does; no command or endpoint releases an issue.
+The dispatcher can mark an issue for a person who released its text ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md)). A [release in a refine run](flow.md#releasing-the-issues-of-a-run) does, and so does `POST /v1/ready` of the web listener, with which a signed-in person [marks an issue as ready](read.md#hand-an-issue-over) ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)); its reason says that the web app was used. No command releases an issue with the app.
 
 A comment of a bot counts only when all of this holds, else it counts for nothing and an earlier mark still decides:
 
@@ -397,7 +410,9 @@ After the close the reader reads this repository once, items and pull requests, 
 
 ## The code host
 
-`MissingPictures(repo, pr)` serves the [pictures of a change](flow.md#pictures-of-a-change): `GET /repos/{repo}/pulls/{n}/files`, held to the head like the read for workflow files, and, only when a named path changed, `GET /repos/{repo}/pulls/{n}` for the description. More files than GitHub lists count as a change of the paths.
+`CarriesPictures(repo, pr)` keeps the branch of the [pictures](flow.md#pictures-of-a-change) out of a merge. It reads `GET /repos/{repo}/git/ref/heads/partition/pictures` and ends there without the branch. Else it compares the branch with the head (`GET /repos/{repo}/compare/{sha}...{head}`); a common commit that `compare` of the base does not hold refuses the merge. It then reads the files of the pull request and, when one adds or changes a picture, the tree of the branch.
+
+`MissingPictures(repo, pr)` serves the [pictures of a change](flow.md#pictures-of-a-change): `GET /repos/{repo}/pulls/{n}/files`, held to the head like the read for workflow files, and, only when a named path changed, `GET /repos/{repo}/pulls/{n}` for the description, whose links it holds against the pictures the approval names. More files than GitHub lists count as a change of the paths.
 
 `PullState(repo, pr)` returns state, head commit, mergeable state, the number of changed files, the check runs and commit statuses of the head and the checks of the base, counted by state, in one GraphQL query. It fails when the checks of the head are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, also cancelled, and empty while one runs or none has started.
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -86,7 +87,7 @@ func TestTheFindingsOfAnItemAreReadByTheVisibilityOfTheReadSide(t *testing.T) {
 	}
 	if len(got.Reviews) != 1 || got.Reviews[0].Commit != commit || got.Reviews[0].Verdict != "changes" ||
 		!slices.Equal(got.Reviews[0].Findings, []protocol.Finding{{Text: "secret code", Path: "a.go", Line: 3}}) ||
-		!slices.Equal(got.Reviews[0].Evidence,
+		!reflect.DeepEqual(got.Reviews[0].Evidence,
 			[]protocol.Evidence{{Criterion: "1 it works", Test: "TestIt", Note: "quoted code"}}) {
 		t.Errorf("%s", body)
 	}

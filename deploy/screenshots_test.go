@@ -111,7 +111,7 @@ func viewport(b *browsertest.Browser, width, height int) {
 
 // What says that a page shows its data.
 const (
-	roomData   = `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
+	roomData   = `document.querySelectorAll('app-rows li > a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
 	boardData  = `document.querySelectorAll('app-board a').length > 0`
 	itemsData  = `document.querySelectorAll('app-items-page [data-item]').length > 3`
 	itemData   = `document.querySelectorAll('app-item [data-entry]').length > 3`
@@ -125,8 +125,8 @@ const (
 	// The link to the settings comes with the answer of who is signed in.
 	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
 	tasksData   = `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`
-	// The charts are drawn once the figures are read.
-	dashboardData       = `document.querySelectorAll('app-dashboard-page hx-stat-card').length > 3 && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
+	// The sections of the report and the charts are read apart.
+	dashboardData       = `document.querySelectorAll('app-dashboard-page hx-stat-card').length > 3 && document.querySelectorAll('app-dashboard-page app-figure-section').length === 2 && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
 	settingsWorkersData = `document.querySelector('app-settings-page app-worker-table tbody tr') !== null`
 )
 

@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v12, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v13, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -62,7 +62,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v12; v1 to v11 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v13; v1 to v12 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 <!-- flow-diagram: default -->
 ```mermaid
@@ -92,7 +92,7 @@ stateDiagram-v2
 | `review` (session) | `merged` (end) | a person merged the pull request |
 | `fix` (session) | `merged` (end) | a person merged the pull request |
 | `checks` | `merged` (end) | a person merged the pull request |
-| `merge` | `review` (session) | the pull request has a new head |
+| `merge` | `review` (session) | the pull request has a new head, or its approval does not name every picture |
 | `merge` | `fix` (session) | a check failed, the pull request conflicts with its base or lacks pictures its policy needs |
 | every step | `handover` (person) | the flow cannot go on, or the item is taken back |
 | `handover` (person) | `closed` (end) | the issue was closed |
@@ -137,6 +137,8 @@ stateDiagram-v2
 | `merge` | `checks.completed` of the head | the action `merge`: the read before it merges green checks and judges red ones |
 | `merge` | `pull_request.head_changed` | `review` of the new head |
 | `merge` | `item.merge_refused`: no pictures (v12) | `fix` with that reason, counted against the budget, see [Pictures of a change](#pictures-of-a-change) |
+| `merge` | `item.merge_refused`: the approval does not name every picture (v13) | `review` of the head once more; the second one gives `handover` |
+| `merge` | `item.merge_refused`: it carries the branch of the pictures | `handover` at once in every version, see [Pictures of a change](#pictures-of-a-change) |
 | `merge` | `item.merge_refused`: another head | `review` of that head |
 | `merge` | `item.merge_refused`: a red check | `fix`; it counts against the budget |
 | `merge` | `item.merge_refused`: a conflict with the base | `fix`; it counts against the conflict budget, in v1 against the budget |
@@ -276,14 +278,17 @@ The merge of the solution of a [conflicting release pull request](#a-conflicting
 
 ### Pictures of a change
 
-Tests of behavior do not show how a page looks. From v12 on a policy can name the paths whose change needs pictures, with `pictures` ([configuration.md](configuration.md#keys)); without the key no merge asks for pictures. The [protected paths](#protected-paths) are the other rule of v12.
+Tests of behavior do not show how a page looks. From v12 on a policy can name the paths whose change needs pictures, with `pictures` ([configuration.md](configuration.md#keys)); without the key no merge asks for pictures. [`deploy/partition.example.yaml`](../deploy/partition.example.yaml) switches it on with `pictures: [web/]`. The [protected paths](#protected-paths) are the other rule of v12.
 
 - **The paths** are folders and files of the repository; `web/` stands for every file below it. Patterns are not read. A pull request changes a path when it changes, adds or removes a file of it, or renames one into or out of it.
 - **The picture** is a link in the description of the pull request to a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` file on the branch `partition/pictures` of the same repository, at `github.com/<repo>/blob/` or `/raw/`, or at `raw.githubusercontent.com/<repo>/`. The link names the branch, not a commit of it. A link in an HTML comment does not count. Whether the file is there, and what it shows, is not read: the rule makes sure that somebody looked, and a person can see.
 - **When it is judged.** The merge of an approved head names the paths, and the dispatcher reads files and description right before it merges ([the reaction loop](#the-reaction-loop)). A pull request without a picture is not merged: it gets a fix session with that reason, as after a review with the verdict `changes`, and its head is reviewed again, also when only the description changed. The session counts against the budget, so one that never adds them ends in a handover that names the reason.
-- **Where it is not judged.** With review switched off the dispatcher does not merge, and the person who does sees what there is. No session is told about pictures before its merge was refused.
+- **The sessions** (v13, with the key). Every `implement`, `review` and `fix` job of the item requires the tag `browser`, besides the tags of its labels, so only a [worker with that tag](worker.md#configuration) takes it; this holds for every item of the policy, since the files a change touches are not known before it. The implement and fix sessions are told to take pictures, commit them to the branch and link them ([`pictures.md`](../internal/flow/prompts/pictures.md)); the review is told to open every linked picture and to name it in the field `pictures` of an entry of its [evidence](protocol.md#evidence) ([`pictures-review.md`](../internal/flow/prompts/pictures-review.md)). Both are part of the flow, not of the policy.
+- **An approval has to name them** (v13). The merge carries the pictures the approval names. When the change needs pictures and the description links one that is not among them, the approval is not counted: the merge is refused with `pictures_unseen` and the head is reviewed again, told why. The second such refusal without a verdict `changes` in between hands the item over (`criteria_unproven`). Pictures are compared by their path on the branch. That the session really looked is what it says, as with the rest of its evidence.
+- **The branch is never merged.** Before every merge of an item's pull request, in every version and with or without the key, the dispatcher refuses one that would bring something of `partition/pictures` into its base: it holds commits of that branch the base lacks, or it adds or changes a picture whose content is a file of it. The item is handed over (`merge_refused`) and a person looks. A repository without the branch is not looked at further.
+- **Where it is not judged.** With review switched off the dispatcher does not merge, and the person who does sees what there is; from v13 on the sessions are still told to take pictures.
 
-**Updating.** A dispatcher from before v12 refuses a configuration with the key and does not advance items that are on v12. Items that started on an older version keep their policy and end on their version.
+**Updating.** A dispatcher from before v12 refuses a configuration with the key, and one does not advance items that are on a version it does not have. Items that started on an older version keep their policy and end on their version.
 
 ### Repair sessions
 
@@ -894,6 +899,17 @@ stateDiagram-v2
 - **Rights.** A release merges with `merge_release` only. A decision of a release with a `merge`, `read_pull`, `handover`, `resume`, `mirror`, `close` or `publish_report` is refused.
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, the rest from its [`release` section](configuration.md#releases). It is stored with the release at its first decision.
 - **Items** go on being delivered and merged meanwhile.
+
+### The start by a done milestone
+
+A person starts a release with `partition release start`. A repository set with [`--release-start milestone`](configuration.md#releases) also gets one when a milestone is done ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`milestone.go`](../internal/flow/milestone.go)). The dispatcher reads the open milestones of every repository with a release section every 5 minutes, writes what holds them as `milestones.judged` and changes nothing on GitHub.
+
+- **Done** is an open milestone that holds at least one Feature and no issue that holds it. A Feature is done when all issues below it are closed, have no open pull request and what was made for them is merged into the base, whether they carry the milestone or not; one with no issue below has to be closed itself. An issue of the milestone below no Feature counts like one below a Feature. An issue closed as not planned or as a duplicate counts as done. A handed-over issue is open. A merged pull request counts when it was merged into the base, a pull request from a fork too, or when the base or the default branch holds its merge commit; an issue with merged pull requests of which none counts holds the milestone. A milestone that cannot be read in full is not done.
+- **The start** happens once per milestone, when its merges are not all on the default branch already and the base has a commit that no release holds. It waits while another release is open, and starts nothing while the instance or the repository is paused or the repository is switched off. A release that ends as `failed` or `stopped` is not started again by its milestone.
+- **The commit** is taken as for every release, and only one that holds the merges the milestone had at the start, those on the default branch already left out, and has green checks.
+- **Before the approval** the release pull request and `release status`, and `release status` also when the last candidate the limit allows has faults, name the issues of the milestone that are not in the candidate, such as one added later.
+
+The cause is in `release.requested`, in the state of the release and on the [read side](read.md).
 
 ### The test of a candidate
 

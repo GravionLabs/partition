@@ -14,6 +14,9 @@ type ReactorRepositories interface {
 	Route(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
 	TaskPolicy(repo, kind string) (flow.Policy, error)
 	ReleasePolicy(repo string) (flow.Policy, error)
+	// ReleaseRepositories and StartsByMilestone are those of *config.File.
+	ReleaseRepositories() []string
+	StartsByMilestone(repo string) bool
 	CloseIssues(repo string) bool
 	FlakyIssues(repo string) bool
 	// Accepting says whether new tasks start for the repository.
@@ -28,6 +31,8 @@ type ReactorRepositories interface {
 	// CodeScanningRepositories and CodeScanning are those of *config.File.
 	CodeScanningRepositories() []string
 	CodeScanning(repo string) (config.CodeScanning, bool)
+	// SecretScanningRepositories is that of *config.File.
+	SecretScanningRepositories() []string
 	ProposalRepositories() []string
 	// Labels are the accept and skip labels of a repository.
 	Labels(repo string) config.Labels
@@ -69,6 +74,8 @@ type ReadRepositories interface {
 	Refinement(repo string) (config.Refinement, bool)
 	// Rhythms are those of a kind of task, as of ReactorRepositories.
 	Rhythms(kind string) []config.RepoRhythm
+	// SecretScanningRepositories is that of *config.File.
+	SecretScanningRepositories() []string
 }
 
 // fixedReactor are the repositories of ReactorOptions, which do not change.
@@ -81,7 +88,11 @@ func (f fixedReactor) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	return f.r.tasks(repo, kind)
 }
 func (f fixedReactor) ReleasePolicy(repo string) (flow.Policy, error) { return f.r.releases(repo) }
-func (f fixedReactor) CloseIssues(repo string) bool                   { return f.r.closeIssues(repo) }
+func (f fixedReactor) ReleaseRepositories() []string                  { return f.r.releaseRepos }
+func (f fixedReactor) StartsByMilestone(repo string) bool {
+	return slices.Contains(f.r.milestoneRepos, repo)
+}
+func (f fixedReactor) CloseIssues(repo string) bool { return f.r.closeIssues(repo) }
 func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
 }
@@ -114,6 +125,7 @@ func (f fixedReactor) CodeScanning(repo string) (config.CodeScanning, bool) {
 	c, ok := f.r.codeScanningRepos[repo]
 	return c.WithDefaults(), ok
 }
+func (f fixedReactor) SecretScanningRepositories() []string { return f.r.secretRepos }
 func (f fixedReactor) Base(repo string) string {
 	if f.r.dependencyBase == nil {
 		return ""
@@ -143,6 +155,9 @@ type fixedRead struct {
 func (f *fixedRead) Users() map[string]string      { return f.users }
 func (f *fixedRead) Accepted() []string            { return slices.Sorted(maps.Keys(f.users)) }
 func (f *fixedRead) ReleaseRepositories() []string { return f.releases }
+
+// SecretScanningRepositories are none: Options set none.
+func (f *fixedRead) SecretScanningRepositories() []string { return nil }
 
 // Rhythms are none: Options set none.
 func (f *fixedRead) Rhythms(string) []config.RepoRhythm { return nil }

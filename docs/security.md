@@ -27,6 +27,7 @@ Text and events come from GitHub into partition, and partition writes there with
 - It merges a release only at the commit a person approved on the command line, or sees a person merge it ([the approval](flow.md#the-release-pull-request-and-the-approval)).
 - A pull request that changes a file below `.github/workflows/` is not merged: the merge is refused with the reason code `workflow_files` and a person merges it. The one exception is the solution of a conflict of a release pull request whose workflow files are those of the default branch ([workflow files](github-app.md#workflow-files)).
 - For its own repository the dispatcher also leaves a pull request to a person that changes a [protected path](flow.md#protected-paths) the accepted text does not name (reason code `protected_path`). Other repositories have no such list.
+- A pull request that holds commits of the branch `partition/pictures` or a picture of it is not merged, in any repository (reason code `pictures_in_change`, [pictures of a change](flow.md#pictures-of-a-change)).
 
 ### Not enforced
 

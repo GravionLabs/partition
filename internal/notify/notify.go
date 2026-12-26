@@ -35,6 +35,8 @@ const (
 	// ReasonRefinement is the collecting issue of a refine run; the number is
 	// its own.
 	ReasonRefinement = "refinement"
+	// ReasonSecretScanning is new secret scanning alerts of a repository.
+	ReasonSecretScanning = "secret_scanning"
 )
 
 // Timeout bounds one delivery.
@@ -70,6 +72,17 @@ func Refinement(repo string, number, questions int) Message {
 	m.Text += fmt.Sprintf(" questions %d", questions)
 	m.Questions = &questions
 	return m
+}
+
+// SecretScanning is the message about new secret scanning alerts of a
+// repository. It says nothing of them: no number, type or place, only the
+// link to the list, which GitHub shows to those who may see it.
+func SecretScanning(repo string) Message {
+	link := "https://github.com/" + repo + "/security/secret-scanning"
+	return Message{
+		Text:   fmt.Sprintf("partition: %s %s %s", ReasonSecretScanning, repo, link),
+		Reason: ReasonSecretScanning, Repo: repo, URL: link,
+	}
 }
 
 // Many is the message that stands for count cases.

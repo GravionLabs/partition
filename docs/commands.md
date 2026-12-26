@@ -70,7 +70,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition priority` | set the priority of an issue to high, normal or low, or list those that are not normal | [priority of an issue](running.md#priority-of-an-issue) |
 | `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](running.md#limit-the-slots-of-a-worker) |
 | `partition release start` | start a release of a repository with a `release` section, or name the one that runs | [releases](running.md#releases) |
-| `partition release status` | show step, commit and items of the release and what it waits for | [releases](running.md#releases) |
+| `partition release status` | show step, commit and items of the release and what it waits for, and what holds each open milestone with a Feature | [releases](running.md#releases) |
 | `partition release approve` | approve the candidate that waits, so partition merges it into the default branch | [releases](running.md#releases) |
 | `partition release continue` | let a release that asks a person go on | [releases](running.md#releases) |
 | `partition release stop` | end the running release as stopped | [releases](running.md#releases) |
@@ -256,7 +256,8 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--code-scanning-severity` | the lowest severity that counts; default `high` |
 | `--code-scanning-days` | days an alert stays open before it counts; default 7 |
 | `--code-scanning-label` | the label of that issue; default `security` |
-| `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` |
+| `--secret-scanning-alerts` | notify new secret scanning alerts and count the open ones; default `false`; needs `--config` to switch on |
+| `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` and `--secret-scanning-alerts` |
 | `--proposals` | write proposals as issues; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
 | `--refine-proposals` | proposals of project reviews get the refine label and `pbi`; default `false` |
@@ -271,6 +272,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--release` | make releases; `--release=false` removes the release section |
 | `--candidate-workflow <file>` | the workflow that builds a candidate |
 | `--release-workflow <file>` | the workflow followed after the merge of a release |
+| `--release-start person\|milestone` | who starts a release: `person` (default), or `milestone` for a [done milestone](flow.md#the-start-by-a-done-milestone) too |
 | `--release-check <file>` | the file with the instructions of the check after a release; empty for none |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
@@ -410,6 +412,7 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--fingerprint <sha256:...>` | the pinned certificate of the dispatcher; required |
 | `--repo <owner/repo>` | only the items of this repository |
 | `--json` | print the state as the read side answers it |
+| `--kept` | print the [kept worktrees](worker.md#kept-branches) of the workers and which are safe to remove, instead of the state; not with `--json` |
 
 ### `partition mcp`
 

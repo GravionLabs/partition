@@ -87,7 +87,8 @@ func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
 	// The same request of two users, in turn: neither gets the other's answer.
 	for range 2 {
 		if got := of(owner, ""); got.Merged != 2 || got.MedianLeadSeconds == nil || *got.MedianLeadSeconds != 1200 ||
-			got.MedianWaitedForStartSeconds != nil || got.MedianStartToMergedSeconds != nil {
+			got.MedianWaitedForStartSeconds != nil || got.MedianStartToMergedSeconds != nil ||
+			got.P85LeadSeconds == nil || *got.P85LeadSeconds != 1200 || got.P85WaitedForStartSeconds != nil {
 			t.Errorf("owner: %+v", got)
 		}
 		if got := of(guest, ""); got.Merged != 1 {
@@ -119,18 +120,19 @@ func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
 	}
 }
 
-func TestAPeriodOfTheTotalsIsAtMost31Days(t *testing.T) {
+func TestAPeriodOfTheTotalsIsAtMost90Days(t *testing.T) {
 	e := newEnv(t, readOptions())
 	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
 		t.Fatal(err)
 	}
 	token := e.readToken("owner", false)
 	for path, want := range map[string]int{
-		totalsPath(start, start.Add(31*24*time.Hour), ""):             http.StatusOK,
-		totalsPath(start, start.Add(31*24*time.Hour+time.Second), ""): http.StatusBadRequest,
-		totalsPath(start, start, ""):                                  http.StatusBadRequest,
-		protocol.PathTotals:                                           http.StatusBadRequest,
-		protocol.PathTotals + "?since=2030-01-01&until=2030-01-02":    http.StatusBadRequest,
+		totalsPath(start, start.Add(90*24*time.Hour), ""):                       http.StatusOK,
+		totalsPath(start, start.Add(90*24*time.Hour+time.Hour), ""):             http.StatusOK,
+		totalsPath(start, start.Add(90*24*time.Hour+time.Hour+time.Second), ""): http.StatusBadRequest,
+		totalsPath(start, start, ""):                                            http.StatusBadRequest,
+		protocol.PathTotals:                                                     http.StatusBadRequest,
+		protocol.PathTotals + "?since=2030-01-01&until=2030-01-02":              http.StatusBadRequest,
 	} {
 		resp := get(t, e.ctx, e.http.Client(), e.http.URL+path, token)
 		resp.Body.Close()

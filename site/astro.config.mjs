@@ -23,7 +23,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'partition',
-      description: 'Ready GitHub issues become reviewed, merged code, with the coding agents of several machines.',
+      description: 'partition is a software factory: ready GitHub issues become reviewed, merged code, with the coding agents of several machines.',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/GravionLabs/partition' }],
       sidebar: ['software-factory', 'overview', ...guides, { label: 'Reference', items: references }],
       // The hero of the theme has no place for a picture.

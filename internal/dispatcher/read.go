@@ -145,6 +145,10 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 		s.internal(w, r, err)
 		return
 	}
+	if out.SecretAlerts, err = secretAlerts(r.Context(), s.store, reader, set, users); err != nil {
+		s.internal(w, r, err)
+		return
+	}
 	data, err := json.Marshal(out)
 	if err != nil {
 		s.internal(w, r, err)
@@ -277,6 +281,19 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
 			KeptWorktrees: w.KeptWorktrees, KeptBytes: w.KeptBytes,
 		}
+		for _, k := range w.Kept {
+			kept := protocol.ReadKept{
+				Job: jobPrefix + strconv.FormatInt(k.JobID, 10), Lease: leasePrefix + strconv.FormatInt(k.LeaseID, 10),
+				Title: k.Title, Ended: k.Ended,
+			}
+			if k.Item != nil {
+				kept.Repo, kept.Number = k.Item.Repo, k.Item.Number
+				if k.Item.Kind != store.KindIssue {
+					kept.Kind = string(k.Item.Kind)
+				}
+			}
+			worker.Kept = append(worker.Kept, kept)
+		}
 		worker.SlotsBy = protocol.SlotsByMaximum
 		if w.Applied != nil {
 			current := *w.Applied == w.Revision
@@ -397,6 +414,10 @@ func readRelease(row store.ReleaseRow) protocol.ReadRelease {
 		release.EndedAt = &at
 	}
 	release.Commit = st.Commit
+	if m := st.Milestone; m != nil {
+		release.Milestone = &protocol.ReadMilestone{Number: m.Number, Title: m.Title}
+		release.Left = st.Left
+	}
 	release.Items = append(release.Items, st.Items...)
 	if c := st.Candidate; c != nil {
 		release.Candidate = &protocol.ReadCandidate{Commit: c.Commit, Version: c.Version, URL: c.URL}

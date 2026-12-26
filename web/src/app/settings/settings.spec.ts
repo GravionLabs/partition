@@ -5,6 +5,7 @@ import { Dispatcher, FakeSession, origin, reachable, state } from '../../testing
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
+import { Docs } from '../data/docs';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Me } from '../data/me';
@@ -1686,6 +1687,21 @@ describe('the values of a repository', () => {
     });
   });
 
+  it('keeps who starts a release, which it does not set, when the section changes', () => {
+    const release = {
+      candidate_workflow: '',
+      release_workflow: '',
+      test: true,
+      test_needs: null,
+      release_start: 'milestone',
+    };
+    const from: Repository = { ...newRepository('main', 'alice'), release };
+    expect(repositoryChanges(from, repositoryDraft(from))).toEqual({});
+    expect(repositoryChanges(from, { ...repositoryDraft(from), test: false })).toEqual({
+      release: { ...release, test: false },
+    });
+  });
+
   it('keeps the other rhythms when it sets or ends that of the reviews', () => {
     const observe = { every_days: 1, at: '02:00', time_zone: 'UTC' };
     const review = { every_weeks: 4, at: '03:00', time_zone: 'UTC' };
@@ -2731,9 +2747,12 @@ describe('the settings of the workers', () => {
       for (const key of ['name', 'tags', 'max_slots', 'root', 'harnesses', 'session_logs']) {
         expect(text(keys)).toContain(key);
       }
-      expect(keys.querySelector('a')!.href).toBe(
-        'https://gravionlabs.github.io/partition/worker#configuration',
+      expect(keys.querySelector('a')).toBeNull();
+      TestBed.inject(Docs).set('https://docs.example/p');
+      await vi.waitFor(() =>
+        expect(keys.querySelector('a')?.href).toBe('https://docs.example/p/worker#configuration'),
       );
+      TestBed.inject(Docs).set('');
     }
   });
 

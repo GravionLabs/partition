@@ -7,11 +7,15 @@ import {
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router } from "@angular/router";
-import { HxPageHeader, HxStatCard } from "@gravionlabs/helix-ui";
+import {
+  HxPageHeader,
+  HxSkeleton,
+  HxStatCard,
+} from "@gravionlabs/helix-ui";
 import { map } from "rxjs";
 import { Api } from "../data/api";
 import { injectPolled } from "../data/poll";
-import type { ReadTotals, ReadTrends } from "../data/read";
+import type { ReadReport, ReadTotals, ReadTrends } from "../data/read";
 import { Ago } from "../room/ago";
 import { browserZone, dollars, number, shortDay } from "../room/format";
 import { injectNow, injectRepoFilter } from "../room/page";
@@ -20,8 +24,22 @@ import { RepoFilter } from "../room/repo-filter";
 import { span } from "../room/time";
 import { splits, timeNames, TimesExplained } from "../room/times";
 import { readEvery } from "../room/today";
-import { type Days, noData, periods, quiet, ranges, shares } from "./figures";
+import { FigureSection } from "./figure-section";
+import {
+  type Better,
+  courseText,
+  type Days,
+  judge,
+  noData,
+  periods,
+  quiet,
+  ranges,
+  shares,
+  type Way,
+} from "./figures";
+import { disturbances, quality } from "./quality";
 import { RepoTable } from "./repo-table";
+import { Spark } from "./spark";
 import { TrendChart } from "./trend-chart";
 
 interface Figures {
@@ -33,7 +51,12 @@ interface Figures {
 interface Card {
   label: string;
   value: string;
+  /** The 85th percentile of a time, beside the median that is the value. */
+  percentile?: string;
   change: string;
+  way?: Way;
+  /** The days of the period as a small chart; none without a value on any day. */
+  course?: { values: (number | null)[]; text: string };
 }
 
 /** A period as a request names it. */
@@ -45,16 +68,19 @@ const hours = (seconds: number | null) =>
 const cents = (usd: number | null) =>
   usd === null ? null : Math.round(usd * 100) / 100;
 
-/** The figures of the last 7 or 30 days, for all repositories or one. */
+/** The figures of the last 7, 30 or 90 days, for all repositories or one. */
 @Component({
   selector: "app-dashboard-page",
   imports: [
     Ago,
+    FigureSection,
     HxPageHeader,
+    HxSkeleton,
     HxStatCard,
     FilterSelect,
     RepoFilter,
     RepoTable,
+    Spark,
     TimesExplained,
     TrendChart,
   ],
@@ -76,9 +102,10 @@ const cents = (usd: number | null) =>
     .charts {
       grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr));
     }
-    .change {
-      margin: 0.75rem 0 0;
-      font-size: 0.875rem;
+    .change,
+    .percentile {
+      margin: var(--h-space-3) 0 0;
+      font-size: var(--h-font-size-sm);
     }
     h2 {
       font-size: 1.125rem;
@@ -89,6 +116,14 @@ const cents = (usd: number | null) =>
     .note {
       font-size: 0.875rem;
       color: var(--h-text-muted-color);
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   `,
   template: `
@@ -134,7 +169,18 @@ const cents = (usd: number | null) =>
       <div class="cards">
         @for (card of cards(); track card.label) {
           <hx-stat-card [label]="card.label" [value]="card.value">
-            <p class="change">{{ card.change }}</p>
+            @if (card.percentile) {
+              <p class="percentile">{{ card.percentile }}</p>
+            }
+            <p class="change">
+              @if (card.way) {
+                <i [class]="'pi pi-arrow-' + card.way" aria-hidden="true"></i>
+              }
+              {{ card.change }}
+            </p>
+            @if (card.course; as course) {
+              <app-spark [values]="course.values" [text]="course.text" />
+            }
           </hx-stat-card>
         }
       </div>
@@ -145,6 +191,26 @@ const cents = (usd: number | null) =>
         {{ note() }} Figures from
         <app-ago [at]="f.trends.read_at" [now]="now()" />
       </p>
+      @if (reportFailed()) {
+        <p role="alert">
+          The figures of quality and disturbances could not be read. They are
+          asked for again every minute.
+        </p>
+      }
+      @if (sections(); as s) {
+        <app-figure-section heading="Quality" [figures]="s.quality" />
+        <app-figure-section
+          heading="Disturbances"
+          [figures]="s.disturbances"
+        />
+      } @else if (!reportFailed()) {
+        <div class="cards" role="status">
+          <span class="sr-only">Reading quality and disturbances…</span>
+          @for (card of [1, 2, 3]; track card) {
+            <hx-skeleton height="8rem" />
+          }
+        </div>
+      }
       @if (nothing() !== "empty") {
         <div class="charts">
           <app-trend-chart
@@ -200,7 +266,7 @@ export class DashboardPage {
   private readonly router = inject(Router);
   protected readonly days = toSignal(
     inject(ActivatedRoute).queryParamMap.pipe(
-      map((query): Days => (query.get("days") === "30" ? 30 : 7)),
+      map((query): Days => periods.find((d) => String(d) === query.get("days")) ?? 7),
     ),
     { initialValue: 7 as Days },
   );
@@ -216,6 +282,40 @@ export class DashboardPage {
   });
   protected readonly figures = this.polled.value;
   protected readonly failed = this.polled.failed;
+  /** Read apart from the other figures, so that a failure of one leaves the others. */
+  private readonly report = injectPolled<{ now: ReadReport; before: ReadReport }>(
+    readEvery,
+    () => {
+      const days = this.days();
+      const repo = this.filter.repo();
+      const { current, before } = ranges(Date.now(), days);
+      return {
+        key: `${current.since} ${days} ${repo}`,
+        read: async (signal) => {
+          // Up to now: the report counts a base that is red until the end of its period.
+          const upToNow = { ...current, until: new Date().toISOString() };
+          const [now, then] = await Promise.all(
+            [upToNow, before].map((range) =>
+              this.get<ReadReport>("/v1/report", range, repo, signal),
+            ),
+          );
+          return { now, before: then };
+        },
+      };
+    },
+  );
+  protected readonly reportFailed = this.report.failed;
+  protected readonly sections = computed(() => {
+    const report = this.report.value();
+    if (!report) {
+      return null;
+    }
+    const days = this.days();
+    return {
+      quality: quality(report.now, report.before, days),
+      disturbances: disturbances(report.now, report.before, days),
+    };
+  });
   /** The repositories of the last answers, also those without an item now. */
   private readonly seen = signal<string[]>([]);
   protected readonly repos = computed(() =>
@@ -253,56 +353,93 @@ export class DashboardPage {
     const { totals, before } = figures;
     const length = this.days();
     const past = `the ${number(length)} days before`;
+    const dates = figures.trends.days.map((d) => shortDay(d.day));
     const compare = (
       now: number | null,
       then: number | null,
       text: (value: number) => string,
-    ): string => {
+      better: Better,
+    ): Pick<Card, "change" | "way"> => {
       if (now === null) {
-        return "No change to show: no data for this period.";
+        return { change: "No change to show: no data for this period." };
       }
       if (then === null || noData(before)) {
-        return `No change to show: no data for ${past}.`;
+        return { change: `No change to show: no data for ${past}.` };
       }
-      if (now === then) {
-        return `Unchanged from ${past}.`;
+      // What reads the same is not called better or worse.
+      if (text(now) === text(then)) {
+        return { change: `Neither better nor worse: the same as in ${past}.` };
       }
-      const way = now > then ? "Up" : "Down";
-      return `${way} ${text(Math.abs(now - then))} from ${text(then)} in ${past}.`;
+      const { way, word } = judge(now, then, better);
+      return {
+        way,
+        change: `${word}: ${way} ${text(Math.abs(now - then))} from ${text(then)} in ${past}.`,
+      };
     };
     const card = (
       label: string,
       pick: (t: ReadTotals) => number | null,
+      daily: (day: ReadTrends["days"][number]) => number | null,
       text: (value: number) => string,
+      better: Better,
+      per = "per day",
     ): Card => {
       // A period of which nothing is known has no counts either.
       const now = noData(totals) ? null : pick(totals);
+      const values = figures.trends.days.map(daily);
+      const drawn = now !== null && values.some((v) => v !== null);
       return {
         label,
         value: now === null ? "No data" : text(now),
-        change: compare(now, pick(before), text),
+        ...compare(now, pick(before), text, better),
+        course: drawn
+          ? { values, text: courseText(`${label} ${per}`, dates, values, text) }
+          : undefined,
       };
     };
     const time = (
       label: string,
-      pick: (t: ReadTotals) => number | null | undefined,
-    ): Card =>
-      card(
+      median: "median_lead_seconds" | "median_waited_for_start_seconds" | "median_start_to_merged_seconds",
+      high: "p85_lead_seconds" | "p85_waited_for_start_seconds" | "p85_start_to_merged_seconds",
+    ): Card => {
+      const text = (seconds: number) => span(0, seconds * 1000);
+      const out = card(
         label,
-        (t) => pick(t) ?? null,
-        (seconds) => span(0, seconds * 1000),
+        (t) => t[median] ?? null,
+        (d) => d[median] ?? null,
+        text,
+        "lower",
+        "median per day",
       );
+      // A dispatcher of an older release sends none.
+      const slow = totals[high] ?? null;
+      return out.value === "No data" || slow === null
+        ? out
+        : { ...out, percentile: `Median; 85th percentile: ${text(slow)}.` };
+    };
+    const cost = card(
+      "Known cost",
+      (t) => t.cost.usd,
+      (d) => d.cost.usd,
+      dollars,
+      "lower",
+    );
+    const { sessions, sessions_with_cost: known } = before.cost;
+    // A cost compared with a lower bound says so.
+    if (cost.way && known < sessions) {
+      cost.change += ` Then it was known for ${number(known)} of ${number(sessions)} sessions.`;
+    }
     return [
-      card("Merged", (t) => t.merged, number),
-      card("Handed over", (t) => t.handovers, number),
-      time(timeNames.lead, (t) => t.median_lead_seconds),
+      card("Merged", (t) => t.merged, (d) => d.merged, number, "higher"),
+      card("Handed over", (t) => t.handovers, (d) => d.handovers, number, "lower"),
+      time(timeNames.lead, "median_lead_seconds", "p85_lead_seconds"),
       ...(splits(totals)
         ? [
-            time(timeNames.wait, (t) => t.median_waited_for_start_seconds),
-            time(timeNames.delivery, (t) => t.median_start_to_merged_seconds),
+            time(timeNames.wait, "median_waited_for_start_seconds", "p85_waited_for_start_seconds"),
+            time(timeNames.delivery, "median_start_to_merged_seconds", "p85_start_to_merged_seconds"),
           ]
         : []),
-      card("Known cost", (t) => t.cost.usd, dollars),
+      cost,
     ];
   });
   protected readonly labels = computed(
@@ -338,9 +475,26 @@ export class DashboardPage {
   });
   protected period(days: string): void {
     void this.router.navigate([], {
-      queryParams: { days: days === "30" ? 30 : null },
+      queryParams: { days: days === String(periods[0]) ? null : Number(days) },
       queryParamsHandling: "merge",
     });
+  }
+
+  private async get<T>(
+    path: string,
+    query: Record<string, string>,
+    repo: string,
+    signal: AbortSignal,
+  ): Promise<T> {
+    const named: Record<string, string> = repo ? { repo } : {};
+    const response = await this.api.get(
+      `${path}?${new URLSearchParams({ ...query, ...named })}`,
+      signal,
+    );
+    if (!response.ok) {
+      throw new Error(`${path}: ${response.status}`);
+    }
+    return (await response.json()) as T;
   }
 
   private async read(
@@ -349,25 +503,16 @@ export class DashboardPage {
     repo: string,
     signal: AbortSignal,
   ): Promise<Figures> {
-    const named: Record<string, string> = repo ? { repo } : {};
-    const get = async <T>(
-      path: string,
-      query: Record<string, string>,
-    ): Promise<T> => {
-      const response = await this.api.get(
-        `${path}?${new URLSearchParams({ ...query, ...named })}`,
-        signal,
-      );
-      if (!response.ok) {
-        throw new Error(`${path}: ${response.status}`);
-      }
-      return (await response.json()) as T;
-    };
     const zone = browserZone();
     const [trends, totals, earlier] = await Promise.all([
-      get<ReadTrends>("/v1/trends", { ...current, time_zone: zone }),
-      get<ReadTotals>("/v1/totals", current),
-      get<ReadTotals>("/v1/totals", before),
+      this.get<ReadTrends>(
+        "/v1/trends",
+        { ...current, time_zone: zone },
+        repo,
+        signal,
+      ),
+      this.get<ReadTotals>("/v1/totals", current, repo, signal),
+      this.get<ReadTotals>("/v1/totals", before, repo, signal),
     ]);
     if (!signal.aborted && !repo) {
       this.seen.set(trends.repos.map((r) => r.repo));

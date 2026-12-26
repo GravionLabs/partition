@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker) and to [give an item back](#give-an-item-back). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
 
 ## Read token
 
@@ -87,6 +87,15 @@ Each worker of the state has `follows_settings`: whether it named, at its last r
 
 `kept_worktrees` of a worker of the state is the number of the worktrees it keeps on its machine because a stopped session left commits there that no remote has ([worker.md](worker.md#kept-branches)), and `kept_bytes` the size of their files. Both are those of its last registration; a worker that keeps none has 0. A worker that did not report has neither field: one of an older version of partition, one that has not counted them yet or whose count failed. A dispatcher of an older version of partition sends neither.
 
+`kept` of a worker lists those worktrees, so that a person sees which may be removed. Each entry has the `job` and `lease` of the session that left it and, of the item of that lease, `repo`, `number`, `title` (an issue with a title) and `kind` (`task` or `release`; an issue has none). `ended` says that the kept commits are of no use any more:
+
+| `ended` | The item |
+| :-- | :-- |
+| `merged` | is merged |
+| `closed` | ended with its issue closed: it is in the step `closed` or, a [report](flow.md#the-report-flow), in `done`, or it is handed over or taken back and its issue was closed after its last acceptance and after its merge was last [taken back](flow.md#a-merge-that-is-taken-back), which opens the issue again |
+
+It is absent for every other item, also for a task and a release. An entry has `job` and `lease` alone when the dispatcher does not know the lease, when the lease was not held by a worker of the same user, or when the reader may not see the item. A registration names at most 1000, so `kept_worktrees` can be larger than the list. A worker of an older version names none, and the list is absent. Nothing is removed by the dispatcher: a person removes a worktree with [`partition worker kept remove`](worker.md#kept-branches) on its machine.
+
 ## The past of an item
 
 The stream holds the whole log, so a display of one item does not read its past from it. It asks `GET /v1/item-events?repo=<owner/repo>&number=<n>` instead, which answers with the events of that item, the oldest first, at most 200 at a time (`limit=<n>` asks for fewer). Each is a message of the stream: the same visibility rule, the same named fields. A reader sees the events of the items it sees in the state, a merged item too; for any other item the answer is 404, the same as for one that does not exist.
@@ -102,13 +111,14 @@ The figures are those of [`partition report`](report.md#report), worked out by t
 - `handovers` counts every handover in the period, also of an item that went on since.
 - `median_lead_seconds` is the median time from accepted to merged of the `merged` items.
 - `median_waited_for_start_seconds` and `median_start_to_merged_seconds` split that time at the start of the first session after the acceptance it counts from: how long an item waited for a session, and how long it took from there to the merge. For each item the two add up to its time from accepted to merged; the medians do not add up. A merged item without such a session has neither and is left out of both. An item accepted anew, after its merge was taken back, counts from its new acceptance, as its lead time does. Time behind a blocker is before the acceptance and in none of the three.
+- `p85_lead_seconds`, `p85_waited_for_start_seconds` and `p85_start_to_merged_seconds` are the 85th percentiles of the same three times: 85 of 100 such items took at most that long. A percentile lies between the two times around its place in proportion, as the median is the 50th. Each is `null` when its median is. A dispatcher of an older version of partition sends none of the three.
 - `cost` is of the sessions that started in the period and ended in it. `usd` is the sum of the known costs of `sessions_with_cost` of the `sessions`, so a lower bound.
 
-A figure without data is `null`, never 0. The period is at most 31 days. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
+A figure without data is `null`, never 0. The period is at most 90 days, and one hour more, which days of a time zone are longer when the clocks are set back within them. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
 
 ## Trends of a period
 
-The trends are the [figures of a period](#figures-of-a-period) cut into days, for a page that shows how they develop. `time_zone` is a name of the time zone database, such as `Europe/Berlin` or `UTC`; `Local` is refused. The period is at most 31 days, also 31 calendar days of the time zone that a change of the clocks makes an hour longer. The token, the rights and the keeping of an answer are those of the totals; one is kept for the same reader, period, time zone and repository, and the log is read once for it.
+The trends are the [figures of a period](#figures-of-a-period) cut into days, for a page that shows how they develop. `time_zone` is a name of the time zone database, such as `Europe/Berlin` or `UTC`; `Local` is refused. The period is at most that of the totals: 90 days and an hour. The token, the rights and the keeping of an answer are those of the totals; one is kept for the same reader, period, time zone and repository, and the log is read once for it.
 
 ```js
 {
@@ -117,12 +127,14 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
   "days": [{
     "day": "2030-03-31", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
     "median_waited_for_start_seconds": 600, "median_start_to_merged_seconds": 4800,
+    "p85_lead_seconds": 7200, "p85_waited_for_start_seconds": 900, "p85_start_to_merged_seconds": 6300,
     "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
     "working_seconds": 3600, "waiting_seconds": 900
   }],
   "repos": [{
     "repo": "owner/name", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
     "median_waited_for_start_seconds": 600, "median_start_to_merged_seconds": 4800,
+    "p85_lead_seconds": 7200, "p85_waited_for_start_seconds": 900, "p85_start_to_merged_seconds": 6300,
     "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
     "working_seconds": 3600, "waiting_seconds": 900
   }],
@@ -139,11 +151,11 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 - **`repos`** are the repositories with anything of this in the period.
 - **`workers`** are the workers the reader sees in the state: their own, or all for a token made with `--all` and for `partition-admin`. A revoked one is named only when it had a session in the period. `busy_seconds` is the time its slots were in use on the day, the time of all its sessions together, of tasks too. With `repo` it has only the sessions of that repository.
 - **`slots_last_registered`** are the slots of the last registration, not those of the day, so a share of use (`busy_seconds` by slots times the length of the day) is an estimate for older days.
-- A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `median_waited_for_start_seconds` and `median_start_to_merged_seconds` also when none of the merged items had a session, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
+- A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `median_waited_for_start_seconds` and `median_start_to_merged_seconds` also when none of the merged items had a session, each `p85_…` when its median is, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
 
 ## Report of a period
 
-The report has the quality and disturbance figures of [`partition report`](report.md#report), worked out by the same code, so who sees all gets the same numbers from `partition report --format json` for the same period and repository. The period, `repo`, the token and the keeping of an answer are those of the [totals](#figures-of-a-period): at most 31 days, kept for 30 s for the same reader, period and repository, and the log is read once for requests that come together.
+The report has the quality and disturbance figures of [`partition report`](report.md#report), worked out by the same code, so who sees all gets the same numbers from `partition report --format json` for the same period and repository. The period, `repo`, the token and the keeping of an answer are those of the [totals](#figures-of-a-period): at most 90 days and an hour, kept for 30 s for the same reader, period and repository, and the log is read once for requests that come together.
 
 ```js
 {
@@ -209,7 +221,7 @@ The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1
 
 The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 
-Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id` and, when one is configured, `cli_client_id`. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token.
+Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id`, when one is configured, `cli_client_id`, and `docs_url`, the address of the documentation the app links into ([`web.docs_url`](configuration.md#web-app)); it is not there when the links are off. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token.
 
 On this page `partition-admin`, `partition-operator` and `partition-prompt-editor` stand for the roles that [`web.admin_role`, `web.operator_role` and `web.prompt_editor_role`](configuration.md#web-app) name; those are the names of the example, and the last one is also the name without the key. `partition-prompt-editor` is given to a person, not for a repository, and only [changes prompts](#read-and-change-prompts).
 
@@ -351,6 +363,37 @@ The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"l
 | 409 | `session_running` | a session of the item still runs |
 | 409 | `given_back_already` | it was given back, and the dispatcher has not taken that yet |
 
+## Hand an issue over
+
+`POST /v1/ready` and `POST /v1/refine` of the web listener hand an issue that is no item to partition ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)): as ready, or to the refinement. The rights are those of the [priority of an issue](#priority-of-an-issue): `partition-admin` in every repository, `partition-operator` in their own, nobody else. An operator gets 403 `no_right` also for a repository that is not known; an admin gets 404 `no_repo` for it. Whoever has the role can release an issue, also without write access to the repository on GitHub. Each request names one issue, and `partition mcp` has no tool for either.
+
+**Ready.** `{"repo":"owner/name","number":12,"title":"...","body_sha256":"..."}` releases the text the person saw: the title exactly, and the SHA-256 of the body with LF line endings, in lower case hex, as the `body_sha256` of an [open issue](#open-issues) gives it. When GitHub has another title or text, the answer is 409 `issue_changed` and nothing is recorded or written. Else the dispatcher records the release with the person, then the app writes the accept label and the [ready mark](github-app.md#a-mark-of-the-app); an issue with the label `interactive` gets no accept label. The answer is
+
+`{"version":1,"repo":"owner/name","number":12,"mark":"written","skip_labels":[],"blockers":["owner/name#3"],"requires":["owner/name@M001"]}`
+
+- `mark` is `written`, or `pending`: the release is recorded, the write failed, and the dispatcher [writes it later](github-app.md#a-mark-of-the-app).
+- `skip_labels`, `blockers` and `requires` are what still holds the issue back: its skip labels and `interactive`, the open issues that block it, and what [`Requires:`](issues.md#lines) lines of it and its Feature name and is not met. The handover removes no skip label. They do not name a [kind of work](issues.md#labels-that-choose-a-kind-of-work) that refuses the issue, nor a [pause](#pauses), during which the issue is accepted and its sessions wait.
+- A repeated call writes nothing twice: a release that waits is finished, and a mark that stands with its accept label is left as it is. A person who removed the accept label and asks again gets it again, with a new record.
+
+**Refine.** `{"repo":"owner/name","number":12}` adds the refine label of the repository with the app and releases nothing; a [refine run](flow.md#refine-runs) collects the issue. The answer is `{"version":1,"repo":"owner/name","number":12,"label":"partition:refine","added":true}`; `added` is `false` when the issue had the label.
+
+A refusal writes nothing, but for `release_ended`:
+
+| Status | Code | Why |
+| :-- | :-- | :-- |
+| 404 | `no_repo` | the repository is not in the store |
+| 404 | `no_github` | the instance has no GitHub App |
+| 404 | `no_issue` | GitHub has no such issue, or it moved |
+| 409 | `already_item` | the issue is an [item](#what-an-item-is) already, also one that was taken back |
+| 409 | `pull_request` | the number is that of a pull request |
+| 409 | `issue_closed` | the issue is closed |
+| 409 | `collecting_issue` | it is the collecting issue of a refine run |
+| 409 | `issue_changed` | ready: the title or the text is not the one that was shown |
+| 409 | `repository_off` | ready: the repository is switched off |
+| 409 | `refinement_off` | refine: the repository does not refine issues or is switched off |
+| 409 | `release_ended` | ready: the issue was closed, moved or edited between the check and the write; the release is recorded and nothing is written |
+| 502 | `github_read_failed`, `github_write_failed` | GitHub did not answer the read, or refused the label of the refinement |
+
 ## Read and change settings
 
 `GET /v1/settings` and `POST /v1/settings` on the [web listener](web-app.md#web-app) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers) and the [repositories and labels of the instance](configuration.md#settings-in-the-store), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
@@ -375,7 +418,7 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
  "release":{"candidate_workflow":"","release_workflow":"release.yml","test":null,"test_needs":null}}
 ```
 
-`dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label` and `old_labels_ended` may be absent, in a stored value and in a change, and are `false` then; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is. Its keys are `project-review`, [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn), each with `at`, `time_zone` and one of `every_weeks` or, not for `project-review`, `every_days`; `refine_clears` may be absent too, and is then empty; `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). `code_scanning` may be absent or `null`, which writes no [issue of code scanning alerts](github-app.md#code-scanning-alerts); it is an object with `severity` (`low`, `medium`, `high` or `critical`, default `high`), `days` (1 to 365, default 7) and `label` (default `security`), each of which may be absent. A change that switches it on is refused, with `invalid_value`, unless the GitHub App has the permission Code scanning alerts: read. Every other key is required.
+`dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label` and `old_labels_ended` may be absent, in a stored value and in a change, and are `false` then; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is. Its keys are `project-review`, [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn), each with `at`, `time_zone` and one of `every_weeks` or, not for `project-review`, `every_days`; `refine_clears` may be absent too, and is then empty; `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). `code_scanning` may be absent or `null`, which writes no [issue of code scanning alerts](github-app.md#code-scanning-alerts); it is an object with `severity` (`low`, `medium`, `high` or `critical`, default `high`), `days` (1 to 365, default 7) and `label` (default `security`), each of which may be absent. A change that switches it on is refused, with `invalid_value`, unless the GitHub App has the permission Code scanning alerts: read. `secret_scanning` may be absent, and is `false` then; `true` [notifies and counts the secret scanning alerts](github-app.md#secret-scanning-alerts), and a change that switches it on is refused, with `invalid_value`, unless the GitHub App has the permission Secret scanning alerts: read. Every other key is required.
 
 A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). An admin removes a repository with the `value` `null` and the `revision` it has, as [`partition settings repo remove`](configuration.md#repositories-and-labels) does; it is refused with 400 `invalid_value` and a `message` that names what is open while the repository is switched on or has an issue, task or release in work. The answer, as that of a removal of a repository the store does not hold from `revision` 0, has `value` `null` and `revision` 0. `GET` does not list a removed repository, and it is added again from `revision` 0. `release.faults` and every other key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
 
@@ -478,6 +521,12 @@ An item and an entry of `blocked_issues` whose [priority](running.md#priority-of
 An item whose merge waits for the red base of its repository has `waits_for_red_base` `true`: it is in the step `merge`, its flow holds the wait, and the base is in `red_bases`. Every other item has no such field, also one in the same step that waits for something else.
 
 The two events belong to no item, so only a token with `--all` gets them on the stream; the others see the change with the next read of the state.
+
+## Secret scanning alerts
+
+`secret_alerts` of the state counts the open [secret scanning alerts](github-app.md#secret-scanning-alerts) of the reader's repositories that have the setting on and are switched on: each entry has `repo` and `open`, at least 1. A reader sees those of the repositories of its user, with `--all` every one. It says nothing of an alert: no secret, type, place or number. The field is absent when no alert is open, and from a dispatcher of an older version of partition. The count is that of the last read that succeeded, at most an hour old while the reads succeed.
+
+The events `secret_scanning.read` and `secret_scanning.open` belong to no item, so only a token with `--all` gets them on the stream, without the numbers of the alerts; the others see the change with the next read of the state.
 
 ## Issues that wait for a blocker
 
@@ -592,7 +641,7 @@ A reader sees the repositories of its user, with `--all` every one. A repository
 
 ## Releases
 
-`releases` of the state lists, of each repository, its open [release](adr/0008-releases-through-tested-candidates.md) and the last ended one, the newer first; a repository that never had one is not in it. A dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `user`, `step`, `open` (false once it has ended), the `commit` it took and its `items` (issue numbers, an empty list before it took a commit). Where there is one it also has the `candidate` (`commit`, `version` and the `url` of the pre-release or of the run) and a `run_url`: the run that builds or built the candidate, and after the merge the release run of the merge commit once one is seen. An open release says what it is `waiting` for, and `needs_person` is true when only a person brings it on. An ended one has the `reason` it ended and `ended_at`, the time of its last change of step. A released one has in `released_version` the version its release run published, absent where it is not known, as without a release workflow; the `version` of the `candidate` can be another one. An open one has in `commands` the names of the [commands of `partition release`](commands.md) that apply now, absent when none does: `approve` in the step `approval`, and in `asking` when the faults are what it asks about; `continue` in `asking`, but not when it asks about its release run; `stop` in every step in which the dispatcher takes it, so not while it merges and not while the release run of a merged one is followed. In `fixing` it waits for its fault issues, and no command approves it. A dispatcher of an older version of partition sends none of `ended_at`, `released_version` and `commands`.
+`releases` of the state lists, of each repository, its open [release](adr/0008-releases-through-tested-candidates.md) and the last ended one, the newer first; a repository that never had one is not in it. A dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `user`, `step`, `open` (false once it has ended), the `commit` it took and its `items` (issue numbers, an empty list before it took a commit). One a [done milestone](flow.md#the-start-by-a-done-milestone) started has its `milestone` (`number`, `title`) and, once its pull request is opened, in `left` the issues of it that are not in the candidate. Where there is one it also has the `candidate` (`commit`, `version` and the `url` of the pre-release or of the run) and a `run_url`: the run that builds or built the candidate, and after the merge the release run of the merge commit once one is seen. An open release says what it is `waiting` for, and `needs_person` is true when only a person brings it on. An ended one has the `reason` it ended and `ended_at`, the time of its last change of step. A released one has in `released_version` the version its release run published, absent where it is not known, as without a release workflow; the `version` of the `candidate` can be another one. An open one has in `commands` the names of the [commands of `partition release`](commands.md) that apply now, absent when none does: `approve` in the step `approval`, and in `asking` when the faults are what it asks about; `continue` in `asking`, but not when it asks about its release run; `stop` in every step in which the dispatcher takes it, so not while it merges and not while the release run of a merged one is followed. In `fixing` it waits for its fault issues, and no command approves it. A dispatcher of an older version of partition sends none of `ended_at`, `released_version` and `commands`.
 
 A release has numbers of its own, so `number` is not that of an issue. A reader sees the releases of the repositories it may see, by the rule of the items; no token and no secret is part of them.
 
