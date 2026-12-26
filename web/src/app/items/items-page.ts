@@ -1,214 +1,188 @@
 import {
+  CSP_NONCE,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
-  afterRenderEffect,
+  afterNextRender,
   computed,
   effect,
+  forwardRef,
   inject,
+  signal,
   untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, type Params, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, type Params, Router } from '@angular/router';
+import { helixGridTheme } from '@gravionlabs/helix-ag-grid';
+import { HxEmptyState, HxPageHeader } from '@gravionlabs/helix-ui';
+import { AgGridAngular } from 'ag-grid-angular';
 import {
-  HxCell,
-  type HxColumn,
-  HxColumnHeader,
-  HxDataTable,
-  HxEmptyState,
-  HxInput,
-  HxPageHeader,
-  HxSelect,
-  HxTableEmpty,
-} from '@gravionlabs/helix-ui';
+  CellStyleModule,
+  ClientSideRowModelApiModule,
+  ClientSideRowModelModule,
+  type ColDef,
+  ColumnApiModule,
+  ColumnAutoSizeModule,
+  type GridApi,
+  type GridReadyEvent,
+  type Module,
+  RenderApiModule,
+  RowApiModule,
+  RowAutoHeightModule,
+  type RowClickedEvent,
+  ScrollApiModule,
+} from 'ag-grid-community';
 import { Me } from '../data/me';
 import { StateStore } from '../data/state.store';
-import { number, pageRange } from '../room/format';
+import { number } from '../room/format';
 import { injectRepoFilter } from '../room/page';
-import { PriorityMark } from '../room/priority-mark';
 import { RepoFilter } from '../room/repo-filter';
 import { itemPage } from '../room/view';
-import { readChoice } from './choice';
+import { readChoice, type SortField, sortFields } from './choice';
+import { blockColumn, ItemsCell } from './items-cell';
+import { ItemsGridHeader, ItemsHeading } from './items-heading';
+import { type Option, ItemsView } from './items-view';
 import { entry, fitting, type ItemEntry } from './list';
 import { readPeriod } from './period';
 import { PeriodItems } from './period-items';
 
-/** The rows of one page of the table. */
-export const pageSize = 50;
+/** The rows one page had before the rows scrolled; an address may still name such a page. */
+const pageSize = 50;
 
 /** The choice "Mine" among the users. No user is named so: Postgres takes no NUL in a text. */
 const own = '\0mine';
 
+/** Narrower than this (60rem) a row is a block, and the headings stand above the grid. */
+const narrowBelow = 960;
+
+/** The widths of the columns as they start: a share of the rest, and the least. */
+const widths: Record<SortField, { flex: number; minWidth: number }> = {
+  number: { flex: 1, minWidth: 96 },
+  title: { flex: 3, minWidth: 144 },
+  repo: { flex: 2, minWidth: 120 },
+  user: { flex: 1, minWidth: 116 },
+  step: { flex: 1, minWidth: 116 },
+  level: { flex: 1, minWidth: 136 },
+  sessions: { flex: 1, minWidth: 96 },
+  pull: { flex: 1, minWidth: 120 },
+};
+
+/** Numbers by their value, words by the alphabet; a pull request there is none of comes first. */
+function compare(a: unknown, b: unknown): number {
+  if (typeof a === 'string') {
+    return a.localeCompare(b as string);
+  }
+  return ((a as number | undefined) ?? -1) - ((b as number | undefined) ?? -1);
+}
+
 /**
- * Every item the person may see in one table, the merged and closed ones too, searched, filtered
- * and sorted as the address says. A row opens the page of its item. In a narrow window a row is a
- * block and the column headings, which sort, wrap above the rows. With a period in the address the
- * page lists the items of it instead (period-items.ts).
+ * Every item the person may see in one grid, the merged and closed ones too, searched, filtered
+ * and sorted as the address says. A row opens the page of its item. The rows scroll; in a narrow
+ * window a row is a block and the headings, which sort and filter, stand above the grid. With a
+ * period in the address the page lists the items of it instead (period-items.ts).
  */
 @Component({
   selector: 'app-items-page',
-  imports: [
-    HxCell,
-    HxColumnHeader,
-    HxDataTable,
-    HxEmptyState,
-    HxInput,
-    HxPageHeader,
-    HxSelect,
-    HxTableEmpty,
-    PeriodItems,
-    PriorityMark,
-    RepoFilter,
-    RouterLink,
-  ],
+  imports: [AgGridAngular, HxEmptyState, HxPageHeader, ItemsHeading, PeriodItems, RepoFilter],
+  providers: [{ provide: ItemsView, useExisting: forwardRef(() => ItemsPage) }],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: './items-table.css',
+  styleUrl: './items-page.css',
+  host: { '[class.of-period]': '!!period()' },
   template: `
     @if (period(); as period) {
       <app-period-items [period]="period" />
     } @else {
-    <hx-page-header title="Items" subtitle="What was delivered, and what is on its way?">
-      <div hxPageActions class="page-actions">
-        <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" [reset]="{ page: null }" />
-      </div>
-    </hx-page-header>
-    <p class="count" role="status">
-      @if (rows().length === entries().length) {
-        {{ number(rows().length) }} {{ rows().length === 1 ? 'item' : 'items' }}
-      } @else {
-        {{ number(rows().length) }} of {{ number(entries().length) }} items
-      }
-    </p>
-    @if (!entries().length) {
-      <hx-empty-state icon="pi pi-list" [title]="empty()" />
-    } @else {
-    <hx-data-table
-      ariaLabel="Items"
-      size="small"
-      dataKey="key"
-      scrollHeight="100%"
-      [columns]="columns"
-      [value]="rows()"
-      [sortField]="choice().sort"
-      [sortOrder]="choice().order"
-      (sortFieldChange)="change({ sort: $event })"
-      (sortOrderChange)="change({ dir: $event === -1 ? 'desc' : null })"
-      paginator
-      [showCurrentPageReport]="false"
-      [rows]="size"
-      [first]="first()"
-      (firstChange)="turn($event)"
-      selectionMode="single"
-      (selectionChange)="open($event)"
-    >
-      <ng-template hxColumnHeader="title">
-        <input
-          hx-input
-          size="small"
-          id="search"
-          type="search"
-          placeholder="Number or title"
-          aria-label="Search by number or title"
-          [value]="choice().q"
-          (input)="change({ q: $any($event.target).value })"
-        />
-      </ng-template>
-      @for (select of selects(); track select.name) {
-        <ng-template [hxColumnHeader]="select.column">
-          <hx-select
-            size="small"
-            [inputId]="select.name"
-            [ariaLabel]="select.label"
-            optionLabel="label"
-            optionValue="value"
-            [options]="select.options"
-            [value]="select.value"
-            (valueChange)="pickOption(select.name, $any($event))"
-          />
-        </ng-template>
-      }
-      <!-- The headings stay when nothing fits: the filters are in them. -->
-      <ng-template hxTableEmpty>
+      <hx-page-header title="Items" subtitle="What was delivered, and what is on its way?">
+        <div hxPageActions class="page-actions">
+          <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" [reset]="{ page: null }" />
+        </div>
+      </hx-page-header>
+      <p class="count" role="status">
+        @if (rows().length === entries().length) {
+          {{ number(rows().length) }} {{ rows().length === 1 ? 'item' : 'items' }}
+        } @else {
+          {{ number(rows().length) }} of {{ number(entries().length) }} items
+        }
+      </p>
+      @if (!entries().length) {
         <hx-empty-state icon="pi pi-list" [title]="empty()" />
-      </ng-template>
-      <ng-template hxCell="number" let-row>
-        <span class="number" [attr.data-item]="row.key">#{{ row.number }}</span>
-      </ng-template>
-      <ng-template hxCell="title" let-row>
-        <a class="title" [routerLink]="page(row)" queryParamsHandling="preserve">{{
-          row.title || 'No title'
-        }}</a>
-      </ng-template>
-      <ng-template hxCell="repo" let-row>
-        <span class="label">Repository</span>{{ row.repo }}
-      </ng-template>
-      <ng-template hxCell="user" let-row>
-        <span class="label">User</span>{{ row.user }}
-      </ng-template>
-      <ng-template hxCell="step" let-row>
-        <span class="label">Step</span>{{ row.step }}
-        @if (row.note) {
-          <span class="note">{{ row.note }}</span>
+      } @else {
+        @if (narrow()) {
+          <div class="headings" role="group" aria-label="Sort and filter">
+            @for (field of fields; track field) {
+              <app-items-heading [field]="field" />
+            }
+          </div>
         }
-      </ng-template>
-      <ng-template hxCell="level" let-row>
-        @if (row.priority === 'normal') {
-          <span class="label">Priority</span>Normal
-        } @else {
-          <app-priority-mark [priority]="row.priority" [raisedBy]="row.raisedBy" />
+        <ag-grid-angular
+          aria-label="Items"
+          [class.none]="!rows().length"
+          [theme]="theme"
+          [modules]="modules"
+          [styleNonce]="nonce"
+          [columnDefs]="columns()"
+          [defaultColDef]="defaults"
+          [rowData]="rows()"
+          [getRowId]="rowId"
+          [headerHeight]="narrow() ? 0 : undefined"
+          [suppressCellFocus]="true"
+          [tabIndex]="-1"
+          [suppressHeaderFocus]="true"
+          [suppressNoRowsOverlay]="true"
+          [suppressColumnVirtualisation]="true"
+          [suppressDragLeaveHidesColumns]="true"
+          [ensureDomOrder]="true"
+          [animateRows]="false"
+          (gridReady)="ready($event)"
+          (rowClicked)="open($event)"
+        />
+        @if (!rows().length) {
+          <hx-empty-state icon="pi pi-list" [title]="empty()" />
         }
-      </ng-template>
-      <ng-template hxCell="sessions" let-row>
-        <span class="label">Sessions</span>{{ number(row.sessions) }}
-      </ng-template>
-      <ng-template hxCell="pull" let-row>
-        <span class="label">Pull request</span>
-        @if (row.pull) {
-          <a
-            target="_blank"
-            rel="noopener noreferrer"
-            [href]="'https://github.com/' + row.repo + '/pull/' + row.pull"
-            [attr.aria-label]="
-              'Pull request ' + row.repo + ' #' + row.pull + ' on GitHub (opens in a new tab)'
-            "
-            >#{{ row.pull }}</a
-          >
-        } @else {
-          None
-        }
-      </ng-template>
-    </hx-data-table>
-    <p class="range" aria-live="polite">{{ pageRange(first(), size, rows().length) }}</p>
-    }
+      }
     }
   `,
 })
-export class ItemsPage {
+export class ItemsPage extends ItemsView {
   private readonly store = inject(StateStore);
   private readonly me = inject(Me);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   protected readonly filter = injectRepoFilter();
   protected readonly number = number;
-  protected readonly pageRange = pageRange;
-  protected readonly size = pageSize;
+  protected readonly fields = sortFields;
+  // Quartz names a light color scheme of its own, which would draw the focus rings and the
+  // scrollbars of the browser light in the dark theme too.
+  protected readonly theme = helixGridTheme.withParams({
+    browserColorScheme: 'inherit',
+    cellHorizontalPadding: 8,
+  });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** The style elements the grid adds carry the nonce of the content security policy. */
+  protected readonly nonce = inject(CSP_NONCE, { optional: true }) ?? undefined;
+  protected readonly modules: Module[] = [
+    ClientSideRowModelModule,
+    ClientSideRowModelApiModule,
+    CellStyleModule,
+    ColumnApiModule,
+    ColumnAutoSizeModule,
+    RenderApiModule,
+    RowApiModule,
+    RowAutoHeightModule,
+    ScrollApiModule,
+  ];
 
   private readonly query = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
-  protected readonly choice = computed(() => readChoice(this.query()));
+  readonly choice = computed(() => readChoice(this.query()));
   /** With a period in the address, the items of it are listed instead of all. */
   protected readonly period = computed(() => readPeriod(this.query()));
   protected readonly entries = computed(() => (this.store.state()?.items ?? []).map(entry));
   protected readonly rows = computed(() =>
     fitting(this.entries(), this.filter.repo(), this.choice(), this.me.me()?.user),
   );
-  /** A page behind the last one shows the last one. */
-  protected readonly first = computed(() => {
-    const pages = Math.max(1, Math.ceil(this.rows().length / pageSize));
-    return (Math.min(this.choice().page, pages) - 1) * pageSize;
-  });
   protected readonly empty = computed(() => {
     if (!this.entries().length) {
       return 'There is no item you may see.';
@@ -219,70 +193,78 @@ export class ItemsPage {
     return 'No item fits the search and the filters.';
   });
 
-  protected readonly selects = computed(() => {
-    const { step, user, priority, mine } = this.choice();
+  private readonly offered = computed(() => {
+    const { step, user } = this.choice();
     // What the address chose stays to be seen, also when no item has it.
     const of = (values: string[], chosen: string) =>
       [...new Set([...values, chosen])].filter(Boolean).sort();
-    // The empty value is the choice of all.
-    const offered = (all: string, values: string[], before: { value: string; label: string }[] = []) => [
+    const offered = (all: string, values: string[], before: Option[] = []) => [
       { value: '', label: all },
       ...before,
       ...values.map((value) => ({ value, label: value })),
     ];
-    return [
-      {
-        name: 'step',
-        column: 'step',
-        label: 'Filter by step',
-        value: step,
-        options: offered(
-          'All steps',
-          of(
-            this.entries().map((e) => e.step),
-            step,
-          ),
+    return {
+      step: offered(
+        'All steps',
+        of(
+          this.entries().map((e) => e.step),
+          step,
         ),
-      },
-      {
-        name: 'user',
-        column: 'user',
-        label: 'Filter by user',
-        value: mine ? own : user,
-        options: offered(
-          'All users',
-          of(
-            this.entries().map((e) => e.user),
-            user,
-          ),
-          [{ value: own, label: 'Mine' }],
+      ),
+      user: offered(
+        'All users',
+        of(
+          this.entries().map((e) => e.user),
+          user,
         ),
-      },
-      {
-        name: 'priority',
-        column: 'level',
-        label: 'Filter by priority',
-        value: priority,
-        options: offered('All priorities', ['high', 'normal', 'low']),
-      },
-    ];
+        [{ value: own, label: 'Mine' }],
+      ),
+      priority: offered('All priorities', ['high', 'normal', 'low']),
+    };
   });
 
-  protected readonly columns: HxColumn[] = [
-    { field: 'number', header: 'Number', sortable: true },
-    { field: 'title', header: 'Title', sortable: true },
-    { field: 'repo', header: 'Repository', sortable: true },
-    { field: 'user', header: 'User', sortable: true },
-    { field: 'step', header: 'Step', sortable: true },
-    { field: 'level', header: 'Priority', sortable: true },
-    { field: 'sessions', header: 'Sessions', sortable: true },
-    { field: 'pull', header: 'Pull request', sortable: true },
-  ];
+  protected readonly narrow = signal(false);
+  protected readonly defaults: ColDef<ItemEntry> = {
+    cellRenderer: ItemsCell,
+    headerComponent: ItemsGridHeader,
+    resizable: true,
+    sortable: true,
+    autoHeight: true,
+    autoHeaderHeight: true,
+    // A renderer also shows what is not the value of its column.
+    equals: () => false,
+  };
+  /** The columns change with the width of the page alone: a new state keeps widths and order. */
+  protected readonly columns = computed<ColDef<ItemEntry>[]>(() => {
+    const columns: ColDef<ItemEntry>[] = sortFields.map((field) => ({
+      colId: field,
+      field,
+      comparator: compare,
+      ...widths[field],
+      hide: this.narrow(),
+    }));
+    // Its heading is not shown: the headings stand above the grid.
+    columns.push({
+      colId: blockColumn,
+      headerName: 'Item',
+      headerComponent: null,
+      autoHeaderHeight: false,
+      flex: 1,
+      hide: !this.narrow(),
+      sortable: false,
+    });
+    return columns;
+  });
+  protected readonly rowId = ({ data }: { data: ItemEntry }) => data.key;
 
-  /** What `change` collects for one navigation: the table changes several things at once. */
+  private readonly api = signal<GridApi<ItemEntry> | null>(null);
+  /** The page an address names, to be scrolled to once. */
+  private start = this.choice().page;
+  /** What `write` collects for one navigation: a choice changes several things at once. */
   private pending: Params | null = null;
 
   constructor() {
+    super();
     // Roles may have changed since another page read them.
     this.me.outdate();
     // Who the person is; a failed read is tried again with the next state.
@@ -290,28 +272,75 @@ export class ItemsPage {
       this.store.state();
       untracked(() => void this.me.read());
     });
-    // Other rows are read from the first one on.
-    afterRenderEffect(() => {
-      this.choice();
-      const scroller = this.host.querySelector('.hx-data-table-scroll');
-      if (scroller) {
-        scroller.scrollTop = 0;
+    // The sorting of the address, and other rows are read from the first one on.
+    effect(() => {
+      const api = this.api();
+      const { sort, order } = this.choice();
+      if (!api || api.isDestroyed()) {
+        return;
       }
+      untracked(() => {
+        api.applyColumnState({
+          state: sort ? [{ colId: sort, sort: order === 1 ? 'asc' : 'desc' }] : [],
+          defaultState: { sort: null },
+        });
+        if (api.getDisplayedRowCount()) {
+          api.ensureIndexVisible(0, 'top');
+        }
+      });
+    });
+
+    const host = this.host;
+    const destroyed = inject(DestroyRef);
+    afterNextRender(() => {
+      if (typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      const observer = new ResizeObserver(() => {
+        // A page that is not laid out has no width.
+        if (host.clientWidth) {
+          this.narrow.set(host.clientWidth < narrowBelow);
+        }
+      });
+      observer.observe(host);
+      destroyed.onDestroy(() => observer.disconnect());
     });
   }
 
-  protected page(row: ItemEntry): string[] {
-    return itemPage(row.repo, row.number);
-  }
-
-  protected open(row: unknown): void {
-    // A click on the row that is picked already takes the pick back.
-    if (row) {
-      void this.router.navigate(this.page(row as ItemEntry));
+  protected ready(event: GridReadyEvent<ItemEntry>): void {
+    this.api.set(event.api);
+    // The browser lets Tab reach an element that only scrolls; the scrollbars of the grid are
+    // such ones, and nothing of them shows the focus. The rows scroll with their links.
+    for (const scroller of this.host.querySelectorAll('[class*="scroll-viewport"]')) {
+      scroller.setAttribute('tabindex', '-1');
+    }
+    // After the sorting and the rows are in place.
+    const first = (this.start - 1) * pageSize;
+    this.start = 1;
+    if (first) {
+      setTimeout(() => {
+        const count = event.api.isDestroyed() ? 0 : event.api.getDisplayedRowCount();
+        if (count) {
+          event.api.ensureIndexVisible(Math.min(first, count - 1), 'top');
+        }
+      });
     }
   }
 
-  protected pickOption(name: string, value: string): void {
+  options(name: 'step' | 'user' | 'priority'): Option[] {
+    return this.offered()[name];
+  }
+
+  selected(name: 'step' | 'user' | 'priority'): string {
+    const choice = this.choice();
+    return name === 'user' && choice.mine ? own : choice[name];
+  }
+
+  search(name: 'q' | 'number' | 'sessions' | 'pull', value: string): void {
+    this.change({ [name]: value });
+  }
+
+  pickOption(name: string, value: string): void {
     if (name === 'user') {
       this.change(value === own ? { user: null, mine: 1 } : { user: value, mine: null });
     } else {
@@ -319,11 +348,46 @@ export class ItemsPage {
     }
   }
 
-  protected turn(first: number): void {
-    this.write({ page: first ? first / pageSize + 1 : null });
+  toggleSort(field: SortField): void {
+    const { sort, order } = this.choice();
+    if (sort !== field) {
+      this.change({ sort: field, dir: null });
+    } else if (order === 1) {
+      this.change({ dir: 'desc' });
+    } else {
+      this.change({ sort: null, dir: null });
+    }
   }
 
-  /** A change of the search, a filter or the sorting starts at the first page. */
+  moveColumn(field: SortField, by: 1 | -1): void {
+    const api = this.api();
+    const shown = api?.getAllDisplayedColumns().map((c) => c.getColId()) ?? [];
+    const from = shown.indexOf(field);
+    const to = from + by;
+    // In a narrow window the column is not shown and has no place to leave.
+    if (api && from >= 0 && to >= 0 && to < shown.length) {
+      // The hidden column of a narrow window is the last one, behind every place here.
+      const all = api.getColumnState().map((c) => c.colId);
+      api.moveColumns([field], all.indexOf(shown[to]));
+    }
+  }
+
+  widenColumn(field: SortField, by: number): void {
+    const api = this.api();
+    const column = api?.getColumn(field);
+    if (column) {
+      api!.setColumnWidths([{ key: field, newWidth: column.getActualWidth() + by }]);
+    }
+  }
+
+  protected open({ data, event }: RowClickedEvent<ItemEntry>): void {
+    // A link of the row, such as that of the pull request, goes its own way.
+    if (data && !(event?.target as Element | null)?.closest('a')) {
+      void this.router.navigate(itemPage(data.repo, data.number), { queryParamsHandling: 'preserve' });
+    }
+  }
+
+  /** A change of the search, a filter or the sorting starts at the first row. */
   protected change(params: Params): void {
     this.write({ ...params, page: null });
   }
