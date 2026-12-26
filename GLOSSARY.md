@@ -196,7 +196,7 @@ _Avoid_: lock, claim, reservation
 
 The palette is the search of the web app that Ctrl K opens and that jumps to an item, a page, a worker, the settings of a repository or a control of the current page, and writes nothing.
 
-Names: command line none; protocol none; labels none; web app "Search" in the top bar.
+Names: command line none; protocol none; labels none; web app "Search" at the top of the navigation.
 
 _Avoid_: command palette, quick search
 
