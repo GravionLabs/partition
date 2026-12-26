@@ -108,18 +108,18 @@ Secondary text (repository, times, hints, counts beside a heading) has the color
 
 ## Dates, numbers and amounts
 
-The app has one format for every browser, the one of US English texts with dates as `dd.mm.yyyy`. Take it from `web/src/app/room/format.ts` and `time.ts`; nothing else formats, and `room/formats.spec.ts` fails on a call of `Intl` or `toLocale…` elsewhere. A component of the library that takes a language, such as `hx-chart`, gets `locale` of `format.ts`.
+The words are US English; the figures are written in the regional format a person chose ([web-app.md](web-app.md)). Take them from `web/src/app/room/format.ts` and `time.ts`; nothing else formats. Only these two and `room/region.ts`, which keeps the choice, read the language of the browser, and `room/formats.spec.ts` fails otherwise. A component of the library that takes a language, such as `hx-chart`, gets `figureLocale()` of `format.ts`. The choice is a signal: format in a template or a `computed`, never once into a field, so that a new choice shows at once.
 
-| What | Written | Function |
-| :-- | :-- | :-- |
-| Heading of a day | Friday, 25.12.2026 | `day` |
-| Date and time | 25.12.2026, 17:17:44 | `exact` |
-| Time of day | 17:17, midnight 00:00 | `timeOfDay` |
-| Day in a chart | 25.12. | `shortDay` |
-| Amount | $3.56 | `dollars` |
-| Number | 12,345.6 | `number`, `decimal`, `percent`, `bytes` |
+| What | Germany | United States | Function |
+| :-- | :-- | :-- | :-- |
+| Heading of a day | Friday, 25.12.2026 | Friday, 12/25/2026 | `day` |
+| Date and time | 25.12.2026, 17:17:44 | 12/25/2026, 05:17:44 PM | `exact` |
+| Time of day | 17:17, midnight 00:00 | 05:17 PM, midnight 12:00 AM | `timeOfDay` |
+| Day in a chart | 25.12. | 12/25 | `shortDay` |
+| Amount | 3,56 $ | $3.56 | `dollars` |
+| Number | 12.345,6 | 12,345.6 | `number`, `decimal`, `percent`, `bytes` |
 
-Times are in the time zone of the browser.
+Times are in the time zone of the browser. A weekday and time of a schedule (`wallClock`) is written as the configuration writes it, in every region.
 
 ## Spacing
 
