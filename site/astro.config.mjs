@@ -11,6 +11,10 @@ const guides = Object.keys(pages).filter((name) => !references.includes(name));
 // `/<repository>/` on GitHub Pages; the workflow sets SITE_BASE.
 const base = process.env['SITE_BASE'] ?? '/';
 
+// The picture of a shared link; previews need an absolute address. The owner uploads the same file as the
+// social preview of the repository by hand (Settings > General), GitHub has no API for it.
+const preview = 'https://gravionlabs.github.io/partition/social-preview.png';
+
 export default defineConfig({
   base,
   // `guide.md` is built as `guide.html` and published as `/guide`.
@@ -24,6 +28,10 @@ export default defineConfig({
     starlight({
       title: 'partition',
       description: 'partition is a software factory: ready GitHub issues become reviewed, merged code, with the coding agents of several machines.',
+      head: [
+        { tag: 'meta', attrs: { property: 'og:image', content: preview } },
+        { tag: 'meta', attrs: { name: 'twitter:image', content: preview } },
+      ],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/GravionLabs/partition' }],
       sidebar: ['software-factory', 'overview', ...guides, { label: 'Reference', items: references }],
       // The hero of the theme has no place for a picture.
