@@ -74,6 +74,31 @@ func FirstLine(text string) string {
 	return strings.TrimSuffix(line, "\r")
 }
 
+// SplitPartPrefix begins the first line of each issue that a release created
+// for a part of the split of the issue. The mark is none of "partition", which
+// a refinement must not return in a text.
+func SplitPartPrefix(repo string, issue int) string {
+	return fmt.Sprintf("<!-- split-part of=%s#%d ", strings.ToLower(repo), issue)
+}
+
+// SplitPartMark is that first line; part counts from 1, and of tells the texts
+// of one part apart.
+func SplitPartMark(repo string, issue, part int, of string) string {
+	return fmt.Sprintf("%spart=%d text=%s -->", SplitPartPrefix(repo, issue), part, of)
+}
+
+// SplitContext is what GitHub links to an issue that is to be split, without
+// the issues of its parts. Issues are named <owner>/<repo>#<n>.
+type SplitContext struct {
+	// Parent is the issue it is a sub-issue of, empty for none, and ParentKind
+	// Feature or Objective, empty for another kind.
+	Parent     string `json:"parent,omitempty"`
+	ParentKind string `json:"parent_kind,omitempty"`
+	// Blockers are the open issues that block it, Blocking those it blocks.
+	Blockers []string `json:"blockers,omitempty"`
+	Blocking []string `json:"blocking,omitempty"`
+}
+
 // RefinedIssue is an issue of a run as it is now.
 type RefinedIssue struct {
 	Title, Body string

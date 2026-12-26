@@ -107,6 +107,7 @@
         "accept_label": { "$ref": "#/$defs/label" },
         "skip_labels": { "$ref": "#/$defs/labels" },
         "close_issues": { "type": "boolean" },
+        "delete_branches": { "type": ["boolean", "null"] },
         "flaky_issues": { "type": "boolean" },
         "red_base_issues": { "type": "boolean" },
         "dependency_issues": { "type": "boolean" },

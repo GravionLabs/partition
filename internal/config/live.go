@@ -74,6 +74,7 @@ func (r Repo) clone() Repo {
 	r.RefineLabel, r.RefineLimit = clonePointer(r.RefineLabel), clonePointer(r.RefineLimit)
 	r.ReviewProposalsLimit = clonePointer(r.ReviewProposalsLimit)
 	r.OpenItemsLimit = clonePointer(r.OpenItemsLimit)
+	r.DeleteBranches = clonePointer(r.DeleteBranches)
 	r.RefineAt = clonePointer(r.RefineAt)
 	r.SkipLabels = slices.Clone(r.SkipLabels)
 	r.RefineClears = slices.Clone(r.RefineClears)

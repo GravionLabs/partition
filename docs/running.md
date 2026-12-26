@@ -325,7 +325,7 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 | the base branch is not deleted on merge | `yes` when the base is the default branch or the repository does not delete head branches on merge (`delete_branch_on_merge`), `unknown` when GitHub does not name the setting, as to an app without Contents: write |
 | `AGENTS.md` is at the root of the base and names a gate | a session is told to run the gate that file names. The check is about form: a line with the word "gate" and a command in backticks; without such a line the answer is `unknown` |
 
-What it sends to GitHub is in [github-app.md](github-app.md#check-a-repository).
+What it sends to GitHub is in [github-app.md](github-app.md#check-a-repository). An admin gets the same list on the web listener with [`GET /v1/github/repository-check`](read.md#check-a-repository).
 
 ## 5. Start the dispatcher on server
 
@@ -1160,7 +1160,12 @@ It finds the merged pull request of the item in the event log and shows its titl
 
 With a conflict, files changed on the base since the merge, it names them and changes nothing: take the change back by hand then. It writes with `GH_TOKEN` or else `gh auth token`, never with the GitHub App, and refuses a login without write access and an item with a session that still runs. A second call finds the pull request that is open and says so; after a call that stopped half way, it finishes what is left.
 
-The issue is built again only after you marked it as ready again (`partition issue ready`). The item then starts anew, with new budgets. Its branch is `agent/<n>-delivery` again: when GitHub did not delete that branch with the merge, delete it before you mark the issue as ready, else the session starts from the old commits.
+The issue is built again only after you marked it as ready again (`partition issue ready`). The item then starts anew, with new budgets. Its branch is `agent/<n>-delivery` again. partition [deletes it after the merge](github-app.md#the-branch-of-a-merged-pull-request), so as a rule there is nothing to do. When the branch is still there, delete it by hand before you mark the issue as ready, else the session starts from the old commits. It stays when:
+
+- `--delete-branches=false` is set for the repository;
+- partition kept it: it moved on after the merge, is protected, or is the base or head of another open pull request (the log of the dispatcher says `branch kept` and why);
+- the deletion still fails (the log says `tracker write failed` with the kind `delete_branch`);
+- the pull request was merged before partition deleted branches, or the item did not end as `merged`, as one handed over on `default` v1 or v2.
 
 The report counts such an item as taken back, not as merged.
 
