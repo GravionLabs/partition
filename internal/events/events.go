@@ -420,6 +420,15 @@ type PullState struct {
 	ChangedFiles int
 }
 
+// PullText is what a pull request says, and where it is from and into.
+type PullText struct {
+	Title, Body string
+	// Branch is its head branch, Base the branch it is into.
+	Branch, Base string
+	// Commits are the messages of its commits.
+	Commits []string
+}
+
 // subject is the start of every key: <repo>#<n>/ with the number of the item
 // or pull request the event is about.
 func subject(repo string, number int) string { return repo + "#" + strconv.Itoa(number) + "/" }

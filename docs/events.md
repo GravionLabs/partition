@@ -152,6 +152,7 @@ Source `dispatcher` ([releases](flow.md#releases)). A request is written before 
 | `release.sync_stopped` | `dispatcher` | `sync-stopped/<repo>#<pr>/<position of the last release.clean, 0 without one>` past the budget, `sync-left/<repo>#task-<n>` or `sync-lost/<repo>#task-<n>` | `repo`, `pull`, `reason`, `budget`, `task`, `proposed`, `why` | the reactor: a conflicting release pull request needs a person | the reactor, notifications |
 | `release.sync_commented` | `dispatcher` | `commented/<key of release.sync_stopped>` | none | the reactor, after the comment on the pull request | the reactor |
 | `release.sync_checked` | `dispatcher` | `sync-checked/<task>` | none | the reactor, once it has judged an ended sync task | the reactor |
+| `onboard.checked` | `dispatcher` | `onboard-checked/<task>` | `pull`, `problems` | the reactor, once it has read the pull request of a done onboard task | the reactor, `partition task show` |
 
 ## Tasks
 
@@ -205,6 +206,7 @@ Source `dispatcher`, events of no item unless the key names one.
 | `observe.limits` | `dispatcher` | `observe-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, observe tasks |
 | `project_review.limits` | `dispatcher` | `project-review-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, project reviews |
 | `learn.limits` | `dispatcher` | `learn-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, learn tasks |
+| `onboard.limits` | `dispatcher` | `onboard-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, onboard tasks |
 | `milestones.judged` | `dispatcher` | `milestones/<repo>/<position of the one before>` | `repo`, `milestones` (`number`, `title`, `holding`, `error`) | the reactor, when what holds the [milestones](flow.md#the-start-by-a-done-milestone) changed | the reactor, `partition release status` |
 | `rhythm.noted` | `dispatcher` | `rhythm/<kind>/<repo>/<position of the note before>` | `note` (`set`, `held`, `skipped` or `reviewed`), `kind`, `repo`, `at`, and by note `rhythm`, `due`, `code`, `reason`, `task`, `commit` | the reactor, for a [rhythm](flow.md#reviews-on-a-rhythm), of a [review](flow.md#reviews-on-a-rhythm) or of [`observe` and `learn`](flow.md#observe-and-learn-on-a-rhythm) | the reactor, read side |
 | `check.flaky_reported` | `dispatcher` | `reported/<key of check.flaky>` | `repo`, `check`, `commit`, `issue` | the reactor, after it named the check in an issue | the reactor |

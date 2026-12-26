@@ -181,7 +181,7 @@ partition settings repo off acme/shop --by alice
 partition settings repo remove acme/shop --by alice                               # takes it out of the store
 ```
 
-A repository that is switched off accepts no new item and starts no new task; its items in work go on. An item keeps the user and base of its acceptance when they change: a [pull request of the item](github-app.md) is one into that base.
+A repository that is switched off accepts no new item and starts no new task, but for an [`onboard`](flow.md#onboarding-a-repository) task a person starts, which gets it ready; its items in work go on. An item keeps the user and base of its acceptance when they change: a [pull request of the item](github-app.md) is one into that base.
 
 `settings repo remove` takes a repository out of the store, so it is in no list any more. It is refused while the repository is switched on or has an issue, a task or a release in work, and the answer names what is open. An item that is merged, or handed over with its issue closed, is not in work; one that is handed over with an open issue is. The removal is an event with who made it and the value before; the events, merged items and figures of the repository stay, and so do the grants of its users and the clones on the machines of the workers. The repository can be added again and starts switched off. A route or section of `partition.yaml` that still names it is reported and does not stop the dispatcher.
 
@@ -356,11 +356,11 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
 | `tasks.<kind>` | section | none | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
 | `tasks.<kind>.prompt` | string | built-in | a prompt file, with `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one, and that of `project-review` the prompt of the session that reviews, its check keeps the built-in one |
-| `tasks.<kind>.tier` | string | `standard`; `strong` for `learn`, `observe`, `plan`, `project-review`, `red-base`, `refine-answers`, `refine`, `sync` | the tier; the review of `sync` always has the strong tier |
+| `tasks.<kind>.tier` | string | `standard`; `strong` for `learn`, `observe`, `onboard`, `plan`, `project-review`, `red-base`, `refine-answers`, `refine`, `sync` | the tier; the review of `sync` always has the strong tier |
 | `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind |
 | `tasks.<kind>.budget` | integer | `3` | the sessions of a task that count; `project-review` has `5` |
-| `tasks.<kind>.run_cost_usd` | number | `5`; `25` for `project-review` | of `observe`, `learn` and `project-review` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
-| `tasks.<kind>.week_cost_usd` | number | `20`; `100` for `project-review` | of `observe`, `learn` and `project-review` only: the same for the runs of 7 days |
+| `tasks.<kind>.run_cost_usd` | number | `5`; `25` for `project-review` | of `observe`, `learn`, `onboard` and `project-review` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
+| `tasks.<kind>.week_cost_usd` | number | `20`; `100` for `project-review` | of `observe`, `learn`, `onboard` and `project-review` only: the same for the runs of 7 days |
 | `routes` | list | required | which policy applies; the first match wins |
 | `routes[].repo` | string | none | `owner/repo`; a route without it and without `label` is the default, which is required |
 | `routes[].policy` | string | required | the entry of `flows` that applies |
@@ -475,11 +475,11 @@ tasks:
     budget: 2
 ```
 
-The kinds `red-base`, `plan`, `observe`, `learn`, `project-review`, `refine`, `refine-answers` and `sync` have the strong tier by default. The kind [`project-review`](flow.md#reviewing-a-project) has a budget of 5, as its report may go back once.
+The kinds `red-base`, `plan`, `observe`, `learn`, `onboard`, `project-review`, `refine`, `refine-answers` and `sync` have the strong tier by default. The kind [`project-review`](flow.md#reviewing-a-project) has a budget of 5, as its report may go back once.
 
 The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository, with or without `--proposals`, when the `github` section is there.
 
-The kinds [`observe`](flow.md#observing-a-period), [`learn`](flow.md#learning-from-findings) and [`project-review`](flow.md#reviewing-a-project) each have two limits of their known cost in one repository, past which a start needs `--allow-cost`:
+The kinds [`observe`](flow.md#observing-a-period), [`learn`](flow.md#learning-from-findings), [`onboard`](flow.md#onboarding-a-repository) and [`project-review`](flow.md#reviewing-a-project) each have two limits of their known cost in one repository, past which a start needs `--allow-cost`:
 
 ```yaml
 tasks:
@@ -487,6 +487,9 @@ tasks:
     run_cost_usd: 5     # one run, the default
     week_cost_usd: 20   # the runs of 7 days, the default
   learn:
+    run_cost_usd: 5     # one run, the default
+    week_cost_usd: 20   # the runs of 7 days, the default
+  onboard:
     run_cost_usd: 5     # one run, the default
     week_cost_usd: 20   # the runs of 7 days, the default
   project-review:
