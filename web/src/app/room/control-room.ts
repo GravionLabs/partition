@@ -158,6 +158,7 @@ import { Workers } from "./workers";
           </p>
           <app-rows
             [rows]="holders()"
+            label="Idle"
             empty="No item to name."
             [now]="now()"
             [repos]="filter.named()"
