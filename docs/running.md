@@ -216,6 +216,8 @@ partition settings repo on acme/shop --by alice
 
 A repository starts switched off and is switched on once its user has the grant; its keys and the labels are in [configuration.md](configuration.md#repositories-and-labels). Once the app is configured ([step 4](#4-configuration)), [check the repository](#check-a-repository) before you switch it on, or any repository you add later.
 
+Look at **Automatically delete head branches** in the settings of the repository on GitHub (`delete_branch_on_merge`). With it on, a base that is not the default branch, such as `release/next`, is deleted when its release pull request is merged, also against a ruleset when an admin merges, and partition cannot read it then. Switch it off; [the check](#check-a-repository) warns about it.
+
 The subshell with `umask 077` creates each token file at mode 0600 from the start, so no other user can read it, not even for a moment.
 
 `partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `laptop.token` to `laptop` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
@@ -320,6 +322,7 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 | :-- | :-- |
 | the accept label and the labels partition writes exist | those of the switched-on features, and `partition:proposal` always, since learn tasks write it; the old name of a label counts while its [changeover](configuration.md#the-old-names-of-the-labels) has not ended |
 | the head of the base has a check run or commit status | a pull request without any check is never merged ([gates](flow.md#gates)) |
+| the base branch is not deleted on merge | `yes` when the base is the default branch or the repository does not delete head branches on merge (`delete_branch_on_merge`), `unknown` when GitHub does not name the setting, as to an app without Contents: write |
 | `AGENTS.md` is at the root of the base and names a gate | a session is told to run the gate that file names. The check is about form: a line with the word "gate" and a command in backticks; without such a line the answer is `unknown` |
 
 What it sends to GitHub is in [github-app.md](github-app.md#check-a-repository).
