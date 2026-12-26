@@ -2,7 +2,7 @@
 
 - Hypothesis: baseline
 - Source: the five requests of one load of the dashboard (trends, totals of both periods, report of both periods) sent at the same time, on a development machine with 12 cores, load average 4 to 7 over the last minutes and 16 to 19 over the last quarter of an hour; a throwaway Postgres 18 with 100,000 synthetic events (2,000 items of 50 events, no sessions, no leases); three rounds each, at `origin/release/next` of this day (`d074d0aa`) and with the change of #836, by a test that is not committed. A repeated load is 60 s later on the clock of the dispatcher, the refresh of the page.
-- Observation:
+- Observation: the durations until the last of the five answers of a load was there:
 
   | Load | Before | After |
   | :--- | :--- | :--- |
