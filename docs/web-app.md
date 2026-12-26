@@ -113,7 +113,7 @@ While the [instance is idle](watching.md#idle-instance), **Idle** stands at the 
 
 #### What needs you
 
-**Needs you** holds everything that waits for a person. Each row names its kind, the reason and, where the state has one, its age, and opens the place that helps:
+**Needs you** holds everything that waits for a person. Each row names its kind, the reason and, where the state has one, its age, and opens the place that helps. A handover also offers [the step that solves it](#the-action-of-a-handover) in its row:
 
 | Kind | Listed | The row opens |
 | :-- | :-- | :-- |
@@ -133,6 +133,25 @@ A handed-over item whose issue is released again and [waits only for open blocke
 #### A handover in the web app
 
 A [handover](../GLOSSARY.md#handover) is shown as one short sentence of its [code](handover.md#reasons-by-code), such as "The checks did not finish in time.", with the reason the dispatcher recorded behind **more**. **more** opens and closes with a click, a tap, or Enter or Space. This holds for **Needs you** here and on the [page of the item](#the-page-of-an-item), and for the entry of the handover in the timeline. A handover without a code, such as one recorded before there were codes, and one whose code this app does not know show the recorded reason itself, without **more**. A [notification](#notifications-of-the-browser) carries the same line as the row. When the item leaves `handover`, sentence and reason go by themselves.
+
+#### The action of a handover
+
+A handed-over item offers the step that solves it as its main action, chosen by its code: in the header of its [page](#the-page-of-an-item) and in its row under **Needs you**. The other actions stay beside it. Each is a link or a dialog that exists; the app merges nothing itself.
+
+| Codes | Main action | Leads to |
+| :-- | :-- | :-- |
+| `person_merges`, `review_off`, `switched_off`, `workflow_files`, `protected_path` | **Review and merge #n** | the pull request on GitHub |
+| `merge_refused`, `merge_failed`, `criteria_unproven`, `head_unknown`, `repair_unexpected` | **Open pull request #n** | the pull request |
+| `conflict_budget_used` | **Solve the conflict in #n** | the pull request |
+| `checks_timeout`, `base_red` | **Open the checks of #n** | the checks of the pull request |
+| `budget_used`, `repair_escalated` | **Read the last findings** | the last review in the [timeline](#the-page-of-an-item), the last session when there is no review |
+| `session_failed`, `sessions_cancelled`, `result_unusable`, `no_verdict` | **Open the last session** | the last session in the timeline |
+| `withdrawn`, `no_reproduction`, `cost_limit` | **Open issue #n** | the issue |
+| `pull_closed` | **Give back to partition** | the [dialog](#give-back-to-partition) |
+| `report_withheld` | **Open a security advisory** | the form for a new advisory of the repository |
+| `taken_over` | **Open in poimen** | [poimen](#open-in-poimen) |
+
+Where an action needs a pull request and the item has none, **Open issue #n** takes its place. The actions stay as for a handover without a code for `state_unreadable`, `no_prompt`, `unknown_session`, a code the app does not know and no code; so do they where the step cannot be taken: **Give back** without the right or for an item that cannot be given back, and poimen without a link. The page offers no findings or session of an item that had no session. The name of each link that leaves the app holds the repository and number and says that it opens GitHub in a new tab.
 
 #### Notifications of the browser
 
@@ -266,7 +285,7 @@ The pages show only. Flows are changed in [`partition.yaml`](configuration.md), 
 
 The header of the page has the title and the actions of the item. The way back is in the [breadcrumb](#navigation-and-breadcrumb): it leads to the page of the app you came from, with the parameters of its address, such as the repository filter, and to the control room when you opened the item directly. The title of the browser tab is `#<number> <title> · <owner/repo>`, after the number of what needs you.
 
-The actions are those that apply, each once: **Hand over to poimen**, **Open in poimen**, **Give back to partition**, **Open pull request** and **Open issue**. One of them is the main one: [Hand over to poimen](#hand-over-to-poimen) where you may take the item over; else [Open in poimen](#open-in-poimen) for a handed-over item that has that link; else the pull request, or the issue when there is none. What a write answers stands below the actions.
+The actions are those that apply, each once: **Hand over to poimen**, **Open in poimen**, **Give back to partition**, **Open pull request** and **Open issue**. One of them is the main one: [Hand over to poimen](#hand-over-to-poimen) where you may take the item over; else, for a handed-over item, [the step of its code](#the-action-of-a-handover); else [Open in poimen](#open-in-poimen) for a handed-over item that has that link; else the pull request, or the issue when there is none. A step that leads to the pull request or the issue stands in place of **Open pull request** or **Open issue**. What a write answers stands below the actions.
 
 Where a log viewer is configured, **Open logs** is one more action, never the main one, and each session of the timeline has it too ([open the logs](#open-the-logs-of-an-item)).
 
@@ -353,7 +372,7 @@ A refusal, for example because a merge has begun, is shown as a sentence, and th
 
 A handed-over item has the button **Give back to partition** in the header of its [page](#the-page-of-an-item) and in its row under **Needs you**. It is the web form of [`partition item resume`](items.md#give-a-handed-over-item-back). It is there when the item can be given back (its flow goes on after a handover, and it is not `inactive`) and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. Do [what the reason asks for](handover.md) first.
 
-It asks first and says what happens next: a review of the pull request, which merges it when the review approves, or a new implementation when there is no open one, each with a new budget. **Cancel**, which has the focus, and Escape send nothing. **Give back** sends [one request](read.md#pause-slots-and-giving-back), and the button is locked until the answer. The item leaves **Needs you** once the dispatcher has followed, without a reload.
+It asks first and says what happens next: a review of the pull request, which merges it when the review approves, or a new implementation when there is no open one, each with a new budget. For an item handed over with `workflow_files` or `protected_path` and a pull request it also says that the item will be handed over again while the pull request changes these paths, unless [all protected paths were allowed](#allow-protected-paths). **Cancel**, which has the focus, and Escape send nothing. **Give back** sends [one request](read.md#pause-slots-and-giving-back), and the button is locked until the answer. The item leaves **Needs you** once the dispatcher has followed, without a reload.
 
 A refusal is shown as a sentence, and the app reads the state anew. A sign-in that ended is renewed and the request sent once more. When no answer comes within 30 s, or the connection breaks, the app sends nothing again by itself: look at the state it then shows.
 

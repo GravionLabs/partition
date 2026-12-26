@@ -744,6 +744,97 @@ describe('ItemPage', () => {
     expect(element.querySelectorAll('app-item a[href^="poimen:"]').length).toBeLessThan(2);
   });
 
+  const solving = (handover_code: string) => ({ ...handed(), handover_code });
+  const github = 'https://github.com/acme/shop';
+
+  it.each<[string, string, string]>([
+    ['person_merges', 'Review and merge #57', `${github}/pull/57`],
+    ['protected_path', 'Review and merge #57', `${github}/pull/57`],
+    ['merge_failed', 'Open pull request #57', `${github}/pull/57`],
+    ['conflict_budget_used', 'Solve the conflict in #57', `${github}/pull/57`],
+    ['base_red', 'Open the checks of #57', `${github}/pull/57/checks`],
+    ['budget_used', 'Read the last findings', '/items/acme/shop/42#last-review'],
+    ['session_failed', 'Open the last session', '/items/acme/shop/42#last-session'],
+    ['withdrawn', 'Open issue #42', `${github}/issues/42`],
+    ['report_withheld', 'Open a security advisory', `${github}/security/advisories/new`],
+  ])('has the step of %s as its main action, beside the others', async (code, label, href) => {
+    dispatcher.snapshot = state(16, { items: [solving(code)] });
+    await render();
+
+    const found = actions();
+    expect(found.filter((a) => a.startsWith('*'))).toEqual([`*${label}`]);
+    for (const other of ['Open in poimen', 'Give back to partition', 'Open issue']) {
+      // "Open issue #n" is the main action in place of "Open issue".
+      expect(found).toContain(label.startsWith('Open issue') && other === 'Open issue' ? `*${label}` : other);
+    }
+    // The pull request stays at hand where the main action leads elsewhere.
+    expect(found.includes('Open pull request #57')).toBe(href !== `${github}/pull/57`);
+    const main = [...element.querySelectorAll('hx-page-header .actions a')].find(
+      (a) => a.textContent!.trim() === label,
+    )!;
+    expect(main.getAttribute('href')).toBe(href);
+    const name = main.getAttribute('aria-label')!;
+    expect(name.startsWith(label)).toBe(true);
+    expect(name).toContain('acme/shop');
+    expect(name).toMatch(/57|42/);
+    const leaves = href.startsWith('https://');
+    expect(name.includes('on GitHub (opens in a new tab)')).toBe(leaves);
+    expect(main.getAttribute('target')).toBe(leaves ? '_blank' : null);
+    // Each link is on the page once.
+    const hrefs = [...element.querySelectorAll('hx-page-header a')].map((a) => a.getAttribute('href'));
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+
+  it('gives back a closed pull request as its main action', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+    dispatcher.snapshot = state(16, { items: [solving('pull_closed')] });
+    await render();
+
+    expect(actions()).toEqual([
+      'Open in poimen',
+      '*Give back to partition',
+      'Open pull request #57',
+      'Open issue',
+    ]);
+  });
+
+  it.each(['taken_over', 'no_prompt', 'a_new_code'])('keeps the actions for %s', async (code) => {
+    dispatcher.snapshot = state(16, { items: [solving(code)] });
+    await render();
+
+    expect(actions()).toEqual([
+      '*Open in poimen',
+      'Give back to partition',
+      'Open pull request #57',
+      'Open issue',
+    ]);
+  });
+
+  it.each(['person_merges', 'merge_refused', 'conflict_budget_used', 'checks_timeout'])(
+    'offers the issue for %s where there is no pull request',
+    async (code) => {
+      dispatcher.snapshot = state(16, { items: [{ ...solving(code), pull: undefined }] });
+      await render();
+
+      expect(actions()).toEqual(['*Open issue #42', 'Open in poimen', 'Give back to partition']);
+    },
+  );
+
+  it.each([
+    // The newest review, though a fix ran after it, and else the newest session.
+    ['budget_used', 'job-3'],
+    ['session_failed', 'job-4'],
+  ])('brings the entry that %s names into view', async (code, id) => {
+    dispatcher.snapshot = state(16, { items: [solving(code)] });
+    await render();
+
+    element.querySelector<HTMLAnchorElement>('hx-page-header a[href*="#last-"]')!.click();
+    await settle(1);
+
+    expect(document.activeElement === entry(id) || entry(id).classList.contains('target')).toBe(true);
+    expect([...element.querySelectorAll('.target')]).toEqual([entry(id)]);
+  });
+
   // The first link of the breadcrumb is home, the second the way back.
   const wayBack = () => element.querySelectorAll<HTMLAnchorElement>('hx-breadcrumb a')[1];
 

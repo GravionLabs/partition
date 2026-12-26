@@ -41,6 +41,11 @@ import { WaitsFor } from "../room/waits-for";
 import { dollars, number } from "../room/format";
 import { day, span, timeOfDay } from "../room/time";
 import { poimenLink } from "../room/view";
+import {
+  handoverAction,
+  lastReview,
+  lastSession,
+} from "../room/handover-action";
 import { diagram } from "./diagram";
 import { FlowDiagram } from "./flow-diagram";
 import type { ReadItem } from "../data/read";
@@ -334,6 +339,32 @@ const address = /^(job|event)-\d+$/;
           @for (key of [ref().repo + "#" + ref().number]; track key) {
             <app-hand-over [item]="item()" (takenOver)="taken.set(key)" />
           }
+          @if (action(); as step) {
+            @if (step.kind === "link") {
+              <a
+                hx-button
+                [variant]="main() === 'action' ? 'filled' : 'outlined'"
+                [severity]="main() === 'action' ? 'primary' : 'secondary'"
+                [href]="step.href"
+                target="_blank"
+                rel="noopener noreferrer"
+                [attr.aria-label]="step.name"
+                >{{ step.label }}</a
+              >
+            } @else if (step.kind === "entry") {
+              <a
+                hx-button
+                [variant]="main() === 'action' ? 'filled' : 'outlined'"
+                [severity]="main() === 'action' ? 'primary' : 'secondary'"
+                [routerLink]="[]"
+                queryParamsHandling="preserve"
+                [fragment]="step.fragment"
+                [attr.aria-label]="step.name"
+                (click)="show(step.fragment)"
+                >{{ step.label }}</a
+              >
+            }
+          }
           @if (poimen(); as link) {
             <a
               hx-button
@@ -347,7 +378,10 @@ const address = /^(job|event)-\d+$/;
             >
           }
           @for (key of [ref().repo + "#" + ref().number]; track key) {
-            <app-give-back [item]="stored()" />
+            <app-give-back
+              [item]="stored()"
+              [main]="main() === 'give-back'"
+            />
           }
           @if (itemLogs(); as link) {
             <a
@@ -363,7 +397,7 @@ const address = /^(job|event)-\d+$/;
               >Open logs</a
             >
           }
-          @if (item()?.pull; as pull) {
+          @if (otherPull(); as pull) {
             <a
               hx-button
               [variant]="main() === 'pull' ? 'filled' : 'outlined'"
@@ -374,15 +408,17 @@ const address = /^(job|event)-\d+$/;
               >Open pull request #{{ pull }}</a
             >
           }
-          <a
-            hx-button
-            [variant]="main() === 'issue' ? 'filled' : 'outlined'"
-            [severity]="main() === 'issue' ? 'primary' : 'secondary'"
-            [href]="issueUrl()"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Open issue</a
-          >
+          @if (actionHref() !== issueUrl()) {
+            <a
+              hx-button
+              [variant]="main() === 'issue' ? 'filled' : 'outlined'"
+              [severity]="main() === 'issue' ? 'primary' : 'secondary'"
+              [href]="issueUrl()"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Open issue</a
+            >
+          }
         </div>
       </hx-page-header>
       <div class="facts">
@@ -534,7 +570,7 @@ const address = /^(job|event)-\d+$/;
                   [attr.data-entry]="entry.id"
                   [attr.data-step]="entry.step || null"
                   [class.target]="
-                    entry.id === fragment() ||
+                    entry.id === target() ||
                     (entry.kind === 'session' && entry.step === marked())
                   "
                   tabindex="-1"
@@ -800,10 +836,41 @@ export class ItemPage {
     return viewer && logSearch(viewer, "item", `${repo}#${number}`);
   });
   private readonly handOver = viewChild(HandOver);
+  /** The step that solves the handover, chosen by its code. */
+  protected readonly action = computed(() => {
+    const item = this.item();
+    const step = item && handoverAction(item, this.me);
+    // An item without a review shows its last session; without any there is nothing to open.
+    return step?.kind === "entry" &&
+      this.history.status() === "ready" &&
+      !this.entryOf(step.fragment)
+      ? undefined
+      : step;
+  });
+  protected readonly actionHref = computed(() => {
+    const step = this.action();
+    return step?.kind === "link" ? step.href : undefined;
+  });
+  /** The pull request, when the main action does not lead to it already. */
+  protected readonly otherPull = computed(() => {
+    const pull = this.item()?.pull;
+    return pull && this.actionHref() !== this.pullUrl(pull) ? pull : undefined;
+  });
+  /** The entry the address names, also one it names by what it is. */
+  protected readonly target = computed(() =>
+    this.entryOf(this.fragment() ?? ""),
+  );
   /** The one main action, by the state of the item. */
   protected readonly main = computed(() => {
     if (this.handOver()?.shown()) {
       return "hand-over";
+    }
+    const step = this.action();
+    if (step?.kind === "give_back") {
+      return "give-back";
+    }
+    if (step && step.kind !== "poimen") {
+      return "action";
     }
     if (this.poimen()) {
       return "poimen";
@@ -1033,7 +1100,8 @@ export class ItemPage {
   }
 
   /** Brings an entry into view, in the tab of the timeline, and opens the details it is folded into. */
-  protected show(id: string): boolean {
+  protected show(fragment: string): boolean {
+    const id = this.entryOf(fragment);
     if (!address.test(id)) {
       return false;
     }
@@ -1061,6 +1129,21 @@ export class ItemPage {
       afterNextRender(reveal, { injector: this.injector });
     }
     return true;
+  }
+
+  /**
+   * The id of the entry a fragment names: the last review, else the last session, and the last
+   * session by what they are; every other fragment as it is.
+   */
+  private entryOf(fragment: string): string {
+    if (fragment !== lastReview && fragment !== lastSession) {
+      return fragment;
+    }
+    // The newest first.
+    const sessions = this.entries().filter((e) => e.kind === "session");
+    const review =
+      fragment === lastReview && sessions.find((s) => s.role === "review");
+    return (review || sessions[0])?.id ?? "";
   }
 
   /** Shows the sessions of a step in the timeline: they are marked, and the newest is brought into view. */
