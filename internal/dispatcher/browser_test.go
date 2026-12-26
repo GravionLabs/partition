@@ -1110,7 +1110,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 			&& c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v !== 0))`
 	// Nothing reaches beyond the page, but what scrolls inside a table of values.
 	fits := `document.documentElement.scrollWidth <= 400
-		&& [...document.querySelectorAll('.layout-main, app-repo-table .scroll, app-trend-chart .values')]
+		&& [...document.querySelectorAll('.layout-main, app-repo-table .hx-data-table-scroll, app-trend-chart .values')]
 			.every((n) => n.scrollWidth <= n.clientWidth)
 		&& [...document.querySelectorAll('app-dashboard-page *:not(.read)')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`
