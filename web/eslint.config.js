@@ -57,8 +57,8 @@ export default tseslint.config(
     reason: 'The action of the top bar has the class of Helix App for it, layout-topbar-action',
   }),
   helixAllow({
-    files: ['**/dashboard/repo-table.ts/*.html', '**/room/control-room.ts/*.html'],
+    files: ['**/room/control-room.ts/*.html'],
     rules: ['helix/no-raw-control'],
-    reason: 'The table is not yet hx-data-table, and the headings that fold a list are buttons of their own',
+    reason: 'The headings that fold a list are buttons of their own',
   }),
 );

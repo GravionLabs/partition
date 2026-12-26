@@ -1,5 +1,6 @@
 // GET /v1/open-issues and /v1/open-issue (docs/read.md): the open issues of one
-// repository that partition does not have yet, and the text of one of them.
+// repository that partition does not have yet, and the text of an issue that
+// can be handed over.
 // GitHub is asked for the list when it is asked for, once for requests at the
 // same time, and an answer is kept; for a text it is asked at each request.
 // What partition has is asked of the store for each answer, never kept.
@@ -135,10 +136,9 @@ func (s *Server) openRequest(w http.ResponseWriter, r *http.Request, reader stor
 	return out, true
 }
 
-// hasIssue says which issues of the repository partition has: the items, the
-// proposals, the collecting issues and those of the intake. An issue with the
-// accept label is one of them, at the latest after the next read of the reader.
-func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, labels []string) bool, error) {
+// takenIssue says which issues of the repository take no handover: the items
+// and the collecting issues. Their text is not given.
+func (s *Server) takenIssue(ctx context.Context, q openRequest) (func(number int, labels []string) bool, error) {
 	numbers := map[int]bool{}
 	add := func(found []int, err error) error {
 		for _, n := range found {
@@ -152,6 +152,20 @@ func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, 
 	if err := add(CollectingIssues(ctx, s.store, q.repo)); err != nil {
 		return nil, err
 	}
+	return func(number int, labels []string) bool {
+		return numbers[number] || hasName(labels, config.RefinementLabel)
+	}, nil
+}
+
+// hasIssue says which issues of the repository partition has: those that take
+// no handover, the proposals and those of the intake. An issue with the accept
+// label is one of them, at the latest after the next read of the reader.
+func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, labels []string) bool, error) {
+	taken, err := s.takenIssue(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	numbers := map[int]bool{}
 	log, err := proposalEvents(ctx, s.store)
 	if err != nil {
 		return nil, err
@@ -169,9 +183,9 @@ func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, 
 			numbers[i.Ref.Number] = true
 		}
 	}
-	marked := slices.Concat(q.set.Labels(q.repo).Accepts(), q.set.ProposalLabels(q.repo), []string{config.RefinementLabel})
+	marked := slices.Concat(q.set.Labels(q.repo).Accepts(), q.set.ProposalLabels(q.repo))
 	return func(number int, labels []string) bool {
-		return numbers[number] || slices.ContainsFunc(labels, func(l string) bool { return hasName(marked, l) })
+		return taken(number, labels) || numbers[number] || slices.ContainsFunc(labels, func(l string) bool { return hasName(marked, l) })
 	}, nil
 }
 
@@ -248,12 +262,14 @@ func (s *Server) writeOpenIssue(w http.ResponseWriter, r *http.Request, reader s
 		q.refuse(http.StatusBadGateway, protocol.RefusedGitHubRead)
 		return
 	}
-	has, err := s.hasIssue(r.Context(), q)
+	// A proposal and an issue of the intake are handed over too, so their text
+	// is given, though the list leaves them out.
+	taken, err := s.takenIssue(r.Context(), q)
 	if err != nil {
 		s.internal(w, r, err)
 		return
 	}
-	if has(number, labels) {
+	if taken(number, labels) {
 		q.refuse(http.StatusNotFound, protocol.RefusedNoIssue)
 		return
 	}

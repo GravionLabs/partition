@@ -422,12 +422,12 @@ describe('the dashboard', () => {
       'The cost is a lower bound: it is known for 5 of 6 sessions. ' +
       'The share of slots in use is an estimate: it is worked out with ' +
       'the slots of the last registration of each worker';
-    expect(note()).toContain(`${start}. Today counts up to now. Figures from `);
+    expect(note()).toContain(`${start}. Today counts up to when the figures were read. Figures from `);
 
     await select('repo', 'acme/app');
     expect(note()).toContain(
       `${start}, and counts the sessions of this repository only. ` +
-        'Today counts up to now. Figures from ',
+        'Today counts up to when the figures were read. Figures from ',
     );
   });
 
@@ -566,6 +566,42 @@ describe('the dashboard', () => {
     header('Waiting').click();
     await settle();
     expect(names()).toEqual(['acme/shop', 'acme/app']);
+  });
+
+  it('shows the figures per repository in the data table of the library', async () => {
+    await render();
+    const table = page().querySelector('app-repo-table hx-data-table')!;
+    expect(table.querySelector('caption')!.textContent!.trim()).toBe('Figures per repository');
+    expect(table.querySelectorAll('thead .hx-data-table-sort')).toHaveLength(10);
+    expect([...table.querySelectorAll('tbody th')].map((c) => c.getAttribute('scope'))).toEqual([
+      'row',
+      'row',
+    ]);
+  });
+
+  it('turns a sorted column around again and again, and never leaves it unsorted', async () => {
+    await render();
+    const sorted = () => header('Merged').parentElement!.getAttribute('aria-sort');
+    const seen: (string | null)[] = [];
+    for (let i = 0; i < 4; i++) {
+      header('Merged').click();
+      await settle();
+      seen.push(sorted());
+    }
+    expect(seen).toEqual(['descending', 'ascending', 'descending', 'ascending']);
+    expect(names()).toEqual(['acme/app', 'acme/shop']);
+    for (let i = 0; i < 3; i++) {
+      header('Repository').click();
+      await settle();
+    }
+    expect(header('Repository').parentElement!.getAttribute('aria-sort')).toBe('ascending');
+  });
+
+  it('sets the filter by the name of a repository', async () => {
+    await render();
+    page().querySelector<HTMLElement>('app-repo-table tbody th button')!.click();
+    await settle(1);
+    expect(TestBed.inject(Router).url).toContain('repo=acme%2Fapp');
   });
 
   it('sets the filter by a row of the table', async () => {
@@ -1028,11 +1064,29 @@ describe('the dashboard', () => {
     await render('/dashboard?days=30&repo=acme/shop');
     const queries = asked('/v1/report');
     const { current, before } = ranges(Date.now(), 30);
-    // The current period ends now, not at midnight: what is still red is counted up to now.
+    // The same periods as for the totals, so that the dispatcher reads each once.
     expect(queries.map((q) => [q.get('since'), q.get('until'), q.get('repo')])).toEqual([
-      [current.since, expect.stringMatching(/^2026-12-22T10:00:00/), 'acme/shop'],
+      [current.since, current.until, 'acme/shop'],
       [before.since, before.until, 'acme/shop'],
     ]);
+  });
+
+  it('says of when the oldest figures on the page are', async () => {
+    const readAt = () => page().querySelector('.note time')!.getAttribute('datetime');
+    const at = (minute: number) => `2026-12-22T09:5${minute}:00Z`;
+    dispatcher.trends = { ...dispatcher.trends, read_at: at(9) };
+    dispatcher.figures = { ...dispatcher.figures, read_at: at(8) };
+    dispatcher.earlier = { ...dispatcher.earlier!, read_at: at(7) };
+    dispatcher.report = { ...report(), read_at: at(6) };
+    dispatcher.earlierReport = { ...report(), read_at: '2026-12-22T09:55:00.5Z' };
+    await render();
+    expect(readAt()).toBe('2026-12-22T09:55:00.5Z');
+
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    dispatcher.earlier = { ...dispatcher.earlier!, read_at: at(0) };
+    await render();
+    expect(readAt()).toBe(at(0));
   });
 
   it('shows skeletons until the report is read, with the text for screen readers', async () => {

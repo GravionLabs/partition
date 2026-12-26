@@ -403,11 +403,31 @@ Once an hour, and when it stops, it also appends the calls since the last such r
 
 ## The close
 
-With `--close-issues` on for a repository ([configuration.md](configuration.md)) a merge by the dispatcher closes the issue of the item, and so does the merge by a person of a pull request the dispatcher left to them for its [workflow files](#workflow-files). GitHub does that itself only for a merge into the default branch.
+With `--close-issues` on for a repository ([configuration.md](configuration.md)) the merge of the pull request of an item closes its issue, whoever merged it and in whatever step the item was. GitHub does that itself only for a merge into the default branch.
+
+The close is asked for at the first event of a merge in the log, `pull_request.merged` or `item.merge_done`, so once, in either order; a merge that was seen before, also before the setting was on, asks nothing. In a handover every pull request of the item counts, in a step before only the one its flow follows. The issue stays open when the pull request was not merged into the base of the item, when the merge came before the issue was accepted for the first time, when the issue was taken back before the merge and not accepted again, and when the merge was taken back. A person who opens the issue again keeps it open.
 
 `Close(item, pull)` reads the issue and leaves it alone when it is closed already, gone or transferred. Else it writes one comment that names the pull request, then closes the issue as completed. The comment starts with the mark `<!-- partition: closed by #<pr> -->`; a repeat after a failed close finds it and writes no second one. Both reads are conditional.
 
 After the close the reader reads this repository once, items and pull requests, so an issue that waited only for this one is accepted without waiting for the interval. The reaction loop does not wait for that read. Closes before the read begins share it, and the interval goes on as before. During a rate limit nothing is read; the read after the reset covers it. Each such read is logged as `reading at once`, and its calls are in the counts.
+
+### The workflow of partition's own repository
+
+The repository of partition has a second path, a net below this one: [`release-branch.yml`](../.github/workflows/release-branch.yml). `partition dispatch` neither installs nor needs it. On every push to `release/next` it runs the shared action `close-merged-issues` with the `GITHUB_TOKEN` of the run, which may read contents and pull requests and write issues. It creates and changes no pull request.
+
+| | The dispatcher closes | The workflow closes |
+| :--- | :--- | :--- |
+| Which issues | the issue of the item | every open issue that `Closes`, `Fixes` or `Resolves #<n>` names, in a pull request merged into `release/next` since it left `main` or in a line below the subject of its commits |
+| After whose merge | its own, and a person's of the pull request of the item | any, also while the dispatcher is stopped |
+| Parents | none | a parent labeled `pbi` or `feature` once all its sub-issues are closed, repeating upwards, never an `epic`; the criteria of the parent are not read |
+| Comment | the one above | `` Merged into `release/next` in #<pr>, ships with <milestone>. ``, once, also on an issue that is closed as completed already |
+| Milestone | none | a PBI or Bug gets the open milestone with the lowest `M<nnn>` number, in place of another open one; a closed one is kept |
+
+An issue the dispatcher closed stays closed and gets no second comment of the dispatcher, and at most one of the workflow. The workflow also removes the label `merged`. It leaves alone pull requests and issues closed as not planned.
+
+An issue that is reopened while the pull request that names it is merged into `release/next` and not into `main` is closed again by the next push. Take the line out of the body of that pull request; a line in a commit message stays until the branch is merged into `main`.
+
+Runs go one after the other and none is canceled (`queue: max`, at most 100 waiting). It can be started by hand, by default with `dry-run`, which only prints what it would close: `gh workflow run release-branch.yml --ref release/next`. GitHub offers that once the file is on `main`.
 
 ## The branch of a merged pull request
 

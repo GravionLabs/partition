@@ -68,8 +68,8 @@ func TestEveryVersionHandsOverAPullRequestThatChangesWorkflowFiles(t *testing.T)
 			e.mergeByHand()
 			step, closes := flow.StepMerged, []string{ref(7).String() + " #12"}
 			if f.Version() < 3 {
-				// Their handover is final.
-				step, closes = flow.StepHandover, nil
+				// Their handover is final; the issue is closed all the same.
+				step = flow.StepHandover
 			}
 			if e.step() != step || !slices.Equal(e.closes(), closes) {
 				t.Errorf("after the merge: step %s, closes %q; want %s, %q", e.step(), e.closes(), step, closes)
@@ -114,8 +114,8 @@ func TestTheMergeAsksWhetherAPersonHasToDoIt(t *testing.T) {
 	}
 }
 
-// Only the merge the dispatcher left to a person closes the issue.
-func TestTheCloseAfterAPersonFollowsOnlyTheRefusal(t *testing.T) {
+// What the merge of a person closes after a pull request was left to them.
+func TestTheCloseAfterAPersonInAHandover(t *testing.T) {
 	t.Run("the setting is off", func(t *testing.T) {
 		e := newReactEnv(t, ReactorOptions{})
 		e.leftToAPerson()
@@ -134,7 +134,21 @@ func TestTheCloseAfterAPersonFollowsOnlyTheRefusal(t *testing.T) {
 			t.Errorf("step %s, closes %q", e.step(), e.closes())
 		}
 	})
-	t.Run("another pull request was merged", func(t *testing.T) {
+	t.Run("the issue was taken back and accepted again", func(t *testing.T) {
+		e, _ := closing(t)
+		e.leftToAPerson()
+		e.withdraw()
+		e.react()
+		if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+			t.Fatal(err)
+		}
+		e.react()
+		e.mergeByHand()
+		if got := e.closes(); !slices.Equal(got, []string{ref(7).String() + " #12"}) {
+			t.Errorf("step %s, closes %q", e.step(), got)
+		}
+	})
+	t.Run("another pull request of the item was merged", func(t *testing.T) {
 		e, _ := closing(t)
 		e.leftToAPerson()
 		if err := e.host.Push(e.ctx, ref(7), 13, headB, "by-hand"); err != nil {
@@ -144,7 +158,7 @@ func TestTheCloseAfterAPersonFollowsOnlyTheRefusal(t *testing.T) {
 			t.Fatal(err)
 		}
 		e.react()
-		if e.step() != flow.StepMerged || len(e.closes()) != 0 {
+		if e.step() != flow.StepMerged || !slices.Equal(e.closes(), []string{ref(7).String() + " #13"}) {
 			t.Errorf("step %s, closes %q", e.step(), e.closes())
 		}
 	})

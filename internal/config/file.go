@@ -145,8 +145,9 @@ type Repo struct {
 	AcceptLabel *string `yaml:"accept_label" json:"accept_label"`
 	// SkipLabels replaces github.skip_labels.
 	SkipLabels []string `yaml:"skip_labels" json:"skip_labels"`
-	// CloseIssues makes a merge by the dispatcher close the issue. GitHub does
-	// it itself only when Base is the default branch.
+	// CloseIssues makes the merge of the pull request of an item, whoever
+	// merged it, close the issue. GitHub does it itself only when Base is the
+	// default branch.
 	CloseIssues bool `yaml:"close_issues" json:"close_issues"`
 	// DeleteBranches makes the dispatcher delete the branch of a merged pull
 	// request of an item; nil is true.
@@ -1139,7 +1140,7 @@ func (f *File) Base(repo string) string {
 	return f.Repos[i].Base
 }
 
-// CloseIssues reports whether a merge by the dispatcher closes the issue in a
+// CloseIssues reports whether a merge closes the issue of its item in a
 // repository; false for one that is not listed.
 func (f *File) CloseIssues(repo string) bool {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })

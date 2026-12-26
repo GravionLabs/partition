@@ -414,6 +414,8 @@ type PullState struct {
 	Checks string
 	// BaseChecks is the same for the head commit of the base branch.
 	BaseChecks string
+	// BaseRef is the name of the base branch.
+	BaseRef string
 	// ChangedFiles is the number of files the pull request changes.
 	ChangedFiles int
 }
