@@ -6700,5 +6700,78 @@
         }
       }
     ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "merge",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "pull": 12,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "deadline": "2030-01-02T11:00:00Z"
+      }
+    },
+    "name": "a move of the base is not followed: the item waits for its checks",
+    "steps": [
+      {
+        "decision": {
+          "step": "merge"
+        },
+        "event": {
+          "position": 401,
+          "source": "dispatcher",
+          "key": "base_moved/GravionLabs/sandbox#7/14",
+          "type": "item.base_moved",
+          "time": "2030-01-02T10:30:00Z",
+          "payload": {
+            "merged": 14,
+            "base_ref": "main"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request": 403,
+            "deadline": "2030-01-02T11:00:00Z"
+          },
+          "actions": [
+            {
+              "kind": "merge",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "method": "squash",
+              "protected": {}
+            }
+          ]
+        },
+        "event": {
+          "position": 403,
+          "source": "dispatcher",
+          "key": "checks/403",
+          "type": "checks.completed",
+          "time": "2030-01-02T10:30:00Z",
+          "payload": {
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "conclusion": "failure"
+          }
+        }
+      }
+    ]
   }
 ]

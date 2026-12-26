@@ -418,7 +418,8 @@ func (r *Reactor) Run(ctx context.Context) {
 // ProcessAll fires the timers that are due, reports the flaky checks, the
 // red dependency updates and the dependency alerts and
 // starts or drops the tasks of red bases, starts the sessions of conflicting
-// release pull requests, starts the tasks whose rhythm is due, the planning
+// release pull requests, notes for the items that wait for their checks that
+// their base has moved, starts the tasks whose rhythm is due, the planning
 // tasks that are asked for, the refine runs that are due and the tasks of the
 // refine runs and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
@@ -448,7 +449,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

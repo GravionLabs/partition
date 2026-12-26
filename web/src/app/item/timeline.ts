@@ -85,6 +85,7 @@ export const bookkeeping: ReadonlySet<string> = new Set([
   'item.claim_released',
   'item.pull_read_requested',
   'item.pull_read',
+  'item.base_moved',
   'partition.quota',
   'github.calls',
   // Of the collecting issue of a refine run, which is no item.
