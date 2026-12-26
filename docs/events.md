@@ -4,7 +4,7 @@ Every event type partition writes into the event log ([store](store.md)): its so
 
 Every event a reader may see is also on the event stream and the page of its item ([read side](read.md#data-of-an-event)); "Read by" names the code that acts on a type or computes from it. The read side, the web app and the log viewer show the others too, the report counts every type and a proposal may name any event as evidence: they are not named for that.
 
-In that column "take-over" stands for [`partition item take`](running.md#take-an-item-over), [`partition item resume`](running.md#give-a-handed-over-item-back) and the same in the web app, "revert" for [`partition item revert`](github-app.md#taking-a-merge-back), "releases" for the [faults of releases](github-app.md#faults-of-releases), and observe, learn and acceptance tasks for what their start reads. The other references: [endpoints](endpoints.md) and [MCP tools](mcp-tools.md).
+In that column "take-over" stands for [`partition item take`](items.md#take-an-item-over), [`partition item resume`](items.md#give-a-handed-over-item-back) and the same in the web app, "revert" for [`partition item revert`](github-app.md#taking-a-merge-back), "releases" for the [faults of releases](github-app.md#faults-of-releases), and observe, learn and acceptance tasks for what their start reads. The other references: [endpoints](endpoints.md) and [MCP tools](mcp-tools.md).
 
 ## Items, pull requests and repositories
 
@@ -84,8 +84,8 @@ Source `dispatcher`.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `item.resumed` | `dispatcher` | `resume/<item>/<processed position>`, so once per handover | `by`, `owner`, `via` | [`partition item resume`](running.md#give-a-handed-over-item-back) and `POST /v1/give-back` | flow `default` from v3; take-over |
-| `item.taken_over` | `dispatcher` | `take/<item>/<processed position>` | `by`, `owner`, `via` | [`partition item take`](running.md#take-an-item-over) and `POST /v1/take-over` | flow `default` from v7; the reactor, take-over |
+| `item.resumed` | `dispatcher` | `resume/<item>/<processed position>`, so once per handover | `by`, `owner`, `via` | [`partition item resume`](items.md#give-a-handed-over-item-back) and `POST /v1/give-back` | flow `default` from v3; take-over |
+| `item.taken_over` | `dispatcher` | `take/<item>/<processed position>` | `by`, `owner`, `via` | [`partition item take`](items.md#take-an-item-over) and `POST /v1/take-over` | flow `default` from v7; the reactor, take-over |
 | `item.paths_allowed` | `dispatcher` | `allowed-paths/<item>/<position of the last event of the item>` | `by`, `via`, `body_sha256` (of the accepted text it holds for), `at` | [`POST /v1/allowed-paths`](read.md#allow-an-issue-protected-paths) | flow `default` from v14; the reactor before a merge, `partition item show`, web app |
 | `item.paths_disallowed` | `dispatcher` | as `item.paths_allowed` | as `item.paths_allowed` | [`POST /v1/allowed-paths`](read.md#allow-an-issue-protected-paths) | the reactor before a merge, `partition item show`, web app |
 | `item.reverted` | `dispatcher` | `reverted/<item>/<revert pull request>` | `pull`, `commit`, `revert_pull`, `reason`, `by` | [`partition item revert`](github-app.md#taking-a-merge-back) | the reactor, releases, revert, acceptance tasks, report, web app |
@@ -170,7 +170,7 @@ Source `dispatcher`, events of no item.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `instance.idle_started` | `dispatcher` | `instance.idle_started/<start of the quiet time>` | `since`, `session` (the last lease before it, 0 without one), `repo` and `number` of the item that holds up the most, `holds_most` (the repository whose items hold up the most released issues) | the dispatcher, when the [instance is idle](running.md#idle-instance) | the state, the notifier, report |
+| `instance.idle_started` | `dispatcher` | `instance.idle_started/<start of the quiet time>` | `since`, `session` (the last lease before it, 0 without one), `repo` and `number` of the item that holds up the most, `holds_most` (the repository whose items hold up the most released issues) | the dispatcher, when the [instance is idle](watching.md#idle-instance) | the state, the notifier, report |
 | `instance.idle_ended` | `dispatcher` | `instance.idle_ended/<start of the quiet time>` | `since` | the dispatcher, when it is idle no longer | the state, report |
 
 ## What the reactions of a repository record
@@ -228,7 +228,7 @@ Source `dispatcher`, events of no item.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `backup.started` | `dispatcher` | `backup/<random>/started` | none | [`partition db backup`](running.md#back-up-the-database) and the dispatcher in an [exchange](running.md#exchange-the-running-dispatcher) with missing migrations, before [`backup.command`](configuration.md#backup) runs | nothing, it is only shown |
+| `backup.started` | `dispatcher` | `backup/<random>/started` | none | [`partition db backup`](updating.md#back-up-the-database) and the dispatcher in an [exchange](updating.md#exchange-the-running-dispatcher) with missing migrations, before [`backup.command`](configuration.md#backup) runs | nothing, it is only shown |
 | `backup.finished` | `dispatcher` | `backup/<random of the start>/finished` | `result` (`done` or `failed`), `why` (`timed_out` or `interrupted`), `duration_ms` | as `backup.started`, at every end of the command | the store, for the last good backup of the [state](read.md#backups) |
 | `dispatcher.started` | `dispatcher` | `dispatcher_started/<random>` | `version`, `release_repos` | every start of a dispatcher, and a change of the repositories with a release section | the dispatcher itself, proposals, `partition release start` |
 | `user.grant_revoked` | `dispatcher` | `rights/<user>/<position of the event of a right before>` | `user`, `repo`, `by` | [`partition user revoke`](running.md#take-a-right-away) | the store, to say that a grant was revoked already |
@@ -238,11 +238,11 @@ Source `dispatcher`, events of no item.
 | `worker.added` | `dispatcher` | `worker/<worker id>/<position>` | `user`, `worker`, `worker_id`, `by`, `via` | [`POST /v1/workers`](read.md#add-and-remove-workers) of the web listener | the store, for the key of the next one |
 | `worker.token_replaced` | `dispatcher` | as `worker.added` | as `worker.added` | as `worker.added`, for a new token | the store, for the key of the next one |
 | `worker.removed` | `dispatcher` | as `worker.added` | as `worker.added` | as `worker.added`, for a removal | the store, for the key of the next one |
-| `worker.slots_limited` | `dispatcher` | `slots/<worker id>/<position>` | `user`, `worker`, `worker_id`, `limit`, `until`, `by`, `via` | [`partition slots`](running.md#limit-the-slots-of-a-worker) and `POST /v1/slots` | the store, read side |
-| `worker.slots_unlimited` | `dispatcher` | `slots/<worker id>/<position>` | as `worker.slots_limited` | a person who removes a limit: [`partition slots`](running.md#limit-the-slots-of-a-worker) or `POST /v1/slots`; a person who removes a worker with a limit: `POST /v1/workers` | the store, read side |
-| `dispatch.paused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `kind` (`new_items`; absent for everything), `reason`, `by`, `via` | [`partition pause`](running.md) and `POST /v1/pause` | the store, the reactor, read side |
+| `worker.slots_limited` | `dispatcher` | `slots/<worker id>/<position>` | `user`, `worker`, `worker_id`, `limit`, `until`, `by`, `via` | [`partition slots`](queue.md#limit-the-slots-of-a-worker) and `POST /v1/slots` | the store, read side |
+| `worker.slots_unlimited` | `dispatcher` | `slots/<worker id>/<position>` | as `worker.slots_limited` | a person who removes a limit: [`partition slots`](queue.md#limit-the-slots-of-a-worker) or `POST /v1/slots`; a person who removes a worker with a limit: `POST /v1/workers` | the store, read side |
+| `dispatch.paused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `kind` (`new_items`; absent for everything), `reason`, `by`, `via` | [`partition pause`](queue.md) and `POST /v1/pause` | the store, the reactor, read side |
 | `dispatch.unpaused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `by`, `via` | `partition unpause` and `POST /v1/unpause` | the store, the reactor, read side |
-| `priority.changed` | `dispatcher` | `priority/<repo>/<number>/<position>` | `repo`, `number`, `old`, `new`, `by`, `via`, `reason` | [`partition priority`](running.md#priority-of-an-issue), `POST /v1/priority`, and the end of a priority at a merge or close | the store, read side |
+| `priority.changed` | `dispatcher` | `priority/<repo>/<number>/<position>` | `repo`, `number`, `old`, `new`, `by`, `via`, `reason` | [`partition priority`](queue.md#priority-of-an-issue), `POST /v1/priority`, and the end of a priority at a merge or close | the store, read side |
 | `setting.changed` | `dispatcher` | `setting/<position>` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `by` | a change of a [setting](store.md#settings) | the store, workers' settings, read side |
 
 ## Measurements and the demo

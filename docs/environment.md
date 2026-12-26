@@ -9,8 +9,8 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | `PARTITION_DATABASE_URL` | `dispatch` and the commands that use the database: [`store.go`](../cmd/partition/store.go) | the URL of the database; [commands](commands.md) lists who needs it |
 | `PARTITION_GITHUB_APP_ID` | `dispatch` and `repo check`: [`config.go`](../internal/config/config.go) | the App ID of the GitHub App; comes before `github.app_id` |
 | `PARTITION_GITHUB_APP_KEY_FILE` | `dispatch` and `repo check`: [`config.go`](../internal/config/config.go) | the file of the private key; comes before `github.app_key_file` |
-| `PARTITION_SERVICE` | `dispatch` and `worker`: [`service.go`](../internal/restart/service.go) | the service a unit runs them as, set in the [unit files](running.md#run-as-services) |
-| `PARTITION_EXCHANGE_STOPPED` | `dispatch`: [`exchange.go`](../cmd/partition/exchange.go) | set by the dispatcher for the process it [exchanges](running.md#exchange-the-running-dispatcher) itself for; not for a person |
+| `PARTITION_SERVICE` | `dispatch` and `worker`: [`service.go`](../internal/restart/service.go) | the service a unit runs them as, set in the [unit files](services.md#run-as-services) |
+| `PARTITION_EXCHANGE_STOPPED` | `dispatch`: [`exchange.go`](../cmd/partition/exchange.go) | set by the dispatcher for the process it [exchanges](updating.md#exchange-the-running-dispatcher) itself for; not for a person |
 
 ## A session of a worker
 
@@ -72,7 +72,7 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | `PARTITION_TEST_DATABASE_URL` | the database tests: [`storetest.go`](../internal/store/storetest/storetest.go) | a Postgres 18 for the tests; `verify.sh` sets it |
 | `PARTITION_TEST_FULL` | the tests of the flows: [`flow_test.go`](../internal/flow/flow_test.go) | `1` runs the random runs of older versions too |
 | `PARTITION_STORETEST_CHILD` | the tests of `storetest`: [`storetest_test.go`](../internal/store/storetest/storetest_test.go) | set by a test for the process it starts |
-| `PARTITION_TURN_FILE` | the [heavy tests of `deploy`](running.md#heavy-tests-take-turns): [`turn.go`](../internal/turn/turn.go), [`screenshots.sh`](../scripts/screenshots.sh) | the file the turn is a lock on, default `/tmp/partition-deploy.lock`; for tests |
+| `PARTITION_TURN_FILE` | the [heavy tests of `deploy`](gate.md#heavy-tests-take-turns): [`turn.go`](../internal/turn/turn.go), [`screenshots.sh`](../scripts/screenshots.sh) | the file the turn is a lock on, default `/tmp/partition-deploy.lock`; for tests |
 | `PARTITION_TURN_HELD` | `screenshots.sh`: [`screenshots.sh`](../scripts/screenshots.sh) | set by a caller that holds the turn, so the script takes none; the demo test sets it |
 | `PARTITION_STANDIN` | the sign-in test of `deploy`: [`keycloak_standin_test.go`](../deploy/keycloak_standin_test.go) | `1` runs it against a stand-in provider |
 | `PARTITION_SCREENSHOTS` | the browser tests: [`browser.go`](../internal/browsertest/browser.go) | a folder that gets a picture of each page |

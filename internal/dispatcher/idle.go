@@ -1,4 +1,4 @@
-// The idle instance (docs/running.md#idle-instance): nothing runs, workers have
+// The idle instance (docs/watching.md#idle-instance): nothing runs, workers have
 // free slots, and what is released waits for a person or for a blocker. The
 // dispatcher looks with its expiry, records the begin and the end in the log,
 // and names in the state what holds up the most.

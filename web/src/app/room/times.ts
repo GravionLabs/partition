@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { HxPanel } from '@gravionlabs/helix-ui';
 import type { ReadTotals } from '../data/read';
 
-/** The three times of a delivery, as both pages name them (docs/running.md). */
+/** The three times of a delivery, as both pages name them (docs/web-app.md). */
 export const timeNames = {
   lead: 'Accepted to merged',
   wait: 'Waited for start',

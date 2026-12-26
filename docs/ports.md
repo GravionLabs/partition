@@ -20,7 +20,7 @@ Every listener of partition and of what the compose files run beside it, with th
 
 ## Of the binary
 
-Without a compose file the dispatcher listens where its flags say. They have no default, and an address of every interface is refused. The [user units](running.md#run-as-services) take `--listen` from `PARTITION_LISTEN` of their environment file.
+Without a compose file the dispatcher listens where its flags say. They have no default, and an address of every interface is refused. The [user units](services.md#run-as-services) take `--listen` from `PARTITION_LISTEN` of their environment file.
 
 | Flag of `partition dispatch` | Serves | Default |
 | :-- | :-- | :-- |

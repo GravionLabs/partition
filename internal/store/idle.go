@@ -1,4 +1,4 @@
-// The idle time of the instance (docs/running.md#idle-instance): its two
+// The idle time of the instance (docs/watching.md#idle-instance): its two
 // events and what the dispatcher asks about sessions to judge it.
 
 package store

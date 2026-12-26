@@ -92,7 +92,7 @@ partition recognizes what it wrote, and what a person accepted, by HTML comments
 | `<!-- partition:code-scanning batch=<time> -->` | body of an issue | the [issue of code scanning alerts](github-app.md#code-scanning-alerts), found again after a stop |
 | `<!-- partition:release-closed -->` | comment on a release pull request | why partition closed it |
 | `<!-- partition: <event key> -->` | comment on a release pull request | a [conflict](flow.md#a-conflicting-release-pull-request) a person is asked about |
-| `<!-- partition: withdrawal of v<version> -->` | body of an issue or comment | the [withdrawal of a release](running.md#withdraw-a-release) |
+| `<!-- partition: withdrawal of v<version> -->` | body of an issue or comment | the [withdrawal of a release](releases.md#withdraw-a-release) |
 | `<!-- partition: withdrawn -->` | text of a release | `partition update` refuses the release |
 | `<!-- partition: end of the withdrawal -->` | text of a release | the end of the note of a withdrawal |
 

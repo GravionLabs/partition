@@ -81,7 +81,7 @@ function oldestFirst<T extends { since?: string }>(rows: T[]): T[] {
 
 /**
  * Every kind of thing that waits for a person, in the order of the list; a new
- * one is one entry here (docs/running.md, "Web app").
+ * one is one entry here (docs/web-app.md, "Web app").
  */
 const kinds: Kind[] = [
   {
