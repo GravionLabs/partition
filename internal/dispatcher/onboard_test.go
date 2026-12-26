@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -243,5 +244,19 @@ func TestPlanOnboardAnswersTheLinesAFileCanAnswer(t *testing.T) {
 		if _, err := plan(f); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// missingPulls knows no pull request.
+type missingPulls struct{}
+
+func (missingPulls) PullText(context.Context, string, int) (events.PullText, error) {
+	return events.PullText{}, fmt.Errorf("read: %w", github.ErrNotFound)
+}
+
+func TestAnOnboardPullRequestThatIsNotThereIsSaidOnce(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured, Onboard: missingPulls{}})
+	if _, out := e.onboard(events.PullText{}); !strings.Contains(out, "there is no such pull request") {
+		t.Errorf("%s", out)
 	}
 }

@@ -181,7 +181,7 @@ partition settings repo off acme/shop --by alice
 partition settings repo remove acme/shop --by alice                               # takes it out of the store
 ```
 
-A repository that is switched off accepts no new item and starts no new task; its items in work go on. An item keeps the user and base of its acceptance when they change: a [pull request of the item](github-app.md) is one into that base.
+A repository that is switched off accepts no new item and starts no new task, but for an [`onboard`](flow.md#onboarding-a-repository) task a person starts, which gets it ready; its items in work go on. An item keeps the user and base of its acceptance when they change: a [pull request of the item](github-app.md) is one into that base.
 
 `settings repo remove` takes a repository out of the store, so it is in no list any more. It is refused while the repository is switched on or has an issue, a task or a release in work, and the answer names what is open. An item that is merged, or handed over with its issue closed, is not in work; one that is handed over with an open issue is. The removal is an event with who made it and the value before; the events, merged items and figures of the repository stay, and so do the grants of its users and the clones on the machines of the workers. The repository can be added again and starts switched off. A route or section of `partition.yaml` that still names it is reported and does not stop the dispatcher.
 

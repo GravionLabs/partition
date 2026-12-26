@@ -18,6 +18,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -191,11 +192,16 @@ func (r *Reactor) checkOnboard(ctx context.Context, task store.UncheckedTask, ke
 			number = p.Result.Number
 		}
 	}
-	text, err := r.onboardHost.PullText(ctx, ref.Repo, number)
-	if err != nil {
+	checked := onboardChecked{Pull: number}
+	switch text, err := r.onboardHost.PullText(ctx, ref.Repo, number); {
+	case errors.Is(err, github.ErrNotFound):
+		// Asking again would not find it either.
+		checked.Problems = []string{"there is no such pull request"}
+	case err != nil:
 		return err
+	default:
+		checked.Problems = onboardProblems(text, "agent/"+ref.Name(), policy.Base, request.Lines)
 	}
-	checked := onboardChecked{Pull: number, Problems: onboardProblems(text, "agent/"+ref.Name(), policy.Base, request.Lines)}
 	if len(checked.Problems) > 0 {
 		r.log.Warn("the pull request of an onboard task is not as asked", "item", ref.String(), "pull", number,
 			"problems", strings.Join(checked.Problems, "; "))
