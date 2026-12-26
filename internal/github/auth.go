@@ -77,14 +77,18 @@ const (
 	// scopeActions writes Actions and nothing else: the start of a candidate
 	// workflow.
 	scopeActions
+	// scopeSettings may write contents and nothing else; it writes nothing.
+	// GitHub shows the merge settings of a repository to no lesser token.
+	scopeSettings
 )
 
 // writes are the write permissions of a scope; a token of the scope asks for
 // them alone.
 var writes = map[scope][]string{
-	scopeIssues:  {"issues"},
-	scopeMerge:   {"contents", "pull_requests"},
-	scopeActions: {"actions"},
+	scopeIssues:   {"issues"},
+	scopeMerge:    {"contents", "pull_requests"},
+	scopeActions:  {"actions"},
+	scopeSettings: {"contents"},
 }
 
 // errNoActionsWrite names the right a start of a workflow needs.
@@ -98,6 +102,10 @@ func tokenKey(repo string, s scope) string {
 	}
 	return key
 }
+
+// errNoSettingsRight says that the installation gives no token of
+// scopeSettings.
+var errNoSettingsRight = errors.New("the app has no permission Contents: write")
 
 // token returns an installation token limited to the repository and to read
 // permissions, or to the write permissions of the scope, and mints a new one
@@ -139,6 +147,9 @@ func (c *Client) token(ctx context.Context, repo string, s scope) (string, error
 		permissions = map[string]string{}
 		for _, p := range writes[s] {
 			if installation.Permissions[p] != "write" {
+				if s == scopeSettings {
+					return "", fmt.Errorf("github: %w on %s", errNoSettingsRight, repo)
+				}
 				if p == "actions" {
 					return "", fmt.Errorf("github: %w on %s", errNoActionsWrite, repo)
 				}

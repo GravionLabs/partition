@@ -21,6 +21,7 @@ type repoFake struct {
 	files        map[string]string
 	exists       bool
 	granted      bool
+	merge        github.MergeSettings
 	// fail answers a read by its name with an error.
 	fail map[string]error
 }
@@ -34,6 +35,7 @@ func newRepoFake() *repoFake {
 		labels: []string{"ready", "agent:handover", "partition:proposal"}, checks: 1,
 		files:  map[string]string{"AGENTS.md": "The gate is `make verify`.\n"},
 		exists: true, granted: true, fail: map[string]error{},
+		merge: github.MergeSettings{DefaultBranch: "main", DeleteBranchOnMerge: new(bool)},
 	}
 }
 
@@ -42,6 +44,9 @@ func (f *repoFake) Installation(context.Context, string) (github.Installation, e
 }
 func (f *repoFake) BranchHead(context.Context, string, string) (string, error) {
 	return "abc", f.fail["base"]
+}
+func (f *repoFake) MergeSettings(context.Context, string) (github.MergeSettings, error) {
+	return f.merge, f.fail["merge"]
 }
 func (f *repoFake) Labels(context.Context, string) ([]string, error) {
 	return f.labels, f.fail["labels"]
@@ -342,6 +347,38 @@ func TestTheLabelsPartitionWritesFollowTheFeatures(t *testing.T) {
 	repo.OldLabelsEnded = true
 	if l := state(t, f.list(repo), lineWritten); l.Reason != "missing: partition:proposal" {
 		t.Errorf("%+v", l)
+	}
+}
+
+func TestTheAdviceAboutABaseThatAMergeDeletes(t *testing.T) {
+	t.Parallel()
+	on, off := true, false
+	for name, c := range map[string]struct {
+		base   string
+		change func(*repoFake)
+		want   string
+	}{
+		"deletes, another base":       {"release/next", func(f *repoFake) { f.merge.DeleteBranchOnMerge = &on }, CheckNo},
+		"keeps, another base":         {"release/next", func(f *repoFake) { f.merge.DeleteBranchOnMerge = &off }, CheckYes},
+		"deletes, the default branch": {"main", func(f *repoFake) { f.merge.DeleteBranchOnMerge = &on }, CheckYes},
+		"not named, default branch":   {"main", func(f *repoFake) { f.merge.DeleteBranchOnMerge = nil }, CheckYes},
+		"not named, another base":     {"release/next", func(f *repoFake) { f.merge.DeleteBranchOnMerge = nil }, CheckUnknown},
+		"no default branch named": {"release/next", func(f *repoFake) {
+			f.merge = github.MergeSettings{DeleteBranchOnMerge: &on}
+		}, CheckUnknown},
+		"not read":      {"release/next", func(f *repoFake) { f.fail["merge"] = errors.New("github: HTTP 500") }, CheckUnknown},
+		"not installed": {"release/next", func(f *repoFake) { f.fail["installation"] = github.ErrNotFound }, CheckUnknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRepoFake()
+			c.change(f)
+			repo := checkedRepo
+			repo.Base = c.base
+			l := state(t, f.list(repo), "the base branch "+c.base+" is not deleted on merge")
+			if l.State != c.want || l.Required {
+				t.Errorf("%+v, want %s as advice", l, c.want)
+			}
+		})
 	}
 }
 

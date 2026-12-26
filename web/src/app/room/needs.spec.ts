@@ -177,7 +177,7 @@ describe('needsYou', () => {
 
     expect([row.tag, row.repo, row.route]).toEqual(['Cost limit', '', ['/settings', 'cost-limit']]);
     expect(row.line).toBe(
-      'At least $20.50 of $20.00 on 22.12.2026 (Europe/Berlin). No new session starts.',
+      'At least $20.50 of $20.00 on 12/22/2026 (Europe/Berlin). No new session starts.',
     );
     expect(rows({ cost_limit: limit('near') })).toEqual([]);
     expect(rows({ cost_limit: limit('below') })).toEqual([]);

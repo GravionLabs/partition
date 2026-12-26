@@ -315,12 +315,12 @@ describe('App', () => {
     expect(element.querySelector('h1')?.textContent).toBe('The dispatcher cannot be reached');
   });
 
-  it('says that an instance is empty', async () => {
+  it('shows an empty instance the first steps', async () => {
     dispatcher.snapshot = state(0);
 
     const element = await render('/');
 
-    expect(element.querySelector('app-control-room h2')?.textContent).toBe('Nothing here yet');
+    expect(element.querySelectorAll('app-control-room app-checklist li')).toHaveLength(6);
   });
 
   it('loads no chart code and no page but the control room with the first load', () => {
