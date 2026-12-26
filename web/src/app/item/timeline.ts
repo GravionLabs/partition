@@ -235,6 +235,10 @@ function describe(event: ReadEvent, byPerson: boolean): string | null {
       return 'The issue was closed.';
     case 'item.taken_over':
       return 'A person took it over.';
+    case 'item.paths_allowed':
+      return `All protected paths allowed${data['by'] ? ` by ${text(data['by'])}` : ''}.`;
+    case 'item.paths_disallowed':
+      return `The permission for all protected paths was taken back${data['by'] ? ` by ${text(data['by'])}` : ''}.`;
     case 'item.reverted':
       return 'The merge was taken back; the item starts anew.';
     case 'item.report_published':
@@ -250,7 +254,9 @@ function describe(event: ReadEvent, byPerson: boolean): string | null {
     case 'item.merge_waits':
       return `Merge of ${request} waits for ${text(data['behind'])}, whose conflict is solved first.`;
     case 'item.merge_done':
-      return `Merged ${request}.`;
+      return Array.isArray(data['allowed_paths'])
+        ? `Merged ${request}, with protected paths ${text(data['allowed_by'])} allowed.`
+        : `Merged ${request}.`;
     case 'item.merge_refused':
       return `Merge of ${request} refused${because(refusalWords(text(data['reason'])))}`;
     case 'item.merge_failed':

@@ -132,3 +132,23 @@ func TestTheTwoPartsAddUpAsWholeSeconds(t *testing.T) {
 		t.Errorf("%s %v", data, err)
 	}
 }
+
+func TestTheMergesByAPermissionAreCounted(t *testing.T) {
+	w := newWorld(t)
+	for n := 1; n <= 2; n++ {
+		w.accept(0, ref(n))
+		w.session(1, 2, ref(n))
+	}
+	w.mergeByPartition(3, ref(1))
+	w.at(4, ref(2), store.SourceDispatcher, flow.EventMergeDone, `{"allowed_paths":["go.mod"],"allowed_by":"owner"}`)
+	w.step(4, ref(2), flow.StepMerged)
+	got := w.report(0, 10, repo)
+	if got.Totals.Merged != 2 || got.Totals.MergedByPermission != 1 || len(got.Items[1].AllowedPaths) != 1 {
+		t.Errorf("totals %+v, items %+v", got.Totals, got.Items)
+	}
+	var markdown strings.Builder
+	w.must(got.Markdown(&markdown))
+	if want := "| Merged with a permission for protected paths | 1 |"; !strings.Contains(markdown.String(), want) {
+		t.Errorf("the report lacks %q", want)
+	}
+}
