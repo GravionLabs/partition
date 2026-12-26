@@ -1,6 +1,6 @@
 # A worker as a service of your account, never a system unit (ADR 0011). An
 # example: copy it to ~/.config/systemd/user/, fill in the files it names and
-# switch it on yourself (docs/running.md, "Run as services").
+# switch it on yourself (docs/services.md, "Run as services").
 #
 # The name behind the @ is the name of the worker's files, so one unit fits
 # several workers of a machine: partition-worker@server reads server.yaml and

@@ -1,5 +1,5 @@
 # The dispatcher from its image, with its Postgres, started and stopped by hand
-# (docs/running.md, "The dispatcher in a container"). The values come from
+# (docs/container.md, "The dispatcher in a container"). The values come from
 # deploy/.env:
 #   docker compose -f deploy/compose.dispatcher.yaml up -d
 #   docker compose -f deploy/compose.dispatcher.yaml stop
@@ -39,7 +39,7 @@ services:
     environment:
       PARTITION_DATABASE_URL: postgres://partition:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/partition?sslmode=disable
     # The image has no shell: the binary asks itself and trusts exactly the
-    # mounted certificate (docs/running.md, "Health").
+    # mounted certificate (docs/watching.md, "Health").
     healthcheck:
       test: ["CMD", "/usr/local/bin/partition", "health", "--dispatcher=https://dispatcher:8443", "--cert=/etc/partition/dispatcher.crt", "--timeout=5s"]
       interval: 10s

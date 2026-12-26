@@ -1,0 +1,57 @@
+package docs_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// subjects are the pages a subject of a running instance has, each with the
+// anchors of some of its sections.
+var subjects = map[string][]string{
+	"updating.md":  {"update", "update-with-one-command", "the-way-back", "move-a-worker"},
+	"items.md":     {"take-an-item-over", "give-a-handed-over-item-back", "take-a-merge-back", "see-the-findings-of-an-item"},
+	"queue.md":     {"pause", "priority-of-an-issue", "limit-the-slots-of-a-worker", "daily-cost-limit"},
+	"watching.md":  {"read-the-state", "health", "ask-from-a-coding-agent", "notifications"},
+	"services.md":  {"run-as-services"},
+	"container.md": {"the-dispatcher-in-a-container"},
+	"logs.md":      {"logs-seq-on-server", "send-the-log-lines"},
+	"releases.md":  {"releases", "withdraw-a-release", "a-release-candidate", "try-a-candidate"},
+	"gate.md":      {"the-gate", "heavy-tests-take-turns"},
+}
+
+func TestEachSubjectHasAPageOfItsOwn(t *testing.T) {
+	t.Parallel()
+	running := read(t, "running.md")
+	// The guide is the short way to a running instance.
+	if lines := strings.Count(running, "\n"); lines > 500 {
+		t.Errorf("running.md has %d lines, at most 500", lines)
+	}
+	kept := anchorsOf(running)
+	for _, want := range []string{"prerequisites", "a-demo", "install-from-a-release", "1-database-on-server", "2-certificate-on-server", "3-the-user-the-repository-and-the-tokens", "4-configuration", "5-start-the-dispatcher-on-server", "stop", "remove"} {
+		if !slices.Contains(kept, want) {
+			t.Errorf("running.md has no section %s", want)
+		}
+	}
+	agents := read(t, "../AGENTS.md")
+	for page, sections := range subjects {
+		if !strings.Contains(running, "]("+page+")") {
+			t.Errorf("running.md does not link to %s", page)
+		}
+		if !strings.Contains(agents, "`docs/"+page+"`") {
+			t.Errorf("AGENTS.md does not name docs/%s", page)
+		}
+		anchors := anchorsOf(read(t, page))
+		for _, section := range sections {
+			if !slices.Contains(anchors, section) {
+				t.Errorf("%s has no section %s", page, section)
+			}
+			if slices.Contains(kept, section) {
+				t.Errorf("running.md has the section %s of %s too", section, page)
+			}
+		}
+	}
+	if !strings.Contains(agents, "A feature documents itself on the page of its subject") {
+		t.Error("AGENTS.md does not say where a feature documents itself")
+	}
+}
