@@ -1,4 +1,4 @@
-// The event log in the viewer (docs/running.md): every event is sent after it
+// The event log in the viewer (docs/logs.md): every event is sent after it
 // is stored, with a readable line, so that the events of an item stand between
 // its log lines. The log in Postgres stays the authority; the viewer is a copy
 // for reading and may have gaps.

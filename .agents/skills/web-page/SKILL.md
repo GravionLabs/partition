@@ -41,11 +41,11 @@ The policy is `Policy` in `internal/web/web.go`: no inline script, and styles on
 scripts/screenshots.sh board settings   # writes their pictures in docs/images/, which git ignores
 ```
 
-Name the pages whose look your change altered: `control-room`, `board`, `items`, `releases`, `intake`, `flow-list`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow`, `item-merged-by-person`. Each is taken light and dark, at 1280 and at 400 pixels, from a demo with a fixed clock, and no other file is written. Without a name all are taken, for a change that alters the look of all, such as one of the frame of the app.
+Name the pages whose look your change altered; `scripts/screenshots.sh help` names them all. Each is taken light and dark, at 1280 and at 400 pixels, from a demo with a fixed clock, and no other file is written. Without a name all are taken, for a change that alters the look of all, such as one of the frame of the app.
 
 The script builds the image of a demo with invented data from this tree, starts it in a project of its own, signs in, takes the named pages and removes the project again. It needs Docker with Compose, Go, Node.js and Chrome. More in [running.md](../../../docs/running.md#pictures-of-the-web-app).
 
-The list of pages is `picturePages` in `deploy/screenshots_test.go`; `scripts/screenshots.sh` names the same, and a test compares them. A new page is added to both, to its header and to the list here, and its picture waits for its data; a route without a page fails a test.
+A page has a file of its own, `deploy/page_<name>_test.go`: its pictures, each with what says that its data is there, on a line of its own as `{"name", "/path", …`, which `scripts/screenshots.sh` reads, and the check of the demo test. A new page adds such a file and changes no list; a route without a page fails a test.
 
 ## 4. Look, compare, show
 

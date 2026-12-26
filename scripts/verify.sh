@@ -95,7 +95,7 @@ fi
 
 unset PARTITION_TEST_DATABASE_URL
 if docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
-	# A run that was killed did not remove its containers (docs/running.md).
+	# A run that was killed did not remove its containers (docs/gate.md).
 	go run ./scripts/leftovers || echo "verify: could not remove what stopped test runs left behind" >&2
 	compose=(docker compose --project-name "partition-test-$$" --file deploy/compose.test.yaml)
 	trap '"${compose[@]}" down --volumes >/dev/null 2>&1 || echo "verify: could not remove the test database" >&2' EXIT
@@ -116,7 +116,7 @@ fi
 # fail by it.
 #
 # Its heavy tests take turns with those of other runs on the machine
-# (docs/running.md), and the wait counts against its time limit.
+# (docs/gate.md), and the wait counts against its time limit.
 listed=''
 if [[ ${#packages[@]} -gt 0 ]]; then
 	listed=$(go list "${packages[@]}")

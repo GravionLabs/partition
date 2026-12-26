@@ -204,7 +204,7 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | `--config` | `partition.yaml` with the `github` section; `--code-scanning-issues` and `--secret-scanning-alerts` ask GitHub with its app for the permission |
 | `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow) or of a [project review](flow.md#reviewing-a-project), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--review-proposals-limit` | the most open proposals of [project reviews](flow.md#findings-of-a-project-review), 1 to 50, default 10. They count neither for the 10 open proposals of the other sources nor against the start of an observation |
-| `--open-items-limit` | how many items may be in work before [no new one is started](running.md#limit-the-items-in-work), 0 to 100; `0` starts none; default no limit |
+| `--open-items-limit` | how many items may be in work before [no new one is started](queue.md#limit-the-items-in-work), 0 to 100; `0` starts none; default no limit |
 | `--refine-proposals` | the proposals of project reviews also get the refine label and `pbi`, so that the next [refine run](flow.md#refine-runs) takes them; default `false`. Refused without `--refine-issues`, and when `pbi` is the accept label, or the plan label with `--plan-issues` |
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `--plan-label` | that label, default `partition:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
@@ -283,7 +283,7 @@ A person ends the changeover of a repository, after which only the new names cou
 partition settings repo set acme/shop --old-labels-ended --by alice
 ```
 
-An open issue that still has only the old accept label is then withdrawn, so rename the labels first. [`partition labels rename`](running.md#the-old-names-of-the-labels) renames them, and with `--end` ends the changeover after it has looked for such issues.
+An open issue that still has only the old accept label is then withdrawn, so rename the labels first. [`partition labels rename`](updating.md#the-old-names-of-the-labels) renames them, and with `--end` ends the changeover after it has looked for such issues.
 
 In the file, `repositories` is a section per repository for what stays there: the [protected paths](#protected-paths) and who marks the issues of faults as ready. Without an entry the [faults](flow.md#faults-and-the-loop) of a release are only proposed:
 
@@ -304,7 +304,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | :-- | :-- | :-- | :-- |
 | `request_timeout` | duration | `30s` | bounds every request |
 | `backup` | section | none | how the database is backed up, see [Backup](#backup) |
-| `backup.command` | string | required | the command that backs up the database, run by [`partition db backup`](running.md#back-up-the-database) and by the dispatcher before it migrates the database itself, see [Backup](#backup); without it an [exchange](running.md#exchange-the-running-dispatcher) that needs migrations does not happen |
+| `backup.command` | string | required | the command that backs up the database, run by [`partition db backup`](updating.md#back-up-the-database) and by the dispatcher before it migrates the database itself, see [Backup](#backup); without it an [exchange](updating.md#exchange-the-running-dispatcher) that needs migrations does not happen |
 | `backup.warn_after` | duration | none | the age of the last good backup above which the [state](read.md#backups) and `partition status` warn; without it nothing warns |
 | `github` | section | none | makes GitHub an event source of the [repositories](#repositories-and-labels), and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
 | `github.app_id` | string | none | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first |
@@ -319,15 +319,15 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `web.issuer` | string | required | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin |
 | `web.audience` | string | required | the `aud` an access token must contain |
 | `web.client_id` | string | required | the public client the app signs in with |
-| `web.cli_client_id` | string | none | the public client [`partition login`](running.md#sign-in-at-the-command-line) signs in with, with the device flow and the same audience; without it nobody signs in at the command line |
+| `web.cli_client_id` | string | none | the public client [`partition login`](watching.md#sign-in-at-the-command-line) signs in with, with the device flow and the same audience; without it nobody signs in at the command line |
 | `web.keys_url` | string | required | the `https` address of the key set (JWKS) of the issuer |
 | `web.ca_file` | string | none | certificates in PEM that verify `web.keys_url` instead of the roots of the system |
 | `web.roles_claim` | string | required | the claim of the access token that lists the roles: the name of a claim, else a path joined by dots, such as `realm_access.roles` |
 | `web.admin_role` | string | required | the name of the role of admins in that claim |
 | `web.operator_role` | string | required | the name of the role of operators in that claim; it differs from `web.admin_role` |
 | `web.prompt_editor_role` | string | `partition-prompt-editor` | the name of the role that changes [prompts](read.md#read-and-change-prompts) in that claim; it differs from the two above |
-| `web.docs_url` | string | `https://gravionlabs.github.io/partition` | the address of the documentation the web app [links into](running.md#help-in-the-web-app), an `http` or `https` address without user, query and fragment; a slash at its end makes no difference, and an empty value switches the links off. An instance without internet access points it elsewhere |
-| `web.log_viewer_url` | string | none | the address of the pages of the [log viewer](running.md#logs-seq-on-server), an `https` address without user, query and fragment, such as `https://<server name>:8444`; a slash at its end makes no difference. With it the page of an item [links into the viewer](running.md#open-the-logs-of-an-item). It is not the address of `--logs-url`, which takes the lines in on another port (45341); without the key, or with an empty value, there is no link |
+| `web.docs_url` | string | `https://gravionlabs.github.io/partition` | the address of the documentation the web app [links into](web-app.md#help-in-the-web-app), an `http` or `https` address without user, query and fragment; a slash at its end makes no difference, and an empty value switches the links off. An instance without internet access points it elsewhere |
+| `web.log_viewer_url` | string | none | the address of the pages of the [log viewer](logs.md#logs-seq-on-server), an `https` address without user, query and fragment, such as `https://<server name>:8444`; a slash at its end makes no difference. With it the page of an item [links into the viewer](web-app.md#open-the-logs-of-an-item). It is not the address of `--logs-url`, which takes the lines in on another port (45341); without the key, or with an empty value, there is no link |
 | `repositories` | map | none | what stays in the file of a repository the store holds, by `owner/repo` |
 | `repositories.<owner/repo>` | section | none | one repository |
 | `repositories.<owner/repo>.protected_paths` | list of strings | none | the folders and files of the repository, such as `secret/` or `Makefile`, that the dispatcher merges a change of only when the accepted text names them ([protected paths](#protected-paths)); no patterns; refused when empty |
@@ -384,14 +384,14 @@ backup:
 
 `/bin/sh -c` runs the command in the directory of `partition.yaml`. It runs at two times only:
 
-- [`partition db backup`](running.md#back-up-the-database) runs it by hand, with the environment of that call and its output, for at most 1 hour.
-- The dispatcher runs it in an [exchange](running.md#exchange-the-running-dispatcher) with missing migrations, after it stopped serving, with its own environment, for at most 60 s. Its output is dropped, and the end of what it writes to stderr is logged when it fails.
+- [`partition db backup`](updating.md#back-up-the-database) runs it by hand, with the environment of that call and its output, for at most 1 hour.
+- The dispatcher runs it in an [exchange](updating.md#exchange-the-running-dispatcher) with missing migrations, after it stopped serving, with its own environment, for at most 60 s. Its output is dropped, and the end of what it writes to stderr is logged when it fails.
 
 After its time, and when it is interrupted, its processes are killed; so is what it left running in the background when it ended. It has to end with a status other than 0 when the backup fails. Put no password in the file. The dispatcher reads the file at start, `db backup` at each call. Both record each run as [events](events.md#the-instance-its-users-and-workers), without the command and its output, and the [state](read.md#backups) names the last good one.
 
 ## Settings in the store
 
-A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit) the [schedule of the slots](#schedule-of-the-slots) of each worker and the [settings of the workers](#settings-of-the-workers). The old keys of the first three, `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`, are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](running.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](running.md#take-the-settings-over-into-the-store) with `partition config import`.
+A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit) the [schedule of the slots](#schedule-of-the-slots) of each worker and the [settings of the workers](#settings-of-the-workers). The old keys of the first three, `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`, are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](updating.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](updating.md#take-the-settings-over-into-the-store) with `partition config import`.
 
 Every change is an event with the user, the time, the old and the new value. `partition settings show` prints the settings with who changed each and when. Only an admin changes a setting of the instance; a schedule and the settings of one worker are settings of that worker, the defaults of the workers one of the instance: on `server` whoever can write the database counts as one, and `--by` names the user of the event. A change applies without a restart.
 
@@ -402,7 +402,7 @@ partition settings cost-limit 40 --time-zone Europe/Berlin --by alice
 partition settings cost-limit --clear --by alice
 ```
 
-Once the known cost of the day has reached the limit, no new session starts; see [running.md](running.md#daily-cost-limit). The amount is positive. `--time-zone` is the IANA name of the zone whose midnight begins the day; without it the zone is `UTC`, also when the limit before had another one. `Local` is refused. A change applies from the next claim on. A day counts the sessions that ended in it. The cost comes with the result of a session, so running ones can go beyond the limit, and a session without a known cost counts nothing. With a subscription it is a figure and not a bill. Without a setting, or after `--clear`, there is no limit.
+Once the known cost of the day has reached the limit, no new session starts; see [queue.md](queue.md#daily-cost-limit). The amount is positive. `--time-zone` is the IANA name of the zone whose midnight begins the day; without it the zone is `UTC`, also when the limit before had another one. `Local` is refused. A change applies from the next claim on. A day counts the sessions that ended in it. The cost comes with the result of a session, so running ones can go beyond the limit, and a session without a known cost counts nothing. With a subscription it is a figure and not a bill. Without a setting, or after `--clear`, there is no limit.
 
 ## Schedule of the slots
 
@@ -432,7 +432,7 @@ schedule:
 
 The file may also have `user` and `worker`, as an entry of a schedule had them in the file before; they must name the worker of the command. What the command shows can be set again.
 
-Outside every entry the maximum counts, the `slots` the worker [registered](worker.md#settings-of-the-dispatcher). A change applies from the next claim on, without a restart. The dispatcher works out the number at each pull, so there is no timer and nothing is started or stopped; running sessions go on. A number [set by hand](running.md#limit-the-slots-of-a-worker) comes before the schedule until it ends or is cleared. The times are those of the clock of the zone: a time the change to summer time skips is not reached, and one the change back repeats counts both times.
+Outside every entry the maximum counts, the `slots` the worker [registered](worker.md#settings-of-the-dispatcher). A change applies from the next claim on, without a restart. The dispatcher works out the number at each pull, so there is no timer and nothing is started or stopped; running sessions go on. A number [set by hand](queue.md#limit-the-slots-of-a-worker) comes before the schedule until it ends or is cleared. The times are those of the clock of the zone: a time the change to summer time skips is not reached, and one the change back repeats counts both times.
 
 Refused are entries that overlap, a worker no token was made for, a wrong time zone and a number below 0. A refused change writes nothing.
 
@@ -523,7 +523,7 @@ repositories:
 - `secret/` and `secret` both stand for the folder and every file below it. Patterns are not read.
 - The setting protects more, never less. Without it a repository has the rule it had before: none, and for the repository of partition the list of the binary, to which the setting adds.
 - It holds for items on `default` v12 or later, also for those already in work, and the proposals of partition that name such a path say so.
-- It is read from the file only, never from the head or the base of a pull request. A change applies at the next start or [exchange](running.md#exchange-the-running-dispatcher) of the dispatcher.
+- It is read from the file only, never from the head or the base of a pull request. A change applies at the next start or [exchange](updating.md#exchange-the-running-dispatcher) of the dispatcher.
 
 ## Releases
 
@@ -641,12 +641,12 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | `refinement` | the [collecting issue](github-app.md#the-collecting-issue) of a refine run was written; `number` is that of the collecting issue and `questions` the number of open questions |
 | `worker_silent` | a worker that was not seen for 10 minutes holds a lease or has a job waiting for it; the item is that of the lease, else of the oldest such job |
 | `worker_back` | that worker is seen again |
-| `idle` | the [instance is idle](running.md#idle-instance): nothing runs although workers have free slots; `number` and `url` are those of the item that holds up the most, and there is no title |
+| `idle` | the [instance is idle](watching.md#idle-instance): nothing runs although workers have free slots; `number` and `url` are those of the item that holds up the most, and there is no title |
 | `secret_scanning` | a repository with [`secret_scanning`](github-app.md#secret-scanning-alerts) has new secret scanning alerts; there is no `number`, and `url` is the list of the alerts |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
 | `test` | `partition notify test` |
 
-When a message goes out, and how often it is tried, is in [running.md](running.md#notifications).
+When a message goes out, and how often it is tried, is in [watching.md](watching.md#notifications).
 
 ## Checks
 
