@@ -174,6 +174,8 @@ func (s *Server) stateTool(ctx context.Context, data json.RawMessage) (*answer, 
 		switch {
 		case !in(i.Repo), i.Step == flow.StepClosed, i.Step == flow.StepMerged, i.Step == flow.StepDone,
 			i.Inactive != "" && !listed && !queued:
+		case len(i.WaitsForBlockers) > 0:
+			// Listed under blocked.
 		case i.Step == flow.StepHandover && i.Inactive == "":
 			reason := i.HandoverReason
 			if reason == "" {

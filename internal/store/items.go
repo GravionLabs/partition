@@ -225,8 +225,8 @@ func (s *Store) WatchedItems(ctx context.Context, repo string) ([]int, error) {
 		WHERE i.kind = 'issue' AND i.repo = $1 AND (i.step NOT IN ('merged', 'closed') OR (i.step = 'merged' AND
 			(SELECT e.payload->'action'->>'kind' FROM events e
 				WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $2
-					AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' IN ('handover', 'resume', 'unmark')
-				ORDER BY e.position DESC LIMIT 1) = 'handover'))
+					AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' IN ('handover', 'mark', 'resume', 'unmark')
+				ORDER BY e.position DESC LIMIT 1) IN ('handover', 'mark')))
 		ORDER BY i.number`, repo, SourceDispatcher)
 	if err != nil {
 		return nil, fmt.Errorf("store: watched items: %w", err)

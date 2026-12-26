@@ -84,6 +84,11 @@ export interface ReadItem {
   raised_by?: string;
   /** Its merge waits for the red base of its repository. */
   waits_for_red_base?: boolean;
+  /**
+   * The open blockers of a handed-over item whose issue is released again and
+   * waits only for them; `blocked_issues` lists it too.
+   */
+  waits_for_blockers?: string[];
 }
 
 /** The answer of GET /v1/me: who the person is to the dispatcher. */
@@ -213,6 +218,8 @@ export interface ReadRhythm {
 export interface ReadPause {
   /** Absent for a pause of the instance. */
   repo?: string;
+  /** Absent for a pause of everything. */
+  kind?: 'new_items';
   reason?: string;
   by: string;
   since: string;

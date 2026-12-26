@@ -53,6 +53,7 @@ export function applyEvent(state: ReadState, event: ReadEvent): Applied {
           handover_reason: undefined,
           handover_code: undefined,
           handover_since: undefined,
+          waits_for_blockers: undefined,
         }),
         reread: step === 'handover',
       };
