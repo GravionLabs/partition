@@ -55,6 +55,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/running.md`      | running the dispatcher and workers           |
 | `docs/web-app.md`      | the web app, its certificates and sign-in    |
 | `docs/tasks.md`        | tasks: sessions that deliver no issue        |
+| `docs/refinement.md`   | guide: refinement and project reviews; a test reads the lines of its example |
 | `docs/report.md`       | the report of a period and its figures       |
 | `docs/commands.md`     | every command and flag, written by hand; tests compare it with usage and flags |
 | `docs/events.md`                       | reference of event types; a test compares it with the sources |
@@ -118,7 +119,7 @@ zizmor --offline --config .github/zizmor.yml .github/workflows
 gitleaks git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow --log-opts="--diff-merges=first-parent HEAD" .
 ```
 
-An exception has its reason in `.github/zizmor.yml` or `.gitleaks.toml`; a `gitleaks:allow` comment and a `.gitleaksignore` count for nothing in CI.
+An exception has its reason in `.github/zizmor.yml`, `.github/actionlint.yaml` or `.gitleaks.toml`; a `gitleaks:allow` comment and a `.gitleaksignore` count for nothing in CI.
 
 CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after the check `verify` passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a pull request into `main`, `release.yml` and `candidate.yml` run everything. CI never uses `--local`.
 

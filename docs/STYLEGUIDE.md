@@ -14,6 +14,7 @@ The pages of the settings are the reference: where neither guide says something,
 | :----------------------- | :--------------------------------------------------------------------- | :-------------- |
 | A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. |
 | A table of figures       | `hx-data-table` or `table[hx-table]`, as [lists][lists] decides         | A figure that is not known says so in words, never `0` or an empty cell. |
+| A list a person works through: many rows, to be sorted, filtered and arranged | AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-hx-data-table). Today the list of items. |
 | A card                   | `hx-stat-card` for one figure, `hx-card` for grouped content           | A card is not a link as a whole. |
 | A banner                 | `hx-message` ([status][status])                                        | What holds for the whole page stands below its header, across its width: a pause, a lost connection, "Needs you". |
 | A dialog of a write      | `hx-dialog`; without fields, see [confirmations][confirm]              | The header names what is written to. The answer is said on the page in a `role="status"` line ([deviation](#deviations)); an answer that did not come is called unknown, and the state is read anew. |
@@ -26,6 +27,18 @@ The pages of the settings are the reference: where neither guide says something,
 [confirm]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/dialogs.md#confirmations
 [states]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#empty-and-error-states
 [loading]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/STYLEGUIDE.md#ux-rules
+
+## AG Grid or hx-data-table
+
+A table is an AG Grid when it has no bound, such as every item there is, and a person arranges it: rows scroll without pages, and columns are sorted, filtered, made wider and moved. Every other table is an `hx-data-table` or a `table[hx-table]`: a table of figures, a list of bounded length, the items of a period. The grid is loaded with its page alone, never with the frame of the app.
+
+An AG Grid of the app:
+
+- has `helixGridTheme`, with `browserColorScheme: 'inherit'` so that focus rings follow the dark theme, and the nonce of the response as `styleNonce`;
+- registers only the modules it uses;
+- leaves Tab to the page: `suppressCellFocus`, `suppressHeaderFocus`, `tabIndex` -1, and its own headings and cells keep Tab from the grid. A column is moved with Shift and an arrow and widened with Alt and an arrow on the button that sorts it;
+- has `getRowId` and columns that a new state does not replace, so that the place, the focus and the widths stay;
+- below 60rem of width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid.
 
 ## Deviations
 
@@ -155,6 +168,7 @@ The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a 
 - A filter of the page is in `hxPageActions` of the header, in a `div` with the class `page-actions` together with the actions, or in the heading of the column it filters. Several are side by side, each an `app-filter-select`; on a narrow page each has a line, with labels and selects aligned.
 - A page is named once: its header is the one heading with its name, and the top bar has no title. The breadcrumb of the top bar says where the page stands, not what it is called: its last entry may be the word of the title.
 - A table with pages is at most as high as the window: its rows scroll within it, between its headings and its page buttons. On a narrow page, where a row is a block, the page scrolls.
+- An AG Grid takes the height the window leaves it, and at least 24rem: its rows scroll within it.
 
 ## A page at 400 px
 

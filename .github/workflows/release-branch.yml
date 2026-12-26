@@ -1,0 +1,37 @@
+# A push to release/next closes the issues that its merged pull requests name (docs/github-app.md#the-close).
+# It is the net below the close by the dispatcher. partition opens its release pull request itself, so the other
+# steps of release-branch.yml of GravionLabs/ci, and the app token they need, do not belong here.
+name: Release branch
+
+on:
+  push:
+    branches: [release/next]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only print the issues that would be closed
+        type: boolean
+        default: true
+
+permissions: {}
+
+# One run after the other, and none is canceled: without queue: max, a new run cancels the one that waits.
+concurrency:
+  group: release-branch-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  close-merged-issues:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: GravionLabs/ci/versioning/close-merged-issues@v1
+        with:
+          # the GITHUB_TOKEN of the run, the default of the action
+          token: ${{ github.token }}
+          dry-run: ${{ inputs.dry-run == true }}

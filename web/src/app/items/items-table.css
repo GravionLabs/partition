@@ -31,27 +31,10 @@
 :host ::ng-deep .hx-data-table-paginator {
   flex: none;
 }
-/* A heading breaks between words only; the cells may break a long name. */
+/* The table of the items of a period. A heading breaks between words only. */
 :host ::ng-deep th {
   overflow-wrap: normal;
   vertical-align: top;
-}
-/* The filter of a column stands below its heading. */
-:host ::ng-deep .hx-data-table-header-content {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--h-space-1);
-}
-input[type='search'] {
-  width: 100%;
-  min-width: 0;
-  max-width: 20rem;
-  font-weight: normal;
-}
-hx-select {
-  min-width: 0;
-  max-width: 100%;
-  font-weight: normal;
 }
 .count {
   margin: 0 0 var(--h-space-2);

@@ -161,6 +161,15 @@ Source `dispatcher` ([tasks](flow.md#tasks)). Tasks are items of the kind task.
 | `task.dropped` | `dispatcher` | `task-drop/<task>` | none | the reactor, for the test of a stopped release and for a red-base task once the base is green | flow `task`; the reactor |
 | `task.dismissed` | `dispatcher` | `task-dismiss/<task>`, so once per task | `by`, `via` | [`partition task dismiss`](commands.md) and `POST /v1/dismiss-task` | the state of the [read side](read.md#tasks) |
 
+## The idle instance
+
+Source `dispatcher`, events of no item.
+
+| Type | Source | Key | Payload | Written by | Read by |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `instance.idle_started` | `dispatcher` | `instance.idle_started/<start of the quiet time>` | `since`, `session` (the last lease before it, 0 without one), `repo` and `number` of the item that holds up the most | the dispatcher, when the [instance is idle](running.md#idle-instance) | the state, the notifier, report |
+| `instance.idle_ended` | `dispatcher` | `instance.idle_ended/<start of the quiet time>` | `since` | the dispatcher, when it is idle no longer | the state, report |
+
 ## What the reactions of a repository record
 
 Source `dispatcher`, events of no item unless the key names one.
