@@ -84,6 +84,7 @@ partition recognizes what it wrote, and what a person accepted, by HTML comments
 | `<!-- partition: revert of #<pr> -->` | body of the revert pull request | the pull request that takes a merge back, found by a second call |
 | `<!-- partition:proposal entry=<entry> fingerprints=<hashes> phase=<hash> -->` | body of an issue | a [proposal](github-app.md#proposals), so that none is written twice |
 | `<!-- partition:pattern through=<position> -->` | comment on a proposal | new figures of its [pattern](flow.md#patterns), written once |
+| `<!-- partition:measured -->` | comment on a proposal | its [figure before and after](flow.md#the-figure-after-the-change), written once |
 | `<!-- partition:fault release=<n> fault=<candidate>/<number> -->` | body of an issue or comment | a [fault of a release](github-app.md#faults-of-releases) |
 | `<!-- partition:flaky-check sha256=<hash> -->` | body of an issue and its comments | the one issue of a [flaky check](github-app.md#flaky-checks) |
 | `<!-- partition:dependency pull=<n> head=<commit> -->` | body of an issue and its comments | the issue of a red [dependency update](github-app.md#dependency-updates) and the news of a head |

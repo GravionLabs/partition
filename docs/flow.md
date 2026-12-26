@@ -788,6 +788,15 @@ No issue is written, and `proposal.skipped` records why, when
 
 The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `--proposals` was switched off, as long as one is open. With 10 open proposals, those of project reviews not counted, [no observation starts](tasks.md#observe-a-period).
 
+#### The figure after the change
+
+A proposal of an entry of a watching session, and of a [pattern](#patterns), shows whether it helped. When its issue was closed as completed, and a new version of the dispatcher has run for 7 days since the first start after the close, the dispatcher writes one comment on it with the [figure before and after](report.md#the-figure-of-a-proposal) and records `proposal.measured`. It does nothing else: nothing is undone, no issue is opened again and no new one is written.
+
+- **Which figure.** The one the session named in `figure`, with `direction` `up` or `down`; of a pattern of files the conflicts with its files per merged item, down, whatever the session named. A proposal whose figure is none partition compares, one of a finding, of a rule or of a check after a release, and one written by an earlier version get no comment.
+- **The version.** The log does not say which version has the change, so the first new version started after the close counts, also for a repository that is not the one of the dispatcher. Without one, nothing is written. One that was opened again is not measured while it is open: the issue is read before the comment is written, also when the states of its repository are not read, and after its next close as completed it counts from that close. A written comment stays.
+- **Retries.** A failed comment is tried again, with a wait that doubles from a minute to an hour.
+
+
 #### Findings of a report
 
 Each confirmed finding of a published report of the [report flow](#the-report-flow) gives one proposal, with the same switch, label, age of at most 7 days (from `item.report_published`), records `proposal.written` and `proposal.skipped`, retries and states.

@@ -599,6 +599,10 @@ func (r *Reactor) writePattern(ctx context.Context, repo string, p pendingEntry,
 		case e.Mark.Entry == p.id:
 			// Written before a stop cut off its record.
 			record.Issue, record.Fingerprints = e.Number, e.Mark.Fingerprints
+			var err error
+			if record.Measure, err = r.measureOf(ctx, p); err != nil {
+				return nil, err
+			}
 			return nil, r.recordProposal(ctx, EventProposalWritten, key, record)
 		case (e.Open || e.Declined()) && slices.ContainsFunc(e.Mark.Fingerprints, func(f string) bool {
 			return slices.Contains(record.Fingerprints, f)
@@ -608,6 +612,10 @@ func (r *Reactor) writePattern(ctx context.Context, repo string, p pendingEntry,
 		}
 	}
 	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints}
+	var err error
+	if record.Measure, err = r.measureOf(ctx, p); err != nil {
+		return nil, err
+	}
 	number, err := r.proposer.CreateProposal(ctx, repo, patternIssue(mark, p, files, r.repositories().ProtectedPaths(repo)...))
 	if err != nil {
 		return nil, &proposalTrackerError{err}
