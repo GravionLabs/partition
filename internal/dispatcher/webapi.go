@@ -116,6 +116,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositories, s.repositoriesHandler(opts.Verifier))
+		mux.HandleFunc("GET "+protocol.PathRepositoryCheck, s.repositoryCheckHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathPrompts, s.promptsHandler(opts))
 		// The writes of a person (ADR 0007).
 		mux.HandleFunc("POST "+protocol.PathPrompts, s.changePromptHandler(opts))

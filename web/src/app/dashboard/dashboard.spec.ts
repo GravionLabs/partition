@@ -422,12 +422,12 @@ describe('the dashboard', () => {
       'The cost is a lower bound: it is known for 5 of 6 sessions. ' +
       'The share of slots in use is an estimate: it is worked out with ' +
       'the slots of the last registration of each worker';
-    expect(note()).toContain(`${start}. Today counts up to now. Figures from `);
+    expect(note()).toContain(`${start}. Today counts up to when the figures were read. Figures from `);
 
     await select('repo', 'acme/app');
     expect(note()).toContain(
       `${start}, and counts the sessions of this repository only. ` +
-        'Today counts up to now. Figures from ',
+        'Today counts up to when the figures were read. Figures from ',
     );
   });
 
@@ -1028,11 +1028,29 @@ describe('the dashboard', () => {
     await render('/dashboard?days=30&repo=acme/shop');
     const queries = asked('/v1/report');
     const { current, before } = ranges(Date.now(), 30);
-    // The current period ends now, not at midnight: what is still red is counted up to now.
+    // The same periods as for the totals, so that the dispatcher reads each once.
     expect(queries.map((q) => [q.get('since'), q.get('until'), q.get('repo')])).toEqual([
-      [current.since, expect.stringMatching(/^2026-12-22T10:00:00/), 'acme/shop'],
+      [current.since, current.until, 'acme/shop'],
       [before.since, before.until, 'acme/shop'],
     ]);
+  });
+
+  it('says of when the oldest figures on the page are', async () => {
+    const readAt = () => page().querySelector('.note time')!.getAttribute('datetime');
+    const at = (minute: number) => `2026-12-22T09:5${minute}:00Z`;
+    dispatcher.trends = { ...dispatcher.trends, read_at: at(9) };
+    dispatcher.figures = { ...dispatcher.figures, read_at: at(8) };
+    dispatcher.earlier = { ...dispatcher.earlier!, read_at: at(7) };
+    dispatcher.report = { ...report(), read_at: at(6) };
+    dispatcher.earlierReport = { ...report(), read_at: '2026-12-22T09:55:00.5Z' };
+    await render();
+    expect(readAt()).toBe('2026-12-22T09:55:00.5Z');
+
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    dispatcher.earlier = { ...dispatcher.earlier!, read_at: at(0) };
+    await render();
+    expect(readAt()).toBe(at(0));
   });
 
   it('shows skeletons until the report is read, with the text for screen readers', async () => {

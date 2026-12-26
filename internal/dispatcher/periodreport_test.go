@@ -512,12 +512,12 @@ func TestALinkedPersonReadsTheirReport(t *testing.T) {
 func TestRequestsForOneReportReadTheLogOnce(t *testing.T) {
 	w := newReportWorld(t)
 	var reads atomic.Int32
-	w.server.readReport = func(ctx context.Context, s *store.Store, reader store.Reader, users map[string]string,
-		since, until time.Time, name string) (report.Report, error) {
+	w.server.readPeriod = func(ctx context.Context, s *store.Store, reader store.Reader, users map[string]string,
+		since, until, now time.Time, name string) (*report.Period, error) {
 		reads.Add(1)
 		// The others come while this one reads.
 		time.Sleep(200 * time.Millisecond)
-		return report.ReadFor(ctx, s, reader, users, since, until, name)
+		return report.ReadPeriod(ctx, s, reader, users, since, until, now, name)
 	}
 	token := w.readToken("owner", false)
 	var wg sync.WaitGroup

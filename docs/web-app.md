@@ -156,7 +156,7 @@ The dashboard shows beside each median the 85th percentile: 85 of 100 such items
 
 ### The dashboard
 
-**Dashboard** in the navigation shows how deliveries develop over the last 7, 30 or 90 days of your browser, today included and counted up to now, for all repositories or one. Period and repository are part of the address (`/dashboard?days=90&repo=<owner/repo>`), so a link and a reload show the same; without `days` it is 7.
+**Dashboard** in the navigation shows how deliveries develop over the last 7, 30 or 90 days of your browser, today included and counted up to when the figures were read, for all repositories or one. Period and repository are part of the address (`/dashboard?days=90&repo=<owner/repo>`), so a link and a reload show the same; without `days` it is 7.
 
 At the top stand items merged by partition, handovers, the three [times](#the-times-of-a-delivery) and the known cost ([figures of a period](read.md#figures-of-a-period)), each with the change against the 7, 30 or 90 days before: an arrow for the direction and, in words, **Better** or **Worse** (more items merged is better; fewer handovers, shorter times and less cost are better), or that it reads the same. Where one of the two periods has no data for a figure, the page says so instead of a change. A period of which nothing is known, no merge, handover or session, shows `No data`.
 
@@ -167,7 +167,7 @@ Below them, two sections have the figures of the [report of the period](read.md#
 - **Quality:** the share of reviews that passed at the first try, review rounds per item in work, new findings per merged item with a card for each kind, faults after the merge per merged item, reverted merges, and the cost per merged item, with "known for n of m sessions" and a note where that makes it a lower bound.
 - **Disturbances:** the handover rate with its three most frequent reasons, conflicts, repair sessions, stopped sessions, lease losses, the time a base was red, added over the repositories, and flaky checks.
 
-Each card says what its figure counts and whether it is better or worse than in the period before, or that it reads the same. A figure without data in a period says `No data`, and no comparison is made with it; a red base or a flaky check that none was seen of says `None seen`. The period of these sections ends at the time they are read, so a base that is still red counts up to then. When the report cannot be read, the page says so and keeps the other figures.
+Each card says what its figure counts and whether it is better or worse than in the period before, or that it reads the same. A figure without data in a period says `No data`, and no comparison is made with it; a red base or a flaky check that none was seen of says `None seen`. A base that is still red counts up to the time the figures were read. When the report cannot be read, the page says so and keeps the other figures.
 
 ![The dashboard of the demo: cards with the figures of the period, then the sections Quality and Disturbances with a card per figure, each with its value, a sentence on the period before and what it counts, then the charts and the table per repository.](https://gravionlabs.github.io/partition/pictures/dashboard-light.png)
 
@@ -180,6 +180,8 @@ A count opens the [items behind it](#the-items-of-a-period): below **Merged** an
 The cost is a lower bound, and the page says for how many sessions it is known. The share of slots in use is an estimate: it is worked out with the slots of each worker's last registration, not those of the day. With a repository selected it counts the sessions of that repository only.
 
 A period in which nothing happened says so, and so does one in which partition did not run: something happened or waited, but no session ran. With a repository selected both texts speak of that repository only, as partition may have run sessions for others. When the figures cannot be read, the page says so; what was read before stays, with its age. They are read every minute while the page is visible.
+
+The dashboard shows figures at once when the dispatcher worked them out shortly before: what it gives can be [up to 10 minutes old](read.md#figures-of-a-period), and an answer older than 30 seconds is replaced by a new one, which the page gets with its next read, a minute later. **Figures from** below the cards says when the oldest figures on the page were read. The first load of a period, such as after midnight, waits for the read. The same holds for the figures under **Today** of the control room and for the [items of a period](#the-items-of-a-period).
 
 ### The items of a period
 

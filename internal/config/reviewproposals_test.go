@@ -68,3 +68,18 @@ func TestTheLimitsOfOpenItems(t *testing.T) {
 		t.Errorf("%v, want %v", got, want)
 	}
 }
+
+func TestTheBranchOfAMergedPullRequestIsDeletedUnlessSwitchedOff(t *testing.T) {
+	repo := func(name string, on *bool) Repo {
+		return Repo{Repo: name, Base: "main", User: "alice", DeleteBranches: on}
+	}
+	f, err := new(File).WithStored(Stored{Repos: []Repo{repo("o/default", nil), repo("o/on", new(true)), repo("o/off", new(false))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"O/Default": true, "o/on": true, "o/off": false, "o/unlisted": false} {
+		if got := f.DeleteBranches(name); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+}

@@ -273,6 +273,7 @@ classDiagram
     CarriesPictures(repo, number, facts)
     MissingPictures(repo, number, facts, paths, looked)
     Merge(repo, number, head, method)
+    DeleteMergedBranch(repo, number, base)
   }
   class Log {
     <<interface>>

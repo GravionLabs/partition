@@ -45,6 +45,8 @@ A flow subscribes to event types. The dispatcher hands the events of each item, 
 
 Users, their workers, tokens and rights are part of the model and the protocol. A token belongs to a user and a worker. A worker gets only jobs its user may take. The study operates with the owner only.
 
+**Note of 2026-12-26** (#504, [ADR 0015](0015-sessions-run-under-an-account-of-their-own.md#on-github)): a job also carries a short-lived GitHub token for its session. It is in no event and no log.
+
 ### Jobs
 
 - Sessions are jobs: the dispatcher holds the state of every item (implement, review, fix, merge) and hands out each agent session as one job.

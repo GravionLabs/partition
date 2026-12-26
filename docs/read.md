@@ -114,11 +114,19 @@ The figures are those of [`partition report`](report.md#report), worked out by t
 - `p85_lead_seconds`, `p85_waited_for_start_seconds` and `p85_start_to_merged_seconds` are the 85th percentiles of the same three times: 85 of 100 such items took at most that long. A percentile lies between the two times around its place in proportion, as the median is the 50th. Each is `null` when its median is. A dispatcher of an older version of partition sends none of the three.
 - `cost` is of the sessions that started in the period and ended in it. `usd` is the sum of the known costs of `sessions_with_cost` of the `sessions`, so a lower bound.
 
-A figure without data is `null`, never 0. The period is at most 90 days, and one hour more, which days of a time zone are longer when the clocks are set back within them. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
+A figure without data is `null`, never 0. The period is at most 90 days, and one hour more, which days of a time zone are longer when the clocks are set back within them. `read_at` says from when an answer is.
+
+**How old an answer can be.** A report reads the whole period, so an answer is kept in memory for the same reader, period and repository:
+
+- Up to 30 s after its read it is given again, without a new read.
+- After that and up to 10 minutes after its read it is given at once, and one new read starts beside the request; requests that come meanwhile start no second one. A read that fails is logged and leaves the kept answer, and the next request tries again.
+- Without a kept answer, or with one older than 10 minutes, which is removed, the request waits for the read. So does the first request of a period that moved on, such as after midnight.
+
+Totals, trends and report of the same reader, period and repository that are worked out at the same time share one read of the log. Nothing after the time of the read is counted. No reader gets what was worked out for another, and a kept answer is not given once the repositories changed. So an answer is at most 10 minutes old.
 
 ## Trends of a period
 
-The trends are the [figures of a period](#figures-of-a-period) cut into days, for a page that shows how they develop. `time_zone` is a name of the time zone database, such as `Europe/Berlin` or `UTC`; `Local` is refused. The period is at most that of the totals: 90 days and an hour. The token, the rights and the keeping of an answer are those of the totals; one is kept for the same reader, period, time zone and repository, and the log is read once for it.
+The trends are the [figures of a period](#figures-of-a-period) cut into days, for a page that shows how they develop. `time_zone` is a name of the time zone database, such as `Europe/Berlin` or `UTC`; `Local` is refused. The period is at most that of the totals: 90 days and an hour. The token, the rights and [how old an answer can be](#figures-of-a-period) are those of the totals; one is kept for the same reader, period, time zone and repository, and the read of the log is that of the totals of the same period.
 
 ```js
 {
@@ -155,7 +163,7 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 
 ## Report of a period
 
-The report has the quality and disturbance figures of [`partition report`](report.md#report), worked out by the same code, so who sees all gets the same numbers from `partition report --format json` for the same period and repository. The period, `repo`, the token and the keeping of an answer are those of the [totals](#figures-of-a-period): at most 90 days and an hour, kept for 30 s for the same reader, period and repository, and the log is read once for requests that come together.
+The report has the quality and disturbance figures of [`partition report`](report.md#report), worked out by the same code, so who sees all gets the same numbers from `partition report --format json` for the same period and repository. The period, `repo`, the token and [how old an answer can be](#figures-of-a-period) are those of the totals: at most 90 days and an hour, and at most 10 minutes old; the read of the log is that of the totals of the same period. A base that is still red counts up to the time of the read when the period ends later, not up to its end.
 
 ```js
 {
@@ -272,6 +280,39 @@ curl --cacert ca.crt -H "Authorization: Bearer <access token>" https://<server n
 | 502 | `github_read_failed` | the app or its installations could not be read, or not within `request_timeout`; the log says why |
 
 The read of the whole list takes at most `request_timeout`. A request that waits for it longer than that gets 503 `request timeout`, and the listener goes on serving. Schema: [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json).
+
+## Check a repository
+
+`GET /v1/github/repository-check?repo=<owner/repo>` on the [web listener](web-app.md#web-app) lists, for an admin, what a repository lacks to be delivered: the lines of [`partition repo check`](running.md#check-a-repository). It only reads. It takes the role `partition-admin` as the [list of repositories](#repositories-the-github-app-can-reach) does, with the same refusals, and the listener of the workers does not have it.
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer <access token>" "https://<server name>:<port>/v1/github/repository-check?repo=acme/api"
+```
+
+```json
+{"version":1,
+ "repo":"acme/api",
+ "base":"main",
+ "lines":[
+  {"requirement":"the app is installed for the repository","required":true,"state":"yes"},
+  {"requirement":"the user of the repository exists and has the grant","required":true,"state":"no",
+   "reason":"the store holds no user for the repository",
+   "do":"add it with partition settings repo add, then partition user grant",
+   "doc":"https://github.com/GravionLabs/partition/blob/main/docs/running.md#3-the-user-the-repository-and-the-tokens"}],
+ "read_at":"2026-12-26T10:00:00Z"}
+```
+
+- **`lines`** are those of the command, the required ones first. `required` says whether delivery needs the line, else it is advice; `state` is `yes`, `no` or `unknown`. A line that is not `yes` has `reason`, `do` (what to do) and `doc` (the link to the documentation).
+- **`base`** is the branch that was checked: the one the store holds for the repository, else its default branch. It is empty when that could not be read; the lines that need it are `unknown`.
+- **`read_at`** is when GitHub was read. GitHub is asked only when a check is asked for, and what it answered is kept for an hour. What the store holds is asked for each answer, so the line of the user and the grant is always current; a change of another [setting of the repository](configuration.md#repositories-and-labels) reads GitHub anew. `?refresh=true` reads anew. Requests at the same time for one repository read GitHub once, so one that asks anew while a read runs gets that one.
+- A read of GitHub ends after `request_timeout`, not with the request that started it. One that was cut off, or of which GitHub answered nothing, is not kept and leaves the kept answer as it was. That something is not there, such as an app that is not installed, is an answer.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 400 | `invalid` | `repo` is not `owner/repo`, or `refresh` is neither `true` nor `false` |
+| 404 | `no_github` | the instance has no GitHub App |
+
+A request that waits longer than `request_timeout` gets 503 `request timeout`. A read of GitHub that fails is no error of the request: its lines are `unknown`. Schema: [`read-repository-check.schema.json`](../schema/protocol/read-repository-check.schema.json).
 
 ## Take an item over
 
