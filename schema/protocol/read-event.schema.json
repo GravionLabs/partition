@@ -150,6 +150,12 @@
         "behind": {
           "$ref": "#/$defs/value"
         },
+        "allowed_paths": {
+          "$ref": "#/$defs/value"
+        },
+        "allowed_by": {
+          "$ref": "#/$defs/value"
+        },
         "budget": {
           "$ref": "#/$defs/value"
         },

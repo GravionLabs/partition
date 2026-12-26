@@ -423,6 +423,19 @@ The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"l
 | 409 | `session_running` | a session of the item still runs |
 | 409 | `given_back_already` | it was given back, and the dispatcher has not taken that yet |
 
+### Allow an issue protected paths
+
+`GET /v1/allowed-paths?repo=owner/name&number=7` says whether an issue has the [permission for every protected path](flow.md#the-permission-for-one-issue), to everybody who may see the item: `allowed`, with `by` and `since`; `body_sha256`, that of the accepted text; `never`, the paths a person merges in any case; `merged` and `merged_by`, the paths a merge changed by a permission; and `may_change`, whether the reader may give or take it back now.
+
+`POST /v1/allowed-paths` with `{"repo":"owner/name","number":7,"allow":true,"body_sha256":"…"}` gives it for the text the person read, and with `"allow":false` takes it back. It answers like the GET; a request that changes nothing writes no event. It needs `partition-admin` and an access token of the web app (`web.client_id`): one of `partition login`, one that names no client, and any token when `web.cli_client_id` is the same client get 403 `no_right`. No command, no label and no comment gives it, and `partition mcp` has no tool for it.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 404 | `no_item` | there is no such item, or the person may not see it |
+| 409 | `no_permission_possible` | the item is merged or closed, or it is not of the repository of partition |
+| 409 | `withdrawn` | the issue is closed or no longer ready |
+| 409 | `issue_changed` | the accepted text is another one than the person read |
+
 ## Hand an issue over
 
 `POST /v1/ready` and `POST /v1/refine` of the web listener hand an issue that is no item to partition ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)): as ready, or to the refinement. The rights are those of the [priority of an issue](#priority-of-an-issue): `partition-admin` in every repository, `partition-operator` in their own, nobody else. An operator gets 403 `no_right` also for a repository that is not known; an admin gets 404 `no_repo` for it. Whoever has the role can release an issue, also without write access to the repository on GitHub. Each request names one issue, and `partition mcp` has no tool for either.
@@ -801,7 +814,9 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 | `job.leased`, `job.lease_lost`, `job.dropped` | `job`, `lease`, `worker`, `expires_at` |
 | `job.result`, `job.result_refused` | `job`, `lease`, `outcome`, `summary`, `result.number`, `result.head_commit`, `result.branch`, `result.commit`, `result.verdict`, `usage.duration_ms`, `usage.turns`, `usage.cost_usd`, `usage.models.model`, `usage.models.input_tokens`, `usage.models.output_tokens`, `usage.models.cache_read_tokens`, `usage.models.cache_write_tokens`, `usage.models.cost_usd` |
 | `item.step_changed` | `from`, `to` |
-| `item.merge_requested`, `item.merge_done`, `item.merge_refused`, `item.merge_failed`, `item.merge_held` | `pull`, `head`, `commit`, `reason` |
+| `item.merge_requested`, `item.merge_refused`, `item.merge_failed`, `item.merge_held` | `pull`, `head`, `commit`, `reason` |
+| `item.merge_done` | `pull`, `head`, `commit`, `reason`, `allowed_paths`, `allowed_by` |
+| `item.paths_allowed`, `item.paths_disallowed` | `by` |
 | `item.merge_waits` | `pull`, `head`, `behind` |
 | `item.pull_read_requested`, `item.pull_read` | `pull`, `head`, `conflict` |
 | `item.conflict_session`, `item.repair_session` | `pull`, `head`, `conflicts`, `repairs`, `budget`, `cause`, `reason` |

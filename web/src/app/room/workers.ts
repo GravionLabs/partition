@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { HxTag } from '@gravionlabs/helix-ui';
+import { HxEmptyState, HxTag } from '@gravionlabs/helix-ui';
 import type { ReadWorker } from '../data/read';
 import { number } from './format';
 import { Ago } from './ago';
@@ -11,7 +11,7 @@ import { health } from './view';
  */
 @Component({
   selector: 'app-workers',
-  imports: [Ago, HxTag],
+  imports: [Ago, HxEmptyState, HxTag],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     ul {
@@ -84,7 +84,7 @@ import { health } from './view';
         }
       </ul>
     } @else {
-      <p>No worker.</p>
+      <hx-empty-state size="small" icon="pi pi-server" [headingLevel]="3" title="No worker." />
     }
   `,
 })

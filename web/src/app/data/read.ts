@@ -595,6 +595,8 @@ export type ReadEventData = {
   repairs?: ReadValue;
   budget?: ReadValue;
   behind?: ReadValue;
+  allowed_paths?: ReadValue;
+  allowed_by?: ReadValue;
   cause?: ReadValue;
   name?: ReadValue;
   repo?: ReadValue;
@@ -821,4 +823,23 @@ export interface ReadRoute {
   version: number;
   steps_off: string[];
   gates: string[];
+}
+
+/** The permission of an issue to change protected paths, `GET /v1/allowed-paths`. */
+export interface AllowedPaths {
+  version: number;
+  repo: string;
+  number: number;
+  /** Whether the person may give the permission or take it back now. */
+  may_change: boolean;
+  /** The SHA-256 of the accepted text, empty without one. */
+  body_sha256: string;
+  allowed: boolean;
+  by?: string;
+  since?: string;
+  /** What a person merges also with the permission. */
+  never: string[];
+  /** The paths the merge changed by the permission of `merged_by`. */
+  merged: string[];
+  merged_by?: string;
 }

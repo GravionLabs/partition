@@ -27,6 +27,9 @@ type Tx = pgx.Tx
 const (
 	DefaultQueryTimeout  = 10 * time.Second
 	DefaultLeaseDuration = 2 * time.Minute
+	// SparingTime is how long after a start of the dispatcher a lease that was
+	// live when the expiry last ran is not expired (ADR 0004).
+	SparingTime = 5 * time.Minute
 )
 
 // Options configure a Store. The zero value is valid.

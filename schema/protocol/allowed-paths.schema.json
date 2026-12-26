@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/allowed-paths.schema.json",
+  "title": "allowed paths",
+  "type": "object",
+  "required": [
+    "version",
+    "repo",
+    "number",
+    "may_change",
+    "body_sha256",
+    "allowed",
+    "never",
+    "merged"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "repo": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "may_change": {
+      "type": "boolean"
+    },
+    "body_sha256": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{64})?$"
+    },
+    "allowed": {
+      "type": "boolean"
+    },
+    "by": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "since": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "never": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "merged": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "merged_by": {
+      "$ref": "common.schema.json#/$defs/name"
+    }
+  },
+  "additionalProperties": false
+}

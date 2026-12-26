@@ -8,6 +8,7 @@ import {
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, type Params, Router, RouterLink } from "@angular/router";
 import {
+  HxEmptyState,
   HxPageHeader,
   HxSkeleton,
   HxStatCard,
@@ -84,6 +85,7 @@ const cents = (usd: number | null) =>
   imports: [
     Ago,
     FigureSection,
+    HxEmptyState,
     HxPageHeader,
     HxSkeleton,
     HxStatCard,
@@ -165,15 +167,17 @@ const cents = (usd: number | null) =>
     }
     @if (figures(); as f) {
       @if (nothing() === "empty") {
-        <p role="status">
-          @if (filter.repo(); as repo) {
-            Nothing happened for {{ repo }} in these {{ number(days()) }} days:
-            none of its items was open and no session ran for it.
-          } @else {
-            Nothing happened in these {{ number(days()) }} days: no item was
-            open and no session ran.
-          }
-        </p>
+        <!-- Stands where the charts and the table would. -->
+        <div role="status">
+          <hx-empty-state
+            icon="pi pi-chart-line"
+            [title]="
+              filter.repo()
+                ? 'Nothing happened for ' + filter.repo() + ' in these ' + number(days()) + ' days: none of its items was open and no session ran for it.'
+                : 'Nothing happened in these ' + number(days()) + ' days: no item was open and no session ran.'
+            "
+          />
+        </div>
       } @else if (nothing() === "idle") {
         <p role="status">
           @if (filter.repo(); as repo) {
@@ -300,7 +304,13 @@ const cents = (usd: number | null) =>
         }
       }
     } @else if (!failed()) {
-      <p role="status">Reading the figures…</p>
+      <div class="cards" role="status">
+        <span class="sr-only">Reading the figures…</span>
+        @for (card of [1, 2, 3, 4, 5, 6]; track card) {
+          <hx-skeleton height="8rem" />
+        }
+      </div>
+      <hx-skeleton height="16rem" />
     }
   `,
 })

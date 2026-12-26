@@ -30,14 +30,12 @@ var closedInWeb = []string{
 // maxProtectedNamed is how many paths a reason names.
 const maxProtectedNamed = 10
 
-// neverMerged reports whether no Touches: line lets the dispatcher merge a
-// change of the path: a workflow file, the list of protected paths with the
-// ADRs that decide it, and the gate.
-func neverMerged(name string) bool {
-	clean := path.Clean(name)
-	return strings.HasPrefix(clean, ".github/workflows/") || clean == "docs/adr" || strings.HasPrefix(clean, "docs/adr/") ||
-		clean == "internal/dispatcher/protected.go" || clean == "scripts/verify.sh"
-}
+// neverMergedPaths are those no Touches: line and no permission lets the
+// dispatcher merge a change of: the workflow files, the ADRs that decide the
+// list of protected paths, that list and the gate.
+var neverMergedPaths = []string{".github/workflows/", "docs/adr/", "internal/dispatcher/protected.go", "scripts/verify.sh"}
+
+func neverMerged(name string) bool { return covered(neverMergedPaths, name) }
 
 // holdsProtected reports whether a path, a file or a directory, holds anything
 // of the list of the binary or of listed.
@@ -56,21 +54,31 @@ func covered(touches []string, name string) bool {
 	})
 }
 
-// protectedChanges says why a person has to merge a pull request that touches
-// these paths, and is empty when none has to. gone are those of them it takes
+// protectedFiles are the paths of a pull request that are protected and that the
+// Touches: line does not let the dispatcher merge. gone are those of them it takes
 // away: a test file of an open path is protected against that. own says that it is one of this
 // repository, for which the list of the binary holds; listed are the paths the
 // configuration protects.
-func protectedChanges(number int, files, gone, touches []string, own bool, listed []string) string {
+func protectedFiles(files, gone, touches []string, own bool, listed []string) []string {
 	var found []string
 	for _, f := range files {
 		builtin := own && (protectedPath(f) || strings.HasSuffix(f, ".spec.ts") && slices.Contains(gone, f)) && (neverMerged(f) || !covered(touches, f))
-		if (builtin || covered(listed, f) && !covered(touches, f)) && !slices.Contains(found, events.Code(f)) {
-			found = append(found, events.Code(f))
+		if (builtin || covered(listed, f) && !covered(touches, f)) && !slices.Contains(found, f) {
+			found = append(found, f)
 		}
 	}
-	if len(found) == 0 {
+	return found
+}
+
+// protectedChanges says why a person has to merge a pull request that changes
+// these protected paths, and is empty when there is none.
+func protectedChanges(number int, files []string, own bool) string {
+	if len(files) == 0 {
 		return ""
+	}
+	var found []string
+	for _, f := range files {
+		found = append(found, events.Code(f))
 	}
 	more := ""
 	if n := len(found) - maxProtectedNamed; n > 0 {

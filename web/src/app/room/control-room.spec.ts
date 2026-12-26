@@ -374,13 +374,36 @@ describe('ControlRoom', () => {
     expect(time.querySelector('[aria-hidden]')!.textContent).toBe('4 min ago');
   });
 
-  it('says in one line that a list is empty', async () => {
+  it('says with the empty state that a list is empty', async () => {
     await render(state(1, { items: [item(1)] }));
 
     expect(section('needs')).toContain('Nothing needs you.');
     expect(section('running')).toContain('Nothing is running.');
     expect(section('waiting')).toContain('Nothing is waiting.');
     expect(text()).toContain('No worker.');
+    const empty = [...element.querySelectorAll('app-control-room hx-empty-state')];
+    expect(empty.map((e) => e.textContent!.trim())).toEqual([
+      'Nothing needs you.',
+      'Nothing is running.',
+      'Nothing is waiting.',
+      'No worker.',
+    ]);
+    expect(element.querySelector('app-rows ul')).toBeNull();
+  });
+
+  it('lists the rows in the list of the library, one of them reached with Tab', async () => {
+    await render(full());
+
+    const list = element.querySelector('app-rows hx-list[aria-label="Waiting"]')!;
+    const rows = [...list.querySelectorAll<HTMLAnchorElement>('li > a.hx-list-row')];
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.tabIndex)).toEqual([0, -1]);
+    rows[0].focus();
+    rows[0].dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 40, bubbles: true }),
+    );
+    await settle();
+    expect(document.activeElement).toBe(rows[1]);
   });
 
   it('filters by repository, and keeps the filter in the address', async () => {
@@ -729,6 +752,26 @@ describe('ControlRoom', () => {
     button.click();
     await settle();
     expect(button.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('shows skeletons until the figures of today are read, and not while they are read again', async () => {
+    // An answer that never comes.
+    dispatcher.totalsAnswers.push(new Promise<Response>(() => {}) as unknown as Response);
+    await render(full());
+
+    const loading = element.querySelector('app-today [role="status"]')!;
+    expect(loading.querySelectorAll('hx-skeleton').length).toBeGreaterThan(0);
+    expect(loading.textContent).toContain('Reading the figures of today');
+    TestBed.inject(Follower).stop();
+    element.remove();
+    TestBed.resetTestingModule();
+
+    await render(full());
+    expect(element.querySelector('app-today hx-skeleton')).toBeNull();
+    dispatcher.totalsAnswers.push(new Promise<Response>(() => {}) as unknown as Response);
+    await settle(readEvery);
+    expect(element.querySelector('app-today hx-skeleton')).toBeNull();
+    expect(element.querySelector('app-today dl')).not.toBeNull();
   });
 
   it('shows the present time only with a dispatcher that does not split it', async () => {

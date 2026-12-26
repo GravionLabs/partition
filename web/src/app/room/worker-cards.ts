@@ -7,7 +7,7 @@ import {
   untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { HxCard, HxTag } from '@gravionlabs/helix-ui';
+import { HxCard, HxEmptyState, HxTag } from '@gravionlabs/helix-ui';
 import { isAdmin, Me } from '../data/me';
 import type { ReadLease, ReadTask, ReadWorker } from '../data/read';
 import { StateStore } from '../data/state.store';
@@ -26,7 +26,7 @@ type Slot = 'used' | 'free' | 'held';
  */
 @Component({
   selector: 'app-worker-cards',
-  imports: [Ago, GitHubLink, HxCard, HxTag, RouterLink],
+  imports: [Ago, GitHubLink, HxCard, HxEmptyState, HxTag, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .cards {
@@ -225,7 +225,7 @@ type Slot = 'used' | 'free' | 'held';
         }
       </ul>
     } @else {
-      <p>No worker.</p>
+      <hx-empty-state icon="pi pi-server" title="No worker." />
     }
   `,
 })
