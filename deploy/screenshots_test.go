@@ -83,8 +83,8 @@ const fullHeight = `Math.ceil(Math.max(document.documentElement.scrollHeight,
 		.filter((n) => ['auto', 'scroll'].includes(getComputedStyle(n).overflowY) && n.clientHeight > 0)
 		.map((n) => innerHeight + n.scrollHeight - n.clientHeight)))`
 
-// What the pictures are taken with, so that dates, numbers and the day are the
-// same on every machine.
+// What the pictures are taken with, so that the fields of the browser and the
+// day are the same on every machine.
 const (
 	pictureLocale = "en-US"
 	pictureZone   = "UTC"
@@ -98,7 +98,8 @@ func fixLocale(t *testing.T, b *browsertest.Browser) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The app formats by navigator.languages, which follows the accepted language.
+	// What the browser writes itself follows the accepted language, such as the field for a date
+	// and time; the app has one format whatever it is.
 	b.Call("Network.setUserAgentOverride", map[string]any{"userAgent": agent, "acceptLanguage": pictureLocale})
 	b.Call("Emulation.setLocaleOverride", map[string]any{"locale": pictureLocale})
 	b.Call("Emulation.setTimezoneOverride", map[string]any{"timezoneId": pictureZone})

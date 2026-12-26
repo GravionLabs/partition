@@ -278,7 +278,7 @@ The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs 
 
 The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible or [notifications](#notifications-of-the-browser) are on, reads the state again every 15 s. **Sign out** is in the panel that [your name in the top bar](running.md#help-in-the-web-app) opens; it also ends the session at Keycloak.
 
-The texts of the app are US English. Dates, times and numbers follow the language of your browser, with the 12 or 24 hours it has, and are shown in your time zone. Amounts are US dollars, with the sign your language uses for them; a form still takes an amount written with a point.
+The texts of the app are US English, and every browser gets one format, whatever its language: dates as `dd.mm.yyyy` (`25.12.2026`, a day of a chart `25.12.`, the heading of a day `Friday, 25.12.2026`), times with 24 hours (`17:17`, midnight is `00:00`), numbers and amounts in US dollars as in US English (`12,345.6`, `$3.56`). Times are shown in your time zone. The field for a date and time in the form of a slot limit is written by the browser itself, in its own language.
 
 ### Pause and unpause in the web app
 

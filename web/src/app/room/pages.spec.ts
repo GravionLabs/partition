@@ -637,7 +637,7 @@ describe('Workers page: cards', () => {
     );
 
     const [hand, open, plan, full, next] = cards().map(clean);
-    const date = /until Dec \d+, 2026/;
+    const date = /until \d{2}\.12\.2026/;
     expect(hand).toContain('1 of 4 slots in use · 1 free · 2 held back');
     expect(hand).toContain('Limit: 2 slots, decided by a limit set by hand, until');
     expect(hand).toMatch(date);
