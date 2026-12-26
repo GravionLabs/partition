@@ -1061,6 +1061,10 @@ Each figure says what it counts and whether it is better or worse than in the pe
 
 Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
 
+### Open the logs of an item
+
+With [`web.log_viewer_url`](configuration.md#web-app), the address of the pages of the [log viewer](#logs-seq-on-server) (`https://<server name>:8444`, not that of `--logs-url`), the page of an item has **Open logs** for the item and for each session in its timeline. Each opens the viewer in a new tab with the [search for that item or session](#search-for-one-item): `item = 'acme/shop#147'` or `job = 'job-17'`. The viewer asks for its own login: the sign-in of the web app does not reach it. Without the key there is no link. A search finds what the viewer holds, which needs the [log lines sent to it](#send-the-log-lines).
+
 ### Help in the web app
 
 - **Your name in the top bar** is a button. It opens a panel with your name, the user of partition your account is linked to, each of your roles with a line on what it may do, and **Sign out**. Without a role it says that you only see what is yours. Until the dispatcher has answered who you are, the panel has the name and **Sign out**. Enter and Space open it with the focus on your name, and Escape closes it and gives the focus back to the button.

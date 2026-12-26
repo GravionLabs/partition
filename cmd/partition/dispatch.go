@@ -586,7 +586,7 @@ func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	}
 	return &dispatcher.WebOptions{
 		Verifier: verifier, Issuer: c.Issuer, IssuerOrigin: c.Origin(), ClientID: c.ClientID,
-		CLIClientID: c.CLIClientID, DocsURL: c.DocsURL, PromptEditorRole: c.PromptEditorRole,
+		CLIClientID: c.CLIClientID, DocsURL: c.DocsURL, LogViewerURL: c.LogViewerURL, PromptEditorRole: c.PromptEditorRole,
 	}, nil
 }
 

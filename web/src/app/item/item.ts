@@ -45,6 +45,7 @@ import { HandoverHelp } from "../handover-help";
 import { GiveBack } from "./give-back";
 import { HandOver } from "./hand-over";
 import { ItemEvents } from "./item-events";
+import { logSearch } from "./logs";
 import { PriorityChoice } from "./priority";
 import { summary } from "./summary";
 import {
@@ -337,6 +338,20 @@ const address = /^(job|event)-\d+$/;
           @for (key of [ref().repo + "#" + ref().number]; track key) {
             <app-give-back [item]="stored()" />
           }
+          @if (itemLogs(); as link) {
+            <a
+              hx-button
+              variant="outlined"
+              severity="secondary"
+              [href]="link"
+              target="_blank"
+              rel="noopener noreferrer"
+              [attr.aria-label]="
+                'Open logs of ' + ref().repo + ' #' + ref().number
+              "
+              >Open logs</a
+            >
+          }
           @if (item()?.pull; as pull) {
             <a
               hx-button
@@ -504,6 +519,18 @@ const address = /^(job|event)-\d+$/;
                       (click)="show(entry.id)"
                       >Link</a
                     >
+                    @if (entry.kind === "session") {
+                      @if (sessionLogs(entry); as link) {
+                        <a
+                          class="logs"
+                          [href]="link"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          [attr.aria-label]="'Open logs of ' + entry.id"
+                          >Open logs</a
+                        >
+                      }
+                    }
                   </p>
                   @if (entry.kind === "note") {
                     <p><app-prose [text]="entry.text" /></p>
@@ -730,6 +757,14 @@ export class ItemPage {
     const item = this.item();
     return item && poimenLink(item);
   });
+  private readonly me = inject(Me);
+  /** The address of the log viewer; only a dispatcher that has one says it. */
+  private readonly logViewer = computed(() => this.me.me()?.log_viewer_url);
+  protected readonly itemLogs = computed(() => {
+    const viewer = this.logViewer();
+    const { repo, number } = this.ref();
+    return viewer && logSearch(viewer, "item", `${repo}#${number}`);
+  });
   private readonly handOver = viewChild(HandOver);
   /** The one main action, by the state of the item. */
   protected readonly main = computed(() => {
@@ -845,7 +880,13 @@ export class ItemPage {
     });
     inject(DestroyRef).onDestroy(() => title.named.set(""));
     // Roles may have changed since another page read them.
-    inject(Me).outdate();
+    this.me.outdate();
+    // Also for who is offered no write: the links into the logs come with it.
+    effect(() => {
+      this.item();
+      this.me.me();
+      untracked(() => void this.me.read());
+    });
     effect(() => {
       const { repo, number } = this.ref();
       untracked(() => {
@@ -922,6 +963,11 @@ export class ItemPage {
     const budget = item.budget ? ` of ${number(item.budget)}` : "";
     const reviews = item.flow.name === "default" ? ", reviews not counted" : "";
     return `${number(item.sessions_used)}${budget} sessions used${reviews}`;
+  }
+
+  protected sessionLogs({ id }: Session): string | undefined {
+    const viewer = this.logViewer();
+    return viewer && logSearch(viewer, "job", id);
   }
 
   protected pullUrl(pull: number): string {
