@@ -278,7 +278,19 @@ The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs 
 
 The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible or [notifications](#notifications-of-the-browser) are on, reads the state again every 15 s. **Sign out** is in the panel that [your name in the top bar](running.md#help-in-the-web-app) opens; it also ends the session at Keycloak.
 
-The texts of the app are US English, and every browser gets one format, whatever its language: dates as `dd.mm.yyyy` (`25.12.2026`, a day of a chart `25.12.`, the heading of a day `Friday, 25.12.2026`), times with 24 hours (`17:17`, midnight is `00:00`), numbers and amounts in US dollars as in US English (`12,345.6`, `$3.56`). Times are shown in your time zone. The field for a date and time in the form of a slot limit is written by the browser itself, in its own language.
+The texts of the app are US English. How dates, times, numbers and amounts are written is your choice, **Regional format** in the panel that [your name in the top bar](running.md#help-in-the-web-app) opens. Each choice shows an example:
+
+| Regional format | Date | Time | Number | Amount |
+| :-- | :-- | :-- | :-- | :-- |
+| Germany | 25.12.2026 | 17:17 | 12.345,6 | 3,56 $ |
+| Switzerland | 25.12.2026 | 17:17 | 12’345.6 | $ 3.56 |
+| France | 25/12/2026 | 17:17 | 12 345,6 | 3,56 $US |
+| United Kingdom | 25/12/2026 | 17:17 | 12,345.6 | US$3.56 |
+| United States | 12/25/2026 | 05:17 PM | 12,345.6 | $3.56 |
+
+**Automatic**, the default, takes the format of the first language of your browser that it knows, and that of the United States when there is none. A language without a region, such as `de`, counts as the browser resolves it. A browser tells its languages, not the region of your operating system: with English (United States) Automatic gives the formats of the United States, also in Germany, so choose your region there.
+
+Weekdays, months, relative times ("5 min ago"), units and all other words are English in every region (`Friday, 25.12.2026`). The choice applies at once to every page, is kept in this browser over a reload and a new sign-in, and is not sent to the dispatcher. Without access to the storage of the browser it holds until the next reload. Times are shown in your time zone, amounts are in US dollars. The field for a date and time in the form of a slot limit is written by the browser itself, in its own language, and an amount is entered with a point.
 
 ### Pause and unpause in the web app
 
