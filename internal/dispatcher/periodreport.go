@@ -121,6 +121,18 @@ func readReport(r report.Report, out protocol.ReadReport) protocol.ReadReport {
 		out.Rates.HandoverCodes = append(out.Rates.HandoverCodes, protocol.ReadReportCode{Code: c.Code, Count: c.Count})
 	}
 
+	out.WaitReasons = []protocol.ReadReportWait{}
+	for _, w := range t.WaitReasons {
+		out.WaitReasons = append(out.WaitReasons, protocol.ReadReportWait{
+			Part: w.Part, Reason: w.Reason, MeanSeconds: *wholeSeconds(&w.Mean),
+			MedianSeconds: *wholeSeconds(&w.Median), Share: w.Share,
+		})
+		// Without a record the period says nothing of why the items waited.
+		if w.Part == report.PartFirstWait && w.Reason != report.UnknownReason {
+			out.MedianFirstWaitSeconds = wholeSeconds(t.MedianWait)
+		}
+	}
+
 	for _, t := range r.Targets {
 		out.Targets = append(out.Targets, protocol.ReadReportTarget{
 			Figure: t.Figure, Target: t.Target, Value: t.Value, Result: t.Result, Releases: t.Releases,

@@ -224,6 +224,14 @@ Source `dispatcher`, events of no item unless the key names one.
 | `secret_scanning.open` | `dispatcher` | `<repo>#0/open/<time>` | `repo`, `at`, `alerts`, `new` | the reactor, when the open alerts changed | the reactor, the notifier, the read side |
 | `dependency.alerts_reported` | `dispatcher` | `dependency-alerts/<repo>#<issue>` | `repo`, `issue`, `alerts` | the reactor | the reactor |
 
+## Why jobs wait
+
+Source `dispatcher`, events of no item: they wake no flow.
+
+| Type | Source | Key | Payload | Written by | Read by |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `job.waiting` | `dispatcher` | `job_waiting/<job>/<position of the record of the job before, 0 for the first>` | `job`, `repo`, `number`, `kind`, `reason` (a code of [why a job waits](read.md#why-a-job-waits)), `at` (when the queue was judged) | the dispatcher, at most once a minute, when it [first judges a waiting job and when its reason changes](store.md#why-jobs-wait) | report |
+
 ## The instance, its users and workers
 
 Source `dispatcher`, events of no item.

@@ -28,6 +28,7 @@ const spread = 4 * time.Hour
 
 // How long the finished sessions of each role took.
 const (
+	waitedTook    = 6 * time.Minute
 	implementTook = 18 * time.Minute
 	reviewTook    = 7 * time.Minute
 	fixTook       = 9 * time.Minute
@@ -201,6 +202,15 @@ func (d *loader) claim(ctx context.Context, w worker, item store.ItemRef) (*stor
 	if job == nil || job.Item != item {
 		return nil, fmt.Errorf("demo: %s got no job of %s", w.name, item)
 	}
+	// Why it waited, as a dispatcher that judged the queue since before the job
+	// would have recorded it.
+	reasons := []string{protocol.WaitNoFreeSlot, protocol.WaitNoFreeSlot, protocol.WaitAccountsAtLimit, protocol.WaitQueued}
+	if err := d.store.AppendWait(ctx, store.JobWaiting{
+		Job: job.JobID, Repo: item.Repo, Number: item.Number, Kind: item.Kind,
+		Reason: reasons[item.Number%len(reasons)], At: d.clock.Add(-24 * time.Hour),
+	}); err != nil {
+		return nil, err
+	}
 	return job, nil
 }
 
@@ -312,7 +322,7 @@ func (d *loader) merged(ctx context.Context, atlas, comet worker) error {
 	} {
 		// The sessions before the merge: implement and review, and with a finding
 		// a fix and a second review.
-		took := implementTook + reviewTook
+		took := waitedTook + implementTook + reviewTook
 		if m.finding.Text != "" {
 			took += fixTook + reviewTook
 		}
@@ -320,6 +330,8 @@ func (d *loader) merged(ctx context.Context, atlas, comet worker) error {
 		if err := d.accept(ctx, m.item, m.title); err != nil {
 			return err
 		}
+		// No worker takes it at once: the dashboard says why.
+		d.pass(waitedTook)
 		pull, err := d.implement(ctx, m.w, m.item, "Implemented with tests.")
 		if err != nil {
 			return err

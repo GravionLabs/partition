@@ -32,6 +32,9 @@ type Figures struct {
 	// Parts are the parts of the lead time, nil when no item of the period has
 	// them.
 	Parts []PartValues `json:"parts"`
+	// WaitReasons split the two waits by reason, nil when no item of the period
+	// has parts.
+	WaitReasons []ReasonValues `json:"wait_reasons"`
 	// SessionMinutes are the minutes of the sessions of the items with parts
 	// per such item, in all and by role.
 	SessionMinutes       *float64            `json:"session_minutes_per_merged_item"`
@@ -168,6 +171,7 @@ func Compare(ctx context.Context, s *store.Store, since, until, otherSince, othe
 	c.Difference.MedianReleaseLead = less(a.MedianReleaseLead, b.MedianReleaseLead)
 	c.Difference.SessionMinutes = less(a.SessionMinutes, b.SessionMinutes)
 	c.compareParts()
+	c.compareReasons()
 	c.compareCommandTimes()
 	c.FindingDifferences = findingDifferences(c.Before, c.After)
 	return c, nil
@@ -231,6 +235,7 @@ func side(r Report) Side {
 		Faults: &faults, FaultsPerItem: r.Defects.PerMergedItem,
 		CostUSD: t.Cost.USD,
 		Parts:   partValues(t.Parts), SessionMinutes: t.SessionMinutes,
+		WaitReasons: reasonValues(t.WaitReasons),
 		CommandTime: r.CommandTime,
 	}
 	out.releaseFigures(r.ReleaseFigures)
@@ -337,6 +342,7 @@ func (c Comparison) Markdown(w io.Writer) error {
 		known(y.MedianReleaseLead, duration), signed(d.MedianReleaseLead, duration))
 	b.WriteString("\n" + youngPeriod + "\n")
 	c.partsMarkdown(&b)
+	c.reasonsMarkdown(&b)
 	c.commandMarkdown(&b)
 
 	// A reason missing in a known period was seen zero times there.

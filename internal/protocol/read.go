@@ -1271,7 +1271,12 @@ type ReadReport struct {
 	Bases                      []ReadReportBase  `json:"bases"`
 	FlakyChecks                []ReadReportFlaky `json:"flaky_checks"`
 	Rates                      ReadReportRates   `json:"rates"`
-	Items                      []ReadReportItem  `json:"items"`
+	// MedianFirstWaitSeconds is the median wait for the first session of the
+	// merged items with parts, null when nothing was recorded of why they waited.
+	MedianFirstWaitSeconds *int64 `json:"median_waited_for_first_session_seconds"`
+	// WaitReasons split the two waits of these items by reason.
+	WaitReasons []ReadReportWait `json:"wait_reasons"`
+	Items       []ReadReportItem `json:"items"`
 	// ReleaseFigures are of the releases that ended in the period, Releases
 	// those releases, the newest first. A dispatcher of an older version sends
 	// neither.
@@ -1294,6 +1299,18 @@ type ReadReportTarget struct {
 	Result string `json:"result"`
 	// Releases is the number behind the success rate, absent for the others.
 	Releases *int `json:"releases,omitempty"`
+}
+
+// ReadReportWait is the time the merged items with parts waited for one reason.
+type ReadReportWait struct {
+	// Part is waited_for_first_session or waited_for_worker.
+	Part string `json:"part"`
+	// Reason is a protocol.Wait code, or unknown.
+	Reason        string `json:"reason"`
+	MeanSeconds   int64  `json:"mean_seconds"`
+	MedianSeconds int64  `json:"median_seconds"`
+	// Share is that of the reason in the waiting time of its part.
+	Share float64 `json:"share"`
 }
 
 // ReadReleaseFigures count the releases that ended in the period.

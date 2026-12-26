@@ -77,6 +77,9 @@ func TestThePartsOfAnItemAddUpToItsLeadTime(t *testing.T) {
 		WorkerWaits: map[string]Seconds{"review": minutes(3), "fix": minutes(2)},
 		HandedOver:  minutes(12),
 		NoJob:       minutes(10),
+
+		FirstWaitReasons:  map[string]Seconds{unknown: minutes(10)},
+		WorkerWaitReasons: map[string]Seconds{unknown: minutes(5)},
 	}
 	i := r.item(t, 1)
 	if i.Parts == nil || !reflect.DeepEqual(*i.Parts, want) {
@@ -141,7 +144,7 @@ func TestThePartsOfAnItemAddUpToItsLeadTime(t *testing.T) {
 	data, err := json.Marshal(r)
 	w.must(err)
 	for _, field := range []string{
-		`"parts":{"waited_for_first_session_seconds":600,"session_seconds":{"fix":480,"implement":600,"review":300},"waited_for_worker_seconds":{"fix":120,"review":180},"handed_over_seconds":720,"no_job_seconds":600}`,
+		`"parts":{"waited_for_first_session_seconds":600,"session_seconds":{"fix":480,"implement":600,"review":300},"waited_for_worker_seconds":{"fix":120,"review":180},"handed_over_seconds":720,"waited_for_first_session_reason_seconds":{"unknown":600},"waited_for_worker_reason_seconds":{"unknown":300},"no_job_seconds":600}`,
 		`"items_with_parts":2`, `"session_minutes_per_merged_item":15.5`,
 		`{"part":"session","role":"implement","mean_seconds":540,"median_seconds":540,"share":0.225}`,
 		`"parts":null`,
@@ -180,7 +183,7 @@ func TestPartsAddUpAsWholeSecondsAndCountAJobNobodyTook(t *testing.T) {
 	// With a person from 11 s to 16 s: the job that waits from 12 s counts as
 	// that time, the session from 13 s as a session.
 	alive := []span{{at(0), at(11_000)}, {at(16_000), merged}}
-	got := *parts(accepted, merged, *first, jobs, alive)
+	got := *parts(accepted, merged, *first, jobs, alive, waitLog{})
 	s := func(n float64) Seconds { return Seconds(n * float64(time.Second)) }
 	want := Parts{
 		FirstWait:   s(2),
@@ -188,6 +191,9 @@ func TestPartsAddUpAsWholeSecondsAndCountAJobNobodyTook(t *testing.T) {
 		WorkerWaits: map[string]Seconds{"review": s(2)},
 		HandedOver:  s(2),
 		NoJob:       s(4),
+
+		FirstWaitReasons:  map[string]Seconds{unknown: s(2)},
+		WorkerWaitReasons: map[string]Seconds{unknown: s(2)},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parts %+v", got)

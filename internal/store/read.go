@@ -557,16 +557,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		if err != nil {
 			return err
 		}
-		pauses, err := pausesTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		day, err := s.costDayTx(ctx, tx, now)
-		if err != nil {
-			return err
-		}
-		costReached := day != nil && day.Reached()
-		queue, err := s.queueTx(ctx, tx, work, pauses, costReached, now)
+		pauses, day, queue, err := s.judgeQueueTx(ctx, tx, work, now)
 		if err != nil {
 			return err
 		}

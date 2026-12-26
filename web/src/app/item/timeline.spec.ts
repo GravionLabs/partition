@@ -407,7 +407,7 @@ const elsewhere = [
   ...['worker.added', 'worker.token_replaced'],
   ...['user.grant_revoked', 'user.disabled', 'user.enabled'],
   // Of the instance.
-  ...['instance.idle_started', 'instance.idle_ended'],
+  ...['instance.idle_started', 'instance.idle_ended', 'job.waiting'],
   ...['worker.removed', 'worker.slots_limited', 'worker.slots_unlimited', 'dispatch.paused'],
   ...[
     'dispatch.unpaused',

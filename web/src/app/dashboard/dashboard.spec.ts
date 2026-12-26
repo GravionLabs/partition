@@ -925,6 +925,12 @@ describe('the dashboard', () => {
       ...more,
     });
 
+  const wait = (
+    part: 'waited_for_first_session' | 'waited_for_worker',
+    reason: string,
+    share: number,
+  ) => ({ part, reason, share, mean_seconds: 60, median_seconds: 60 });
+
   const measured = () => {
     dispatcher.report = worked({
       handovers: 3,
@@ -939,6 +945,14 @@ describe('the dashboard', () => {
         { repo: 'acme/shop', red_times: 2, red_seconds: 1800, red_at_end: false },
       ],
       flaky_checks: [{ repo: 'acme/app', check: 'verify', commits: ['0123abc'], fix_sessions: 0 }],
+      median_waited_for_first_session_seconds: 3600,
+      wait_reasons: [
+        wait('waited_for_first_session', 'no_free_slot', 0.5),
+        wait('waited_for_first_session', 'unknown', 0.25),
+        wait('waited_for_first_session', 'slot_limit', 0.15),
+        wait('waited_for_first_session', 'queued', 0.1),
+        wait('waited_for_worker', 'paused', 1),
+      ],
       rates: {
         first_round_reviews: 4,
         first_round_approvals: 3,
@@ -958,6 +972,7 @@ describe('the dashboard', () => {
       },
     });
     dispatcher.earlierReport = worked({
+      median_waited_for_first_session_seconds: 7200,
       conflicts: 2,
       reverted: 0,
       lease_losses: 1,
@@ -974,6 +989,15 @@ describe('the dashboard', () => {
       },
     });
   };
+
+  it('does not compare the wait with a period that lacks the fields', async () => {
+    measured();
+    delete dispatcher.earlierReport!.median_waited_for_first_session_seconds;
+    delete dispatcher.earlierReport!.wait_reasons;
+    await render();
+    expect(page().textContent).toContain('No comparison: no data for the 7 days before.');
+    expect(page().textContent).not.toContain('NaN');
+  });
 
   it('shows no section of targets without one', async () => {
     measured();
@@ -1059,7 +1083,14 @@ describe('the dashboard', () => {
     await render();
     const found = section('Disturbances');
     const before = 'in the 7 days before.';
+    const first = found['Median wait for the first session'];
+    expect(first.reasons).toEqual([
+      'No suitable worker has a free slot. (50%)',
+      'No reason was recorded. (25%)',
+      'A suitable worker is held back by the limit of its slots. (15%)',
+    ]);
     expect(Object.entries(found).map(([label, f]) => [label, f.value, f.change])).toEqual([
+      ['Median wait for the first session', '1 h', `Better: down from 2 h ${before}`],
       ['Handover rate', '30%', `Better: down from 50% ${before}`],
       ['Conflicts', '2', 'Neither better nor worse: the same as in the 7 days before.'],
       ['Repair sessions', '1', `Worse: up from 0 ${before}`],
@@ -1205,7 +1236,7 @@ describe('the dashboard', () => {
     const all = tones('app-figure-section');
     // First-pass rate, rounds, findings, faults, reverted merges, cost per item.
     expect(all.slice(0, 6)).toEqual(['better', 'worse', 'better', 'worse', 'worse', 'better']);
-    expect(all).toHaveLength(13);
+    expect(all).toHaveLength(14);
   });
 
   it('has no color for the figures of the report with fewer merged items', async () => {
@@ -1441,6 +1472,8 @@ describe('the dashboard', () => {
     const old = report();
     delete old.release_figures;
     delete old.releases;
+    delete old.median_waited_for_first_session_seconds;
+    delete old.wait_reasons;
     dispatcher.report = old;
     await render();
     expect(page().querySelector('app-release-section')).toBeNull();

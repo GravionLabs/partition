@@ -449,6 +449,16 @@ export interface ReadReportRates {
   cost_per_merged_item_coverage: { known_sessions: number; sessions: number };
 }
 
+/** The time merged items waited for one reason (docs/report.md). */
+export interface ReadReportWait {
+  part: 'waited_for_first_session' | 'waited_for_worker';
+  /** A code of why a job waits, or unknown. */
+  reason: string;
+  mean_seconds: number;
+  median_seconds: number;
+  share: number;
+}
+
 /** The releases that ended in the period of a report. */
 export interface ReadReleaseFigures {
   released: number;
@@ -522,6 +532,10 @@ export interface ReadReport {
     fix_sessions: number;
   }[];
   rates: ReadReportRates;
+  /** Null when nothing was recorded of why the items waited; absent from an older dispatcher. */
+  median_waited_for_first_session_seconds?: number | null;
+  /** The two waits of the merged items by reason, per wait the longest first; absent as above. */
+  wait_reasons?: ReadReportWait[];
   items: ReadReportItem[];
   /** Both absent from an older dispatcher. The releases are the newest first. */
   release_figures?: ReadReleaseFigures;

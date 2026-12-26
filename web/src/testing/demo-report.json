@@ -60,12 +60,29 @@
       "sessions": 12
     }
   },
+  "median_waited_for_first_session_seconds": 360,
+  "wait_reasons": [
+    {
+      "part": "waited_for_first_session",
+      "reason": "no_free_slot",
+      "mean_seconds": 270,
+      "median_seconds": 360,
+      "share": 0.75
+    },
+    {
+      "part": "waited_for_first_session",
+      "reason": "accounts_at_limit",
+      "mean_seconds": 90,
+      "median_seconds": 0,
+      "share": 0.25
+    }
+  ],
   "items": [
     {
       "repo": "acme/mobile",
       "number": 41,
       "outcome": "merged",
-      "lead_seconds": 2460,
+      "lead_seconds": 2820,
       "sessions": {
         "fix": 1,
         "implement": 1,
@@ -138,7 +155,7 @@
       "repo": "acme/shop",
       "number": 101,
       "outcome": "merged",
-      "lead_seconds": 1500,
+      "lead_seconds": 1860,
       "sessions": {
         "implement": 1,
         "review": 1
@@ -156,7 +173,7 @@
       "repo": "acme/shop",
       "number": 102,
       "outcome": "merged",
-      "lead_seconds": 1500,
+      "lead_seconds": 1860,
       "sessions": {
         "implement": 1,
         "review": 1
@@ -194,7 +211,7 @@
       "repo": "acme/shop",
       "number": 104,
       "outcome": "merged",
-      "lead_seconds": 1500,
+      "lead_seconds": 1860,
       "sessions": {
         "implement": 1,
         "review": 1
@@ -315,7 +332,7 @@
     {
       "figure": "lead_p85",
       "target": 14400,
-      "value": 2028,
+      "value": 2388,
       "result": "too_few_items"
     },
     {
