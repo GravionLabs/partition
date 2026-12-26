@@ -53,19 +53,29 @@ partition restart --pid-file worker.pid         # in another terminal
 
 `--pid-file` writes the process id and the version, one a line, once the worker is registered, and removes the file at the end. The start is refused while the file names a process that still runs, and when it holds something else; the file of a process that ended is replaced. Give every worker a file of its own. Without the flag nothing changes.
 
-`partition restart` sends SIGUSR1, only to a process of the same user that is a partition started with `--pid-file`. Then the worker:
+`partition restart` sends SIGUSR1, only to a process of the same user that is a partition started with `--pid-file`. The new version takes new jobs at once, on the slots that are free, and the old process only ends the sessions it has. No session and no lease passes from one process to the other. The worker:
 
-1. pulls no more jobs and waits for its running sessions, each at most its `time_limit`; `grace` does not apply. Leases are renewed and results are sent as usual.
-2. runs the installed binary, the file it was started from, with `version` and with `worker --check` and its own arguments, which checks the flags and the files they name and contacts nobody. When one fails, the worker says why, goes on as the old version and pulls jobs again.
-3. replaces itself with it (`exec`), with the same arguments and environment. Process id and terminal stay; it registers and pulls jobs. What it knew of an [account at its limit](#account-limits) is gone.
+1. runs the installed binary, the file it was started from, with `version` and with `worker --check` and its own arguments, which checks the flags and the files they name and contacts nobody. When one fails, the worker says why and goes on as the old version.
+2. pulls no more jobs and starts the installed binary as its child, a [helper worker](../GLOSSARY.md#helper-worker), with the same arguments and environment. The helper registers and pulls jobs; from then on [`partition status`](watching.md#read-the-state) shows its version. It gets what the worker knows of its [settings](#settings-of-the-dispatcher), [accounts at their limit](#account-limits) and [kept worktrees](#what-a-session-leaves-behind).
+3. waits for its running sessions, each at most its `time_limit`; `grace` does not apply. Leases are renewed and results are sent as usual.
+4. asks the helper to pull no more and replaces itself with the installed binary (`exec`), with the same arguments and environment. Process id, terminal and service stay; it registers and, once the helper said again what it holds, pulls jobs. The helper ends its sessions and then itself.
+
+Both processes together never hold more sessions than the slots, [limits](queue.md#limit-the-slots-of-a-worker), [shares](#shares) and schedule of the worker allow: an exchange gives no extra slot. Only one of the two pulls at a time. A request while an exchange still runs, also while the helper ends its sessions, starts no second helper; it follows once the helper ended.
+
+A helper that does not start, ends at once or is not registered within 30 seconds changes nothing: the worker says why, waits for its sessions without pulling and then replaces itself.
+
+[Stopping](#stop) the main process stops the helper too, each with `grace` for its sessions; a second signal ends both. The helper runs in a process group of its own, so a signal of the terminal reaches it through the main process only. When the main process dies, the helper pulls no more, stops its sessions as a stopped worker does and ends.
 
 The terminal shows, shortened:
 
 ```text
 level=INFO msg="exchange asked for, no more jobs are pulled" sessions=1
+level=INFO msg=registered user=alice worker=laptop
+level=INFO msg="the new version takes new jobs" version=0.3.0 helper=4711
+level=INFO msg="job leased" job=job-18 …
 level=INFO msg="result sent" job=job-17 outcome=succeeded
+level=INFO msg="no more jobs are pulled, the helper ends its sessions" sessions=1
 level=INFO msg="exchanging for the installed binary" version=0.3.0
-Working for https://server.lan:8443; stop with Ctrl-C, twice to end the sessions at once.
 level=INFO msg=registered user=alice worker=laptop
 ```
 
@@ -75,7 +85,7 @@ or, when the installed binary does not pass:
 level=ERROR msg="not exchanged, the worker goes on as before" version=0.2.0 error="partition 0.3.0 in /home/alice/.local/bin/partition refuses the configuration: …"
 ```
 
-SIGINT, SIGTERM and SIGHUP work as [below](#stop) also while the worker waits: it stops, and is not exchanged.
+SIGINT, SIGTERM and SIGHUP work as [below](#stop) also while the worker waits: it stops with its helper, and is not exchanged.
 
 ## Configuration
 

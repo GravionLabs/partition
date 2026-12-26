@@ -213,6 +213,8 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 		w.pulling.Lock()
 		w.limits.set(harness, end.resetsAt)
 		w.pulling.Unlock()
+		// Before the result frees the slot, also for a helper that pulls.
+		w.tell()
 	}
 	// Nothing is sent under a lost lease, so nothing is read for it.
 	readLast(!errors.Is(context.Cause(ctx), errLeaseLost))

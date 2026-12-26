@@ -30,6 +30,11 @@ import { injectNow } from "../room/page";
 import { WaitsFor } from "../room/waits-for";
 import { number } from "../room/format";
 import { poimenLink } from "../room/view";
+import {
+  handoverAction,
+  lastReview,
+  lastSession,
+} from "../room/handover-action";
 import { AllowedPathsOfItem } from "./allowed-paths";
 import { diagram } from "./diagram";
 import { FlowDiagram } from "./flow-diagram";
@@ -127,6 +132,8 @@ const address = /^(job|event)-\d+$/;
           [stored]="stored()"
           [poimen]="poimen()"
           [logViewer]="logViewer()"
+          [action]="action()"
+          (show)="show($event)"
           (takenOver)="taken.set($event)"
         />
       </hx-page-header>
@@ -199,7 +206,7 @@ const address = /^(job|event)-\d+$/;
             [entries]="entries()"
             [repo]="ref().repo"
             [now]="now()"
-            [fragment]="fragment()"
+            [fragment]="target()"
             [marked]="marked()"
             [logViewer]="logViewer()"
             (show)="show($event)"
@@ -284,6 +291,21 @@ export class ItemPage {
   private readonly me = inject(Me);
   /** The address of the log viewer; only a dispatcher that has one says it. */
   protected readonly logViewer = computed(() => this.me.me()?.log_viewer_url);
+  /** The step that solves the handover, chosen by its code. */
+  protected readonly action = computed(() => {
+    const item = this.item();
+    const step = item && handoverAction(item, this.me);
+    // An item without a review shows its last session; without any there is nothing to open.
+    return step?.kind === "entry" &&
+      this.history.status() === "ready" &&
+      !this.entryOf(step.fragment)
+      ? undefined
+      : step;
+  });
+  /** The entry or event the address names, also one it names by what it is. */
+  protected readonly target = computed(() =>
+    this.entryOf(this.fragment() ?? ""),
+  );
   /** The breadcrumb: the way back to the page the person came from, then the item itself. */
   protected readonly trail = computed<HxMenuItem[]>(() => {
     const { repo, number } = this.ref();
@@ -420,8 +442,24 @@ export class ItemPage {
     });
   }
 
+  /**
+   * The id of the entry a fragment names: the last review, else the last session, and the last
+   * session by what they are; every other fragment as it is.
+   */
+  private entryOf(fragment: string): string {
+    if (fragment !== lastReview && fragment !== lastSession) {
+      return fragment;
+    }
+    // The newest first.
+    const sessions = this.entries().filter((e) => e.kind === "session");
+    const review =
+      fragment === lastReview && sessions.find((s) => s.role === "review");
+    return (review || sessions[0])?.id ?? "";
+  }
+
   /** Brings an entry into view, in the tab of the timeline, and opens the details it is folded into. */
-  protected show(id: string): boolean {
+  protected show(fragment: string): boolean {
+    const id = this.entryOf(fragment);
     if (!address.test(id)) {
       return false;
     }

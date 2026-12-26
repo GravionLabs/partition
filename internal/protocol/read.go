@@ -1271,12 +1271,46 @@ type ReadReport struct {
 	Bases                      []ReadReportBase  `json:"bases"`
 	FlakyChecks                []ReadReportFlaky `json:"flaky_checks"`
 	Rates                      ReadReportRates   `json:"rates"`
-	Items                      []ReadReportItem  `json:"items"`
+	// MedianFirstWaitSeconds is the median wait for the first session of the
+	// merged items with parts, null when nothing was recorded of why they waited.
+	MedianFirstWaitSeconds *int64 `json:"median_waited_for_first_session_seconds"`
+	// WaitReasons split the two waits of these items by reason.
+	WaitReasons []ReadReportWait `json:"wait_reasons"`
+	Items       []ReadReportItem `json:"items"`
 	// ReleaseFigures are of the releases that ended in the period, Releases
 	// those releases, the newest first. A dispatcher of an older version sends
 	// neither.
 	ReleaseFigures ReadReleaseFigures  `json:"release_figures"`
 	Releases       []ReadReportRelease `json:"releases"`
+	// Targets are the figures that have a target, absent without one.
+	Targets []ReadReportTarget `json:"targets,omitempty"`
+}
+
+// ReadReportTarget is a figure with its target and result (docs/report.md).
+type ReadReportTarget struct {
+	// Figure is lead_p85, handover_rate, conflicts_per_merged_item or
+	// release_success_rate.
+	Figure string `json:"figure"`
+	// Target is the most the value may be, for the success rate the least.
+	Target float64 `json:"target"`
+	// Value is not rounded; null without data.
+	Value *float64 `json:"value"`
+	// Result is met, missed, no_data or too_few_items.
+	Result string `json:"result"`
+	// Releases is the number behind the success rate, absent for the others.
+	Releases *int `json:"releases,omitempty"`
+}
+
+// ReadReportWait is the time the merged items with parts waited for one reason.
+type ReadReportWait struct {
+	// Part is waited_for_first_session or waited_for_worker.
+	Part string `json:"part"`
+	// Reason is a protocol.Wait code, or unknown.
+	Reason        string `json:"reason"`
+	MeanSeconds   int64  `json:"mean_seconds"`
+	MedianSeconds int64  `json:"median_seconds"`
+	// Share is that of the reason in the waiting time of its part.
+	Share float64 `json:"share"`
 }
 
 // ReadReleaseFigures count the releases that ended in the period.

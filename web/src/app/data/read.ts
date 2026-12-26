@@ -449,6 +449,16 @@ export interface ReadReportRates {
   cost_per_merged_item_coverage: { known_sessions: number; sessions: number };
 }
 
+/** The time merged items waited for one reason (docs/report.md). */
+export interface ReadReportWait {
+  part: 'waited_for_first_session' | 'waited_for_worker';
+  /** A code of why a job waits, or unknown. */
+  reason: string;
+  mean_seconds: number;
+  median_seconds: number;
+  share: number;
+}
+
 /** The releases that ended in the period of a report. */
 export interface ReadReleaseFigures {
   released: number;
@@ -475,6 +485,16 @@ export interface ReadReportRelease {
   duration_seconds: number;
   /** The release on GitHub, where there is one. */
   url?: string;
+}
+
+/** A figure with its target; the value is null without data. */
+export interface ReadReportTarget {
+  figure: 'lead_p85' | 'handover_rate' | 'conflicts_per_merged_item' | 'release_success_rate';
+  target: number;
+  value: number | null;
+  result: 'met' | 'missed' | 'no_data' | 'too_few_items';
+  /** The releases behind the success rate. */
+  releases?: number;
 }
 
 /** The answer of GET /v1/report. */
@@ -512,10 +532,16 @@ export interface ReadReport {
     fix_sessions: number;
   }[];
   rates: ReadReportRates;
+  /** Null when nothing was recorded of why the items waited; absent from an older dispatcher. */
+  median_waited_for_first_session_seconds?: number | null;
+  /** The two waits of the merged items by reason, per wait the longest first; absent as above. */
+  wait_reasons?: ReadReportWait[];
   items: ReadReportItem[];
   /** Both absent from an older dispatcher. The releases are the newest first. */
   release_figures?: ReadReleaseFigures;
   releases?: ReadReportRelease[];
+  /** The figures that have a target; absent without one and from an older dispatcher. */
+  targets?: ReadReportTarget[];
 }
 
 /** The figures of a day or a repository; a figure without data is null. */

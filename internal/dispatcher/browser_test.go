@@ -92,7 +92,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
-	b.Until("the lists", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 199`, 2*time.Minute)
+	b.Until("the lists", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 200`, 2*time.Minute)
 	b.Screenshot("control-room-narrow.png")
 
 	b.Expect("markup of others is text", `(() => {
@@ -139,7 +139,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Until("the options of the filter", `document.querySelector('[role="option"]') !== null`, 5*time.Second)
 	b.Eval(`[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim() === '` + otherRepo + `').click()`)
 	b.Until("the filter", `new URL(location.href).searchParams.get('repo') === '`+otherRepo+`'
-		&& document.querySelectorAll('app-rows li > a:not(.poimen)').length === 0`, 5*time.Second)
+		&& document.querySelectorAll('app-rows li > a:not(.poimen)').length === 1`, 5*time.Second)
 
 	b.Eval(`document.querySelector('#repo').click()`)
 	b.Until("the options of the filter", `document.querySelector('[role="option"]') !== null`, 5*time.Second)
@@ -147,7 +147,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
-	b.Until("the lists again", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 199`, 5*time.Second)
+	b.Until("the lists again", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 200`, 5*time.Second)
 	// The workers stay in view at the end of the lists.
 	b.Eval(`(() => { const main = document.querySelector('.layout-main'); main.scrollTop = main.scrollHeight; })()`)
 	b.Expect("the workers stay in view", `(() => {
@@ -365,6 +365,22 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("the jobs with a place come first", `document.querySelector('#waiting-list li .line').textContent.trim().startsWith('Place 1 ')`)
 	b.Expect("high is said in words", unplaced+`.textContent.includes('High priority')`)
 	b.Expect("no sideways scrolling with the choice at 400 px", fitsPage)
+	// The tag of the step stands before the mark in one line; where both do not
+	// fit, the mark is below it.
+	tags := func(check string) string {
+		return `(() => {
+			const tags = ` + unplaced + `.querySelector('.tags');
+			const step = tags.querySelector('hx-tag.step').getBoundingClientRect();
+			const mark = tags.querySelector('app-priority-mark').getBoundingClientRect();
+			` + check + `
+		})()`
+	}
+	b.Expect("the tag and the mark are in one line", tags(`return step.right <= mark.left && mark.top < step.bottom && step.top < mark.bottom;`))
+	b.Expect("the mark wraps below the tag", tags(`tags.style.width = Math.ceil(step.width) + 8 + 'px';
+			const below = tags.querySelector('app-priority-mark').getBoundingClientRect();
+			const tag = tags.querySelector('hx-tag.step').getBoundingClientRect();
+			tags.style.width = '';
+			return below.top >= tag.bottom;`))
 	b.Eval(option(300, 0) + `.scrollIntoView({ block: 'center' })`)
 	b.Screenshot("priority-blocked-narrow.png")
 

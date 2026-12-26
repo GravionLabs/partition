@@ -81,6 +81,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	secretsOn := flags.Bool("secret-scanning-alerts", false, "notify new secret scanning alerts and count the open ones; needs --config to switch on")
 	configPath := flags.String("config", "", "partition.yaml with the github section, to check the permission of --code-scanning-issues and --secret-scanning-alerts")
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
+	patterns := flags.Bool("observe-patterns", false, "a pattern of disturbances starts an observation and leads to one proposal")
 	reviewLimit := flags.Int("review-proposals-limit", 0, "the most open proposals of project reviews, 1 to 50")
 	openLimit := flags.Int("open-items-limit", 0, "how many items may be in work before no new one is started, 0 to 100; 0 starts none")
 	refineProposals := flags.Bool("refine-proposals", false, "proposals of project reviews get the refine label and pbi")
@@ -96,7 +97,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
 	releaseWorkflow := flags.String("release-workflow", "", "the workflow followed after the merge of a release")
-	releaseStart := flags.String("release-start", "", "who starts a release: person, or milestone for a done milestone too")
+	releaseStart := flags.String("release-start", "", "who starts a release: person, or milestone for a done milestone too, which is closed once released")
 	releaseCheck := flags.String("release-check", "", "the file with the instructions of the check after a release; empty for none")
 	test := flags.Bool("test", true, "a session tries the candidate")
 	testNeeds := flags.String("test-needs", "", "the tags of a worker that tries a candidate, separated by commas")
@@ -204,6 +205,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		boolean("red-base-issues", &r.RedBaseIssues, *redBase)
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
+		boolean("observe-patterns", &r.ObservePatterns, *patterns)
 		boolean("secret-scanning-alerts", &r.SecretScanning, *secretsOn)
 		scanningKeys := given["code-scanning-severity"] || given["code-scanning-days"] || given["code-scanning-label"]
 		switch {

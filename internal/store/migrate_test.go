@@ -221,7 +221,7 @@ func TestMigrateStoresWhetherAMigrationIsCompatible(t *testing.T) {
 	if err == nil {
 		compatible, err = pgx.CollectRows(rows, pgx.RowTo[int])
 	}
-	if err != nil || !slices.Equal(compatible, []int{12, 14, 15, 16, 17, 18, 19, 20, 21}) {
+	if err != nil || !slices.Equal(compatible, []int{12, 14, 15, 16, 17, 18, 19, 20, 21, 22}) {
 		t.Fatalf("compatible %v, %v", compatible, err)
 	}
 	if _, err := e.pool.Exec(e.ctx, `INSERT INTO partition_migrations (version, compatible_from) VALUES (998, '1.0.0'), (999, NULL)`); err != nil {
@@ -264,6 +264,40 @@ func TestPendingMigrationsAfterASkippedRelease(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(p, tc.want) {
 			t.Errorf("%s: %+v, %v; want %+v", tc.version, p, err, tc.want)
 		}
+	}
+}
+
+// A migration of release/next keeps its number: a database that applied 0021
+// there as expiry_runs gets the tables of the wait reasons on top.
+func TestMigrateAddsTheWaitTablesAfterTheExpiryRuns(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	ctx := context.Background()
+	pool, err := Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	before := fstest.MapFS{}
+	names := []string{"0021_expiry_runs.sql"}
+	for _, f := range mustMigrationFiles(t)[:20] {
+		names = append(names, f.name)
+	}
+	for _, name := range names {
+		body, err := migrations.ReadFile("migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before["migrations/"+name] = &fstest.MapFile{Data: body}
+	}
+	if _, err := migrate(ctx, pool, before); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	var there bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('wait_judged') IS NOT NULL AND to_regclass('wait_gaps') IS NOT NULL`).Scan(&there); err != nil || !there {
+		t.Errorf("the tables of the wait reasons are there: %v, %v", there, err)
 	}
 }
 

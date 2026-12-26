@@ -44,9 +44,9 @@ _Avoid_: release candidate for any other build, snapshot
 
 A done milestone is an open milestone that holds at least one Feature and no issue that is open or has an open pull request, also not below its Features ([the rule](docs/flow.md#the-start-by-a-done-milestone)).
 
-Names: command line `settings repo set --release-start milestone`; protocol `milestone` of a release; labels none; web app none. In the log `milestones.judged`.
+Names: command line `settings repo set --release-start milestone`; protocol `milestone` of a release; labels none; web app none. In the log `milestones.judged`, and `milestone.closed` for the close partition makes [after a release brought its work out](docs/flow.md#the-close-of-a-released-milestone).
 
-_Avoid_: finished milestone, closed milestone (which is one a person closed and starts nothing)
+_Avoid_: finished milestone, closed milestone (which is one that a person, or partition after its release, closed, and starts nothing)
 
 ### Claim
 
@@ -103,6 +103,14 @@ A handover is the passing of an item to a person, who has to decide or act.
 Names: command line "Handed over" in `partition status`; protocol the step `handover`; labels `agent:handover`; web app "Handover" under "Needs you" and "Handed over" (`needs_person` of a release means that a release waits for a person).
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
+
+### Helper worker
+
+A helper worker is the second process of a worker during its exchange for the installed binary: the new version, which pulls jobs while the old process ends its sessions.
+
+Names: command line "helper" in the log of `partition worker`; protocol none, it registers with the token of its worker; labels none; web app none.
+
+_Avoid_: child worker, second worker
 
 ### Idle instance
 
@@ -200,6 +208,14 @@ Names: command line "running" in `partition status`; protocol `lease_id`, `lease
 
 _Avoid_: lock, claim, reservation
 
+### Merge train
+
+A merge train is the approved pull requests of one base that are tested together, on top of its head, and merged in the order in which they got on only when that run is green.
+
+Names: command line none; protocol none, `internal/train` holds its rules and nothing drives them yet; labels none; web app none.
+
+_Avoid_: merge queue, batch, stack
+
 ### Palette
 
 The palette is the search of the web app that Ctrl K opens and that jumps to an item, a page, a worker, the settings of a repository or a control of the current page, and writes nothing.
@@ -215,6 +231,14 @@ A part is one of the stretches the time from accepted to merged of an item is sp
 Names: command line the table of the parts of `partition report`; protocol none; labels none; web app none.
 
 _Avoid_: phase, stage
+
+### Wait reason
+
+A wait reason is the code that says why no worker takes a waiting job, such as `no_free_slot`; the dispatcher records it when it changes, and time without a record is `unknown` ([read.md](docs/read.md#why-a-job-waits)).
+
+Names: command line the table "Wait, by reason" of `partition report`; protocol `reason` of a waiting job, the event `job.waiting`, `wait_reasons`; labels none; web app "Most frequent reasons".
+
+_Avoid_: blocker, hold reason
 
 ### Pass
 
@@ -247,6 +271,14 @@ A policy is the settings a flow decides by, such as its steps, tiers, budget and
 Names: command line `flows.<name>` in `partition.yaml`; protocol `policy` of a route in `/v1/flows`; labels none; web app none.
 
 _Avoid_: profile, configuration (the whole file), flow
+
+### Pattern
+
+A pattern is a disturbance that comes back or stops the work, noticed by a fixed threshold in the event log, without a model: conflicts of an item or in a file, a red base after green checks, or an idle instance ([flow.md](docs/flow.md#patterns)).
+
+Names: command line `settings repo set --observe-patterns`; protocol `observe_patterns`, the events `pattern.noticed` and `pattern.commented`; labels none; web app "Observe patterns of disturbances" in the settings.
+
+_Avoid_: anomaly, incident
 
 ### Protected path
 
@@ -311,6 +343,14 @@ The release success rate is the share of the releases that ended in a period as 
 Names: command line `report`; protocol `release_figures.success_rate`; labels none; web app "Release success rate".
 
 _Avoid_: deployment frequency, change failure rate
+
+### Target
+
+A target is what a person wants one of four figures of the [report](docs/report.md#targets) to be at most or, for the release success rate, at least; it is met or missed, and nothing acts on it.
+
+Names: command line `settings targets`; protocol `targets`; labels none; web app "Targets".
+
+_Avoid_: goal, threshold, objective (which is an issue level)
 
 ### Route
 
@@ -463,6 +503,62 @@ A refine run is the refinement of several issues of one repository together, wit
 Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switches "Refine runs" and "Refine runs shortly after the label" and the fields "Refine at", "Refine label", "Issues of a refine run" and "Labels a refine release takes off".
 
 _Avoid_: batch, refinement (which is the result for one issue)
+
+### Lead time
+
+The lead time is the time from when partition accepted an issue to its merge.
+
+Names: command line `report`, "time from accepted to merged"; protocol `lead_seconds`, `median_lead_seconds`; labels none; web app "Lead time".
+
+_Avoid_: accepted to merged as a name in the web app, cycle time
+
+### Wait time
+
+The wait time is the part of the lead time from the acceptance to the start of the first session for the item.
+
+Names: command line `report`, "waited for start"; protocol `waited_for_start_seconds`, `median_waited_for_start_seconds`; labels none; web app "Wait time".
+
+_Avoid_: waited for start as a name in the web app, queue time
+
+### Delivery time
+
+The delivery time is the part of the lead time from the start of the first session to the merge.
+
+Names: command line `report`, "time from start to merged"; protocol `start_to_merged_seconds`, `median_start_to_merged_seconds`; labels none; web app "Delivery time".
+
+_Avoid_: start to merged as a name in the web app, work time
+
+### First-pass rate
+
+The first-pass rate is the share of the first reviews of an item that approved.
+
+Names: command line `report`, "Approved at the first round"; protocol `first_round_approval_share`; labels none; web app "First-pass rate".
+
+_Avoid_: reviews passed at the first try, approval rate
+
+### Review rounds
+
+The review rounds of a period are the reviews that ended with a verdict, divided by the items in work in it.
+
+Names: command line `report`, "Review rounds per item"; protocol `review_rounds_per_item`; labels none; web app "Review rounds".
+
+_Avoid_: iterations
+
+### Escaped faults
+
+The escaped faults are the bugs that name an item merged in a period as their cause, divided by the number of these items.
+
+Names: command line `report`, "Faults per merged item"; protocol `faults_per_merged_item`; labels none; web app "Escaped faults".
+
+_Avoid_: defect rate, change failure rate
+
+### Cost per item
+
+The cost per item is the known cost of the sessions of the items merged in a period, divided by their number.
+
+Names: command line `report`, "Cost per merged item"; protocol `cost_usd_per_merged_item`; labels none; web app "Cost per item".
+
+_Avoid_: price per item
 
 ### Tier
 

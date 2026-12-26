@@ -8,7 +8,7 @@ A release takes one commit of the base of a repository with a `release` section 
 
 | Command | When to use it |
 | :-- | :-- |
-| `partition release status <owner/repo>` | to see the step, the candidate and what the release waits for, or why the last one ended, and which issues hold each milestone; it only reads |
+| `partition release status <owner/repo>` | to see the step, the candidate and what the release waits for, or why the last one ended, which issues hold each milestone, and why a done one is still open after a release; it only reads |
 | `partition release start <owner/repo>` | the person wants what is on the base released; one that runs is named instead |
 | `partition release approve <user> <owner/repo> <candidate>` | a candidate waits and the person has judged what was tried and what was not; partition then merges it into the default branch |
 | `partition release continue <owner/repo>` | the release is in `asking` and the reason it gives has been dealt with |
@@ -17,7 +17,7 @@ A release takes one commit of the base of a repository with a `release` section 
 
 `withdraw` shows what it will write and asks. Without `--yes` and with `< /dev/null` it shows this and writes nothing. `--issue <n>` names the open issue that has the fault already.
 
-A repository set with `partition settings repo set <owner/repo> --release-start milestone --by <user>` also gets a release when a milestone is done ([the rule](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#the-start-by-a-done-milestone)), one per milestone; `--release-start person` is the default. Ask for a yes before you change it. The approval stays with the person. `status` names the milestone as the cause and the issues of it that are not in the candidate.
+A repository set with `partition settings repo set <owner/repo> --release-start milestone --by <user>` also gets a release when a milestone is done ([the rule](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#the-start-by-a-done-milestone)), one per milestone, and partition closes a milestone once a release brought its work out; `--release-start person` is the default. Ask for a yes before you change it. The approval stays with the person. `status` names the milestone as the cause and the issues of it that are not in the candidate.
 
 ## Tasks
 

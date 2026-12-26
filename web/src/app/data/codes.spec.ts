@@ -10,6 +10,7 @@ import { dismissRefusals } from "../tasks/dismiss";
 import { refusals as takeOverRefusals } from "../item/hand-over";
 import { priorityRefusals } from "../item/priority";
 import { pauseRefusals } from "../pause/pause";
+import { handoverSteps } from "../room/handover-action";
 import { handoverSentences, mergeRefusals } from "../room/reason";
 import { unreadableSentences } from "../room/unreadable";
 import { waitReason } from "../room/view";
@@ -337,6 +338,10 @@ describe("the codes of the dispatcher", () => {
     expect(codes).toContain("workflow_files");
     expect(codes.length).toBeGreaterThan(20);
     expect(Object.keys(handoverSentences).sort()).toEqual([...codes].sort());
+  });
+
+  it("has a step for every code of a handover, and no other step", () => {
+    expect(Object.keys(handoverSteps).sort()).toEqual(handoverCodes().sort());
   });
 
   it.each(Object.entries(writes))(

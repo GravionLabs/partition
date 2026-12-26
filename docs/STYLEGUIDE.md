@@ -102,7 +102,37 @@ A worker has one tag; the first that applies counts: silent, at its limit, other
 | Not met  | `danger`           | `pi pi-times`  | Not met  |
 | Repeated | `warn`             | `pi pi-replay` | Repeated |
 
+### Step of an item
+
+The rows under **Running** and **Waiting** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad.
+
+| Step        | Color (`severity`) | Icon                | Text                 |
+| :---------- | :----------------- | :------------------ | :------------------- |
+| New         | `secondary`        | `pi pi-plus-circle` | New                  |
+| Implement   | `secondary`        | `pi pi-code`        | Implement            |
+| Checks      | `secondary`        | `pi pi-list-check`  | Checks               |
+| Review      | `secondary`        | `pi pi-eye`         | Review               |
+| Fix         | `secondary`        | `pi pi-wrench`      | Fix                  |
+| Repair      | `secondary`        | `pi pi-hammer`      | Repair               |
+| Merge       | `secondary`        | `pi pi-code-branch` | Merge                |
+| Handover    | `secondary`        | `pi pi-user`        | Handover             |
+| Not started | `secondary`        | `pi pi-circle`      | Not started          |
+| any other   | `secondary`        | `pi pi-circle`      | the name of the step |
+
+**Not started** is a blocked issue that is no item. A step of another flow, such as one of the report flow, is "any other".
+
 A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `secondary`, except "High priority", which is `warn`.
+
+## Figures
+
+A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**. The card says what it counts and what it is divided by.
+
+Color judges a change or a target, never a value alone. A value keeps the color of the text.
+
+- **A change** against the period before: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
+- A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), when one of the two periods has fewer than 10 merged items (those merged by hand count), without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
+- **A target** has an `hx-tag` with icon and text: **Met** is `success`, **Missed** is `danger`, every other result is `secondary`.
+- Charts and the table per repository have no such color.
 
 ## Accessibility
 
@@ -169,6 +199,15 @@ The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a 
 - A page is named once: its header is the one heading with its name, and the top bar has no title. The breadcrumb of the top bar says where the page stands, not what it is called: its last entry may be the word of the title.
 - A table with pages is at most as high as the window: its rows scroll within it, between its headings and its page buttons. On a narrow page, where a row is a block, the page scrolls.
 - An AG Grid takes the height the window leaves it, and at least 24rem: its rows scroll within it.
+
+## A page with a panel
+
+A drawing with properties, such as the page of a flow, has the drawing on the left and a panel on its right, docked with a border. Helix has no such panel for a page: it is an `aside` of the page.
+
+- The drawing takes the height that is left of the window, at least 20rem; the panel scrolls by itself and gives the page no height.
+- A button beside the controls of the drawing closes and opens the panel (`aria-expanded`), and the drawing is fitted to its new width.
+- The panel shows lists (`hx-list`) or the properties of one row. What is open is in the address. The focus goes to the heading of the properties, and back to the row, which is marked.
+- Below 640 px the panel stands below the drawing, and the page scrolls.
 
 ## A page at 400 px
 

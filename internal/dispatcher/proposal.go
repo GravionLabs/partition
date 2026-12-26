@@ -76,6 +76,9 @@ type ProposalTracker interface {
 	Proposals(ctx context.Context, repo string, names []string, known []int) ([]events.ProposalIssue, error)
 	// CreateProposal creates the issue and returns its number.
 	CreateProposal(ctx context.Context, repo string, p events.NewProposal) (int, error)
+	// CommentProposal writes a comment that starts with mark on the issue,
+	// unless one does already.
+	CommentProposal(ctx context.Context, repo string, number int, mark, body string) error
 }
 
 // proposalRecord is the payload of the events of the proposals.
@@ -89,6 +92,20 @@ type proposalRecord struct {
 	Cause        string   `json:"cause,omitempty"`
 	Reason       string   `json:"reason,omitempty"`
 	Open         *bool    `json:"open,omitempty"`
+	// Declined says of a closed one that it was closed as not planned or as a
+	// duplicate.
+	Declined bool `json:"declined,omitempty"`
+	// Through and At are those of an issue of a pattern: the last noticed
+	// event it holds and when it was written.
+	Through int64     `json:"through,omitempty"`
+	At      time.Time `json:"at,omitzero"`
+	// Measure is that of a written issue whose figure can be compared
+	// (measure.go).
+	Measure *proposalMeasure `json:"measure,omitempty"`
+	// Completed and ClosedAt are those of a closed issue: whether it was closed
+	// as completed, and when.
+	Completed bool      `json:"completed,omitempty"`
+	ClosedAt  time.Time `json:"closed_at,omitzero"`
 }
 
 const keyProposal = "proposal/"
@@ -102,6 +119,7 @@ func (r *Reactor) propose(ctx context.Context) error {
 	}
 	ctx, set := r.pin(ctx)
 	proposalRepos, learnRepos := set.ProposalRepositories(), set.Repositories()
+	patternRepos := set.PatternRepositories()
 	var failed error
 	has := func(repos []string, repo string) bool {
 		return slices.ContainsFunc(repos, func(on string) bool { return strings.EqualFold(on, repo) })
@@ -113,8 +131,16 @@ func (r *Reactor) propose(ctx context.Context) error {
 		}
 	}
 	for _, repo := range configured {
-		if err := r.proposeRepo(ctx, repo, has(proposalRepos, repo), has(learnRepos, repo)); err != nil {
+		if err := r.proposeRepo(ctx, repo, has(proposalRepos, repo), has(learnRepos, repo), has(patternRepos, repo)); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the proposals of %s: %w", repo, err))
+		}
+	}
+	for _, repo := range patternRepos {
+		if !has(configured, repo) {
+			configured = append(configured, repo)
+			if err := r.proposeRepo(ctx, repo, false, false, true); err != nil {
+				failed = errors.Join(failed, fmt.Errorf("the proposals of %s: %w", repo, err))
+			}
 		}
 	}
 	open, err := r.store.OpenProposalRepos(ctx, EventProposalWritten, EventProposalState)
@@ -129,7 +155,7 @@ func (r *Reactor) propose(ctx context.Context) error {
 		if _, err := set.TaskPolicy(repo, flow.KindObserve); errors.Is(err, flow.ErrRepoNotConfigured) {
 			continue
 		}
-		if err := r.proposeRepo(ctx, repo, false, false); err != nil {
+		if err := r.proposeRepo(ctx, repo, false, false, false); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the proposals of %s: %w", repo, err))
 		}
 	}
@@ -144,6 +170,8 @@ type pendingEntry struct {
 	rule *AcceptedRule
 	// finding is set for a finding of a report, entry then not.
 	finding *reportFinding
+	// pattern is set for the entry of an observation of a pattern.
+	pattern []patternNote
 }
 
 // proposalLog is what the log holds about the proposals of a repository.
@@ -158,6 +186,12 @@ type proposalLog struct {
 	// marks holds what was recorded for each written issue. A person may
 	// change the body of the issue, so this counts and not its mark.
 	marks map[int]events.ProposalMark
+	// declined says which closed ones were declined, closed holds the position
+	// at which each was last seen to close.
+	declined map[int]bool
+	closed   map[int]int64
+	// patterns holds what each issue of a pattern was written with.
+	patterns map[int]patternComments
 }
 
 // proposalEvents returns the events of the proposals of all repositories, the
@@ -177,7 +211,8 @@ func proposalEvents(ctx context.Context, s *store.Store) ([]store.Event, error) 
 
 func readProposalLog(ctx context.Context, s *store.Store, repo string) (proposalLog, error) {
 	out := proposalLog{settled: map[string]bool{}, open: map[int]bool{}, marks: map[int]events.ProposalMark{},
-		causes: map[int]string{}, written: map[string]int{}}
+		causes: map[int]string{}, written: map[string]int{},
+		declined: map[int]bool{}, closed: map[int]int64{}, patterns: map[int]patternComments{}}
 	all, err := proposalEvents(ctx, s)
 	if err != nil {
 		return out, err
@@ -200,11 +235,18 @@ func readProposalLog(ctx context.Context, s *store.Store, repo string) (proposal
 			if p.Cause != "" {
 				out.causes[p.Issue] = p.Cause
 			}
+			if p.Through > 0 {
+				out.patterns[p.Issue] = patternComments{Issue: p.Issue, Through: p.Through, At: p.At}
+			}
 			if len(p.Fingerprints) > 0 {
 				out.marks[p.Issue] = events.ProposalMark{Entry: p.Entry, Fingerprints: p.Fingerprints, Phase: p.Phase}
 			}
 		case EventProposalState:
 			out.open[p.Issue] = p.Open == nil || *p.Open
+			out.declined[p.Issue] = p.Declined
+			if !out.open[p.Issue] {
+				out.closed[p.Issue] = ev.Position
+			}
 		}
 	}
 	return out, nil
@@ -233,18 +275,24 @@ func taskOf(entry string) string {
 // that nothing is recorded for. The findings come last, those of reports before
 // those of reviews, each the most severe first. learn holds for every
 // configured repository, so the points need no setting but that of the check.
-func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[string]bool, observe, learn bool) ([]pendingEntry, error) {
+func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[string]bool, observe, learn, patterns bool) ([]pendingEntry, error) {
 	var out []pendingEntry
 	for _, source := range []struct {
 		read  bool
 		event string
-	}{{observe, EventReportAccepted}, {learn, EventRulesAccepted}} {
+	}{{observe || patterns, EventReportAccepted}, {learn, EventRulesAccepted}} {
 		if !source.read {
 			continue
 		}
 		reports, err := r.store.TaskEventsSince(ctx, repo, source.event, r.now().Add(-proposalSpan))
 		if err != nil {
 			return nil, err
+		}
+		var ofPattern map[int][]patternNote
+		if source.event == EventReportAccepted {
+			if ofPattern, err = r.patternTasks(ctx, repo); err != nil {
+				return nil, err
+			}
 		}
 		for _, ev := range reports {
 			var p struct {
@@ -255,6 +303,16 @@ func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[s
 				return nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			var entries []pendingEntry
+			// A pattern has one proposal: that of the first entry.
+			if notes, ok := ofPattern[ev.Item.Number]; ok {
+				if id := fmt.Sprintf("task-%d/%d/1", ev.Item.Number, ev.Position); patterns && len(notes) > 0 && len(p.Entries) > 0 && !settled[id] {
+					out = append(out, pendingEntry{id: id, entry: p.Entries[0], pattern: notes})
+				}
+				continue
+			}
+			if source.event == EventReportAccepted && !observe {
+				continue
+			}
 			for _, entry := range p.Entries {
 				entries = append(entries, pendingEntry{entry: entry})
 			}
@@ -292,8 +350,8 @@ func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[s
 
 // proposeRepo records the states of the proposals of a repository and writes
 // those that are due: with observe of its reports and their findings, with learn
-// of its rules.
-func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn bool) error {
+// of its rules and with patterns of its observations of patterns.
+func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn, patterns bool) error {
 	ctx, set := r.pin(ctx)
 	repo, err := r.store.CanonicalRepo(ctx, repo)
 	if err != nil {
@@ -310,7 +368,7 @@ func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn b
 	if err != nil {
 		return err
 	}
-	pending, err := r.pendingEntries(ctx, repo, log.settled, observe, learn)
+	pending, err := r.pendingEntries(ctx, repo, log.settled, observe, learn, patterns)
 	if err != nil {
 		return err
 	}
@@ -340,6 +398,8 @@ func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn b
 		var written *events.ProposalIssue
 		var err error
 		switch {
+		case p.pattern != nil:
+			written, err = r.writePattern(ctx, repo, p, existing, log)
 		case p.rule != nil:
 			written, err = r.writeRule(ctx, repo, p, existing, log.written)
 		case p.finding != nil:
@@ -408,9 +468,13 @@ func (r *Reactor) proposalFailed(repo string, err error) {
 // recordStates records each proposal that opened or closed since it was last
 // seen. One that is gone counts as closed.
 func (r *Reactor) recordStates(ctx context.Context, repo string, log proposalLog, existing []events.ProposalIssue) error {
-	seen := map[int]bool{}
+	seen, declined := map[int]bool{}, map[int]bool{}
+	completed := map[int]time.Time{}
 	for _, p := range existing {
-		seen[p.Number] = p.Open
+		seen[p.Number], declined[p.Number] = p.Open, p.Declined()
+		if !p.Open && p.StateReason == "completed" {
+			completed[p.Number] = p.ClosedAt
+		}
 	}
 	for n := range log.open {
 		if _, ok := seen[n]; !ok {
@@ -422,19 +486,27 @@ func (r *Reactor) recordStates(ctx context.Context, repo string, log proposalLog
 		if was, known := log.open[n]; known && was == open || !known && !open {
 			continue
 		}
-		data, err := json.Marshal(proposalRecord{Repo: repo, Issue: n, Open: &open})
-		if err != nil {
-			return err
-		}
-		// A new key per change: an issue may open and close again and again.
-		if _, _, err := r.store.AppendEvent(ctx, store.NewEvent{
-			Source: store.SourceDispatcher, Type: EventProposalState, Payload: data,
-			Key: fmt.Sprintf("proposal-state/%s#%d/%d/%t", repo, n, r.now().UnixNano(), open),
-		}); err != nil {
+		closedAt, done := completed[n]
+		if err := r.recordState(ctx, proposalRecord{Repo: repo, Issue: n, Open: &open, Declined: declined[n],
+			Completed: done, ClosedAt: closedAt}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// recordState records the state a proposal was read in.
+func (r *Reactor) recordState(ctx context.Context, record proposalRecord) error {
+	data, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	// A new key per change: an issue may open and close again and again.
+	_, _, err = r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+		Source: store.SourceDispatcher, Type: EventProposalState, Payload: data,
+		Key: fmt.Sprintf("proposal-state/%s#%d/%d/%t", record.Repo, record.Issue, r.now().UnixNano(), *record.Open),
+	})
+	return err
 }
 
 // writeProposal writes the issue of an entry, or records why there is none. It
@@ -451,6 +523,10 @@ func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry
 	for _, e := range existing {
 		if e.Mark.Entry == p.id {
 			record.Issue, record.Fingerprints, record.Phase = e.Number, e.Mark.Fingerprints, e.Mark.Phase
+			var err error
+			if record.Measure, err = r.measureOf(ctx, p); err != nil {
+				return nil, err
+			}
 			return nil, r.recordProposal(ctx, EventProposalWritten, key, record)
 		}
 	}
@@ -509,6 +585,9 @@ func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry
 	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints, Phase: ev.phase}
 	paths, err := r.evidencePaths(ctx, ev)
 	if err != nil {
+		return nil, err
+	}
+	if record.Measure, err = r.measureOf(ctx, p); err != nil {
 		return nil, err
 	}
 	number, err := r.proposer.CreateProposal(ctx, repo, proposalIssue(mark, p.entry, ev, paths, failedBefore, r.repositories().ProtectedPaths(repo)...))
@@ -606,24 +685,34 @@ func (r *Reactor) fixHeld(ctx context.Context, ev grounds, closed events.Proposa
 	if ev.phase != "" {
 		return ev.phase == closed.Mark.Phase || !ev.phaseStart.After(closed.ClosedAt), nil
 	}
-	starts, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, store.EventDispatcherStarted, time.Time{})
+	installed, err := r.installedAfter(ctx, closed.ClosedAt)
 	if err != nil {
 		return false, err
 	}
-	version, installed := "", int64(0)
+	return installed == nil || slices.ContainsFunc(ev.all, func(e store.Evidence) bool { return e.Position < installed.Position }), nil
+}
+
+// installedAfter is the first start of a new version of the dispatcher after at,
+// nil without one.
+func (r *Reactor) installedAfter(ctx context.Context, at time.Time) (*store.Event, error) {
+	starts, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, store.EventDispatcherStarted, time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	version := ""
 	for _, s := range starts {
 		var p struct {
 			Version string `json:"version"`
 		}
 		if err := json.Unmarshal(s.Payload, &p); err != nil {
-			return false, fmt.Errorf("event %d: %w", s.Position, err)
+			return nil, fmt.Errorf("event %d: %w", s.Position, err)
 		}
-		if installed == 0 && s.Time.After(closed.ClosedAt) && p.Version != version {
-			installed = s.Position
+		if s.Time.After(at) && p.Version != version {
+			return &s, nil
 		}
 		version = p.Version
 	}
-	return installed == 0 || slices.ContainsFunc(ev.all, func(e store.Evidence) bool { return e.Position < installed }), nil
+	return nil, nil
 }
 
 // grounds is what the log says about the events of an entry.

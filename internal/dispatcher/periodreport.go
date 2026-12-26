@@ -23,11 +23,23 @@ func (s *Server) periodReport(w http.ResponseWriter, r *http.Request) {
 
 // writeReport answers GET /v1/report for a reader, on either listener.
 func (s *Server) writeReport(w http.ResponseWriter, r *http.Request, reader store.Reader) {
-	s.writePeriod(w, r, reader, keptReport, "", func(period *report.Period, p keptPeriod) ([]byte, error) {
+	targets, err := s.store.Targets(r.Context())
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	// A kept answer is not given once the targets changed.
+	held, err := json.Marshal(targets)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	s.writePeriod(w, r, reader, keptReport, string(held), func(period *report.Period, p keptPeriod) ([]byte, error) {
 		out, err := period.Report()
 		if err != nil {
 			return nil, err
 		}
+		out.Targets = report.Judge(out, targets)
 		return json.Marshal(readReport(out, protocol.ReadReport{
 			Version: protocol.ReadVersion, Since: p.since, Until: p.until, Repo: p.repo, ReadAt: p.readAt,
 		}))
@@ -107,6 +119,24 @@ func readReport(r report.Report, out protocol.ReadReport) protocol.ReadReport {
 	}
 	for _, c := range rates.HandoverCodes {
 		out.Rates.HandoverCodes = append(out.Rates.HandoverCodes, protocol.ReadReportCode{Code: c.Code, Count: c.Count})
+	}
+
+	out.WaitReasons = []protocol.ReadReportWait{}
+	for _, w := range t.WaitReasons {
+		out.WaitReasons = append(out.WaitReasons, protocol.ReadReportWait{
+			Part: w.Part, Reason: w.Reason, MeanSeconds: *wholeSeconds(&w.Mean),
+			MedianSeconds: *wholeSeconds(&w.Median), Share: w.Share,
+		})
+		// Without a record the period says nothing of why the items waited.
+		if w.Part == report.PartFirstWait && w.Reason != report.UnknownReason {
+			out.MedianFirstWaitSeconds = wholeSeconds(t.MedianWait)
+		}
+	}
+
+	for _, t := range r.Targets {
+		out.Targets = append(out.Targets, protocol.ReadReportTarget{
+			Figure: t.Figure, Target: t.Target, Value: t.Value, Result: t.Result, Releases: t.Releases,
+		})
 	}
 
 	out.Items = []protocol.ReadReportItem{}

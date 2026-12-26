@@ -9,6 +9,7 @@ import { mayDismiss } from '../tasks/dismiss';
 import { mayGiveBack } from '../item/give-back';
 import { PriorityChoice } from '../item/priority';
 import { Ago } from './ago';
+import { handoverAction } from './handover-action';
 import { PriorityMark } from './priority-mark';
 import { More, Prose } from './reason';
 import { WaitsFor } from './waits-for';
@@ -74,6 +75,13 @@ import type { Row } from './view';
     .paused {
       margin-right: 0.5rem;
     }
+    /* The step and the priority in one line; the mark wraps below the tag when both do not fit. */
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--h-space-1) var(--h-space-2);
+    }
     .line {
       display: block;
       font-size: 0.875rem;
@@ -90,6 +98,7 @@ import type { Row } from './view';
     app-handover-help {
       margin-left: 5.5rem;
     }
+    .action,
     .give-back,
     .dismiss {
       margin-left: 5.5rem;
@@ -117,6 +126,7 @@ import type { Row } from './view';
       a.poimen,
       app-more,
       app-handover-help,
+      .action,
       .give-back,
       .dismiss,
       app-priority,
@@ -148,8 +158,15 @@ import type { Row } from './view';
           }
           <app-prose [text]="row.line" />
         </span>
-        @if (row.priority) {
-          <app-priority-mark [priority]="row.priority" [raisedBy]="row.raisedBy" />
+        @if (row.step || row.priority) {
+          <span class="tags">
+            @if (row.step; as step) {
+              <hx-tag class="step" severity="secondary" [icon]="step.icon" [value]="step.value" />
+            }
+            @if (row.priority) {
+              <app-priority-mark [priority]="row.priority" [raisedBy]="row.raisedBy" />
+            }
+          </span>
         }
       </span>
       @if (row.since) {
@@ -186,6 +203,45 @@ import type { Row } from './view';
                   [attr.data-key]="row.key + ' more'"
                 />
               }
+              @let step = row.handedOver ? action(row.handedOver) : undefined;
+              @if (step?.kind === 'link') {
+                <div class="action">
+                  <a
+                    hx-button
+                    size="small"
+                    [href]="step.href"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    [attr.aria-label]="step.name"
+                    [attr.data-key]="row.key + ' action'"
+                    >{{ step.label }}</a
+                  >
+                </div>
+              } @else if (step?.kind === 'entry') {
+                <div class="action">
+                  <a
+                    hx-button
+                    size="small"
+                    [routerLink]="step.route"
+                    [fragment]="step.fragment"
+                    queryParamsHandling="preserve"
+                    [attr.aria-label]="step.name"
+                    [attr.data-key]="row.key + ' action'"
+                    >{{ step.label }}</a
+                  >
+                </div>
+              } @else if (step?.kind === 'poimen') {
+                <div class="action">
+                  <a
+                    hx-button
+                    size="small"
+                    [href]="row.poimen"
+                    [attr.aria-label]="'Open in poimen: ' + row.repo + ' #' + row.number"
+                    [attr.data-key]="row.key + ' poimen'"
+                    >Open in poimen</a
+                  >
+                </div>
+              }
               @if (row.handedOver) {
                 <app-handover-help
                   [code]="row.handedOver.handover_code"
@@ -193,7 +249,7 @@ import type { Row } from './view';
                   [attr.data-key]="row.key + ' guide'"
                 />
               }
-              @if (row.poimen) {
+              @if (row.poimen && step?.kind !== 'poimen') {
                 <a
                   class="poimen"
                   [href]="row.poimen"
@@ -207,7 +263,7 @@ import type { Row } from './view';
                   <button
                     hx-button
                     type="button"
-                    variant="outlined"
+                    [variant]="step?.kind === 'give_back' ? 'filled' : 'outlined'"
                     size="small"
                     [attr.aria-label]="'Give back to partition: ' + row.repo + ' #' + row.number"
                     [loading]="sending() === row.key"
@@ -267,4 +323,9 @@ export class Rows {
   protected readonly me = inject(Me);
   protected readonly mayGiveBack = mayGiveBack;
   protected readonly mayDismiss = mayDismiss;
+
+  /** The step that solves the handover of a row, from the table the page of the item reads. */
+  protected action(item: ReadItem) {
+    return handoverAction(item, this.me);
+  }
 }

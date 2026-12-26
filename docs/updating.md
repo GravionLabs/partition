@@ -29,10 +29,11 @@ With processes started with `--pid-file`, [one command](#update-with-one-command
 5. Start the [dispatcher](running.md#5-start-the-dispatcher-on-server).
 6. On each worker machine, install the same version and start the [worker](running.md#6-start-the-workers) in the directory that holds its `worker.yaml` and token file. If you take the files of `deploy/` there too, copy these two into the new directory first.
 
-A worker started with `--pid-file` need not be stopped in step 1 when the new version replaces its binary in place and it stays in its directory, and the update needs no other order (see the exceptions): after the dispatcher runs again, install on its machine and run `partition restart --pid-file worker.pid`. It lets its sessions end and goes on in the same terminal ([what you see](worker.md#exchange-for-the-installed-binary)). Such a worker goes on running during step 2, and a session whose heartbeat is not answered for 15 minutes, for a worker of 0.10.0 or before 90 s, is stopped: before step 2, [`pause`](queue.md#pause) and wait until [`partition status`](watching.md#read-the-state) shows no running session, and `unpause` after step 5.
+A worker started with `--pid-file` need not be stopped in step 1 when the new version replaces its binary in place and it stays in its directory, and the update needs no other order (see the exceptions): after the dispatcher runs again, install on its machine and run `partition restart --pid-file worker.pid`. The new version takes new jobs at once, the old process ends its sessions and goes on in the same terminal ([what you see](worker.md#exchange-for-the-installed-binary)). Such a worker goes on running during step 2, and a session whose heartbeat is not answered for 15 minutes, for a worker of 0.10.0 or before 90 s, is stopped: before step 2, [`pause`](queue.md#pause) and wait until [`partition status`](watching.md#read-the-state) shows no running session, and `unpause` after step 5.
 
 Exceptions:
 
+- **From 0.10.0 or before.** A worker of such a version waits for its sessions once more, and its free slots stay empty until the last one ended. From the next update on, the new version [takes new jobs at once](worker.md#exchange-for-the-installed-binary).
 - **From a version without `inherit`.** After the update a session no longer gets the whole environment of the worker, only a [default list](worker.md#environment-of-a-session), so a build or a login that needs another variable fails until you name it in `inherit` of `worker.yaml`. After you installed the new version, run `partition worker --check` with the arguments of the worker to see what is held back. An older worker refuses the key, so it cannot be started with it: add it once the new version is installed. A worker reads the file only at its start or exchange, so after a change of a running new worker, run `partition restart --pid-file worker.pid` or stop and start it. Remove the key before you go back.
 - **From a version without the kind of an item (before migration `0008`).** The dispatcher must be stopped (step 2) and the database dumped before step 4. An older binary does not run on the new schema, so the dump is the only way back. Dump while Postgres runs, from the directory of `deploy/`, into a file with mode 0600 outside the repository:
 
@@ -75,7 +76,7 @@ partition update --restart dispatcher.pid worker.pid            # or with --vers
 partition status --dispatcher https://<server name>:8443 …      # all have the new version
 ```
 
-The dispatcher [exchanges itself](#exchange-the-running-dispatcher), with backup and migration; then the worker pulls no more, lets its sessions end and goes on as the new version. Both stay in their terminals, or their services, with their process ids. A service is updated with the same command: give it the pid files its processes were started with.
+The dispatcher [exchanges itself](#exchange-the-running-dispatcher), with backup and migration; then the new version of the worker takes new jobs at once, on its free slots, while the old process lets its sessions end and then goes on as the new version ([how](worker.md#exchange-for-the-installed-binary)). A worker of 0.10.0 or before waits for its sessions once more, without pulling, at the update to the first version with this. Both stay in their terminals, or their services, with their process ids. A service is updated with the same command: give it the pid files its processes were started with.
 
 **A second machine**, after `server`, with its worker started with `--pid-file worker.pid`; name the version `server` got:
 
@@ -83,7 +84,7 @@ The dispatcher [exchanges itself](#exchange-the-running-dispatcher), with backup
 partition update --version 0.2.0 --restart worker.pid
 ```
 
-**While it waits** it says for what, such as `waiting for 2 sessions to end`. Ctrl-C ends the command and nothing else: the sessions go on, the new binary stays installed, a process already asked still goes on as it when it is ready, and the command lists which process has which version. Run it again to go on; processes that have the version are left alone.
+**While it waits** it says for what, such as `waiting for 2 sessions to end; partition 0.11.0 takes new jobs meanwhile`; the number is that of the old process. Ctrl-C ends the command and nothing else: the sessions go on, the new binary stays installed, a process already asked still goes on as it when it is ready, and the command lists which process has which version. Run it again to go on; processes that have the version are left alone.
 
 **Going back.** `--limit` (3 minutes by default) is the time a process has to come up once it left the old version; waiting for sessions does not count.
 

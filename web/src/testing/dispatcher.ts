@@ -169,6 +169,8 @@ export const report = (
   without_cause: [],
   bases: [],
   flaky_checks: [],
+  median_waited_for_first_session_seconds: null,
+  wait_reasons: [],
   items: [],
   release_figures: {
     released: 0,

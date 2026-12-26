@@ -195,7 +195,8 @@ type ReactorOptions struct {
 	// Releases is what a release asks of the code host; nil fails each call.
 	Releases ReleaseHost
 	// ReleaseRepos are the repositories whose milestones are read,
-	// MilestoneRepos those where a done one starts a release.
+	// MilestoneRepos those where a done one starts a release and a released one
+	// is closed.
 	ReleaseRepos   []string
 	MilestoneRepos []string
 	// BlockedOf gives the issues of the repositories that wait only for open
@@ -246,7 +247,10 @@ type ReactorOptions struct {
 	// session and the findings of published reports and of project reviews are
 	// written as issues, which Proposals does; nil writes none.
 	ProposalRepos []string
-	Proposals     ProposalTracker
+	// PatternRepos are the repositories in which a pattern of disturbances
+	// starts an observation (observe_patterns).
+	PatternRepos []string
+	Proposals    ProposalTracker
 	// ReviewProposals are the limit and labels of the proposals of project
 	// reviews; nil uses the defaults.
 	ReviewProposals func(repo string) config.ReviewProposals
@@ -358,8 +362,12 @@ type Reactor struct {
 	proposalRepos   []string
 	reviewProposals func(repo string) config.ReviewProposals
 	learnRepos      []string
-	proposer        ProposalTracker
-	refinements     RefinementTracker
+	patternRepos    []string
+	// waits is what the log last said of each released issue that waits for a
+	// blocker, by ref in lower case; nil before it was read.
+	waits       map[string]issueWait
+	proposer    ProposalTracker
+	refinements RefinementTracker
 	// refineRetries holds the wait of each run whose collecting issue could
 	// not be written, refineRead when its issues were last read.
 	refineRetries map[string]retry
@@ -370,7 +378,10 @@ type Reactor struct {
 	// proposalRetries holds the wait of each repository whose proposals could
 	// not be read or written, proposalRead when its states were last read.
 	proposalRetries map[string]retry
-	proposalRead    map[string]time.Time
+	// measureRetries holds the wait of each proposal whose comment with the
+	// figure could not be written.
+	measureRetries map[string]retry
+	proposalRead   map[string]time.Time
 	// proposalSeen holds what that read found of each proposal, by repository
 	// in lower case and number, see SeenProposal.
 	proposalSeen map[string]map[int]SeenProposal
@@ -432,8 +443,8 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
 		milestoneNext: map[string]time.Time{}, onDefault: map[string]bool{},
 		plans: opts.Plans, planRetries: map[string]retry{},
-		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
-		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
+		proposalRepos: opts.ProposalRepos, patternRepos: opts.PatternRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
+		proposalRetries: map[string]retry{}, measureRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 		proposalSeen:    map[string]map[int]SeenProposal{},
 		reviewProposals: opts.ReviewProposals,
 		marks:           opts.Marks, markRetries: map[string]retry{}, writes: opts.Writes,
@@ -559,7 +570,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

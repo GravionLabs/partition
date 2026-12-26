@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the comment of a [report](flow.md#the-report-flow) with the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate the issues and comments of its [faults](flow.md#faults-and-the-loop), the issues and comments about [flaky checks](#flaky-checks), [dependency updates](#dependency-updates) and [dependency alerts](#dependency-alerts), the issues of [proposals](#proposals), the removal of [the plan label](#the-plan-label), the [ready mark and accept label of a recorded release](#a-mark-of-the-app) and the comment on a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) ([flow.md](flow.md)). Your own login is never used by it. Terms: [ready mark](../GLOSSARY.md#ready-mark), [accept label](../GLOSSARY.md#accept-label), [proposal](../GLOSSARY.md#proposal). Every label, line and mark in one place, for the author of an issue: [What partition reads from an issue](issues.md).
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the comment of a [report](flow.md#the-report-flow) with the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate the issues and comments of its [faults](flow.md#faults-and-the-loop), the issues and comments about [flaky checks](#flaky-checks), [dependency updates](#dependency-updates) and [dependency alerts](#dependency-alerts), the issues of [proposals](#proposals) and the comments on those of [patterns](flow.md#patterns), the removal of [the plan label](#the-plan-label), the [ready mark and accept label of a recorded release](#a-mark-of-the-app) and the comment on a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) ([flow.md](flow.md)). Your own login is never used by it. Terms: [ready mark](../GLOSSARY.md#ready-mark), [accept label](../GLOSSARY.md#accept-label), [proposal](../GLOSSARY.md#proposal). Every label, line and mark in one place, for the author of an issue: [What partition reads from an issue](issues.md).
 
 ## Create your app
 
@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts); Code scanning alerts, for the [issue of code scanning alerts](#code-scanning-alerts); Secret scanning alerts, for the [notice of secret scanning alerts](#secret-scanning-alerts) |
-| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals and the faults of releases, and the [close of a released milestone](#requires); Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -226,6 +226,8 @@ The log has the events `secret_scanning.read`, with `repo` and `at`, before each
 
 ## Proposals
 
+A [pattern](flow.md#patterns) of a repository with `--observe-patterns` gives its own proposal, also without `--proposals`; new figures of it are a comment on the open issue, found again by its first line.
+
 With `--proposals` on for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation and of the findings of a report or a project review as issues of the app, with the label `partition:proposal` and no label that makes them ready; with `--refine-proposals` those of project reviews also get the refine label and `pbi`. Until the [changeover of the repository ends](configuration.md#the-old-names-of-the-labels), proposals with the old label `agent:proposal` are found too, so none is written twice. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. For an issue the log records, the fingerprints and the phase come from the log, so a change of the body, the line too, changes nothing. Only an issue written just before a stop, without a record yet, is found again by that line.
 
 The command [`partition labels rename`](updating.md#the-old-names-of-the-labels) changes the labels with the login of a person, not the App.
@@ -278,6 +280,8 @@ Requires: <owner>/<repo>#<n>
 - **What is not found is not met**, such as a repository the app is not installed on.
 
 An issue that is not accepted because of a line is read again with the next read.
+
+A person closes the milestone, or partition does in a repository with `--release-start milestone` once [a release brought its work out](flow.md#the-close-of-a-released-milestone): `PATCH /repos/{repo}/milestones/{n}` with `state: closed`, with the token that may write issues (Issues: write). partition creates and renames no milestone, moves no issue between them and opens none again.
 
 ## The ready mark
 

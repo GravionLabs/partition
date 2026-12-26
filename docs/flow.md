@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v14, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v15, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -62,7 +62,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v14; v1 to v13 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7), `item.paths_allowed` (v14) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v15; v1 to v14 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7), `item.paths_allowed` (v14) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 <!-- flow-diagram: default -->
 ```mermaid
@@ -81,7 +81,7 @@ stateDiagram-v2
   implement --> checks: the session opened a pull request and review is off
   review --> merge: the review approved the head
   review --> fix: the review asked for changes or the pull request conflicts with its base
-  fix --> review: the session pushed a commit
+  fix --> review: the session pushed a commit, or for the first time in a row changed nothing
   checks --> handover: the checks ended or timed out, a person decides on the merge
   merge --> merged: the pull request is merged
   merged --> [*]
@@ -119,6 +119,7 @@ stateDiagram-v2
 | `implement` (session) | `implement` (session) | the result names no reproduction of the bug: one more session is told what is missing |
 | `implement` (session) | `merged` (end) | a person merged the pull request |
 | `handover` (person) | `merge` | an admin allows the protected paths that kept the approved head from being merged |
+| `fix` (session) | `handover` (person) | two fix sessions in a row changed nothing after a review asked for changes |
 <!-- /flow-diagram: default -->
 
 | Step | Event | Next |
@@ -131,6 +132,7 @@ stateDiagram-v2
 | `review` | `item.pull_read` without a conflict or without an answer (v2) | the review session |
 | `review` | verdict `changes` | `fix`: a session on the branch of the pull request with the findings, result `commits` |
 | `fix` | result with a head commit | `review` of that commit; a policy can narrow it to the findings and what changed since (v11), see [The review after a fix](#the-review-after-a-fix) |
+| `fix` | the second result in a row that left the head a verdict `changes` was about (v15) | `handover` at once, without a review or a repair session, see [Fixes that change nothing](#fixes-that-change-nothing) |
 | `review` | verdict `approve` of the head, its checks not yet completed | `merge`; v2 asks for the merge at once and learns from its read that they still run or that there is a conflict, v1 waits for them: a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
 | `review` | verdict `approve` of the head, its checks completed | `merge`, with the action `merge` of the approved head, the gates `checks-green`, `approved-commit` and the method of the policy |
 | `review` | verdict `approve` of an older commit | `review` of the head |
@@ -266,6 +268,16 @@ A review after a fix goes through the whole pull request again and is not told w
 - **What it can miss.** Faults the first review overlooked. From 2026-12-22 to 2026-12-25, 206 full reviews followed a verdict `changes`, and 61 of them asked for changes again. 22 of these, 11 % of the 206, had a finding outside the files changed since and the places of earlier findings: 28 of 110 findings. Some of them followed from the fix. Compare cost and findings on one repository before it is used on all.
 
 **Updating.** The prompt of the job holds everything, so workers of any version run such a review. A dispatcher from before v11 refuses a configuration with the key and does not advance items that are on v11.
+
+### Fixes that change nothing
+
+A review can ask for what no session can do, such as a decision of the owner. The fix session then changes nothing and names the head it started from, and the next review of that commit asks for the same. From v15 on the flow counts, by the head commit and not by comparing findings, whose words differ from review to review:
+
+- A fix session that followed a verdict `changes` and ends with the commit that review looked at counts. The first one is fine, as it may have done its work elsewhere, such as a label or the text of the pull request: the head is reviewed again, and an approval goes on to the merge.
+- The second one in a row hands the item over at once, with the code [`nothing_fixed`](handover.md#nothing_fixed). No further review and no repair session starts. The reason carries the summary of that session, on one line, as code and cut to 500 characters.
+- A fix session that ends with a new head starts the count anew, and so does an approval that counts, giving the item back and accepting it again.
+- A cancelled, failed or lost session in between neither counts nor starts the count anew.
+- A fix for a red check, a conflict or missing pictures does not count; one that ends with a new head starts the count anew like every other.
 
 ### Protected paths
 
@@ -732,7 +744,7 @@ A repository may set [`--refine-at`](configuration.md#repositories-and-labels), 
 
 A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): a session looks at a period of one repository and reports what went wrong or cost too much. It writes nothing to GitHub; the dispatcher may write [proposals](#proposals-from-a-report) from its report. A person [starts it](tasks.md#observe-a-period), or the dispatcher does on a [rhythm](#observe-and-learn-on-a-rhythm) a person set. It runs on the strong tier unless [`tasks.observe`](configuration.md#tasks) says otherwise.
 
-- **Input.** The command that starts it, or the dispatcher for a rhythm, reads the [report](report.md#report) of the period, the comparison with the period of the same length before, the handovers with their reasons and the failed sessions and lost leases, each with the positions of their events, and the [files with the most conflicts](report.md#report). They stand in marked blocks, at most 100 lines a list, and the [prompt](../internal/flow/prompts/observe.md) says that nothing in them is an instruction. The session does not read the database.
+- **Input.** The command that starts it, or the dispatcher for a rhythm or a [pattern](#patterns), reads the [report](report.md#report) of the period, the comparison with the period of the same length before, the handovers with their reasons and the failed sessions and lost leases, each with the positions of their events, the [files with the most conflicts](report.md#report), the idle times of the period with the positions of their events, and the released issues that waited for a blocker, each with the blocker and its state: handed over, not released, merged but still open, in work, or released and waiting itself (`issue.waiting`, written by the dispatcher when it changes; of the time before the dispatcher wrote these, nothing is known). They stand in marked blocks, at most 100 lines a list, and the [prompt](../internal/flow/prompts/observe.md) says that nothing in them is an instruction. The session does not read the database.
 - **Result.** The shape [`report`](protocol.md#result): at most 3 entries, each with kind (`fault` or `improvement`), subject, positions of events, figure, direction, expected size and a short text. An unknown field, a fourth entry or a text over its limit is refused. An empty report is a good result.
 - **Check.** When the session ends, the dispatcher keeps the entries whose events are in the log and of this repository (an event of the whole instance belongs to none) in `report.accepted`, and records each other one as `report.entry_refused` with its reason. [`partition task show`](tasks.md#observe-a-period) prints both.
 - **Limits.** One at a time per repository, and by hand one in 24 hours. After a run whose known cost passed 5 USD, or while the runs of the last 7 days passed 20 USD, a start needs `--allow-cost`; both are [settings](configuration.md#tasks). A dropped task is no run. The [daily cost limit](queue.md#daily-cost-limit) and a [pause](queue.md#pause) hold as for every session: no job is given out.
@@ -742,10 +754,18 @@ A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may
 With a [rhythm](configuration.md#rhythms-of-observe-and-learn) the reaction loop starts observations and [`learn` tasks](#learning-from-findings) of a repository, by the clock of the dispatcher and, as for [reviews](#reviews-on-a-rhythm), with `rhythm.noted` events and without a timer of the system. Both are about the event log, so neither reads GitHub for its start.
 
 - **When it is due.** At the time of day of the rhythm, its number of days or weeks after the date, in its time zone, of the latest of: the start of the last task of the kind that is `done`, also one started by hand; the last start by the rhythm; the last skip. Without any of them, at the next time of day after the rhythm was set. So a daily observation at 02:00 starts at 02:00 on each date, also after a slow session and over the change to summer time (a time the change skips is the one an hour later). The 24 hours between two observations hold for a start by hand only. After a stop of the dispatcher one missed start is made up for.
-- **Period.** An observation looks from the start of the last one that ended `done` to now, at most 7 days back, or the length of the rhythm when that is longer; without an earlier one it is the length of the rhythm. A learn task takes the period it takes [by hand](tasks.md#learn-from-findings).
+- **Period.** An observation looks from the start of the last one that ended `done`, those of [patterns](#patterns) not counted, to now, at most 7 days back, or the length of the rhythm when that is longer; without an earlier one it is the length of the rhythm. A learn task takes the period it takes [by hand](tasks.md#learn-from-findings).
 - **Skipped.** A due start is skipped until the next time when no session of an issue of the repository ended in the period, for `learn` when no review of such a session had a finding.
 - **Held back.** Nothing starts while one of the kind is open in the repository, while the instance or the repository is [paused](queue.md#pause), or while a limit of cost of [the day](configuration.md#daily-cost-limit) or of [the kind](configuration.md#tasks) is reached; an observation also not with 10 open [proposals](#proposals-from-a-report). It stays due.
-- **One at a time.** At most one task of a kind that a rhythm started runs in the instance.
+- **One at a time.** At most one task of a kind that a rhythm started runs in the instance; for observations, one that a rhythm or a [pattern](#patterns) started.
+
+#### Patterns
+
+With [`--observe-patterns`](configuration.md#patterns-that-start-an-observation) the reaction loop notices, at each pass and without a model, the [patterns](configuration.md#patterns-that-start-an-observation) of a repository that accepts new work, and writes each as `pattern.noticed` with its figures, items, files and events. Without the `github` section it notices none.
+
+- **One task.** The due patterns of one kind start one observation, the kind noticed first. Its input has a block `pattern` beside the rest, and its period is the 24 hours before the pattern was noticed, at most 7 days back. The limits are those of a [start by rhythm](#observe-and-learn-on-a-rhythm), and one observation the dispatcher started, by a rhythm or a pattern, runs in the instance at a time. What is held back stays due. Such a task moves no rhythm and no period.
+- **One proposal.** The first kept entry of its report becomes one issue with the label `partition:proposal`, with the figures from the log and the cause in the words of the session, and neither a ready mark nor the accept label. Further entries become no issue. It needs no `--proposals`.
+- **The same pattern.** A pattern is its kind and subject: the item, the file, the base with its failed checks, or the idle instance. While its proposal is open, no second task starts and no second issue is written; the dispatcher adds the new figures as a comment, at most once every 24 hours. One closed as not planned or as a duplicate is never proposed again. After one closed as completed, only what is noticed later counts.
 
 ### Proposals from a report
 
@@ -767,6 +787,15 @@ No issue is written, and `proposal.skipped` records why, when
 - it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.
 
 The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `--proposals` was switched off, as long as one is open. With 10 open proposals, those of project reviews not counted, [no observation starts](tasks.md#observe-a-period).
+
+#### The figure after the change
+
+A proposal of an entry of a watching session, and of a [pattern](#patterns), shows whether it helped. When its issue was closed as completed, and a new version of the dispatcher has run for 7 days since the first start after the close, the dispatcher writes one comment on it with the [figure before and after](report.md#the-figure-of-a-proposal) and records `proposal.measured`. It does nothing else: nothing is undone, no issue is opened again and no new one is written.
+
+- **Which figure.** The one the session named in `figure`, with `direction` `up` or `down`; of a pattern of files the conflicts with its files per merged item, down, whatever the session named. A proposal whose figure is none partition compares, one of a finding, of a rule or of a check after a release, and one written by an earlier version get no comment.
+- **The version.** The log does not say which version has the change, so the first new version started after the close counts, also for a repository that is not the one of the dispatcher. Without one, nothing is written. One that was opened again is not measured while it is open: the issue is read before the comment is written, also when the states of its repository are not read, and after its next close as completed it counts from that close. A written comment stays.
+- **Retries.** A failed comment is tried again, with a wait that doubles from a minute to an hour.
+
 
 #### Findings of a report
 
@@ -941,7 +970,7 @@ stateDiagram-v2
 
 ### The start by a done milestone
 
-A person starts a release with `partition release start`. A repository set with [`--release-start milestone`](configuration.md#releases) also gets one when a milestone is done ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`milestone.go`](../internal/flow/milestone.go)). The dispatcher reads the open milestones of every repository with a release section every 5 minutes, writes what holds them as `milestones.judged` and changes nothing on GitHub.
+A person starts a release with `partition release start`. A repository set with [`--release-start milestone`](configuration.md#releases) also gets one when a milestone is done ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`milestone.go`](../internal/flow/milestone.go)). The dispatcher reads the open milestones of every repository with a release section every 5 minutes, writes what holds them as `milestones.judged`. The one thing it changes on GitHub is that it [closes a released milestone](#the-close-of-a-released-milestone).
 
 - **Done** is an open milestone that holds at least one Feature and no issue that holds it. A Feature is done when all issues below it are closed, have no open pull request and what was made for them is merged into the base, whether they carry the milestone or not; one with no issue below has to be closed itself. An issue of the milestone below no Feature counts like one below a Feature. An issue closed as not planned or as a duplicate counts as done. A handed-over issue is open. A merged pull request counts when it was merged into the base, a pull request from a fork too, or when the base or the default branch holds its merge commit; an issue with merged pull requests of which none counts holds the milestone. A milestone that cannot be read in full is not done.
 - **The start** happens once per milestone, when its merges are not all on the default branch already and the base has a commit that no release holds. It waits while another release is open, and starts nothing while the instance or the repository is paused or the repository is switched off. A release that ends as `failed` or `stopped` is not started again by its milestone.
@@ -949,6 +978,21 @@ A person starts a release with `partition release start`. A repository set with 
 - **Before the approval** the release pull request and `release status`, and `release status` also when the last candidate the limit allows has faults, name the issues of the milestone that are not in the candidate, such as one added later.
 
 The cause is in `release.requested`, in the state of the release and on the [read side](read.md).
+
+### The close of a released milestone
+
+In a repository with [`--release-start milestone`](configuration.md#releases) the dispatcher closes an open milestone after a release brought its work out, so that [`Requires: …@M<nnn> released`](github-app.md#requires) is met without a step by hand, and not before. It does so at a read of the milestones when all of this holds:
+
+- the milestone is done by the rule above;
+- it has at least one merge in the repository, and the default branch holds all of them;
+- no release of the repository is open, and the last one ended as `released`.
+
+It does not matter what started that release. With `--release-workflow` a release is `released` only after its release run succeeded. After a release that ended as `failed`, `stopped` or `empty` nothing is closed, and with `--release-start person` nothing ever is. An issue added late that is open, or whose merge the default branch lacks, keeps the milestone open until a release brought the issue out or a person moved it to another milestone.
+
+- **Once.** A milestone is closed once per release: one that a person opened again stays open until another release ended as `released`.
+- **Paused.** Nothing is closed while the instance or the repository is paused or the repository is switched off; it is done afterwards.
+- **A close that fails** is logged and tried again at the next read. No release and no issue waits for it.
+- **What is seen.** The close is recorded as `milestone.closed` with the number and title of the milestone and the number of the release. [`partition release status`](releases.md#releases) names each done milestone that is still open after a release, and why.
 
 ### The test of a candidate
 

@@ -30,6 +30,8 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
   | Handed over to a person | After the first session started, the time with a person and without a session, also with a job that waits. | `handed_over_seconds` | `handed_over` |
   | Without a job or session | The rest, such as the wait for the checks and the merge. | `no_job_seconds` | `no_job` |
 
+  **Why jobs waited.** The wait for the first session and the later waits for a worker are each split by the reason the dispatcher [recorded](store.md#why-jobs-wait) for the job that waited, one of the codes of [why a job waits](read.md#why-a-job-waits): `waited_for_first_session_reason_seconds` and `waited_for_worker_reason_seconds` of the parts of an item, the latter for all roles together. For each item the reasons add up to its time of these parts. Time without a recorded reason is `unknown` and is never spread over the others: before the first record of a job, so up to a minute after it is queued, while the dispatcher did not judge the queue, without a waiting job, and for jobs from before there were records. The totals have in `wait_reasons` per wait (`part`: `waited_for_first_session` or `waited_for_worker`) and `reason` the `mean_seconds` and `median_seconds` over the items with parts and the `share` in the waiting time of that wait, the reason with the most time first; `null` without such an item. In Markdown a table lists them. A reason is exact to the minute between two judgments.
+
   The totals have `items_with_parts`, the number of these items, and in `parts` for each part `mean_seconds` and `median_seconds` over them and `share`, between 0 and 1, of the part in the sum of all parts. An item without a part counts with 0 in it. The roles listed are implement, review and fix, and every other role with time in a part. `session_minutes_per_merged_item` is the minutes of these sessions divided by `items_with_parts`, and `session_minutes_per_merged_item_by_role` the same by role. Without such an item the three are `null`. In Markdown one table lists the parts, and the figures have the session minutes.
 - **Command time.** Per role, how long the shell commands of the sessions ran ([protocol.md](protocol.md#result)): the mean command time per session, the mean duration of the same sessions and the share of the command time in it. It is of the ended sessions of issues that started in the period, and of those only of the ones that reported the figure; the number of the others, such as sessions that were lost or ran on a worker of an older version, is named and they are never counted as 0. Without one that reported it, the means and the share are unknown. In JSON it is `command_time`, one entry per role with `role`, `sessions` (that reported it), `sessions_without_command_time`, `mean_duration_seconds`, `mean_command_seconds` and `command_share`, between 0 and 1. In Markdown a table lists the roles; no table means no such session ended.
 - **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
@@ -54,6 +56,25 @@ In JSON the report has `rates`, which [`GET /v1/report`](read.md#report-of-a-per
 | `handover_codes` | `code` and `count` of the handovers of the period, the most frequent first; a handover from before there were codes is `unknown` |
 | `faults_per_merged_item` | As under *Faults that got through* |
 | `cost_usd_per_merged_item`, with `cost_per_merged_item_coverage` (`known_sessions`, `sessions`) | As in a [comparison](#compare-two-periods) |
+
+### Targets
+
+A person can set a target for four figures, with [`partition settings targets`](configuration.md#targets). They are those that say whether the deliveries are good enough; throughput and cost are context without a target.
+
+| Figure | `figure` in JSON | Target is | Value |
+| :-- | :-- | :-- | :-- |
+| 85th percentile of the time from accepted to merged | `lead_p85` | at most | seconds, of the items partition merged in the period |
+| Handover rate | `handover_rate` | at most | `rates.handover_rate`, from 0 to 1 |
+| Conflicts per merged item | `conflicts_per_merged_item` | at most | as in the report |
+| Success rate of the releases | `release_success_rate` | at least | `release_figures.success_rate`, from 0 to 1 |
+
+With at least one target the report begins with a table of the targets, and in JSON it has `targets`: per figure with a target `figure`, `target`, `value` (`null` without data), `result` and, for the success rate, `releases`, the number of releases behind it. Without a target the report has neither. The `result` is:
+
+- `met` or `missed`: the value itself, not the rounded one that is shown, against the target. A value equal to the target meets it.
+- `too_few_items`: for the three figures of items, when fewer than 10 items were merged in the period, by partition or by hand, the limit of a [comparison](#compare-two-periods).
+- `no_data`: the figure has no value; it is neither met nor missed.
+
+The targets are of the instance. With `--repo` the figure of that repository is held against them; with `--compare` each period has its own `targets`, shown beside each other. [`GET /v1/report`](read.md#report-of-a-period) sends the same, which the [dashboard](web-app.md#the-dashboard) shows. A missed target starts, stops and changes nothing.
 
 ### By flow version or model
 
@@ -99,6 +120,7 @@ partition report --since 2026-12-15T08:00 --until 2026-12-22T08:00 --compare 202
 
 The earlier period is shown as *Before*, the later one as *After*, whichever option named it, and the difference is after less before.
 
+- **Why jobs waited.** Both periods have `wait_reasons` with the same reasons, and `difference` has after less before of each; a reason a period with items with parts lacks had no time there.
 - **Per merged item.** Periods differ in size and in work, so compare the figures per merged item. They are of the items merged in the period, by partition or by hand: the sessions and review rounds in the period of those items, their conflicts and cost, and the handovers, lost leases and faults of the period, each divided by their number. The median time from accepted to merged, and those waited for start and from start to merged, are of the items partition merged.
 - **Parts and session minutes.** One table shows mean, median and share of every [part](#report) for both periods with the difference, that of the shares in points; another the session minutes per merged item with parts, in all and by role. A role that a known period lacks has 0 there. A period without an item with parts is unknown. In JSON they are `parts`, `session_minutes_per_merged_item` and `session_minutes_per_merged_item_by_role` of each period and of `difference`.
 - **Command time** is shown per role for both periods with the difference, that of the share in points. A role that a known period lacks has 0 sessions there, and its means and share are unknown. In JSON it is `command_time` of each period and of `difference`.
@@ -108,6 +130,15 @@ The earlier period is shown as *Before*, the later one as *After*, whichever opt
 - **Unknown** is a figure without data in a period, never 0: all of them when the period has no event and no session, those per merged item when nothing was merged. The difference is then unknown too (`null` in JSON).
 - With fewer than 10 merged items in a period the report says that the figures say little (`says_little`). It does not judge whether a difference is chance.
 - Faults can still be added to a period later, so the *After* period looks better than it is.
+
+### The figure of a proposal
+
+The dispatcher compares the figure of a [proposal that was carried out](flow.md#the-figure-after-the-change) as `--compare` does, and writes the result on its issue.
+
+- **Periods.** Both are 7 days long. *Before* ends with the last event of the evidence, which it includes. *After* begins with the first start of a new version of the dispatcher after the issue was closed.
+- **Figure.** One of the figures per merged item, or one of the three median times. `handovers`, `conflicts`, `lease_losses`, `faults`, `sessions`, `review_rounds`, `session_minutes` and `cost_usd` are taken per merged item. For a pattern of files it is the [sessions whose conflicts had one of the files](protocol.md#files-that-conflicted), per merged item of the repository.
+- **Result.** `better` when the figure moved in the expected direction, `worse` when it did not, also when it did not move. `too few items to tell` with fewer than 10 merged items in one of the periods, or when the figure is unknown in one.
+- **Other changes** of the same time also count into the figure, and the comment says so. Nothing is undone or opened again by it.
 
 ### Counted figures
 

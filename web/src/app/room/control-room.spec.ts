@@ -254,6 +254,56 @@ describe('ControlRoom', () => {
     expect(dispatcher.requests.length).toBe(before);
   });
 
+  it('offers in a row of "Needs you" the step of its handover code', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+    const handed = (number: number, handover_code: string) => ({
+      ...item(number, 'handover'),
+      handover_code,
+      can_give_back: true,
+    });
+    await render(
+      state(10, {
+        items: [
+          { ...handed(1, 'person_merges'), pull: 7 },
+          handed(2, 'checks_timeout'),
+          handed(3, 'budget_used'),
+          handed(4, 'pull_closed'),
+          handed(5, 'taken_over'),
+          handed(6, 'no_prompt'),
+        ],
+      }),
+    );
+
+    const of = (number: number) => row(number).closest('li')!;
+    const offered = (number: number) => {
+      const a = of(number).querySelector('.action a');
+      return a && [a.textContent!.trim(), a.getAttribute('href'), a.getAttribute('aria-label')];
+    };
+    expect(offered(1)).toEqual([
+      'Review and merge #7',
+      'https://github.com/acme/shop/pull/7',
+      'Review and merge #7: acme/shop on GitHub (opens in a new tab)',
+    ]);
+    expect(offered(2)![1]).toBe('https://github.com/acme/shop/issues/2');
+    expect(offered(3)).toEqual([
+      'Read the last findings',
+      '/items/acme/shop/3#last-review',
+      'Read the last findings: acme/shop #3',
+    ]);
+    expect(offered(4)).toBeNull();
+    const giveBack = (number: number) => of(number).querySelector('.give-back button')!;
+    expect(giveBack(4).classList).not.toContain('hx-button-outlined');
+    expect(giveBack(1).classList).toContain('hx-button-outlined');
+    expect(offered(5)![0]).toBe('Open in poimen');
+    expect(of(5).querySelectorAll('a[href^="poimen:"]').length).toBe(1);
+    expect(offered(6)).toBeNull();
+    // The other actions stay beside it.
+    for (const number of [1, 3, 6]) {
+      expect(of(number).querySelector('a.poimen')).not.toBeNull();
+      expect(giveBack(number)).not.toBeNull();
+    }
+  });
+
   it('shows needs you, running, waiting and workers, in this order', async () => {
     await render(full());
 
@@ -262,10 +312,13 @@ describe('ControlRoom', () => {
     );
     expect(headings).toEqual(['Needs you 1', 'Running 1', 'Waiting 2', 'Workers 2', 'Today']);
     expect(section('needs')).toContain('<b>Checks</b> red');
-    expect(section('running')).toContain('review on mac');
+    expect(section('running')).toContain('Review');
+    expect(section('running')).toContain('on mac');
+    expect(section('running')).not.toContain('review on mac');
     expect(section('running')).toContain('4 min ago');
-    expect(section('waiting')).toContain('implement: No suitable worker has a free slot.');
-    expect(section('waiting')).toContain('implement: moon_phase');
+    expect(section('waiting')).toContain('No suitable worker has a free slot.');
+    expect(section('waiting')).toContain('moon_phase');
+    expect(section('waiting')).not.toContain('implement:');
     expect(row(2).getAttribute('href')).toBe('/items/acme/shop/2');
   });
 
@@ -281,12 +334,42 @@ describe('ControlRoom', () => {
     expect(rule).toContain('--h-text-muted-color: var(--h-text-color)');
   });
 
+  it('tags every row under Running and Waiting with its step, before the priority', async () => {
+    const s = full();
+    s.items[2] = { ...s.items[2], priority: 'high' } as never;
+    s.items.push({ ...item(5, 'merge'), title: 'Merges' });
+    await render(s);
+
+    const rows = [
+      ...element.querySelectorAll(
+        'section[aria-labelledby="running"] li, section[aria-labelledby="waiting"] li',
+      ),
+    ];
+    expect(rows.map((li) => li.querySelectorAll('hx-tag.step').length)).toEqual([1, 1, 1, 1]);
+    const tag = (number: number) => row(number).querySelector('hx-tag.step')!;
+    expect(tag(2).textContent!.trim()).toBe('Review');
+    expect(tag(2).querySelector('.hx-tag-icon')!.className).toContain('pi-eye');
+    expect(tag(2).className).toContain('secondary');
+    expect(tag(5).textContent!.trim()).toBe('Merge');
+    // Alone below the muted line; with a mark of the priority in one line, before it.
+    const tags = row(3).querySelector('.tags')!;
+    expect(tags.previousElementSibling!.className).toBe('line');
+    expect([...tags.children].map((c) => c.localName)).toEqual(['hx-tag', 'app-priority-mark']);
+    expect([...row(2).querySelector('.tags')!.children].map((c) => c.localName)).toEqual([
+      'hx-tag',
+    ]);
+    expect(section('waiting')).toContain('Waits for the merge.');
+    expect(section('waiting')).toContain('Waiting 3');
+    // What needs a person has no tag of the step.
+    expect(element.querySelector('section[aria-labelledby="needs"] hx-tag.step')).toBeNull();
+  });
+
   it('shows the place of a waiting job that has one', async () => {
     const s = full();
     s.waiting_jobs[0].place = 2;
     await render(s);
 
-    expect(row(3).textContent!.replace(/\s+/g, ' ')).toContain('Place 2 · acme/shop · implement:');
+    expect(row(3).textContent!.replace(/\s+/g, ' ')).toContain('Place 2 · acme/shop · No suitable');
     expect(section('waiting')).not.toContain('Place 1');
   });
 
@@ -375,7 +458,7 @@ describe('ControlRoom', () => {
   });
 
   it('says with the empty state that a list is empty', async () => {
-    await render(state(1, { items: [item(1)] }));
+    await render(state(1, { items: [item(1, 'merged')] }));
 
     expect(section('needs')).toContain('Nothing needs you.');
     expect(section('running')).toContain('Nothing is running.');
@@ -460,6 +543,7 @@ describe('ControlRoom', () => {
     dispatcher.snapshot = {
       ...many,
       position: 11,
+      items: many.items.slice(1),
       waiting_jobs: many.waiting_jobs.slice(1),
     };
     await settle(1);
@@ -655,9 +739,9 @@ describe('ControlRoom', () => {
       'Merged: 12',
       'Merged by hand: 2',
       'Handed over: 1',
-      'Accepted to merged: 20 min',
-      'Waited for start: 5 min',
-      'Start to merged: 14 min',
+      'Lead time: 20 min',
+      'Wait time: 5 min',
+      'Delivery time: 14 min',
       'Cost, known for 30 of 34 sessions: $9.10',
     ]);
     expect(today()).toContain('Figures from now');
@@ -725,9 +809,9 @@ describe('ControlRoom', () => {
     expect(figures()).toEqual([
       'Merged: 0',
       'Handed over: 0',
-      'Accepted to merged: missing',
-      'Waited for start: missing',
-      'Start to merged: missing',
+      'Lead time: missing',
+      'Wait time: missing',
+      'Delivery time: missing',
       'Cost, known for 0 of 3 sessions: missing',
     ]);
   });
@@ -738,9 +822,9 @@ describe('ControlRoom', () => {
     const explained = element.querySelector('app-today app-times-explained')!;
     const text = explained.textContent!.replace(/\s+/g, ' ');
     for (const part of [
-      'Accepted to mergedFrom when partition accepted an issue to its merge.',
-      'Waited for startFrom that acceptance to the start of the first session',
-      'Start to mergedFrom the start of that session to the merge.',
+      'Lead timeFrom when partition accepted an issue to its merge.',
+      'Wait timeFrom that acceptance to the start of the first session',
+      'Delivery timeFrom the start of that session to the merge.',
       'Time behind a blocker is before the acceptance and in none of them.',
       'Medians do not add up',
     ]) {
@@ -781,9 +865,9 @@ describe('ControlRoom', () => {
     dispatcher.figures = old;
     await render(full());
 
-    expect(figures()).toContain('Accepted to merged: 20 min');
-    expect(today()).not.toContain('Waited for start');
-    expect(today()).not.toContain('Start to merged');
+    expect(figures()).toContain('Lead time: 20 min');
+    expect(today()).not.toContain('Wait time');
+    expect(today()).not.toContain('Delivery time');
     expect(element.querySelector('app-times-explained')).toBeNull();
   });
 

@@ -113,9 +113,11 @@ Two branches built side by side can take the same number, and git sees no confli
 | `expiry_runs` | one row: when the expiry of leases last ran (migration `0021`, compatible from release 0.10.0: a version before does not know it) |
 | `notify_cases` | per message case of the owner: key, reason, item, the silent worker and when it was last seen, creation and done time, the message that told it and whether that was a summary (migration `0007`) |
 | `notify_position` | one row: the stream position up to which the log was read for handovers (migration `0007`) |
+| `wait_judged` | one row: when the dispatcher last judged [why the jobs wait](#why-jobs-wait) (migration `0022`) |
+| `wait_gaps` | the times in which it did not: `since`, `until` (migration `0022`) |
 | `settings` | the current [settings](#settings): repository or user and worker (none for the instance), name, JSON value (migration `0014`) |
 
-How the tables relate. A solid line is a foreign key; a dashed line names a row by a repository and a number, which no constraint holds. `partition_migrations`, `settings`, `viewer_position` and `notify_position` stand alone: a setting names its user and worker by name.
+How the tables relate. A solid line is a foreign key; a dashed line names a row by a repository and a number, which no constraint holds. `partition_migrations`, `settings`, `viewer_position`, `notify_position`, `expiry_runs`, `wait_judged` and `wait_gaps` stand alone: a setting names its user and worker by name.
 
 ```mermaid
 erDiagram
@@ -136,8 +138,14 @@ erDiagram
     settings
     viewer_position
     notify_position
+    wait_judged
+    wait_gaps
     expiry_runs
 ```
+
+## Why jobs wait
+
+The dispatcher judges the waiting jobs at most once a minute, by the same code as `GET /v1/state`, and records the reason of a job in a `job.waiting` event of no item when it first judges it and when the reason changes ([events.md](events.md#why-jobs-wait)). The last record of a job is found by the partial index `events_job_waiting`. `wait_judged` keeps when the queue was judged last; a judgment more than two minutes after the one before adds that time to `wait_gaps`, and a report counts it, and the time since a judgment that is more than two minutes old, as `unknown`. Migration `0022` is compatible from release 0.10.0: a version before reads none of it, and while it runs nothing is judged, which shows as such a gap.
 
 ## Pauses
 
@@ -168,6 +176,8 @@ Migration `0014` adds the table and an index of these events. It is compatible f
 The settings of workers are the setting `worker_defaults` of the instance and the setting `worker` of one worker. `WorkerSettings` reads both in one statement with their revision: the position of the last `setting.changed` event of either, also of a removal, 0 without one. A worker says at each registration which revision it applies; the columns `applied_settings`, `max_slots` and `refused_settings` of `workers` (migration `0016`) keep that, NULL for a worker that does not follow settings. Migration `0016` is compatible from release 0.4.0: a version before reads none of them.
 
 A [stored prompt](read.md#read-and-change-prompts) is the setting `prompt:<role>` of the instance, its value the text or `null` after a removal. The events of its changes are its versions, and the version of a prompt is the position of its event. `PromptVersionsTx` reads those in force for a decision. A job made from one has `prompt_version` in its arguments and in its `job.leased` event. It needs no migration; a version before ignores these rows.
+
+The [targets](configuration.md#targets) are four settings of the instance, `target_lead_p85_seconds`, `target_handover_rate`, `target_conflicts_per_merged_item` and `target_release_success_rate`, each a number or `null`. `Targets` reads them; a value it cannot use is an error. It needs no migration; a version before ignores these rows.
 
 The [last good backup](read.md#backups) of the state is the newest `backup.finished` with the result `done`, found by the partial index `events_backups` (migration `0017`, compatible from release 0.4.0).
 

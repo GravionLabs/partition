@@ -124,6 +124,11 @@ describe('timeline', () => {
       text: 'Handed over to a person. A person took the item over.',
       reason: undefined,
     });
+    const reason = 'two fix sessions in a row changed nothing; it said: `only the owner can`';
+    expect(handover({ code: 'nothing_fixed', reason })).toMatchObject({
+      text: 'Handed over to a person. Two fix sessions in a row changed nothing.',
+      reason,
+    });
     expect(handover({ code: 'moon_phase', reason: 'because' })).toMatchObject({
       text: 'Handed over to a person: because',
       reason: undefined,
@@ -378,6 +383,7 @@ const elsewhere = [
   ...['task.requested', 'task.dropped', 'task.dismissed', 'onboard.checked'],
   // What the reactions of a repository record.
   ...['proposal.written', 'proposal.skipped', 'proposal.state', 'report.accepted'],
+  ...['proposal.measured'],
   ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
   ...['plan.closed', 'refine.requested', 'refine.skipped', 'refine.ended', 'refine.ready'],
   ...['refine.discarded', 'refine.closed', 'refine.version', 'refine.listed', 'refine.shown'],
@@ -391,7 +397,8 @@ const elsewhere = [
     'rhythm.noted',
     'check.flaky_reported',
   ],
-  ...['milestones.judged'],
+  ...['pattern.noticed', 'pattern.commented', 'issue.waiting'],
+  ...['milestones.judged', 'milestone.closed'],
   ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
   ...['code_scanning.read', 'code_scanning.due', 'code_scanning.reported'],
   ...['secret_scanning.read', 'secret_scanning.open'],
@@ -400,7 +407,7 @@ const elsewhere = [
   ...['worker.added', 'worker.token_replaced'],
   ...['user.grant_revoked', 'user.disabled', 'user.enabled'],
   // Of the instance.
-  ...['instance.idle_started', 'instance.idle_ended'],
+  ...['instance.idle_started', 'instance.idle_ended', 'job.waiting'],
   ...['worker.removed', 'worker.slots_limited', 'worker.slots_unlimited', 'dispatch.paused'],
   ...[
     'dispatch.unpaused',

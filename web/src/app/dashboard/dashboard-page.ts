@@ -31,23 +31,30 @@ import { RepoFilter } from "../room/repo-filter";
 import { span } from "../room/time";
 import { splits, timeNames, TimesExplained } from "../room/times";
 import { readEvery } from "../room/today";
+import { ChangeLine } from "./change-line";
 import { FigureSection } from "./figure-section";
 import {
   type Better,
   courseText,
   type Days,
+  enoughMerged,
   judge,
+  little,
+  littleChange,
   noData,
   periods,
   quiet,
   ranges,
   shares,
+  type Tone,
   type Way,
 } from "./figures";
 import { disturbances, type Figure, quality, releaseCards } from "./quality";
 import { ReleaseSection } from "./release-section";
 import { RepoTable } from "./repo-table";
 import { Spark } from "./spark";
+import { TargetSection } from "./target-section";
+import { targetCards } from "./targets";
 import { type ItemsLink, TrendChart } from "./trend-chart";
 
 interface Figures {
@@ -64,6 +71,7 @@ interface Card {
   percentile?: string;
   change: string;
   way?: Way;
+  tone?: Tone;
   /** The days of the period as a small chart; none without a value on any day. */
   course?: { values: (number | null)[]; text: string };
   /** The items behind a count; a figure without a set of them has none. */
@@ -84,6 +92,7 @@ const cents = (usd: number | null) =>
   selector: "app-dashboard-page",
   imports: [
     Ago,
+    ChangeLine,
     FigureSection,
     HxEmptyState,
     HxPageHeader,
@@ -95,6 +104,7 @@ const cents = (usd: number | null) =>
     RepoTable,
     RouterLink,
     Spark,
+    TargetSection,
     TimesExplained,
     TrendChart,
   ],
@@ -189,6 +199,9 @@ const cents = (usd: number | null) =>
           }
         </p>
       }
+      @if (targets().length) {
+        <app-target-section [targets]="targets()" />
+      }
       <div class="cards">
         @for (card of cards(); track card.label) {
           <hx-stat-card [label]="card.label" [value]="card.value">
@@ -196,10 +209,7 @@ const cents = (usd: number | null) =>
               <p class="percentile">{{ card.percentile }}</p>
             }
             <p class="change">
-              @if (card.way) {
-                <i [class]="'pi pi-arrow-' + card.way" aria-hidden="true"></i>
-              }
-              {{ card.change }}
+              <app-change-line [change]="card.change" [way]="card.way" [tone]="card.tone" />
             </p>
             @if (card.course; as course) {
               <app-spark [values]="course.values" [text]="course.text" />
@@ -373,6 +383,11 @@ export class DashboardPage {
   protected readonly items = computed(() =>
     this.reportFailed() ? null : (this.report.value()?.now.items ?? null),
   );
+  /** The targets come with the report, so they are those of its period and repository. */
+  protected readonly targets = computed(() => {
+    const report = this.report.value();
+    return report ? targetCards(report.now) : [];
+  });
   protected readonly sections = computed(() => {
     const report = this.report.value();
     if (!report) {
@@ -468,7 +483,8 @@ export class DashboardPage {
       then: number | null,
       text: (value: number) => string,
       better: Better,
-    ): Pick<Card, "change" | "way"> => {
+      colored: boolean,
+    ): Pick<Card, "change" | "way" | "tone"> => {
       if (now === null) {
         return { change: "No change to show: no data for this period." };
       }
@@ -479,9 +495,18 @@ export class DashboardPage {
       if (text(now) === text(then)) {
         return { change: `Neither better nor worse: the same as in ${past}.` };
       }
-      const { way, word } = judge(now, then, better);
+      if (little(now, then)) {
+        return { change: littleChange(text(now), text(then), past) };
+      }
+      const { way, word, tone } = judge(
+        now,
+        then,
+        better,
+        colored && enoughMerged(totals, before),
+      );
       return {
         way,
+        tone,
         change: `${word}: ${way} ${text(Math.abs(now - then))} from ${text(then)} in ${past}.`,
       };
     };
@@ -493,6 +518,7 @@ export class DashboardPage {
       better: Better,
       outcome?: Outcome,
       per = "per day",
+      colored = true,
     ): Card => {
       // A period of which nothing is known has no counts either.
       const now = noData(totals) ? null : pick(totals);
@@ -501,7 +527,7 @@ export class DashboardPage {
       return {
         label,
         value: now === null ? "No data" : text(now),
-        ...compare(now, pick(before), text, better),
+        ...compare(now, pick(before), text, better, colored),
         course: drawn
           ? { values, text: courseText(`${label} ${per}`, dates, values, text) }
           : undefined,
@@ -542,14 +568,17 @@ export class DashboardPage {
       (d) => d.cost.usd,
       dollars,
       "lower",
+      undefined,
+      "per day",
+      false,
     );
     const { sessions, sessions_with_cost: known } = before.cost;
     // A cost compared with a lower bound says so.
-    if (cost.way && known < sessions) {
+    if ((cost.way || cost.change.startsWith("Little change")) && known < sessions) {
       cost.change += ` Then it was known for ${number(known)} of ${number(sessions)} sessions.`;
     }
     return [
-      card("Merged", (t) => t.merged, (d) => d.merged, number, "higher", "merged"),
+      card("Merged", (t) => t.merged, (d) => d.merged, number, "higher", "merged", "per day", false),
       card("Handed over", (t) => t.handovers, (d) => d.handovers, number, "lower", "handed_over"),
       time(timeNames.lead, "median_lead_seconds", "p85_lead_seconds"),
       ...(splits(totals)

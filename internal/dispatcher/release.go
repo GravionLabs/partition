@@ -88,6 +88,8 @@ type ReleaseHost interface {
 	// Lacking returns those of the commits that ref does not hold; an empty ref
 	// is the default branch.
 	Lacking(ctx context.Context, repo, ref string, commits []string) ([]string, error)
+	// CloseMilestone closes a milestone; one that is closed stays closed.
+	CloseMilestone(ctx context.Context, repo string, number int) error
 	// IssueText returns the title and body of an issue.
 	IssueText(ctx context.Context, repo string, number int) (title, body string, err error)
 	// FaultIssues returns the issues with the mark of a fault of the release

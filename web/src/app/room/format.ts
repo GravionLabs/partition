@@ -50,9 +50,9 @@ const usDollars = { style: 'currency', currency: 'USD' } as const;
 /** An amount in US dollars: "$3.56", in Germany "3,56 $". */
 export const dollars = (usd: number) => written(figureLocale(), usd, usDollars);
 
-/** A share of one as a whole percentage: "25%". */
-export const percent = (share: number) =>
-  written(figureLocale(), share, { style: 'percent', maximumFractionDigits: 0 });
+/** A share of one as a percentage with at most `digits` digits after the point: "25%". */
+export const percent = (share: number, digits = 0) =>
+  written(figureLocale(), share, { style: 'percent', maximumFractionDigits: digits });
 
 /** A number with at most `digits` digits after the point. */
 export const decimal = (value: number, digits: number) =>

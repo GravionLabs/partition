@@ -8,7 +8,8 @@ import type { Outcome } from '../items/period';
 import { decimal, dollars, number, percent } from '../room/format';
 import { handoverSentences } from '../room/reason';
 import { span } from '../room/time';
-import { type Better, judge, type Way } from './figures';
+import { waitReason } from '../room/view';
+import { type Better, enoughMerged, judge, little, littleChange, type Tone, type Way } from './figures';
 import type { ItemsLink } from './trend-chart';
 
 export interface Figure {
@@ -18,10 +19,14 @@ export interface Figure {
   change: string;
   /** The direction of the change; none where there is nothing to compare or it reads the same. */
   way?: Way;
+  /** The color of the change, where the figure may be judged by one. */
+  tone?: Tone;
   /** What the figure counts. */
   counts: string;
   /** The most frequent reasons of the handovers. */
   reasons?: string[];
+  /** The new findings per merged item of each kind, the most frequent first. */
+  kinds?: { kind: string; value: string }[];
   /** The items the figure counts, when it has a set of them. */
   outcome?: Outcome;
   /** The way to these items. */
@@ -96,6 +101,7 @@ function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): 
   const then = spec.pick(before);
   let change: string;
   let way: Way | undefined;
+  let tone: Tone | undefined;
   if (value === null) {
     change = 'No comparison: no data for this period.';
   } else if (then === null) {
@@ -103,10 +109,13 @@ function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): 
   } else if (spec.text(value) === spec.text(then)) {
     // What reads the same is not called better or worse.
     change = `Neither better nor worse: the same as in ${past}.`;
+  } else if (little(value, then)) {
+    change = littleChange(spec.text(value), spec.text(then), past);
   } else {
-    const judged = judge(value, then, spec.better);
+    const judged = judge(value, then, spec.better, enoughMerged(now, before));
     const { word } = judged;
     way = judged.way;
+    tone = judged.tone;
     const from = spec.text(then);
     change =
       from === noneSeen
@@ -118,6 +127,7 @@ function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): 
     value: value === null ? noValue : spec.text(value),
     change,
     way,
+    tone,
     counts: spec.counts(now),
     ...(spec.outcome && { outcome: spec.outcome }),
   };
@@ -138,36 +148,36 @@ const count = (
   counts: () => counts,
 });
 
-/** The new findings per merged item of a kind; a kind a known period lacks has 0 there. */
-function findings(now: ReadReport, before: ReadReport): Spec[] {
-  const known = (r: ReadReport) => {
-    const list = r.rates.new_findings_per_merged_item;
-    return list && (list.length || reviewed(r)) ? list : null;
-  };
-  const kinds = [
-    ...new Set([...(known(now) ?? []), ...(known(before) ?? [])].map((k) => k.kind)),
-  ];
-  const counts =
-    'New review findings of the items merged in the period, divided by the number of these items.';
-  const spec = (label: string, kind?: string): Spec => ({
-    label,
-    pick: (r) => {
-      const list = known(r);
-      return list && (list.find((k) => k.kind === kind)?.findings_per_merged_item ?? 0);
-    },
-    text: ratio,
-    better: 'lower',
-    counts: () => counts,
-  });
-  return kinds.length
-    ? kinds.map((kind) => spec(`Findings per merged item: ${kind}`, kind))
-    : [spec('Findings per merged item')];
+/** The new findings per merged item by kind; null without a merged item. */
+const foundKinds = (r: ReadReport) => r.rates.new_findings_per_merged_item ?? null;
+
+/** The new findings per merged item of all kinds. */
+const findings: Spec = {
+  label: 'Findings per item',
+  pick: (r) => foundKinds(r)?.reduce((sum, k) => sum + k.findings_per_merged_item, 0) ?? null,
+  text: ratio,
+  better: 'lower',
+  counts: () =>
+    'New review findings of all kinds of the items merged in the period, divided by the ' +
+    'number of these items.',
+};
+
+/** The kinds of the findings of a period, the most frequent first and `unknown` last. */
+function kindsOf(r: ReadReport): NonNullable<Figure['kinds']> {
+  return [...(foundKinds(r) ?? [])]
+    .sort(
+      (a, b) =>
+        Number(a.kind === 'unknown') - Number(b.kind === 'unknown') ||
+        b.findings_per_merged_item - a.findings_per_merged_item ||
+        a.kind.localeCompare(b.kind),
+    )
+    .map((k) => ({ kind: k.kind, value: ratio(k.findings_per_merged_item) }));
 }
 
 export function quality(now: ReadReport, before: ReadReport, days: number): Figure[] {
   const specs: Spec[] = [
     {
-      label: 'Reviews passed at the first try',
+      label: 'First-pass rate',
       pick: (r) => r.rates.first_round_approval_share,
       text: percent,
       better: 'higher',
@@ -178,16 +188,16 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
       },
     },
     {
-      label: 'Review rounds per item',
+      label: 'Review rounds',
       pick: (r) => (reviewed(r) ? r.rates.review_rounds_per_item : null),
       text: ratio,
       better: 'lower',
       counts: () =>
         'Reviews that ended with a verdict, divided by the items in work in the period.',
     },
-    ...findings(now, before),
+    findings,
     {
-      label: 'Faults after the merge per merged item',
+      label: 'Escaped faults',
       pick: (r) => r.rates.faults_per_merged_item,
       text: ratio,
       better: 'lower',
@@ -213,7 +223,7 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
       outcome: 'reverted',
     },
     {
-      label: 'Cost per merged item',
+      label: 'Cost per item',
       pick: (r) => r.rates.cost_usd_per_merged_item,
       text: dollars,
       better: 'lower',
@@ -229,7 +239,10 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
     },
   ];
   return specs.map((spec) => {
-    const out = figure(spec, now, before, days);
+    const out = {
+      ...figure(spec, now, before, days),
+      ...(spec === findings && { kinds: kindsOf(now) }),
+    };
     const { known_sessions: known, sessions } = before.rates.cost_per_merged_item_coverage;
     // A cost compared with a lower bound says so.
     if (spec.text === dollars && out.value !== noValue && known < sessions) {
@@ -237,6 +250,32 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
     }
     return out;
   });
+}
+
+/** The median wait for the first session, with what took the most of this wait. */
+function firstWait(now: ReadReport, before: ReadReport, days: number): Figure {
+  const spec: Spec = {
+    label: 'Median wait for the first session',
+    pick: (r) => r.median_waited_for_first_session_seconds ?? null,
+    text: (seconds) => span(0, seconds * 1000),
+    better: 'lower',
+    counts: () =>
+      'The time from the acceptance of a merged item to its first session. The reasons are ' +
+      'those with the most of this time, each with its share.',
+  };
+  const out = figure(spec, now, before, days);
+  if (out.value === noValue) {
+    return out;
+  }
+  const reasons = (now.wait_reasons ?? [])
+    .filter((w) => w.part === 'waited_for_first_session')
+    .slice(0, topReasons)
+    .map((w) => {
+      const sentence =
+        w.reason === 'unknown' ? 'No reason was recorded.' : waitReason({ reason: w.reason });
+      return `${sentence} (${percent(w.share)})`;
+    });
+  return { ...out, reasons };
 }
 
 /** How many releases ended well and how long one took; only of a report that has them. */
@@ -261,6 +300,8 @@ export function releaseCards(now: ReadReport, before: ReadReport, days: number):
     change = `No comparison: no data for ${past}.`;
   } else if (figures.released === then) {
     change = `No change: the same as in ${past}.`;
+  } else if (little(figures.released, then)) {
+    change = littleChange(number(figures.released), number(then), past);
   } else {
     // More releases are not better, so the number says only that it changed.
     way = figures.released > then ? 'up' : 'down';
@@ -318,6 +359,7 @@ export function disturbances(now: ReadReport, before: ReadReport, days: number):
     .map((c) => `${reason(c.code)} (${number(c.count)})`);
   const red = (r: ReadReport) => r.bases.reduce((sum, base) => sum + base.red_seconds, 0);
   return [
+    firstWait(now, before, days),
     reasons.length ? { ...rate, reasons } : rate,
     ...[
       {

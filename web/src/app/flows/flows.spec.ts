@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
@@ -111,6 +112,8 @@ async function render(path: string): Promise<void> {
   fixture = TestBed.createComponent(App);
   element = fixture.nativeElement as HTMLElement;
   document.body.append(element);
+  // The router hears of the back button of the browser.
+  TestBed.inject(Router).setUpLocationChangeListener();
   void TestBed.inject(Router).navigateByUrl(path);
   // The code of the page is loaded on demand, which no number of ticks stands for.
   await vi.waitFor(() =>
@@ -136,35 +139,38 @@ const chooser = () =>
   fixture.debugElement.query(By.directive(HxSelect)).componentInstance as HxSelect<number>;
 const shownSteps = () => all('[data-step] strong').map(clean);
 
-describe('the pages of the flows', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    window.matchMedia = (query: string) =>
-      ({
-        matches: false,
-        media: query,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-      }) as unknown as MediaQueryList;
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe(): void {}
-        unobserve(): void {}
-        disconnect(): void {}
-      },
-    );
-    dispatcher = new Dispatcher();
-    dispatcher.snapshot = state(10, {});
-    dispatcher.flows = answer;
-  });
+function setUp(): void {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }) as unknown as MediaQueryList;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  dispatcher = new Dispatcher();
+  dispatcher.snapshot = state(10, {});
+  dispatcher.flows = answer;
+}
 
-  afterEach(() => {
-    TestBed.inject(Follower).stop();
-    element.remove();
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-  });
+function tearDown(): void {
+  TestBed.inject(Follower).stop();
+  element.remove();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+}
+
+describe('the pages of the flows', () => {
+  beforeEach(() => setUp());
+  afterEach(() => tearDown());
 
   it('lists the flows in groups, each with what it is for', async () => {
     await render('/flows');
@@ -241,10 +247,10 @@ describe('the pages of the flows', () => {
     expect(step('review')).toBe('review · a session of the role review A policy may switch it off');
     expect(step('repair')).toContain('A policy may switch it off');
     expect(step('fix')).toBe('fix · a session of the role fix');
-    const ways = [...part('transitions').querySelectorAll('li')].map(linesOf);
+    const ways = [...part('transitions').querySelectorAll('li')].map(clean);
     expect(ways).toHaveLength(defaultFlow.transitions.length);
-    expect(ways).toContain('new → implement | new to implement');
-    expect(ways).toContain('every step → handover | * to handover');
+    expect(ways).toContain('new → implement new to implement');
+    expect(ways).toContain('every step → handover * to handover');
     const folded = part('transitions').querySelector('hx-panel')!;
     const disturbances = defaultFlow.transitions.filter((t) => t.disturbance);
     expect(clean(folded)).toContain(`Disturbances (${disturbances.length})`);
@@ -369,6 +375,282 @@ describe('the pages of the flows', () => {
     await render('/flows');
 
     expect(element.querySelector('app-flows-page hx-empty-state')).not.toBeNull();
+  });
+});
+
+describe('the panel of a flow', () => {
+  beforeEach(() => setUp());
+  afterEach(() => tearDown());
+
+  const router = () => TestBed.inject(Router);
+  const one = <T extends HTMLElement = HTMLElement>(selector: string) =>
+    element.querySelector<T>(selector)!;
+  const row = (...key: string[]) => one(`app-flow-panel [data-key='${JSON.stringify(key)}']`);
+  const heading = () => one('app-flow-panel h2');
+  const facts = (of: string) =>
+    [...one(`[data-part="${of}"] > dl`).querySelectorAll('dt, dd')].map(clean);
+  const waysOf = (side: 'in' | 'out') =>
+    all(`[data-part="${side}"] li`).map(clean);
+  const lists = () => element.querySelector('[data-part="steps"]') !== null;
+
+  /** The back button of the browser, which the history answers later. */
+  async function back(to: string): Promise<void> {
+    TestBed.inject(Location).back();
+    await vi.waitFor(() => expect(router().url).toBe(to));
+    await settle();
+    await settle();
+  }
+
+  async function click(target: HTMLElement): Promise<void> {
+    target.click();
+    await settle();
+    await settle();
+  }
+
+  async function goBack(): Promise<void> {
+    await click(one('app-flow-panel .back'));
+  }
+
+  it('lists the steps, the transitions with the disturbances apart, and the routes', async () => {
+    await render('/flows/default/1');
+
+    const panel = one('aside#flow-panel');
+    expect([...panel.querySelectorAll('h2')].map(clean)).toEqual([
+      'Steps',
+      'Transitions',
+      'Routes to this flow',
+    ]);
+    const folded = panel.querySelector('hx-panel')!;
+    const normal = defaultFlow.transitions.filter((t) => !t.disturbance);
+    expect(panel.querySelectorAll('[data-part="transitions"] li')).toHaveLength(
+      defaultFlow.transitions.length,
+    );
+    expect(folded.querySelectorAll('li')).toHaveLength(
+      defaultFlow.transitions.length - normal.length,
+    );
+  });
+
+  it('opens the properties of the step a click in the graph chose', async () => {
+    await render('/flows/default/1');
+
+    drawn().nodeChosen.emit({ id: 'review', label: 'review', state: 'open' });
+    await settle();
+    await settle();
+
+    expect(router().url).toBe('/flows/default/1?step=review');
+    expect(clean(heading())).toBe('review');
+    expect(document.activeElement).toBe(heading());
+    expect(facts('step')).toEqual([
+      'Kind',
+      'a session',
+      'Roles',
+      'review',
+      'A policy may switch it off',
+      'Yes',
+    ]);
+    expect(waysOf('in')).toEqual([
+      'implement → review implement to review',
+      'fix → review fix to review',
+    ]);
+    // A way from every step leaves this one too.
+    expect(waysOf('out')).toEqual([
+      'review → merge review to merge',
+      'review → fix review to fix',
+      'every step → handover * to handover',
+    ]);
+    expect(lists()).toBe(false);
+  });
+
+  it('says that a step has no role and no way in, and may not be switched off', async () => {
+    await render('/flows/default/1?step=new');
+
+    expect(facts('step').slice(2)).toEqual(['Roles', 'none', 'A policy may switch it off', 'No']);
+    expect(linesOf(one('[data-part="in"]'))).toBe('Ways in | None.');
+  });
+
+  it('opens the same properties from a row of the steps, and leads back to it', async () => {
+    await render('/flows/default/1');
+
+    await click(row('repair'));
+    expect(router().url).toBe('/flows/default/1?step=repair');
+    expect(clean(heading())).toBe('repair');
+
+    await goBack();
+    expect(router().url).toBe('/flows/default/1');
+    expect(lists()).toBe(true);
+    expect(row('repair').getAttribute('aria-current')).toBe('true');
+    expect(row('review').getAttribute('aria-current')).toBeNull();
+    expect(document.activeElement).toBe(row('repair'));
+  });
+
+  it('opens the properties of a transition from its row and from a way of a step', async () => {
+    await render('/flows/default/1');
+    const transition = (from: string, to: string, disturbance: string) => [
+      'From',
+      from,
+      'To',
+      to,
+      'Cause',
+      `${from === 'every step' ? '*' : from} to ${to}`,
+      'Disturbance',
+      disturbance,
+    ];
+    const shown = () =>
+      [...one('[data-part="transition"]').querySelectorAll('dt, dd')].map(clean);
+
+    await click(row('new', 'implement'));
+    expect(router().url).toBe('/flows/default/1?from=new&to=implement');
+    expect(clean(heading())).toBe('new → implement');
+    expect(shown()).toEqual(transition('new', 'implement', 'No'));
+
+    await goBack();
+    expect(document.activeElement).toBe(row('new', 'implement'));
+
+    await click(row('fix'));
+    await click(one('[data-part="out"] li:last-child a'));
+    expect(router().url).toBe('/flows/default/1?from=*&to=handover');
+    expect(shown()).toEqual(transition('every step', 'handover', 'Yes'));
+    expect(document.activeElement).toBe(heading());
+
+    await click(one('app-flow-panel .back'));
+    await click(row('fix'));
+    await click(one('[data-part="in"] li a'));
+    expect(shown()).toEqual(transition('review', 'fix', 'No'));
+  });
+
+  it('shows the row of a disturbance when it leads back to it', async () => {
+    await render('/flows/default/1?from=merge&to=fix');
+
+    await goBack();
+
+    const folded = one('hx-panel button');
+    expect(folded.getAttribute('aria-expanded')).toBe('true');
+    expect(row('merge', 'fix').getAttribute('aria-current')).toBe('true');
+    expect(document.activeElement).toBe(row('merge', 'fix'));
+  });
+
+  it('lists each cause of two transitions between the same steps', async () => {
+    dispatcher.flows = {
+      ...answer,
+      flows: [
+        entry('default', {
+          ...defaultFlow,
+          transitions: [
+            ...defaultFlow.transitions,
+            { from: 'merge', to: 'fix', cause: 'a red base', disturbance: true },
+          ],
+        }),
+      ],
+    };
+    await render('/flows/default');
+
+    expect(all(`[data-key='["merge","fix"]']`)).toHaveLength(1);
+    await click(row('merge', 'fix'));
+    expect(all('[data-part="transition"] li dd').map(clean)).toEqual([
+      'merge to fix',
+      'Yes',
+      'a red base',
+      'Yes',
+    ]);
+  });
+
+  it('goes back with the history of the browser', async () => {
+    await render('/flows/default/1');
+    await click(row('review'));
+
+    await back('/flows/default/1');
+    expect(lists()).toBe(true);
+    expect(document.activeElement).toBe(row('review'));
+  });
+
+  it.each([
+    '?step=nothing',
+    '?from=new&to=merge',
+    '?from=new',
+    // A step of the latest version that this one does not have.
+    '?step=later',
+  ])('shows the lists for the choice %s, which the version does not have', async (query) => {
+    await render(`/flows/default/1${query}`);
+
+    expect(lists()).toBe(true);
+    expect(element.querySelector('app-flow-panel .back')).toBeNull();
+  });
+
+  it('keeps the choice between versions, and the repository filter with it', async () => {
+    await render('/flows/default?repo=acme%2Fshop&step=later');
+    expect(clean(heading())).toBe('later');
+
+    chooser().value.set(1);
+    await settle();
+
+    expect(router().url).toBe('/flows/default/1?repo=acme%2Fshop&step=later');
+    expect(lists()).toBe(true);
+  });
+
+  it.each(['/flows', '/items', '/board'])('drops the choice on the way to %s', async (path) => {
+    await render('/flows/default?repo=acme%2Fshop&from=new&to=implement');
+
+    await router().navigateByUrl(`${path}?repo=acme%2Fshop&from=new&to=implement&step=review`);
+    await settle();
+
+    expect(router().url).toBe(`${path}?repo=acme%2Fshop`);
+  });
+
+  it('does not take the step filter of the items to a flow', async () => {
+    await render('/flows');
+    await router().navigateByUrl('/items?step=merged');
+    await settle();
+
+    await router().navigateByUrl('/flows/default?step=merged');
+    await settle();
+    expect(router().url).toBe('/flows/default');
+
+    // Back and forward take the addresses as they were.
+    await back('/items?step=merged');
+  });
+
+  it('closes and opens the panel, and fits the graph to the new width', async () => {
+    await render('/flows/default/1');
+    const fit = vi.spyOn(drawn(), 'fit');
+    const toggle = () => one<HTMLButtonElement>('button[aria-controls="flow-panel"]');
+    const panel = () => one('aside#flow-panel');
+    expect(panel().hidden).toBe(false);
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+
+    await click(toggle());
+    expect(panel().hidden).toBe(true);
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect(clean(toggle())).toBe('Show panel');
+    expect(fit).toHaveBeenCalledTimes(1);
+
+    await click(toggle());
+    expect(panel().hidden).toBe(false);
+    expect(fit).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens the closed panel for a step of the graph, also the one that was chosen', async () => {
+    await render('/flows/default/1');
+    const toggle = () => one<HTMLButtonElement>('button[aria-controls="flow-panel"]');
+    const choose = async () => {
+      drawn().nodeChosen.emit({ id: 'review', label: 'review', state: 'open' });
+      await settle();
+      await settle();
+    };
+
+    for (let i = 0; i < 2; i++) {
+      await click(toggle());
+      expect(one('aside#flow-panel').hidden).toBe(true);
+      await choose();
+      expect(one('aside#flow-panel').hidden).toBe(false);
+      expect(clean(heading())).toBe('review');
+    }
+  });
+
+  it('keeps the routes for a version that does not exist', async () => {
+    await render('/flows/default/9');
+
+    expect(all('[data-part="routes"] .route')).toHaveLength(3);
+    expect(element.querySelector('aside#flow-panel')).toBeNull();
   });
 });
 

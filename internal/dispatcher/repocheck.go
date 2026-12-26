@@ -102,7 +102,7 @@ func needs(r config.Repo) []need {
 		feature string
 	}{
 		{r.FlakyIssues, "flaky issues"}, {r.RedBaseIssues, "red base issues"},
-		{r.DependencyIssues, "dependency issues"}, {r.CodeScanning != nil, "code scanning issues"}, {r.Proposals, "proposals"},
+		{r.DependencyIssues, "dependency issues"}, {r.CodeScanning != nil, "code scanning issues"}, {r.Proposals, "proposals"}, {r.ObservePatterns, "observations of patterns"},
 		{r.PlanIssues, "planning"}, {r.RefineIssues, "refine runs"}, {r.Release != nil, "releases"},
 	} {
 		if f.on {

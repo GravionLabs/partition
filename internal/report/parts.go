@@ -33,6 +33,11 @@ type Parts struct {
 	// HandedOver is the time the item was with a person, after the first
 	// session started and without a session.
 	HandedOver Seconds `json:"handed_over_seconds"`
+	// FirstWaitReasons split FirstWait, and WorkerWaitReasons the WorkerWaits of
+	// all roles together, by the reason recorded for the job that waited, a
+	// protocol.Wait code; time without one is unknown.
+	FirstWaitReasons  map[string]Seconds `json:"waited_for_first_session_reason_seconds"`
+	WorkerWaitReasons map[string]Seconds `json:"waited_for_worker_reason_seconds"`
 	// NoJob is the rest: the time without a job or a session, such as the one
 	// waiting for the checks and the merge.
 	NoJob Seconds `json:"no_job_seconds"`
@@ -69,7 +74,7 @@ func starts(jobs []store.JobRecord) []time.Time {
 // first session, alive the spans in which the item was neither merged nor with
 // a person. Where spans overlap, a session counts before a person, and a person
 // before a job that waits.
-func parts(accepted, merged time.Time, first Seconds, jobs []store.JobRecord, alive []span) *Parts {
+func parts(accepted, merged time.Time, first Seconds, jobs []store.JobRecord, alive []span, log waitLog) *Parts {
 	lead := merged.Sub(accepted)
 	begin := time.Duration(first)
 	// at is a time after the acceptance in whole seconds, so that the parts
@@ -85,11 +90,12 @@ func parts(accepted, merged time.Time, first Seconds, jobs []store.JobRecord, al
 	type stretch struct {
 		from, to time.Duration
 		role     string
+		job      int64
 	}
 	var sessions, waits, open []stretch
 	cuts := []time.Duration{begin, lead}
-	add := func(to *[]stretch, from, until time.Time, role string) {
-		s := stretch{at(from), at(until), role}
+	add := func(to *[]stretch, from, until time.Time, role string, job int64) {
+		s := stretch{at(from), at(until), role, job}
 		if s.to > s.from {
 			*to = append(*to, s)
 			cuts = append(cuts, s.from, s.to)
@@ -103,18 +109,25 @@ func parts(accepted, merged time.Time, first Seconds, jobs []store.JobRecord, al
 	}
 	for _, j := range jobs {
 		if j.LeasedAt == nil {
-			add(&waits, j.CreatedAt, or(j.FinalizedAt), j.Role)
+			add(&waits, j.CreatedAt, or(j.FinalizedAt), j.Role, j.ID)
 			continue
 		}
-		add(&waits, j.CreatedAt, *j.LeasedAt, j.Role)
-		add(&sessions, *j.LeasedAt, or(j.ReleasedAt), j.Role)
+		add(&waits, j.CreatedAt, *j.LeasedAt, j.Role, j.ID)
+		add(&sessions, *j.LeasedAt, or(j.ReleasedAt), j.Role, j.ID)
 	}
 	for _, s := range alive {
-		add(&open, s.from, s.to, "")
+		add(&open, s.from, s.to, "", 0)
+	}
+	// The reason of a waiting job changes at its records and at the gaps.
+	for _, t := range log.changes(jobs) {
+		cuts = append(cuts, at(t))
 	}
 	slices.Sort(cuts)
 
-	out := &Parts{FirstWait: first, Sessions: map[string]Seconds{}, WorkerWaits: map[string]Seconds{}}
+	out := &Parts{
+		FirstWait: first, Sessions: map[string]Seconds{}, WorkerWaits: map[string]Seconds{},
+		FirstWaitReasons: log.firstWait(accepted, begin, jobs), WorkerWaitReasons: map[string]Seconds{},
+	}
 	for i := 1; i < len(cuts); i++ {
 		from, to := cuts[i-1], cuts[i]
 		if to <= from {
@@ -130,6 +143,7 @@ func parts(accepted, merged time.Time, first Seconds, jobs []store.JobRecord, al
 			out.HandedOver += d
 		} else if n := covering(waits); n >= 0 {
 			out.WorkerWaits[waits[n].role] += d
+			out.WorkerWaitReasons[log.reason(waits[n].job, accepted.Add(from))] += d
 		} else {
 			out.NoJob += d
 		}
@@ -213,6 +227,7 @@ func (t *Totals) addParts(items []Item) {
 	if len(all) == 0 {
 		return
 	}
+	t.WaitReasons = reasonFigures(all)
 	keys := partKeys(partRoles(seen))
 	sums := make([]time.Duration, len(keys))
 	var total, sessions time.Duration
@@ -274,6 +289,13 @@ func (t Totals) partsMarkdown(b *strings.Builder) {
 			share = shareOf(*p.Share)
 		}
 		fmt.Fprintf(b, "| %s | %s | %s | %s |\n", partKey{p.Part, p.Role}, length(p.Mean), length(p.Median), share)
+	}
+	if len(t.WaitReasons) == 0 {
+		return
+	}
+	b.WriteString("\n| Wait, by reason | Reason | Mean | Median | Share |\n| :-- | :-- | --: | --: | --: |\n")
+	for _, r := range t.WaitReasons {
+		fmt.Fprintf(b, "| %s | %s | %s | %s | %s |\n", waitName(r.Part), cell(r.Reason), length(r.Mean), length(r.Median), shareOf(r.Share))
 	}
 }
 
