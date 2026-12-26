@@ -28,7 +28,7 @@ func init() {
 			d.b.Until("the figures of today", `(() => {
 				const figures = Object.fromEntries([...document.querySelectorAll('app-today > dl > dt')]
 					.map((n) => [n.textContent.trim(), n.nextElementSibling.textContent.trim()]));
-				return figures['Merged'] === '4' && figures['Merged by hand'] === '1' && figures['Handed over'] === '3' && ['Accepted to merged', 'Waited for start', 'Start to merged']
+				return figures['Merged'] === '4' && figures['Merged by hand'] === '1' && figures['Handed over'] === '3' && ['Lead time', 'Wait time', 'Delivery time']
 					.every((name) => name in figures && figures[name] !== 'missing');
 			})()`, 30*time.Second)
 			d.keep("/")

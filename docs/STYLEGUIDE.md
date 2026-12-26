@@ -104,6 +104,17 @@ A worker has one tag; the first that applies counts: silent, at its limit, other
 
 A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `secondary`, except "High priority", which is `warn`.
 
+## Figures
+
+A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**. The card says what it counts and what it is divided by.
+
+Color judges a change or a target, never a value alone. A value keeps the color of the text.
+
+- **A change** against the period before: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
+- A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), when one of the two periods has fewer than 10 merged items, without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
+- **A target** has an `hx-tag` with icon and text: **Met** is `success`, **Missed** is `danger`, every other result is `secondary`.
+- Charts and the table per repository have no such color.
+
 ## Accessibility
 
 `internal/dispatcher/browser_demo_test.go` holds every route of the app to this, on the data of the demo, and runs in the gate when `web/` changes. It needs Chrome, Postgres, the built app and `npm ci` in `web/`, and is skipped without one of them. A new route gets its page there.

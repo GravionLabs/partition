@@ -167,11 +167,11 @@ When the browser blocks the permission, or you close its question, the page says
 
 Both pages show three medians of the items partition merged ([figures of a period](read.md#figures-of-a-period)):
 
-- **Accepted to merged**: from when partition accepted an issue to its merge.
-- **Waited for start**: from that acceptance to the start of the first session for the item. Marking many issues as ready at once makes this longer, not the delivery.
-- **Start to merged**: from the start of that session to the merge.
+- **Lead time**: from when partition accepted an issue to its merge.
+- **Wait time**: from that acceptance to the start of the first session for the item. Marking many issues as ready at once makes this longer, not the delivery.
+- **Delivery time**: from the start of that session to the merge.
 
-The dashboard shows beside each median the 85th percentile: 85 of 100 such items took at most that long. Time behind a blocker is before the acceptance and in none of them. For one item the last two add up to the first; medians do not add up. An item merged without a session of partition counts in the first only. **What the times count**, below the figures, says this on the page and opens by keyboard and touch. With a dispatcher that does not send the two parts yet, the pages show **Accepted to merged** alone.
+The dashboard shows beside each median the 85th percentile: 85 of 100 such items took at most that long. Time behind a blocker is before the acceptance and in none of them. For one item the last two add up to the first; medians do not add up. An item merged without a session of partition counts in the first only. **What the times count**, below the figures, says this on the page and opens by keyboard and touch. With a dispatcher that does not send the two parts yet, the pages show **Lead time** alone.
 
 ### The dashboard
 
@@ -179,13 +179,13 @@ The dashboard shows beside each median the 85th percentile: 85 of 100 such items
 
 With at least one [target](configuration.md#targets) the page begins with the section **Targets**, for the period and repository shown: a card per figure with a target, with its value, the target (**At most** or **At least**) and in words **Met**, **Missed**, **No data** or **Too few items to tell**, each with its own icon, so color alone says nothing. The success rate names the number of releases behind it. The result is that of [`partition report`](report.md#targets). Without a target there is no section. The targets are set with `partition settings targets`, not in the web app.
 
-Then stand items merged by partition, handovers, the three [times](#the-times-of-a-delivery) and the known cost ([figures of a period](read.md#figures-of-a-period)), each with the change against the 7, 30 or 90 days before: an arrow for the direction and, in words, **Better** or **Worse** (more items merged is better; fewer handovers, shorter times and less cost are better), or that it reads the same. Where one of the two periods has no data for a figure, the page says so instead of a change. A period of which nothing is known, no merge, handover or session, shows `No data`.
+Then stand items merged by partition, handovers, the three [times](#the-times-of-a-delivery) and the known cost ([figures of a period](read.md#figures-of-a-period)), each with the change against the 7, 30 or 90 days before: an arrow for the direction and, in words, **Better** or **Worse** (more items merged is better; fewer handovers, shorter times and less cost are better), or that it reads the same. A change of less than 10 % of the value before says **Little change** with both values, without an arrow; a change from 0 is never little. This holds for the cards of all sections. Arrow and word are [green for Better and red for Worse](STYLEGUIDE.md#figures); the value is not. Where one of the two periods has no data for a figure, the page says so instead of a change. A period of which nothing is known, no merge, handover or session, shows `No data`.
 
 The three times are medians, with the 85th percentile beside them (`p85_lead_seconds`, `p85_waited_for_start_seconds` and `p85_start_to_merged_seconds` of the [figures of a period](read.md#figures-of-a-period)); the table **Per repository** has it too. Below each figure a small line draws its course over the days of the period, for a time the median of each day; a day without a value is a gap. For a screen reader it is an image with a text: the first and last value, the lowest and highest, and how many days have none. A figure without a value on any day has no line.
 
 Below them, two sections have the figures of the [report of the period](read.md#report-of-a-period), worked out as [`partition report`](report.md#report) does, for the period and the one before:
 
-- **Quality:** the share of reviews that passed at the first try, review rounds per item in work, new findings per merged item with a card for each kind, faults after the merge per merged item, reverted merges, and the cost per merged item, with "known for n of m sessions" and a note where that makes it a lower bound.
+- **Quality:** **First-pass rate**, the share of first reviews that approved; **Review rounds** per item in work; **Findings per item**, the new findings of all kinds per merged item, with the figure of each kind below, the most frequent first and `unknown` last, and `0` when items were merged without one; **Escaped faults**, the faults after the merge per merged item; reverted merges; and **Cost per item**, per merged item, with "known for n of m sessions" and a note where that makes it a lower bound.
 - **Disturbances:** the handover rate with its three most frequent reasons, conflicts, repair sessions, stopped sessions, lease losses, the time a base was red, added over the repositories, and flaky checks.
 
 Each card says what its figure counts and whether it is better or worse than in the period before, or that it reads the same. A figure without data in a period says `No data`, and no comparison is made with it; a red base or a flaky check that none was seen of says `None seen`. A base that is still red counts up to the time the figures were read. When the report cannot be read, the page says so and keeps the other figures.
@@ -208,7 +208,7 @@ The dashboard shows figures at once when the dispatcher worked them out shortly 
 
 ### The items of a period
 
-With a period in its address (`/items?since=<time>&until=<time>`) the page `/items` lists the items of that period, from the [report of the period](read.md#report-of-a-period), with **Number**, **Title**, **Repository**, **Outcome**, **Accepted to merged**, **Sessions**, **Known cost** and **Review rounds**. A column heading sorts by it; an item without a time or a known cost comes last either way. Below the outcome stands what else happened in the period: **Merge taken back**, handovers, conflicts and lost leases. A row opens the [page of the item](#the-page-of-an-item). **All items** leads back to [all items](#all-items), and the repository filter narrows the list.
+With a period in its address (`/items?since=<time>&until=<time>`) the page `/items` lists the items of that period, from the [report of the period](read.md#report-of-a-period), with **Number**, **Title**, **Repository**, **Outcome**, **Lead time**, **Sessions**, **Known cost** and **Review rounds**. A column heading sorts by it; an item without a time or a known cost comes last either way. Below the outcome stands what else happened in the period: **Merge taken back**, handovers, conflicts and lost leases. A row opens the [page of the item](#the-page-of-an-item). **All items** leads back to [all items](#all-items), and the repository filter narrows the list.
 
 `outcome=` leaves the items one count counted: `merged`, `merged_by_hand`, `handed_over`, `reverted`, `conflicts` or `lease_losses`. With `day=<YYYY-MM-DD>` it leaves those merged or handed over on that day of your time zone.
 

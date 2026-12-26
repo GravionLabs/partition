@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HxStatCard } from '@gravionlabs/helix-ui';
+import { ChangeLine } from './change-line';
 import type { Figure } from './quality';
 
 /** A heading with a card per figure. */
 @Component({
   selector: 'app-figure-section',
-  imports: [HxStatCard, RouterLink],
+  imports: [ChangeLine, HxStatCard, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -43,10 +44,7 @@ import type { Figure } from './quality';
       @for (figure of figures(); track figure.label) {
         <hx-stat-card [label]="figure.label" [value]="figure.value">
           <p class="change">
-            @if (figure.way) {
-              <i [class]="'pi pi-arrow-' + figure.way" aria-hidden="true"></i>
-            }
-            {{ figure.change }}
+            <app-change-line [change]="figure.change" [way]="figure.way" [tone]="figure.tone" />
           </p>
           <p class="counts">{{ figure.counts }}</p>
           @if (figure.reasons; as reasons) {
@@ -54,6 +52,14 @@ import type { Figure } from './quality';
             <ul>
               @for (reason of reasons; track $index) {
                 <li>{{ reason }}</li>
+              }
+            </ul>
+          }
+          @if (figure.kinds?.length) {
+            <p>By kind:</p>
+            <ul class="kinds">
+              @for (kind of figure.kinds; track kind.kind) {
+                <li>{{ kind.kind }}: {{ kind.value }}</li>
               }
             </ul>
           }

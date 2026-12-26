@@ -10,10 +10,40 @@ export type Better = 'higher' | 'lower';
 /** The direction of a change, which the card draws as an arrow. */
 export type Way = 'up' | 'down';
 
-/** Which way a value that differs went, and whether that is good. */
-export function judge(value: number, then: number, better: Better) {
+/** A change below this share of the value before is little. */
+const littleShare = 0.1;
+
+/** With fewer merged items in one of two periods no change has a color; as in the report. */
+const fewMerged = 10;
+
+/** The color of a change; the word and the arrow say the same without it. */
+export type Tone = 'better' | 'worse';
+
+/** Whether two periods with these merged items are enough for a color. */
+export function enoughMerged(now: number, before: number): boolean {
+  return now >= fewMerged && before >= fewMerged;
+}
+
+/** A change from 0 is never little. */
+export function little(value: number, then: number): boolean {
+  // Exactly the share is not little; the margin is for what binary fractions lose.
+  return then !== 0 && Math.abs(value - then) < Math.abs(then) * littleShare * (1 - 1e-9);
+}
+
+/** The sentence of a little change, which is neither better nor worse. */
+export function littleChange(now: string, then: string, past: string): string {
+  return `Little change: ${now} now, ${then} in ${past}.`;
+}
+
+/**
+ * Which way a value that differs went, and whether that is good. It has a color only where
+ * `colored` says that the figure may be judged by one.
+ */
+export function judge(value: number, then: number, better: Better, colored = false) {
   const way: Way = value > then ? 'up' : 'down';
-  return { way, word: (way === 'up') === (better === 'higher') ? 'Better' : 'Worse' };
+  const word = (way === 'up') === (better === 'higher') ? 'Better' : 'Worse';
+  const tone: Tone | undefined = colored ? (word === 'Better' ? 'better' : 'worse') : undefined;
+  return { way, word, tone };
 }
 
 /**

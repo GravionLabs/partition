@@ -27,7 +27,7 @@ const figures: Record<
   ReadReportTarget['figure'],
   { label: string; text: (value: number) => string; bound: string }
 > = {
-  lead_p85: { label: 'Accepted to merged, 85th percentile', text: hours, bound: 'At most' },
+  lead_p85: { label: 'Lead time, 85th percentile', text: hours, bound: 'At most' },
   handover_rate: { label: 'Handover rate', text: share, bound: 'At most' },
   conflicts_per_merged_item: {
     label: 'Conflicts per merged item',

@@ -23,7 +23,7 @@ import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadReleaseFigures } from '../data/read';
 import { dayRange } from '../items/period';
-import { courseText, judge, ranges, shares } from './figures';
+import { courseText, judge, little, ranges, shares } from './figures';
 
 interface Config {
   type: string;
@@ -230,9 +230,9 @@ describe('the dashboard', () => {
     expect(cards()).toEqual([
       'Merged | 6 | Better: up 2 from 4 in the 7 days before.',
       'Handed over | 3 | Neither better nor worse: the same as in the 7 days before.',
-      'Accepted to merged | 1 h | No change to show: no data for the 7 days before.',
-      'Waited for start | 10 min | No change to show: no data for the 7 days before.',
-      'Start to merged | 40 min | No change to show: no data for the 7 days before.',
+      'Lead time | 1 h | No change to show: no data for the 7 days before.',
+      'Wait time | 10 min | No change to show: no data for the 7 days before.',
+      'Delivery time | 40 min | No change to show: no data for the 7 days before.',
       'Known cost | $3.50 | Better: down $1.50 from $5.00 in the 7 days before.',
     ]);
     // The arrow goes with the words and is not read out.
@@ -312,7 +312,7 @@ describe('the dashboard', () => {
     expect(
       [...page().querySelectorAll('app-spark canvas')].map((c) => c.getAttribute('aria-label')),
     ).toContain(
-      'Accepted to merged median per day, 2 days: 10 min on 12/21, 20 min on 12/22, ' +
+      'Lead time median per day, 2 days: 10 min on 12/21, 20 min on 12/22, ' +
         'lowest 10 min, highest 20 min.',
     );
   });
@@ -394,11 +394,11 @@ describe('the dashboard', () => {
     expect(cards().map((c) => c.split(' | ')[0])).toEqual([
       'Merged',
       'Handed over',
-      'Accepted to merged',
+      'Lead time',
       'Known cost',
     ]);
-    expect(page().textContent).not.toContain('Waited for start');
-    expect(page().textContent).not.toContain('Start to merged');
+    expect(page().textContent).not.toContain('Wait time');
+    expect(page().textContent).not.toContain('Delivery time');
     expect(page().querySelector('app-times-explained')).toBeNull();
   });
 
@@ -409,9 +409,9 @@ describe('the dashboard', () => {
     expect(cards()).toEqual([
       'Merged | 1 | No change to show: no data for the 7 days before.',
       'Handed over | 0 | No change to show: no data for the 7 days before.',
-      'Accepted to merged | No data | No change to show: no data for this period.',
-      'Waited for start | No data | No change to show: no data for this period.',
-      'Start to merged | No data | No change to show: no data for this period.',
+      'Lead time | No data | No change to show: no data for this period.',
+      'Wait time | No data | No change to show: no data for this period.',
+      'Delivery time | No data | No change to show: no data for this period.',
       'Known cost | No data | No change to show: no data for this period.',
     ]);
   });
@@ -550,9 +550,9 @@ describe('the dashboard', () => {
       Merged: 'acme/shop',
       'Merged by hand': 'acme/shop',
       'Handed over': 'acme/app',
-      'Accepted to merged': 'acme/app',
-      'Waited for start': 'acme/app',
-      'Start to merged': 'acme/app',
+      'Lead time': 'acme/app',
+      'Wait time': 'acme/app',
+      'Delivery time': 'acme/app',
       'Known cost': 'acme/shop',
       Working: 'acme/shop',
       Waiting: 'acme/shop',
@@ -998,13 +998,16 @@ describe('the dashboard', () => {
       card.textContent!.replace(/\s+/g, ' ').trim(),
     );
     const expected = [
-      ['Accepted to merged, 85th percentile', '36 h', 'Missed', 'At most 36 h'],
+      ['Lead time, 85th percentile', '36 h', 'Missed', 'At most 36 h'],
       ['Handover rate', '12.5%', 'Met', 'At most 20%'],
       ['Conflicts per merged item', '0.5', 'Too few items to tell', 'At most 0.1'],
       ['Release success rate', 'No data', 'At least 95%', '0 releases behind it.'],
     ];
     expect(cards.length).toBe(4);
     expected.forEach((texts, i) => texts.forEach((text) => expect(cards[i]).toContain(text)));
+    expect(
+      [...targets.querySelectorAll('hx-tag')].map((e) => /hx-tag-(success|danger|secondary)/.exec(e.outerHTML)?.[1]),
+    ).toEqual(['danger', 'success', 'secondary', 'secondary']);
     // Words and an icon, not color alone.
     expect(
       [...targets.querySelectorAll('hx-tag .pi')].map((i) => i.classList[i.classList.length - 1]),
@@ -1020,33 +1023,32 @@ describe('the dashboard', () => {
     const rows = Object.entries(quality).map(([label, f]) => [label, f.value, f.change]);
     const before = 'in the 7 days before.';
     expect(rows).toEqual([
-      ['Reviews passed at the first try', '75%', `Better: up from 50% ${before}`],
-      ['Review rounds per item', '1.5', `Worse: up from 1 ${before}`],
-      ['Findings per merged item: test-missing', '0.5', `Worse: up from 0 ${before}`],
-      ['Findings per merged item: design', '0', `Better: down from 1 ${before}`],
-      ['Faults after the merge per merged item', '0.25', `Worse: up from 0 ${before}`],
+      ['First-pass rate', '75%', `Better: up from 50% ${before}`],
+      ['Review rounds', '1.5', `Worse: up from 1 ${before}`],
+      ['Findings per item', '0.5', `Better: down from 1 ${before}`],
+      ['Escaped faults', '0.25', `Worse: up from 0 ${before}`],
       ['Reverted merges', '1', `Worse: up from 0 ${before}`],
       [
-        'Cost per merged item',
+        'Cost per item',
         '$0.75',
         `Better: down from $1.00 ${before} Then it was known for 1 of 2 sessions.`,
       ],
     ]);
-    expect(quality['Reviews passed at the first try'].counts).toContain('approved: 3 of 4.');
-    expect(quality['Faults after the merge per merged item'].counts).toContain(': 1 fault.');
+    expect(quality['First-pass rate'].counts).toContain('approved: 3 of 4.');
+    expect(quality['Escaped faults'].counts).toContain(': 1 fault.');
     for (const figure of Object.values(quality)) {
       expect(figure.counts.length).toBeGreaterThan(20);
     }
     const arrows = [...page().querySelectorAll('app-figure-section')[0].querySelectorAll('.change')];
     expect(arrows.map((c) => c.querySelector('i')?.className)).toEqual(
-      ['up', 'up', 'up', 'down', 'up', 'up', 'down'].map((way) => `pi pi-arrow-${way}`),
+      ['up', 'up', 'down', 'up', 'up', 'down'].map((way) => `pi pi-arrow-${way}`),
     );
   });
 
   it('says for how many sessions the cost per merged item is known', async () => {
     measured();
     await render();
-    expect(section('Quality')['Cost per merged item'].counts).toBe(
+    expect(section('Quality')['Cost per item'].counts).toBe(
       'The known cost of the sessions of the merged items, divided by their number; ' +
         'known for 3 of 4 sessions, so it is a lower bound.',
     );
@@ -1080,7 +1082,7 @@ describe('the dashboard', () => {
   it('says that a figure has no data instead of showing 0', async () => {
     await render();
     const all = { ...section('Quality'), ...section('Disturbances') };
-    expect(Object.keys(all)).toContain('Findings per merged item');
+    expect(Object.keys(all)).toContain('Findings per item');
     for (const [label, figure] of Object.entries(all)) {
       expect(figure.value, label).toBe('No data');
       expect(figure.change, label).toBe('No comparison: no data for this period.');
@@ -1093,13 +1095,175 @@ describe('the dashboard', () => {
     dispatcher.earlierReport = report();
     await render();
     const all = { ...section('Quality'), ...section('Disturbances') };
-    expect(all['Review rounds per item'].value).toBe('No data');
+    expect(all['Review rounds'].value).toBe('No data');
     expect(all['Stopped sessions'].value).toBe('No data');
     expect(all['Lease losses'].value).toBe('No data');
     expect(all['Conflicts'].value).toBe('0');
     expect(all['Conflicts'].change).toBe(
       'No comparison: no data for the 7 days before.',
     );
+  });
+
+  const ended = (number: number, step: string, more = {}) => ({
+    repo: 'acme/shop',
+    number,
+    step,
+    requested_at: '2026-12-21T08:00:00Z',
+    ended_at: '2026-12-21T09:00:00Z',
+    duration_seconds: 3600,
+    ...more,
+  });
+
+  const releaseFigures = (more: Partial<ReadReleaseFigures> = {}): ReadReleaseFigures => ({
+    released: 0,
+    failed: 0,
+    stopped: 0,
+    empty: 0,
+    success_rate: null,
+    median_lead_seconds: null,
+    ...more,
+  });
+
+  const releases = () => page().querySelector('app-release-section')!;
+
+  /** The class of the color of each change under `selector`, '' without one. */
+  const tones = (selector: string) =>
+    [...page().querySelectorAll(`${selector} .change`)].map(
+      (change) => change.querySelector('.better, .worse')?.className ?? '',
+    );
+  const top = '.cards:not(app-figure-section .cards)';
+
+  const compared = (now: number, then: number) => {
+    const figures = (merged: number, handovers: number, lead: number, usd: number) =>
+      totals({
+        merged,
+        handovers,
+        median_lead_seconds: lead,
+        cost: { usd, sessions: 6, sessions_with_cost: 6 },
+      });
+    dispatcher.figures = figures(now, 2, 1800, 9);
+    dispatcher.earlier = figures(then, 4, 3600, 5);
+  };
+
+  it('colors arrow and word of a change, and never the value', async () => {
+    compared(20, 10);
+    dispatcher.figures = { ...dispatcher.figures, median_waited_for_start_seconds: 1200 };
+    dispatcher.earlier = { ...dispatcher.earlier!, median_waited_for_start_seconds: 600 };
+    await render();
+    // Merged and the known cost depend on how much work there was.
+    expect(tones(top)).toEqual(['', 'better', 'better', 'worse', '', '']);
+    const colored = [...page().querySelectorAll(`${top} .change .better, ${top} .change .worse`)];
+    expect(colored.map((e) => [clean(e), e.querySelector('i')?.className])).toEqual([
+      ['Better', 'pi pi-arrow-down'],
+      ['Better', 'pi pi-arrow-down'],
+      ['Worse', 'pi pi-arrow-up'],
+    ]);
+    expect(page().querySelector('.hx-stat-card-value .better, .hx-stat-card-value .worse')).toBeNull();
+    expect(cards()[0]).toBe('Merged | 20 | Better: up 10 from 10 in the 7 days before.');
+    expect(cards()[5]).toContain('Worse: up $4.00');
+  });
+
+  it.each([
+    [9, 20],
+    [20, 9],
+  ])('has no color with %i merged items after %i', async (now, then) => {
+    compared(now, then);
+    await render();
+    expect(tones(top).every((tone) => !tone)).toBe(true);
+    expect(cards()[1]).toContain('Better: down 2 from 4');
+    expect(page().querySelectorAll(`${top} .change i`).length).toBeGreaterThan(0);
+  });
+
+  it('calls a change of less than a tenth little, with both values and no color', async () => {
+    compared(100, 95);
+    dispatcher.figures = { ...dispatcher.figures, median_lead_seconds: 3400, handovers: 11 };
+    dispatcher.earlier = { ...dispatcher.earlier!, handovers: 10 };
+    await render();
+    expect(cards()[0]).toBe('Merged | 100 | Little change: 100 now, 95 in the 7 days before.');
+    // Exactly a tenth is not little.
+    expect(cards()[1]).toContain('Worse: up 1 from 10');
+    expect(cards()[2]).toContain('Little change: 56 min now, 1 h in the 7 days before.');
+    expect(tones(top)[2]).toBe('');
+    expect(page().querySelectorAll(`${top} .change`)[2].querySelector('i')).toBeNull();
+  });
+
+  it('says of a little change of the cost that it was a lower bound', async () => {
+    compared(20, 20);
+    dispatcher.figures = { ...dispatcher.figures, cost: { usd: 5.1, sessions: 6, sessions_with_cost: 6 } };
+    dispatcher.earlier = { ...dispatcher.earlier!, cost: { usd: 5, sessions: 4, sessions_with_cost: 2 } };
+    await render();
+    expect(cards().at(-1)).toContain(
+      'Little change: $5.10 now, $5.00 in the 7 days before. Then it was known for 2 of 4 sessions.',
+    );
+  });
+
+  it('colors the figures of the report only with 10 merged items in both periods', async () => {
+    measured();
+    dispatcher.report = { ...dispatcher.report, merged: 10 };
+    dispatcher.earlierReport = { ...dispatcher.earlierReport!, merged: 10 };
+    await render();
+    const all = tones('app-figure-section');
+    // First-pass rate, rounds, findings, faults, reverted merges, cost per item.
+    expect(all.slice(0, 6)).toEqual(['better', 'worse', 'better', 'worse', 'worse', 'better']);
+    expect(all).toHaveLength(13);
+  });
+
+  it('has no color for the figures of the report with fewer merged items', async () => {
+    measured();
+    dispatcher.report = { ...dispatcher.report, merged: 10 };
+    await render();
+    expect(tones('app-figure-section').every((tone) => !tone)).toBe(true);
+  });
+
+  it('never colors the number of releases, and nothing without a comparison', async () => {
+    const figures = (released: number) =>
+      report({
+        merged: 20,
+        release_figures: releaseFigures({ released, success_rate: released / 10 }),
+        releases: [ended(9, 'released')],
+      });
+    dispatcher.report = figures(8);
+    dispatcher.earlierReport = figures(4);
+    await render();
+    expect(tones('app-release-section')).toEqual(['', 'better', '']);
+    expect(section('Releases')['Releases released'].change).toContain('Changed: up from 4');
+
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    dispatcher.earlierReport = report();
+    dispatcher.earlier = totals();
+    await render();
+    expect(tones('app-release-section').every((tone) => !tone)).toBe(true);
+    expect(tones(top).every((tone) => !tone)).toBe(true);
+  });
+
+  it('has one card of the findings, with the kinds, the most frequent first and unknown last', async () => {
+    measured();
+    const kinds = (list: [string, number][]) =>
+      list.map(([kind, findings_per_merged_item]) => ({ kind, findings_per_merged_item }));
+    dispatcher.report.rates.new_findings_per_merged_item = kinds([
+      ['design', 0.25],
+      ['unknown', 2],
+      ['test-missing', 0.5],
+    ]);
+    await render();
+    const found = section('Quality')['Findings per item'];
+    expect(found.value).toBe('2.75');
+    expect(found.change).toBe('Worse: up from 1 in the 7 days before.');
+    expect(found.counts).toContain('divided by the number of these items');
+    expect(found.reasons).toEqual(['test-missing: 0.5', 'design: 0.25', 'unknown: 2']);
+    expect(
+      Object.keys(section('Quality')).filter((label) => label.startsWith('Findings')),
+    ).toHaveLength(1);
+  });
+
+  it('shows 0 findings for merged items without one, also without a review', async () => {
+    dispatcher.report = report({ merged: 2, rates: { new_findings_per_merged_item: [] } });
+    await render();
+    const found = section('Quality')['Findings per item'];
+    expect(found.value).toBe('0');
+    expect(found.reasons).toEqual([]);
+    expect(page().textContent).not.toContain('By kind:');
   });
 
   it('reads the report of both periods for the repository', async () => {
@@ -1162,28 +1326,6 @@ describe('the dashboard', () => {
     expect(clean(page())).not.toContain('could not be read');
     expect(page().querySelectorAll('app-figure-section')).toHaveLength(2);
   });
-
-  const ended = (number: number, step: string, more = {}) => ({
-    repo: 'acme/shop',
-    number,
-    step,
-    requested_at: '2026-12-21T08:00:00Z',
-    ended_at: '2026-12-21T09:00:00Z',
-    duration_seconds: 3600,
-    ...more,
-  });
-
-  const releaseFigures = (more: Partial<ReadReleaseFigures> = {}): ReadReleaseFigures => ({
-    released: 0,
-    failed: 0,
-    stopped: 0,
-    empty: 0,
-    success_rate: null,
-    median_lead_seconds: null,
-    ...more,
-  });
-
-  const releases = () => page().querySelector('app-release-section')!;
 
   it('shows the releases with their rate and time against the period before', async () => {
     dispatcher.report = report({
@@ -1317,9 +1459,19 @@ describe('shares', () => {
 describe('the judgment of a change', () => {
   it('follows which way is good', () => {
     expect(judge(2, 1, 'higher')).toEqual({ way: 'up', word: 'Better' });
+    expect(judge(2, 1, 'higher', true).tone).toBe('better');
+    expect(judge(2, 1, 'lower', true).tone).toBe('worse');
     expect(judge(2, 1, 'lower')).toEqual({ way: 'up', word: 'Worse' });
     expect(judge(1, 2, 'higher')).toEqual({ way: 'down', word: 'Worse' });
     expect(judge(1, 2, 'lower')).toEqual({ way: 'down', word: 'Better' });
+  });
+
+  it('is little below a tenth of the value before, never from 0', () => {
+    expect(little(1.09, 1)).toBe(true);
+    expect(little(0.91, 1)).toBe(true);
+    expect(little(1.1, 1)).toBe(false);
+    expect(little(0.9, 1)).toBe(false);
+    expect(little(0.001, 0)).toBe(false);
   });
 
   it('has a text for a course without a value', () => {
