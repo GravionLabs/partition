@@ -37,7 +37,9 @@ Never the other way round: a dispatcher under the worker account would put its d
 ### On the machine
 
 1. The worker account reads nothing of the owner's home directory, and nobody but the owner reads the directory of the dispatcher.
-2. The worker starts from a binary that the worker account can read and not write. An update is started by a person, as today.
+2. The worker starts from a binary of its own, which the worker account may replace, so that the worker can install an update a person started. The binary of the dispatcher is another file, which the worker account can read at most.
+
+   **Amendment of 2026-12-26** (owner, #912): before, the worker account could not write the binary of the worker. Then no update that a person starts for all machines at once could reach it. What it costs: a session runs under the same account, so it can replace that binary too, and what it puts there stays after the session. It gets no right by it that the account does not have; the dispatcher, its database and its keys stay out of reach. A worker installs only a release of partition, checked before the exchange (#912).
 3. **Containers:** the worker account gets a container runtime of its own without root, such as rootless Docker. It is never in the group `docker` of the owner's Docker, and no socket of it is handed to the account.
 4. The worker account has no sign-in of `partition login`, no read token for all users and no SSH key of the owner.
 5. On `server` the worker may run as a service of the worker account (`systemctl --user`, with lingering). Still never as root.
@@ -66,7 +68,7 @@ Each step is shown before the next one starts:
 
 1. The dispatcher checks the app for each text it takes for its own (point 9), makes the tokens (points 6 and 7), and `partition worker --check` says which preconditions hold on a machine (#506).
 2. The owner creates the session app, the ruleset and the worker account. A guide has every step, and the way back.
-3. `server` gets a second worker under the worker account, with one slot and only `GravionLabs/delivery-sandbox`. A test session there tries to set a ready mark that counts, to merge, to read the database address and to write the binary, and fails at each.
+3. `server` gets a second worker under the worker account, with one slot and only `GravionLabs/delivery-sandbox`. A test session there tries to set a ready mark that counts, to merge, to read the database address and to write the binary of the dispatcher, and fails at each.
 4. The worker of the owner on `server` is stopped, and the new one takes its repositories. The old one can be started again: that is the way back.
 5. `mac` follows. Whether a second user of macOS can run the harness, the keychain and containers without a person signed in at the screen is not known and is tried first. Until then a job with a tag that only `mac` has runs as today, and `self_release` stays `off`.
 
