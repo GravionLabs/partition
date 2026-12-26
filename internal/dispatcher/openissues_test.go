@@ -184,11 +184,21 @@ func TestTheOpenIssuesAreThoseThatPartitionDoesNotHave(t *testing.T) {
 		t.Errorf("%+v", i)
 	}
 
-	// The text of one that is not in the list is not given either.
+	// The text of an item, also one no flow has seen, of a collecting issue
+	// and of none is not given.
 	token := e.readToken("owner", false)
-	for _, number := range []int{1, 2, 3, 4, 6, 10, 11, 12, 13, 99} {
+	for _, number := range []int{1, 2, 6, 13, 99} {
 		status, body := e.get(openPath(protocol.PathOpenIssue, repo, "&number="+strconv.Itoa(number)), token)
 		if status != http.StatusNotFound || !strings.Contains(body, protocol.RefusedNoIssue) || strings.Contains(body, "the text") {
+			t.Errorf("#%d: %d %s", number, status, body)
+		}
+	}
+	// A proposal and an issue of the intake are not in the list, and a person
+	// reads their text to hand them over: by the accept label, the intake, the
+	// event log and the label of a proposal.
+	for _, number := range []int{3, 4, 10, 11, 12} {
+		status, body := e.get(openPath(protocol.PathOpenIssue, repo, "&number="+strconv.Itoa(number)), token)
+		if status != http.StatusOK || !strings.Contains(body, "the text") {
 			t.Errorf("#%d: %d %s", number, status, body)
 		}
 	}
