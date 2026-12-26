@@ -88,13 +88,19 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 		ListFindings()
 		GroupBy(string)
 	}
+	targets, err := s.Targets(ctx)
+	if err != nil {
+		return fail(err)
+	}
 	if *compareText != "" {
 		var c report.Comparison
 		c, err = report.Compare(ctx, s, since, until, compare, compareUntil, *repo)
+		c.Judge(targets)
 		r = &c
 	} else {
 		var one report.Report
 		one, err = report.Read(ctx, s, since, until, *repo)
+		one.Targets = report.Judge(one, targets)
 		r = &one
 	}
 	if err == nil && *findings {

@@ -161,6 +161,9 @@ Commands:
   settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
                                  set or end the cost limit of a day; it
                                  applies from the next claim on
+  settings targets [<figure> (<value> | --clear) --by <user>]
+                                 show, set or clear the targets of four figures
+                                 of the report
   settings schedule <user> <worker> [(<file> | --clear) --by <user>]
                                  show, set from a file or clear the schedule of
                                  a worker; it applies from the next claim on

@@ -1277,6 +1277,23 @@ type ReadReport struct {
 	// neither.
 	ReleaseFigures ReadReleaseFigures  `json:"release_figures"`
 	Releases       []ReadReportRelease `json:"releases"`
+	// Targets are the figures that have a target, absent without one.
+	Targets []ReadReportTarget `json:"targets,omitempty"`
+}
+
+// ReadReportTarget is a figure with its target and result (docs/report.md).
+type ReadReportTarget struct {
+	// Figure is lead_p85, handover_rate, conflicts_per_merged_item or
+	// release_success_rate.
+	Figure string `json:"figure"`
+	// Target is the most the value may be, for the success rate the least.
+	Target float64 `json:"target"`
+	// Value is not rounded; null without data.
+	Value *float64 `json:"value"`
+	// Result is met, missed, no_data or too_few_items.
+	Result string `json:"result"`
+	// Releases is the number behind the success rate, absent for the others.
+	Releases *int `json:"releases,omitempty"`
 }
 
 // ReadReleaseFigures count the releases that ended in the period.

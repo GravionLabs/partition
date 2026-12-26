@@ -975,6 +975,44 @@ describe('the dashboard', () => {
     });
   };
 
+  it('shows no section of targets without one', async () => {
+    measured();
+    await render();
+    expect(page().querySelector('app-target-section')).toBeNull();
+  });
+
+  it('shows the targets above the other figures, each with its result in words', async () => {
+    measured();
+    dispatcher.report = report({
+      targets: [
+        { figure: 'lead_p85', target: 129600, value: 129601, result: 'missed' },
+        { figure: 'handover_rate', target: 0.2, value: 0.125, result: 'met' },
+        { figure: 'conflicts_per_merged_item', target: 0.1, value: 0.5, result: 'too_few_items' },
+        { figure: 'release_success_rate', target: 0.95, value: null, result: 'no_data', releases: 0 },
+      ],
+    });
+    await render();
+    const targets = page().querySelector('app-target-section')!;
+    expect(targets.querySelector('h2')?.textContent).toBe('Targets');
+    const cards = [...targets.querySelectorAll('hx-stat-card')].map((card) =>
+      card.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    const expected = [
+      ['Accepted to merged, 85th percentile', '36 h', 'Missed', 'At most 36 h'],
+      ['Handover rate', '12.5%', 'Met', 'At most 20%'],
+      ['Conflicts per merged item', '0.5', 'Too few items to tell', 'At most 0.1'],
+      ['Release success rate', 'No data', 'At least 95%', '0 releases behind it.'],
+    ];
+    expect(cards.length).toBe(4);
+    expected.forEach((texts, i) => texts.forEach((text) => expect(cards[i]).toContain(text)));
+    // Words and an icon, not color alone.
+    expect(
+      [...targets.querySelectorAll('hx-tag .pi')].map((i) => i.classList[i.classList.length - 1]),
+    ).toEqual(['pi-times-circle', 'pi-check', 'pi-question-circle', 'pi-minus-circle']);
+    const first = page().querySelector('app-target-section, .cards')!;
+    expect(first.tagName).toBe('APP-TARGET-SECTION');
+  });
+
   it('shows the figures of quality, each in words against the period before', async () => {
     measured();
     await render();

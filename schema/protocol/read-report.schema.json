@@ -297,6 +297,35 @@
       },
       "additionalProperties": false
     },
+    "targets": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["figure", "target", "value", "result"],
+        "properties": {
+          "figure": {
+            "enum": ["lead_p85", "handover_rate", "conflicts_per_merged_item", "release_success_rate"]
+          },
+          "target": {
+            "type": "number",
+            "minimum": 0
+          },
+          "value": {
+            "type": ["number", "null"],
+            "minimum": 0
+          },
+          "result": {
+            "enum": ["met", "missed", "no_data", "too_few_items"]
+          },
+          "releases": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "release_figures": {
       "description": "The releases that ended in the period. A dispatcher of an older version does not send them.",
       "type": "object",

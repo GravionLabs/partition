@@ -43,8 +43,9 @@ type totalsKey struct {
 	reader       store.Reader
 	since, until int64
 	repo         string
-	// zone is the time zone of the days; only the trends have one.
-	zone string
+	// variant is what else the answer was worked out with: the time zone of the
+	// days of the trends, the targets of the report.
+	variant string
 	// repositories is the state the answer was worked out with: a kept one is
 	// not given once they changed.
 	repositories ReadRepositories
@@ -239,7 +240,7 @@ type readOfPeriod = func(context.Context, *store.Store, store.Reader, map[string
 
 // writePeriod answers for the figures of since, until and repo, kept as kind
 // and built by work from a read of the log.
-func (s *Server) writePeriod(w http.ResponseWriter, r *http.Request, reader store.Reader, kind, zone string,
+func (s *Server) writePeriod(w http.ResponseWriter, r *http.Request, reader store.Reader, kind, variant string,
 	work func(*report.Period, keptPeriod) ([]byte, error)) {
 	rec := recordOf(r.Context())
 	query := r.URL.Query()
@@ -255,7 +256,7 @@ func (s *Server) writePeriod(w http.ResponseWriter, r *http.Request, reader stor
 	set := s.repositories()
 	read := totalsKey{reader: reader, since: since.UnixNano(), until: until.UnixNano(), repo: repo, repositories: set}
 	key := read
-	key.kind, key.zone = kind, zone
+	key.kind, key.variant = kind, variant
 	// Others wait for the read, and it may go on after the answer, so it
 	// outlasts the request that began it; the store bounds it.
 	ctx := context.WithoutCancel(r.Context())
