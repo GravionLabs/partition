@@ -6,8 +6,10 @@ import {
   output,
   viewChild,
 } from "@angular/core";
+import { RouterLink } from "@angular/router";
 import { HxButton } from "@gravionlabs/helix-ui";
 import type { ReadItem } from "../data/read";
+import type { HandoverAction } from "../room/handover-action";
 import { GiveBack } from "./give-back";
 import { HandOver } from "./hand-over";
 import { logSearch } from "./logs";
@@ -18,7 +20,7 @@ import { logSearch } from "./logs";
  */
 @Component({
   selector: "app-item-actions",
-  imports: [GiveBack, HandOver, HxButton],
+  imports: [GiveBack, HandOver, HxButton, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -49,6 +51,32 @@ import { logSearch } from "./logs";
     @for (key of [ref().repo + "#" + ref().number]; track key) {
       <app-hand-over [item]="item()" (takenOver)="takenOver.emit(key)" />
     }
+    @if (action(); as step) {
+      @if (step.kind === "link") {
+        <a
+          hx-button
+          [variant]="main() === 'action' ? 'filled' : 'outlined'"
+          [severity]="main() === 'action' ? 'primary' : 'secondary'"
+          [href]="step.href"
+          target="_blank"
+          rel="noopener noreferrer"
+          [attr.aria-label]="step.name"
+          >{{ step.label }}</a
+        >
+      } @else if (step.kind === "entry") {
+        <a
+          hx-button
+          [variant]="main() === 'action' ? 'filled' : 'outlined'"
+          [severity]="main() === 'action' ? 'primary' : 'secondary'"
+          [routerLink]="[]"
+          queryParamsHandling="preserve"
+          [fragment]="step.fragment"
+          [attr.aria-label]="step.name"
+          (click)="show.emit(step.fragment)"
+          >{{ step.label }}</a
+        >
+      }
+    }
     @if (poimen(); as link) {
       <a
         hx-button
@@ -62,7 +90,7 @@ import { logSearch } from "./logs";
       >
     }
     @for (key of [ref().repo + "#" + ref().number]; track key) {
-      <app-give-back [item]="stored()" />
+      <app-give-back [item]="stored()" [main]="main() === 'give-back'" />
     }
     @if (itemLogs(); as link) {
       <a
@@ -78,7 +106,7 @@ import { logSearch } from "./logs";
         >Open logs</a
       >
     }
-    @if (item()?.pull; as pull) {
+    @if (otherPull(); as pull) {
       <a
         hx-button
         [variant]="main() === 'pull' ? 'filled' : 'outlined'"
@@ -89,15 +117,17 @@ import { logSearch } from "./logs";
         >Open pull request #{{ pull }}</a
       >
     }
-    <a
-      hx-button
-      [variant]="main() === 'issue' ? 'filled' : 'outlined'"
-      [severity]="main() === 'issue' ? 'primary' : 'secondary'"
-      [href]="issueUrl()"
-      target="_blank"
-      rel="noopener noreferrer"
-      >Open issue</a
-    >
+    @if (actionHref() !== issueUrl()) {
+      <a
+        hx-button
+        [variant]="main() === 'issue' ? 'filled' : 'outlined'"
+        [severity]="main() === 'issue' ? 'primary' : 'secondary'"
+        [href]="issueUrl()"
+        target="_blank"
+        rel="noopener noreferrer"
+        >Open issue</a
+      >
+    }
   `,
 })
 export class ItemActions {
@@ -110,6 +140,10 @@ export class ItemActions {
   readonly poimen = input<string>();
   /** The address of the log viewer, when the dispatcher has one. */
   readonly logViewer = input<string>();
+  /** The step that solves the handover, chosen by its code. */
+  readonly action = input<HandoverAction>();
+  /** The fragment of the entry the person asked for with that step. */
+  readonly show = output<string>();
   /** The `repo#number` of the item the person took over. */
   readonly takenOver = output<string>();
 
@@ -124,6 +158,13 @@ export class ItemActions {
     if (this.handOver()?.shown()) {
       return "hand-over";
     }
+    const step = this.action();
+    if (step?.kind === "give_back") {
+      return "give-back";
+    }
+    if (step && step.kind !== "poimen") {
+      return "action";
+    }
     if (this.poimen()) {
       return "poimen";
     }
@@ -132,6 +173,16 @@ export class ItemActions {
   protected readonly issueUrl = computed(
     () => `https://github.com/${this.ref().repo}/issues/${this.ref().number}`,
   );
+
+  protected readonly actionHref = computed(() => {
+    const step = this.action();
+    return step?.kind === "link" ? step.href : undefined;
+  });
+  /** The pull request, when the main action does not lead to it already. */
+  protected readonly otherPull = computed(() => {
+    const pull = this.item()?.pull;
+    return pull && this.actionHref() !== this.pullUrl(pull) ? pull : undefined;
+  });
 
   protected pullUrl(pull: number): string {
     return `https://github.com/${this.ref().repo}/pull/${pull}`;

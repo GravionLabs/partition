@@ -254,6 +254,56 @@ describe('ControlRoom', () => {
     expect(dispatcher.requests.length).toBe(before);
   });
 
+  it('offers in a row of "Needs you" the step of its handover code', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+    const handed = (number: number, handover_code: string) => ({
+      ...item(number, 'handover'),
+      handover_code,
+      can_give_back: true,
+    });
+    await render(
+      state(10, {
+        items: [
+          { ...handed(1, 'person_merges'), pull: 7 },
+          handed(2, 'checks_timeout'),
+          handed(3, 'budget_used'),
+          handed(4, 'pull_closed'),
+          handed(5, 'taken_over'),
+          handed(6, 'no_prompt'),
+        ],
+      }),
+    );
+
+    const of = (number: number) => row(number).closest('li')!;
+    const offered = (number: number) => {
+      const a = of(number).querySelector('.action a');
+      return a && [a.textContent!.trim(), a.getAttribute('href'), a.getAttribute('aria-label')];
+    };
+    expect(offered(1)).toEqual([
+      'Review and merge #7',
+      'https://github.com/acme/shop/pull/7',
+      'Review and merge #7: acme/shop on GitHub (opens in a new tab)',
+    ]);
+    expect(offered(2)![1]).toBe('https://github.com/acme/shop/issues/2');
+    expect(offered(3)).toEqual([
+      'Read the last findings',
+      '/items/acme/shop/3#last-review',
+      'Read the last findings: acme/shop #3',
+    ]);
+    expect(offered(4)).toBeNull();
+    const giveBack = (number: number) => of(number).querySelector('.give-back button')!;
+    expect(giveBack(4).classList).not.toContain('hx-button-outlined');
+    expect(giveBack(1).classList).toContain('hx-button-outlined');
+    expect(offered(5)![0]).toBe('Open in poimen');
+    expect(of(5).querySelectorAll('a[href^="poimen:"]').length).toBe(1);
+    expect(offered(6)).toBeNull();
+    // The other actions stay beside it.
+    for (const number of [1, 3, 6]) {
+      expect(of(number).querySelector('a.poimen')).not.toBeNull();
+      expect(giveBack(number)).not.toBeNull();
+    }
+  });
+
   it('shows needs you, running, waiting and workers, in this order', async () => {
     await render(full());
 

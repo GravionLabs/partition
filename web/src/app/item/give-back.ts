@@ -15,7 +15,7 @@ import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import { StateStore } from '../data/state.store';
 import { Follower } from '../data/follower';
 import { Me } from '../data/me';
-import type { ReadItem } from '../data/read';
+import type { AllowedPaths, ReadItem } from '../data/read';
 import { needsPerson } from '../room/view';
 
 /** A give-back without an answer after this long is taken as lost. */
@@ -48,6 +48,10 @@ export function mayGiveBack(item: ReadItem, me: Me): boolean {
   );
 }
 
+/** Whether only a person merges what the item was handed over for. */
+const keptByPaths = (item: ReadItem) =>
+  item.handover_code === 'workflow_files' || item.handover_code === 'protected_path';
+
 const key = (item: { repo: string; number: number }) => `${item.repo}#${item.number}`;
 
 /**
@@ -72,8 +76,8 @@ const key = (item: { repo: string; number: number }) => `${item.repo}#${item.num
       <button
         hx-button
         type="button"
-        variant="outlined"
-        severity="secondary"
+        [variant]="main() ? 'filled' : 'outlined'"
+        [severity]="main() ? 'primary' : 'secondary'"
         [loading]="!!sending()"
         (click)="ask(item()!)"
       >
@@ -103,6 +107,12 @@ const key = (item: { repo: string; number: number }) => `${item.repo}#${item.num
             sessions.
           </p>
         }
+        @if (asked.pull && again() && keptByPaths(asked)) {
+          <p>
+            The item will be handed over again while pull request #{{ asked.pull }} changes these
+            paths: only a person merges them.
+          </p>
+        }
         <p>Do what the reason of the handover asks for first.</p>
       }
       <div hxDialogFooter>
@@ -120,12 +130,17 @@ export class GiveBack {
   private readonly answer = viewChild.required<ElementRef<HTMLElement>>('answer');
 
   readonly item = input<ReadItem>();
+  /** Whether the button of the item is its main action. */
+  readonly main = input(false);
 
   protected readonly open = signal(false);
   /** The key of the item whose give-back is on its way, else empty. */
   readonly sending = signal('');
   protected readonly message = signal('');
   private readonly target = signal<ReadItem | undefined>(undefined);
+  /** Whether no permission for all protected paths holds for the item of the question. */
+  protected readonly again = signal(false);
+  protected readonly keptByPaths = keptByPaths;
 
   /** The item of the question, as the state has it now. */
   protected readonly asked = computed(() => {
@@ -155,6 +170,29 @@ export class GiveBack {
       this.target.set(item);
       this.message.set('');
       this.open.set(true);
+      this.again.set(false);
+      if (keptByPaths(item)) {
+        void this.readPermission(item);
+      }
+    }
+  }
+
+  private async readPermission(item: ReadItem): Promise<void> {
+    let allowed = false;
+    try {
+      const query = new URLSearchParams({ repo: item.repo, number: String(item.number) });
+      const response = await this.api.get(
+        `/v1/allowed-paths?${query}`,
+        AbortSignal.timeout(giveBackWithin),
+      );
+      // A dispatcher that does not know the read gives no permission either.
+      allowed = response.ok && ((await response.json()) as AllowedPaths).allowed;
+    } catch {
+      // Not known: the question says what holds without the permission.
+    }
+    // Another item may be asked about by now.
+    if (this.target() === item) {
+      this.again.set(!allowed);
     }
   }
 
