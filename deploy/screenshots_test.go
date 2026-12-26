@@ -158,7 +158,7 @@ const (
 	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
 	tasksData   = `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`
 	// The sections of the report and the charts are read apart.
-	dashboardData       = `document.querySelectorAll('app-dashboard-page hx-stat-card').length > 3 && document.querySelectorAll('app-dashboard-page app-figure-section').length === 2 && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
+	dashboardData       = `document.querySelectorAll('app-dashboard-page hx-stat-card').length > 3 && document.querySelectorAll('app-dashboard-page app-figure-section').length === 3 && document.querySelector('app-dashboard-page app-release-section li') !== null && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
 	flowListData        = `document.querySelectorAll('app-flows-page li[data-flow]').length > 0`
 	settingsWorkersData = `document.querySelector('app-settings-page app-worker-table tbody tr') !== null`
 )
