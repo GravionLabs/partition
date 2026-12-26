@@ -141,3 +141,43 @@ func TestTheFiguresCountTheReleasesThatEndedInThePeriod(t *testing.T) {
 		}
 	}
 }
+
+func TestTheReleaseFiguresOfTwoPeriodsWithItems(t *testing.T) {
+	w := newWorld(t)
+	w.accept(2, ref(1))
+	w.ended(repo, 1, 1, 11, flow.StepReleased)
+	w.ended(repo, 2, 12, 14, flow.StepFailed)
+	w.accept(32, ref(2))
+	w.ended(repo, 3, 31, 51, flow.StepReleased)
+	w.ended(repo, 4, 33, 53, flow.StepReleased)
+	w.ended(repo, 5, 34, 35, flow.StepStopped)
+	w.ended(repo, 6, 36, 37, flow.StepEmpty)
+
+	c := w.compare(0, 30, 30, 60)
+	// The periods are known by their items, not only by their releases.
+	if c.Before.Merged == nil || c.After.Merged == nil {
+		t.Fatalf("periods without items: %+v", c)
+	}
+	if c.Before.ReleasesReleased == nil || c.After.ReleasesReleased == nil {
+		t.Fatalf("no release figures: %+v", c)
+	}
+	d := c.Difference
+	if *d.ReleasesReleased != 1 || *d.ReleasesFailed != -1 || *d.ReleasesStopped != 1 || *d.ReleasesEmpty != 1 ||
+		percentText(d.ReleaseSuccessRate) != "17%" || *d.MedianReleaseLead != minutes(10) {
+		js, _ := json.Marshal(d)
+		t.Errorf("difference %s", js)
+	}
+	md := w.markdown(c)
+	for _, row := range []string{
+		"| Releases released | 1 | 2 | +1 |",
+		"| Releases failed | 1 | 0 | -1 |",
+		"| Releases stopped | 0 | 1 | +1 |",
+		"| Releases empty | 0 | 1 | +1 |",
+		"| Release success rate | 50% | 67% | +17 points |",
+		"| Median time from request to release | 10m00s | 20m00s | +10m00s |",
+	} {
+		if !strings.Contains(md, row) {
+			t.Errorf("no %q in\n%s", row, md)
+		}
+	}
+}
