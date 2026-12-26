@@ -14,6 +14,7 @@ export const pages = {
   handover: 'What a person does with an item that is handed to them.',
   'web-app': 'The web app of the dispatcher, the certificates for browsers and the sign-in with Keycloak.',
   tasks: 'Start a task, a session that delivers no issue: observe, learn, refine, review and try out.',
+  refinement: 'A guide to refinement and project reviews: what to switch on, what partition does, where it waits for you and how to release.',
   report: 'The figures of a period from the event log, by flow or model and compared with another period.',
   issues: 'Every label, line and mark partition reads from an issue, and the kinds of work.',
   commands: 'Every command of partition, with its purpose.',
