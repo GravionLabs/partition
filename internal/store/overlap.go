@@ -54,15 +54,18 @@ func scanCandidate(row pgx.CollectableRow) (*candidate, error) {
 }
 
 // queuedTx returns the waiting jobs that match the condition on j, in the order
-// without the overlap: by their rank and, within one, by whether they waited for
+// without the overlap: the sessions that try a release candidate first, then by
+// their rank and, within one, by whether they waited for
 // waitingLongest, how many issues wait for them and their age. The claim and the
 // places of the read side both order the jobs with it.
 func queuedTx(ctx context.Context, tx pgx.Tx, where string, args pgx.NamedArgs) ([]*candidate, error) {
 	args["kind"], args["longest"], args["task"], args["aged"] = JobKind, waitingLongest, taskPriority, agedTaskPriority
 	args["overlap_longest"] = overlapLongest
+	args["candidate_role"], args["ahead"] = candidateRole, candidatePriority
 	rows, err := tx.Query(ctx, `
 		SELECT j.id, j.args->>'user',
-			CASE WHEN j.priority = @task AND `+jobItemKind+` = 'task' AND j.scheduled_at <= now() - @longest::interval
+			CASE WHEN j.args->'session'->>'role' = @candidate_role AND `+jobItemKind+` = 'task' THEN @ahead::smallint
+				WHEN j.priority = @task AND `+jobItemKind+` = 'task' AND j.scheduled_at <= now() - @longest::interval
 				THEN @aged::smallint ELSE j.priority END AS priority,
 			-- The queue time is that of the database, which River sets too.
 			j.scheduled_at <= now() - @overlap_longest::interval,
@@ -87,7 +90,8 @@ func queuedTx(ctx context.Context, tx pgx.Tx, where string, args pgx.NamedArgs) 
 
 // The ranks of the candidates, by which they are compared: twice the job's
 // priority, so that the implement jobs of high and of low issues have places of
-// their own.
+// their own. The session that tries a release candidate has the rank 0, before
+// all of them.
 const (
 	implementPriority = 3
 	highRank          = 2*implementPriority - 1

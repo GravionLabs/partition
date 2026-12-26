@@ -1,5 +1,6 @@
 /** What the page of the releases shows, from the state and the settings. */
-import type { ReadRelease, ReadSetting } from '../data/read';
+import type { ReadRelease, ReadSetting, ReadTask } from '../data/read';
+import { waitReason } from '../room/view';
 
 /** A repository with its releases. */
 export interface RepoReleases {
@@ -69,6 +70,22 @@ export function outcome(step: string) {
     default:
       return { severity: 'secondary', icon: 'pi pi-circle', value: step } as const;
   }
+}
+
+/**
+ * What an open release waits for, as the dispatcher says it. While the session that tries its
+ * candidate has no worker, it is a worker for that test, with the reason of the waiting job.
+ */
+export function waitsFor(release: ReadRelease, tasks: ReadTask[]): string | undefined {
+  const sentence = release.waiting;
+  // The dispatcher names the task of the test at the end of its sentence.
+  const job =
+    release.step === 'testing'
+      ? tasks.find((t) =>
+          sentence?.toLowerCase().endsWith(` by ${t.repo}#task-${t.number}`.toLowerCase()),
+        )?.waiting
+      : undefined;
+  return job ? `a worker for ${sentence}. ${waitReason(job)}` : sentence;
 }
 
 export const shortCommit = (commit: string) => commit.slice(0, 12);
