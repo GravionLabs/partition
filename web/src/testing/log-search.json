@@ -1,0 +1,4 @@
+{
+  "item": { "repo": "acme/shop", "number": 42, "search": "item = 'acme/shop#42'" },
+  "session": { "job": 17, "search": "job = 'job-17'" }
+}

@@ -44,8 +44,13 @@ func newWebEnvWith(t *testing.T, opts Options) *webEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
+	logViewer := ""
+	if opts.Web != nil {
+		logViewer = opts.Web.LogViewerURL
+	}
 	opts.Web = &WebOptions{
-		Verifier: verifier, Issuer: issuer.URL, IssuerOrigin: "https://idp.test:8443", ClientID: "app", PromptEditorRole: "quill",
+		LogViewerURL: logViewer,
+		Verifier:     verifier, Issuer: issuer.URL, IssuerOrigin: "https://idp.test:8443", ClientID: "app", PromptEditorRole: "quill",
 	}
 	e := newEnv(t, opts)
 	clock = e.clock
@@ -356,5 +361,25 @@ func TestTheConfigNamesTheDocumentationUnlessTheLinksAreOff(t *testing.T) {
 		if got := strings.TrimSpace(recorder.Body.String()); got != want {
 			t.Errorf("%s, want %s", got, want)
 		}
+	}
+}
+
+// The address of the log viewer is for a signed-in person only.
+func TestOnlyASignedInPersonIsToldTheLogViewer(t *testing.T) {
+	const address = "https://logs.example:8444"
+	e := newWebEnvWith(t, Options{Web: &WebOptions{LogViewerURL: address}})
+	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.LinkAccount(e.ctx, "alice", "account-1"); err != nil {
+		t.Fatal(err)
+	}
+	status, body := e.me(e.issuer.Token("account-1", e.clock.Now(), nil))
+	if status != http.StatusOK || body != `{"user":"alice","roles":[],"log_viewer_url":"`+address+`"}` {
+		t.Errorf("me: %d %s", status, body)
+	}
+	resp, body := e.request(http.MethodGet, pathWebConfig, "")
+	if resp.StatusCode != http.StatusOK || strings.Contains(body, "logs.example") {
+		t.Errorf("config.json: %d %s", resp.StatusCode, body)
 	}
 }
