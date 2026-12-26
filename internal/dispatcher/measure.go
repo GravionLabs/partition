@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/report"
 	"github.com/GravionLabs/partition/internal/store"
@@ -119,9 +120,9 @@ func (r *Reactor) measurable(ctx context.Context) (map[string]*measured, error) 
 			out[key] = m
 		}
 		switch ev.Type {
-		case EventProposalWritten:
+		case events.ProposalWritten:
 			m.measure = p.Measure
-		case EventProposalState:
+		case events.ProposalState:
 			// The last state counts: one opened again is not measured.
 			m.completed, m.closedAt = p.Completed, p.ClosedAt
 		case EventProposalMeasured:

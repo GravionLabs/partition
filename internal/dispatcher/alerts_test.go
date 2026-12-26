@@ -91,7 +91,7 @@ func TestDueAlertsGetOneIssue(t *testing.T) {
 	e.clock.Advance(time.Hour)
 	restarted.react()
 	e.expectFlaky(alertsWrite("1,2"))
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventDependencyAlertsReported); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.DependencyAlertsReported); n != 1 {
 		t.Errorf("%d records", n)
 	}
 }
@@ -121,7 +121,7 @@ func TestAStopAfterTheAlertsIssueWasWrittenMakesNoSecondOne(t *testing.T) {
 	e.hour()
 	e.hour()
 	e.expectFlaky(alertsWrite("1"))
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventDependencyAlertsReported); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.DependencyAlertsReported); n != 1 {
 		t.Errorf("%d records", n)
 	}
 }
@@ -171,8 +171,8 @@ func TestWhatIsMissingForAlertsIsLoggedOncePerStart(t *testing.T) {
 
 func TestTheViewerSeesTheFieldsOfTheAlertRecords(t *testing.T) {
 	for typ, keys := range map[string][]string{
-		EventDependencyAlertsRead:     {"repo", "at"},
-		EventDependencyAlertsReported: {"repo", "issue", "alerts"},
+		events.DependencyAlertsRead:     {"repo", "at"},
+		events.DependencyAlertsReported: {"repo", "issue", "alerts"},
 	} {
 		got := viewerData(store.StreamEvent{Event: store.Event{
 			Source: store.SourceDispatcher, Type: typ,

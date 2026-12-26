@@ -155,7 +155,7 @@ func TestAStopAfterTheWriteOfACodeScanningIssueWritesNoSecond(t *testing.T) {
 		e.hour()
 		e.hour()
 		expectScanning(t, e, repo+" security 1")
-		if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventCodeScanningReported); n != 1 {
+		if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.CodeScanningReported); n != 1 {
 			t.Errorf("closed %v: %d records", closed, n)
 		}
 	}
@@ -164,7 +164,7 @@ func TestAStopAfterTheWriteOfACodeScanningIssueWritesNoSecond(t *testing.T) {
 func TestAFailedWriteOfACodeScanningIssueIsMadeWithTheNextRead(t *testing.T) {
 	e, _ := scanningEnv(t, ReactorOptions{})
 	// A batch that was recorded and never written.
-	if err := e.reactor.recordAlerts(e.ctx, EventCodeScanningDue, "code-scanning/"+repo+"@old",
+	if err := e.reactor.recordAlerts(e.ctx, events.CodeScanningDue, "code-scanning/"+repo+"@old",
 		codeScanningRecord{Repo: repo, Batch: "old", Alerts: []int{1}, At: e.clock.Now()}); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestAFailedWriteOfACodeScanningIssueIsMadeWithTheNextRead(t *testing.T) {
 func TestABatchBeforeTheLastIssueIsNotLookedForAgain(t *testing.T) {
 	e, tracker := scanningEnv(t, ReactorOptions{})
 	// A write of 1 that failed: its batch stays without an issue.
-	if err := e.reactor.recordAlerts(e.ctx, EventCodeScanningDue, "code-scanning/"+repo+"@old",
+	if err := e.reactor.recordAlerts(e.ctx, events.CodeScanningDue, "code-scanning/"+repo+"@old",
 		codeScanningRecord{Repo: repo, Batch: "old", Alerts: []int{1}, At: e.clock.Now()}); err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestTheWebRefusesCodeScanningWithoutThePermission(t *testing.T) {
 }
 
 func TestTheViewerSeesTheFieldsOfTheCodeScanningRecords(t *testing.T) {
-	for _, typ := range []string{EventCodeScanningRead, EventCodeScanningDue, EventCodeScanningReported} {
+	for _, typ := range []string{events.CodeScanningRead, events.CodeScanningDue, events.CodeScanningReported} {
 		got := viewerData(store.StreamEvent{Event: store.Event{
 			Source: store.SourceDispatcher, Type: typ,
 			Payload: []byte(`{"repo":"o/r","other":"x"}`),

@@ -135,13 +135,13 @@ func TestAStopBetweenTheWriteAndItsRecordWritesNoSecondIssue(t *testing.T) {
 	e.flaky("test", "a")
 	e.flaky("test", "b")
 	e.react()
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventFlakyReported); n != 0 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.FlakyReported); n != 0 {
 		t.Fatalf("%d records", n)
 	}
 	e.clock.Advance(closeRetry)
 	e.react()
 	e.expectFlaky("flaky_issue test a b")
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventFlakyReported); n != 2 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.FlakyReported); n != 2 {
 		t.Errorf("%d records", n)
 	}
 }

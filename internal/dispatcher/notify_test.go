@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/notify"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -100,7 +101,7 @@ func (e *notifyEnv) handover(number int) {
 	}
 	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
 		Source: store.SourceDispatcher, Key: fmt.Sprintf("handover-%d-%d", number, e.clock.Now().UnixNano()),
-		Type: EventTrackerWrite, Item: &store.ItemRef{Repo: repo, Number: number}, Payload: payload,
+		Type: events.TrackerWrite, Item: &store.ItemRef{Repo: repo, Number: number}, Payload: payload,
 	}); err != nil {
 		e.t.Fatal(err)
 	}

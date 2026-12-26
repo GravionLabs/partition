@@ -160,7 +160,7 @@ func TestTheOpenIssuesAreThoseThatPartitionDoesNotHave(t *testing.T) {
 	closed := false
 	data, _ := json.Marshal(proposalRecord{Repo: repo, Issue: 5, Open: &closed})
 	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Type: EventProposalState, Payload: data, Key: "proposal-state/closed",
+		Source: store.SourceDispatcher, Type: events.ProposalState, Payload: data, Key: "proposal-state/closed",
 	}); err != nil {
 		t.Fatal(err)
 	}

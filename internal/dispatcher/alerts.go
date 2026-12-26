@@ -19,15 +19,6 @@ import (
 )
 
 const (
-	// EventDependencyAlertsRead records that the alerts of a repository are
-	// about to be read. It is of no item.
-	EventDependencyAlertsRead = "dependency.alerts_read"
-	// EventDependencyAlertsReported records the alerts an issue names. It is
-	// of no item.
-	EventDependencyAlertsReported = "dependency.alerts_reported"
-)
-
-const (
 	// alertsEvery is the least time between two reads of the alerts of a
 	// repository.
 	alertsEvery = time.Hour
@@ -69,7 +60,7 @@ func (r *Reactor) reportAlerts(ctx context.Context) error {
 func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string) error {
 	now := r.now()
 	// The keys of the reads are <repo>#0/<time>.
-	latest, err := r.store.LatestPerSubject(ctx, store.SourceDispatcher, repo, EventDependencyAlertsRead)
+	latest, err := r.store.LatestPerSubject(ctx, store.SourceDispatcher, repo, events.DependencyAlertsRead)
 	if err != nil {
 		return err
 	}
@@ -84,7 +75,7 @@ func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string) error
 	}
 	// Recorded before the read, so that a failure or a stop does not read
 	// again before the hour is over.
-	if err := r.recordAlerts(ctx, EventDependencyAlertsRead, repo+"#0/"+now.UTC().Format(time.RFC3339Nano),
+	if err := r.recordAlerts(ctx, events.DependencyAlertsRead, repo+"#0/"+now.UTC().Format(time.RFC3339Nano),
 		alertsRead{Repo: repo, At: now.UTC()}); err != nil {
 		return err
 	}
@@ -99,7 +90,7 @@ func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string) error
 		}
 		return nil
 	}
-	records, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, EventDependencyAlertsReported, time.Time{})
+	records, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, events.DependencyAlertsReported, time.Time{})
 	if err != nil {
 		return err
 	}
@@ -131,7 +122,7 @@ func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string) error
 		return ctx.Err()
 	}
 	for _, n := range named {
-		if err := r.recordAlerts(ctx, EventDependencyAlertsReported, "dependency-alerts/"+repo+"#"+strconv.Itoa(n.Issue),
+		if err := r.recordAlerts(ctx, events.DependencyAlertsReported, "dependency-alerts/"+repo+"#"+strconv.Itoa(n.Issue),
 			alertsReported{Repo: repo, Issue: n.Issue, Alerts: n.Alerts}); err != nil {
 			return err
 		}

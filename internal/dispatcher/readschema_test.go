@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/schema"
 )
@@ -57,7 +58,7 @@ func TestTheStreamSendsEveryTypeOfTheDispatcherAsItsSchemaSays(t *testing.T) {
 	types := slices.Sorted(maps.Keys(dispatcherFields))
 	for _, typ := range types {
 		var payload any = payloadOf(t, dispatcherFields[typ])
-		if typ == EventTrackerWrite {
+		if typ == events.TrackerWrite {
 			payload = map[string]any{"action": payload}
 		}
 		data, err := json.Marshal(payload)

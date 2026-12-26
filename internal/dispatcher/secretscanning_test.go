@@ -90,7 +90,7 @@ func TestASecretScanningAlertIsNotifiedOnceAndWritesNoIssue(t *testing.T) {
 	if writes := e.tracker.Writes(); len(writes) != 0 {
 		t.Errorf("writes %+v", writes)
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventSecretScanningOpen); n != 3 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.SecretScanningOpen); n != 3 {
 		t.Errorf("%d records", n)
 	}
 }
@@ -113,7 +113,7 @@ func TestSecretScanningAlertsAreReadOnceAnHourAndAFailureChangesNothing(t *testi
 	if len(sender.sent) != 1 {
 		t.Errorf("sent %+v", sender.sent)
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventSecretScanningOpen); n != 1 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, events.SecretScanningOpen); n != 1 {
 		t.Errorf("%d records", n)
 	}
 }
@@ -180,7 +180,7 @@ func TestTheWebRefusesSecretScanningWithoutThePermissionAndTheStateCountsTheAler
 	delete(permissions, "secret_scanning_alerts")
 	e.changed(admin, repoChange(repo, set.Revision, with))
 
-	if err := (&Reactor{store: e.store}).recordAlerts(e.ctx, EventSecretScanningOpen, repo+"#0/open/x",
+	if err := (&Reactor{store: e.store}).recordAlerts(e.ctx, events.SecretScanningOpen, repo+"#0/open/x",
 		secretScanningRecord{Repo: repo, Alerts: []int{5, 9}, New: 2}); err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestTheWebRefusesSecretScanningWithoutThePermissionAndTheStateCountsTheAler
 }
 
 func TestTheViewerSeesNoNumberOfASecretScanningAlert(t *testing.T) {
-	for _, typ := range []string{EventSecretScanningRead, EventSecretScanningOpen} {
+	for _, typ := range []string{events.SecretScanningRead, events.SecretScanningOpen} {
 		got := viewerData(store.StreamEvent{Event: store.Event{
 			Source: store.SourceDispatcher, Type: typ,
 			Payload: []byte(`{"repo":"o/r","alerts":[7]}`),

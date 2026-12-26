@@ -83,7 +83,7 @@ func (r *Reactor) followBlockers(ctx context.Context) error {
 }
 
 func (r *Reactor) handedOverItems(ctx context.Context, tx store.Tx, only *store.ItemRef) ([]store.HandedOverItem, error) {
-	return r.store.HandedOverItems(ctx, tx, flow.StepHandover, EventTrackerWrite,
+	return r.store.HandedOverItems(ctx, tx, flow.StepHandover, events.TrackerWrite,
 		[]string{events.ItemAccepted, events.ItemWithdrawn, events.ItemClosed}, labelWrites, only)
 }
 
@@ -119,6 +119,6 @@ func (r *Reactor) followBlocker(ctx context.Context, ref store.ItemRef, waits bo
 		if err != nil {
 			return err
 		}
-		return r.appendTx(ctx, tx, ref, EventTrackerWrite, w.ID, body)
+		return r.appendTx(ctx, tx, ref, events.TrackerWrite, w.ID, body)
 	})
 }
