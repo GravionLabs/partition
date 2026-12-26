@@ -22,7 +22,15 @@ import { KeepFocus } from "../room/keep-focus";
 import { injectNow, injectRepoFilter } from "../room/page";
 import { Prose } from "../room/reason";
 import { RepoFilter } from "../room/repo-filter";
-import { kindSentences, pageTasks, sameTask, showCommand } from "./tasks";
+import { DismissTask, mayDismiss } from "./dismiss";
+import { Me } from "../data/me";
+import {
+  kindSentences,
+  pageTasks,
+  sameTask,
+  showCommand,
+  whySettled,
+} from "./tasks";
 
 /**
  * The tasks, which are sessions that deliver no issue: those that run or wait, and those that ended
@@ -32,6 +40,7 @@ import { kindSentences, pageTasks, sameTask, showCommand } from "./tasks";
   selector: "app-tasks-page",
   imports: [
     Ago,
+    DismissTask,
     FilterSelect,
     HxButton,
     HxPageHeader,
@@ -113,6 +122,7 @@ import { kindSentences, pageTasks, sameTask, showCommand } from "./tasks";
       @if (missing()) {
         <p role="status">The state names no such task.</p>
       }
+      <app-dismiss-task #dismissing />
       <div appKeepFocus>
         <h2>Running and waiting</h2>
         @if (tasks().open.length) {
@@ -171,6 +181,27 @@ import { kindSentences, pageTasks, sameTask, showCommand } from "./tasks";
                     <app-prose
                       [text]="task.reason || 'No reason was recorded.'"
                     />
+                  </p>
+                }
+                @if (why(task); as words) {
+                  <p class="muted">{{ words }}</p>
+                }
+                @if (mayDismiss(task, me)) {
+                  <p>
+                    <button
+                      hx-button
+                      type="button"
+                      variant="outlined"
+                      size="small"
+                      [attr.data-key]="key(task) + ' dismiss'"
+                      [attr.aria-label]="
+                        'Dismiss task ' + task.number + ' of ' + task.repo
+                      "
+                      [loading]="dismissing.sending() === key(task)"
+                      (click)="dismissing.ask(task)"
+                    >
+                      Dismiss
+                    </button>
                   </p>
                 }
                 @if (task.wrote?.length) {
@@ -247,6 +278,9 @@ export class TasksPage {
   }));
   protected readonly number = number;
   protected readonly command = showCommand;
+  protected readonly why = whySettled;
+  protected readonly me = inject(Me);
+  protected readonly mayDismiss = mayDismiss;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);

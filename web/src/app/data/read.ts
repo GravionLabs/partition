@@ -247,6 +247,14 @@ export interface ReadTask {
   ended_at?: string;
   /** Issues and pull requests of its repository that the log names as written by it. */
   wrote?: ReadWritten[];
+  /**
+   * Of a failed task only; with any of these it asks nothing of a person anymore: the newer task for
+   * the same work, the person who dismissed it, and of a sync task what became of its release pull
+   * request.
+   */
+  overtaken_by?: number;
+  dismissed_by?: string;
+  settled?: 'pull_merged' | 'pull_closed' | 'pull_clean';
 }
 
 export interface ReadWritten {
@@ -705,6 +713,26 @@ export interface ReadReachable {
     install_url: string;
     selected: { account: string; url: string }[];
   };
+  read_at: string;
+}
+
+/** The answer of GET /v1/github/repository-check: what a repository lacks to be delivered. */
+export interface ReadRepositoryCheck {
+  version: number;
+  repo: string;
+  /** The branch that was checked; empty when the default branch was not read. */
+  base: string;
+  /** The required lines first. */
+  lines: {
+    requirement: string;
+    /** Delivery needs it; else the line is advice. */
+    required: boolean;
+    state: 'yes' | 'no' | 'unknown';
+    /** Why the state is not `yes`, what to do and the link; absent on `yes`. */
+    reason?: string;
+    do?: string;
+    doc?: string;
+  }[];
   read_at: string;
 }
 

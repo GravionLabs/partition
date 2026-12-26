@@ -188,7 +188,7 @@ func TestSharedFlagSetsRefuseTheRest(t *testing.T) {
 			}
 			var out, errs bytes.Buffer
 			value := "--" + f + "=x"
-			if slices.Contains([]string{"close-issues", "flaky-issues", "red-base-issues", "dependency-issues", "proposals", "plan-issues", "release", "test", "old-labels-ended"}, f) {
+			if slices.Contains([]string{"close-issues", "delete-branches", "flaky-issues", "red-base-issues", "dependency-issues", "proposals", "plan-issues", "release", "test", "old-labels-ended"}, f) {
 				value = "--" + f
 			}
 			if rc := run(append(slices.Clone(args), value), &out, &errs); rc != 2 {

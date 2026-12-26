@@ -22,6 +22,10 @@ const (
 	RefinementQuestions = "questions"
 )
 
+// MaxRefinementParts is the number of parts a split has at most, as the
+// schemas of the results say.
+const MaxRefinementParts = 6
+
 // Refinement is the result shape refinement: what the session of a refine task
 // says about one issue. The limits are those of result-refinement.schema.json;
 // ValidateResult holds the rules a JSON Schema cannot express.

@@ -535,6 +535,16 @@ func (r *Reactor) answeredVersions(ctx context.Context, run *refineRun, log refi
 		next := protocol.Refinement{Verdict: protocol.RefinementChanged, TextSHA256: read, Title: v.Title,
 			Body: withDecisions(previous, v.Body, decisions[v.Issue]), Blockers: v.Blockers, Size: v.Size,
 			SameFiles: v.SameFiles, Parts: v.Parts, Questions: []protocol.RefinementQuestion{}}
+		// Part 1 is what a release writes into the issue, so it keeps the
+		// decisions too.
+		if len(next.Parts) > 0 {
+			held := previous
+			if e.result != nil && len(e.result.Parts) > 0 {
+				held = e.result.Parts[0].Body
+			}
+			next.Parts = slices.Clone(next.Parts)
+			next.Parts[0].Body = withDecisions(held, next.Parts[0].Body, decisions[v.Issue])
+		}
 		if e.result != nil && sameText(next, *e.result) {
 			continue
 		}
@@ -556,7 +566,8 @@ func sameText(a, b protocol.Refinement) bool {
 }
 
 func samePart(a, b protocol.RefinementPart) bool {
-	return a.Title == b.Title && a.Body == b.Body && slices.Equal(a.Blockers, b.Blockers)
+	return a.Title == b.Title && strings.TrimRight(strings.ReplaceAll(a.Body, "\r\n", "\n"), "\n") ==
+		strings.TrimRight(strings.ReplaceAll(b.Body, "\r\n", "\n"), "\n") && slices.Equal(a.Blockers, b.Blockers)
 }
 
 var (

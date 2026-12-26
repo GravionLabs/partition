@@ -352,6 +352,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			ReachableRepositories: reachableRepositories(gh),
 			OpenIssues:            openIssues(gh),
 			Installation:          installations(gh),
+			RepositoryCheck:       repositoryCheckSource(gh, settings),
 			WorkerListener:        workerListener(pair, *listen),
 			BackupWarnAfter:       backupWarnAfter,
 			Reactor:               reactor.Loop(),
@@ -538,8 +539,15 @@ func openIssues(gh *githubSettings) dispatcher.OpenIssueReader {
 	return gh.client
 }
 
-// reachableRepositories is how the dispatcher lists the repositories of the
-// GitHub App; nil without one.
+// repositoryCheckSource is what the dispatcher checks a repository with, as
+// partition repo check does; nil without a GitHub App.
+func repositoryCheckSource(gh *githubSettings, settings *config.File) *dispatcher.RepositoryCheckSource {
+	if gh == nil {
+		return nil
+	}
+	return &dispatcher.RepositoryCheckSource{Settings: settings.WithStored, GitHub: gh.client}
+}
+
 // installations reads installations of the app; nil without one.
 func installations(gh *githubSettings) func(context.Context, string) (github.Installation, error) {
 	if gh == nil {
@@ -548,6 +556,8 @@ func installations(gh *githubSettings) func(context.Context, string) (github.Ins
 	return gh.client.Installation
 }
 
+// reachableRepositories is how the dispatcher lists the repositories of the
+// GitHub App; nil without one.
 func reachableRepositories(gh *githubSettings) func(context.Context) (protocol.ReachableRepositories, error) {
 	if gh == nil {
 		return nil

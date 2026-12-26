@@ -116,6 +116,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositories, s.repositoriesHandler(opts.Verifier))
+		mux.HandleFunc("GET "+protocol.PathRepositoryCheck, s.repositoryCheckHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathPrompts, s.promptsHandler(opts))
 		// The writes of a person (ADR 0007).
 		mux.HandleFunc("POST "+protocol.PathPrompts, s.changePromptHandler(opts))
@@ -127,6 +128,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		mux.HandleFunc("POST "+protocol.PathWorkers, s.workerHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathSlots, s.slotsHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathGiveBack, s.giveBackHandler(opts.Verifier))
+		mux.HandleFunc("POST "+protocol.PathDismissTask, s.dismissTaskHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathReady, s.readyHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathRefine, s.refineHandler(opts.Verifier))
 	}

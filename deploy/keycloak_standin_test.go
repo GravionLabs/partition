@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -18,6 +19,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/leftovers"
 )
 
 const (
@@ -215,7 +218,8 @@ func TestSignInThroughTheStandIn(t *testing.T) {
 	if os.Getenv("PARTITION_STANDIN") != "1" {
 		t.Skip("set PARTITION_STANDIN=1 to start a Keycloak and sign in against the stand-in")
 	}
-	s := standIn{t: t, project: "partition-standin-" + strconv.Itoa(os.Getpid()), secret: rand.Text()}
+	s := standIn{t: t, project: "partition-standin-test-" + strconv.Itoa(os.Getpid()), secret: rand.Text()}
+	leftovers.Remove(context.Background(), os.Stderr)
 	t.Cleanup(func() {
 		if out, err := s.compose("", "down", "--volumes"); err != nil {
 			t.Errorf("down: %v\n%s", err, out)

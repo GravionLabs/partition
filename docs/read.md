@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back), to [dismiss a failed task](#dismiss-a-failed-task) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
 
 ## Read token
 
@@ -273,6 +273,39 @@ curl --cacert ca.crt -H "Authorization: Bearer <access token>" https://<server n
 
 The read of the whole list takes at most `request_timeout`. A request that waits for it longer than that gets 503 `request timeout`, and the listener goes on serving. Schema: [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json).
 
+## Check a repository
+
+`GET /v1/github/repository-check?repo=<owner/repo>` on the [web listener](web-app.md#web-app) lists, for an admin, what a repository lacks to be delivered: the lines of [`partition repo check`](running.md#check-a-repository). It only reads. It takes the role `partition-admin` as the [list of repositories](#repositories-the-github-app-can-reach) does, with the same refusals, and the listener of the workers does not have it.
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer <access token>" "https://<server name>:<port>/v1/github/repository-check?repo=acme/api"
+```
+
+```json
+{"version":1,
+ "repo":"acme/api",
+ "base":"main",
+ "lines":[
+  {"requirement":"the app is installed for the repository","required":true,"state":"yes"},
+  {"requirement":"the user of the repository exists and has the grant","required":true,"state":"no",
+   "reason":"the store holds no user for the repository",
+   "do":"add it with partition settings repo add, then partition user grant",
+   "doc":"https://github.com/GravionLabs/partition/blob/main/docs/running.md#3-the-user-the-repository-and-the-tokens"}],
+ "read_at":"2026-12-26T10:00:00Z"}
+```
+
+- **`lines`** are those of the command, the required ones first. `required` says whether delivery needs the line, else it is advice; `state` is `yes`, `no` or `unknown`. A line that is not `yes` has `reason`, `do` (what to do) and `doc` (the link to the documentation).
+- **`base`** is the branch that was checked: the one the store holds for the repository, else its default branch. It is empty when that could not be read; the lines that need it are `unknown`.
+- **`read_at`** is when GitHub was read. GitHub is asked only when a check is asked for, and what it answered is kept for an hour. What the store holds is asked for each answer, so the line of the user and the grant is always current; a change of another [setting of the repository](configuration.md#repositories-and-labels) reads GitHub anew. `?refresh=true` reads anew. Requests at the same time for one repository read GitHub once, so one that asks anew while a read runs gets that one.
+- A read of GitHub ends after `request_timeout`, not with the request that started it. One that was cut off, or of which GitHub answered nothing, is not kept and leaves the kept answer as it was. That something is not there, such as an app that is not installed, is an answer.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 400 | `invalid` | `repo` is not `owner/repo`, or `refresh` is neither `true` nor `false` |
+| 404 | `no_github` | the instance has no GitHub App |
+
+A request that waits longer than `request_timeout` gets 503 `request timeout`. A read of GitHub that fails is no error of the request: its lines are `unknown`. Schema: [`read-repository-check.schema.json`](../schema/protocol/read-repository-check.schema.json).
+
 ## Take an item over
 
 `POST /v1/take-over` on the [web listener](web-app.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
@@ -350,6 +383,15 @@ The answer is `{"version":1,"repo":"owner/name","number":12,"old":"normal","prio
 | `partition-admin` alone, or none | nothing |
 
 The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"limit":{"slots":1,"until":"...","by":"alice"}}`; `limit` is that set by hand, `null` without one. Removing a limit that does not hold writes no event. More slots than the worker has and an end that is not in the future are 400 `invalid_value` with a `message`; an unknown worker is 404 `no_worker`.
+
+### Dismiss a failed task
+
+`POST /v1/dismiss-task` with `{"repo":"owner/name","number":5}` is [`partition task dismiss`](commands.md); `number` is that of the [task](#tasks). It has the rights of [giving an item back](#give-an-item-back): `partition-operator` dismisses their own tasks of repositories granted to their user, with `partition-admin` too every task. The answer is `{"version":1,"repo":"owner/name","number":5,"changed":true}`; a task that was dismissed already has `changed` `false` and gets no event. The event `task.dismissed` names the user in `by`.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 404 | `no_task` | there is no such task, or the person may not see it |
+| 409 | `not_failed` | the task did not fail |
 
 ### Give an item back
 
@@ -641,6 +683,14 @@ A reader sees the repositories of its user, with `--all` every one. A repository
 ## Tasks
 
 `tasks` of the state lists the [tasks](flow.md#tasks), apart from the items; a dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `kind`, `user`, `step` (`new`, `running`, `done`, `failed` or `dropped`), `sessions_used`, `budget` and `flow`, the `reason` of a failed one, and its session as `waiting` or `lease` when there is one. It has `requested_at` and, once it ended, `ended_at`, and `wrote`, the issues and pull requests of its repository that the log names as written by it, each with `type` (`issue` or `pull`) and `number`; all three are optional. `wrote` is read from: for `observe`, `learn`, `project-review` and `release-check` the `proposal.written` of its entries; for a `plan` that is `done` the issue of its request; for a `refine` that is `done` the issue of its `refine.ended`; for `sync` the pull request of its session; for a `candidate` that is `done` the issues of `release.fault_recorded` of its candidate. The issues a `red-base` or `acceptance` session writes are named by no event, and `answer` and `refine-answers` write none. A task number is not an issue number, so these sessions are **not** in `waiting_jobs` and `leases`, and a reader of the first version, which ignores `tasks`, shows them nowhere; the `used` slots of a worker count them. A reader sees tasks by the rule of the items. The stream and the past of an item hold no event of a task, so read the state again for them.
+
+A `failed` task that [asks nothing of a person anymore](flow.md#failed-tasks) says why, with one or more of these; a task without them still waits for a person, and a dispatcher of an older version of partition sends none:
+
+| Field | Value |
+| :-- | :-- |
+| `overtaken_by` | the number of the newest newer task for the same work |
+| `dismissed_by` | the user who [dismissed](#dismiss-a-failed-task) it |
+| `settled` | of a `sync` task: `pull_merged`, `pull_closed` or `pull_clean`, what became of its release pull request |
 
 ## Releases
 

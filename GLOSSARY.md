@@ -196,7 +196,7 @@ _Avoid_: lock, claim, reservation
 
 The palette is the search of the web app that Ctrl K opens and that jumps to an item, a page, a worker, the settings of a repository or a control of the current page, and writes nothing.
 
-Names: command line none; protocol none; labels none; web app "Search" in the top bar.
+Names: command line none; protocol none; labels none; web app "Search" at the top of the navigation.
 
 _Avoid_: command palette, quick search
 
@@ -360,6 +360,22 @@ Names: command line `item take`; protocol `/v1/take-over` and the event `item.ta
 
 _Avoid_: cancel, assign, claim
 
+### Dismiss
+
+To dismiss is to say that a failed task asks nothing of a person anymore.
+
+Names: command line `task dismiss`; protocol `/v1/dismiss-task`, the event `task.dismissed` and `dismissed_by`; labels none; web app the button "Dismiss".
+
+_Avoid_: delete, close, acknowledge
+
+### Overtaken
+
+A failed task is overtaken once a newer task for the same work has started or is done.
+
+Names: command line none; protocol `overtaken_by`; labels none; web app "Overtaken by task".
+
+_Avoid_: superseded, replaced
+
 ### Task
 
 A task is a session that delivers no issue.
@@ -407,6 +423,14 @@ An answer is a comment in a collecting issue, of an author with write access, th
 Names: command line none; protocol `refine.commented`, `refine.answered` and the result shape `refine_answers`; labels none; web app none.
 
 _Avoid_: reply, feedback
+
+### Split
+
+A split is the parts, 2 to 6, that a [refinement](#refinement) proposes in place of one issue; a release writes the first into the issue and creates the others beside it.
+
+Names: command line none; protocol `parts`, `refine.split_planned` and `refine.part_created`; labels none; web app none.
+
+_Avoid_: breakdown (which is that of a Feature)
 
 ### Refine run
 

@@ -170,10 +170,10 @@ describe('the palette and the shortcuts', () => {
       document.removeEventListener('keydown', reached);
     });
 
-    it('is offered in the top bar', async () => {
+    it('is offered at the top of the navigation', async () => {
       await render();
 
-      const button = element.querySelector<HTMLButtonElement>('hx-topbar button.search')!;
+      const button = element.querySelector<HTMLButtonElement>('hx-nav-rail aside button.search')!;
       // Its name is its visible text; the keys are hidden from the name.
       expect(button.hasAttribute('aria-label')).toBe(false);
       expect(button.querySelector('span')!.textContent).toBe('Search');
