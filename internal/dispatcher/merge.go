@@ -182,6 +182,8 @@ type mergeRequest struct {
 	// listed are the paths the configuration protects in the repository, read
 	// anew for each merge.
 	listed []string
+	// requiredOnly makes the merge wait only for the checks the base requires.
+	requiredOnly bool
 	// allowed, when set, returns the permission of an admin that holds for the
 	// item; it is asked for a pull request that changes protected paths.
 	allowed func(ctx context.Context) (*flow.PathsAllowed, error)
@@ -286,6 +288,19 @@ func (r *Reactor) readPull(ctx context.Context, ref store.ItemRef, q readRequest
 	return answer
 }
 
+// mergeFacts reads the pull request of a merge request. With requiredOnly its
+// Checks are those the base requires, unless one has failed already: that holds
+// the merge, required or not.
+func (r *Reactor) mergeFacts(ctx context.Context, repo string, m mergeRequest) (events.PullState, error) {
+	state, err := r.host.PullFacts(ctx, repo, m.Pull)
+	if err != nil || !m.requiredOnly || state.State != events.StateOpen || state.Head != m.Head ||
+		state.Mergeable == events.Conflicting || state.Checks == events.ConclusionFailure {
+		return state, err
+	}
+	state.Checks, err = r.host.RequiredChecks(ctx, repo, m.Pull, state.Head)
+	return state, err
+}
+
 // merge does one merge request: one read of the pull request, the gates
 // judged by that read, the question whether a person has to merge it, and the
 // merge of exactly the approved head. A merge call that fails is followed by a second read, so a merge GitHub did is
@@ -298,7 +313,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 		o.Error = errNoCodeHost.Error()
 		return flow.EventMergeFailed, o
 	}
-	state, err := r.host.PullFacts(ctx, ref.Repo, m.Pull)
+	state, err := r.mergeFacts(ctx, ref.Repo, m)
 	if err != nil {
 		o.Error = err.Error()
 		return flow.EventMergeFailed, o
@@ -310,7 +325,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 			o.Error = ctx.Err().Error()
 			return flow.EventMergeFailed, o
 		}
-		if state, err = r.host.PullFacts(ctx, ref.Repo, m.Pull); err != nil {
+		if state, err = r.mergeFacts(ctx, ref.Repo, m); err != nil {
 			o.Error = err.Error()
 			return flow.EventMergeFailed, o
 		}
@@ -409,7 +424,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 		return flow.EventMergeDone, o
 	}
 	failure := err.Error()
-	if again, err := r.host.PullFacts(ctx, ref.Repo, m.Pull); err == nil {
+	if again, err := r.mergeFacts(ctx, ref.Repo, m); err == nil {
 		if typ, decided := judge(again, m, &o); decided {
 			if typ == flow.EventMergeDone {
 				o.Allowed, o.AllowedBy = byPermission, allowedBy

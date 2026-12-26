@@ -127,3 +127,23 @@ func TestARepositoryNamesProtectedPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestARepositoryWaitsOnlyForTheRequiredChecks(t *testing.T) {
+	f, err := Load(writeFile(t, fileOnly+"  o/c: {required_checks_only: true}\n  o/d: {required_checks_only: false}\n"), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The setting stays when the repositories come from the store.
+	held, err := f.WithStored(Stored{Repos: []Repo{{Repo: "O/C", Base: "main", User: "u"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []*File{f, held} {
+		if !file.RequiredChecksOnly("O/C") {
+			t.Error("the repository waits for every check")
+		}
+		if file.RequiredChecksOnly("o/d") || file.RequiredChecksOnly("o/a") {
+			t.Error("it is on for a repository that does not ask for it")
+		}
+	}
+}

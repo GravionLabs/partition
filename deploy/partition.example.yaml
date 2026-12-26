@@ -97,9 +97,12 @@ github:
 # faults of a release are only proposed; releasing them is not built yet.
 # protected_paths are folders and files whose change the dispatcher merges only
 # when the Touches: line of the issue names them; a person merges the others.
+# required_checks_only makes a merge wait only for the checks the rulesets of the
+# base require; without it every check has to end and pass.
 # repositories:
 #   acme/shop:
 #     protected_paths: [secret/, Makefile]
+#     required_checks_only: true
 #     release: {faults: propose}
 
 # Project reviews of one or several repositories start with

@@ -3,6 +3,7 @@ package report
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -126,5 +127,42 @@ func TestOverlappingPeriodsAreRefused(t *testing.T) {
 	w.compare(0, 60, -1, 0)
 	if _, err := Compare(w.ctx, w.store, minute(0), minute(60), minute(90), minute(80), ""); err == nil {
 		t.Error("a period that ends before it starts was taken")
+	}
+}
+
+func TestTheRedBasesOfTwoPeriods(t *testing.T) {
+	w := newWorld(t)
+	delivered(w)
+	base := func(m int, name, typ string) {
+		w.now = minute(m)
+		w.keys++
+		_, _, err := w.store.AppendEvent(w.ctx, store.NewEvent{
+			Source: events.SourceGitHub, Key: fmt.Sprintf("base/%d", w.keys), Type: typ, Payload: []byte(`{"repo":"` + name + `"}`),
+		})
+		w.must(err)
+	}
+	const other, green = "GravionLabs/other", "GravionLabs/green"
+	base(10, other, events.BaseRed)
+	base(15, other, events.BaseGreen)
+	base(70, repo, events.BaseRed)
+	base(80, repo, events.BaseGreen)
+	base(90, repo, events.BaseRed)
+	base(95, repo, events.BaseGreen)
+	w.accept(100, ref(4))
+
+	md := w.markdown(w.compare(0, 60, 60, 120))
+	for _, want := range []string{
+		"| GravionLabs/other | 1 | 0 | 5m00s | 0m00s |",
+		"| GravionLabs/sandbox | 0 | 2 | 0m00s | 15m00s |",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("no %q in\n%s", want, md)
+		}
+	}
+	// The comparison of one repository says so when its base was never red.
+	c := w.compare(0, 60, 60, 120)
+	c.Repo, c.Before.Bases, c.After.Bases = green, []Base{}, nil
+	if md := w.markdown(c); !strings.Contains(md, "| GravionLabs/green | 0 | unknown | 0m00s | unknown |") {
+		t.Errorf("the repository without a red base is missing in\n%s", md)
 	}
 }

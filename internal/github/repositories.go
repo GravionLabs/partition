@@ -30,6 +30,9 @@ type Repositories interface {
 	// RefineOnLabel is the refine label of a repository that starts a refine
 	// run after the label was set; false for one that does not.
 	RefineOnLabel(repo string) (string, bool)
+	// RequiredChecksOnly says whether the merge of the pull request of an item
+	// waits only for the checks the rulesets of its base require.
+	RequiredChecksOnly(repo string) bool
 	// KindRefusal says why an issue with these labels, whose text has a cost
 	// limit or not, is not accepted for its kind of work; empty when it is.
 	KindRefusal(repo string, labels []string, costLimit bool) string
@@ -79,6 +82,9 @@ func (f fixed) PlanLabels(repo string) []string {
 }
 
 func (f fixed) RefineOnLabel(string) (string, bool) { return "", false }
+
+// RequiredChecksOnly is off: every check counts.
+func (f fixed) RequiredChecksOnly(string) bool { return false }
 
 // KindRefusal refuses nothing: these repositories have no routes.
 func (f fixed) KindRefusal(string, []string, bool) string { return "" }

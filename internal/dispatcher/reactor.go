@@ -109,6 +109,9 @@ type ReactorOptions struct {
 	// ProtectedPaths are the paths protected in a repository on top of the list
 	// of the binary; nil protects none.
 	ProtectedPaths func(repo string) []string
+	// RequiredChecksOnly says whether a merge waits only for the required checks
+	// in this repository; nil waits for every check.
+	RequiredChecksOnly func(repo string) bool
 	// Closed is called after such a close with the repository, so that its
 	// reader can look for the issues that waited. It must not block. May be nil.
 	Closed func(repo string)
@@ -215,7 +218,9 @@ type Reactor struct {
 	// deleteBranches is ReactorOptions.DeleteBranches.
 	deleteBranches func(repo string) bool
 	protectedPaths func(repo string) []string
-	closed         func(repo string)
+	// requiredChecksOnly is that of ReactorOptions.
+	requiredChecksOnly func(repo string) bool
+	closed             func(repo string)
 	// passed is when ProcessAll last ended without an error.
 	passed atomic.Pointer[time.Time]
 	mu     sync.Mutex
@@ -308,7 +313,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
-		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
+		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, requiredChecksOnly: opts.RequiredChecksOnly, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos,
 		syncHost:     opts.Sync, onboardHost: opts.Onboard, syncRetries: map[string]retry{},

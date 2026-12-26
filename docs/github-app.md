@@ -113,6 +113,7 @@ The types, their keys, payloads and when each is written are in the [reference o
 - The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
+- **Only the required checks.** With [`required_checks_only`](configuration.md#merges-that-wait-only-for-the-required-checks) the `checks.completed` with `success` of the pull request of an item comes once the [required checks](#the-required-checks) have passed and no other has failed, not before and without waiting for the rest. One that fails later gives a `checks.completed` with `failure` besides. The source asks once a check suite has completed and none failed, one GraphQL query each time until the log has the success.
 - **The author** of a pull request is in `author` and `author_type` (`Bot` or `User`) of its events. An event without them stays valid.
 - **Failed checks** of `checks.completed` with `failure` are in `failed_checks`: `name` and `url` of the check runs of the head that failed, each name once, at most 20. A cancelled one did not fail. The names are read only for a failed head, with `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`. A read that fails leaves the field out and does not hold the event back. An event without the field stays valid; the key is the same with and without it, so the names are those of the first time the head was seen red.
 - **Dependency alerts** give no event of GitHub: the dispatcher reads them itself ([dependency alerts](#dependency-alerts)). For that the app needs the repository permission **Dependabot alerts: read** (read only). For an app that exists, add it under **Permissions** of the app and accept the request on the installation; no subscribed event is needed.
@@ -454,6 +455,12 @@ Else it deletes the ref (`DELETE /repos/{repo}/git/refs/heads/{branch}`) with th
 `MissingPictures(repo, pr)` serves the [pictures of a change](flow.md#pictures-of-a-change): `GET /repos/{repo}/pulls/{n}/files`, held to the head like the read for workflow files, and, only when a named path changed, `GET /repos/{repo}/pulls/{n}` for the description, whose links it holds against the pictures the approval names. More files than GitHub lists count as a change of the paths.
 
 `PullState(repo, pr)` returns state, head commit, mergeable state, the number of changed files, the check runs and commit statuses of the head and the checks of the base, counted by state, in one GraphQL query. It fails when the checks of the head are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, also cancelled, and empty while one runs or none has started.
+
+### The required checks
+
+For an item of a repository with [`required_checks_only`](configuration.md#merges-that-wait-only-for-the-required-checks) the merge then asks `RequiredChecks(repo, pr, head)`, unless a check has failed already. It reads the pull request once more with `PullState`, and the names of the required checks with `GET /repos/{repo}/rules/branches/{branch}`, which needs only Metadata: read and lists the rules of the active rulesets. The answer is `failure` as soon as any check has failed, `success` when every required one is there, has ended and passed, and empty otherwise. When the rules cannot be read or require no check, every check counts and the log says so for a failed read. A classic branch protection is not in that list. GitHub refuses a merge its own rules do not allow in any case.
+
+### The checks of the base
 
 The checks of the base are judged by what they show about its code, not by GitHub's combined state, which is `FAILURE` for a cancelled check too:
 

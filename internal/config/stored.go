@@ -23,7 +23,11 @@ type RepoFile struct {
 	// the dispatcher merges only when the accepted text names them (ADR 0009).
 	// They add to the list the binary has, if it has one for the repository.
 	ProtectedPaths []string `yaml:"protected_paths"`
-	Release        struct {
+	// RequiredChecksOnly makes the merge of the pull request of an item wait
+	// only for the checks the rulesets of its base require. It is in the file
+	// because it decides what is merged without a person (ADR 0010).
+	RequiredChecksOnly bool `yaml:"required_checks_only"`
+	Release            struct {
 		// Faults says who releases the issues of faults; only propose so far,
 		// which also holds without an entry.
 		Faults string `yaml:"faults"`
@@ -50,6 +54,17 @@ func (f *File) checkPerRepo() error {
 		}
 	}
 	return nil
+}
+
+// RequiredChecksOnly reports whether a merge in a repository waits only for the
+// required checks; false for one the file does not say it for.
+func (f *File) RequiredChecksOnly(repo string) bool {
+	for name, r := range f.PerRepo {
+		if strings.EqualFold(name, repo) {
+			return r.RequiredChecksOnly
+		}
+	}
+	return false
 }
 
 // ProtectedPaths are the paths the file protects in a repository, none for one

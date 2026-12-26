@@ -278,6 +278,7 @@ classDiagram
   class CodeHost {
     <<interface>>
     PullFacts(repo, number)
+    RequiredChecks(repo, number, head)
     NeedsPerson(repo, number, facts)
     PullFiles(repo, number, facts)
     SyncNeedsPerson(repo, number, facts, sync)

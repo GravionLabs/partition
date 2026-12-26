@@ -407,9 +407,9 @@ type pull struct {
 	branch  string
 	closed  bool
 	merged  bool
-	// checks is the conclusion of the checks of head, empty while they run.
-	checks      string
-	conflicting bool
+	// checks is the conclusion of all checks of head, required that of the required ones, each empty while they run.
+	checks, required string
+	conflicting      bool
 	// person is why a person has to merge it.
 	person string
 	// base and defaultWorkflows are those of OpenSync.
@@ -493,7 +493,7 @@ func (h *CodeHost) Push(ctx context.Context, item store.ItemRef, number int, hea
 		p = &pull{item: item}
 		h.pulls[pullKey(item.Repo, number)] = p
 	}
-	p.head, p.branch, p.checks = head, branch, ""
+	p.head, p.branch, p.checks, p.required = head, branch, "", ""
 	h.mu.Unlock()
 	typ := events.PullHeadChanged
 	if !seen {
