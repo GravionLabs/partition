@@ -1,5 +1,6 @@
 // GET /v1/open-issues and /v1/open-issue (docs/read.md): the open issues of one
-// repository that partition does not have yet, and the text of one of them.
+// repository that partition does not have yet, and the text of an issue that
+// can be handed over.
 // GitHub is asked for the list when it is asked for, once for requests at the
 // same time, and an answer is kept; for a text it is asked at each request.
 // What partition has is asked of the store for each answer, never kept.
