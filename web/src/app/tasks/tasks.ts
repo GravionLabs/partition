@@ -26,6 +26,33 @@ export const kindSentences: Record<string, string> = {
 
 const ended = ["done", "failed", "dropped"];
 
+/**
+ * Whether a failed task still asks something of a person: what "Needs you" lists and what can be
+ * dismissed (docs/flow.md, "Failed tasks").
+ */
+export const asksForPerson = (t: ReadTask) =>
+  t.step === "failed" && !t.overtaken_by && !t.dismissed_by && !t.settled;
+
+const settledWords: Record<string, string> = {
+  pull_merged: "Its release pull request is merged.",
+  pull_closed: "Its release pull request is closed.",
+  pull_clean: "Its release pull request no longer conflicts.",
+};
+
+/** Why a failed task asks nothing anymore, in words; undefined while it asks, and for another. */
+export function whySettled(t: ReadTask): string | undefined {
+  if (t.step !== "failed") {
+    return undefined;
+  }
+  if (t.dismissed_by) {
+    return `Dismissed by ${t.dismissed_by}.`;
+  }
+  if (t.overtaken_by) {
+    return `Overtaken by task ${t.overtaken_by}.`;
+  }
+  return t.settled && settledWords[t.settled];
+}
+
 /** The command that prints the report of an ended task. */
 export const showCommand = (t: ReadTask) =>
   `partition task show '${t.repo}#task-${t.number}'`;
