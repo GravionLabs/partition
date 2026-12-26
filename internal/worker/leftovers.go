@@ -254,8 +254,9 @@ func (r *repositories) containers(ctx context.Context) (all []container, ok bool
 
 // removeContainers removes the Compose projects of a worktree, with their
 // containers, networks and volumes. It reports whether nothing is left to try
-// again; a failure is logged.
-func (r *repositories) removeContainers(ctx context.Context, w *worktree) bool {
+// again; a failure is logged. When silent is set, docker is not asked, and it
+// is set when the containers cannot be listed.
+func (r *repositories) removeContainers(ctx context.Context, w *worktree, silent *bool) bool {
 	// A marker of an earlier version names no worker: nothing is known of it.
 	if w.Worker == "" {
 		return true
@@ -266,12 +267,16 @@ func (r *repositories) removeContainers(ctx context.Context, w *worktree) bool {
 		log.Warn("containers not looked for: the worktree is a symbolic link", "worktree", w.Path)
 		return true
 	}
+	if *silent {
+		return false
+	}
 	all, ok, err := r.containers(ctx)
 	if !ok {
 		return true
 	}
 	if err != nil {
 		log.Warn("left over containers not looked for, tried again later", "worktree", w.Path, "error", err)
+		*silent = true
 		return false
 	}
 

@@ -198,7 +198,7 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places)
 	} else if err != nil {
 		return nil, because("The repository could not be cloned.", err)
 	}
-	r.sweepLocked(ctx, clone, at)
+	r.sweepLocked(ctx, clone, at, new(bool))
 
 	const notABranch = "The ref or the base of the job is not a branch name."
 	commit := commitPattern.MatchString(s.Ref)
@@ -264,7 +264,7 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places)
 	r.setActive(w.Path, true)
 	if err := r.addWorktree(ctx, clone, w, add); err != nil {
 		r.setActive(w.Path, false)
-		r.removeLocked(context.WithoutCancel(ctx), w)
+		r.removeLocked(context.WithoutCancel(ctx), w, new(bool))
 		return nil, because("Git could not add the worktree.", err)
 	}
 	return w, nil
@@ -275,10 +275,10 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places)
 func (r *repositories) remove(ctx context.Context, w *worktree) {
 	// Without the lock: other jobs of the clone need not wait for docker. The
 	// worktree is still active, so no sweep touches it.
-	r.cleanContainers(context.WithValue(ctx, logKey{}, r.jobLogger(w)), w)
+	r.cleanContainers(context.WithValue(ctx, logKey{}, r.jobLogger(w)), w, new(bool))
 	defer r.lock(w.Clone)()
 	r.setActive(w.Path, false)
-	r.removeLocked(ctx, w)
+	r.removeLocked(ctx, w, new(bool))
 }
 
 func (r *repositories) jobLogger(w *worktree) *slog.Logger {
@@ -289,11 +289,11 @@ func (r *repositories) jobLogger(w *worktree) *slog.Logger {
 
 // cleanContainers removes the containers of a worktree once and records in the
 // marker what is left to try.
-func (r *repositories) cleanContainers(ctx context.Context, w *worktree) bool {
+func (r *repositories) cleanContainers(ctx context.Context, w *worktree, silent *bool) bool {
 	if w.removed != nil {
 		return *w.removed
 	}
-	done := r.removeContainers(ctx, w)
+	done := r.removeContainers(ctx, w, silent)
 	w.removed = &done
 	if !done {
 		if err := writeMarker(w); err != nil {
@@ -303,11 +303,11 @@ func (r *repositories) cleanContainers(ctx context.Context, w *worktree) bool {
 	return done
 }
 
-func (r *repositories) removeLocked(ctx context.Context, w *worktree) {
+func (r *repositories) removeLocked(ctx context.Context, w *worktree, silent *bool) {
 	log := r.jobLogger(w)
 	ctx = context.WithValue(ctx, logKey{}, log)
 	// Before the worktree: a container may hold files of it.
-	done := r.cleanContainers(ctx, w)
+	done := r.cleanContainers(ctx, w, silent)
 	if !w.Settled {
 		if err := r.tryRemove(ctx, w); err != nil {
 			log.Warn("worktree not removed, tried again later", "worktree", w.Path, "error", err)
@@ -370,19 +370,23 @@ func (r *repositories) sweep(ctx context.Context, at places) {
 		r.log.Warn("leftover worktrees not looked for", "error", err)
 		return
 	}
+	var silent bool
 	for _, clone := range clones {
 		unlock := r.lock(clone)
 		// Nothing is removed through a link that leaves the root.
 		if err := at.within(filepath.Join(clone, at.WorktreeDir)); err != nil {
 			r.log.Warn("leftover worktrees not looked for", "clone", clone, "error", err)
 		} else {
-			r.sweepLocked(ctx, clone, at)
+			r.sweepLocked(ctx, clone, at, &silent)
 		}
 		unlock()
 	}
 }
 
-func (r *repositories) sweepLocked(ctx context.Context, clone string, at places) {
+// sweepLocked retries the cleanups left over in one clone. silent says that
+// docker did not answer in this pass, and is set when it does not: it is asked
+// no more, so that the cost does not grow with the number of markers.
+func (r *repositories) sweepLocked(ctx context.Context, clone string, at places, silent *bool) {
 	markers, err := filepath.Glob(filepath.Join(clone, at.WorktreeDir, worktreePrefix+"*"+markerSuffix))
 	if err != nil {
 		return
@@ -401,6 +405,6 @@ func (r *repositories) sweepLocked(ctx context.Context, clone string, at places)
 		if r.isActive(w.Path) || w.inUse() {
 			continue
 		}
-		r.removeLocked(ctx, &w)
+		r.removeLocked(ctx, &w, silent)
 	}
 }

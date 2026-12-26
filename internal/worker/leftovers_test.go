@@ -141,9 +141,9 @@ type sleeper struct {
 
 func sleeperIn(t *testing.T, dir string, marks ...string) sleeper {
 	t.Helper()
-	cmd := exec.Command("sleep", "60")
+	cmd := exec.Command(testBinary(t))
 	cmd.Dir = dir
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "WORKER_TEST_HELPER=sleep"}
 	if len(marks) > 0 {
 		cmd.Env = append(cmd.Env, markVariable+"="+strings.Join(marks, ","))
 	}
@@ -376,6 +376,52 @@ func TestContainersThatCannotBeListedDoNotFailTheJob(t *testing.T) {
 		t.Errorf("outcome %s", got.Outcome)
 	}
 	f.wantLog("left over containers not looked for")
+}
+
+func TestADockerThatDoesNotAnswerIsAskedOnceInASweep(t *testing.T) {
+	f := newFixture(t)
+	d := &fakeDocker{fail: "ps --all --quiet --no-trunc"}
+	calls := 0
+	f.worker.repos.docker = func(ctx context.Context, args ...string) (string, bool, error) {
+		calls++
+		return d.run(ctx, args...)
+	}
+	places := f.worker.inForce().places
+	var markers []string
+	for _, lease := range []string{"lease-1", "lease-2", "lease-3"} {
+		next := job("ok")
+		next.LeaseID = lease
+		tree, err := f.worker.repos.prepare(context.Background(), next, places)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Left by a run that ended.
+		tree.PID = deadPID(t)
+		if err := writeMarker(tree); err != nil {
+			t.Fatal(err)
+		}
+		f.worker.repos.setActive(tree.Path, false)
+		markers = append(markers, tree.Path+markerSuffix)
+		calls = 0
+		f.worker.repos.sweep(context.Background(), places)
+		if calls != 1 {
+			t.Errorf("%d markers: %d calls of docker, want 1", len(markers), calls)
+		}
+	}
+	for _, marker := range markers {
+		if !exists(marker) || exists(strings.TrimSuffix(marker, markerSuffix)) {
+			t.Errorf("%s: want the marker and not the worktree", marker)
+		}
+	}
+
+	// The next pass takes them all up.
+	d.fail = ""
+	f.worker.repos.sweep(context.Background(), places)
+	for _, marker := range markers {
+		if exists(marker) {
+			t.Errorf("%s: left", marker)
+		}
+	}
 }
 
 func TestARetryForContainersLeavesAKeptWorktreeAlone(t *testing.T) {

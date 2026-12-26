@@ -13,8 +13,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -191,6 +193,35 @@ func (d *fakeDispatcher) events() []map[string]any {
 	return out
 }
 
+// TestMain lets the test binary stand for a process that a session left behind.
+// macOS shows the environment of no program of the system, such as sleep, and
+// has no setsid command.
+func TestMain(m *testing.M) {
+	switch os.Getenv("WORKER_TEST_HELPER") {
+	case "":
+		os.Exit(m.Run())
+	case "leave":
+		// It leaves the process group of its session and then says who it is.
+		if _, err := syscall.Setsid(); err != nil {
+			os.Exit(1)
+		}
+		pid := []byte(strconv.Itoa(os.Getpid()) + "\n")
+		if err := os.WriteFile(filepath.Join(os.Getenv("TRACE"), "orphan"), pid, 0o644); err != nil {
+			os.Exit(1)
+		}
+	}
+	time.Sleep(time.Minute)
+}
+
+func testBinary(t *testing.T) string {
+	t.Helper()
+	path, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 // fakeHarness stands for claude: the prompt says what it does.
 const fakeHarness = `#!/bin/sh
 prompt=$(cat)
@@ -212,9 +243,10 @@ usage_result() {
 }
 case "$prompt" in
 leave)
-  setsid sh -c 'echo $$ > "$TRACE/orphan"; exec sleep 60' </dev/null >/dev/null 2>&1 &
+  WORKER_TEST_HELPER=leave "@TESTBINARY@" </dev/null >/dev/null 2>&1 &
   # Until it has left the group, which the worker ends at once.
-  while [ ! -s "$TRACE/orphan" ]; do sleep 0.02; done
+  i=0
+  while [ ! -s "$TRACE/orphan" ] && [ $i -lt 500 ]; do sleep 0.02; i=$((i+1)); done
   result ;;
 ok)
   echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}}'
@@ -360,7 +392,7 @@ func newFixture(t *testing.T) *fixture {
 	git(t, seed, "push", "-q", f.origin, "feat/pr")
 
 	harness := filepath.Join(root, "claude")
-	script(t, harness, fakeHarness)
+	script(t, harness, strings.ReplaceAll(fakeHarness, "@TESTBINARY@", testBinary(t)))
 	gh := filepath.Join(root, "gh")
 	script(t, gh, "#!/bin/sh\n[ \"$1 $2 $3\" = \"repo clone owner/repo\" ] && git clone -q '"+f.origin+"' \"$4\"\n")
 

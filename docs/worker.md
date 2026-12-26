@@ -238,7 +238,7 @@ Networks and volumes carry no working directory, so two more rules hold them bac
 
 **Reported only, never removed**, as a warning in the log: a process without a mark, or with an environment that cannot be read, whose working directory is in the worktree of the job; a container without that label of Compose, such as one of `docker run`, that was made since the worktree or mounts a folder of it; and the networks and volumes held back above.
 
-The worker logs every process, container, network and volume it removed, by number or name. A removal that fails is logged as a warning and does not fail the job. One of docker is tried again at the next start and before the next job of the repository; it removes no container made after the first try. On a machine without `docker` there is nothing to remove.
+The worker logs every process, container, network and volume it removed, by number or name. A removal that fails is logged as a warning and does not fail the job. One of docker is tried again at the next start and before the next job of the repository; it removes no container made after the first try. When the containers cannot be listed, as with a daemon of docker that does not run, the other worktrees of the same pass are left for a later one without asking docker again. On a machine without `docker` there is nothing to remove.
 
 Linux reads the processes from `/proc`, macOS with `ps` and `lsof`. macOS does not show the environment of some programs of the system, which are then only reported. Caches, images and build output stay.
 
