@@ -43,6 +43,10 @@ func (r *exchangeRun) helped(starts *atomic.Int32, done chan error) {
 			return nil, err
 		}
 		helper.repos.gh, helper.repos.docker, helper.timing = r.worker.repos.gh, r.worker.repos.docker, r.worker.timing
+		// In one process both have the same number, so the sweep of the helper
+		// would take the sessions of the worker for those of an earlier run
+		// and end them. A real helper spares them: their worker lives.
+		helper.processes = func() ([]process, error) { return nil, nil }
 		go func() { done <- helper.Run(context.Background(), nil) }()
 		return mine, nil
 	}
