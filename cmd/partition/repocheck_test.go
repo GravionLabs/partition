@@ -26,10 +26,12 @@ type checkHub struct {
 	permissions map[string]string
 	// refuse answers a path with 500.
 	refuse map[string]bool
+	// repository is the answer to GET /repos/o/r.
+	repository map[string]any
 }
 
 func newCheckHub(t *testing.T) *checkHub {
-	h := &checkHub{refuse: map[string]bool{}, permissions: map[string]string{
+	h := &checkHub{refuse: map[string]bool{}, repository: map[string]any{"default_branch": "main", "delete_branch_on_merge": false}, permissions: map[string]string{
 		"metadata": "read", "contents": "write", "issues": "write", "pull_requests": "write",
 		"checks": "read", "statuses": "read", "actions": "write",
 	}}
@@ -55,6 +57,10 @@ func (h *checkHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var answer any
 	switch r.URL.Path {
+	case "/repos/o/r":
+		answer = h.repository
+	case "/repos/o/r/git/ref/heads/release/next":
+		answer = map[string]any{"object": map[string]any{"sha": strings.Repeat("a", 40)}}
 	case "/repos/o/r/installation":
 		answer = map[string]any{"id": 5, "permissions": h.permissions}
 	case "/app/installations/5/access_tokens":
@@ -174,7 +180,8 @@ func TestRepoCheckReadsAndAnswers(t *testing.T) {
 	}
 
 	// The requests of one check, as docs/github-app.md counts them: two that
-	// mint the token and six reads, then two more for two workflows.
+	// mint the read token and six reads, three for the merge settings, then
+	// two more for two workflows.
 	count := func(want int) {
 		t.Helper()
 		if len(h.calls) != want {
@@ -188,7 +195,8 @@ func TestRepoCheckReadsAndAnswers(t *testing.T) {
 				t.Errorf("a write: %s", call)
 			}
 		}
-		if posts != 1 {
+		// The read token and the one for the merge settings.
+		if posts != 2 {
 			t.Errorf("%d tokens", posts)
 		}
 		h.calls = nil
@@ -198,12 +206,12 @@ func TestRepoCheckReadsAndAnswers(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Every required line is yes.") || !strings.Contains(out, "o/r, base main") {
 		t.Errorf("%d %s", code, out)
 	}
-	count(8)
+	count(11)
 	doc, err := os.ReadFile("../../docs/github-app.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(doc), "sends 8 requests") || !strings.Contains(string(doc), "10 requests") {
+	if !strings.Contains(string(doc), "sends 11 requests") || !strings.Contains(string(doc), "13 requests") {
 		t.Error("docs/github-app.md does not name the requests of a check")
 	}
 	after, err := s.Settings(context.Background())
@@ -231,7 +239,28 @@ func TestRepoCheckReadsAndAnswers(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "yes      the workflow c.yml takes what partition sends") {
 		t.Errorf("%d %s", code, out)
 	}
-	count(10)
+	count(13)
+
+	// The advice about a base that a merge deletes never changes the status.
+	for _, c := range []struct {
+		repository map[string]any
+		want       string
+	}{
+		{map[string]any{"default_branch": "main", "delete_branch_on_merge": true}, "no       the base branch release/next is not deleted on merge"},
+		{map[string]any{"default_branch": "main", "delete_branch_on_merge": false}, "yes      the base branch release/next is not deleted on merge"},
+		{map[string]any{"default_branch": "main"}, "unknown  the base branch release/next is not deleted on merge"},
+	} {
+		h.repository = c.repository
+		code, out = repoCheck(t, config, keyFile, key, "--base", "release/next", "o/r")
+		if code != 0 || !strings.Contains(out, c.want) {
+			t.Errorf("%d, want %q: %s", code, c.want, out)
+		}
+	}
+	h.refuse["/repos/o/r"] = true
+	code, out = repoCheck(t, config, keyFile, key, "--base", "release/next", "o/r")
+	if code != 0 || !strings.Contains(out, "unknown  the base branch release/next is not deleted on merge") {
+		t.Errorf("%d %s", code, out)
+	}
 }
 
 func TestCodeScanningIssuesAreSwitchedOnOnlyWithThePermission(t *testing.T) {
