@@ -130,7 +130,7 @@ A figure has the same name on every page, the one of the [glossary](../GLOSSARY.
 Color judges a change or a target, never a value alone. A value keeps the color of the text.
 
 - **A change** against the period before: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
-- A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), when one of the two periods has fewer than 10 merged items, without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
+- A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), when one of the two periods has fewer than 10 merged items (those merged by hand count), without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
 - **A target** has an `hx-tag` with icon and text: **Met** is `success`, **Missed** is `danger`, every other result is `secondary`.
 - Charts and the table per repository have no such color.
 

@@ -83,8 +83,6 @@ interface Spec {
   text: (value: number) => string;
   /** Which way is better. */
   better: Better;
-  /** Without a color however it changed: it depends on how much work there was. */
-  uncolored?: boolean;
   counts: (r: ReadReport) => string;
   outcome?: Outcome;
 }
@@ -113,8 +111,7 @@ function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): 
   } else if (little(value, then)) {
     change = littleChange(spec.text(value), spec.text(then), past);
   } else {
-    const colored = !spec.uncolored && enoughMerged(now.merged, before.merged);
-    const judged = judge(value, then, spec.better, colored);
+    const judged = judge(value, then, spec.better, enoughMerged(now, before));
     const { word } = judged;
     way = judged.way;
     tone = judged.tone;

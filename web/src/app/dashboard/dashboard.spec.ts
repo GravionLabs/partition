@@ -1215,6 +1215,19 @@ describe('the dashboard', () => {
     expect(tones('app-figure-section').every((tone) => !tone)).toBe(true);
   });
 
+  it('counts the items merged by hand towards the 10 merged items', async () => {
+    measured();
+    const byHand = { merged: 8, merged_by_hand: 4 };
+    compared(8, 8);
+    dispatcher.figures = { ...dispatcher.figures, ...byHand };
+    dispatcher.earlier = { ...dispatcher.earlier!, ...byHand };
+    dispatcher.report = { ...dispatcher.report, ...byHand };
+    dispatcher.earlierReport = { ...dispatcher.earlierReport!, ...byHand };
+    await render();
+    expect(tones(top)[1]).toBe('better');
+    expect(tones('app-figure-section')[0]).toBe('better');
+  });
+
   it('never colors the number of releases, and nothing without a comparison', async () => {
     const figures = (released: number) =>
       report({

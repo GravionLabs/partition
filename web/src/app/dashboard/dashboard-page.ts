@@ -502,7 +502,7 @@ export class DashboardPage {
         now,
         then,
         better,
-        colored && enoughMerged(totals.merged, before.merged),
+        colored && enoughMerged(totals, before),
       );
       return {
         way,

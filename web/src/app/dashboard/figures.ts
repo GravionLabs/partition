@@ -13,15 +13,21 @@ export type Way = 'up' | 'down';
 /** A change below this share of the value before is little. */
 const littleShare = 0.1;
 
-/** With fewer merged items in one of two periods no change has a color; as in the report. */
+/**
+ * With fewer merged items in one of two periods no change has a color; as in the report, which
+ * counts those merged by hand too.
+ */
 const fewMerged = 10;
 
 /** The color of a change; the word and the arrow say the same without it. */
 export type Tone = 'better' | 'worse';
 
+type Merged = Pick<ReadTotals, 'merged' | 'merged_by_hand'>;
+
 /** Whether two periods with these merged items are enough for a color. */
-export function enoughMerged(now: number, before: number): boolean {
-  return now >= fewMerged && before >= fewMerged;
+export function enoughMerged(now: Merged, before: Merged): boolean {
+  const items = (m: Merged) => m.merged + m.merged_by_hand;
+  return items(now) >= fewMerged && items(before) >= fewMerged;
 }
 
 /** A change from 0 is never little. */
