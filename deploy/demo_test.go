@@ -77,7 +77,7 @@ func signInDemo(b *browsertest.Browser, address, user, password string) {
 	b.Until("the sign-in page", button+` !== undefined`, time.Minute)
 	b.Eval(button + `.click()`)
 	b.Until("the form of Keycloak", `document.querySelector('#username') !== null && location.origin === '`+address+`'`, time.Minute)
-	b.Eval(`document.querySelector('#username').value = '` + user + `'; document.querySelector('#password').value = '` + password + `';
+	b.Do("signing in", `document.querySelector('#username').value = '`+user+`'; document.querySelector('#password').value = '`+password+`';
 		document.querySelector('#kc-login').click()`)
 }
 
@@ -193,48 +193,14 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	b := browsertest.Start(t, chrome)
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
 	signInDemo(b, address, user, password)
-	// The control room: what needs a person, runs and waits, workers, figures.
-	b.Until("the control room", `document.querySelectorAll('app-rows li > a:not(.poimen)').length === 13`, time.Minute)
-	rows := func(section string, n int) {
-		b.Expect(section, fmt.Sprintf(`document.querySelectorAll('section[aria-labelledby="%s"] app-rows li > a:not(.poimen)').length === %d`, section, n))
+	// The sign-in has ended once the start page shows its data.
+	b.Until("the start page", roomData, time.Minute)
+	d := demoBrowser{b, address}
+	for _, p := range demoPages {
+		if p.check != nil {
+			p.check(d)
+		}
 	}
-	rows("needs", 5)
-	rows("running", 3)
-	rows("waiting", 5)
-	b.Expect("blocked issues", `document.querySelector('#waiting-list').textContent.replace(/\s+/g, ' ').includes('Waits for #111.')`)
-	b.Expect("workers that are not silent", `document.querySelectorAll('app-workers li').length === 2
-		&& document.querySelector('app-workers .silent') === null`)
-	b.Until("the figures of today", `(() => {
-		const figures = Object.fromEntries([...document.querySelectorAll('app-today > dl > dt')]
-			.map((n) => [n.textContent.trim(), n.nextElementSibling.textContent.trim()]));
-		return figures['Merged'] === '4' && figures['Merged by hand'] === '1' && figures['Handed over'] === '3' && ['Accepted to merged', 'Waited for start', 'Start to merged']
-			.every((name) => name in figures && figures[name] !== 'missing');
-	})()`, 30*time.Second)
-	b.Screenshot("demo-control-room.png")
-
-	open := func(path, what, script string) {
-		b.Call("Page.navigate", map[string]any{"url": address + path})
-		b.Until(what, script, time.Minute)
-		b.Screenshot("demo-" + strings.ReplaceAll(strings.Trim(path, "/"), "/", "-") + ".png")
-	}
-	open("/board", "the board", `document.querySelectorAll('app-board li').length === 8
-		&& document.querySelector('app-board').textContent.includes('Merged items: 5')`)
-	open("/releases", "the releases", `document.querySelectorAll('app-releases-page [data-repo]').length === 2
-		&& document.querySelectorAll('app-releases-page .command').length === 2
-		&& document.querySelector('app-releases-page').textContent.includes('Waiting for approval')
-		&& document.querySelector('app-releases-page').textContent.includes('Open release: none')`)
-	open("/intake", "the intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2
-		&& document.querySelectorAll('app-intake-page [data-issue]').length === 4
-		&& document.querySelectorAll('app-intake-page .command').length === 2`)
-	open("/workers", "the workers", `document.querySelectorAll('app-workers-page .cards > li').length === 2
-		&& document.querySelectorAll('app-workers-page .worktrees li').length === 2
-		&& document.querySelectorAll('app-workers-page .worktrees hx-tag').length === 1
-		&& document.querySelector('app-workers-page .worktrees').textContent.includes('Safe to remove: merged')
-		&& document.querySelectorAll('app-workers-page .cards > li hx-tag').length === 3`)
-	open("/tasks", "the tasks", `document.querySelectorAll('app-tasks-page li[data-task]').length === 3`)
-	open("/items/acme/shop/103", "an item a person merged",
-		`document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`)
-	open("/items/acme/mobile/41", "the page of an item", `document.querySelectorAll('app-item [data-entry]').length > 3`)
 
 	screenshots(t, env, image, id)
 

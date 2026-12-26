@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,7 +53,8 @@ type Browser struct {
 	session string
 	// open are the requests of the page without an end, by their id.
 	open map[string]request
-	// failed names the last requests that ended with an error, and why.
+	// failed names the last requests that ended with an error of Chrome or
+	// were answered with one of HTTP, and why.
 	failed []string
 }
 
@@ -72,6 +74,30 @@ type networkEvent struct {
 		URL    string `json:"url"`
 	} `json:"request"`
 	ErrorText string `json:"errorText"`
+	Response  struct {
+		Status int `json:"status"`
+	} `json:"response"`
+}
+
+// stamp is how the time of a request is written.
+const stamp = "15:04:05.000"
+
+// address is the URL without what may hold a secret: the query (that of a
+// sign-in has its code), the fragment and a user with a password.
+func address(raw string) string {
+	raw, _, _ = strings.Cut(raw, "?")
+	raw, _, _ = strings.Cut(raw, "#")
+	if u, err := url.Parse(raw); err == nil && u.User != nil {
+		u.User = nil
+		return u.String()
+	}
+	return raw
+}
+
+// fail keeps a failed request, the last 20 of them.
+func (b *Browser) fail(what, why string) {
+	b.failed = append(b.failed, time.Now().UTC().Format(stamp)+" "+what+": "+why)
+	b.failed = b.failed[max(0, len(b.failed)-20):]
 }
 
 // follow keeps the open requests from the events that come between the answers.
@@ -92,26 +118,26 @@ func (b *Browser) follow(method string, params json.RawMessage) {
 		if event.Type == "Document" {
 			clear(b.open)
 		}
-		// Without the query: that of a sign-in has its code.
-		where, _, _ := strings.Cut(event.Request.URL, "?")
-		b.open[event.RequestID] = request{what: event.Request.Method + " " + where, at: time.Now()}
+		b.open[event.RequestID] = request{what: event.Request.Method + " " + address(event.Request.URL), at: time.Now()}
 	case "Network.responseReceived":
 		if r, ok := b.open[event.RequestID]; ok {
 			r.answered = true
 			b.open[event.RequestID] = r
+			if event.Response.Status >= 400 {
+				b.fail(r.what, fmt.Sprintf("HTTP %d", event.Response.Status))
+			}
 		}
 	case "Network.loadingFailed":
-		b.failed = append(b.failed, time.Now().UTC().Format("15:04:05.000 ")+b.open[event.RequestID].what+": "+event.ErrorText)
-		b.failed = b.failed[max(0, len(b.failed)-20):]
+		b.fail(b.open[event.RequestID].what, event.ErrorText)
 		delete(b.open, event.RequestID)
 	case "Network.loadingFinished":
 		delete(b.open, event.RequestID)
 	}
 }
 
-// openRequests names the requests without an end, the oldest first, and the
-// last ones that failed.
-func (b *Browser) openRequests() string {
+// Requests names the requests without an end, the oldest first, and the last
+// ones that failed, each with its time in UTC.
+func (b *Browser) Requests() string {
 	open := slices.SortedFunc(maps.Values(b.open), func(x, y request) int { return x.at.Compare(y.at) })
 	lines := []string{fmt.Sprintf("%d requests without an end", len(open))}
 	for _, r := range open {
@@ -119,7 +145,7 @@ func (b *Browser) openRequests() string {
 		if r.answered {
 			state = "answered, still open"
 		}
-		lines = append(lines, fmt.Sprintf("%s: %s for %s", r.what, state, time.Since(r.at).Round(time.Millisecond)))
+		lines = append(lines, fmt.Sprintf("%s %s: %s for %s", r.at.UTC().Format(stamp), r.what, state, time.Since(r.at).Round(time.Millisecond)))
 	}
 	lines = append(lines, fmt.Sprintf("%d failed requests", len(b.failed)))
 	return strings.Join(append(lines, b.failed...), "\n")
@@ -278,6 +304,23 @@ func (b *Browser) Eval(script string) {
 	}
 }
 
+// Do is Eval for a script that holds a secret: a failure names what was done
+// and not the script.
+func (b *Browser) Do(what, script string) {
+	b.t.Helper()
+	if _, err := b.Evaluate(script); err != nil {
+		b.t.Fatalf("%s: %v", what, err)
+	}
+}
+
+// Page is the address of the page, without what may hold a secret, and the
+// start of its text.
+func (b *Browser) Page() any {
+	b.t.Helper()
+	page, _ := b.Evaluate(`location.href.split(/[?#]/)[0] + '\n' + document.body.innerText.slice(0, 2000)`)
+	return page
+}
+
 // Until waits for the script to be true, two frames of the page after it.
 func (b *Browser) Until(what, script string, within time.Duration) {
 	b.t.Helper()
@@ -288,8 +331,9 @@ func (b *Browser) Until(what, script string, within time.Duration) {
 			return
 		}
 		if time.Now().After(deadline) {
-			page, _ := b.Evaluate(`location.href + '\n' + document.body.innerText.slice(0, 2000)`)
-			b.t.Fatalf("%s: not after %s (%v)\n%v\n%s", what, within, err, page, b.openRequests())
+			page := b.Page()
+			// The cause last: a reader of the end of the output sees it.
+			b.t.Fatalf("%s\n%v\n%s: not after %s (%v)", b.Requests(), page, what, within, err)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

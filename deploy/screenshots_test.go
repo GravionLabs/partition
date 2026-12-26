@@ -2,9 +2,12 @@ package deploy
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -52,7 +55,8 @@ const pageState = `(() => {
 })()`
 
 // waitFor waits until the page is ready, two frames after it, and says what
-// error it shows instead.
+// error it shows instead. Its error names the requests of the browser first and
+// ends with the cause, which the end of the output of a run is to show.
 func waitFor(b *browsertest.Browser, data string, within time.Duration) error {
 	deadline := time.Now().Add(within)
 	for ready := 0; ; time.Sleep(50 * time.Millisecond) {
@@ -67,12 +71,12 @@ func waitFor(b *browsertest.Browser, data string, within time.Duration) error {
 			}
 			continue
 		case err == nil && text != "":
-			return fmt.Errorf("the page shows an %s", text)
+			return fmt.Errorf("%s\nthe page shows an %s", b.Requests(), text)
 		}
 		ready = 0
 		if time.Now().After(deadline) {
-			page, _ := b.Evaluate(`location.href + '\n' + document.body.innerText.slice(0, 2000)`)
-			return fmt.Errorf("not ready after %s (%v)\n%v", within, err, page)
+			page := b.Page()
+			return fmt.Errorf("%s\n%v\nnot ready after %s (%v)", b.Requests(), page, within, err)
 		}
 	}
 }
@@ -131,62 +135,6 @@ func viewport(b *browsertest.Browser, width, height int) {
 		"width": width, "height": height, "deviceScaleFactor": pictureScale, "mobile": false})
 }
 
-// What says that a page shows its data.
-const (
-	roomData = `document.querySelectorAll('app-rows li > a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
-	// The marks are done once the person and the settings are read.
-	emptyData      = `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`
-	boardData      = `document.querySelectorAll('app-board a').length > 0`
-	itemsData      = `document.querySelectorAll('app-items-page [data-item]').length > 3`
-	itemData       = `document.querySelectorAll('app-item [data-entry]').length > 3`
-	intakeData     = `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`
-	openIssuesData = `document.querySelector('app-open-issues [data-open]') !== null`
-	// The dialog is opened as soon as its button is there, once.
-	handoverData = `(document.querySelector('[role="dialog"]') ? document.querySelector('[role="dialog"] pre') !== null : (document.querySelector('app-open-issues button.hand-over')?.click(), false))`
-	// The diagram is behind a tab, which is opened as soon as it is there. A
-	// narrow page has neither: the app draws the diagram from 48rem on.
-	flowData = `(!matchMedia('(min-width: 48rem)').matches || document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null || (document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`
-	// The commands come with the state, the repository without an open release with the settings.
-	releasesData = `document.querySelectorAll('app-releases-page [data-repo]').length === 2 && document.querySelector('app-releases-page .command') !== null`
-	// The diagram is drawn and a route is named once the flows are read.
-	flowsData = `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null && document.querySelector('app-flow-page .route') !== null`
-	// The link to the settings comes with the answer of who is signed in.
-	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
-	tasksData   = `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`
-	// The sections of the report and the charts are read apart.
-	dashboardData       = `document.querySelectorAll('app-dashboard-page hx-stat-card').length > 3 && document.querySelectorAll('app-dashboard-page app-figure-section').length === 3 && document.querySelector('app-dashboard-page app-release-section li') !== null && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
-	flowListData        = `document.querySelectorAll('app-flows-page li[data-flow]').length > 0`
-	settingsWorkersData = `document.querySelector('app-settings-page app-worker-table tbody tr') !== null`
-)
-
-// picturePages are the pages scripts/screenshots.sh takes; it names them too.
-// Every route of the web app has one of them.
-var picturePages = []struct {
-	name, path, data string
-}{
-	{"control-room", "/", roomData},
-	{"control-room-empty", "/?empty=1", emptyData},
-	{"first-steps", "/first-steps", emptyData},
-	{"board", "/board", boardData},
-	{"items", "/items", itemsData},
-	{"releases", "/releases", releasesData},
-	{"intake", "/intake", intakeData},
-	{"intake-open", "/intake?repo=acme%2Fshop", openIssuesData},
-	{"intake-handover", "/intake?repo=acme%2Fshop", handoverData},
-	{"flow-list", "/flows", flowListData},
-	{"flows", "/flows/default", flowsData},
-	{"workers", "/workers", workersData},
-	{"tasks", "/tasks", tasksData},
-	{"dashboard", "/dashboard", dashboardData},
-	{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`},
-	{"settings-workers", "/settings/all-workers", settingsWorkersData},
-	{"settings-worker", "/settings/workers/demo/atlas/schedule", `document.querySelector('app-worker-slots .heartbeat app-ago') !== null`},
-	{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`},
-	{"item-flow", "/items/acme/mobile/44", itemData + " && " + flowData},
-	{"item-merged-by-person", "/items/acme/shop/103",
-		itemData + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`},
-}
-
 // picture is one file to take.
 type picture struct {
 	file, path, data, theme string
@@ -197,7 +145,7 @@ type picture struct {
 // each theme and width, a theme after the other.
 func picturesOf(names []string) ([]picture, error) {
 	known := map[string]bool{}
-	for _, p := range picturePages {
+	for _, p := range picturePages() {
 		known[p.name] = true
 	}
 	for _, name := range names {
@@ -207,7 +155,7 @@ func picturesOf(names []string) ([]picture, error) {
 	}
 	var pictures []picture
 	for _, theme := range []string{"light", "dark"} {
-		for _, p := range picturePages {
+		for _, p := range picturePages() {
 			if len(names) > 0 && !slices.Contains(names, p.name) {
 				continue
 			}
@@ -259,7 +207,7 @@ func TestTakeScreenshots(t *testing.T) {
 		b.Until(p.file, fmt.Sprintf(`location.pathname + location.search === '%s' && window.__pending !== undefined && document.readyState === 'complete'`, p.path), time.Minute)
 		data := fmt.Sprintf(`document.documentElement.classList.contains('app-dark') === %t && %s`, p.theme == "dark", p.data)
 		if err := waitFor(b, data, time.Minute); err != nil {
-			t.Fatalf("%s: %v", p.file, err)
+			t.Fatalf("%v\n%s: no picture", err, p.file)
 		}
 		height, err := b.Evaluate(fullHeight)
 		if err != nil {
@@ -268,7 +216,7 @@ func TestTakeScreenshots(t *testing.T) {
 		if full, ok := height.(float64); ok && int(full) > pictureHeight {
 			viewport(b, p.width, int(full))
 			if err := waitFor(b, data, time.Minute); err != nil {
-				t.Fatalf("%s: %v", p.file, err)
+				t.Fatalf("%v\n%s: no picture", err, p.file)
 			}
 		}
 		shot, err := shrink(b.Capture())
@@ -363,6 +311,54 @@ func TestPictureWaitsForDataAndRefusesAnError(t *testing.T) {
 			t.Errorf("%s: %v", body, err)
 		}
 	}
+}
+
+// The error of a wait holds the failed and the open requests of the browser
+// with their times, and no query.
+func TestAFailedWaitNamesTheRequests(t *testing.T) {
+	released := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/open":
+			<-released
+		case "/lost":
+			// The connection ends without an answer.
+			panic(http.ErrAbortHandler)
+		case "/bad":
+			w.WriteHeader(http.StatusBadGateway)
+		default:
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<body><p>here</p></body>`)
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(released) })
+	b := browsertest.Start(t, browsertest.Chrome(t))
+	b.Call("Page.navigate", map[string]any{"url": server.URL + "/?code=hunter2"})
+	b.Until("the page", `document.readyState === 'complete' && document.querySelector('p') !== null`, time.Minute)
+	b.Eval(`window.__pending = 0; fetch('/open?token=hunter3'); void 0`)
+	if _, err := b.Await(`Promise.allSettled([fetch('/lost?token=hunter4'), fetch('/bad?token=hunter5')]).then(() => true)`); err != nil {
+		t.Fatal(err)
+	}
+	check := func(cause string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatalf("%s: no error", cause)
+		}
+		got := err.Error()
+		at := `\n\d\d:\d\d:\d\d\.\d{3} GET ` + regexp.QuoteMeta(server.URL)
+		for _, want := range []string{at + `/open: no answer for `, at + `/lost: net::ERR_\w+`, at + `/bad: HTTP 502`, cause + `[^\n]*$`} {
+			if !regexp.MustCompile(want).MatchString(got) {
+				t.Errorf("no %s in %s", want, got)
+			}
+		}
+		if strings.Contains(got, "hunter") {
+			t.Errorf("a secret: %s", got)
+		}
+	}
+	check("not ready after ", waitFor(b, `false`, 200*time.Millisecond))
+	b.Eval(`document.body.innerHTML = '<app-gate><h1>The dispatcher cannot be reached</h1></app-gate>'`)
+	check("the page shows an error: The dispatcher cannot be reached", waitFor(b, `false`, time.Minute))
 }
 
 // A page goes by the clock of the machine until it reads the API, and then by
