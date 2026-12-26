@@ -1415,11 +1415,12 @@ The dispatcher also starts three kinds by itself, on a rhythm a person set per r
 The checks of this repository are one script, for a person, a session and CI:
 
 ```sh
-scripts/verify.sh --changed     # what your change reaches; run it before a commit
-scripts/verify.sh               # everything, with PARTITION_TEST_FULL=1
+scripts/verify.sh --changed --local   # the gate of a session: what your change touches
+scripts/verify.sh --changed           # everything your change reaches, as CI runs it
+scripts/verify.sh                     # everything, with PARTITION_TEST_FULL=1
 ```
 
-Both run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and the job `verify` of CI 45.
+All of them run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and the job `verify` of CI 45.
 
 ### Heavy tests take turns
 
@@ -1432,6 +1433,16 @@ The heavy tests of `deploy` start containers and a browser and load a machine fo
 The others wait and say for whom: the test or script, its process and its directory. A test gives up with that name before the time limit of `go test` would end it (15 minutes before for the demo test, 5 for the image test, at most half of what is left); the script waits until it is its turn. All other tests run beside them. The turn is a lock of the kernel on `/tmp/partition-deploy.lock`, so it is free again when its holder ends or dies; the file stays and need not be removed.
 
 `--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet` and `gofmt` always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
+
+A session runs `--changed --local`, the gate [`.agents/config.json`](../.agents/config.json) names. It takes the same difference and leaves what a change only reaches indirectly to the checks of the pull request:
+
+| A package or test that | With `--local` |
+| :--- | :--- |
+| is reached only through the web app embedded in `internal/web` | runs only its tests that use the app or a browser, listed under `apps` in `changed-paths.json`; a package without such a test does not run |
+| is `deploy` or `scripts`, reached only because its tests start the binary | does not run; it runs when a file of its own, one a rule names for it, or a package it imports changed |
+| is reached only by `*.spec.ts` files or `web/src/testing/` | does not run; lint and tests of `web/` run, and the Go tests a rule names for these files |
+
+A changed Go file still tests its package and every package that depends on it, and in doubt everything runs. The output names what is left to the checks and why. A test of `scripts/select` fails when a test uses the app or a browser and `apps` does not name it. CI does not use `--local`, so nothing is merged without the full selection; what only it finds shows as a red check on the pull request. To go back, name `scripts/verify.sh --changed` as the gate.
 
 In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a pull request into `main`, for a [release](#releases) and for a [candidate](#a-release-candidate). The check is named `verify` in every case.
 
