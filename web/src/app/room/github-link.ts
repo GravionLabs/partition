@@ -2,6 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { HxButton } from '@gravionlabs/helix-ui';
 import { issue } from './view';
 
+/** What the link to the issue on GitHub is called. */
+export const githubName = (repo: string, number: number) =>
+  `${repo} #${number} on GitHub (opens in a new tab)`;
+
 /** The small link from an item to its issue on GitHub, beside the link to its page. */
 @Component({
   selector: 'app-github-link',
@@ -28,7 +32,5 @@ export class GitHubLink {
   readonly number = input.required<number>();
 
   protected readonly href = computed(() => issue(this.repo(), this.number()));
-  protected readonly name = computed(
-    () => `${this.repo()} #${this.number()} on GitHub (opens in a new tab)`,
-  );
+  protected readonly name = computed(() => githubName(this.repo(), this.number()));
 }

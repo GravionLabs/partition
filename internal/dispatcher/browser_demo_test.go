@@ -336,9 +336,9 @@ const keyboard = `(() => {
 	// what was there before by 3 to 1 (WCAG 2.2, 2.4.13). A fainter change, such
 	// as a border that turns from one gray into another, is not seen.
 	const seen = (focused, rest) => [...focused].some(([at, now]) => contrast(now.rgb, rest.get(at)?.rgb ?? now.under) >= 3);
-	// Of a group that the arrows move in, such as tabs or a tree, Tab reaches one.
-	const member = '[role=tab], [role=radio], [role=menuitem], [role=treeitem], input[type=radio]';
-	const group = (n) => n.closest(member) && (n.closest('[role=tablist], [role=radiogroup], [role=menu], [role=tree], fieldset') ||
+	// Of a group that the arrows move in, such as tabs, a tree or a list of the library, Tab reaches one.
+	const member = '[role=tab], [role=radio], [role=menuitem], [role=treeitem], input[type=radio], .hx-list-row';
+	const group = (n) => n.closest(member) && (n.closest('[role=tablist], [role=radiogroup], [role=menu], [role=tree], hx-list, fieldset') ||
 		(n.matches('input[type=radio][name]') ? n.name : null));
 	let wanted = [];
 	const reached = new Set();
@@ -459,6 +459,21 @@ func TestEveryControlIsReachedWithTheKeyboard(t *testing.T) {
 					for range int(n) {
 						b.Press(arrow.key, arrow.code)
 						// Two frames on, as after Tab.
+						if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				// The action of a row of a list, such as a link to GitHub, is reached from its row.
+				if _, err := b.Evaluate(fmt.Sprintf(`window.kb.enter(%d)`, group)); err != nil {
+					t.Fatal(err)
+				}
+				for range int(n) {
+					for _, arrow := range []struct {
+						key  string
+						code int
+					}{{"ArrowRight", 39}, {"ArrowLeft", 37}, {"ArrowDown", 40}} {
+						b.Press(arrow.key, arrow.code)
 						if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
 							t.Fatal(err)
 						}

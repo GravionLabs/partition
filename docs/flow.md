@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v13, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v14, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -62,7 +62,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v13; v1 to v12 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v14; v1 to v13 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7), `item.paths_allowed` (v14) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 <!-- flow-diagram: default -->
 ```mermaid
@@ -118,6 +118,7 @@ stateDiagram-v2
 | `merge` | `checks` | accepted again while a merge was in flight, review is off |
 | `implement` (session) | `implement` (session) | the result names no reproduction of the bug: one more session is told what is missing |
 | `implement` (session) | `merged` (end) | a person merged the pull request |
+| `handover` (person) | `merge` | an admin allows the protected paths that kept the approved head from being merged |
 <!-- /flow-diagram: default -->
 
 | Step | Event | Next |
@@ -145,6 +146,7 @@ stateDiagram-v2
 | `merge` | `item.merge_refused`: a red check, and the checks of the base are red too | v4: `merge`, waiting for the base; a `timer` named `base` five minutes later asks for the merge again, see below. v5 repairs first. Before v4 `handover` |
 | `merge` | `item.merge_refused`: it changes files below `.github/workflows/` | `handover` at once in every version, without a session, also none of `repair`; a person merges it, see [the reaction loop](#the-reaction-loop) |
 | `merge` | `item.merge_refused`: it changes a [protected path](#protected-paths) that the accepted text does not cover (v12) | `handover` at once, without a session; a person merges it, see [protected paths](#protected-paths) |
+| `handover` | `item.paths_allowed`, after that refusal, while the head is still the approved one (v14) | `merge`, without another review; see [the permission](#the-permission-for-one-issue) |
 | `merge` | `item.merge_refused`: the checks still run | `merge`, waiting; the `checks` timer starts unless it runs already |
 | `merge` | `timer.fired` of `checks`, the checks not completed | one last `merge`; still running then gives `handover` |
 | `merge` | `item.merge_failed` | a `timer` named `merge_retry` one minute later, which asks for the merge again; the failure numbered `merge_attempts` gives `handover` |
@@ -275,6 +277,17 @@ From v12 on the dispatcher leaves some merges of its own repository to a person,
 - **Never merged**, whatever the line says, in partition's repository: workflow files, `docs/adr/`, the file of the list and `scripts/verify.sh`. A configured path of another repository is merged when the line covers it.
 - **The files** are read right before the merge, after the check for [workflow files](github-app.md#workflow-files) and from the same pages of GitHub. A renamed file counts with both paths. When the list cannot be read, nothing is merged and the merge is asked for again like a failed call; a list GitHub cuts off goes to a person.
 - **The handover** has the code `protected_path` and names up to ten of the paths ([what to do](handover.md#protected_path)). Once a person has merged the pull request, the item ends as `merged`.
+
+#### The permission for one issue
+
+An admin may allow one issue of partition's repository every protected path ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md#protected-paths)), on the [page of its item](web-app.md#allow-protected-paths) and nowhere else: sessions run with the login of the owner, so a label, a comment or a command proves nothing.
+
+- **When.** From the acceptance on until the merge, so before the work is done or after a handover for a protected path. The dispatcher asks for it right before the merge, for items of every version.
+- **What it changes.** Protected paths the `Touches:` line does not name are merged, also configured ones. The gates, the review and the pictures stay as they are.
+- **What stays with a person:** the paths under "Never merged" above.
+- **When it ends.** It holds for the text that was accepted, by its SHA-256. When another text is accepted it is over, also when the first text comes back. An admin can take it back until the merge.
+- **After a handover** for a protected path an item from v14 on goes on with the merge, without another review, when the head is still the approved one. Else, and on an earlier version, [give the item back](handover.md#protected_path): it is reviewed again.
+- **What is recorded.** `item.paths_allowed` and `item.paths_disallowed` say who, when and for which text. `item.merge_done` lists the paths in `allowed_paths`; the page of the item and `partition item show` show them, and the [report](report.md) counts these merges.
 
 The merge of the solution of a [conflicting release pull request](#a-conflicting-release-pull-request) and that of a [release](#releases) are of no item and no accepted text; the rule does not hold for them.
 
