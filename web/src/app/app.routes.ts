@@ -1,7 +1,6 @@
 import { RouterStateSnapshot, Routes, UrlSegment } from '@angular/router';
 import { dropItemsChoice } from './items/choice';
 import { PauseFrame } from './pause/pause-frame';
-import { ControlRoom } from './room/control-room';
 // Its type only: the code of the settings is loaded with its page.
 import type { SettingsPage } from './settings/settings-page';
 
@@ -40,8 +39,17 @@ export const routes: Routes = [
     component: PauseFrame,
     canActivateChild: [dropItemsChoice],
     children: [
-      { path: '', component: ControlRoom, title: 'Control room' },
-      // Every other page loads its code when it is opened; PageLoad says so.
+      // Every page loads its code when it is opened; PageLoad says so.
+      {
+        path: '',
+        loadComponent: () => import('./room/control-room').then((m) => m.ControlRoom),
+        title: 'Control room',
+      },
+      {
+        path: 'first-steps',
+        loadComponent: () => import('./room/first-steps').then((m) => m.FirstSteps),
+        title: 'First steps',
+      },
       {
         path: 'board',
         loadComponent: () => import('./room/board').then((m) => m.Board),

@@ -53,11 +53,11 @@ scripts/screenshots.sh                   # all pages
 scripts/screenshots.sh board settings    # these pages only
 ```
 
-The pages are `control-room`, `board`, `items`, `releases`, `intake`, `flow-list`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`; together they cover every route of the web app, which a test checks. Each is taken light and dark, at 1280 and at 400 pixels, at twice the density. Below 48rem an item has no flow diagram, so the narrow pictures of `item-flow` show its timeline. With names, the script takes each named page and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
+The pages are `control-room`, `control-room-empty`, `first-steps`, `board`, `items`, `releases`, `intake`, `flow-list`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`; together they cover every route of the web app, which a test checks. Each is taken light and dark, at 1280 and at 400 pixels, at twice the density. Below 48rem an item has no flow diagram, so the narrow pictures of `item-flow` show its timeline. With names, the script takes each named page and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages and removes that project again. `control-room-empty` is the control room of an instance that is new: the demo is filled, so the browser empties what that page reads. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
-The locale is `en-US`, the time zone UTC and the clock of the demo and of its pages is fixed (`PARTITION_DEMO_CLOCK`, [variables](environment.md)), so two runs show the same times. No gate compares pictures.
+The locale is `en-US`, so every picture has the [regional format](web-app.md#web-app) of the United States, the time zone UTC and the clock of the demo and of its pages is fixed (`PARTITION_DEMO_CLOCK`, [variables](environment.md)), so two runs show the same times. No gate compares pictures.
 
 After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered, look at their pictures and show them in the pull request, but commit none: push them to the branch `partition/pictures` of the repository and link them by the name of that branch, as `https://github.com/GravionLabs/partition/blob/partition/pictures/<issue>/<file>.png?raw=true` ([steps](../.agents/skills/web-page/SKILL.md)).
 
@@ -216,6 +216,8 @@ partition settings repo on acme/shop --by alice
 
 A repository starts switched off and is switched on once its user has the grant; its keys and the labels are in [configuration.md](configuration.md#repositories-and-labels). Once the app is configured ([step 4](#4-configuration)), [check the repository](#check-a-repository) before you switch it on, or any repository you add later.
 
+Look at **Automatically delete head branches** in the settings of the repository on GitHub (`delete_branch_on_merge`). With it on, a base that is not the default branch, such as `release/next`, is deleted when its release pull request is merged, also against a ruleset when an admin merges, and partition cannot read it then. Switch it off; [the check](#check-a-repository) warns about it.
+
 The subshell with `umask 077` creates each token file at mode 0600 from the start, so no other user can read it, not even for a moment.
 
 `partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `laptop.token` to `laptop` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
@@ -320,6 +322,7 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 | :-- | :-- |
 | the accept label and the labels partition writes exist | those of the switched-on features, and `partition:proposal` always, since learn tasks write it; the old name of a label counts while its [changeover](configuration.md#the-old-names-of-the-labels) has not ended |
 | the head of the base has a check run or commit status | a pull request without any check is never merged ([gates](flow.md#gates)) |
+| the base branch is not deleted on merge | `yes` when the base is the default branch or the repository does not delete head branches on merge (`delete_branch_on_merge`), `unknown` when GitHub does not name the setting, as to an app without Contents: write |
 | `AGENTS.md` is at the root of the base and names a gate | a session is told to run the gate that file names. The check is about form: a line with the word "gate" and a command in backticks; without such a line the answer is `unknown` |
 
 What it sends to GitHub is in [github-app.md](github-app.md#check-a-repository).
@@ -1061,14 +1064,33 @@ Each figure says what it counts and whether it is better or worse than in the pe
 
 Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
 
+### Open the logs of an item
+
+With [`web.log_viewer_url`](configuration.md#web-app), the address of the pages of the [log viewer](#logs-seq-on-server) (`https://<server name>:8444`, not that of `--logs-url`), the page of an item has **Open logs** for the item and for each session in its timeline. Each opens the viewer in a new tab with the [search for that item or session](#search-for-one-item): `item = 'acme/shop#147'` or `job = 'job-17'`. The viewer asks for its own login: the sign-in of the web app does not reach it. Without the key there is no link. A search finds what the viewer holds, which needs the [log lines sent to it](#send-the-log-lines).
+
 ### Help in the web app
 
-- **Your name in the top bar** is a button. It opens a panel with your name, the user of partition your account is linked to, each of your roles with a line on what it may do, and **Sign out**. Without a role it says that you only see what is yours. Until the dispatcher has answered who you are, the panel has the name and **Sign out**. Enter and Space open it with the focus on your name, and Escape closes it and gives the focus back to the button.
+- **Your name in the top bar** is a button. It opens a panel with your name, the user of partition your account is linked to, each of your roles with a line on what it may do, the [**Regional format**](web-app.md#web-app) of dates, times, numbers and amounts, and **Sign out**. Without a role it says that you only see what is yours. Until the dispatcher has answered who you are, the panel has the name, the regional format and **Sign out**. Enter and Space open it with the focus on your name, and Escape closes it and gives the focus back to the button.
 - **A document the app names** is a link to its page of the documentation, which opens in a new tab.
 - **What can I do?** of a handover, under **Needs you** and on the page of the item, opens the section of [the guide](handover.md#reasons-by-code) for its code. A handover without a code, such as one recorded before there were codes, leads to the top of the guide.
-- **Help** in the navigation opens the documentation in a new tab.
+- **Help** in the navigation has two entries: **Documentation** opens the documentation in a new tab, and **First steps** opens the [checklist](#first-steps).
 
-The documentation is the public site. [`web.docs_url`](configuration.md#web-app) points the links elsewhere, such as for an instance without internet access, and an empty value switches them off: then the names stay as text, and **What can I do?** and **Help** are not there.
+The documentation is the public site. [`web.docs_url`](configuration.md#web-app) points the links elsewhere, such as for an instance without internet access, and an empty value switches them off: then the names stay as text, and **What can I do?** and **Documentation** are not there.
+
+### First steps
+
+While the instance shows you no item, the control room is a checklist of the steps to the first delivery; [what needs you](web-app.md#what-needs-you) stands above it when there is a row. It goes with the first item, without a reload, and **First steps** under **Help** in the navigation (`/first-steps`) opens it again. Each step is **Done**, **Not done** or **The app cannot see this**, each with an icon, and the first one that is not done is highlighted; a step the app cannot see is never done and does not hold the highlight. Each links to the page of the settings or the section of this guide that completes it, and says who can do it when your role does not.
+
+| Step | Done when |
+| :-- | :-- |
+| A worker was seen | the state has a time at which one of your workers was seen |
+| A repository is added and switched on | one of the repositories you are shown is on |
+| Its user may work on it | never: the app cannot see the grant; the step names [the command](#take-a-right-away) |
+| The GitHub App reaches it | the app lists a repository that is on, or, while none is, one that is added; only an admin is shown this, and an instance without a GitHub App says so |
+| The accept label exists | never: the app has the name of the label, not whether GitHub has it |
+| An issue is ready | there is an item, or an issue that waits for a blocker |
+
+The list of the GitHub App is asked for once, when the checklist opens.
 
 ## Certificates for browsers
 

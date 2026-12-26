@@ -55,7 +55,8 @@ async function render(snapshot: ReadState, path = '/'): Promise<void> {
   element = fixture.nativeElement as HTMLElement;
   // Focus needs the element in the page.
   document.body.append(element);
-  void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
 }
 
@@ -223,7 +224,7 @@ describe('ControlRoom', () => {
     const age = row(2).querySelector('app-ago time')!;
     expect(age.getAttribute('datetime')).toBe('2026-12-22T07:00:00Z');
     expect(age.querySelector('[aria-hidden="true"]')!.textContent).toBe('3 h ago');
-    expect(age.querySelector('.read')!.textContent).toContain('3 h ago, 22.12.2026');
+    expect(age.querySelector('.read')!.textContent).toContain('3 h ago, 12/22/2026');
   });
 
   it('opens a handed-over item in poimen from its row, without writing anything', async () => {
@@ -537,7 +538,7 @@ describe('ControlRoom', () => {
   it('shows the rows of the instance also when nothing else is there', async () => {
     await render(state(1, { cost_limit: instance().cost_limit }));
 
-    expect(text()).not.toContain('Nothing here yet');
+    expect(element.querySelector('app-checklist')).not.toBeNull();
     expect(section('needs')).toContain('The cost limit of the day is reached');
   });
 
@@ -746,7 +747,7 @@ describe('ControlRoom', () => {
       expect(costBlock()).toContain(`$${spent.toFixed(2)} of $10.00`);
       expect(costBlock()).toContain(words);
       expect(costBlock()).toContain(sessions);
-      expect(costBlock()).toContain('All repositories, 22.12.2026 in Europe/Berlin');
+      expect(costBlock()).toContain('All repositories, 12/22/2026 in Europe/Berlin');
       expect(
         element.querySelector('app-day-cost [role="progressbar"]')!.getAttribute('aria-valuenow'),
       ).toBe(share);

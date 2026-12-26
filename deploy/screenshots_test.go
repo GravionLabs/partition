@@ -83,6 +83,27 @@ const fullHeight = `Math.ceil(Math.max(document.documentElement.scrollHeight,
 		.filter((n) => ['auto', 'scroll'].includes(getComputedStyle(n).overflowY) && n.clientHeight > 0)
 		.map((n) => innerHeight + n.scrollHeight - n.clientHeight)))`
 
+// emptyInstance makes the page of the address ?empty=1 that of an instance that
+// is new: the demo is filled, so the state and the settings it reads are emptied
+// in the browser.
+const emptyInstance = `(() => {
+	const fetch = window.fetch;
+	window.fetch = async (input, init) => {
+		// Asked at the read: a sign-in loads the page under another address first.
+		const emptied = new URLSearchParams(location.search).has('empty');
+		const response = await fetch.call(window, input, init);
+		const path = new URL(input instanceof Request ? input.url : input, location.href).pathname;
+		if (!emptied || !response.ok || (init?.method ?? 'GET') !== 'GET' || (path !== '/v1/state' && path !== '/v1/settings')) return response;
+		const body = await response.json();
+		const empty = path === '/v1/settings' ? { version: body.version, settings: [] } : {
+			version: body.version, position: body.position, read_at: body.read_at,
+			dispatcher_version: body.dispatcher_version,
+			workers: [], items: [], waiting_jobs: [], leases: [],
+		};
+		return new Response(JSON.stringify(empty), { status: response.status, headers: { 'Content-Type': 'application/json' } });
+	};
+})()`
+
 // What the pictures are taken with, so that the fields of the browser and the
 // day are the same on every machine.
 const (
@@ -99,7 +120,7 @@ func fixLocale(t *testing.T, b *browsertest.Browser) {
 		t.Fatal(err)
 	}
 	// What the browser writes itself follows the accepted language, such as the field for a date
-	// and time; the app has one format whatever it is.
+	// and time, and so does the regional format of the app, which is Automatic in a fresh browser.
 	b.Call("Network.setUserAgentOverride", map[string]any{"userAgent": agent, "acceptLanguage": pictureLocale})
 	b.Call("Emulation.setLocaleOverride", map[string]any{"locale": pictureLocale})
 	b.Call("Emulation.setTimezoneOverride", map[string]any{"timezoneId": pictureZone})
@@ -112,7 +133,9 @@ func viewport(b *browsertest.Browser, width, height int) {
 
 // What says that a page shows its data.
 const (
-	roomData   = `document.querySelectorAll('app-rows li > a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
+	roomData = `document.querySelectorAll('app-rows li > a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
+	// The marks are done once the person and the settings are read.
+	emptyData  = `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`
 	boardData  = `document.querySelectorAll('app-board a').length > 0`
 	itemsData  = `document.querySelectorAll('app-items-page [data-item]').length > 3`
 	itemData   = `document.querySelectorAll('app-item [data-entry]').length > 3`
@@ -139,6 +162,8 @@ var picturePages = []struct {
 	name, path, data string
 }{
 	{"control-room", "/", roomData},
+	{"control-room-empty", "/?empty=1", emptyData},
+	{"first-steps", "/first-steps", emptyData},
 	{"board", "/board", boardData},
 	{"items", "/items", itemsData},
 	{"releases", "/releases", releasesData},
@@ -210,6 +235,7 @@ func TestTakeScreenshots(t *testing.T) {
 	b := browsertest.StartFor(t, chrome, 25*time.Minute)
 	b.Call("Page.enable", map[string]any{})
 	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": countRequests})
+	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": emptyInstance})
 	b.Call("Emulation.setScrollbarsHidden", map[string]any{"hidden": true})
 	viewport(b, pictureWidth, pictureHeight)
 	fixLocale(t, b)
@@ -225,7 +251,7 @@ func TestTakeScreenshots(t *testing.T) {
 		viewport(b, p.width, pictureHeight)
 		b.Call("Page.navigate", map[string]any{"url": address + p.path})
 		// The page before is gone once the address and a new count are there.
-		b.Until(p.file, fmt.Sprintf(`location.pathname === '%s' && window.__pending !== undefined && document.readyState === 'complete'`, p.path), time.Minute)
+		b.Until(p.file, fmt.Sprintf(`location.pathname + location.search === '%s' && window.__pending !== undefined && document.readyState === 'complete'`, p.path), time.Minute)
 		data := fmt.Sprintf(`document.documentElement.classList.contains('app-dark') === %t && %s`, p.theme == "dark", p.data)
 		if err := waitFor(b, data, time.Minute); err != nil {
 			t.Fatalf("%s: %v", p.file, err)

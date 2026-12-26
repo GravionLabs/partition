@@ -309,6 +309,8 @@ describe('the priority of a blocked issue in the control room', () => {
     read_at: '2026-12-22T10:00:00Z',
     priority,
   });
+  // Without any item the control room is the checklist and has no list.
+  const merged = [item(1, 'merged')];
   const rows = () =>
     [...element.querySelectorAll('section[aria-labelledby="waiting"] li')].map(
       (li) => li.querySelector('.number')!.textContent,
@@ -316,7 +318,7 @@ describe('the priority of a blocked issue in the control room', () => {
 
   it('is set from the row, and the focus stays on the control while the row moves', async () => {
     dispatcher.priorities.push(answer('high', { number: 3, state: 'blocked' }));
-    await render(state(16, { blocked_issues: [blocked(2), blocked(3)] }), '/');
+    await render(state(16, { items: merged, blocked_issues: [blocked(2), blocked(3)] }), '/');
     expect(rows()).toEqual(['#2', '#3']);
 
     const second = () =>
@@ -325,7 +327,7 @@ describe('the priority of a blocked issue in the control room', () => {
       )!;
     const high = () =>
       [...second().querySelectorAll('button')].find((b) => b.textContent!.trim() === 'High')!;
-    dispatcher.snapshot = state(17, { blocked_issues: [blocked(2), blocked(3, 'high')] });
+    dispatcher.snapshot = state(17, { items: merged, blocked_issues: [blocked(2), blocked(3, 'high')] });
     high().focus();
     high().click();
     await settle(1);
@@ -338,7 +340,7 @@ describe('the priority of a blocked issue in the control room', () => {
 
   it('is only its value without a role', async () => {
     dispatcher.me = { user: 'alice', roles: [] };
-    await render(state(16, { blocked_issues: [blocked(2, 'low')] }), '/');
+    await render(state(16, { items: merged, blocked_issues: [blocked(2, 'low')] }), '/');
 
     expect(group()).toBeNull();
     expect(text()).toContain('Priority: Low');

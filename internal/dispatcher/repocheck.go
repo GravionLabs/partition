@@ -40,6 +40,7 @@ type RepositoryReader interface {
 	Installation(ctx context.Context, repo string) (github.Installation, error)
 	BranchHead(ctx context.Context, repo, branch string) (string, error)
 	Labels(ctx context.Context, repo string) ([]string, error)
+	MergeSettings(ctx context.Context, repo string) (github.MergeSettings, error)
 	CheckRunCount(ctx context.Context, repo, sha string) (int, error)
 	StatusCount(ctx context.Context, repo, sha string) (int, error)
 	File(ctx context.Context, repo, path, ref string) ([]byte, error)
@@ -70,6 +71,7 @@ const (
 	docLabels    = "issues.md#labels"
 	docChecks    = "flow.md#gates"
 	docAgentFile = "running.md#check-a-repository"
+	docDeleted   = "running.md#3-the-user-the-repository-and-the-tokens"
 )
 
 const workflowFolder = ".github/workflows/"
@@ -184,6 +186,7 @@ func CheckRepository(ctx context.Context, check RepositoryCheck) []RepositoryLin
 	l.labels()
 	l.checks(head, headWhy)
 	l.agents(head, headWhy)
+	l.baseKept()
 	return l.lines
 }
 
@@ -371,6 +374,35 @@ func candidateProblems(data []byte) []string {
 		problems = append(problems, "its run-name does not contain the input request")
 	}
 	return problems
+}
+
+// baseKept says whether a merge can delete the base: a repository that deletes
+// head branches on merge deletes a base other than the default branch with the
+// pull request from it.
+func (l *repositoryList) baseKept() {
+	name := "the base branch " + l.Repo.Base + " is not deleted on merge"
+	unknown := func(reason, do string) { l.line(false, name, CheckUnknown, reason, do, docDeleted) }
+	if l.why != "" {
+		unknown(l.why, "first give the app access")
+		return
+	}
+	settings, err := l.GitHub.MergeSettings(l.ctx, l.Repo.Repo)
+	on := settings.DeleteBranchOnMerge
+	switch {
+	case err != nil:
+		unknown(err.Error(), doRetry)
+	case l.Repo.Base == settings.DefaultBranch || on != nil && !*on:
+		l.line(false, name, CheckYes, "", "", "")
+	case on == nil:
+		unknown("GitHub does not name the setting delete_branch_on_merge",
+			"look at Automatically delete head branches in the settings of the repository")
+	case settings.DefaultBranch == "":
+		unknown("GitHub does not name the default branch", doRetry)
+	default:
+		l.line(false, name, CheckNo,
+			"the repository deletes head branches on merge (delete_branch_on_merge), so a merged pull request from the base, such as a release, deletes it, also against a ruleset when an admin merges",
+			"switch off Automatically delete head branches in the settings of the repository", docDeleted)
+	}
 }
 
 func (l *repositoryList) labels() {

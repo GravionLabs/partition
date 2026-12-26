@@ -1,3 +1,4 @@
+import { chooseRegion } from '../room/region';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Dispatcher, event, FakeSession, item, origin, state } from '../../testing/dispatcher';
@@ -81,7 +82,8 @@ async function render(snapshot: ReadState, path = '/'): Promise<void> {
   element = TestBed.createComponent(App).nativeElement as HTMLElement;
   // Focus needs the element in the page.
   document.body.append(element);
-  void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
 }
 
@@ -141,6 +143,7 @@ describe('Notifications', () => {
     TestBed.inject(Follower).stop();
     element.remove();
     vi.useRealTimers();
+    chooseRegion('auto');
     vi.restoreAllMocks();
   });
 
@@ -304,7 +307,7 @@ describe('Notifications', () => {
         },
       },
       'Cost limit: The cost limit of the day is reached',
-      'At least $21.00 of $20.00 on 22.12.2026 (UTC). No new session starts.',
+      'At least $21.00 of $20.00 on 12/22/2026 (UTC). No new session starts.',
     ],
     [
       'Refused setting',
@@ -341,6 +344,29 @@ describe('Notifications', () => {
     await read({ tasks: [{ ...task, overtaken_by: 2 }, { ...task, number: 3, dismissed_by: 'bob' }] });
 
     expect(shown()).toEqual([]);
+  });
+
+  it('writes a notification in the chosen region', async () => {
+    await render(state(10));
+    await switchOn();
+    visibility = 'hidden';
+    chooseRegion('de-DE');
+
+    await read({
+      cost_limit: {
+        day: '2026-12-22',
+        time_zone: 'UTC',
+        limit_usd: 20,
+        spent_usd: 21,
+        state: 'reached',
+        sessions_without_cost: 0,
+        without_cost: [],
+      },
+    });
+
+    expect(shown()[0]![1]!.replace(/\u00a0/g, ' ')).toBe(
+      'At least 21,00 $ of 20,00 $ on 22.12.2026 (UTC). No new session starts.',
+    );
   });
 
   it('notifies of a handover the stream brings, with its reason', async () => {
