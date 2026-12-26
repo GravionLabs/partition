@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,15 +30,15 @@ type running struct {
 	stop func()
 }
 
-// startDispatcher starts one on addr and returns once its expiry has run. The
+// startDispatcher starts one on a free port and returns once its expiry has run. The
 // calls of the env go to it.
-func (e *env) startDispatcher(addr string, pair tls.Certificate) running {
+func (e *env) startDispatcher(pair tls.Certificate) running {
 	e.t.Helper()
 	server, err := New(Options{Store: e.store, Now: e.clock.Now, ExpireEvery: 5 * time.Millisecond})
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	ln, err := net.Listen("tcp", addr)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -62,6 +64,56 @@ func (e *env) startDispatcher(addr string, pair tls.Certificate) running {
 		return e.count(`SELECT count(*) FROM expiry_runs WHERE ran_at = $1`, e.clock.Now()) == 1
 	})
 	return running{addr: ln.Addr().String(), pin: fmt.Sprintf("sha256:%x", sha256.Sum256(pair.Certificate[0])), stop: stop}
+}
+
+// front is the one address of the dispatchers of a test. It stays bound while
+// none runs, since another process may take a port that is free for a moment,
+// and closes every connection then.
+type front struct {
+	addr   string
+	target atomic.Value // string, empty while no dispatcher runs
+}
+
+func newFront(t *testing.T) *front {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	f := &front{addr: ln.Addr().String()}
+	f.target.Store("")
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go f.forward(conn)
+		}
+	}()
+	return f
+}
+
+func (f *front) forward(conn net.Conn) {
+	defer func() { _ = conn.Close() }()
+	target := f.target.Load().(string)
+	if target == "" {
+		return
+	}
+	backend, err := net.Dial("tcp", target)
+	if err != nil {
+		return
+	}
+	defer func() { _ = backend.Close() }()
+	done := make(chan struct{}, 2)
+	pipe := func(to, from net.Conn) {
+		_, _ = io.Copy(to, from)
+		done <- struct{}{}
+	}
+	go pipe(backend, conn)
+	go pipe(conn, backend)
+	<-done
 }
 
 func (e *env) await(what string, done func() bool) {
@@ -91,12 +143,12 @@ func TestAJobWhoseLeaseWasSparedIsNotHandedToAnotherWorker(t *testing.T) {
 	mac := e.worker("owner", "mac", 1, repo)
 	other := e.worker("owner", "server", 1, repo)
 	pair := serverPair(t)
-	first := e.startDispatcher("127.0.0.1:0", pair)
+	first := e.startDispatcher(pair)
 	e.enqueue(1)
 	job := e.pull(mac, 1)
 	first.stop()
 	e.clock.Advance(10 * time.Minute)
-	e.startDispatcher("127.0.0.1:0", pair)
+	e.startDispatcher(pair)
 
 	if got := e.pull(other, 1); got != nil {
 		t.Errorf("the second worker got %+v", got)
@@ -115,12 +167,12 @@ func TestASparedLeaseOfAWorkerThatDoesNotReportExpires(t *testing.T) {
 	mac := e.worker("owner", "mac", 1, repo)
 	other := e.worker("owner", "server", 1, repo)
 	pair := serverPair(t)
-	first := e.startDispatcher("127.0.0.1:0", pair)
+	first := e.startDispatcher(pair)
 	e.enqueue(1)
 	job := e.pull(mac, 1)
 	first.stop()
 	e.clock.Advance(10 * time.Minute)
-	second := e.startDispatcher("127.0.0.1:0", pair)
+	second := e.startDispatcher(pair)
 
 	live := func() int { return e.count(`SELECT count(*) FROM leases WHERE released_at IS NULL`) }
 	ran := func() {
@@ -141,7 +193,7 @@ func TestASparedLeaseOfAWorkerThatDoesNotReportExpires(t *testing.T) {
 		t.Errorf("events = %v", got)
 	}
 	// The job goes on as today: the flow enqueues the session again.
-	e.startDispatcher("127.0.0.1:0", pair)
+	e.startDispatcher(pair)
 	e.enqueue(1)
 	if got := e.pull(other, 1); got == nil || got.JobID == job.JobID {
 		t.Errorf("the second worker got %+v", got)
@@ -181,7 +233,9 @@ func TestASessionSurvivesAnOutageOfTheDispatcher(t *testing.T) {
 	}
 
 	pair := serverPair(t)
-	first := e.startDispatcher("127.0.0.1:0", pair)
+	address := newFront(t)
+	first := e.startDispatcher(pair)
+	address.target.Store(first.addr)
 	configPath := filepath.Join(root, "worker.yaml")
 	yaml := fmt.Sprintf(`name: mac
 slots: 1
@@ -207,7 +261,7 @@ harnesses:
 			t.Log(logs.String())
 		}
 	})
-	w, err := worker.New(worker.Options{Dispatcher: "https://" + first.addr, Token: token, Config: config,
+	w, err := worker.New(worker.Options{Dispatcher: "https://" + address.addr, Token: token, Config: config,
 		Logger: slog.New(slog.NewTextHandler(logs, nil))})
 	if err != nil {
 		t.Fatal(err)
@@ -226,9 +280,10 @@ harnesses:
 	}()
 	e.await("the session", func() bool { _, err := os.Stat(started); return err == nil })
 
+	address.target.Store("")
 	first.stop()
 	e.clock.Advance(10 * time.Minute)
-	e.startDispatcher(first.addr, pair)
+	address.target.Store(e.startDispatcher(pair).addr)
 	if err := os.WriteFile(release, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
