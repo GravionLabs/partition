@@ -120,7 +120,7 @@ func fixLocale(t *testing.T, b *browsertest.Browser) {
 		t.Fatal(err)
 	}
 	// What the browser writes itself follows the accepted language, such as the field for a date
-	// and time; the app has one format whatever it is.
+	// and time, and so does the regional format of the app, which is Automatic in a fresh browser.
 	b.Call("Network.setUserAgentOverride", map[string]any{"userAgent": agent, "acceptLanguage": pictureLocale})
 	b.Call("Emulation.setLocaleOverride", map[string]any{"locale": pictureLocale})
 	b.Call("Emulation.setTimezoneOverride", map[string]any{"timezoneId": pictureZone})

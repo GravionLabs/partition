@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { HxButton } from '@gravionlabs/helix-ui';
+import { HxButton, HxField, HxRadio } from '@gravionlabs/helix-ui';
 import { Session } from './auth/session';
 import { Me } from './data/me';
+import { example } from './room/format';
+import { chooseRegion, region, regions } from './room/region';
 
 /** What each role allows, in one line (docs/read.md). */
 const roleLines: Record<string, string> = {
@@ -11,10 +13,10 @@ const roleLines: Record<string, string> = {
   prompt_editor: 'Changes the prompts of the roles of the sessions.',
 };
 
-/** Who is signed in and what they may do: the panel of the name in the top bar. */
+/** The panel of the name in the top bar: who is signed in, what they may do and their own choices. */
 @Component({
   selector: 'app-account',
-  imports: [HxButton],
+  imports: [HxButton, HxField, HxRadio],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -29,6 +31,18 @@ const roleLines: Record<string, string> = {
     ul {
       padding: 0;
       list-style: none;
+    }
+    hx-field {
+      margin-bottom: var(--h-space-3);
+    }
+    label {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--h-space-2);
+    }
+    .example {
+      display: block;
+      color: var(--h-text-muted-color);
     }
   `,
   template: `
@@ -46,6 +60,21 @@ const roleLines: Record<string, string> = {
         <p>You have no role: you only see what is yours.</p>
       }
     }
+    <hx-field label="Regional format" group>
+      @for (choice of choices(); track choice.value) {
+        <label>
+          <input
+            hx-radio
+            type="radio"
+            name="region"
+            [value]="choice.value"
+            [checked]="region() === choice.value"
+            (change)="choose(choice.value)"
+          />
+          <span>{{ choice.label }}<span class="example">{{ choice.example }}</span></span>
+        </label>
+      }
+    </hx-field>
     <button hx-button type="button" severity="secondary" (click)="session.signOut()">
       Sign out
     </button>
@@ -54,6 +83,12 @@ const roleLines: Record<string, string> = {
 export class Account {
   protected readonly session = inject(Session);
   protected readonly me = inject(Me);
+  protected readonly region = region;
+  protected readonly choose = chooseRegion;
+  /** Each region with what it writes; Automatic with what the browser gives. */
+  protected readonly choices = computed(() =>
+    regions.map((r) => ({ ...r, example: example(r.value) })),
+  );
   /** The roles of the person, as the dispatcher names them. */
   protected readonly roles = computed(() =>
     (this.me.me()?.roles ?? []).map((name) => ({
