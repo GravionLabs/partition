@@ -55,8 +55,9 @@ type Exchange struct {
 type timing struct {
 	// heartbeat is the interval between the heartbeats of a lease.
 	heartbeat time.Duration
-	// leaseTimeout is how long a lease holds without an answered heartbeat.
-	// It leaves killAfter before the dispatcher's two minutes end.
+	// leaseTimeout is how long a session is kept without an answered
+	// heartbeat (ADR 0004). It outlasts the dispatcher's two minutes, so that a
+	// session survives an outage of the dispatcher.
 	leaseTimeout time.Duration
 	// killAfter is the time between SIGTERM and SIGKILL.
 	killAfter time.Duration
@@ -75,7 +76,7 @@ type timing struct {
 
 var defaultTiming = timing{
 	heartbeat:    30 * time.Second,
-	leaseTimeout: 90 * time.Second,
+	leaseTimeout: 15 * time.Minute,
 	killAfter:    30 * time.Second,
 	pull:         10 * time.Second,
 	retry:        5 * time.Second,
@@ -98,6 +99,11 @@ type Worker struct {
 	settings   *settings
 	repos      *repositories
 	limits     limits
+	// runID tells this run of the worker from others in the marks of its
+	// sessions; processes and readProcess read those of the machine.
+	runID       string
+	processes   func() ([]process, error)
+	readProcess func(int) (process, bool)
 	// kept is the count of the kept worktrees, and measure the size of one.
 	kept    *keptReport
 	measure func(context.Context, string) int64
@@ -127,8 +133,10 @@ func New(opts Options) (*Worker, error) {
 		registered: opts.Registered, exchange: opts.Exchange, settings: newSettings(),
 		kept: newKeptReport(), measure: size,
 		agents: codingAgents,
+		runID:  newWorkerRun(), processes: listProcesses, readProcess: readProcess,
 		repos: &repositories{
-			git: "git", gh: "gh", timeout: gitTimeout, clone: 10 * time.Minute, log: log,
+			git: "git", gh: "gh", docker: dockerCommand,
+			worker: workerID(opts.Dispatcher, "", opts.Config.Name), timeout: gitTimeout, clone: 10 * time.Minute, log: log,
 		},
 	}, nil
 }
@@ -175,6 +183,8 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	start := w.inForce().places
 	running.Go(func() {
 		defer close(swept)
+		// Processes first: they may hold the worktrees and start containers.
+		w.sweepProcesses(start)
 		w.repos.sweep(sessions, start)
 		w.logLeft(sessions, start, true)
 	})
@@ -395,6 +405,7 @@ func (w *Worker) register(ctx context.Context) error {
 			// token, and the viewer finds it by that name.
 			w.log = logs.Context(w.log, slog.String("worker", resp.Worker))
 			w.repos.log = w.log
+			w.repos.worker = workerID(w.client.base, resp.User, resp.Worker)
 			w.log.Info("registered", "user", resp.User, "worker", resp.Worker)
 			answered(resp.Settings)
 			return nil

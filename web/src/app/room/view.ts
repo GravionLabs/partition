@@ -1,5 +1,6 @@
-import type { ReadFlows, ReadItem, ReadState, ReadWaitingJob, ReadWorker } from '../data/read';
+import type { ReadFlows, ReadIdleHolder, ReadItem, ReadState, ReadTask, ReadWaitingJob, ReadWorker } from '../data/read';
 import type { PriorityTarget } from '../item/priority';
+import { blockerLinks } from './waits-for';
 
 /** A worker not seen for this long is silent, as on the read side. */
 export const silentAfter = 2 * 60_000;
@@ -34,12 +35,16 @@ export interface Row {
   poimen?: string;
   /** The handed-over item, to give it back from its row. */
   handedOver?: ReadItem;
+  /** The failed task of the row, which a person may dismiss. */
+  failedTask?: ReadTask;
   /** Absent for a normal one. */
   priority?: 'high' | 'low';
   /** The high issue that raises it. */
   raisedBy?: string;
   /** Of an issue that waits for a blocker: its priority is set in its row. */
   change?: PriorityTarget;
+  /** The open blockers, each as owner/repo#n, shown below the row with their links. */
+  blockers?: string[];
 }
 
 export interface Room {
@@ -59,6 +64,8 @@ export function waitReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): strin
       return 'Its user is switched off.';
     case 'not_granted':
       return 'The repository is not granted to its user.';
+    case 'open_items_limit':
+      return 'Its repository has as many items in work as its limit.';
     case 'no_worker':
       return 'No worker may work in this repository.';
     case 'no_worker_seen':
@@ -83,6 +90,14 @@ export function waitReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): strin
 /** What marks the row of a job that waits because new work is paused. */
 const pausedMark = (job: Pick<ReadWaitingJob, 'reason'>) =>
   job.reason === 'paused' ? { paused: true } : {};
+
+/**
+ * Whether the item waits for a person: handed over, and neither inactive nor released again
+ * and waiting only for blockers.
+ */
+export function needsPerson(item: ReadItem): boolean {
+  return item.step === 'handover' && !item.inactive && !item.waits_for_blockers;
+}
 
 /** The repositories the state names, and the selected one. */
 export function repositories(state: ReadState, selected: string): string[] {
@@ -117,7 +132,7 @@ const onGitHub = /^(?!\.\.?\/)[\w.-]+\/(?!\.\.?$)[\w.-]+$/;
  * Item from Link…"); none for another item. poimen refuses other parameters.
  */
 export function poimenLink(item: ReadItem): string | undefined {
-  if (item.step !== 'handover' || item.inactive || !onGitHub.test(item.repo)) {
+  if (!needsPerson(item) || !onGitHub.test(item.repo)) {
     return undefined;
   }
   const pull = item.pull ? `&pr=${item.pull}` : '';
@@ -158,6 +173,31 @@ export function itemRow(
   };
 }
 
+const holderReasons: Record<ReadIdleHolder['reason'], string> = {
+  handed_over: 'Handed over',
+  not_released: 'Not released',
+  merged_open: 'Merged but still open',
+};
+
+/**
+ * What holds up released issues of an idle instance, in the order of the state. `repo` narrows
+ * them, "" is every repository.
+ */
+export function idleRows(state: ReadState, repo: string): Row[] {
+  const items = new Map(state.items.map((i) => [`${i.repo}#${i.number}`, i]));
+  return (state.idle?.holders ?? [])
+    .filter((h) => !repo || h.repo === repo)
+    .map((h) => {
+      const item = items.get(`${h.repo}#${h.number}`);
+      const holds =
+        h.holds === 0 ? '' : ` · holds up ${h.holds} ${h.holds === 1 ? 'issue' : 'issues'}`;
+      return {
+        ...itemRow(h, item, `idle-${h.repo}#${h.number}`, holderReasons[h.reason] + holds, undefined, h.title),
+        ...(item ? {} : { route: undefined, href: issue(h.repo, h.number) }),
+      };
+    });
+}
+
 /**
  * The running and waiting lists of the control room; what waits for a person is
  * needsYou (needs.ts). `repo` narrows them, "" is every repository.
@@ -196,17 +236,14 @@ export function room(state: ReadState, repo: string): Room {
     ...jobs.filter((j) => !j.place).map(jobRow),
     ...blockedByBase,
     ...(state.blocked_issues ?? []).filter(shown).map((b) => ({
-      ...row(
-        b,
-        `blocked-${b.repo}#${b.number}`,
-        `Blocked by ${b.blockers.join(', ')}.`,
-        undefined,
-        b.title,
-      ),
+      ...row(b, `blocked-${b.repo}#${b.number}`, '', undefined, b.title),
+      blockers: b.blockers,
       ...priorityOf(b),
       change: b,
-      route: undefined,
-      href: issue(b.repo, b.number),
+      // A handed-over one has its page; any other is no item.
+      ...(items.get(`${b.repo}#${b.number}`)?.waits_for_blockers
+        ? {}
+        : { route: undefined, href: issue(b.repo, b.number) }),
     })),
   ]);
 
@@ -383,7 +420,11 @@ export function board(state: ReadState, repo: string, flows: ReadFlows | null = 
       continue;
     }
     const job = jobs.get(key)?.[0];
-    const words = i.waits_for_red_base
+    const words = i.waits_for_blockers
+      ? `Waits for ${blockerLinks(i.repo, i.waits_for_blockers)
+          .map((l) => l.text)
+          .join(', ')}.`
+      : i.waits_for_red_base
       ? redBaseWait(i.repo)
       : Object.hasOwn(stepWaits, i.step)
         ? stepWaits[i.step]

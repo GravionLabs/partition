@@ -129,6 +129,7 @@ func TestTheGuideListsTheSectionsOfStatus(t *testing.T) {
 		UnreadRepos:     []string{"o/r"},
 		UnreadableRepos: []protocol.ReadUnreadableRepo{{Repo: "o/r"}},
 		Tasks:           []protocol.ReadTask{{Repo: "o/r", Number: 1}},
+		Idle:            &protocol.ReadIdle{Since: now},
 	}
 	var out bytes.Buffer
 	if err := printStatus(&out, state); err != nil {
@@ -146,17 +147,17 @@ func TestTheGuideListsTheSectionsOfStatus(t *testing.T) {
 		}
 	}
 
-	_, guide, found := strings.Cut(readText(t, "../../docs/running.md"), "\n## Read the state\n")
+	_, guide, found := strings.Cut(readText(t, "../../docs/watching.md"), "\n## Read the state\n")
 	guide, _, _ = strings.Cut(guide, "\n## ")
 	if !found {
-		t.Fatal("docs/running.md has no section Read the state")
+		t.Fatal("docs/watching.md has no section Read the state")
 	}
 	var listed []string
 	for _, m := range regexp.MustCompile(`(?m)^- \*\*([^*]+):\*\*`).FindAllStringSubmatch(guide, -1) {
 		listed = append(listed, m[1])
 	}
 	if !slices.Equal(listed, printed) {
-		t.Errorf("docs/running.md lists the sections %q, partition status prints %q", listed, printed)
+		t.Errorf("docs/watching.md lists the sections %q, partition status prints %q", listed, printed)
 	}
 }
 

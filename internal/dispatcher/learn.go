@@ -319,7 +319,7 @@ func (r *Reactor) writeRule(ctx context.Context, repo string, p pendingEntry, ex
 		return skip(fmt.Sprintf("a run writes at most %d proposals", flow.MaxRuleProposals), 0)
 	}
 	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints}
-	number, err := r.proposer.CreateProposal(ctx, repo, ruleIssue(mark, repo, p.rule.Rule, left))
+	number, err := r.proposer.CreateProposal(ctx, repo, ruleIssue(mark, repo, p.rule.Rule, left, r.repositories().ProtectedPaths(repo)...))
 	if err != nil {
 		return nil, &proposalTrackerError{err}
 	}
@@ -342,7 +342,7 @@ var measures = map[string]struct{ name, path string }{
 
 // ruleIssue writes the issue of a proposal of a learn task from its template.
 // Outside the fences only what the log and the dispatcher say stands.
-func ruleIssue(mark events.ProposalMark, repo string, rule protocol.RuleProposal, findings []RuleFinding) events.NewProposal {
+func ruleIssue(mark events.ProposalMark, repo string, rule protocol.RuleProposal, findings []RuleFinding, listed ...string) events.NewProposal {
 	measure := measures[rule.Measure]
 	var kinds []string
 	for _, f := range findings {
@@ -389,11 +389,11 @@ func ruleIssue(mark events.ProposalMark, repo string, rule protocol.RuleProposal
 	b.WriteString("\n## Paths\n\n")
 	switch {
 	case measure.path == "":
-		b.WriteString("The files of this measure are not known, so there is no `Touches:` line. Every path outside `docs/` and " +
-			"`site/src/content/` is protected: a change there needs one before the dispatcher may merge it.\n")
+		b.WriteString("The files of this measure are not known, so there is no `Touches:` line. Every path outside " +
+			openPaths + " is protected: a change there needs one before the dispatcher may merge it.\n")
 	default:
 		fmt.Fprintf(&b, "Touches: %s\n", measure.path)
-		if protectedPath(measure.path) {
+		if holdsProtected(measure.path, listed) {
 			fmt.Fprintf(&b, "\n**This proposal touches protected paths** (ADR 0009): %s. No session changes them without a person.\n",
 				events.Code(measure.path))
 		}

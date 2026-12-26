@@ -130,13 +130,17 @@ type Item struct {
 	ReviewRounds int  `json:"review_rounds"`
 	Conflicts    int  `json:"conflicts"`
 	Cost         Cost `json:"cost"`
+	// AllowedPaths are the protected paths the merge changed by the permission
+	// of an admin.
+	AllowedPaths []string `json:"allowed_paths,omitempty"`
 
 	handovers int
 	// reasons are those of the handovers in the period, codes their codes.
-	reasons  []string
-	codes    []string
-	gaveBack int
-	inPeriod bool
+	reasons     []string
+	codes       []string
+	gaveBack    int
+	leaseLosses int
+	inPeriod    bool
 	// takenBack says that a merge of the item was taken back in the period.
 	takenBack bool
 	// handedOverAt are the times of the handovers in the period, open the
@@ -146,6 +150,28 @@ type Item struct {
 	handedOverAt  []time.Time
 	open, working []span
 }
+
+// The methods below tell the read side which items a figure of the report
+// counted, so that it can list them.
+
+// MergedWithin is when the item was merged, for a merge the report counts in
+// its period as that of partition or of a person; nil otherwise, also after a
+// merge that was taken back.
+func (i Item) MergedWithin() *time.Time {
+	if !i.inPeriod || i.Outcome != Merged && i.Outcome != MergedByHand {
+		return nil
+	}
+	return i.MergedAt
+}
+
+// Handovers are the times of the handovers in the period, the oldest first.
+func (i Item) Handovers() []time.Time { return i.handedOverAt }
+
+// TakenBack says whether a merge of the item was taken back in the period.
+func (i Item) TakenBack() bool { return i.takenBack }
+
+// LeaseLosses counts the leases of the item that expired in the period.
+func (i Item) LeaseLosses() int { return i.leaseLosses }
 
 // Worker is one worker that had a session in the period.
 type Worker struct {
@@ -166,6 +192,9 @@ type Worker struct {
 type Totals struct {
 	Merged       int `json:"merged"`
 	MergedByHand int `json:"merged_by_hand"`
+	// MergedByPermission are those of Merged that changed protected paths only
+	// the permission of an admin covered (ADR 0009).
+	MergedByPermission int `json:"merged_by_permission"`
 	// Reverted are the items whose merge was taken back in the period. One
 	// that was not merged again since counts neither as merged nor as open.
 	Reverted int `json:"reverted"`
@@ -262,8 +291,15 @@ type Report struct {
 	Tasks []TaskKind `json:"tasks"`
 	// Releases are those open at some time of the period.
 	Releases []Release `json:"releases"`
+	// ReleaseFigures are of the releases that ended in the period.
+	ReleaseFigures ReleaseFigures `json:"release_figures"`
+	// ConflictFiles are the files with the most conflicts of the period.
+	ConflictFiles []ConflictFile `json:"conflict_files"`
 	// Findings are those of the reviews of the period.
 	Findings Findings `json:"findings"`
+	// Idle is the time of the period in which the instance was idle. It is of
+	// the instance, so no filter for a repository or a reader changes it.
+	Idle IdleTime `json:"idle"`
 	// Rates are derived from the figures above.
 	Rates Rates `json:"rates"`
 	// CommandTime is that of the sessions of the items that started in the
@@ -294,41 +330,22 @@ func Read(ctx context.Context, s *store.Store, since, until time.Time, repo stri
 // may see only; an empty repo means every repository.
 func ReadTotals(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
 	since, until time.Time, repo string) (Totals, error) {
-	visible, err := s.VisibleItems(ctx, reader, repoUsers)
+	p, err := ReadPeriod(ctx, s, reader, repoUsers, since, until, until, repo)
 	if err != nil {
 		return Totals{}, err
 	}
-	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
-	if err != nil {
-		return Totals{}, err
-	}
-	r, err := build(ofItems(records, visible), since, until, repo)
-	return r.Totals, err
+	return p.Totals()
 }
 
 // ReadFor reads the report of a period as Read does, of what the reader may see
-// only: the figures, items, red bases, flaky checks and bug issues. Who sees
-// all gets the report of Read.
+// only (Period.Report).
 func ReadFor(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
 	since, until time.Time, repo string) (Report, error) {
-	if reader.All {
-		return Read(ctx, s, since, until, repo)
-	}
-	visible, err := s.VisibleItems(ctx, reader, repoUsers)
+	p, err := ReadPeriod(ctx, s, reader, repoUsers, since, until, until, repo)
 	if err != nil {
 		return Report{}, err
 	}
-	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
-	if err != nil {
-		return Report{}, err
-	}
-	records, err = ofReader(records, visible, func(name string) bool { return reader.SeesRepo(repoUsers, name) })
-	if err != nil {
-		return Report{}, err
-	}
-	return build(records, since, until, repo)
+	return p.Report()
 }
 
 // ofReader keeps of the records what ofItems keeps, and also limits the causes
@@ -374,6 +391,8 @@ func ofItems(records store.Records, items map[store.ItemRef]bool) store.Records 
 	records.Sessions = slices.DeleteFunc(slices.Clone(records.Sessions),
 		func(r store.SessionRecord) bool { return !items[r.Item] })
 	records.Events = slices.DeleteFunc(slices.Clone(records.Events),
+		func(e store.Event) bool { return !items[*e.Item] })
+	records.Conflicts = slices.DeleteFunc(slices.Clone(records.Conflicts),
 		func(e store.Event) bool { return !items[*e.Item] })
 	records.Reviews = slices.DeleteFunc(slices.Clone(records.Reviews),
 		func(e store.ReviewEvent) bool { return !items[*e.Item] })
@@ -434,6 +453,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return Report{}, err
 	}
 	if out.grouped, err = groupData(records, period); err != nil {
+		return Report{}, err
+	}
+	if out.Idle, err = buildIdle(records.Idle, period); err != nil {
 		return Report{}, err
 	}
 	out.CommandTime = commandTimes(out.grouped.sessions)
@@ -508,6 +530,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 			out.Totals.MergedByHand++
 		default:
 			out.Totals.Merged++
+			if len(item.AllowedPaths) > 0 {
+				out.Totals.MergedByPermission++
+			}
 			leads = append(leads, time.Duration(*item.Lead))
 			if item.WaitedForStart != nil {
 				waits = append(waits, time.Duration(*item.WaitedForStart))
@@ -526,6 +551,10 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return Report{}, err
 	}
 	if out.Releases, err = buildReleases(records, period); err != nil {
+		return Report{}, err
+	}
+	out.ReleaseFigures = releaseFigures(out.Releases)
+	if out.ConflictFiles, err = buildConflictFiles(records.Conflicts); err != nil {
 		return Report{}, err
 	}
 	if out.Findings, err = buildFindings(records.Reviews, period, out.Items); err != nil {
@@ -664,11 +693,13 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		at := ev.Time.UTC()
 		in := !at.Before(period.from)
 		var p struct {
-			From     string      `json:"from"`
-			To       string      `json:"to"`
-			Reason   string      `json:"reason"`
-			Conflict bool        `json:"conflict"`
-			Action   flow.Action `json:"action"`
+			From     string `json:"from"`
+			To       string `json:"to"`
+			Reason   string `json:"reason"`
+			Conflict bool   `json:"conflict"`
+			// AllowedPaths are those of a merge, see flow.MergeOutcome.
+			AllowedPaths []string    `json:"allowed_paths"`
+			Action       flow.Action `json:"action"`
 		}
 		if err := json.Unmarshal(ev.Payload, &p); err != nil {
 			return Item{}, fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
@@ -681,7 +712,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		case events.ItemReverted:
 			// The item starts anew; MergedAt stays for the faults of the merge.
 			stop(at)
-			item.Step, item.inPeriod, mergeDone, reverted = flow.StepNew, false, false, true
+			item.Step, item.inPeriod, mergeDone, reverted, item.AllowedPaths = flow.StepNew, false, false, true, nil
 			item.takenBack = item.takenBack || in
 		case events.ItemAccepted:
 			if reverted {
@@ -723,7 +754,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 				merged()
 			}
 		case flow.EventMergeDone:
-			mergeDone = true
+			mergeDone, item.AllowedPaths = true, p.AllowedPaths
 		case flow.EventMergeRefused:
 			if in && p.Reason == flow.RefusedConflict {
 				item.Conflicts++
@@ -774,6 +805,9 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 	for _, s := range sessions {
 		for _, o := range open {
 			working = append(working, spanOf(s, period.to).clip(o))
+		}
+		if s.Expired {
+			item.leaseLosses++
 		}
 		if s.LeasedAt.Before(period.from) {
 			continue

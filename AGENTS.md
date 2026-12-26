@@ -23,10 +23,12 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `internal/pinned/`     | HTTPS to the dispatcher with a pinned cert   |
 | `internal/config/`     | `partition.yaml` and the files it names      |
 | `internal/worker/`     | the headless worker                          |
+| `internal/leftovers/`  | removes the Compose projects of test runs that stopped |
 | `internal/flow/`       | the flow interface, gates and the flows      |
 | `internal/report/`     | the figures of a period from the event log   |
 | `internal/restart/`    | exchanges a process for the installed binary |
 | `internal/signin/`     | sign-in of a person at the command line      |
+| `internal/turn/`       | the turn of the heavy tests of `deploy` on a machine |
 | `internal/update/`     | installs a release in place of the binary    |
 | `internal/fake/`       | fake tracker and code host, tests and demo   |
 | `web/`                 | the web app: Angular with Helix (ADR 0007)   |
@@ -40,6 +42,8 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `scripts/try-candidate.sh`  | a candidate in an instance of its own, by hand |
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `scripts/demo.sh`      | the demo with invented data, never for operation |
+| `scripts/turn/`        | takes that turn for `screenshots.sh`          |
+| `scripts/leftovers/`   | removes those projects for `verify.sh`        |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
 | `scripts/screenshots.sh [<page>…]` | pictures of the web app from the demo, of the named pages or all |
 | `docs/architecture.md` | the design: parts, events, jobs, default flow, seams; tests compare it with the code |
@@ -48,9 +52,19 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/store.md`        | the store and its guarantees                 |
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |
-| `docs/running.md`      | running the dispatcher and workers           |
+| `docs/running.md`      | from nothing to a running instance, stop and remove, links to the pages below |
+| `docs/updating.md`     | backup, update, the way back, moving a worker |
+| `docs/items.md`        | a person and an item: ready mark, findings, take over, give back, take a merge back |
+| `docs/queue.md`        | pause, priority, slots, items in work, daily cost limit |
+| `docs/watching.md`     | state, health, coding agent, idle instance, notifications |
+| `docs/services.md`     | services, closed terminals, tmux             |
+| `docs/container.md`    | the dispatcher with Docker Compose           |
+| `docs/logs.md`         | the log server Seq                           |
+| `docs/releases.md`     | releases and candidates                      |
+| `docs/gate.md`         | the gate, its turn and what stopped runs leave |
 | `docs/web-app.md`      | the web app, its certificates and sign-in    |
 | `docs/tasks.md`        | tasks: sessions that deliver no issue        |
+| `docs/refinement.md`   | guide: refinement and project reviews; a test reads the lines of its example |
 | `docs/report.md`       | the report of a period and its figures       |
 | `docs/commands.md`     | every command and flag, written by hand; tests compare it with usage and flags |
 | `docs/events.md`                       | reference of event types; a test compares it with the sources |
@@ -77,12 +91,13 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 
 ## Commands
 
-Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes (`-timeout` in `verify.sh`) and the job `verify` of CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
+Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes, `deploy`, which waits for [its turn](docs/gate.md#heavy-tests-take-turns), 60 (`-timeout` in `verify.sh`) and the job `verify` of CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |
 | `scripts/verify.sh`                     | the whole gate: web app, site, `gofmt -l` empty, `go vet`, `go test -race`, with `PARTITION_TEST_FULL=1` |
 | `scripts/verify.sh --changed [<base>]`  | the gate for what the difference to the base reaches             |
+| `scripts/verify.sh --changed --local [<base>]` | the gate of a session: what the change touches, the rest is left to the checks |
 | `go test ./...`                         | tests; live and database tests are skipped                       |
 | `PARTITION_TEST_DATABASE_URL=<url> go test ./...` | also the database tests, against your own Postgres 18  |
 | `PARTITION_LIVE=1 go test ./...`        | also the live tests against GitHub                               |
@@ -92,6 +107,8 @@ Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -r
 | `scripts/build-image.sh <version> <dir>` | build the image from the release archive in `<dir>`             |
 
 `scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet` and `gofmt` run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/`, `schema/protocol/` or a Go file of `internal/protocol`, `internal/dispatcher` or `internal/flow` changes and built when a test needs it; the site in `site/` is tested and built when `site/`, `docs/`, `web/src/app/`, `README.md` or `GLOSSARY.md` changes. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
+
+A session runs `scripts/verify.sh --changed --local`, the gate `.agents/config.json` names. It leaves to the checks of the pull request: of a package reached only through the app embedded in `internal/web`, every test but those that use the app or a browser (`apps` in `scripts/changed-paths.json`, a new one is added there); `deploy` and `scripts` when they are reached only because they start the binary; and, for a change of only `*.spec.ts` files or `web/src/testing/`, every Go test but those a rule names. The rest is as with `--changed`, and the output names what is left and why ([gate.md](docs/gate.md#the-gate)).
 
 `scripts/verify.sh` first installs, lints, tests and builds the web app; then, in `site/`, installs, tests and builds the site, whose build fails on a dead link or a missing picture; without Node.js it skips both and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
@@ -111,16 +128,17 @@ zizmor --offline --config .github/zizmor.yml .github/workflows
 gitleaks git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow --log-opts="--diff-merges=first-parent HEAD" .
 ```
 
-An exception has its reason in `.github/zizmor.yml` or `.gitleaks.toml`; a `gitleaks:allow` comment and a `.gitleaksignore` count for nothing in CI.
+An exception has its reason in `.github/zizmor.yml`, `.github/actionlint.yaml` or `.gitleaks.toml`; a `gitleaks:allow` comment and a `.gitleaksignore` count for nothing in CI.
 
-CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after the check `verify` passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a pull request into `main`, `release.yml` and `candidate.yml` run everything. `.agents/config.json` names `scripts/verify.sh --changed` as the gate of a session.
+CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after the check `verify` passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a pull request into `main`, `release.yml` and `candidate.yml` run everything. CI never uses `--local`.
 
 ## Rules
 
 - Write everything in US English.
 - A new term goes into [GLOSSARY.md](GLOSSARY.md), and documents use its words.
+- A feature documents itself on the page of its subject, such as `docs/queue.md` or `docs/web-app.md`, not in `docs/running.md`, which only leads from nothing to a running instance.
 - Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set. Tests that need Postgres skip unless `PARTITION_TEST_DATABASE_URL` is set.
-- Run `scripts/verify.sh --changed` before a commit. Never use `--no-verify`. Everything runs before a merge into `main`, for a release and for a candidate.
+- Run `scripts/verify.sh --changed --local` before a commit. Never use `--no-verify`. Everything runs before a merge into `main`, for a release and for a candidate.
 - Work in `web/`: follow [docs/STYLEGUIDE.md](docs/STYLEGUIDE.md) and the base guide it names; look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
 - A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with. Commit no picture: push them to the branch `partition/pictures` and link them by that branch ([web-page](.agents/skills/web-page/SKILL.md)).
 - Standard library first. A new dependency is named and justified in the pull request.

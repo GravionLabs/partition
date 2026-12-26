@@ -10,18 +10,28 @@ import {
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import { map } from "rxjs";
-import { HxPageHeader, HxTag } from "@gravionlabs/helix-ui";
+import {
+  HxButton,
+  HxCard,
+  HxEmptyState,
+  HxList,
+  HxListItem,
+  HxListRow,
+  HxListRowAction,
+  HxPageHeader,
+  HxTag,
+} from "@gravionlabs/helix-ui";
 import { injectFlows } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { number } from "./format";
 import { Ago } from "./ago";
 import { FilterSelect } from "./filter-select";
-import { GitHubLink } from "./github-link";
+import { githubName } from "./github-link";
 import { KeepFocus } from "./keep-focus";
 import { PriorityMark } from "./priority-mark";
 import { injectNow, injectRepoFilter } from "./page";
 import { RepoFilter } from "./repo-filter";
-import { board, type Grouping, lanes, stepLists } from "./view";
+import { board, type Grouping, issue, lanes, stepLists } from "./view";
 
 /** Below this width the board is one list per step. */
 export const narrowBelow = "(width < 640px)";
@@ -36,7 +46,13 @@ export const narrowBelow = "(width < 640px)";
   imports: [
     Ago,
     FilterSelect,
-    GitHubLink,
+    HxButton,
+    HxCard,
+    HxEmptyState,
+    HxList,
+    HxListItem,
+    HxListRow,
+    HxListRowAction,
     HxPageHeader,
     HxTag,
     KeepFocus,
@@ -108,24 +124,18 @@ export const narrowBelow = "(width < 640px)";
       color: var(--h-primary-color);
       text-decoration: underline;
     }
-    p.empty {
-      margin: var(--h-space-1) 0 0;
-      color: var(--h-text-muted-color);
-    }
     .cell {
       min-width: 0;
-      padding: 0 var(--h-space-3) var(--h-space-2);
-      border: 1px solid var(--h-content-border-color);
-      border-radius: var(--h-border-radius-md);
+    }
+    /* A column is narrow: less room around the rows than a card leaves by itself. */
+    hx-card.cell {
+      --h-card-body-padding: var(--h-space-1);
     }
     /* A cell without a card: a line that keeps its place, however high the lane is. */
     .cell.empty {
       align-self: start;
       height: 0;
-      padding: 0;
-      border-width: 1px 0 0;
-      border-style: dashed;
-      border-radius: 0;
+      border-top: 1px dashed var(--h-content-border-color);
     }
     .list {
       margin-top: var(--h-space-4);
@@ -146,30 +156,22 @@ export const narrowBelow = "(width < 640px)";
       border-top: 1px solid var(--h-content-border-color);
     }
     li {
-      display: flex;
       align-items: flex-start;
     }
-    li > a {
-      flex: 1;
-      min-width: 0;
+    a.hx-list-row {
+      --h-list-row-padding-x: var(--h-space-1);
     }
-    app-github-link {
-      padding-top: 0.375rem;
+    .github {
+      margin-top: var(--h-space-2);
     }
-    a {
-      display: block;
-      padding: 0.625rem 0.25rem;
-      color: inherit;
-      font-size: var(--h-font-size-sm);
-      text-decoration: none;
+    /* A title wraps and is not cut off. */
+    .hx-list-row-label {
+      white-space: normal;
       overflow-wrap: anywhere;
     }
-    a:hover .title {
-      text-decoration: underline;
-    }
-    a:focus-visible {
-      outline: 2px solid var(--h-primary-color);
-      outline-offset: -2px;
+    /* On the background of a hovered row the muted color loses contrast. */
+    a:hover :is(.repo, .line) {
+      color: inherit;
     }
     .number {
       color: var(--h-primary-color);
@@ -230,13 +232,18 @@ export const narrowBelow = "(width < 640px)";
                         {{ lane.name }} <span>{{ number(lane.count) }}</span>
                       </h2>
                       @if (!lane.count) {
-                        <p class="empty">{{ lane.empty }}</p>
+                        <hx-empty-state
+                          size="small"
+                          icon="pi pi-inbox"
+                          [headingLevel]="3"
+                          [title]="lane.empty"
+                        />
                       }
                     </div>
                   </div>
                   @for (cell of lane.cells; track cell.step) {
-                    <div class="cell" [class.empty]="!cell.cards.length">
-                      @if (cell.cards.length) {
+                    @if (cell.cards.length) {
+                      <hx-card class="cell">
                         <ng-container
                           [ngTemplateOutlet]="list"
                           [ngTemplateOutletContext]="{
@@ -244,8 +251,10 @@ export const narrowBelow = "(width < 640px)";
                             label: cell.step + ', ' + lane.name,
                           }"
                         />
-                      }
-                    </div>
+                      </hx-card>
+                    } @else {
+                      <div class="cell empty"></div>
+                    }
                   }
                 </section>
               }
@@ -295,52 +304,73 @@ export const narrowBelow = "(width < 640px)";
           }
         </div>
       } @else {
-        <p>No open item.</p>
+        <hx-empty-state icon="pi pi-inbox" title="No open item." />
       }
     }
     <ng-template #list let-cell="cell" let-label="label">
-      <ul [attr.aria-label]="label">
+      <hx-list [attr.aria-label]="label">
+      <ul>
         @for (card of cell.cards; track card.row.id) {
-          <li>
+          <li hxListItem>
             <a
+              hx-list-row
               [routerLink]="card.row.route"
               queryParamsHandling="preserve"
               [attr.data-key]="card.row.key"
             >
-              <span class="number">#{{ card.row.number }}</span
-              >&ngsp;
-              <span class="title">{{ card.row.title || "No title" }}</span>
-              @if (filter.named() && group() !== "repo") {
-                <span class="repo">{{ card.row.repo }}</span>
-              }
-              @if (card.row.paused) {
-                <hx-tag class="paused" severity="warn" icon="pi pi-pause" value="Paused" />
-              }
-              <span class="line">
-                {{ card.row.line }}
-                @if (card.row.since) {
-                  <span class="since"
-                    >{{ card.since }}
-                    <app-ago [at]="card.row.since" [now]="now()"
-                  /></span>
+              <span class="hx-list-row-label">
+                <span class="number">#{{ card.row.number }}</span
+                >&ngsp;
+                <span class="title">{{ card.row.title || "No title" }}</span>
+                @if (filter.named() && group() !== "repo") {
+                  <span class="repo">{{ card.row.repo }}</span>
+                }
+                @if (card.row.paused) {
+                  <hx-tag class="paused" severity="warn" icon="pi pi-pause" value="Paused" />
+                }
+                <span class="line">
+                  {{ card.row.line }}
+                  @if (card.row.since) {
+                    <span class="since"
+                      >{{ card.since }}
+                      <app-ago [at]="card.row.since" [now]="now()"
+                    /></span>
+                  }
+                </span>
+                @if (card.row.priority) {
+                  <app-priority-mark
+                    [priority]="card.row.priority"
+                    [raisedBy]="card.row.raisedBy"
+                  />
                 }
               </span>
-              @if (card.row.priority) {
-                <app-priority-mark
-                  [priority]="card.row.priority"
-                  [raisedBy]="card.row.raisedBy"
-                />
-              }
             </a>
-            <app-github-link [repo]="card.row.repo" [number]="card.row.number" />
+            <a
+              class="github"
+              hx-button
+              hxListRowAction
+              iconOnly
+              variant="text"
+              size="small"
+              target="_blank"
+              rel="noopener noreferrer"
+              [href]="issue(card.row.repo, card.row.number)"
+              [title]="githubName(card.row.repo, card.row.number)"
+              [attr.aria-label]="githubName(card.row.repo, card.row.number)"
+              [attr.data-key]="card.row.key + ' github'"
+              ><i class="pi pi-external-link" aria-hidden="true"></i
+            ></a>
           </li>
         }
       </ul>
+      </hx-list>
     </ng-template>
   `,
 })
 export class Board {
   protected readonly number = number;
+  protected readonly issue = issue;
+  protected readonly githubName = githubName;
   private readonly store = inject(StateStore);
   private readonly router = inject(Router);
   private readonly flows = injectFlows();

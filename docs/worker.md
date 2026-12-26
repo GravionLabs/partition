@@ -1,8 +1,8 @@
 # Headless worker
 
-`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). You start it by hand on `laptop` and on `server`, or on `server` it [runs as a service](running.md#run-as-services) of your account. Linux and macOS. Terms: [worker](../GLOSSARY.md#worker), [slot](../GLOSSARY.md#slot), [share](../GLOSSARY.md#share), [harness](../GLOSSARY.md#harness), [tier](../GLOSSARY.md#tier).
+`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). You start it by hand on `laptop` and on `server`, or on `server` it [runs as a service](services.md#run-as-services) of your account. Linux and macOS. Terms: [worker](../GLOSSARY.md#worker), [slot](../GLOSSARY.md#slot), [share](../GLOSSARY.md#share), [harness](../GLOSSARY.md#harness), [tier](../GLOSSARY.md#tier).
 
-It needs `git`, `gh` (logged in) and `claude` (logged in) on the machine.
+It needs `git`, `gh` (logged in), `claude` (logged in) and `ps` on the machine.
 
 What the worker needs from a coding agent is an [interface](#what-a-harness-has-to-provide). Claude Code is its only implementation beside a scripted one of the tests, so `harnesses[].harness` accepts `claude` and no other name.
 
@@ -19,7 +19,7 @@ An admin can also add the worker in the [web app](web-app.md#add-and-remove-work
 
 The token file must have mode 0600, or the worker refuses to start. The token is the only credential the worker sends to the dispatcher. The session pushes and opens the pull request with the machine's own `gh` login, which stays on the machine.
 
-With `--logs-url`, `--logs-key-file` and `--logs-fingerprint` the worker also sends its log lines to the log viewer ([running.md](running.md#send-the-log-lines)). The lines of a job carry `repo`, `item`, `job`, `lease` and `role`, and every line `service` and `worker`, the name of the token. In the viewer, `item = '<owner/repo>#<n>'` finds everything about one item, the lines of the dispatcher too.
+With `--logs-url`, `--logs-key-file` and `--logs-fingerprint` the worker also sends its log lines to the log viewer ([logs.md](logs.md#send-the-log-lines)). The lines of a job carry `repo`, `item`, `job`, `lease` and `role`, and every line `service` and `worker`, the name of the token. In the viewer, `item = '<owner/repo>#<n>'` finds everything about one item, the lines of the dispatcher too.
 
 ## Check the files
 
@@ -143,7 +143,7 @@ A session takes over a named list of variables from the environment of the worke
 | XDG base directories | `XDG_CACHE_HOME`, `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`, `XDG_DATA_DIRS`, `XDG_DATA_HOME`, `XDG_RUNTIME_DIR`, `XDG_STATE_HOME` |
 | the logins of `git`, `gh` and `claude` | `DBUS_SESSION_BUS_ADDRESS` (the key ring `gh` uses on Linux), `SSH_AUTH_SOCK`, `GH_HOST`, `GH_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` |
 
-The worker adds `PARTITION_RESULT`, `AGENT_EVENTS_DIR` and `PARTITION_TIER`.
+The worker adds `PARTITION_RESULT`, `AGENT_EVENTS_DIR`, `PARTITION_TIER` and `PARTITION_SESSION_MARK`, the [session mark](#what-a-session-leaves-behind).
 
 `inherit` adds names to the default:
 
@@ -175,7 +175,7 @@ After a change of a path, new sessions use the new one. Nothing at the old one i
 
 ## Fewer slots for a while
 
-The registered `slots`, of the file or of the [dispatcher](#settings-of-the-dispatcher), are the maximum. [`partition slots`](running.md#limit-the-slots-of-a-worker) on `server` lets a running worker use fewer of them, from 0, without a restart; the worker needs no change and goes on pulling.
+The registered `slots`, of the file or of the [dispatcher](#settings-of-the-dispatcher), are the maximum. [`partition slots`](queue.md#limit-the-slots-of-a-worker) on `server` lets a running worker use fewer of them, from 0, without a restart; the worker needs no change and goes on pulling.
 
 For times that repeat, give the worker a [schedule](configuration.md#schedule-of-the-slots) on `server`, for example one slot by day and all at night:
 
@@ -207,19 +207,40 @@ lend: true
 - With `lend: true`, when none of them has a job, it asks once more for any repository. A lent slot is not taken back: its session ends as usual, then the slot goes to a repository whose share is not used up.
 - With `lend: false` the slots of a share without work stay free.
 - Slots without a share (`slots` above the sum) take any repository. A repository without a share gets only those and lent ones. With `lend: false` and such a slot free, the worker pulls once, for any repository; the shares stay reserved.
-- A [limit of the slots](running.md#limit-the-slots-of-a-worker) counts all sessions of the worker: shares never lead to more jobs than it allows. The shares are not scaled down, so which share gets the slots follows the order of the pulls.
+- A [limit of the slots](queue.md#limit-the-slots-of-a-worker) counts all sessions of the worker: shares never lead to more jobs than it allows. The shares are not scaled down, so which share gets the slots follows the order of the pulls.
 - Repositories are compared without case. They count the sessions of this worker only.
 
-Shares need a dispatcher that knows them ([order of an update](running.md#update)). An older dispatcher ignores `repos` and may hand out a job of another repository. The worker runs it, so no lease is lost, and logs a warning once; the shares do not hold until the dispatcher is updated.
+Shares need a dispatcher that knows them ([order of an update](updating.md#update)). An older dispatcher ignores `repos` and may hand out a job of another repository. The worker runs it, so no lease is lost, and logs a warning once; the shares do not hold until the dispatcher is updated.
 
 Two workers on one machine need `repositories` folders of their own, also with paths of the dispatcher: each removes the leftover worktrees it finds there.
 
 ## A job
 
 1. **Worktree.** The clone at `repositories` is made with `gh repo clone` when missing, then fetched. The worktree is `<clone>/<worktree_dir>/partition-<job>-<lease>`: detached at `ref` when it is a commit; on the branch `ref` when `origin` has it; else on a new branch `ref` from `origin/<base>`. The local branch is reset to that state; commits on it that no remote has get a [kept branch](#kept-branches) first. The job fails when a session that still runs, or a worktree partition did not make, has the branch.
-2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the [variables it inherits](#environment-of-a-session) from the environment of the worker, and `PARTITION_RESULT`, `PARTITION_TIER` and `AGENT_EVENTS_DIR` ([what that opens](security.md#session)). An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` in force then. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
-3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
-4. **Cleanup.** After the result the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository, at the paths in force then.
+2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the [variables it inherits](#environment-of-a-session) from the environment of the worker, and `PARTITION_RESULT`, `PARTITION_TIER`, `AGENT_EVENTS_DIR` and `PARTITION_SESSION_MARK` ([what that opens](security.md#session)). An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` in force then. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
+3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. To a result that succeeded in the shape `commits` or `pull_request` the worker adds the [files that conflicted](protocol.md#files-that-conflicted) in the merges of the session, which it asks git (2.38 or newer; an older one names none). With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
+4. **Cleanup.** What the session [left behind](#what-a-session-leaves-behind) is removed: its processes when it ends, its containers after the result. Then the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository, at the paths in force then.
+
+### What a session leaves behind
+
+Nothing a session started is meant to outlive it. Only what is proven to belong to the job is removed, by one of two marks:
+
+| What | Recognized by | What the worker does |
+| :-- | :-- | :-- |
+| a process | the [session mark](../GLOSSARY.md#session-mark) in `PARTITION_SESSION_MARK` of its environment, which names the worker, its run, the job and the lease | kills it (`SIGKILL`), also one that started a process group or session of its own |
+| a Compose project | the working directory of a container (label `com.docker.compose.project.working_dir`) in the worktree of the job, symbolic links resolved | removes these containers with their anonymous volumes, then the networks and volumes of the project |
+
+A worker that a session started adds its own mark to the ones it got, so the outer worker finds those sessions too. A process that drops the variable from its environment, such as one started with `env -i`, is not recognized.
+
+Networks and volumes carry no working directory, so two more rules hold them back. They stay when the project has a container outside the worktree, as when two checkouts use one project name. They stay when they are older than the worktree: they hold what was there before, such as the data of a database of yours. A project whose containers the session removed itself (`docker compose down` without `--volumes`) is not known to the worker, and its volumes stay.
+
+**When.** Processes are ended when the session ends, however it ends. Containers are removed with the worktree, after the result. When a worker starts, it first ends the processes that carry the mark of an earlier run of it, and removes the containers of the worktrees such a run left. A worker is the same across its runs when it has the same dispatcher URL and the same user and worker name. A run that still lives, and another worker on the machine, keep what is theirs. Another worker that shares the clone removes a left over worktree, but not its containers: it reports them, and the `.cleanup` file stays for the one that made it.
+
+**Reported only, never removed**, as a warning in the log: a process without a mark, or with an environment that cannot be read, whose working directory is in the worktree of the job; a container without that label of Compose, such as one of `docker run`, that was made since the worktree or mounts a folder of it; and the networks and volumes held back above.
+
+The worker logs every process, container, network and volume it removed, by number or name. A removal that fails is logged as a warning and does not fail the job. One of docker is tried again at the next start and before the next job of the repository; it removes no container made after the first try. When the containers cannot be listed, as with a daemon of docker that does not run, the other worktrees of the same pass are left for a later one without asking docker again. On a machine without `docker` there is nothing to remove.
+
+Linux reads the processes from `/proc`, macOS with `ps` and `lsof`. macOS does not show the environment of some programs of the system, which are then only reported. Caches, images and build output stay.
 
 ### What the worker runs in the clone
 
@@ -236,11 +257,12 @@ The worktrees of a repository share one clone, so a session can write its hooks 
 | other transports, as `<name>::` URLs or `remote.origin.vcs`, and aliases as their helper (`alias.remote-<name>`) | allows only `file`, `git`, `http`, `https` and `ssh`, plus those your config allows (`protocol.<name>.allow`) and without those it forbids, or what `GIT_ALLOW_PROTOCOL` of your environment lists. So a remote helper of your own needs `protocol.<name>.allow`. For each allowed transport it takes your alias `remote-<name>`, else one that fails |
 | a group of remotes named `origin` | does not fetch; the job fails |
 | `filter.<name>.smudge`, `.clean`, `.process` | applies your filter of that name, else none |
+| `merge.<name>.driver` | runs your driver of that name, else one that fails, when it does a merge again to see what conflicted |
 | `gc.recentObjectsHook` | leaves the automatic maintenance out |
 
 A filter that only the clone names is not applied when the worktree is made: the files are checked out as they are stored. When the clone names a `filter.<name>.process` for a filter of yours that has none, your filter of that name is not applied either. For that the worktree is made without a checkout and its files are checked out inside it, where a conditional include shows; your `post-checkout` hook runs after it as before.
 
-Most of this holds by a fixed option or variable, also while a session of the same clone writes to it. A filter, a hook of the config for an event you have a hook for, `gc.recentObjectsHook`, `core.alternateRefsCommand`, a group of remotes and the promisor of a partial clone are read from the config before each git command: a session that writes one between that and the command is not held back. A program of yours, such as a filter or credential helper, reads the clone as it always does.
+Most of this holds by a fixed option or variable, also while a session of the same clone writes to it. A filter, a merge driver, a hook of the config for an event you have a hook for, `gc.recentObjectsHook`, `core.alternateRefsCommand`, a group of remotes and the promisor of a partial clone are read from the config before each git command: a session that writes one between that and the command is not held back. A program of yours, such as a filter or credential helper, reads the clone as it always does.
 
 At the end of each job the worker logs once, with the job and the lease, the names of the hooks and keys of these kinds that changed in the clone since its start, never a value (`the clone changed during the job`). Nothing is removed or reset.
 
@@ -254,7 +276,7 @@ What a stopped session committed and did not push stays on the machine and does 
 - Unpushed commits on a local branch without a worktree of partition are kept under the job and lease of the session that needs the branch.
 - The kept branch is made before anything else moves, so a worker that dies in between loses no commit; the next cleanup goes on.
 
-The worker tells the dispatcher how many worktrees it keeps, how much disk their files use and the `<job>-<lease>` of each, so that [`partition status`](running.md#read-the-state) and the web app show it. It counts them after the cleanup at its start, after the cleanup of each session, after a change of its paths and every 15 minutes, the last so that a worktree a person removed leaves the figures. When one changed it registers again; its leases stay. The count runs beside pulls, heartbeats and the preparation of worktrees and takes no lock of a clone. A worktree that disappears meanwhile is left out; one whose session still runs or whose cleanup is still to come is not counted. A count that fails is logged (`kept worktrees not counted`), and the worker then reports neither figure and no list until a later one succeeds.
+The worker tells the dispatcher how many worktrees it keeps, how much disk their files use and the `<job>-<lease>` of each, so that [`partition status`](watching.md#read-the-state) and the web app show it. It counts them after the cleanup at its start, after the cleanup of each session, after a change of its paths and every 15 minutes, the last so that a worktree a person removed leaves the figures. When one changed it registers again; its leases stay. The count runs beside pulls, heartbeats and the preparation of worktrees and takes no lock of a clone. A worktree that disappears meanwhile is left out; one whose session still runs or whose cleanup is still to come is not counted. A count that fails is logged (`kept worktrees not counted`), and the worker then reports neither figure and no list until a later one succeeds.
 
 The dispatcher knows the item of each `<job>-<lease>`, and names it in the [list of the read side](read.md#kept-worktrees): on the page of the workers in the web app and with `partition status --kept`. A worktree whose item is merged, or ended with its issue closed, is marked **safe to remove**: its kept commits are of no use. The list is that of the worktrees only; a kept branch without a worktree is not in it, and `partition worker kept list` shows it. Removing stays with you. To see and remove them, on the machine of the worker:
 
@@ -308,7 +330,7 @@ With a log viewer (the three `--logs-` flags) the worker also sends what a sessi
 - Contents of files are left out, only their paths are sent; what remains is named below. Of `Read`, `Write`, `Edit` and the notebook tools only the path of the input goes out, and no output. No output goes out either of `Grep` when it shows the matching lines, of a shell command that prints files (such as `cat`, `head`, `sed` or `grep` with a file, `git diff`, `git show` or `gh pr diff`, also within `$(…)` or run by `xargs`, `find -exec`, `timeout` or `bash -c`, in a here-document that a shell runs or whose delimiter is unquoted and expands `$(…)`, or a loop or another group of commands that reads a file), or of an MCP tool that reads or writes files. The output of a command in the background or of a subagent, fetched later with `TaskOutput` or `BashOutput`, is never sent, whatever the command was. A very long command, or one with very many substitutions, counts as one that prints files. The text of a here-document in a command is left out, and so are here-strings and the arguments of `echo` and `printf` when their output goes to a file by a redirection or `tee`.
 - Shell commands are recognized by their form, so contents of files can remain in them: in a script given to an interpreter (`python -c`, `perl -e`, `sed -i`), in a variable that is written later, in what is piped to another program that writes it (`patch`, `git apply`), and in the output of a program that prints files and is not known as such. The assistant may also quote a file in its texts.
 - A line of the harness that cannot be read is dropped. A result whose call was not seen goes without its output.
-- The viewer takes lines from a bounded buffer: what it does not take is lost. It never holds up a session, its result or its lease. It keeps the lines as long as it keeps the others ([running.md](running.md#logs-seq-on-server)).
+- The viewer takes lines from a bounded buffer: what it does not take is lost. It never holds up a session, its result or its lease. It keeps the lines as long as it keeps the others ([logs.md](logs.md#logs-seq-on-server)).
 
 ### What is filtered
 
@@ -326,7 +348,9 @@ The value of a header and a `Bearer` or `Basic` credential may go on in the next
 
 ## Lease
 
-A heartbeat every 30 s; one that is not answered is sent again after 5 s, so a dispatcher that [exchanges itself](running.md#exchange-the-running-dispatcher) is met again in time. On `lease_lost`, or after 90 s without an answered heartbeat, the session's process group gets SIGTERM and after 30 s SIGKILL, and nothing more is sent under the lease.
+A heartbeat every 30 s; one that is not answered is sent again after 5 s, so a dispatcher that [exchanges itself](updating.md#exchange-the-running-dispatcher) is met again in time. A session is kept for 15 minutes while its heartbeats get no answer, so it survives an outage of the dispatcher ([after a start](protocol.md#leases-and-outages)). On `lease_lost`, or after those 15 minutes, the session's process group gets SIGKILL at once, and so does every process the session started, also one in a process group of its own, as Claude Code runs each command: so it pushes nothing after that. Nothing more is sent under the lease. A process whose parent had ended before, in a group no other process of the session is in, is not found this way; it is ended right after by its [mark](#what-a-session-leaves-behind). What it had pushed stays on the branch, and the session that takes the job over fetches and goes on from there; what it had not pushed is kept on this machine only as [unpushed commits](#kept-branches).
+
+When only the network of this machine is gone, the dispatcher goes on and gives the job to another worker after the lease time of 2 minutes: both sessions can then work on the item for up to 15 minutes. The fencing token refuses the result of the older one.
 
 ## Account limits
 

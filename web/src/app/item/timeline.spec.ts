@@ -1,14 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { findings, recorded, workerSession } from '../../testing/item-events';
-import {
-  bookkeeping,
-  mergedByPerson,
-  steps,
-  timeline,
-  type Note,
-  type Session,
-} from './timeline';
+import { bookkeeping, mergedByPerson, steps, timeline, type Note, type Session } from './timeline';
 
 const sessions = () =>
   timeline(recorded, findings).filter((e): e is Session => e.kind === 'session');
@@ -207,9 +200,9 @@ describe('steps', () => {
       ['merge', true, undefined],
     ]);
     const before = [step(1, 'new', 'implement'), step(2, 'implement', 'handover')];
-    expect(
-      steps('default', 'merged', [...before, step(3, 'handover', 'merged')])[3].skipped,
-    ).toBe('by a person');
+    expect(steps('default', 'merged', [...before, step(3, 'handover', 'merged')])[3].skipped).toBe(
+      'by a person',
+    );
   });
 
   it('shows the steps an item went through for another flow or step', () => {
@@ -244,10 +237,14 @@ describe('a transition', () => {
     expect(entries[0]).toMatchObject({
       id: 'event-1',
       step: 'handover',
-      text:
-        'Handed over to a person: the merge was refused: only a person may merge a change to workflow files',
+      text: 'Handed over to a person: the merge was refused: only a person may merge a change to workflow files',
     });
-    expect(entries[0].details.map((d) => d.id)).toEqual(['event-1', 'event-2', 'event-3', 'event-4']);
+    expect(entries[0].details.map((d) => d.id)).toEqual([
+      'event-1',
+      'event-2',
+      'event-3',
+      'event-4',
+    ]);
   });
 
   it('keeps the recorded reason of a handover on the entry it is folded into', () => {
@@ -340,6 +337,25 @@ describe('a withdrawal', () => {
   });
 });
 
+describe('the permission for protected paths', () => {
+  it.each([
+    ['item.paths_allowed', { by: 'owner' }, 'All protected paths allowed by owner.'],
+    [
+      'item.paths_disallowed',
+      { by: 'owner' },
+      'The permission for all protected paths was taken back by owner.',
+    ],
+    [
+      'item.merge_done',
+      { pull: 57, allowed_paths: ['go.mod'], allowed_by: 'owner' },
+      'Merged pull request #57, with protected paths owner allowed.',
+    ],
+    ['item.merge_done', { pull: 57 }, 'Merged pull request #57.'],
+  ])('says who gave it: %s', (type, data, says) => {
+    expect(notes(together([[type, data]])).map((n) => n.text)).toEqual([says]);
+  });
+});
+
 /** The types of docs/events.md that are of no item of an issue. */
 const elsewhere = [
   // Of a repository, not of an item.
@@ -359,14 +375,22 @@ const elsewhere = [
   ...['release.pull_requested', 'release.pull_read', 'release.merge_requested'],
   ...['release.merge_answered', 'release.release_run_requested', 'release.release_run_read'],
   ...['release.sync_stopped', 'release.sync_commented', 'release.sync_checked'],
-  ...['task.requested', 'task.dropped'],
+  ...['task.requested', 'task.dropped', 'task.dismissed', 'onboard.checked'],
   // What the reactions of a repository record.
   ...['proposal.written', 'proposal.skipped', 'proposal.state', 'report.accepted'],
   ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
   ...['plan.closed', 'refine.requested', 'refine.skipped', 'refine.ended', 'refine.ready'],
   ...['refine.discarded', 'refine.closed', 'refine.version', 'refine.listed', 'refine.shown'],
   ...['refine.answered', 'refine.release_asked', 'refine.released', 'refine.release_answered'],
-  ...['observe.limits', 'learn.limits', 'project_review.limits', 'rhythm.noted', 'check.flaky_reported'],
+  ...['refine.split_planned', 'refine.part_created'],
+  ...[
+    'observe.limits',
+    'learn.limits',
+    'project_review.limits',
+    'onboard.limits',
+    'rhythm.noted',
+    'check.flaky_reported',
+  ],
   ...['milestones.judged'],
   ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
   ...['code_scanning.read', 'code_scanning.due', 'code_scanning.reported'],
@@ -375,8 +399,18 @@ const elsewhere = [
   ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
   ...['worker.added', 'worker.token_replaced'],
   ...['user.grant_revoked', 'user.disabled', 'user.enabled'],
+  // Of the instance.
+  ...['instance.idle_started', 'instance.idle_ended'],
   ...['worker.removed', 'worker.slots_limited', 'worker.slots_unlimited', 'dispatch.paused'],
-  ...['dispatch.unpaused', 'priority.changed', 'setting.changed', 'demo.loaded', 'demo.blocked', 'demo.intake'],
+  ...[
+    'dispatch.unpaused',
+    'priority.changed',
+    'setting.changed',
+    'demo.loaded',
+    'demo.blocked',
+    'demo.intake',
+    'demo.open_issue',
+  ],
 ];
 
 describe('the events of docs/events.md', () => {

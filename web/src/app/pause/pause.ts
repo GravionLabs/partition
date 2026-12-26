@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
-import { HxButton, HxDialog, HxField, HxInput, HxMessage, HxSelect } from '@gravionlabs/helix-ui';
+import { HxButton, HxDialog, HxField, HxInput, HxMessage, HxRadio, HxSelect } from '@gravionlabs/helix-ui';
 import { filter } from 'rxjs';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import { Follower } from '../data/follower';
@@ -39,13 +39,29 @@ export const pauseRefusals: Record<string, string> = {
   too_large: 'The request is too large. Give a shorter reason.',
 };
 
+type Kind = 'new_items' | 'all';
+
+/** What a pause stops, the milder one first. */
+const kinds: { value: Kind; label: string; says: string }[] = [
+  {
+    value: 'new_items',
+    label: 'New items only',
+    says: 'No new item starts. Items in work go on: reviews, fixes and merges.',
+  },
+  {
+    value: 'all',
+    label: 'Everything',
+    says: 'No new session starts and nothing is merged. Sessions that run go on.',
+  },
+];
+
 /** A scope as a sentence names it; without a repository it is the instance. */
 const named = (repo?: string) => repo || 'the instance';
 
-/** The pauses that hold, on every page, and the writes that set and lift one (docs/running.md). */
+/** The pauses that hold, on every page, and the writes that set and lift one (docs/queue.md). */
 @Component({
   selector: 'app-pause',
-  imports: [HxButton, HxDialog, HxField, HxInput, HxMessage, HxSelect],
+  imports: [HxButton, HxDialog, HxField, HxInput, HxMessage, HxRadio, HxSelect],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -77,7 +93,29 @@ const named = (repo?: string) => repo || 'the instance';
     [role='status']:empty {
       margin: 0;
     }
-    input {
+    fieldset {
+      margin: 0 0 var(--h-space-3);
+      padding: 0;
+      border: 0;
+    }
+    legend {
+      margin-bottom: var(--h-space-1);
+      padding: 0;
+    }
+    .kind {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--h-space-2);
+      padding: var(--h-space-1) 0;
+    }
+    .kind input {
+      flex: none;
+    }
+    .kind small {
+      display: block;
+      color: var(--h-text-muted-color);
+    }
+    input:not([type='radio']) {
       box-sizing: border-box;
       width: 100%;
     }
@@ -90,7 +128,7 @@ const named = (repo?: string) => repo || 'the instance';
           <div class="pause">
             <div>
               <p>
-                <strong>Paused: {{ pause.repo ? 'repository ' + pause.repo : 'the instance' }}</strong>
+                <strong>{{ pause.kind === 'new_items' ? 'New items paused' : 'Everything paused' }}: {{ pause.repo ? 'repository ' + pause.repo : 'the instance' }}</strong>
               </p>
               <p>{{ pause.reason ? 'Reason: ' + pause.reason : 'No reason was given.' }}</p>
               <p>By {{ pause.by }}, since {{ since(pause) }}.</p>
@@ -135,10 +173,26 @@ const named = (repo?: string) => repo || 'the instance';
       size="sm"
     >
       @if (pausing()) {
-        <p>
-          No new session starts and nothing is merged in what is paused. Sessions that run go on.
-        </p>
         <form novalidate (submit)="$event.preventDefault(); confirmPause()">
+          <fieldset>
+            <legend>What stops</legend>
+            @for (option of kinds; track option.value) {
+              <label class="kind">
+                <input
+                  hx-radio
+                  type="radio"
+                  name="kind"
+                  [value]="option.value"
+                  [checked]="kind() === option.value"
+                  (change)="choose(option.value)"
+                />
+                <span>
+                  {{ option.label }}
+                  <small>{{ option.says }}</small>
+                </span>
+              </label>
+            }
+          </fieldset>
           <hx-field label="Scope" [error]="scopeError()">
             <hx-select
               fluid
@@ -183,6 +237,10 @@ const named = (repo?: string) => repo || 'the instance';
       @if (unpausing(); as pause) {
         @if (pause.repo && instancePaused()) {
           <p>The instance stays paused, so no new work starts there yet.</p>
+        } @else if (pause.repo && newItemsPaused()) {
+          <p>New items stay paused in the instance. What was held back otherwise goes on.</p>
+        } @else if (pause.kind === 'new_items') {
+          <p>New items start again.</p>
         } @else {
           <p>New work starts again, and what was held back goes on.</p>
         }
@@ -203,7 +261,10 @@ export class Pause {
   private readonly answer = viewChild.required<ElementRef<HTMLElement>>('answer');
 
   protected readonly pauses = computed(() => this.store.state()?.pauses ?? []);
-  protected readonly instancePaused = computed(() => this.pauses().some((p) => !p.repo));
+  protected readonly instancePaused = computed(() => this.pauses().some((p) => !p.repo && !p.kind));
+  protected readonly newItemsPaused = computed(() =>
+    this.pauses().some((p) => !p.repo && p.kind === 'new_items'),
+  );
   protected readonly offered = computed(() => {
     const me = this.me.me();
     return isAdmin(me) || isOperator(me);
@@ -214,6 +275,8 @@ export class Pause {
   protected readonly message = signal('');
   protected readonly pausing = signal(false);
   protected readonly unpausing = signal<ReadPause | null>(null);
+  protected readonly kinds = kinds;
+  protected readonly kind = signal<Kind>('new_items');
   protected readonly scope = signal<string | null>(null);
   protected readonly reason = signal('');
   protected readonly scopeError = signal('');
@@ -221,9 +284,11 @@ export class Pause {
   /** The repositories of the settings; null while they are read. */
   protected readonly repositories = signal<ReadSetting[] | 'failed' | null>(null);
 
-  /** What the person may pause and is not paused. */
+  /** What the person may pause and is not paused; a pause of everything replaces one of new items. */
   protected readonly scopes = computed(() => {
-    const paused = new Set(this.pauses().map((p) => this.scopeOf(p.repo).toLowerCase()));
+    const all = this.kind() === 'all';
+    const held = this.pauses().filter((p) => !(all && p.kind === 'new_items'));
+    const paused = new Set(held.map((p) => this.scopeOf(p.repo).toLowerCase()));
     const read = this.repositories();
     const repos = Array.isArray(read)
       ? read.flatMap((s) =>
@@ -279,6 +344,7 @@ export class Pause {
       return;
     }
     this.message.set('');
+    this.kind.set('new_items');
     this.reason.set('');
     this.scopeError.set('');
     this.reasonError.set('');
@@ -286,6 +352,13 @@ export class Pause {
     this.repositories.set(null);
     this.pausing.set(true);
     void this.readRepositories();
+  }
+
+  protected choose(kind: Kind): void {
+    this.kind.set(kind);
+    if (!this.scopes().some((o) => o.value === this.scope())) {
+      this.scope.set(null);
+    }
   }
 
   protected askUnpause(pause: ReadPause): void {
@@ -307,7 +380,7 @@ export class Pause {
       return;
     }
     this.pausing.set(false);
-    await this.send('pause', scope === instance ? undefined : scope, reason);
+    await this.send('pause', scope === instance ? undefined : scope, reason, this.kind());
   }
 
   protected async confirmUnpause(): Promise<void> {
@@ -319,15 +392,21 @@ export class Pause {
     await this.send('unpause', pause.repo);
   }
 
-  private async send(verb: 'pause' | 'unpause', repo?: string, reason?: string): Promise<void> {
+  private async send(
+    verb: 'pause' | 'unpause',
+    repo?: string,
+    reason?: string,
+    kind?: Kind,
+  ): Promise<void> {
     this.sending.set(this.scopeOf(repo));
     const request = new AbortController();
     const unanswered = setTimeout(() => request.abort(), pauseWithin);
     try {
-      const response = await this.api.post(`/v1/${verb}`, { repo, reason }, request.signal);
+      const response = await this.api.post(`/v1/${verb}`, { repo, kind, reason }, request.signal);
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
         changed?: boolean;
+        replaced?: boolean;
         pauses?: ReadPause[];
       };
       if (!response.ok) {
@@ -336,15 +415,21 @@ export class Pause {
         this.say(
           body.changed === false
             ? `Nothing was changed: ${named(repo)} was paused already, and that pause stays.`
-            : `Paused ${named(repo)}. Sessions that run go on.`,
+            : kind === 'new_items'
+              ? `Paused new items of ${named(repo)}. Items in work go on.`
+              : `Paused ${named(repo)}. Sessions that run go on.` +
+                (body.replaced ? ' This replaces the pause of new items.' : ''),
         );
       } else {
         const done =
           body.changed === false
             ? `Nothing was changed: ${named(repo)} was not paused.`
             : `Unpaused ${named(repo)}.`;
-        const held = repo && body.pauses?.some((p) => !p.repo);
-        this.say(held ? `${done} The instance stays paused.` : done);
+        const held = repo ? body.pauses?.find((p) => !p.repo) : undefined;
+        const rest = held?.kind
+          ? 'New items stay paused in the instance.'
+          : 'The instance stays paused.';
+        this.say(held ? `${done} ${rest}` : done);
       }
     } catch (error) {
       if (error instanceof TokenNotRenewed) {

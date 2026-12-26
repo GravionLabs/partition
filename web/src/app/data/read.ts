@@ -54,7 +54,7 @@ export interface ReadKept {
   ended?: 'merged' | 'closed';
 }
 
-/** The priority of an issue (docs/running.md). */
+/** The priority of an issue (docs/queue.md). */
 export type Priority = 'high' | 'normal' | 'low';
 
 export interface ReadItem {
@@ -84,6 +84,11 @@ export interface ReadItem {
   raised_by?: string;
   /** Its merge waits for the red base of its repository. */
   waits_for_red_base?: boolean;
+  /**
+   * The open blockers of a handed-over item whose issue is released again and
+   * waits only for them; `blocked_issues` lists it too.
+   */
+  waits_for_blockers?: string[];
 }
 
 /** The answer of GET /v1/me: who the person is to the dispatcher. */
@@ -91,6 +96,8 @@ export interface ReadMe {
   user: string;
   /** `admin` and `operator`, whatever the provider calls them. */
   roles: string[];
+  /** The address of the log viewer; absent without one, and from an older dispatcher. */
+  log_viewer_url?: string;
 }
 
 export interface ReadWaitingJob {
@@ -156,6 +163,8 @@ export interface ReadState {
   rhythms?: ReadRhythm[];
   /** Absent without a limit for the cost of a day. */
   cost_limit?: ReadCostLimit;
+  /** Absent while the instance is not idle. */
+  idle?: ReadIdle;
   /** The bases that are red; a dispatcher of an older release sends none. */
   red_bases?: ReadRedBase[];
   /** The open secret scanning alerts per repository; absent without one. */
@@ -179,6 +188,22 @@ export interface ReadBackup {
 }
 
 /** The cost of the current day against its limit. */
+export interface ReadIdle {
+  since: string;
+  /** The items that hold up released issues, those that hold up the most first. */
+  holders: ReadIdleHolder[];
+}
+
+export interface ReadIdleHolder {
+  repo: string;
+  number: number;
+  /** Absent when the dispatcher does not know it. */
+  title?: string;
+  reason: 'handed_over' | 'not_released' | 'merged_open';
+  /** How many released issues it holds up, over any number of steps. */
+  holds: number;
+}
+
 export interface ReadCostLimit {
   /** `YYYY-MM-DD` in `time_zone`. */
   day: string;
@@ -213,6 +238,8 @@ export interface ReadRhythm {
 export interface ReadPause {
   /** Absent for a pause of the instance. */
   repo?: string;
+  /** Absent for a pause of everything. */
+  kind?: 'new_items';
   reason?: string;
   by: string;
   since: string;
@@ -238,6 +265,14 @@ export interface ReadTask {
   ended_at?: string;
   /** Issues and pull requests of its repository that the log names as written by it. */
   wrote?: ReadWritten[];
+  /**
+   * Of a failed task only; with any of these it asks nothing of a person anymore: the newer task for
+   * the same work, the person who dismissed it, and of a sync task what became of its release pull
+   * request.
+   */
+  overtaken_by?: number;
+  dismissed_by?: string;
+  settled?: 'pull_merged' | 'pull_closed' | 'pull_clean';
 }
 
 export interface ReadWritten {
@@ -390,6 +425,14 @@ export interface ReadReportItem {
   cost_usd: number | null;
   sessions_without_cost: number;
   review_rounds: number;
+  /** When the item was merged, by partition or by hand, for a merge the period counts. */
+  merged_at: string | null;
+  /** The handovers in the period. */
+  handed_over_at: string[];
+  /** A merge of the item was taken back in the period. */
+  reverted: boolean;
+  conflicts: number;
+  lease_losses: number;
 }
 
 /** The rates of a report; a rate without data is null. */
@@ -404,6 +447,34 @@ export interface ReadReportRates {
   faults_per_merged_item: number | null;
   cost_usd_per_merged_item: number | null;
   cost_per_merged_item_coverage: { known_sessions: number; sessions: number };
+}
+
+/** The releases that ended in the period of a report. */
+export interface ReadReleaseFigures {
+  released: number;
+  failed: number;
+  stopped: number;
+  /** Those with nothing to ship; the success rate leaves them out. */
+  empty: number;
+  /** Null without a released, failed or stopped one. */
+  success_rate: number | null;
+  /** From the request to the release, of the released ones. */
+  median_lead_seconds: number | null;
+}
+
+/** A release that ended in the period of a report. */
+export interface ReadReportRelease {
+  repo: string;
+  number: number;
+  /** How it ended. */
+  step: string;
+  /** The one the release run published, where known. */
+  version?: string;
+  requested_at: string;
+  ended_at: string;
+  duration_seconds: number;
+  /** The release on GitHub, where there is one. */
+  url?: string;
 }
 
 /** The answer of GET /v1/report. */
@@ -442,6 +513,9 @@ export interface ReadReport {
   }[];
   rates: ReadReportRates;
   items: ReadReportItem[];
+  /** Both absent from an older dispatcher. The releases are the newest first. */
+  release_figures?: ReadReleaseFigures;
+  releases?: ReadReportRelease[];
 }
 
 /** The figures of a day or a repository; a figure without data is null. */
@@ -521,6 +595,8 @@ export type ReadEventData = {
   repairs?: ReadValue;
   budget?: ReadValue;
   behind?: ReadValue;
+  allowed_paths?: ReadValue;
+  allowed_by?: ReadValue;
   cause?: ReadValue;
   name?: ReadValue;
   repo?: ReadValue;
@@ -691,6 +767,26 @@ export interface ReadReachable {
   read_at: string;
 }
 
+/** The answer of GET /v1/github/repository-check: what a repository lacks to be delivered. */
+export interface ReadRepositoryCheck {
+  version: number;
+  repo: string;
+  /** The branch that was checked; empty when the default branch was not read. */
+  base: string;
+  /** The required lines first. */
+  lines: {
+    requirement: string;
+    /** Delivery needs it; else the line is advice. */
+    required: boolean;
+    state: 'yes' | 'no' | 'unknown';
+    /** Why the state is not `yes`, what to do and the link; absent on `yes`. */
+    reason?: string;
+    do?: string;
+    doc?: string;
+  }[];
+  read_at: string;
+}
+
 /** The answer of GET /v1/flows: the registered flows and the routes that lead to them. */
 export interface ReadFlows {
   version: number;
@@ -727,4 +823,23 @@ export interface ReadRoute {
   version: number;
   steps_off: string[];
   gates: string[];
+}
+
+/** The permission of an issue to change protected paths, `GET /v1/allowed-paths`. */
+export interface AllowedPaths {
+  version: number;
+  repo: string;
+  number: number;
+  /** Whether the person may give the permission or take it back now. */
+  may_change: boolean;
+  /** The SHA-256 of the accepted text, empty without one. */
+  body_sha256: string;
+  allowed: boolean;
+  by?: string;
+  since?: string;
+  /** What a person merges also with the permission. */
+  never: string[];
+  /** The paths the merge changed by the permission of `merged_by`. */
+  merged: string[];
+  merged_by?: string;
 }

@@ -1,4 +1,4 @@
-// The messages to the owner (docs/running.md#notifications). The notifier only
+// The messages to the owner (docs/watching.md#notifications). The notifier only
 // reads what the reaction loop and the workers left in the store, and runs on
 // its own, so a slow or dead receiver holds up nothing.
 
@@ -49,7 +49,7 @@ type NotifierOptions struct {
 }
 
 // Notifier tells the owner of handovers, silent workers, release conflicts,
-// collecting issues and new secret scanning alerts.
+// collecting issues, new secret scanning alerts and an idle instance.
 type Notifier struct {
 	store  *store.Store
 	sender Sender
@@ -110,6 +110,7 @@ func (n *Notifier) Once(ctx context.Context) error {
 		ReleaseConflict: notify.ReasonReleaseConflict, SyncStopped: EventSyncStopped,
 		Refinement: notify.ReasonRefinement, RefineShown: EventRefineShown,
 		SecretScanning: notify.ReasonSecretScanning, SecretsOpen: EventSecretScanningOpen,
+		Idle: notify.ReasonIdle,
 	}
 	if now.Sub(n.started) >= workerGone {
 		scan.SilentBefore = now.Add(-workerGone)

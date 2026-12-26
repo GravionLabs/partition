@@ -38,6 +38,8 @@ func TestRefusedSettingsOfTheProposalsOfProjectReviews(t *testing.T) {
 	for want, change := range map[string]func(*Repo){
 		"review_proposals_limit: 0 is not between 1 and 50":           func(r *Repo) { r.ReviewProposalsLimit = new(0) },
 		"review_proposals_limit: 51 is not between 1 and 50":          func(r *Repo) { r.ReviewProposalsLimit = new(51) },
+		"open_items_limit: -1 is not between 0 and 100":               func(r *Repo) { r.OpenItemsLimit = new(-1) },
+		"open_items_limit: 101 is not between 0 and 100":              func(r *Repo) { r.OpenItemsLimit = new(101) },
 		"refine_proposals: has no effect without refine_issues: true": func(r *Repo) { r.RefineProposals = true },
 		"refine_proposals: the accept label is \"pbi\"": func(r *Repo) {
 			r.RefineIssues, r.RefineProposals, r.AcceptLabel = true, true, new("PBI")
@@ -50,6 +52,34 @@ func TestRefusedSettingsOfTheProposalsOfProjectReviews(t *testing.T) {
 		change(&r)
 		if _, err := new(File).WithStored(Stored{Repos: []Repo{r}}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%v, want %q", err, want)
+		}
+	}
+}
+
+func TestTheLimitsOfOpenItems(t *testing.T) {
+	repo := func(name string, limit *int) Repo {
+		return Repo{Repo: name, Base: "main", User: "alice", OpenItemsLimit: limit}
+	}
+	f, err := new(File).WithStored(Stored{Repos: []Repo{repo("O/Zero", new(0)), repo("o/five", new(5)), repo("o/none", nil)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := f.OpenItemsLimits(), map[string]int{"o/zero": 0, "o/five": 5}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+}
+
+func TestTheBranchOfAMergedPullRequestIsDeletedUnlessSwitchedOff(t *testing.T) {
+	repo := func(name string, on *bool) Repo {
+		return Repo{Repo: name, Base: "main", User: "alice", DeleteBranches: on}
+	}
+	f, err := new(File).WithStored(Stored{Repos: []Repo{repo("o/default", nil), repo("o/on", new(true)), repo("o/off", new(false))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"O/Default": true, "o/on": true, "o/off": false, "o/unlisted": false} {
+		if got := f.DeleteBranches(name); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
 		}
 	}
 }

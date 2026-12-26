@@ -337,7 +337,7 @@ func TestPrintStatusNamesBlockedIssuesAndUnreadRepositories(t *testing.T) {
 	if err := printStatus(&out, state); err != nil {
 		t.Fatal(err)
 	}
-	inOrder(t, out.String(), "Waiting for a blocker (2)", "o/r#6", "blocked by o/r#3, o/lib#2", "(1m0s ago)",
+	inOrder(t, out.String(), "Waiting for a blocker (2)", "o/r#6", "waits for #3, o/lib#2", "(1m0s ago)",
 		"Wait[2J here", "o/other#1", "Blockers unknown, repository not read yet (1)", "o/new")
 
 	one := onlyRepo(state, "O/R")
@@ -379,6 +379,25 @@ func TestPrintStatusNamesOpenReleases(t *testing.T) {
 	}
 }
 
+func TestStatusListsAReleasedHandoverWithTheBlockedIssuesOnly(t *testing.T) {
+	state := protocol.ReadState{
+		Items: []protocol.ReadItem{
+			{Repo: "o/r", Number: 6, Step: "handover", HandoverReason: "taken back",
+				WaitsForBlockers: []string{"o/r#796", "o/lib#2"}},
+			{Repo: "o/r", Number: 8, Step: "handover", HandoverReason: "checks are red"},
+		},
+		BlockedIssues: []protocol.ReadBlockedIssue{{Repo: "o/r", Number: 6, Blockers: []string{"o/r#796", "o/lib#2"}}},
+	}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, out.String(), "Handed over (1)", "o/r#8", "Waiting (0)", "Waiting for a blocker (1)", "o/r#6", "waits for #796, o/lib#2")
+	if strings.Contains(out.String(), "taken back") {
+		t.Errorf("the old reason is shown:\n%s", out.String())
+	}
+}
+
 func TestStatusShowsTheLastBackup(t *testing.T) {
 	now := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
 	at := now.Add(-2 * time.Hour)
@@ -405,9 +424,10 @@ func TestStatusShowsTheLastBackup(t *testing.T) {
 func TestStatusWordsTheReasonsOfARight(t *testing.T) {
 	t.Parallel()
 	for reason, want := range map[string]string{
-		protocol.WaitUserDisabled: "its user is switched off (user_disabled)",
-		protocol.WaitNotGranted:   "the repository is not granted to its user (not_granted)",
-		protocol.WaitNoFreeSlot:   "no_free_slot",
+		protocol.WaitUserDisabled:   "its user is switched off (user_disabled)",
+		protocol.WaitOpenItemsLimit: "its repository has as many items in work as its limit (open_items_limit)",
+		protocol.WaitNotGranted:     "the repository is not granted to its user (not_granted)",
+		protocol.WaitNoFreeSlot:     "no_free_slot",
 	} {
 		if got := waitText(reason); got != want {
 			t.Errorf("%s: %q, want %q", reason, got, want)
@@ -478,5 +498,38 @@ func TestPrintKeptWorktrees(t *testing.T) {
 	}
 	if got := onlyRepo(state, "o/other").Workers[0].Kept; len(got) != 1 || got[0].Number != 6 {
 		t.Errorf("kept worktrees of one repository: %+v", got)
+	}
+}
+
+func TestPrintStatusSaysSinceWhenTheInstanceIsIdle(t *testing.T) {
+	now := time.Date(2026, 12, 26, 4, 0, 0, 0, time.UTC)
+	state := protocol.ReadState{ReadAt: now, Idle: &protocol.ReadIdle{Since: now.Add(-time.Hour), Holders: []protocol.ReadIdleHolder{
+		{Repo: "o/r", Number: 7, Reason: protocol.HolderNotReleased, Holds: 3, Title: "Pay\x1b[2J by card"},
+		{Repo: "o/r", Number: 1, Reason: protocol.HolderHandedOver, Holds: 1},
+		{Repo: "o/other", Number: 8, Reason: protocol.HolderMergedOpen},
+	}}}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, out.String(),
+		"Idle since 2026-12-26 03:00Z (1h0m0s ago)", "Holding up (3)",
+		"o/r#7", "not released", "holds up 3", "Pay[2J by card",
+		"o/r#1", "handed over", "holds up 1", "o/other#8", "merged but still open", "holds up 0")
+
+	out.Reset()
+	if err := printStatus(&out, onlyRepo(state, "o/r")); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "o/other") || !strings.Contains(out.String(), "o/r#7") {
+		t.Errorf("one repository:\n%s", out.String())
+	}
+
+	out.Reset()
+	if err := printStatus(&out, protocol.ReadState{ReadAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "Idle") {
+		t.Errorf("not idle:\n%s", out.String())
 	}
 }

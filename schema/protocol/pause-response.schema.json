@@ -18,6 +18,9 @@
     "changed": {
       "type": "boolean"
     },
+    "replaced": {
+      "const": true
+    },
     "pauses": {
       "type": "array",
       "items": {
@@ -29,6 +32,9 @@
         "properties": {
           "repo": {
             "$ref": "common.schema.json#/$defs/name"
+          },
+          "kind": {
+            "enum": ["new_items"]
           },
           "reason": {
             "type": "string"

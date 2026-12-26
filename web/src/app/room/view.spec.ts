@@ -2,6 +2,7 @@ import { item, state } from '../../testing/dispatcher';
 import { needsYou } from './needs';
 import { relative } from './time';
 import type { ReadFlows } from '../data/read';
+import { blockerLinks } from './waits-for';
 import {
   board,
   poimenLink,
@@ -30,6 +31,7 @@ describe('room', () => {
       'paused',
       'daily_cost_limit',
       'user_disabled',
+      'open_items_limit',
       'not_granted',
       'no_worker',
       'no_worker_seen',
@@ -83,7 +85,43 @@ describe('room', () => {
       [3, 'implement on mac'],
     ]);
     expect(lists.waiting.map((r) => [r.title, r.line])).toEqual([
-      ['Four', 'Blocked by acme/shop#3.'],
+      ['Four', ''],
+    ]);
+  });
+
+  it('shows a released handover that waits for blockers as waiting, not as needing a person', () => {
+    const snapshot = state(1, {
+      items: [
+        {
+          ...item(4, 'handover'),
+          can_give_back: true,
+          waits_for_blockers: ['acme/shop#3', 'other/lib#7'],
+        },
+      ],
+      blocked_issues: [
+        {
+          repo: 'acme/shop',
+          number: 4,
+          title: 'Four',
+          user: 'alice',
+          blockers: ['acme/shop#3', 'other/lib#7'],
+          read_at: '2026-12-22T09:00:00Z',
+        },
+      ],
+    });
+
+    expect(needsYou(snapshot, '', 0)).toEqual([]);
+    const [row, ...rest] = room(snapshot, '').waiting;
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({
+      blockers: ['acme/shop#3', 'other/lib#7'],
+      route: ['/items', 'acme', 'shop', '4'],
+    });
+    expect(board(snapshot, '').columns[0].waiting[0].line).toBe('Waits for #3, other/lib#7.');
+    expect(poimenLink(snapshot.items[0])).toBeUndefined();
+    expect(blockerLinks('acme/shop', row.blockers!)).toEqual([
+      { text: '#3', href: 'https://github.com/acme/shop/issues/3' },
+      { text: 'other/lib#7', href: 'https://github.com/other/lib/issues/7' },
     ]);
   });
 

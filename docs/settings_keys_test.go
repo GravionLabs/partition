@@ -19,18 +19,23 @@ var fields = map[string][]string{
 	"read.md": {"repos", "workers", "daily_cost_limit", "accept_label", "skip_labels", "dependency_issues", "old_labels_ended",
 		"refine_issues", "refine_label", "refine_limit",
 		"refine_at", "refine_on_label", "refine_clears", "rhythms",
-		"refine_proposals", "review_proposals_limit", "code_scanning", "secret_scanning"},
+		"refine_proposals", "review_proposals_limit", "open_items_limit", "code_scanning", "secret_scanning"},
 	// The names of event types and of the reason of a message.
 	"events.md":     {"code_scanning", "secret_scanning"},
 	"github-app.md": {"code_scanning", "secret_scanning"},
 	// The pull of a worker, a result shape and the reason a job waits.
-	"protocol.md": {"repos", "proposals", "daily_cost_limit"},
+	"protocol.md": {"repos", "proposals", "daily_cost_limit", "open_items_limit"},
 	// The pull of a worker.
 	"worker.md": {"repos"},
 	// The names of a term in the protocol.
-	"GLOSSARY.md": {"repos", "accept_label", "old_labels_ended", "rhythms"},
+	"GLOSSARY.md": {"repos", "open_items_limit", "accept_label", "old_labels_ended", "rhythms"},
 	// The reason a job waits and the tool of the MCP server.
-	"running.md": {"daily_cost_limit", "workers", "secret_scanning"},
+	// The name of a page of the pictures.
+	"running.md": {"workers"},
+	// The reason a job waits.
+	"queue.md": {"daily_cost_limit", "open_items_limit"},
+	// The sections of status and the code of a message.
+	"watching.md": {"workers", "secret_scanning"},
 	// The reason of a message and the key in the store.
 	"configuration.md": {"secret_scanning"},
 	// A shape of a result.
@@ -38,7 +43,7 @@ var fields = map[string][]string{
 	// A table of the database.
 	"store.md": {"workers"},
 	// The same reason and tool in the skill.
-	"state.md": {"daily_cost_limit", "workers"},
+	"state.md": {"daily_cost_limit", "open_items_limit", "workers"},
 	"SKILL.md": {"workers"},
 	// The name of a tool of the MCP server.
 	"mcp-tools.md": {"workers"},
@@ -48,7 +53,7 @@ var fields = map[string][]string{
 // file, so they name them.
 var takeOver = map[string]string{
 	"configuration.md": "## Settings in the store",
-	"running.md":       "## Take the settings over into the store",
+	"updating.md":      "## Take the settings over into the store",
 }
 
 // refusedKeys are the keys partition.yaml is refused with: those the settings

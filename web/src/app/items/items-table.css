@@ -1,0 +1,111 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  min-width: 0;
+  /* The page is as high as the window leaves it; the rows scroll within the table. */
+  height: 100%;
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+:host > * {
+  flex: none;
+}
+/* In a very low window the page scrolls, so that some rows stay to be seen. */
+:host > hx-data-table {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 20rem;
+}
+:host ::ng-deep .hx-data-table-frame {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+:host ::ng-deep .hx-data-table-scroll {
+  min-height: 0;
+  /* A row that gets the focus is not left behind the headings. */
+  scroll-padding-top: 5rem;
+}
+:host ::ng-deep .hx-data-table-paginator {
+  flex: none;
+}
+/* The table of the items of a period. A heading breaks between words only. */
+:host ::ng-deep th {
+  overflow-wrap: normal;
+  vertical-align: top;
+}
+.count {
+  margin: 0 0 var(--h-space-2);
+  color: var(--h-text-muted-color);
+}
+.range {
+  margin: var(--h-space-2) 0 0;
+  color: var(--h-text-muted-color);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.number {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+a {
+  color: var(--h-primary-color);
+}
+a.title {
+  color: inherit;
+  text-decoration: none;
+}
+a.title:hover {
+  text-decoration: underline;
+}
+.note {
+  display: block;
+  color: var(--h-text-muted-color);
+  font-size: var(--h-font-size-sm);
+}
+.label {
+  display: none;
+  color: var(--h-text-muted-color);
+}
+@container (width < 56rem) {
+  /* The headings take much of a narrow window: there the page scrolls, not the table. */
+  :host > hx-data-table {
+    flex: none;
+  }
+  :host ::ng-deep .hx-table-sticky thead th {
+    position: static;
+  }
+  :host ::ng-deep :is(table, thead, tbody, tr, td, th) {
+    display: block;
+    box-sizing: border-box;
+    width: auto !important;
+  }
+  /* The headings stay as the buttons that sort. */
+  :host ::ng-deep thead tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  /* Many pages have more buttons than one line holds. */
+  :host ::ng-deep :is(.hx-paginator, .hx-paginator-pages) {
+    flex-wrap: wrap;
+  }
+  :host ::ng-deep tbody tr {
+    padding: var(--h-space-2) 0;
+    border-bottom: 1px solid var(--h-content-border-color);
+  }
+  :host ::ng-deep tbody td {
+    padding-block: 0;
+    border: 0;
+    text-align: start;
+  }
+  .label {
+    display: inline;
+    margin-inline-end: var(--h-space-2);
+  }
+  .note {
+    display: inline;
+    margin-inline-start: var(--h-space-2);
+  }
+}

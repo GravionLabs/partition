@@ -56,8 +56,12 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `GET /v1/prompts` | a linked person | — | [`read-prompts`](../schema/protocol/read-prompts.schema.json) |
 | `POST /v1/prompts` | `partition-prompt-editor` ([prompts](read.md#read-and-change-prompts)) | [`prompt-change`](../schema/protocol/prompt-change.schema.json) | [`prompt-change-response`](../schema/protocol/prompt-change-response.schema.json), also with 409 |
 | `GET /v1/github/repositories` | `partition-admin` | — | [`read-repositories`](../schema/protocol/read-repositories.schema.json) |
+| `GET /v1/github/repository-check` | `partition-admin` | — | [`read-repository-check`](../schema/protocol/read-repository-check.schema.json) |
 | `POST /v1/take-over` | `partition-operator`, for their own items; with `partition-admin` too, for every item | [`take-over`](../schema/protocol/take-over.schema.json) | [`take-over-response`](../schema/protocol/take-over-response.schema.json) |
 | `POST /v1/give-back` | `partition-operator`, for their own items; with `partition-admin` too, for every item | [`give-back`](../schema/protocol/give-back.schema.json) | [`give-back-response`](../schema/protocol/give-back-response.schema.json) |
+| `GET /v1/allowed-paths` | a linked person, for an item they may see ([protected paths of an issue](read.md#allow-an-issue-protected-paths)) | — | [`allowed-paths`](../schema/protocol/allowed-paths.schema.json) |
+| `POST /v1/allowed-paths` | `partition-admin`, with the sign-in of the web app ([protected paths of an issue](read.md#allow-an-issue-protected-paths)) | [`allow-paths`](../schema/protocol/allow-paths.schema.json) | [`allowed-paths`](../schema/protocol/allowed-paths.schema.json) |
+| `POST /v1/dismiss-task` | `partition-operator`, for their own tasks; with `partition-admin` too, for every task | [`dismiss-task`](../schema/protocol/dismiss-task.schema.json) | [`dismiss-task-response`](../schema/protocol/dismiss-task-response.schema.json) |
 | `POST /v1/pause` | `partition-admin`; `partition-operator` for their own repositories | [`pause`](../schema/protocol/pause.schema.json) | [`pause-response`](../schema/protocol/pause-response.schema.json) |
 | `POST /v1/unpause` | as `POST /v1/pause` | [`unpause`](../schema/protocol/unpause.schema.json) | [`pause-response`](../schema/protocol/pause-response.schema.json) |
 | `POST /v1/priority` | as `POST /v1/pause` | [`priority`](../schema/protocol/priority.schema.json) | [`priority-response`](../schema/protocol/priority-response.schema.json) |

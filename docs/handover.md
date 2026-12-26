@@ -9,9 +9,9 @@ The pull request passed its review and its checks. The dispatcher still does not
 ### Where you see it
 
 - **The control room** of the [web app](web-app.md#the-control-room) lists it first, under **Needs you**, with a short sentence; **more** opens the reason ([a handover in the web app](web-app.md#a-handover-in-the-web-app)).
-- **`partition status`** lists it under **Handed over**, with the reason and the title ([read the state](running.md#read-the-state)).
+- **`partition status`** lists it under **Handed over**, with the reason and the title ([read the state](watching.md#read-the-state)).
 - **On GitHub** the issue has the label `agent:handover` and a comment that starts with `Handed over to a person by the partition dispatcher:` and gives the reason.
-- **A notification**, when you [set one up](running.md#notifications): `partition: handover acme/mobile#44` with the link to the issue. It does not carry the reason.
+- **A notification**, when you [set one up](watching.md#notifications): `partition: handover acme/mobile#44` with the link to the issue. It does not carry the reason.
 
 ### Read the reason and the timeline
 
@@ -19,7 +19,7 @@ Open the item in the web app. Its actions, such as **Open in poimen** and **Give
 
 ![The page of the handed-over item acme/mobile #44 in the step handover: its header has the way back to the control room, the main action Open in poimen, then Give back to partition, Open pull request #205 and Open issue; below are tags for repository, step, flow, priority and sessions used, figures, the choice of the priority and a box "Needs you" that says that only a person may merge a change to workflow files, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved, with the reviewed commit and its criteria, and the implement session tagged Succeeded.](https://gravionlabs.github.io/partition/pictures/item-handed-over-light.png)
 
-The recorded reason names up to three of the files, such as ``the merge was refused: workflow_files: pull request #205 changes `.github/workflows/build.yml`; workflows run with the secrets of the repository, so a person has to merge it``. The web app says `workflow_files` in plain words. On the machine of the dispatcher, [`partition item show`](running.md#see-the-findings-of-an-item) prints the reviews with their findings and the commit each one is of.
+The recorded reason names up to three of the files, such as ``the merge was refused: workflow_files: pull request #205 changes `.github/workflows/build.yml`; workflows run with the secrets of the repository, so a person has to merge it``. The web app says `workflow_files` in plain words. On the machine of the dispatcher, [`partition item show`](items.md#see-the-findings-of-an-item) prints the reviews with their findings and the commit each one is of.
 
 ### What to check in the pull request
 
@@ -34,9 +34,13 @@ Merge the pull request on GitHub with your own account. Do not give the item bac
 
 ### How it ends
 
-The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](report.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue; else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
+The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](report.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue, also when you merge before any handover ([when it does not](github-app.md#the-close)); else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
 
 ![The page of the item acme/shop #103 in the step merged: its header has Open pull request #206 as the main action beside Open issue, it says that a person merged it after the handover, and the timeline shows the merge of pull request #206 by a person above the entry for the handover, each with its details, and the sessions tagged with their outcomes, the review with the reviewed commit and its criteria.](https://gravionlabs.github.io/partition/pictures/item-merged-by-person-light.png)
+
+## When the item only waits for a blocker
+
+An item whose issue was taken back and is released again (its accept label, a ready mark for its current text, no skip label) while an issue that blocks it is open asks nothing of you. The label `agent:handover` goes, without a comment. The web app and `partition status` list it with the issues that [wait for a blocker](read.md#issues-that-wait-for-a-blocker), as "waits for #796", not under **Needs you** or **Handed over**, and it starts anew once the last blocker is closed. Take the accept label off again before that and it is a handover again, with its label. `partition issue ready --check <owner/repo#n>` names the open blockers.
 
 ## Other ways out
 
@@ -50,11 +54,11 @@ When the change needs work, not your judgment: repair it on the branch of its pu
 partition item resume <user> <owner/repo#n>
 ```
 
-Or use the button **Give back to partition** in the header of the page of the item or in its row under **Needs you** in the web app ([give back in the web app](web-app.md#give-back-to-partition)). The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](running.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](running.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
+Or use the button **Give back to partition** in the header of the page of the item or in its row under **Needs you** in the web app ([give back in the web app](web-app.md#give-back-to-partition)). The dispatcher reviews the current head in full and **merges it when the review approves**, with a new budget. Without an open pull request it implements again. You can also repair the branch and merge it yourself. Not every item can be given back, see [give a handed-over item back](items.md#give-a-handed-over-item-back). An item whose issue was taken back is accepted again instead: a new [ready mark](items.md#mark-an-issue-as-ready) after a changed text, or the accept label set again. Repair the branch before that.
 
 ### Take over an item in work
 
-You need not wait for a handover. `partition item take <user> <owner/repo#n>`, or **Hand over to poimen** in the header of the page of the item, stops the delivery and hands the item to you with the reason `taken over by <user>`. Changes a running session had not committed are lost. What may be taken over is in [take an item over](running.md#take-an-item-over); give it back as above.
+You need not wait for a handover. `partition item take <user> <owner/repo#n>`, or **Hand over to poimen** in the header of the page of the item, stops the delivery and hands the item to you with the reason `taken over by <user>`. Changes a running session had not committed are lost. What may be taken over is in [take an item over](items.md#take-an-item-over); give it back as above.
 
 ### Close the issue
 
@@ -73,10 +77,10 @@ A reason may go on after a semicolon or colon with what a repair session found o
 
 ### `protected_path`
 
-Only for items of the repository of partition itself on `default` v12 or later ([protected paths](flow.md#protected-paths)).
+Only for items on `default` v12 or later, of the repository of partition itself and of a repository that names `protected_paths` in `partition.yaml` ([protected paths](flow.md#protected-paths), [the setting](configuration.md#protected-paths)).
 
 - The reason says: `changes protected paths a person has to merge`
-- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](running.md#mark-an-issue-as-ready) anew: the item starts again with that line. Workflow files, `docs/adr/`, the list of protected paths and `scripts/verify.sh` you always merge yourself.
+- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](items.md#mark-an-issue-as-ready) anew: the item starts again with that line. In the repository of partition an admin can also [allow the issue all protected paths](web-app.md#allow-protected-paths) on the page of the item: from `default` v14 on the approved head is then merged without another review, on an earlier version give the item back afterwards. There you always merge workflow files, `docs/adr/`, the list of protected paths and `scripts/verify.sh` yourself.
 
 ### `merge_refused`
 
@@ -111,7 +115,7 @@ Only for items of the repository of partition itself on `default` v12 or later (
 ### `sessions_cancelled`
 
 - The reason says: `sessions in a row were cancelled`
-- What to do: see why in [`partition status`](running.md#read-the-state): a stopped worker or an account at its limit; give back once it works again. Default v1 hands over at the first cancelled session.
+- What to do: see why in [`partition status`](watching.md#read-the-state): a stopped worker or an account at its limit; give back once it works again. Default v1 hands over at the first cancelled session.
 
 ### `result_unusable`
 
@@ -176,7 +180,7 @@ Only for items of the repository of partition itself on `default` v12 or later (
 ### `state_unreadable`
 
 - The reason says: `the state of the item cannot be read`
-- What to do: see the item with [`partition item show`](running.md#see-the-findings-of-an-item), report it as a fault of partition and finish the work yourself.
+- What to do: see the item with [`partition item show`](items.md#see-the-findings-of-an-item), report it as a fault of partition and finish the work yourself.
 
 ### `no_prompt`
 

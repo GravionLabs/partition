@@ -22,6 +22,8 @@ export interface Repository {
   accept_label: string | null;
   skip_labels: string[] | null;
   close_issues: boolean;
+  /** Absent or null is on. */
+  delete_branches?: boolean | null;
   flaky_issues: boolean;
   red_base_issues: boolean;
   /** Absent in a setting stored before the key, which is off. */
@@ -33,6 +35,8 @@ export interface Repository {
   proposals: boolean;
   /** The most open proposals of project reviews; absent or null is the default. */
   review_proposals_limit?: number | null;
+  /** How many items may be in work before no new one is started; absent or null is no limit. */
+  open_items_limit?: number | null;
   /** Absent unless on, which needs refine runs. */
   refine_proposals?: boolean;
   plan_issues: boolean;
@@ -67,6 +71,7 @@ export const reviewKind = 'project-review';
 
 export const switches = [
   { key: 'close_issues', label: 'Close the issue of a merged item' },
+  { key: 'delete_branches', label: 'Delete the branch of a merged item' },
   { key: 'flaky_issues', label: 'Issues for flaky checks' },
   { key: 'red_base_issues', label: 'Bug issues for a red base' },
   {
@@ -94,6 +99,7 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   /** Separated by commas. */
   refineClears: string;
   reviewProposalsLimit: string;
+  openItemsLimit: string;
   refineAt: string;
   releases: boolean;
   candidateWorkflow: string;
@@ -132,6 +138,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   instanceSkip: r.skip_labels === null,
   skipLabels: r.skip_labels?.join(', ') ?? '',
   close_issues: r.close_issues,
+  delete_branches: r.delete_branches ?? true,
   flaky_issues: r.flaky_issues,
   red_base_issues: r.red_base_issues,
   dependency_issues: r.dependency_issues ?? false,
@@ -143,6 +150,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   refineLimit: r.refine_limit?.toString() ?? '',
   refine_proposals: r.refine_proposals ?? false,
   reviewProposalsLimit: r.review_proposals_limit?.toString() ?? '',
+  openItemsLimit: r.open_items_limit?.toString() ?? '',
   refineAt: r.refine_at ?? '',
   refine_on_label: r.refine_on_label ?? false,
   refineClears: r.refine_clears?.join(', ') ?? '',
@@ -172,11 +180,13 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     accept_label: d.acceptLabel.trim() || null,
     skip_labels: d.instanceSkip ? null : list(d.skipLabels),
     close_issues: d.close_issues,
+    delete_branches: d.delete_branches,
     flaky_issues: d.flaky_issues,
     red_base_issues: d.red_base_issues,
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
     review_proposals_limit: d.reviewProposalsLimit.trim() ? Number(d.reviewProposalsLimit) : null,
+    open_items_limit: d.openItemsLimit.trim() ? Number(d.openItemsLimit) : null,
     refine_proposals: d.refine_proposals,
     plan_issues: d.plan_issues,
     plan_label: d.planLabel.trim() || null,
@@ -268,6 +278,13 @@ export function describeRepository(r: Repository | null): string[] {
   if (r.review_proposals_limit != null) {
     lines.push(`At most ${r.review_proposals_limit} open proposals of project reviews`);
   }
+  if (r.open_items_limit != null) {
+    lines.push(
+      r.open_items_limit === 0
+        ? 'No new item is started'
+        : `No new item is started with ${r.open_items_limit} in work`,
+    );
+  }
   if (r.refine_at != null) {
     lines.push(`Refine runs start at ${r.refine_at}`);
   }
@@ -327,6 +344,7 @@ export const sections = {
     'refine_clears',
     'refine_at',
     'review_proposals_limit',
+    'open_items_limit',
   ],
   switched: switches.map((s) => s.key),
   release: ['release'],
@@ -360,7 +378,9 @@ export function sectionField(section: Section, field: string): string {
 
 /** What is switched on for a repository. */
 export function switchedOn(r: Repository): string[] {
-  const on: string[] = switches.filter((s) => r[s.key]).map((s) => s.label);
+  // The draft knows which switches are on also where the value leaves a key out.
+  const draft = repositoryDraft(r);
+  const on: string[] = switches.filter((s) => draft[s.key]).map((s) => s.label);
   return r.release ? [...on, 'Releases'] : on;
 }
 
@@ -437,7 +457,7 @@ export function repositoryField(message: string): string {
     return rhythm[1];
   }
   const key =
-    /\b(candidate_workflow|release_workflow|release_check|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|refine_clears|review_proposals_limit|base|user)\b(?=:)/.exec(
+    /\b(candidate_workflow|release_workflow|release_check|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|refine_clears|review_proposals_limit|open_items_limit|base|user)\b(?=:)/.exec(
       message,
     );
   return key ? key[1] : '';

@@ -61,11 +61,14 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job, in inForce) {
 	log := w.jobLog(job).With("job", job.JobID, "lease", job.LeaseID)
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	// gone is closed once the lease is lost.
+	gone := make(chan struct{})
 	l := &lease{
 		client: w.client, asking: w.asking,
 		ref: protocol.Lease{LeaseID: job.LeaseID, FencingToken: job.FencingToken},
 		onLost: func() {
 			log.Warn("lease lost, the session is stopped and nothing more is sent")
+			close(gone)
 			cancel(errLeaseLost)
 		},
 	}
@@ -94,7 +97,7 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job, in inForce) {
 		"partition": map[string]string{"job": job.JobID, "lease": job.LeaseID, "item": s.Item},
 	})
 
-	end, tree := w.session(ctx, job, in, events, note)
+	end, tree := w.session(ctx, job, in, gone, events, note)
 	if tree != nil {
 		// The result goes first, so a slow cleanup does not hold the lease.
 		defer func() {
@@ -127,7 +130,7 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job, in inForce) {
 
 // session prepares the worktree, runs the harness and reads the result. The
 // worktree is nil when none was made.
-func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, events *eventLog, note *progressNote) (result ending, tree *worktree) {
+func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost <-chan struct{}, events *eventLog, note *progressNote) (result ending, tree *worktree) {
 	s := job.Session
 	log := w.jobLog(job).With("job", job.JobID)
 	harness, ok := w.harness(s.Harness)
@@ -162,8 +165,10 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, even
 	run := harnessRun{
 		agent: w.agents[harness.Harness], harness: harness, inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
 		resultFile: filepath.Join(temp, "result.json"), eventsDir: filepath.Join(temp, "events"),
-		killAfter: w.timing.killAfter,
+		killAfter: w.timing.killAfter, lost: lost,
 	}
+	own := mark{worker: w.repos.worker, pid: os.Getpid(), run: w.runID, job: job.JobID, lease: job.LeaseID}
+	run.mark = own.String()
 	if err := os.Mkdir(run.eventsDir, 0o700); err != nil {
 		log.Error("no events directory", "error", err)
 		return failed("The worker could not prepare the session."), tree
@@ -201,6 +206,8 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, even
 	defer stop()
 	readLast := w.watchQuota(log, events)
 	end := run.run(limited)
+	// Whatever way it ended; the containers go with the worktree.
+	w.endProcesses(log, func(m mark) bool { return m == own }, tree.Path)
 	atLimit := end.err != nil && !end.resetsAt.IsZero()
 	if atLimit {
 		w.pulling.Lock()
@@ -229,6 +236,12 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, even
 		log.Error("no valid result", "error", err)
 		return failed("The session wrote no valid result file."), tree
 	}
+	// What conflicted is what git says, never what the session wrote.
+	var conflicts []string
+	if s.ResultSchema == protocol.ResultCommits || s.ResultSchema == protocol.ResultPullRequest {
+		conflicts = w.repos.conflictFiles(context.WithoutCancel(ctx), tree, data, log)
+	}
+	data = protocol.WithConflictFiles(data, conflicts)
 	return ending{outcome: protocol.OutcomeSucceeded, result: data, summary: summary}, tree
 }
 

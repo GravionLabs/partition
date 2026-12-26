@@ -107,6 +107,33 @@ func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob,
 	return err
 }
 
+// limitReasonsTx sets the reason of the jobs the limit of open items of their
+// repository or a pause of new items holds back. What a person has to change first, a pause, the limit
+// for the cost of the day or a missing right, stays the reason.
+func limitReasonsTx(ctx context.Context, tx pgx.Tx, work InWork, jobs []WaitingJob) error {
+	items := make([]ItemRef, len(jobs))
+	for i, j := range jobs {
+		items[i] = j.Item
+	}
+	held, err := aboveLimitTx(ctx, tx, work, items)
+	if err != nil {
+		return err
+	}
+	for i, j := range jobs {
+		switch j.Reason {
+		case protocol.WaitPaused, protocol.WaitCostLimit, protocol.WaitUserDisabled, protocol.WaitNotGranted:
+		default:
+			if held[j.Item] {
+				jobs[i].Reason, jobs[i].takeable = protocol.WaitOpenItemsLimit, false
+				if _, paused := work.pauses.CoveringNewItems(j.Item.Repo); paused {
+					jobs[i].Reason = protocol.WaitPaused
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // rightReasonsTx sets the reason of the jobs whose user lacks the right to
 // them.
 func rightReasonsTx(ctx context.Context, tx pgx.Tx, ids []int64, byID map[int64]*WaitingJob) error {
@@ -150,19 +177,22 @@ func stillAtLimit(raw []byte, now time.Time) ([]protocol.Account, error) {
 // worker can take it once a slot is free, its place.
 func (s *Store) queueTx(ctx context.Context, tx pgx.Tx, work InWork, pauses Pauses, costReached bool, now time.Time) (map[int64]WaitingJob, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT j.id, j.args->>'repo' FROM river_job j WHERE j.kind = $1 AND j.state = 'available'`, JobKind)
+		SELECT j.id, j.args->>'repo', (j.args->>'number')::integer, `+jobItemKind+` FROM river_job j WHERE j.kind = $1 AND j.state = 'available'`, JobKind)
 	if err != nil {
 		return nil, err
 	}
 	jobs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (WaitingJob, error) {
 		var j WaitingJob
-		err := row.Scan(&j.JobID, &j.Item.Repo)
+		err := row.Scan(&j.JobID, &j.Item.Repo, &j.Item.Number, &j.Item.Kind)
 		return j, err
 	})
 	if err != nil {
 		return nil, err
 	}
 	if err := s.waitReasonsTx(ctx, tx, jobs, pauses, costReached, now); err != nil {
+		return nil, err
+	}
+	if err := limitReasonsTx(ctx, tx, work.under(pauses), jobs); err != nil {
 		return nil, err
 	}
 	var takeable []int64

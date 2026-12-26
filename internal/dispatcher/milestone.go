@@ -89,7 +89,7 @@ func (r *Reactor) judgeMilestones(ctx context.Context, set ReactorRepositories, 
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(pauses, func(p store.Pause) bool { return p.Repo == "" || strings.EqualFold(p.Repo, repo) }) {
+	if _, paused := pauses.Covering(repo); paused {
 		return nil
 	}
 	// Before GitHub is asked about the default branch: while a release is open

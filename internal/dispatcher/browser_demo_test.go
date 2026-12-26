@@ -53,6 +53,7 @@ const itemReady = `document.querySelectorAll('app-item [data-entry]').length > 3
 // opens by its address.
 var demoPages = []demoPage{
 	{"", "/", `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`, false},
+	{"first-steps", "/first-steps", `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`, false},
 	{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, false},
 	{"board", "/board?group=repo", `document.querySelectorAll('app-board a').length > 0`, false},
 	{"workers", "/workers", `document.querySelectorAll('app-workers-page li a.settings').length > 0`, false},
@@ -60,7 +61,9 @@ var demoPages = []demoPage{
 	// The tasks of a new database are numbered from 1.
 	{"taskPages", "/tasks/acme/shop/1", `document.querySelector('app-tasks-page li.opened') !== null`, false},
 	{"intake", "/intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`, false},
+	{"intake", "/intake?repo=acme%2Fshop", `document.querySelector('app-open-issues [data-open]') !== null && document.querySelector('app-intake-page .command .hand-over') !== null`, false},
 	{"items", "/items", `document.querySelectorAll('app-items-page [data-item]').length > 3`, false},
+	{"items", demoPeriod(time.Now()), `document.querySelectorAll('app-period-items [data-item]').length > 3`, false},
 	{"releases", "/releases", `document.querySelector('app-releases-page .command') !== null`, false},
 	{"flows", "/flows", `document.querySelector('app-flows-page a') !== null`, false},
 	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
@@ -76,6 +79,13 @@ var demoPages = []demoPage{
 	// The diagram is behind a tab, which is opened as soon as it is there.
 	{"items/:owner/:name/:number", "/items/acme/mobile/44", itemReady + ` && (document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null ||
 		(document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`, true},
+}
+
+// demoPeriod is the address of the items of a period that covers the demo: the
+// 30 days up to the end of tomorrow, as a report is of 31 days at most.
+func demoPeriod(now time.Time) string {
+	until := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, 2)
+	return "/items?since=" + until.AddDate(0, 0, -30).Format(time.RFC3339) + "&until=" + until.Format(time.RFC3339)
 }
 
 // Every route of web/src/app/app.routes.ts has a page in demoPages, so that a
@@ -148,6 +158,11 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 		t.Fatal(err)
 	}
 
+	intake, err := demo.LoadIntake(ctx, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	signer := webauthtest.New(t)
 	idp := dispatcher.NewBrowserIssuer(t, signer, account, func() string { return "boss hand" }, time.Now)
 	verifier, err := webauth.New(webauth.Options{
@@ -161,6 +176,7 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 		Store:          s,
 		RepoUsers:      map[string]string{demo.Shop: demo.User, demo.Mobile: demo.User},
 		ReleaseRepos:   []string{demo.Shop, demo.Mobile},
+		OpenIssues:     intake,
 		Blocked:        func() ([]store.BlockedIssue, []string) { return blocked, nil },
 		Web:            &dispatcher.WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
 		WorkerListener: dispatcher.WorkerListener{URL: "https://localhost:8443", Fingerprint: strings.Repeat("0", 64)},
@@ -223,6 +239,29 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 					text, _ := json.MarshalIndent(f, "", "  ")
 					t.Errorf("%s at %d px, %s: %s", path, width, theme, text)
 				}
+			}
+		}
+	}
+}
+
+// A linked figure in a table of the dashboard is told from a plain one by more
+// than its color.
+func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	for _, p := range demoPages {
+		if p.route != "dashboard" {
+			continue
+		}
+		path := b.open(p, "light")
+		for _, cells := range []string{"app-trend-chart th", "app-trend-chart td", "app-repo-table td"} {
+			got, err := b.Evaluate(fmt.Sprintf(`(() => {
+				const links = [...document.querySelectorAll('%s a')];
+				const plain = links.filter((a) => getComputedStyle(a).textDecorationLine !== 'underline');
+				return links.length + ' links, ' + plain.length + ' not underlined';
+			})()`, cells))
+			if text, _ := got.(string); err != nil || strings.HasPrefix(text, "0 links") || !strings.HasSuffix(text, " 0 not underlined") {
+				t.Errorf("%s, %s: %v %v", path, cells, got, err)
 			}
 		}
 	}
@@ -297,9 +336,9 @@ const keyboard = `(() => {
 	// what was there before by 3 to 1 (WCAG 2.2, 2.4.13). A fainter change, such
 	// as a border that turns from one gray into another, is not seen.
 	const seen = (focused, rest) => [...focused].some(([at, now]) => contrast(now.rgb, rest.get(at)?.rgb ?? now.under) >= 3);
-	// Of a group that the arrows move in, such as tabs or a tree, Tab reaches one.
-	const member = '[role=tab], [role=radio], [role=menuitem], [role=treeitem], input[type=radio]';
-	const group = (n) => n.closest(member) && (n.closest('[role=tablist], [role=radiogroup], [role=menu], [role=tree], fieldset') ||
+	// Of a group that the arrows move in, such as tabs, a tree or a list of the library, Tab reaches one.
+	const member = '[role=tab], [role=radio], [role=menuitem], [role=treeitem], input[type=radio], .hx-list-row';
+	const group = (n) => n.closest(member) && (n.closest('[role=tablist], [role=radiogroup], [role=menu], [role=tree], hx-list, fieldset') ||
 		(n.matches('input[type=radio][name]') ? n.name : null));
 	let wanted = [];
 	const reached = new Set();
@@ -420,6 +459,21 @@ func TestEveryControlIsReachedWithTheKeyboard(t *testing.T) {
 					for range int(n) {
 						b.Press(arrow.key, arrow.code)
 						// Two frames on, as after Tab.
+						if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				// The action of a row of a list, such as a link to GitHub, is reached from its row.
+				if _, err := b.Evaluate(fmt.Sprintf(`window.kb.enter(%d)`, group)); err != nil {
+					t.Fatal(err)
+				}
+				for range int(n) {
+					for _, arrow := range []struct {
+						key  string
+						code int
+					}{{"ArrowRight", 39}, {"ArrowLeft", 37}, {"ArrowDown", 40}} {
+						b.Press(arrow.key, arrow.code)
 						if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
 							t.Fatal(err)
 						}

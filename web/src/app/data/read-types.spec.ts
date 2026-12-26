@@ -19,6 +19,7 @@ const messages: Record<string, string> = {
   'read-open-issues.schema.json': 'ReadOpenIssues',
   'read-report.schema.json': 'ReadReport',
   'read-repositories.schema.json': 'ReadReachable',
+  'read-repository-check.schema.json': 'ReadRepositoryCheck',
   'read-state.schema.json': 'ReadState',
   'read-totals.schema.json': 'ReadTotals',
   'read-trends.schema.json': 'ReadTrends',
@@ -235,6 +236,7 @@ describe('types of the read side', () => {
 
     const state = [
       'pauses[].since',
+      'pauses[].kind',
       'tasks[].kind',
       'releases[].candidate.commit',
       'dispatcher_version',

@@ -34,4 +34,4 @@ partition delivers its own repository; [how partition develops itself](/overview
 
 In all 18 repositories it delivers, partition merged 544 issues since 2026-12-20, and none was worked on twice. The figures come from [`partition report`](/report#report); the cost is what Claude Code reported for the sessions.
 
-partition is young. It runs in a home network, is started by you, by hand or [as services of your account](/running#run-as-services), and works with Claude Code and GitHub.
+partition is young. It runs in a home network, is started by you, by hand or [as services of your account](/services#run-as-services), and works with Claude Code and GitHub.

@@ -101,6 +101,9 @@ type Options struct {
 	// ReachableRepositories reads the repositories the GitHub App can reach,
 	// see github.Client.ReachableRepositories; nil without a GitHub App.
 	ReachableRepositories func(context.Context) (protocol.ReachableRepositories, error)
+	// RepositoryCheck is what GET /v1/github/repository-check is made of; nil
+	// without a GitHub App.
+	RepositoryCheck *RepositoryCheckSource
 	// Installation reads the installation of the GitHub App on a repository,
 	// see github.Client.Installation; nil without a GitHub App, and code
 	// scanning issues and secret scanning alerts are then switched on for no
@@ -155,6 +158,8 @@ type Server struct {
 	blocked      func() ([]store.BlockedIssue, []string)
 	blockedOf    func(repos []string) ([]store.BlockedIssue, []string)
 	unreadableOf func(repos []string) []store.UnreadableRepo
+	// idle is what the server knows of the idle time.
+	idle         idleState
 	held         func(repos []string) ([]store.HeldIssue, []string)
 	seenProposal func(repo string, number int) (SeenProposal, bool)
 	// recorded are the release repositories of the last recorded start.
@@ -165,12 +170,10 @@ type Server struct {
 	people      *people
 	viewerEvery time.Duration
 	flows       *flow.Registry
-	keptTotals  totalsCache
-	keptTrends  totalsCache
-	keptReports totalsCache
-	// readReport reads the report of GET /v1/report.
-	readReport func(context.Context, *store.Store, store.Reader, map[string]string,
-		time.Time, time.Time, string) (report.Report, error)
+	kept        totalsCache
+	reads       periodReads
+	// readPeriod reads the log for the three answers kept above.
+	readPeriod readOfPeriod
 	costLogged costLogged
 	// issueWrites carries out the writes of a person on an issue.
 	issueWrites IssueWrites
@@ -182,6 +185,8 @@ type Server struct {
 	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
 	reachable      reachableList
 	workerListener WorkerListener
+	checkSource    *RepositoryCheckSource
+	checks         repositoryChecks
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -213,7 +218,7 @@ func New(opts Options) (*Server, error) {
 		expireEvery:  opts.ExpireEvery,
 		log:          opts.Logger,
 		mux:          http.NewServeMux(),
-		readReport:   report.ReadFor,
+		readPeriod:   report.ReadPeriod,
 		repositories: opts.Repositories,
 		blocked:      opts.Blocked,
 		blockedOf:    opts.BlockedOf,
@@ -230,6 +235,7 @@ func New(opts Options) (*Server, error) {
 		installation:   opts.Installation,
 		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
+		checkSource:    opts.RepositoryCheck,
 
 		reactorLoop: opts.Reactor,
 		readerLoop:  opts.Reader,
@@ -265,6 +271,7 @@ func New(opts Options) (*Server, error) {
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
+	s.kept.log = s.log
 	s.started = s.now()
 	s.mux.HandleFunc("GET "+protocol.PathHealth, s.healthz)
 	s.mux.HandleFunc("POST "+protocol.PathRegister, s.register)
@@ -318,10 +325,17 @@ func (s *Server) StopStreams() { s.stop() }
 
 // Serve serves HTTPS, HTTP/1.1 only, on ln until ctx ends and runs the expiry loop meanwhile.
 // When ctx ends, pull hands out no job any more, the open event streams end,
-// the listener closes, open requests finish and Serve returns. Leases stay as they are; if the
-// dispatcher stays down, they expire when it runs again.
+// the listener closes, open requests finish and Serve returns. Leases stay as they are.
+//
+// Before it answers or expires anything, it spares the leases that were live
+// when the expiry last ran, see store.SpareLeases: their workers keep their
+// sessions while the dispatcher is down, and report after the start.
 func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Config) error {
 	if err := checkTLS(tlsConfig); err != nil {
+		return err
+	}
+	if err := s.spareLeases(ctx); err != nil {
+		ln.Close()
 		return err
 	}
 	if err := s.recordStart(ctx); err != nil {
@@ -361,6 +375,18 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 	stopExpiry()
 	<-expiryDone
 	return s.shutdown(srv, served)
+}
+
+// spareLeases runs store.SpareLeases at the server's clock.
+func (s *Server) spareLeases(ctx context.Context) error {
+	spared, err := s.store.SpareLeases(context.WithoutCancel(ctx), s.now())
+	if err != nil {
+		return fmt.Errorf("dispatcher: spare the leases: %w", err)
+	}
+	if spared > 0 {
+		s.log.Info("leases spared after the start", "leases", spared, "for", store.SparingTime.String())
+	}
+	return nil
 }
 
 // recordStart appends the version of this start to the event log.
@@ -541,6 +567,11 @@ func (s *Server) RunExpiry(ctx context.Context) {
 		case <-ticker.C:
 			_ = s.ExpireOnce(ctx)
 			s.logCost(ctx)
+			if err := s.followIdle(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error("looking for an idle instance failed", "error", err)
+			}
+			// Also without a request no answer stays past its time.
+			s.kept.prune(s.now())
 			if err := s.recordReleaseRepos(ctx); err != nil && ctx.Err() == nil {
 				s.log.Error("recording the release repositories failed", "error", err)
 			}
@@ -823,7 +854,7 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 		return
 	}
 	claimed, err := s.store.ClaimJob(r.Context(), id.WorkerID, store.Capabilities{
-		FreeSlots: req.FreeSlots, Accounts: req.Accounts, Repos: req.Repos, Work: InWork(),
+		FreeSlots: req.FreeSlots, Accounts: req.Accounts, Repos: req.Repos, Work: inWorkOf(s.repositories()),
 	})
 	if errors.Is(err, store.ErrRevokedToken) || errors.Is(err, store.ErrNotFound) {
 		rec.set(func(r *record) { r.outcome = "revoked_token" })
@@ -963,13 +994,21 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request, id store.Identit
 	// logged as an event, without an item.
 	ref, _ := leaseRef(req.Lease)
 	ref.FencingToken = req.FencingToken
-	if info, ok := s.leaseJob(r, id, ref); ok && len(req.Result) > 0 {
+	info, ok := s.leaseJob(r, id, ref)
+	if ok && len(req.Result) > 0 {
 		if err := protocol.ValidateResult(info.Session.ResultSchema, req.Result); err != nil {
 			rec.set(func(r *record) { r.outcome = "invalid" })
 			httpError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
+	// The log keeps a bounded list of names, and only of a session that can
+	// push a merge.
+	var conflicts []string
+	if schema := info.Session.ResultSchema; schema == protocol.ResultCommits || schema == protocol.ResultPullRequest {
+		conflicts = protocol.ConflictFilesOf(req.Result)
+	}
+	req.Result = protocol.WithConflictFiles(req.Result, conflicts)
 	err := s.store.Complete(r.Context(), id.WorkerID, ref, store.Completion{
 		Outcome: req.Outcome, Result: req.Result, Summary: req.Summary, Usage: req.Usage,
 	})

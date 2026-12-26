@@ -4,7 +4,6 @@
 package dispatcher
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -35,36 +34,15 @@ func (s *Server) writeTrends(w http.ResponseWriter, r *http.Request, reader stor
 		refuse("time_zone=<name> of the time zone database, such as Europe/Berlin, is required")
 		return
 	}
-	since, errSince := time.Parse(time.RFC3339, query.Get("since"))
-	until, errUntil := time.Parse(time.RFC3339, query.Get("until"))
-	if errSince != nil || errUntil != nil || !until.After(since) || until.Sub(since) > protocol.MaxTotalsPeriod {
-		refuse("since=<time> and a later until=<time> in RFC 3339, at most 90 days apart, are required")
-		return
-	}
-	since, until = since.UTC(), until.UTC()
-	repo := query.Get("repo")
-	set := s.repositories()
-	key := totalsKey{reader: reader, since: since.UnixNano(), until: until.UnixNano(), repo: repo, zone: zone, repositories: set}
-	data, err := s.keptTrends.get(r.Context(), key, s.now, func() ([]byte, error) {
-		readAt := s.now().UTC()
-		// Others wait for this read, as for the totals.
-		trends, err := report.ReadTrends(context.WithoutCancel(r.Context()), s.store, reader, set.Users(),
-			since, until, readAt, location, repo)
+	s.writePeriod(w, r, reader, keptTrends, zone, func(period *report.Period, p keptPeriod) ([]byte, error) {
+		trends, err := period.Trends(location)
 		if err != nil {
 			return nil, err
 		}
 		return json.Marshal(readTrends(trends, protocol.ReadTrends{
-			Version: protocol.ReadVersion, Since: since, Until: until, TimeZone: zone, Repo: repo, ReadAt: readAt,
+			Version: protocol.ReadVersion, Since: p.since, Until: p.until, TimeZone: zone, Repo: p.repo, ReadAt: p.readAt,
 		}))
 	})
-	if err != nil {
-		s.internal(w, r, err)
-		return
-	}
-	rec.set(func(r *record) { r.outcome = "ok" })
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(data)
 }
 
 // readTrends adds the figures to the answer of the read side.

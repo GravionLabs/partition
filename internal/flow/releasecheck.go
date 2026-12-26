@@ -12,6 +12,10 @@ import (
 // CheckStarted. No version of the flow of a release subscribes to it.
 const EventCheckStarted = "release.check_started"
 
+// CheckCause starts the cause of the task of a check, before the number of its
+// release.
+const CheckCause = "release-check-"
+
 // CheckStarted names the task that checks a release.
 type CheckStarted struct {
 	Request int64 `json:"request"`
@@ -40,7 +44,7 @@ func (r ReleaseV2) Decide(item Item, ev Event, policy Policy) Decision {
 		commit = st.Commit
 	}
 	if commit != "" {
-		d.Actions = append(d.Actions, Action{Kind: ActionStartCheck, Head: commit, Name: "release-check-" + strconv.Itoa(item.Number)})
+		d.Actions = append(d.Actions, Action{Kind: ActionStartCheck, Head: commit, Name: CheckCause + strconv.Itoa(item.Number)})
 	}
 	return d
 }

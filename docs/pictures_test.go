@@ -2,6 +2,7 @@ package docs_test
 
 import (
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,25 +12,29 @@ import (
 // publishedPictures is where the website publishes the pictures of the web app.
 const publishedPictures = "https://gravionlabs.github.io/partition/pictures/"
 
-// takenPictures lists the files scripts/screenshots.sh takes, from the list of
-// picturePages.
+// takenPictures lists the files scripts/screenshots.sh takes, from the files of
+// the pages.
 func takenPictures(t *testing.T) []string {
 	t.Helper()
-	_, list, found := strings.Cut(read(t, "../deploy/screenshots_test.go"), "var picturePages = ")
-	_, list, _ = strings.Cut(list, "}{\n")
-	list, _, _ = strings.Cut(list, "\n}\n")
+	pages, err := filepath.Glob("../deploy/page_*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var files []string
-	for _, m := range regexp.MustCompile(`(?s)\t\{"([a-z-]+)",.*?(true|false)\}`).FindAllStringSubmatch(list, -1) {
-		for _, theme := range []string{"light", "dark"} {
-			files = append(files, m[1]+"-"+theme+".png")
-			if m[2] == "true" {
-				files = append(files, m[1]+"-narrow-"+theme+".png")
+	entries := 0
+	for _, page := range pages {
+		list := read(t, page)
+		entries += strings.Count(list, `", "/`)
+		// Each page is taken in both themes and widths (picturesOf).
+		for _, m := range regexp.MustCompile(`(?m)^\t+\{"([a-z-]+)", "/`).FindAllStringSubmatch(list, -1) {
+			for _, theme := range []string{"light", "dark"} {
+				files = append(files, m[1]+"-"+theme+".png", m[1]+"-narrow-"+theme+".png")
 			}
 		}
 	}
-	// TestPicturesOfNamedPages of deploy counts 40.
-	if !found || len(files) < 40 {
-		t.Fatalf("%d pictures in picturePages: %v", len(files), files)
+	// A list that is read only in part would hide a committed picture.
+	if len(files) != 4*entries || len(files) < 60 {
+		t.Fatalf("%d pictures in the files of the pages: %v", len(files), files)
 	}
 	return files
 }
@@ -87,7 +92,7 @@ func TestThePicturesOfTheDocumentsAreThoseOfTheWebsite(t *testing.T) {
 		for _, m := range link.FindAllStringSubmatch(text, -1) {
 			links++
 			if name := m[1] + m[2]; !slices.Contains(taken, name) {
-				t.Errorf("%s: %s is no picture of picturePages", path, name)
+				t.Errorf("%s: %s is no picture of a page", path, name)
 			}
 		}
 		for _, m := range image.FindAllStringSubmatch(text, -1) {

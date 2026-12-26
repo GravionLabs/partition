@@ -73,6 +73,8 @@ func (r Repo) clone() Repo {
 	r.AcceptLabel, r.PlanLabel = clonePointer(r.AcceptLabel), clonePointer(r.PlanLabel)
 	r.RefineLabel, r.RefineLimit = clonePointer(r.RefineLabel), clonePointer(r.RefineLimit)
 	r.ReviewProposalsLimit = clonePointer(r.ReviewProposalsLimit)
+	r.OpenItemsLimit = clonePointer(r.OpenItemsLimit)
+	r.DeleteBranches = clonePointer(r.DeleteBranches)
 	r.RefineAt = clonePointer(r.RefineAt)
 	r.SkipLabels = slices.Clone(r.SkipLabels)
 	r.RefineClears = slices.Clone(r.RefineClears)
@@ -123,6 +125,18 @@ func (f *File) Accepted() []string {
 		}
 	}
 	return names
+}
+
+// OpenItemsLimits returns, by repository in lower case, how many items may be in
+// work before no new one is started. A repository without a limit is left out.
+func (f *File) OpenItemsLimits() map[string]int {
+	limits := map[string]int{}
+	for _, r := range f.Repos {
+		if r.OpenItemsLimit != nil {
+			limits[strings.ToLower(r.Repo)] = *r.OpenItemsLimit
+		}
+	}
+	return limits
 }
 
 // Users maps each repository to its user, also one that is switched off: its

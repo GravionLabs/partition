@@ -53,6 +53,7 @@ const (
 	WriteHandover = "handover"
 	WriteMirror   = "mirror"
 	WriteResume   = "resume"
+	WriteMark     = "mark"
 	WriteClose    = "close"
 	// WriteUnplan is the removal of a plan label; the text is the label.
 	WriteUnplan = "unplan"
@@ -241,6 +242,20 @@ func (t *Tracker) Handover(_ context.Context, item store.ItemRef, reason string)
 	return nil
 }
 
+// Mark adds the label agent:handover, without a comment.
+func (t *Tracker) Mark(_ context.Context, item store.ItemRef) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	if !slices.Contains(t.labels[item], "agent:handover") {
+		t.labels[item] = append(t.labels[item], "agent:handover")
+	}
+	t.writes = append(t.writes, Write{Item: item, Kind: WriteMark})
+	return nil
+}
+
 // Resume removes the label agent:handover.
 func (t *Tracker) Resume(_ context.Context, item store.ItemRef) error {
 	t.mu.Lock()
@@ -379,13 +394,17 @@ func (t *Tracker) Labels(item store.ItemRef) []string {
 // pull is a pull request of the code host.
 type pull struct {
 	// body is what SetPull set; SetPull and SetFiles set files.
-	body   string
-	files  []string
-	item   store.ItemRef
-	head   string
-	branch string
-	closed bool
-	merged bool
+	body  string
+	files []string
+	gone  []string
+	// title and commits are those of OpenPull.
+	title   string
+	commits []string
+	item    store.ItemRef
+	head    string
+	branch  string
+	closed  bool
+	merged  bool
 	// checks is the conclusion of the checks of head, empty while they run.
 	checks      string
 	conflicting bool
@@ -440,6 +459,11 @@ type CodeHost struct {
 	// first.
 	failMerge   error
 	mergeAnyway bool
+	// deletions are the calls of DeleteMergedBranch; failDelete, when set,
+	// fails them, and keepBranches is why each keeps the branch.
+	deletions    []BranchDeletion
+	failDelete   error
+	keepBranches string
 	// faults are the issues of the faults of releases; failFaults, when set,
 	// fails their writes, and lose lets a create succeed and fail after.
 	faults     []*FaultIssue
@@ -547,6 +571,24 @@ func (h *CodeHost) SetPull(repo string, number int, body string, files ...string
 	return nil
 }
 
+// OpenPull opens a pull request of no item, as a session does by hand, from
+// branch into base with what it says.
+func (h *CodeHost) OpenPull(repo string, number int, text events.PullText) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pulls[pullKey(repo, number)] = &pull{branch: text.Branch, base: text.Base, title: text.Title, body: text.Body,
+		commits: slices.Clone(text.Commits), head: strings.Repeat("e", 40)}
+}
+
+// PullText returns what a pull request says.
+func (h *CodeHost) PullText(_ context.Context, repo string, number int) (events.PullText, error) {
+	p, err := h.get(repo, number)
+	if err != nil {
+		return events.PullText{}, err
+	}
+	return events.PullText{Title: p.title, Body: p.body, Branch: p.branch, Base: p.base, Commits: slices.Clone(p.commits)}, nil
+}
+
 // CarryPictures makes CarriesPictures answer why for a pull request; empty
 // takes it back.
 func (h *CodeHost) CarryPictures(repo string, number int, why string) error {
@@ -610,18 +652,30 @@ func (h *CodeHost) SetFiles(repo string, number int, files ...string) error {
 	return nil
 }
 
-// PullFiles returns the paths SetFiles set.
-func (h *CodeHost) PullFiles(_ context.Context, repo string, number int, _ events.PullState) ([]string, string, error) {
+// SetGone sets which of the paths PullFiles returns are taken away.
+func (h *CodeHost) SetGone(repo string, number int, gone ...string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	p.gone = gone
+	return nil
+}
+
+// PullFiles returns the paths SetFiles and SetGone set.
+func (h *CodeHost) PullFiles(_ context.Context, repo string, number int, _ events.PullState) ([]string, []string, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.failFiles != nil {
-		return nil, "", h.failFiles
+		return nil, nil, "", h.failFiles
 	}
 	p, ok := h.pulls[pullKey(repo, number)]
 	if !ok {
-		return nil, "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+		return nil, nil, "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
-	return p.files, "", nil
+	return p.files, p.gone, "", nil
 }
 
 // FailFiles makes NeedsPerson, PullFiles and MissingPictures fail with err until it is called with nil.
@@ -719,7 +773,7 @@ func (h *CodeHost) PullFacts(_ context.Context, repo string, number int) (events
 	if !ok {
 		return events.PullState{}, fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
-	state := events.PullState{State: events.StateOpen, Head: p.head, Mergeable: "MERGEABLE", Checks: p.checks, BaseChecks: h.baseChecks}
+	state := events.PullState{State: events.StateOpen, Head: p.head, Mergeable: "MERGEABLE", Checks: p.checks, BaseChecks: h.baseChecks, BaseRef: "main"}
 	switch {
 	case p.merged:
 		state.State = events.StateMerged
@@ -1255,4 +1309,50 @@ func (t *Tracker) ReportCodeScanning(_ context.Context, repo string, r events.Co
 	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.Number}, Kind: WriteCodeScanningIssue,
 		Text: repo + " " + r.Label + " " + strings.Join(numbers, ",")})
 	return issue.Number, nil
+}
+
+// BranchDeletion is one call of DeleteMergedBranch.
+type BranchDeletion struct {
+	Repo string
+	Pull int
+	Base string
+}
+
+// FailBranchDeletions makes DeleteMergedBranch fail with err; nil takes it
+// back.
+func (h *CodeHost) FailBranchDeletions(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failDelete = err
+}
+
+// KeepBranches makes DeleteMergedBranch keep every branch, saying why; empty
+// takes it back.
+func (h *CodeHost) KeepBranches(why string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.keepBranches = why
+}
+
+// BranchDeletions returns the calls that did not fail, in order.
+func (h *CodeHost) BranchDeletions() []BranchDeletion {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.deletions)
+}
+
+// DeleteMergedBranch records the call and names the branch of the pull
+// request.
+func (h *CodeHost) DeleteMergedBranch(_ context.Context, repo string, number int, base string) (string, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	switch {
+	case !ok:
+		return "", "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	case h.failDelete != nil:
+		return p.branch, "", h.failDelete
+	}
+	h.deletions = append(h.deletions, BranchDeletion{Repo: repo, Pull: number, Base: base})
+	return p.branch, h.keepBranches, nil
 }

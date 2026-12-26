@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -18,6 +20,9 @@ const (
 	maxOutputLine = 8 << 20
 	stderrTail    = 8 << 10
 )
+
+// maxParts is the limit of a split, as the shapes name it.
+var maxParts = strconv.Itoa(protocol.MaxRefinementParts)
 
 // shapes tells a session what to write for each result schema.
 var shapes = map[string]string{
@@ -38,14 +43,14 @@ var shapes = map[string]string{
 	protocol.ResultRefinement: `{"verdict": "fine", "changed" or "questions", "text_sha256": "<hash of the title and text you read>", ` +
 		`"title": "at most 256 characters", "body": "the complete body, at most 60000 characters", "blockers": ["#12" or "owner/repo#12"], ` +
 		`"size": "S", "M" or "L", "same_files": ["#13"], "parts": [{"title": "...", "body": "...", "blockers": ["#12" or "part 1"]}] ` +
-		`(optional, 2 to 10), "questions": [{"question": "at most 500 characters", "options": ["at most 500 characters"] (2 to 6), ` +
+		`(optional, 2 to ` + maxParts + `), "questions": [{"question": "at most 500 characters", "options": ["at most 500 characters"] (2 to 6), ` +
 		`"recommendation": <number of the option, from 1>, "reason": "at most 500 characters"}] (at most 10)} ` +
 		`and no other field than "summary"`,
 	protocol.ResultRefineAnswers: `{"questions": [{"number": <number of the question>, "state": "answered" or "open", ` +
 		`"text": "the decision in one sentence, or what is unclear; one line, at most 500 characters"}], ` +
 		`"issues": [{"issue": <number>, "title": "at most 256 characters", "body": "the complete body, at most 60000 characters", ` +
 		`"blockers": ["#12" or "owner/repo#12"], "size": "S", "M" or "L", "same_files": ["#13"], ` +
-		`"parts": [{"title": "...", "body": "...", "blockers": ["#12" or "part 1"]}] (optional, 2 to 10)}], ` +
+		`"parts": [{"title": "...", "body": "...", "blockers": ["#12" or "part 1"]}] (optional, 2 to ` + maxParts + `)}], ` +
 		`"new_questions": [{"issue": <number>, "question": "at most 500 characters", "options": ["at most 500 characters"] (2 to 6), ` +
 		`"recommendation": <number of the option, from 1>, "reason": "at most 500 characters"}]} and no other field than "summary"`,
 	protocol.ResultInvestigation: `{"report": {"summary": "at most 2000 characters", ` +
@@ -103,6 +108,10 @@ type harnessRun struct {
 	resultFile string
 	eventsDir  string
 	killAfter  time.Duration
+	// lost is closed once the lease is lost.
+	lost <-chan struct{}
+	// mark goes to the environment of the session; "" sets none.
+	mark string
 	// deadline is when the session is stopped for its time limit.
 	deadline time.Time
 	// onTool is called for each tool the session uses.
@@ -139,6 +148,10 @@ func (h harnessRun) start() (agentSession, *exec.Cmd) {
 	cmd := session.command()
 	env, _ := h.inherit.split(os.Environ())
 	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
+	if h.mark != "" {
+		marks := append(marksIn(os.Environ()), h.mark)
+		cmd.Env = append(cmd.Env, markVariable+"="+strings.Join(marks, ","))
+	}
 	return session, cmd
 }
 
@@ -147,8 +160,29 @@ func (h harnessRun) command() *exec.Cmd {
 	return cmd
 }
 
+// stop ends a running harness and returns what waiting for it gave. Its
+// process group gets SIGTERM; then, or at once when the lease is lost, it and
+// all it started get SIGKILL.
+func (h harnessRun) stop(pid int, done <-chan error) error {
+	select {
+	case <-h.lost:
+	default:
+		_ = signalGroup(pid, syscall.SIGTERM)
+		select {
+		case err := <-done:
+			return err
+		case <-h.lost:
+		case <-time.After(h.killAfter):
+		}
+	}
+	killTree(pid)
+	return <-done
+}
+
 // run runs the harness until it ends or ctx does. Then its process group gets
-// SIGTERM, and SIGKILL after killAfter.
+// SIGTERM, and SIGKILL after killAfter. Once the lease is lost it gets SIGKILL
+// at once, as do the commands it runs in groups of their own: another session
+// may have the job, and this one must push nothing.
 func (h harnessRun) run(ctx context.Context) harnessEnd {
 	var end harnessEnd
 	session, cmd := h.start()
@@ -173,18 +207,12 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 	select {
 	case err = <-done:
 	case <-ctx.Done():
-		_ = signalGroup(pid, syscall.SIGTERM)
-		select {
-		case err = <-done:
-		case <-time.After(h.killAfter):
-			_ = signalGroup(pid, syscall.SIGKILL)
-			err = <-done
-		}
+		err = h.stop(pid, done)
 		if cause := context.Cause(ctx); cause != nil {
 			err = cause
 		}
 	}
-	// Nothing the session started outlives it.
+	// The group at once; what left it is ended by its mark (leftovers.go).
 	_ = signalGroup(pid, syscall.SIGKILL)
 	ended := time.Now()
 	end.err = err

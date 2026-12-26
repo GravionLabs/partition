@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { HxChart } from '@gravionlabs/helix-ui/chart';
+import { figureLocale } from '../room/format';
 
 /**
  * The course of a figure over the days of a period as a small line without axes. The chart is an
@@ -16,7 +17,7 @@ import { HxChart } from '@gravionlabs/helix-ui/chart';
       margin-top: var(--h-space-3);
     }
   `,
-  template: `<hx-chart type="line" [data]="data()" [options]="options" height="3rem" [ariaLabel]="text()" />`,
+  template: `<hx-chart type="line" [data]="data()" [options]="options()" height="3rem" [ariaLabel]="text()" />`,
 })
 export class Spark {
   readonly values = input.required<(number | null)[]>();
@@ -40,11 +41,13 @@ export class Spark {
       ],
     };
   });
-  protected readonly options = {
+  protected readonly options = computed(() => ({
     animation: false,
+    // Without it chart.js writes numbers in the language of the browser.
+    locale: figureLocale(),
     events: [],
     layout: { padding: 3 },
     scales: { x: { display: false }, y: { display: false, beginAtZero: true } },
     plugins: { legend: { display: false }, tooltip: { enabled: false } },
-  };
+  }));
 }

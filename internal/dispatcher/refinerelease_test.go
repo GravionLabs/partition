@@ -195,17 +195,14 @@ func TestWhatCannotBeReleasedIsNamedWithItsReason(t *testing.T) {
 		switch n {
 		case 1:
 			asking("Which port?")(n, r)
-		case 2:
-			r.Parts = []protocol.RefinementPart{{Title: "a", Body: refinedBody, Blockers: []string{}},
-				{Title: "b", Body: refinedBody, Blockers: []string{}}}
 		}
 	}, 1, 2, 3, 4, 5)
 	gone := e.issue(4)
 	gone.Open = false
 	e.to.Issues[4] = gone
-	e.answer(1, "/release #1 #2 #4 #6")
+	e.answer(1, "/release #1 #4 #6")
 	contains(t, e.comments(), "#1 is not released: it has an open question.",
-		"#2 is not released: a split is proposed", "#4 is not released: it is closed.",
+		"#4 is not released: it is closed.",
 		"#6 is not released: it is not an issue of the run.")
 	if len(e.to.Log) != 0 {
 		t.Errorf("writes %q", e.to.Log)
@@ -372,5 +369,17 @@ func TestAVersionThatAnswersMadeForAFailedIssueCountsOnlyOnceShown(t *testing.T)
 		if got := shownVersion(log, 1, c.first, comment(c.second)); got != c.want {
 			t.Errorf("%s: %d, want %d", name, got, c.want)
 		}
+	}
+}
+
+// A result of an earlier version may hold more parts than are allowed now.
+func TestASplitWithTooManyPartsIsNotReleased(t *testing.T) {
+	at := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	result := &protocol.Refinement{Parts: make([]protocol.RefinementPart, protocol.MaxRefinementParts+1)}
+	log := refineShown{shown: []refineShowRecord{{At: at, position: 1}}}
+	got := planRelease(&refineRun{repo: repo, number: 1}, log, []refineEntry{{number: 1, first: result, result: result}},
+		releaseComment{RefineComment: events.RefineComment{At: at}, position: 2, numbers: []int{1}})
+	if len(got.Issues) != 0 || len(got.Refused) != 1 || got.Refused[0].Reason != "its split has more than 6 parts" {
+		t.Errorf("%+v", got)
 	}
 }

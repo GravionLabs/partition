@@ -3,6 +3,7 @@ package worker
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -55,5 +56,14 @@ func TestASessionRefinesAnIssue(t *testing.T) {
 	}
 	if _, _, err := readResult(path, s.ResultSchema); err == nil || !strings.Contains(err.Error(), "verdict: fine") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestShapesNameTheLimitOfASplit(t *testing.T) {
+	want := "(optional, 2 to " + strconv.Itoa(protocol.MaxRefinementParts) + ")"
+	for _, schema := range []string{protocol.ResultRefinement, protocol.ResultRefineAnswers} {
+		if got := shapes[schema]; !strings.Contains(got, `"parts"`) || !strings.Contains(got, want) {
+			t.Errorf("%s: no %q in %s", schema, want, got)
+		}
 	}
 }

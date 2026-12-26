@@ -115,10 +115,15 @@ func (s *Server) pauseHandler(verifier *webauth.Verifier, pause bool) http.Handl
 			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
 			return
 		}
+		var held store.Pause
 		var changed bool
 		var err error
 		if pause {
-			_, changed, err = s.store.Pause(r.Context(), request.Repo, strings.TrimSpace(request.Reason), q.reader.User, store.ViaWeb)
+			set := s.store.Pause
+			if request.Kind == protocol.PauseNewItems {
+				set = s.store.PauseNewItems
+			}
+			held, changed, err = set(r.Context(), request.Repo, strings.TrimSpace(request.Reason), q.reader.User, store.ViaWeb)
 		} else {
 			_, changed, err = s.store.Unpause(r.Context(), request.Repo, q.reader.User, store.ViaWeb)
 		}
@@ -130,17 +135,17 @@ func (s *Server) pauseHandler(verifier *webauth.Verifier, pause bool) http.Handl
 			s.internal(w, r, err)
 			return
 		}
-		held, err := s.store.Pauses(r.Context())
+		holding, err := s.store.Pauses(r.Context())
 		if err != nil {
 			s.internal(w, r, err)
 			return
 		}
 		out := protocol.PauseResponse{
-			Version: protocol.ReadVersion, Repo: request.Repo, Changed: changed, Pauses: []protocol.ReadPause{},
+			Version: protocol.ReadVersion, Repo: request.Repo, Changed: changed, Replaced: held.Replaced, Pauses: []protocol.ReadPause{},
 		}
-		for _, p := range held {
+		for _, p := range holding {
 			if p.Repo == "" || strings.EqualFold(p.Repo, request.Repo) {
-				out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
+				out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Kind: p.Kind, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
 			}
 		}
 		q.done("", out)
@@ -287,6 +292,49 @@ func (s *Server) giveBackHandler(verifier *webauth.Verifier) http.HandlerFunc {
 		default:
 			q.done(ref.String(), protocol.GiveBackResponse{
 				Version: protocol.ReadVersion, Repo: ref.Repo, Number: ref.Number,
+			})
+		}
+	}
+}
+
+// dismissTaskHandler serves POST /v1/dismiss-task, with the rights of the
+// give-back.
+func (s *Server) dismissTaskHandler(verifier *webauth.Verifier) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q, ok := s.write(w, r, verifier)
+		if !ok {
+			return
+		}
+		if !q.operator() {
+			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
+			return
+		}
+		request, ok := decodeBody(q, protocol.DecodeDismissTask)
+		if !ok {
+			return
+		}
+		ref := store.ItemRef{Repo: request.Repo, Number: request.Number, Kind: store.KindTask}
+		changed := false
+		err := s.store.ItemVisible(r.Context(), q.reader, s.repositories().Users(), ref)
+		if err == nil {
+			changed, err = dismissTask(r.Context(), s.store, ref,
+				taker{by: q.reader.User, every: q.reader.All, web: true})
+		}
+		var refusal *takeRefusal
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			q.refuse(http.StatusNotFound, protocol.RefusedNoTask)
+		case errors.As(err, &refusal):
+			status := http.StatusConflict
+			if refusal.code == protocol.RefusedNoRight {
+				status = http.StatusForbidden
+			}
+			q.refuse(status, refusal.code)
+		case err != nil:
+			s.internal(w, r, err)
+		default:
+			q.done(ref.String(), protocol.DismissTaskResponse{
+				Version: protocol.ReadVersion, Repo: ref.Repo, Number: ref.Number, Changed: changed,
 			})
 		}
 	}

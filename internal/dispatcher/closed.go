@@ -22,13 +22,18 @@ import (
 // time like a close, as an ended item may get no further event.
 const writeUnmark = "unmark"
 
+// writeMark is the kind of the tracker write that adds that label again,
+// without a comment, to an item that no longer waits only for blockers
+// (blockedwait.go). It is tried by time as well.
+const writeMark = "mark"
+
 // eventRestartWaiting notes that a closed issue was accepted again while the
 // item was still handed over, maybe with a session in flight.
 const eventRestartWaiting = "item.restart_waiting"
 
 // timed says whether a failed write of the kind is tried again by time.
 func timed(kind string) bool {
-	return kind == writeClose || kind == writeUnmark || kind == flow.ActionCloseRelease || kind == flow.ActionPublishReport
+	return kind == writeClose || kind == writeDeleteBranch || kind == writeUnmark || kind == writeMark || kind == flow.ActionCloseRelease || kind == flow.ActionPublishReport
 }
 
 // closeHistory is what the log of an item says about the closes of its issue.
@@ -76,7 +81,7 @@ func (r *Reactor) closeHistory(ctx context.Context, tx store.Tx, ref store.ItemR
 				return h, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			switch w.Action.Kind {
-			case flow.ActionHandover:
+			case flow.ActionHandover, writeMark:
 				h.labeled = true
 			case flow.ActionResume, writeUnmark:
 				h.labeled = false

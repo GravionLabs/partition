@@ -1,7 +1,8 @@
-// The protected paths of ADR 0009. The list is turned around: what is open is
-// named, and every other path is protected. It is part of the binary and read
-// neither from the head nor from the base of a pull request, so none widens it
-// for its own merge.
+// The protected paths of ADR 0009. The list of this repository is turned
+// around: what is open is named, and every other path is protected. It is part
+// of the binary. partition.yaml names the paths of other repositories, and may
+// add to this list but take nothing from it. Neither is read from the head or
+// the base of a pull request, so none widens what its own merge may change.
 
 package dispatcher
 
@@ -14,22 +15,36 @@ import (
 	"github.com/GravionLabs/partition/internal/events"
 )
 
-// ownRepo is the repository the list is that of.
+// ownRepo is the repository the list of the binary is that of.
 const ownRepo = "GravionLabs/partition"
+
+// openPaths names in the text of a proposal what protectedPath leaves open.
+const openPaths = "`docs/`, `site/src/content/`, `GLOSSARY.md` and most of `web/src/`"
+
+// closedInWeb are the paths of web/src/ that stay protected: the sign-in, the
+// calls to the dispatcher, what starts the app and what its tests stand on.
+var closedInWeb = []string{
+	"web/src/app/auth", "web/src/app/data/api.ts", "web/src/main.ts", "web/src/app/app.config.ts", "web/src/testing",
+}
 
 // maxProtectedNamed is how many paths a reason names.
 const maxProtectedNamed = 10
 
-// neverMerged reports whether no Touches: line lets the dispatcher merge a
-// change of the path: a workflow file, the list of protected paths with the
-// ADRs that decide it, and the gate.
-func neverMerged(name string) bool {
-	clean := path.Clean(name)
-	return strings.HasPrefix(clean, ".github/workflows/") || clean == "docs/adr" || strings.HasPrefix(clean, "docs/adr/") ||
-		clean == "internal/dispatcher/protected.go" || clean == "scripts/verify.sh"
+// neverMergedPaths are those no Touches: line and no permission lets the
+// dispatcher merge a change of: the workflow files, the ADRs that decide the
+// list of protected paths, that list and the gate.
+var neverMergedPaths = []string{".github/workflows/", "docs/adr/", "internal/dispatcher/protected.go", "scripts/verify.sh"}
+
+func neverMerged(name string) bool { return covered(neverMergedPaths, name) }
+
+// holdsProtected reports whether a path, a file or a directory, holds anything
+// of the list of the binary or of listed.
+func holdsProtected(name string, listed []string) bool {
+	return protectedPath(name) || covered(listed, name) ||
+		slices.ContainsFunc(listed, func(l string) bool { return covered([]string{name}, l) })
 }
 
-// covered reports whether the Touches: line names the file or a directory above
+// covered reports whether the paths, of a Touches: line or a list, name the file or a directory above
 // it. A name of the whole repository, such as ".", covers nothing.
 func covered(touches []string, name string) bool {
 	clean := path.Clean(name)
@@ -39,25 +54,43 @@ func covered(touches []string, name string) bool {
 	})
 }
 
-// protectedChanges says why a person has to merge a pull request of this
-// repository that touches these paths, and is empty when none has to.
-func protectedChanges(number int, files, touches []string) string {
+// protectedFiles are the paths of a pull request that are protected and that the
+// Touches: line does not let the dispatcher merge. gone are those of them it takes
+// away: a test file of an open path is protected against that. own says that it is one of this
+// repository, for which the list of the binary holds; listed are the paths the
+// configuration protects.
+func protectedFiles(files, gone, touches []string, own bool, listed []string) []string {
 	var found []string
 	for _, f := range files {
-		if protectedPath(f) && (neverMerged(f) || !covered(touches, f)) && !slices.Contains(found, events.Code(f)) {
-			found = append(found, events.Code(f))
+		builtin := own && (protectedPath(f) || strings.HasSuffix(f, ".spec.ts") && slices.Contains(gone, f)) && (neverMerged(f) || !covered(touches, f))
+		if (builtin || covered(listed, f) && !covered(touches, f)) && !slices.Contains(found, f) {
+			found = append(found, f)
 		}
 	}
-	if len(found) == 0 {
+	return found
+}
+
+// protectedChanges says why a person has to merge a pull request that changes
+// these protected paths, and is empty when there is none.
+func protectedChanges(number int, files []string, own bool) string {
+	if len(files) == 0 {
 		return ""
+	}
+	var found []string
+	for _, f := range files {
+		found = append(found, events.Code(f))
 	}
 	more := ""
 	if n := len(found) - maxProtectedNamed; n > 0 {
 		found, more = found[:maxProtectedNamed], fmt.Sprintf(" and %d more", n)
 	}
+	never := ""
+	if own {
+		never = ", or the dispatcher never merges them"
+	}
 	return fmt.Sprintf("pull request #%d changes protected paths a person has to merge: %s%s; "+
-		"the `Touches:` line of the accepted text does not cover them, or the dispatcher never merges them",
-		number, strings.Join(found, ", "), more)
+		"the `Touches:` line of the accepted text does not cover them%s",
+		number, strings.Join(found, ", "), more, never)
 }
 
 // protectedPath reports whether a path of this repository, a file or a
@@ -74,6 +107,11 @@ func protectedPath(name string) bool {
 	case strings.HasPrefix(clean, "docs/"):
 		// A directory below docs/ holds no ADR; docs/ itself does.
 		return false
+	case strings.HasPrefix(clean, "web/src/"):
+		// A directory above a closed path holds it.
+		return slices.ContainsFunc(closedInWeb, func(c string) bool {
+			return covered([]string{c}, clean) || covered([]string{clean}, c)
+		})
 	}
-	return true
+	return clean != "GLOSSARY.md"
 }

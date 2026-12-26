@@ -43,10 +43,12 @@ type PullState struct {
 	BaseChecks map[string]int
 	// ChangedFiles is the number of files the pull request changes.
 	ChangedFiles int
+	// BaseRef is the name of the base branch.
+	BaseRef string
 }
 
 const pullStateQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-state headRefOid mergeable changedFiles baseRef{target{... on Commit{statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
+state headRefOid mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
 nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}`
 
 // PullState reads head, mergeable state and check results in one query. It
@@ -64,6 +66,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 				HeadRefOid string `json:"headRefOid"`
 				Mergeable  string `json:"mergeable"`
 				Files      int    `json:"changedFiles"`
+				BaseName   string `json:"baseRefName"`
 				BaseRef    *struct {
 					Target struct {
 						Rollup *struct {
@@ -113,7 +116,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 	if p == nil {
 		return PullState{}, fmt.Errorf("github: pull request %s#%d: %w", repo, number, ErrNotFound)
 	}
-	state := PullState{State: p.State, Head: p.HeadRefOid, Mergeable: p.Mergeable, ChangedFiles: p.Files}
+	state := PullState{State: p.State, Head: p.HeadRefOid, Mergeable: p.Mergeable, ChangedFiles: p.Files, BaseRef: p.BaseName}
 	if p.BaseRef != nil && p.BaseRef.Target.Rollup != nil {
 		contexts := p.BaseRef.Target.Rollup.Contexts
 		state.BaseChecks = map[string]int{}
@@ -217,6 +220,7 @@ func (c *Client) PullFacts(ctx context.Context, repo string, number int) (events
 	return events.PullState{
 		State: p.State, Head: p.Head, Mergeable: p.Mergeable,
 		Checks: p.Conclusion(), BaseChecks: p.BaseConclusion(), ChangedFiles: p.ChangedFiles,
+		BaseRef: p.BaseRef,
 	}, nil
 }
 
@@ -250,26 +254,29 @@ func (c *Client) NeedsPerson(ctx context.Context, repo string, number int, facts
 }
 
 // PullFiles returns the paths the pull request touches, a renamed file with its
-// new and its old one, or why no whole list of them can be had: it changes more
-// files than GitHub lists. A list that cannot be read, or that is not that of
+// new and its old one, and of these the ones it takes away: a removed file and
+// the old name of a renamed one. Or it says why no whole list of them can be
+// had: the pull request changes more files than GitHub lists. A list that cannot be read, or that is not that of
 // facts, is an error. It asks for the pages NeedsPerson asked for, which GitHub
 // does not count again while they are unchanged.
-func (c *Client) PullFiles(ctx context.Context, repo string, number int, facts events.PullState) ([]string, string, error) {
+func (c *Client) PullFiles(ctx context.Context, repo string, number int, facts events.PullState) (files, gone []string, why string, err error) {
 	if facts.ChangedFiles > maxFiles {
-		return nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of protected paths cannot be ruled out; a person has to merge it",
+		return nil, nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of protected paths cannot be ruled out; a person has to merge it",
 			number, facts.ChangedFiles, maxFiles), nil
 	}
-	var out []string
-	err := c.changedFiles(ctx, repo, number, facts, func(f changedName) {
-		out = append(out, f.Name)
-		if f.Status == "renamed" {
-			out = append(out, f.Previous)
+	err = c.changedFiles(ctx, repo, number, facts, func(f changedName) {
+		files = append(files, f.Name)
+		switch f.Status {
+		case "removed":
+			gone = append(gone, f.Name)
+		case "renamed":
+			files, gone = append(files, f.Previous), append(gone, f.Previous)
 		}
 	})
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
-	return out, "", nil
+	return files, gone, "", nil
 }
 
 // workflowChanges returns the files below .github/workflows/ the pull request

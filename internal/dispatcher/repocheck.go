@@ -15,6 +15,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/github"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 // The answers of a line of the list.
@@ -40,6 +41,7 @@ type RepositoryReader interface {
 	Installation(ctx context.Context, repo string) (github.Installation, error)
 	BranchHead(ctx context.Context, repo, branch string) (string, error)
 	Labels(ctx context.Context, repo string) ([]string, error)
+	MergeSettings(ctx context.Context, repo string) (github.MergeSettings, error)
 	CheckRunCount(ctx context.Context, repo, sha string) (int, error)
 	StatusCount(ctx context.Context, repo, sha string) (int, error)
 	File(ctx context.Context, repo, path, ref string) ([]byte, error)
@@ -70,6 +72,7 @@ const (
 	docLabels    = "issues.md#labels"
 	docChecks    = "flow.md#gates"
 	docAgentFile = "running.md#check-a-repository"
+	docDeleted   = "running.md#3-the-user-the-repository-and-the-tokens"
 )
 
 const workflowFolder = ".github/workflows/"
@@ -140,6 +143,11 @@ type repositoryList struct {
 	RepositoryCheck
 	ctx   context.Context
 	lines []RepositoryLine
+	// merged is the read of the merge settings, once it was made.
+	merged *mergeRead
+	// noBase says why the default branch was not read, for a check without a
+	// base.
+	noBase string
 	// permissions of the installation, nil when they were not read.
 	permissions map[string]string
 	// why is set when the app cannot read the repository at all.
@@ -173,18 +181,100 @@ const (
 	doGrant = "add the permission to the app and accept it on the installation"
 )
 
+type mergeRead struct {
+	settings github.MergeSettings
+	err      error
+}
+
+func (l *repositoryList) mergeSettings() (github.MergeSettings, error) {
+	if l.merged == nil {
+		settings, err := l.GitHub.MergeSettings(l.ctx, l.Repo.Repo)
+		l.merged = &mergeRead{settings, err}
+	}
+	return l.merged.settings, l.merged.err
+}
+
+// defaultBase takes the default branch as the base of a check that names none.
+func (l *repositoryList) defaultBase() {
+	if l.Repo.Base != "" || l.why != "" {
+		return
+	}
+	settings, err := l.mergeSettings()
+	switch {
+	case err != nil:
+		l.noBase = "the default branch of the repository was not read: " + err.Error()
+	case settings.DefaultBranch == "":
+		l.noBase = "GitHub does not name the default branch"
+	default:
+		l.Repo.Base = settings.DefaultBranch
+	}
+}
+
+// baseName names the base in a line.
+func (l *repositoryList) baseName() string {
+	if l.Repo.Base == "" {
+		return "of the repository"
+	}
+	return l.Repo.Base
+}
+
 // CheckRepository lists what a repository has of what delivery needs, the
 // required lines first. A read that fails makes the lines that need it unknown.
+// Without a base it checks the default branch.
 func CheckRepository(ctx context.Context, check RepositoryCheck) []RepositoryLine {
+	lines, _ := checkRepository(ctx, check)
+	return lines
+}
+
+// checkRepository is CheckRepository with the base it checked, "" when none was
+// named and the default branch was not read.
+func checkRepository(ctx context.Context, check RepositoryCheck) ([]RepositoryLine, string) {
 	l := &repositoryList{RepositoryCheck: check, ctx: ctx}
 	l.installation()
+	l.defaultBase()
 	head, headWhy := l.base()
 	l.user()
 	l.workflows()
 	l.labels()
 	l.checks(head, headWhy)
 	l.agents(head, headWhy)
-	return l.lines
+	l.baseKept()
+	return l.lines, l.Repo.Base
+}
+
+// userLine is the line of the list that only the store answers.
+func userLine(ctx context.Context, check RepositoryCheck) RepositoryLine {
+	l := &repositoryList{RepositoryCheck: check, ctx: ctx}
+	l.user()
+	return l.lines[0]
+}
+
+var repositoryName = regexp.MustCompile(`^[A-Za-z0-9-]+/(\.?[A-Za-z0-9_-][A-Za-z0-9._-]*)$`)
+
+// ValidRepositoryName reports whether name is owner/repo.
+func ValidRepositoryName(name string) bool { return repositoryName.MatchString(name) }
+
+// RepositoryToCheck is the repository as current holds it, whatever the case of
+// name, and else one with the name only.
+func RepositoryToCheck(current *config.File, name string) config.Repo {
+	for _, r := range current.Repos {
+		if strings.EqualFold(r.Repo, name) {
+			return r
+		}
+	}
+	return config.Repo{Repo: name}
+}
+
+// StoreGrant answers RepositoryCheck.Grant from the store.
+func StoreGrant(s *store.Store) func(context.Context, string, string) (bool, bool, error) {
+	return func(ctx context.Context, user, repo string) (bool, bool, error) {
+		exists, err := s.UserExists(ctx, user)
+		if err != nil || !exists {
+			return false, false, err
+		}
+		granted, err := s.Granted(ctx, user, repo)
+		return true, granted, err
+	}
 }
 
 func (l *repositoryList) installation() {
@@ -226,10 +316,14 @@ func (l *repositoryList) installation() {
 
 // base returns the head of the base branch, or why there is none.
 func (l *repositoryList) base() (head, why string) {
-	name := "the base branch " + l.Repo.Base + " exists"
+	name := "the base branch " + l.baseName() + " exists"
 	if why := l.without("contents"); why != "" {
 		l.line(true, name, CheckUnknown, why, "first give the app access", docBase)
 		return "", why
+	}
+	if l.Repo.Base == "" {
+		l.line(true, name, CheckUnknown, l.noBase, doRetry, docBase)
+		return "", l.noBase
 	}
 	head, err := l.GitHub.BranchHead(l.ctx, l.Repo.Repo, l.Repo.Base)
 	switch {
@@ -371,6 +465,35 @@ func candidateProblems(data []byte) []string {
 		problems = append(problems, "its run-name does not contain the input request")
 	}
 	return problems
+}
+
+// baseKept says whether a merge can delete the base: a repository that deletes
+// head branches on merge deletes a base other than the default branch with the
+// pull request from it.
+func (l *repositoryList) baseKept() {
+	name := "the base branch " + l.baseName() + " is not deleted on merge"
+	unknown := func(reason, do string) { l.line(false, name, CheckUnknown, reason, do, docDeleted) }
+	if l.why != "" {
+		unknown(l.why, "first give the app access")
+		return
+	}
+	settings, err := l.mergeSettings()
+	on := settings.DeleteBranchOnMerge
+	switch {
+	case err != nil:
+		unknown(err.Error(), doRetry)
+	case l.Repo.Base != "" && l.Repo.Base == settings.DefaultBranch || on != nil && !*on:
+		l.line(false, name, CheckYes, "", "", "")
+	case on == nil:
+		unknown("GitHub does not name the setting delete_branch_on_merge",
+			"look at Automatically delete head branches in the settings of the repository")
+	case settings.DefaultBranch == "":
+		unknown("GitHub does not name the default branch", doRetry)
+	default:
+		l.line(false, name, CheckNo,
+			"the repository deletes head branches on merge (delete_branch_on_merge), so a merged pull request from the base, such as a release, deletes it, also against a ruleset when an admin merges",
+			"switch off Automatically delete head branches in the settings of the repository", docDeleted)
+	}
 }
 
 func (l *repositoryList) labels() {

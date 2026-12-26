@@ -297,6 +297,95 @@
       },
       "additionalProperties": false
     },
+    "release_figures": {
+      "description": "The releases that ended in the period. A dispatcher of an older version does not send them.",
+      "type": "object",
+      "required": [
+        "released",
+        "failed",
+        "stopped",
+        "empty",
+        "success_rate",
+        "median_lead_seconds"
+      ],
+      "properties": {
+        "released": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stopped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "empty": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "success_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "median_lead_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "releases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "repo",
+          "number",
+          "step",
+          "requested_at",
+          "ended_at",
+          "duration_seconds"
+        ],
+        "properties": {
+          "repo": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "step": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "requested_at": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          },
+          "ended_at": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          },
+          "duration_seconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "items": {
       "type": "array",
       "items": {
@@ -309,7 +398,12 @@
           "sessions",
           "cost_usd",
           "sessions_without_cost",
-          "review_rounds"
+          "review_rounds",
+          "merged_at",
+          "handed_over_at",
+          "reverted",
+          "conflicts",
+          "lease_losses"
         ],
         "properties": {
           "repo": {
@@ -351,6 +445,34 @@
             "minimum": 0
           },
           "review_rounds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "merged_at": {
+            "description": "Set for a merge the period counts, by partition or by hand.",
+            "oneOf": [
+              {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handed_over_at": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          },
+          "reverted": {
+            "type": "boolean"
+          },
+          "conflicts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lease_losses": {
             "type": "integer",
             "minimum": 0
           }

@@ -144,6 +144,8 @@ Commands:
   pause [--repo <owner/repo>]    start nothing new and merge nothing, in the
     [--reason <text>]            instance or one repository; running sessions
                                  end
+    [--new-items]                with --new-items started items go on until they
+                                 are merged
   unpause [--repo <owner/repo>]  end that pause
   priority [<owner/repo#n> high|normal|low]
                                  set the priority of an issue, or list those
@@ -172,6 +174,7 @@ Commands:
   settings repo set <owner/repo> [keys] --by <user>
                                  change keys of a repository: --base, --user,
                                  --accept-label, --skip-labels, --close-issues,
+                                 --delete-branches,
                                  --flaky-issues, --red-base-issues,
                                  --dependency-issues, --proposals,
                                  --code-scanning-issues, --code-scanning-severity,
@@ -180,6 +183,7 @@ Commands:
                                  --config (to switch code scanning issues or
                                  secret scanning alerts on),
                                  --review-proposals-limit, --refine-proposals,
+                                 --open-items-limit,
                                  --plan-issues, --plan-label,
                                  --refine-issues, --refine-label,
                                  --refine-limit, --refine-at,
@@ -233,8 +237,12 @@ Commands:
                                  which reviews a repository as a project and
                                  takes several <owner/repo>, one task each, and
                                  refine, which returns a new text of the issue
-                                 --issue names
+                                 --issue names, and onboard, which opens a pull
+                                 request with what a repository lacks
   task show <owner/repo#task-n>  print the report of an ended task
+  task dismiss <owner/repo#task-n> --by <user>
+                                 dismiss a failed task: it no longer waits
+                                 for a person
   refine start <owner/repo> [--issue <n>]
                                  refine the open PBIs and bugs with the refine
                                  label, or the named issues, in one run

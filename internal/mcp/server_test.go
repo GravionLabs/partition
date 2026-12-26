@@ -295,3 +295,45 @@ func TestTheStateNamesTheRepositoriesThatCannotBeRead(t *testing.T) {
 		}
 	}
 }
+
+func TestTheStateSaysSinceWhenTheInstanceIsIdle(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(protocol.ReadState{Version: 1, Idle: &protocol.ReadIdle{
+			Since: time.Date(2026, 12, 26, 0, 34, 0, 0, time.UTC), Holders: []protocol.ReadIdleHolder{
+				{Repo: "o/r", Number: 1, Reason: protocol.HolderNotReleased, Holds: 2},
+				{Repo: "o/other", Number: 2, Reason: protocol.HolderHandedOver},
+			},
+		}})
+	}))
+	t.Cleanup(server.Close)
+	answers := session(t, server.URL, pinOf(server), call(1, "state", "{}"), call(2, "state", `{"repo":"O/R"}`))
+	for i, others := range []bool{true, false} {
+		state, isError := result(t, answers[i])
+		if isError || !strings.Contains(state, `"since":"2026-12-26T00:34:00Z"`) || !strings.Contains(state, `"reason":"not_released"`) ||
+			strings.Contains(state, "o/other") != others {
+			t.Errorf("call %d: %s", i+1, state)
+		}
+	}
+}
+
+// A failed task needs a person only while it asks something of them.
+func TestTheStateLeavesOutAFailedTaskThatAsksNothing(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		task := func(n int) protocol.ReadTask {
+			return protocol.ReadTask{Repo: "o/r", Number: n, Kind: "answer", Step: "failed"}
+		}
+		overtaken, dismissed, settled := task(1), task(2), task(3)
+		overtaken.OvertakenBy, dismissed.DismissedBy, settled.Settled = 4, "alice", protocol.SettledPullMerged
+		_ = json.NewEncoder(w).Encode(protocol.ReadState{Version: 1, Tasks: []protocol.ReadTask{overtaken, dismissed, settled, task(4)}})
+	}))
+	t.Cleanup(server.Close)
+	state, isError := result(t, session(t, server.URL, pinOf(server), call(1, "state", "{}"))[0])
+	if isError || !strings.Contains(state, "o/r#task-4") {
+		t.Fatalf("%v %s", isError, state)
+	}
+	for _, gone := range []string{"o/r#task-1", "o/r#task-2", "o/r#task-3"} {
+		if strings.Contains(state, gone) {
+			t.Errorf("%s is listed: %s", gone, state)
+		}
+	}
+}

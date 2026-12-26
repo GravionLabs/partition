@@ -29,14 +29,15 @@ type stubHost struct {
 	looked      []string
 	carries     string
 	carriesErr  error
-	// files, filesCut and filesErr answer PullFiles.
+	// files, gone, filesCut and filesErr answer PullFiles.
 	files    []string
+	gone     []string
 	filesCut string
 	filesErr error
 }
 
-func (h *stubHost) PullFiles(context.Context, string, int, events.PullState) ([]string, string, error) {
-	return h.files, h.filesCut, h.filesErr
+func (h *stubHost) PullFiles(context.Context, string, int, events.PullState) ([]string, []string, string, error) {
+	return h.files, h.gone, h.filesCut, h.filesErr
 }
 
 func (h *stubHost) NeedsPerson(context.Context, string, int, events.PullState) (string, error) {
@@ -264,4 +265,8 @@ func TestNothingOfTheBranchOfThePicturesIsMerged(t *testing.T) {
 	if typ != flow.EventMergeFailed || o.Error != "HTTP 502" || len(host.merged) != 0 {
 		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
 	}
+}
+
+func (h *stubHost) DeleteMergedBranch(context.Context, string, int, string) (string, string, error) {
+	return "", "", nil
 }

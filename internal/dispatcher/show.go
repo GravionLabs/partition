@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -43,6 +44,7 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	var refused []RefusedEntry
 	var rules []AcceptedRule
 	var refusedRules []RefusedRule
+	var checked *onboardChecked
 	for _, ev := range all {
 		if ev.Source != store.SourceDispatcher {
 			continue
@@ -70,6 +72,9 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 			into = accepted
 		case EventReportEntryRefused:
 			into = &entry
+		case EventOnboardChecked:
+			checked = &onboardChecked{}
+			into = checked
 		case EventRulesAccepted:
 			into = &kept
 		case EventRuleRefused:
@@ -103,6 +108,8 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 		fmt.Fprintf(&b, "Summary: %s\n", oneLine(summary))
 	}
 	switch {
+	case item.FlowName == flow.KindOnboard:
+		showOnboard(&b, item.Step, result, checked)
 	case item.FlowName == flow.KindProjectReview:
 		// The report is that of the state, with the marks of the check.
 		report, checked, err := flow.ProjectReviewState(item.State)
@@ -192,8 +199,25 @@ func ShowItem(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	if err != nil {
 		return err
 	}
+	all, err := s.EventsAfter(ctx, ref, 0)
+	if err != nil {
+		return err
+	}
+	p, err := permissionOf(all)
+	if err != nil {
+		return err
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s of kind %s: %s\n", ref, item.FlowName, item.Step)
+	if p.allowed != nil {
+		fmt.Fprintf(&b, "Protected paths: allowed by %s since %s\n", oneLine(p.allowed.By), p.allowed.At.UTC().Format(time.RFC3339))
+	}
+	if len(p.merged) > 0 {
+		fmt.Fprintf(&b, "Protected paths merged by the permission of %s, not named in `Touches:`:\n", oneLine(p.mergedBy))
+		for _, name := range p.merged {
+			fmt.Fprintf(&b, "- %s\n", oneLine(name))
+		}
+	}
 	if len(reviews) == 0 {
 		b.WriteString("\nThe item has no review.\n")
 	}

@@ -4,9 +4,11 @@
 package dispatcher
 
 import (
-	"context"
+	"cmp"
 	"encoding/json"
 	"net/http"
+	"slices"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/report"
@@ -21,16 +23,15 @@ func (s *Server) periodReport(w http.ResponseWriter, r *http.Request) {
 
 // writeReport answers GET /v1/report for a reader, on either listener.
 func (s *Server) writeReport(w http.ResponseWriter, r *http.Request, reader store.Reader) {
-	s.writePeriod(w, r, reader, &s.keptReports,
-		func(ctx context.Context, p keptPeriod) ([]byte, error) {
-			out, err := s.readReport(ctx, s.store, reader, p.users, p.since, p.until, p.repo)
-			if err != nil {
-				return nil, err
-			}
-			return json.Marshal(readReport(out, protocol.ReadReport{
-				Version: protocol.ReadVersion, Since: p.since, Until: p.until, Repo: p.repo, ReadAt: p.readAt,
-			}))
-		})
+	s.writePeriod(w, r, reader, keptReport, "", func(period *report.Period, p keptPeriod) ([]byte, error) {
+		out, err := period.Report()
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(readReport(out, protocol.ReadReport{
+			Version: protocol.ReadVersion, Since: p.since, Until: p.until, Repo: p.repo, ReadAt: p.readAt,
+		}))
+	})
 }
 
 // readReport adds to out the figures of r that a reader is sent: no text of a
@@ -68,6 +69,27 @@ func readReport(r report.Report, out protocol.ReadReport) protocol.ReadReport {
 		})
 	}
 
+	f := r.ReleaseFigures
+	out.ReleaseFigures = protocol.ReadReleaseFigures{
+		Released: f.Released, Failed: f.Failed, Stopped: f.Stopped, Empty: f.Empty,
+		SuccessRate: f.SuccessRate, MedianLeadSeconds: wholeSeconds(f.MedianLead),
+	}
+	out.Releases = []protocol.ReadReportRelease{}
+	for _, release := range r.Releases {
+		if release.EndedAt == nil {
+			continue
+		}
+		out.Releases = append(out.Releases, protocol.ReadReportRelease{
+			Repo: release.Repo, Number: release.Number, Step: release.Step, Version: release.Version,
+			RequestedAt: release.RequestedAt, EndedAt: *release.EndedAt,
+			DurationSeconds: *wholeSeconds(release.Duration), URL: release.URL,
+		})
+	}
+	// The newest first; numbers grow with each start.
+	slices.SortFunc(out.Releases, func(a, b protocol.ReadReportRelease) int {
+		return cmp.Or(b.EndedAt.Compare(a.EndedAt), cmp.Compare(b.Number, a.Number))
+	})
+
 	rates := r.Rates
 	out.Rates = protocol.ReadReportRates{
 		FirstRoundReviews: rates.FirstRoundReviews, FirstRoundApprovals: rates.FirstRoundApprovals,
@@ -89,7 +111,10 @@ func readReport(r report.Report, out protocol.ReadReport) protocol.ReadReport {
 
 	out.Items = []protocol.ReadReportItem{}
 	for _, i := range r.Items {
+		handedOver := append([]time.Time{}, i.Handovers()...)
 		out.Items = append(out.Items, protocol.ReadReportItem{
+			MergedAt: i.MergedWithin(), HandedOverAt: handedOver, Reverted: i.TakenBack(),
+			Conflicts: i.Conflicts, LeaseLosses: i.LeaseLosses(),
 			Repo: i.Repo, Number: i.Number, Outcome: i.Outcome, LeadSeconds: wholeSeconds(i.Lead),
 			Sessions: i.Sessions, CostUSD: i.Cost.USD, SessionsWithoutCost: i.Cost.Unknown,
 			ReviewRounds: i.ReviewRounds,

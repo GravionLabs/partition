@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from "@angular/common";
 import {
   afterRenderEffect,
   ChangeDetectionStrategy,
@@ -12,9 +13,12 @@ import { NotifyProblemMessage } from "../notify/notify-problem";
 import { NotifySwitch } from "../notify/notify-switch";
 import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
+import { Checklist } from "./checklist";
 import { GiveBack } from "../item/give-back";
+import { DismissTask } from "../tasks/dismiss";
 import { DayCost } from "./day-cost";
 import { number } from "./format";
+import { Ago } from "./ago";
 import { injectFolds } from "./folds";
 import { KeepFocus } from "./keep-focus";
 import { needsYou } from "./needs";
@@ -22,17 +26,24 @@ import { injectNow, injectRepoFilter } from "./page";
 import { RepoFilter } from "./repo-filter";
 import { Rows } from "./rows";
 import { Today } from "./today";
-import { room } from "./view";
+import { idleRows, room } from "./view";
 import { Workers } from "./workers";
 
-/** The start page: what needs a person (needs.ts), what runs, what waits, the workers, the cost and today. */
+/**
+ * The start page: what needs a person (needs.ts), what runs, what waits, the workers, the cost and
+ * today. Without an item it is the checklist of the first steps below what needs a person.
+ */
 @Component({
   selector: "app-control-room",
   imports: [
+    Ago,
+    Checklist,
     DayCost,
+    DismissTask,
     GiveBack,
     HxPageHeader,
     KeepFocus,
+    NgTemplateOutlet,
     NotifyProblemMessage,
     NotifySwitch,
     RepoFilter,
@@ -107,8 +118,12 @@ import { Workers } from "./workers";
       transform: rotate(-90deg);
     }
     section:first-child h2,
+    .needs h2,
     aside h2 {
       margin-top: 0;
+    }
+    .idle {
+      margin-bottom: 1.5rem;
     }
     /* The only colored area, in the colors of a warning of Helix, which follow the theme. */
     .needs {
@@ -127,46 +142,74 @@ import { Workers } from "./workers";
       <div hxPageActions class="page-actions">
         <!-- Before the filter: Tab goes on from the filter into the lists. -->
         <app-notify-switch />
-        @if (!nothing() && store.state()) {
+        @if (!checklist() && store.state()) {
           <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
         }
       </div>
     </hx-page-header>
     <app-notify-problem />
-    @if (nothing()) {
-      <h2>Nothing here yet</h2>
-      <p>
-        This instance shows you no worker and no item. Start a worker, or let
-        the dispatcher accept an issue; it appears here by itself.
-      </p>
+    <ng-template #idling>
+      @if (store.state()?.idle; as idle) {
+        <section class="idle" aria-labelledby="idle">
+          <h2 id="idle">Idle <span>since <app-ago [at]="idle.since" [now]="now()" /></span></h2>
+          <p>
+            Nothing runs: released issues wait for a person or for a blocker. These hold them up,
+            the most first.
+          </p>
+          <app-rows
+            [rows]="holders()"
+            label="Idle"
+            empty="No item to name."
+            [now]="now()"
+            [repos]="filter.named()"
+          />
+        </section>
+      }
+    </ng-template>
+    <ng-template #needing>
+    <section class="needs" aria-labelledby="needs">
+      <h2 id="needs">
+        <button
+          type="button"
+          aria-controls="needs-list"
+          [attr.aria-expanded]="!folds.closed('needs')"
+          (click)="folds.toggle('needs')"
+        >
+          <i class="pi pi-chevron-down" aria-hidden="true"></i>
+          Needs you <span>{{ number(needs().length) }}</span>
+        </button>
+      </h2>
+      <div id="needs-list" [hidden]="folds.closed('needs')">
+        <app-rows
+          [rows]="needs()"
+          label="Needs you"
+          empty="Nothing needs you."
+          [now]="now()"
+          [repos]="filter.named()"
+          [sending]="giving.sending()"
+          (giveBack)="giving.ask($event)"
+          [dismissing]="dismissing.sending('row')"
+          (dismiss)="dismissing.ask($event)"
+        />
+      </div>
+      <app-give-back #giving />
+    </section>
+    </ng-template>
+    @if (checklist()) {
+      <div appKeepFocus>
+        <ng-container [ngTemplateOutlet]="idling" />
+        @if (needs().length) {
+          <ng-container [ngTemplateOutlet]="needing" />
+        }
+      </div>
+      <p>No item yet. These steps lead to the first delivery.</p>
+      <app-checklist />
     } @else if (store.state(); as state) {
       @if (lists(); as lists) {
         <div class="columns">
           <div class="lists" appKeepFocus>
-            <section class="needs" aria-labelledby="needs">
-              <h2 id="needs">
-                <button
-                  type="button"
-                  aria-controls="needs-list"
-                  [attr.aria-expanded]="!folds.closed('needs')"
-                  (click)="folds.toggle('needs')"
-                >
-                  <i class="pi pi-chevron-down" aria-hidden="true"></i>
-                  Needs you <span>{{ number(needs().length) }}</span>
-                </button>
-              </h2>
-              <div id="needs-list" [hidden]="folds.closed('needs')">
-                <app-rows
-                  [rows]="needs()"
-                  empty="Nothing needs you."
-                  [now]="now()"
-                  [repos]="filter.named()"
-                  [sending]="giving.sending()"
-                  (giveBack)="giving.ask($event)"
-                />
-              </div>
-              <app-give-back #giving />
-            </section>
+            <ng-container [ngTemplateOutlet]="idling" />
+            <ng-container [ngTemplateOutlet]="needing" />
             <section aria-labelledby="running">
               <h2 id="running">
                 <button
@@ -182,6 +225,7 @@ import { Workers } from "./workers";
               <div id="running-list" [hidden]="folds.closed('running')">
                 <app-rows
                   [rows]="lists.running"
+                  label="Running"
                   empty="Nothing is running."
                   [now]="now()"
                   [repos]="filter.named()"
@@ -203,6 +247,7 @@ import { Workers } from "./workers";
               <div id="waiting-list" [hidden]="folds.closed('waiting')">
                 <app-rows
                   [rows]="lists.waiting"
+                  label="Waiting"
                   empty="Nothing is waiting."
                   [now]="now()"
                   [repos]="filter.named()"
@@ -235,6 +280,7 @@ import { Workers } from "./workers";
         </div>
       }
     }
+    <app-dismiss-task #dismissing />
   `,
 })
 export class ControlRoom {
@@ -243,18 +289,17 @@ export class ControlRoom {
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   protected readonly folds = injectFolds();
+  /** No item yet, in any repository: the steps to the first one are shown. */
+  protected readonly checklist = computed(() => this.store.state()?.items.length === 0);
   protected readonly needs = computed(() => {
     const state = this.store.state();
-    return state ? needsYou(state, this.filter.repo(), this.now()) : [];
+    // The checklist has no repository filter: it shows what needs a person in any.
+    const repo = this.checklist() ? "" : this.filter.repo();
+    return state ? needsYou(state, repo, this.now()) : [];
   });
-  /** Nothing to show in any repository. */
-  protected readonly nothing = computed(() => {
+  protected readonly holders = computed(() => {
     const state = this.store.state();
-    return (
-      this.store.empty() &&
-      !state?.blocked_issues?.length &&
-      !(state && needsYou(state, '', this.now()).length)
-    );
+    return state ? idleRows(state, this.filter.repo()) : [];
   });
   protected readonly lists = computed(() => {
     const state = this.store.state();

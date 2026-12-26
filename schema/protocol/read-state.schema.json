@@ -80,6 +80,29 @@
     "read_at": {
       "$ref": "common.schema.json#/$defs/timestamp"
     },
+    "idle": {
+      "type": "object",
+      "required": ["since", "holders"],
+      "additionalProperties": false,
+      "properties": {
+        "since": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "holders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["repo", "number", "reason", "holds"],
+            "additionalProperties": false,
+            "properties": {
+              "repo": { "type": "string" },
+              "number": { "type": "integer", "minimum": 1 },
+              "title": { "type": "string" },
+              "reason": { "enum": ["handed_over", "not_released", "merged_open"] },
+              "holds": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
     "cost_limit": {
       "type": "object",
       "required": ["day", "time_zone", "limit_usd", "spent_usd", "state", "sessions_without_cost", "without_cost"],
@@ -289,6 +312,7 @@
             "type": "boolean"
           },
           "waits_for_red_base": { "type": "boolean" },
+          "waits_for_blockers": { "type": "array", "minItems": 1, "items": { "type": "string" } },
           "can_give_back": {
             "type": "boolean"
           },
@@ -352,7 +376,7 @@
             }
           },
           "reason": {
-            "enum": ["paused", "daily_cost_limit", "user_disabled", "not_granted", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "slot_limit", "queued"]
+            "enum": ["paused", "daily_cost_limit", "user_disabled", "not_granted", "open_items_limit", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "slot_limit", "queued"]
           },
           "place": {
             "type": "integer",
@@ -468,6 +492,9 @@
           "repo": {
             "$ref": "common.schema.json#/$defs/name"
           },
+          "kind": {
+            "enum": ["new_items"]
+          },
           "reason": {
             "type": "string"
           },
@@ -549,6 +576,16 @@
           "ended_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "overtaken_by": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "dismissed_by": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "settled": {
+            "enum": ["pull_merged", "pull_closed", "pull_clean"]
           },
           "wrote": {
             "type": "array",
@@ -632,6 +669,7 @@
                   "daily_cost_limit",
                   "user_disabled",
                   "not_granted",
+                  "open_items_limit",
                   "no_worker",
                   "no_worker_seen",
                   "no_worker_with_tags",

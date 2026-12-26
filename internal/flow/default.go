@@ -122,8 +122,14 @@ type MergeOutcome struct {
 	// BaseChecks is the conclusion of the checks of the base: success,
 	// failure or empty while unknown.
 	BaseChecks string `json:"base_checks,omitempty"`
+	// BaseRef is the branch the pull request goes into, as the read found it.
+	BaseRef string `json:"base_ref,omitempty"`
 	// Error says why a call failed or why a gate does not hold.
 	Error string `json:"error,omitempty"`
+	// Allowed are the protected paths a merge changed that only the permission
+	// of an admin covered, see PathsAllowed, and AllowedBy is who gave it.
+	Allowed   []string `json:"allowed_paths,omitempty"`
+	AllowedBy string   `json:"allowed_by,omitempty"`
 }
 
 // PullRead is the payload of EventPullRead.
@@ -484,6 +490,9 @@ type defaultState struct {
 	// them, for a policy that needs pictures.
 	Looked []string `json:"looked,omitempty"`
 	Unseen string   `json:"unseen,omitempty"`
+	// Protected is the approved head whose merge a protected path left to a
+	// person. Only v14 sets it.
+	Protected string `json:"protected,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -1379,6 +1388,9 @@ func (d *decider) mergeOutcome() Decision {
 		code = CodeWorkflowFiles
 	case RefusedProtectedPath:
 		code = CodeProtectedPath
+		if d.version >= 14 {
+			d.st.Protected = d.st.Approved
+		}
 	}
 	return d.handover(code, reason)
 }
@@ -1517,6 +1529,8 @@ func (d *decider) handedOver() Decision {
 			return d.stay()
 		}
 		return d.startAgain()
+	case EventPathsAllowed:
+		return d.pathsAllowed()
 	case EventMergeDone:
 		// A merge asked for before the handover may still have happened.
 		return d.mergeOutcome()
@@ -1731,7 +1745,7 @@ func (d *decider) resumed() Decision {
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
 	d.st.Failure, d.st.Unproven, d.st.Unreproduced = "", "", ""
 	d.st.Looked, d.st.Unseen = nil, ""
-	d.st.Approved, d.st.Settled, d.st.SentBack = "", "", nil
+	d.st.Approved, d.st.Settled, d.st.SentBack, d.st.Protected = "", "", nil, ""
 	d.st.Repair, d.st.Repaired, d.st.RepairSessions, d.st.RepairNote = nil, nil, 0, ""
 	d.leaveMerge()
 	d.adoptOpened()

@@ -314,8 +314,9 @@ type Action struct {
 }
 
 // ProtectedMerge is what the rule of the protected paths needs of the item. In
-// the repository that has a list of them the dispatcher leaves a protected path
-// to a person unless the accepted text names it.
+// a repository that has a list of them, of the binary or of partition.yaml, the
+// dispatcher leaves a protected path to a person unless the accepted text names
+// it.
 type ProtectedMerge struct {
 	// Touches are the paths of the Touches: line of the accepted text.
 	Touches []string `json:"touches,omitempty"`
@@ -488,11 +489,11 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, DefaultV13{}, Draft{}, Report{}, Task{Kind: KindAnswer},
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, DefaultV13{}, DefaultV14{}, Draft{}, Report{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
 		ProjectReview{}, Release{}, ReleaseV2{},
-		Task{Kind: KindReleaseCheck})
+		Task{Kind: KindReleaseCheck}, Task{Kind: KindOnboard})
 	if err != nil {
 		panic(err)
 	}

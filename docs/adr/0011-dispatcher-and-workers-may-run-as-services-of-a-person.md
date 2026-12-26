@@ -34,6 +34,8 @@ The rule of ADR 0003 is replaced. **A person may install dispatcher and workers 
 - **Database and sign-in:** a compose file beside the existing ones adds `restart: unless-stopped`. Without that file nothing changes.
 - **Never root**, no system unit and no LaunchDaemon: a session would run with rights and without logins it should not have.
 
+**Note of 2026-12-26** (#504, [ADR 0015](0015-sessions-run-under-an-account-of-their-own.md#on-the-machine)): the worker is a service of the worker account, not of the person. The dispatcher stays one of the person.
+
 **partition brings files, it installs nothing.** The units and the property list are examples in `deploy/`. A person copies them, fills them in and switches them on. No command of partition enables a service.
 
 **What a service has to keep:**

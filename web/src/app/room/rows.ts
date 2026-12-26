@@ -1,15 +1,17 @@
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { HxButton, HxTag } from '@gravionlabs/helix-ui';
+import { HxButton, HxEmptyState, HxList, HxListRow, HxTag } from '@gravionlabs/helix-ui';
 import { Me } from '../data/me';
 import { HandoverHelp } from '../handover-help';
-import type { ReadItem } from '../data/read';
+import type { ReadItem, ReadTask } from '../data/read';
+import { mayDismiss } from '../tasks/dismiss';
 import { mayGiveBack } from '../item/give-back';
 import { PriorityChoice } from '../item/priority';
 import { Ago } from './ago';
 import { PriorityMark } from './priority-mark';
 import { More, Prose } from './reason';
+import { WaitsFor } from './waits-for';
 import type { Row } from './view';
 
 /**
@@ -19,7 +21,7 @@ import type { Row } from './view';
  */
 @Component({
   selector: 'app-rows',
-  imports: [Ago, HandoverHelp, HxButton, HxTag, More, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink],
+  imports: [Ago, HandoverHelp, HxButton, HxEmptyState, HxList, HxListRow, HxTag, More, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink, WaitsFor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -30,22 +32,29 @@ import type { Row } from './view';
       margin: 0;
       padding: 0;
     }
-    a {
+    li {
+      border-top: 1px solid var(--h-content-border-color);
+    }
+    /* The number, what the row says and its age, side by side and from the top. */
+    a.hx-list-row {
       display: grid;
       grid-template-columns: 4rem minmax(0, 1fr) auto;
+      align-items: start;
       gap: 0.125rem 0.75rem;
-      padding: 0.75rem 0;
-      border-top: 1px solid var(--h-content-border-color);
-      color: inherit;
-      text-decoration: none;
+      --h-list-row-padding-y: var(--h-space-3);
       overflow-wrap: anywhere;
     }
-    a:hover strong {
-      text-decoration: underline;
+    /* A title wraps and is not cut off. */
+    .hx-list-row-label {
+      white-space: normal;
+    }
+    /* On the background of a hovered row the muted color loses contrast. */
+    a.hx-list-row:hover :is(.line, app-ago) {
+      color: inherit;
     }
     a.poimen {
       display: inline-block;
-      margin-left: 4.75rem;
+      margin-left: 5.5rem;
       padding: 0 0 0.75rem;
       border: 0;
       color: var(--h-primary-color);
@@ -75,45 +84,51 @@ import type { Row } from './view';
       color: var(--h-text-muted-color);
     }
     app-more {
-      margin-left: 4.75rem;
+      margin-left: 5.5rem;
       padding-bottom: 0.5rem;
     }
     app-handover-help {
-      margin-left: 4.75rem;
+      margin-left: 5.5rem;
     }
-    .give-back {
-      margin-left: 4.75rem;
+    .give-back,
+    .dismiss {
+      margin-left: 5.5rem;
       padding-bottom: 0.75rem;
     }
     app-priority {
-      margin-left: 4.75rem;
+      margin-left: 5.5rem;
       padding-bottom: 0.5rem;
     }
-    p {
-      margin: 0;
-      padding: 0.5rem 0;
+    .waits {
+      display: block;
+      margin-left: 5.5rem;
+      padding-bottom: 0.5rem;
+      font-size: 0.875rem;
       color: var(--h-text-muted-color);
     }
     @container (width < 30rem) {
-      a {
+      a.hx-list-row {
         grid-template-columns: 3.25rem minmax(0, 1fr);
       }
-      app-ago {
+      a.hx-list-row app-ago {
         grid-column: 2;
+        margin-inline-start: 0;
       }
       a.poimen,
       app-more,
       app-handover-help,
       .give-back,
-      app-priority {
-        margin-left: 4rem;
+      .dismiss,
+      app-priority,
+      .waits {
+        margin-left: 4.75rem;
       }
     }
   `,
   template: `
     <ng-template #content let-row="row">
-      <span class="number">{{ row.number ? '#' + row.number : '' }}</span>
-      <span>
+      <span class="number hx-list-row-icon">{{ row.number ? '#' + row.number : '' }}</span>
+      <span class="hx-list-row-label">
         @if (row.tag) {
           <hx-tag class="kind" severity="secondary" [value]="row.tag" />
         }
@@ -126,7 +141,10 @@ import type { Row } from './view';
             Place {{ row.place }} ·
           }
           @if (repos() && row.repo) {
-            {{ row.repo }} ·
+            {{ row.repo }}
+            @if (row.line) {
+              ·
+            }
           }
           <app-prose [text]="row.line" />
         </span>
@@ -135,78 +153,106 @@ import type { Row } from './view';
         }
       </span>
       @if (row.since) {
-        <app-ago [at]="row.since" [now]="now()" />
+        <app-ago class="hx-list-row-meta" [at]="row.since" [now]="now()" />
       }
     </ng-template>
     @if (rows().length) {
-      <ul>
-        @for (row of rows(); track row.id) {
-          <li>
-            @if (row.route; as route) {
-              <a [routerLink]="route" queryParamsHandling="preserve" [attr.data-key]="row.key">
-                <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
-              </a>
-            } @else {
-              <a
-                [href]="row.href"
-                target="_blank"
-                rel="noopener noreferrer"
-                [attr.data-key]="row.key"
-              >
-                <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
-              </a>
-            }
-            @if (row.detail) {
-              <app-more
-                [text]="row.detail"
-                [label]="'more about ' + row.repo + ' #' + row.number"
-                [attr.data-key]="row.key + ' more'"
-              />
-            }
-            @if (row.handedOver) {
-              <app-handover-help
-                [code]="row.handedOver.handover_code"
-                [label]="'What can I do? ' + row.repo + ' #' + row.number"
-                [attr.data-key]="row.key + ' guide'"
-              />
-            }
-            @if (row.poimen) {
-              <a
-                class="poimen"
-                [href]="row.poimen"
-                [attr.aria-label]="'Open in poimen: ' + row.repo + ' #' + row.number"
-                [attr.data-key]="row.key + ' poimen'"
-                >Open in poimen</a
-              >
-            }
-            @if (row.handedOver && mayGiveBack(row.handedOver, me)) {
-              <div class="give-back" [attr.data-key]="row.key + ' give-back'">
-                <button
-                  hx-button
-                  type="button"
-                  variant="outlined"
-                  size="small"
-                  [attr.aria-label]="'Give back to partition: ' + row.repo + ' #' + row.number"
-                  [loading]="sending() === row.key"
-                  (click)="giveBack.emit(row.handedOver)"
+      <hx-list [attr.aria-label]="label()">
+        <ul>
+          @for (row of rows(); track row.id) {
+            <li>
+              @if (row.route; as route) {
+                <a hx-list-row [routerLink]="route" queryParamsHandling="preserve" [attr.data-key]="row.key">
+                  <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
+                </a>
+              } @else {
+                <a
+                  hx-list-row
+                  [href]="row.href"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [attr.data-key]="row.key"
                 >
-                  Give back to partition
-                </button>
-              </div>
-            }
-            @if (row.change) {
-              <app-priority [target]="row.change" />
-            }
-          </li>
-        }
-      </ul>
+                  <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
+                </a>
+              }
+              @if (row.blockers) {
+                <app-waits-for class="waits" [repo]="row.repo" [blockers]="row.blockers" />
+              }
+              @if (row.detail) {
+                <app-more
+                  [text]="row.detail"
+                  [label]="'more about ' + row.repo + ' #' + row.number"
+                  [attr.data-key]="row.key + ' more'"
+                />
+              }
+              @if (row.handedOver) {
+                <app-handover-help
+                  [code]="row.handedOver.handover_code"
+                  [label]="'What can I do? ' + row.repo + ' #' + row.number"
+                  [attr.data-key]="row.key + ' guide'"
+                />
+              }
+              @if (row.poimen) {
+                <a
+                  class="poimen"
+                  [href]="row.poimen"
+                  [attr.aria-label]="'Open in poimen: ' + row.repo + ' #' + row.number"
+                  [attr.data-key]="row.key + ' poimen'"
+                  >Open in poimen</a
+                >
+              }
+              @if (row.handedOver && mayGiveBack(row.handedOver, me)) {
+                <div class="give-back" [attr.data-key]="row.key + ' give-back'">
+                  <button
+                    hx-button
+                    type="button"
+                    variant="outlined"
+                    size="small"
+                    [attr.aria-label]="'Give back to partition: ' + row.repo + ' #' + row.number"
+                    [loading]="sending() === row.key"
+                    (click)="giveBack.emit(row.handedOver)"
+                  >
+                    Give back to partition
+                  </button>
+                </div>
+              }
+              @if (row.failedTask && mayDismiss(row.failedTask, me)) {
+                <div class="dismiss" [attr.data-key]="row.key + ' dismiss'">
+                  <button
+                    hx-button
+                    type="button"
+                    variant="outlined"
+                    size="small"
+                    [attr.aria-label]="'Dismiss task ' + row.failedTask.number + ' of ' + row.repo"
+                    [loading]="dismissing() === row.key"
+                    (click)="dismiss.emit(row.failedTask)"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              }
+              @if (row.change) {
+                <app-priority [target]="row.change" />
+              }
+            </li>
+          }
+        </ul>
+      </hx-list>
     } @else {
-      <p>{{ empty() }}</p>
+      <hx-empty-state
+        size="small"
+        icon="pi pi-inbox"
+        [headingLevel]="3"
+        [title]="empty()"
+      />
     }
   `,
 })
 export class Rows {
   readonly rows = input.required<Row[]>();
+  /** Names the list for a screen reader. */
+  readonly label = input.required<string>();
   readonly empty = input.required<string>();
   readonly now = input.required<number>();
   /** Whether each row names its repository. */
@@ -214,7 +260,11 @@ export class Rows {
   /** The key of the item whose give-back is on its way. */
   readonly sending = input('');
   readonly giveBack = output<ReadItem>();
+  /** The key of the task whose dismissal is on its way. */
+  readonly dismissing = input('');
+  readonly dismiss = output<ReadTask>();
 
   protected readonly me = inject(Me);
   protected readonly mayGiveBack = mayGiveBack;
+  protected readonly mayDismiss = mayDismiss;
 }

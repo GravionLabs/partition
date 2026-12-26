@@ -2,8 +2,14 @@ import type { HxFlowConnection, HxFlowNode, HxFlowState } from '@gravionlabs/hel
 import type { ReadEvent, ReadFlowVersion } from '../data/read';
 import { timeline, type Session } from './timeline';
 
+/** A step of the diagram. Its note says the passes and sessions of a step the item was in. */
+export interface StepNode extends HxFlowNode {
+  /** How often the item was in the step; absent for one it was not in. */
+  passes?: number;
+}
+
 export interface Diagram {
-  nodes: HxFlowNode[];
+  nodes: StepNode[];
   connections: HxFlowConnection[];
 }
 
@@ -22,21 +28,34 @@ export function fromSteps(flow: ReadFlowVersion, from: string, to: string): stri
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const pair = (from: string, to: string) => JSON.stringify([from, to]);
+const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** What the events of an item say about its way through the steps. */
 interface Way {
-  /** How often the item came into a step. */
-  visits: Map<string, number>;
+  /** How often the item was in a step: each time it came into it, and where it began. */
+  passes: Map<string, number>;
+  /** How many sessions ran in a step, the running ones too. */
+  sessions: Map<string, number>;
   visited: Set<string>;
-  /** The transitions the item took, also those into the step it was in. */
-  taken: Map<string, { from: string; to: string }>;
+  /** The transitions the item took, also those into the step it was in, and how often. */
+  taken: Map<string, { from: string; to: string; times: number }>;
   /** The steps whose last session, or merge, did not come through. */
   failed: Set<string>;
 }
 
 function way(current: string, events: ReadEvent[], stays: Set<string>): Way {
-  const found: Way = { visits: new Map(), visited: new Set(), taken: new Map(), failed: new Set() };
-  const take = (from: string, to: string) => found.taken.set(pair(from, to), { from, to });
+  const found: Way = {
+    passes: new Map(),
+    sessions: new Map(),
+    visited: new Set(),
+    taken: new Map(),
+    failed: new Set(),
+  };
+  const count = (of: Map<string, number>, name: string) => of.set(name, (of.get(name) ?? 0) + 1);
+  const take = (from: string, to: string) => {
+    const times = (found.taken.get(pair(from, to))?.times ?? 0) + 1;
+    found.taken.set(pair(from, to), { from, to, times });
+  };
   let sorted = [...events].sort((a, b) => a.position - b.position);
   // An item whose merge was taken back starts anew.
   const reverted = sorted.map((e) => e.type).lastIndexOf('item.reverted');
@@ -49,11 +68,15 @@ function way(current: string, events: ReadEvent[], stays: Set<string>): Way {
     const data = event.data;
     if (event.type === 'item.step_changed') {
       const from = text(data['from']);
+      // No event leads into the step the item began in.
+      if (from !== step) {
+        count(found.passes, from);
+      }
       step = text(data['to']);
       answered = false;
       found.visited.add(from).add(step);
       take(from, step);
-      found.visits.set(step, (found.visits.get(step) ?? 0) + 1);
+      count(found.passes, step);
     } else if (event.type === 'job.leased') {
       // A further session after a result, in a step the flow can stay in.
       if (answered && stays.has(step)) {
@@ -78,6 +101,7 @@ function way(current: string, events: ReadEvent[], stays: Set<string>): Way {
     .filter((e): e is Session => e.kind === 'session' && !!e.step)
     .reverse();
   for (const session of sessions) {
+    count(found.sessions, session.step);
     if (session.outcome === 'failed' || session.outcome === 'lost') {
       found.failed.add(session.step);
     } else {
@@ -87,6 +111,10 @@ function way(current: string, events: ReadEvent[], stays: Set<string>): Way {
 
   found.visited.add(current);
   found.visited.delete('');
+  // An item no event has moved is in its first step.
+  if (!found.passes.has(current)) {
+    found.passes.set(current, 1);
+  }
   return found;
 }
 
@@ -135,23 +163,28 @@ export function diagram(
     return passed.has(name) || (ended && kind !== 'end') ? 'skipped' : 'open';
   };
 
-  const nodes = shown.map((s): HxFlowNode => {
-    const times = went.visits.get(s.name) ?? 0;
+  const nodes = shown.map((s): StepNode => {
+    const passes = went.passes.get(s.name);
     return {
       id: s.name,
       label: s.name,
       state: state(s.name, s.kind),
-      note: times > 1 ? `${times} times` : undefined,
+      passes,
+      note: passes
+        ? `${counted(passes, 'pass', 'passes')}, ${counted(went.sessions.get(s.name) ?? 0, 'session', 'sessions')}`
+        : undefined,
     };
   });
 
   const ways = new Map<string, HxFlowConnection>();
   const add = (from: string, to: string) => {
     if (ids.has(from) && ids.has(to) && !ways.has(pair(from, to))) {
+      const times = went.taken.get(pair(from, to))?.times;
       ways.set(pair(from, to), {
         from,
         to,
-        state: went.taken.has(pair(from, to)) ? 'done' : 'open',
+        state: times ? 'done' : 'open',
+        label: times ? `${times}×` : undefined,
       });
     }
   };

@@ -1,4 +1,5 @@
 import { Location } from '@angular/common';
+import { exact } from '../room/time';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Dispatcher, FakeSession, origin, reachable, state } from '../../testing/dispatcher';
@@ -205,6 +206,32 @@ describe('SettingsPage', () => {
     await open(server);
     expect(text(main())).toContain('No schedule');
     expect(text(main())).toContain('Never changed.');
+  });
+
+  const breadcrumb = () =>
+    [...element.querySelectorAll('hx-topbar .hx-breadcrumb-link')].slice(1).map((e) => text(e));
+
+  it('names the page at the end of the breadcrumb, and a worker by user and name', async () => {
+    await render(mac);
+    expect(breadcrumb()).toEqual(['Settings', 'alice / mac']);
+
+    for (const [path, name] of [
+      ['all-workers', 'All workers'],
+      ['workers', 'Add a worker'],
+      ['prompts', 'Prompts'],
+      ['repositories', 'Repositories'],
+    ]) {
+      await open(path);
+      expect(breadcrumb(), path).toEqual(['Settings', name]);
+    }
+  });
+
+  it('names no page the person does not have in the breadcrumb', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+
+    await render('workers');
+
+    expect(breadcrumb()).toEqual(['Settings']);
   });
 
   it('takes who the person is from the one store, and stays when it is forgotten', async () => {
@@ -695,7 +722,7 @@ describe('the repositories on the page', () => {
       'Basemain',
       'Userbob',
       'LabelsAccept goSkip none',
-      'Switched on for itnothing',
+      'Switched on for itDelete the branch of a merged item',
     ]);
     // The labels of the instance are not named.
     expect(cells('acme/shop')).toEqual([
@@ -704,7 +731,7 @@ describe('the repositories on the page', () => {
       'Basemain',
       'Useralice',
       '',
-      'Switched on for itClose the issue of a merged item',
+      'Switched on for itClose the issue of a merged itemDelete the branch of a merged item',
     ]);
     expect(text()).toContain('docs/configuration.md');
     expect(page().querySelector('[name="faults"], [name="routes"]')).toBeNull();
@@ -945,6 +972,19 @@ describe('the repositories on the page', () => {
     expect(text(row('acme/shop'))).toContain('Issues for red dependency updates and alerts');
   });
 
+  it('has the deletion of merged branches on until a person switches it off', async () => {
+    await openShop();
+
+    expect(box('delete_branches').checked).toBe(true);
+    box('delete_branches').click();
+    await press('Save switches', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { delete_branches: false } }]);
+    expect(box('delete_branches').checked).toBe(false);
+    expect(text(row('acme/shop'))).not.toContain('Delete the branch of a merged item');
+  });
+
   it('switches refine runs on and saves their label and limit', async () => {
     await openShop();
 
@@ -976,6 +1016,16 @@ describe('the repositories on the page', () => {
     expect(posts()[0]).toMatchObject({ value: { refine_proposals: true } });
     expect(posts()[1]).toMatchObject({ value: { review_proposals_limit: 5 } });
     expect(text(sheet())).toContain('Refine proposals of project reviews');
+  });
+
+  it('saves how many items may be in work, also none', async () => {
+    await openShop();
+
+    await type(box('open_items_limit'), '0');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({ value: { open_items_limit: 0 } });
   });
 
   it('sets the labels a refine release takes off', async () => {
@@ -1739,6 +1789,9 @@ describe('the values of a repository', () => {
     expect(repositoryField('repos[0].review_proposals_limit: 0 is not between 1 and 50')).toBe(
       'review_proposals_limit',
     );
+    expect(repositoryField('repos[0].open_items_limit: 101 is not between 0 and 100')).toBe(
+      'open_items_limit',
+    );
     expect(repositoryField('repos[0]: the accept label "x" is also a skip label')).toBe('');
   });
 });
@@ -1769,11 +1822,7 @@ describe('SettingsPage, the slots of a worker', () => {
   const limit = () => form('Limit of alice / mac');
   const input = (name: string) => field(name, limit());
   const shown = () => text(main());
-  const at = (time: string) =>
-    new Intl.DateTimeFormat('en-US', {
-      dateStyle: 'medium',
-      timeStyle: 'medium',
-    }).format(Date.parse(time));
+  const at = (time: string) => exact(Date.parse(time));
   const workers = (...list: ReadWorker[]) => {
     dispatcher.snapshot = state(10, { workers: list });
   };
@@ -2030,11 +2079,11 @@ describe('what applies now and next', () => {
       slots_until: '2026-12-27T21:00:00Z',
     };
     expect(next(starts, [night], 'Europe/Berlin')).toContain(
-      'Next: on Dec 27, 2026, 9:00:00 PM in UTC the entry from 22:00 to 06:00 in Europe/Berlin ' +
+      'Next: on 12/27/2026, 09:00:00 PM in UTC the entry from 22:00 to 06:00 in Europe/Berlin ' +
         'applies: 2 slots.',
     );
     expect(next({ ...starts, slots_by: 'by_hand', limit: 1 }, [night], 'Europe/Berlin')).toContain(
-      'the limit ends on Dec 27, 2026, 9:00:00 PM in UTC;',
+      'the limit ends on 12/27/2026, 09:00:00 PM in UTC;',
     );
     // One zone under two names needs no name.
     expect(next(starts, [night], 'Etc/UTC')).not.toContain(' in ');

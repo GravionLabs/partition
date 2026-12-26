@@ -55,7 +55,8 @@ async function render(snapshot: ReadState, path = '/'): Promise<void> {
   element = fixture.nativeElement as HTMLElement;
   // Focus needs the element in the page.
   document.body.append(element);
-  void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
 }
 
@@ -223,7 +224,7 @@ describe('ControlRoom', () => {
     const age = row(2).querySelector('app-ago time')!;
     expect(age.getAttribute('datetime')).toBe('2026-12-22T07:00:00Z');
     expect(age.querySelector('[aria-hidden="true"]')!.textContent).toBe('3 h ago');
-    expect(age.querySelector('.read')!.textContent).toContain('3 h ago, Dec 22, 2026');
+    expect(age.querySelector('.read')!.textContent).toContain('3 h ago, 12/22/2026');
   });
 
   it('opens a handed-over item in poimen from its row, without writing anything', async () => {
@@ -373,13 +374,36 @@ describe('ControlRoom', () => {
     expect(time.querySelector('[aria-hidden]')!.textContent).toBe('4 min ago');
   });
 
-  it('says in one line that a list is empty', async () => {
+  it('says with the empty state that a list is empty', async () => {
     await render(state(1, { items: [item(1)] }));
 
     expect(section('needs')).toContain('Nothing needs you.');
     expect(section('running')).toContain('Nothing is running.');
     expect(section('waiting')).toContain('Nothing is waiting.');
     expect(text()).toContain('No worker.');
+    const empty = [...element.querySelectorAll('app-control-room hx-empty-state')];
+    expect(empty.map((e) => e.textContent!.trim())).toEqual([
+      'Nothing needs you.',
+      'Nothing is running.',
+      'Nothing is waiting.',
+      'No worker.',
+    ]);
+    expect(element.querySelector('app-rows ul')).toBeNull();
+  });
+
+  it('lists the rows in the list of the library, one of them reached with Tab', async () => {
+    await render(full());
+
+    const list = element.querySelector('app-rows hx-list[aria-label="Waiting"]')!;
+    const rows = [...list.querySelectorAll<HTMLAnchorElement>('li > a.hx-list-row')];
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.tabIndex)).toEqual([0, -1]);
+    rows[0].focus();
+    rows[0].dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 40, bubbles: true }),
+    );
+    await settle();
+    expect(document.activeElement).toBe(rows[1]);
   });
 
   it('filters by repository, and keeps the filter in the address', async () => {
@@ -463,6 +487,43 @@ describe('ControlRoom', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  const idleSection = () => element.querySelector('section[aria-labelledby="idle"]');
+
+  it('says since when the instance is idle and what holds up the most', async () => {
+    await render(
+      state(10, {
+        items: [item(1, 'handover')],
+        idle: {
+          since: '2026-12-22T09:00:00Z',
+          holders: [
+            { repo: 'acme/shop', number: 7, title: 'Pay by card', reason: 'not_released', holds: 3 },
+            { repo: 'acme/shop', number: 1, reason: 'handed_over', holds: 1 },
+            { repo: 'acme/shop', number: 8, reason: 'merged_open', holds: 0 },
+          ],
+        },
+      }),
+    );
+
+    const section = idleSection()!;
+    expect(section.querySelector('h2')!.textContent).toContain('since');
+    expect(section.querySelector('time')!.getAttribute('datetime')).toBe('2026-12-22T09:00:00Z');
+    const rows = [...section.querySelectorAll<HTMLAnchorElement>('li > a')];
+    expect(rows.map((a) => a.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      expect.stringContaining('Not released · holds up 3 issues'),
+      expect.stringContaining('Handed over · holds up 1 issue'),
+      expect.stringContaining('Merged but still open'),
+    ]);
+    expect(rows[0].textContent).toContain('Pay by card');
+    expect(rows[0].getAttribute('href')).toBe('https://github.com/acme/shop/issues/7');
+    expect(rows[1].getAttribute('href')).toBe('/items/acme/shop/1');
+  });
+
+  it('says nothing of idle while the instance is not', async () => {
+    await render(state(10, { items: [item(1, 'handover')] }));
+
+    expect(idleSection()).toBeNull();
+  });
+
   const needsRows = () => [
     ...element.querySelectorAll<HTMLAnchorElement>('section[aria-labelledby="needs"] li > a:not(.poimen)'),
   ];
@@ -537,7 +598,7 @@ describe('ControlRoom', () => {
   it('shows the rows of the instance also when nothing else is there', async () => {
     await render(state(1, { cost_limit: instance().cost_limit }));
 
-    expect(text()).not.toContain('Nothing here yet');
+    expect(element.querySelector('app-checklist')).not.toBeNull();
     expect(section('needs')).toContain('The cost limit of the day is reached');
   });
 
@@ -693,6 +754,26 @@ describe('ControlRoom', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('shows skeletons until the figures of today are read, and not while they are read again', async () => {
+    // An answer that never comes.
+    dispatcher.totalsAnswers.push(new Promise<Response>(() => {}) as unknown as Response);
+    await render(full());
+
+    const loading = element.querySelector('app-today [role="status"]')!;
+    expect(loading.querySelectorAll('hx-skeleton').length).toBeGreaterThan(0);
+    expect(loading.textContent).toContain('Reading the figures of today');
+    TestBed.inject(Follower).stop();
+    element.remove();
+    TestBed.resetTestingModule();
+
+    await render(full());
+    expect(element.querySelector('app-today hx-skeleton')).toBeNull();
+    dispatcher.totalsAnswers.push(new Promise<Response>(() => {}) as unknown as Response);
+    await settle(readEvery);
+    expect(element.querySelector('app-today hx-skeleton')).toBeNull();
+    expect(element.querySelector('app-today dl')).not.toBeNull();
+  });
+
   it('shows the present time only with a dispatcher that does not split it', async () => {
     const old = totals({ median_lead_seconds: 1200 });
     delete old.median_waited_for_start_seconds;
@@ -746,7 +827,7 @@ describe('ControlRoom', () => {
       expect(costBlock()).toContain(`$${spent.toFixed(2)} of $10.00`);
       expect(costBlock()).toContain(words);
       expect(costBlock()).toContain(sessions);
-      expect(costBlock()).toContain('All repositories, 2026-12-22 in Europe/Berlin');
+      expect(costBlock()).toContain('All repositories, 12/22/2026 in Europe/Berlin');
       expect(
         element.querySelector('app-day-cost [role="progressbar"]')!.getAttribute('aria-valuenow'),
       ).toBe(share);

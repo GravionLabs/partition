@@ -149,7 +149,8 @@ func hasFreeSlot(live, slots int) bool { return live < slots }
 type Capabilities struct {
 	FreeSlots int
 	Accounts  []protocol.Account
-	// Work tells which items are in work. The zero value compares no paths.
+	// Work tells which items are in work and how many may be. The zero value
+	// compares no paths and has no limit.
 	Work InWork
 	// Repos restricts the claim to jobs of these repositories, compared
 	// without case; nil is every repository.
@@ -277,7 +278,8 @@ type ClaimedJob struct {
 }
 
 // ClaimJob gives out no job to a worker of a user who is switched off, none while the instance is paused or the cost of the day
-// has reached its limit, and none of a paused repository.
+// has reached its limit, none of a paused repository, and no first job of an
+// issue in a repository with as many items in work as its limit (Capabilities.Work).
 //
 // ClaimJob leases at most one job to a worker, in one transaction with the
 // River job state and a job.leased event. A job matches when it runs
@@ -396,6 +398,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	}
 	paused := []string{}
 	for _, p := range pauses {
+		if p.Kind == PauseNewItems {
+			continue
+		}
 		if p.Repo == "" {
 			return nil, nil
 		}
@@ -430,6 +435,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		"user": userName, "user_id": userID, "repos": repos, "paused": paused, "harnesses": usable, "tags": tags,
 	})
 	if err != nil {
+		return nil, err
+	}
+	if candidates, err = dropAboveLimit(ctx, tx, caps.Work.under(pauses), candidates); err != nil {
 		return nil, err
 	}
 	if err := orderByOverlap(ctx, tx, caps.Work, candidates); err != nil {
@@ -752,7 +760,8 @@ func (s *Store) AppendSessionEvents(ctx context.Context, workerID int64, ref Lea
 // appends a job.lease_lost event. It returns the job ids. The job does not go
 // back to the queue: the flow of the item decides whether the session runs
 // again, as a new job that counts against the budget. A lease completed
-// concurrently is left alone: the row lock decides.
+// concurrently is left alone: the row lock decides. The run is recorded for
+// SpareLeases.
 func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error) {
 	now = utc(now)
 	var jobs []int64
@@ -798,12 +807,37 @@ func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error
 			}
 			jobs = append(jobs, e.job)
 		}
-		return nil
+		_, err = tx.Exec(ctx, `
+			INSERT INTO expiry_runs (ran_at) VALUES ($1)
+			ON CONFLICT (one) DO UPDATE SET ran_at = excluded.ran_at`, now)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return jobs, nil
+}
+
+// SpareLeases is for a start of the dispatcher at now: nobody handed out jobs
+// while it was down, so no other worker can have a job whose lease was live
+// when ExpireLeases last ran. Such a lease holds for at least SparingTime from
+// now, and its worker can go on under it. It returns how many were extended;
+// before the first run of ExpireLeases there is none.
+func (s *Store) SpareLeases(ctx context.Context, now time.Time) (int64, error) {
+	now = utc(now)
+	var spared int64
+	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE leases SET expires_at = $1
+			WHERE released_at IS NULL AND expires_at < $1
+			  AND expires_at > (SELECT ran_at FROM expiry_runs)`, now.Add(SparingTime))
+		spared = tag.RowsAffected()
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return spared, nil
 }
 
 // ExpiredLease is a lease that expired.

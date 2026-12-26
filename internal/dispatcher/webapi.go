@@ -35,6 +35,9 @@ type WebOptions struct {
 	// DocsURL is the address of the documentation the app links into; empty
 	// switches the links off.
 	DocsURL string
+	// LogViewerURL is the address of the log viewer, told to a signed-in
+	// person only; empty without one.
+	LogViewerURL string
 	// PromptEditorRole is the name of the role that changes prompts, as
 	// shown to who lacks it; empty is that of the configuration.
 	PromptEditorRole string
@@ -59,7 +62,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 			}
 			writeJSON(w, http.StatusOK, config)
 		})
-		mux.HandleFunc("GET "+pathMe, s.me(opts.Verifier))
+		mux.HandleFunc("GET "+pathMe, s.me(opts))
 		// The read side, for the person of an access token.
 		mux.HandleFunc("GET "+protocol.PathState, func(w http.ResponseWriter, r *http.Request) {
 			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
@@ -113,8 +116,11 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositories, s.repositoriesHandler(opts.Verifier))
+		mux.HandleFunc("GET "+protocol.PathRepositoryCheck, s.repositoryCheckHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathPrompts, s.promptsHandler(opts))
+		mux.HandleFunc("GET "+protocol.PathAllowedPaths, s.allowedPathsHandler(opts))
 		// The writes of a person (ADR 0007).
+		mux.HandleFunc("POST "+protocol.PathAllowedPaths, s.allowPathsHandler(opts))
 		mux.HandleFunc("POST "+protocol.PathPrompts, s.changePromptHandler(opts))
 		mux.HandleFunc("POST "+protocol.PathTakeOver, s.takeOverHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathSettings, s.changeSettingHandler(opts.Verifier))
@@ -124,6 +130,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		mux.HandleFunc("POST "+protocol.PathWorkers, s.workerHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathSlots, s.slotsHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathGiveBack, s.giveBackHandler(opts.Verifier))
+		mux.HandleFunc("POST "+protocol.PathDismissTask, s.dismissTaskHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathReady, s.readyHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathRefine, s.refineHandler(opts.Verifier))
 	}
@@ -149,18 +156,20 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 }
 
 // me answers who the access token of the Authorization header signs in: the
-// user its account is linked to, and the roles. Nothing is made by a sign-in.
-func (s *Server) me(verifier *webauth.Verifier) http.HandlerFunc {
+// user its account is linked to, and the roles, with the address of the log
+// viewer where one is configured. Nothing is made by a sign-in.
+func (s *Server) me(opts *WebOptions) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		reader, account, ok := s.person(w, r, verifier)
+		reader, account, ok := s.person(w, r, opts.Verifier)
 		if !ok {
 			return
 		}
 		recordOf(r.Context()).set(func(r *record) { r.outcome = "ok" })
 		writeJSON(w, http.StatusOK, struct {
-			User  string   `json:"user"`
-			Roles []string `json:"roles"`
-		}{reader.User, account.Roles})
+			User         string   `json:"user"`
+			Roles        []string `json:"roles"`
+			LogViewerURL string   `json:"log_viewer_url,omitempty"`
+		}{reader.User, account.Roles, opts.LogViewerURL})
 	}
 }
 

@@ -22,7 +22,7 @@ Below `A session that delivers code will miss:` it, and `issue ready` before its
 partition issue ready <owner/repo#n>
 ```
 
-It shows the title and the text, asks, then writes the mark and adds the accept label ([mark an issue as ready](https://github.com/GravionLabs/partition/blob/main/docs/running.md#mark-an-issue-as-ready)). It writes with the `gh` login, or `GH_TOKEN`, of the machine it runs on, which needs write access to the repository. Accepting is the decision of the person: from then on the issue is delivered and merged without them.
+It shows the title and the text, asks, then writes the mark and adds the accept label ([mark an issue as ready](https://github.com/GravionLabs/partition/blob/main/docs/items.md#mark-an-issue-as-ready)). It writes with the `gh` login, or `GH_TOKEN`, of the machine it runs on, which needs write access to the repository. Accepting is the decision of the person: from then on the issue is delivered and merged without them.
 
 Best the person runs it and answers the question. When you run it for them:
 
@@ -58,7 +58,7 @@ What goes first is set with `partition priority` ([settings.md](settings.md#prio
 
 ## From another machine
 
-The commands with `PARTITION_DATABASE_URL` run on the machine of the dispatcher. From elsewhere, call them there over SSH and let that machine read the URL from its own file, so that it is never typed, printed or copied. With the file of the [services](https://github.com/GravionLabs/partition/blob/main/docs/running.md#run-as-services), `~/.config/partition/database.env`:
+The commands with `PARTITION_DATABASE_URL` run on the machine of the dispatcher. From elsewhere, call them there over SSH and let that machine read the URL from its own file, so that it is never typed, printed or copied. With the file of the [services](https://github.com/GravionLabs/partition/blob/main/docs/services.md#run-as-services), `~/.config/partition/database.env`:
 
 ```sh
 ssh <server> 'export "$(grep "^PARTITION_DATABASE_URL=" ~/.config/partition/database.env)" && ~/.local/bin/partition issue ready --check <owner/repo#n>'

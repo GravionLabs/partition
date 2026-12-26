@@ -62,6 +62,23 @@ func (c *Client) WriteRefined(ctx context.Context, repo string, number int, w ev
 			return err
 		}
 	}
+	return c.addBlockedBy(ctx, repo, number, missing)
+}
+
+// AddBlockers adds those of the named blockers that do not block the issue yet
+// and removes none. events.ErrRefineRefused says that one can never be added.
+func (c *Client) AddBlockers(ctx context.Context, repo string, number int, blockers []string) error {
+	if len(blockers) == 0 {
+		return nil
+	}
+	missing, err := c.missingBlockers(ctx, repo, number, blockers)
+	if err != nil {
+		return err
+	}
+	return c.addBlockedBy(ctx, repo, number, missing)
+}
+
+func (c *Client) addBlockedBy(ctx context.Context, repo string, number int, missing []issue) error {
 	for _, b := range missing {
 		err := c.post(ctx, repo, "/issues/{n}/dependencies/blocked_by",
 			"/issues/"+strconv.Itoa(number)+"/dependencies/blocked_by", map[string]any{"issue_id": b.ID})

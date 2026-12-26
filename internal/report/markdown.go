@@ -26,6 +26,7 @@ func (r Report) Markdown(w io.Writer) error {
 	for _, row := range [][2]string{
 		{"Merged by partition", fmt.Sprint(t.Merged)},
 		{"Merged by hand", fmt.Sprint(t.MergedByHand)},
+		{"Merged with a permission for protected paths", fmt.Sprint(t.MergedByPermission)},
 		{"Taken back in the period", fmt.Sprint(t.Reverted)},
 		{"Handed over in the period", fmt.Sprint(t.Handovers)},
 		{"With a person at the end", fmt.Sprint(t.HandedOver)},
@@ -42,6 +43,7 @@ func (r Report) Markdown(w io.Writer) error {
 		{"Lease losses", fmt.Sprint(t.LeaseLosses)},
 		{"Double takes", fmt.Sprint(t.DoubleTakes)},
 		{"Cost", t.Cost.String()},
+		{"Idle, everything waiting", r.Idle.String()},
 		{"Refused results of lost leases", count(r.RefusedLost)},
 		{"From a GitHub event as read to the lease, median", r.EventToLease.figure(r.EventToLease.Median)},
 		{"From a GitHub event as read to the lease, maximum", r.EventToLease.figure(r.EventToLease.Max)},
@@ -87,6 +89,13 @@ func (r Report) Markdown(w io.Writer) error {
 		}
 	}
 
+	if len(r.ConflictFiles) > 0 {
+		b.WriteString("\n| Conflicting file | Repository | Sessions | Items |\n| :-- | :-- | --: | --: |\n")
+		for _, k := range r.ConflictFiles {
+			fmt.Fprintf(&b, "| %s | %s | %d | %d |\n", cell(events.Code(k.Path)), k.Repo, k.Sessions, k.Items)
+		}
+	}
+
 	first := true
 	for _, i := range r.Items {
 		if i.Reason == "" || (i.handovers == 0 && i.Outcome != HandedOver) {
@@ -107,6 +116,7 @@ func (r Report) Markdown(w io.Writer) error {
 		}
 	}
 	r.Groups.markdown(&b)
+	releaseFiguresMarkdown(&b, r.Releases, r.ReleaseFigures)
 	releasesMarkdown(&b, r.Releases)
 	r.Defects.markdown(&b)
 	r.Findings.markdown(&b)

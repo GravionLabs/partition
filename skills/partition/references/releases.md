@@ -4,7 +4,7 @@ On the machine of the dispatcher, with `PARTITION_DATABASE_URL` set, unless a ro
 
 ## Releases
 
-A release takes one commit of the base of a repository with a `release` section ([releases](https://github.com/GravionLabs/partition/blob/main/docs/running.md#releases), [the section](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#releases)). Read `status` before every other step.
+A release takes one commit of the base of a repository with a `release` section ([releases](https://github.com/GravionLabs/partition/blob/main/docs/releases.md#releases), [the section](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#releases)). Read `status` before every other step.
 
 | Command | When to use it |
 | :-- | :-- |
@@ -13,7 +13,7 @@ A release takes one commit of the base of a repository with a `release` section 
 | `partition release approve <user> <owner/repo> <candidate>` | a candidate waits and the person has judged what was tried and what was not; partition then merges it into the default branch |
 | `partition release continue <owner/repo>` | the release is in `asking` and the reason it gives has been dealt with |
 | `partition release stop <owner/repo>` | the release shall end without being released; its pull request is closed and its branch deleted |
-| `partition release withdraw --reason <text> <owner/repo> <version>` | a published release must not be installed any more ([withdraw a release](https://github.com/GravionLabs/partition/blob/main/docs/running.md#withdraw-a-release)); on any machine, without the database, with the person's `gh` login |
+| `partition release withdraw --reason <text> <owner/repo> <version>` | a published release must not be installed any more ([withdraw a release](https://github.com/GravionLabs/partition/blob/main/docs/releases.md#withdraw-a-release)); on any machine, without the database, with the person's `gh` login |
 
 `withdraw` shows what it will write and asks. Without `--yes` and with `< /dev/null` it shows this and writes nothing. `--issue <n>` names the open issue that has the fault already.
 
@@ -27,6 +27,7 @@ A task is a session that delivers no issue; it costs money like any session ([st
 | :-- | :-- |
 | `partition task start <kind> <owner/repo>` | the person wants one of the kinds below; the running dispatcher takes it from there |
 | `partition task show <owner/repo#task-n>` | a task has ended and its report or findings are wanted; it only reads |
+| `partition task dismiss <owner/repo#task-n> --by <user>` | the person has seen a failed task and it asks nothing more of them; it leaves "Needs you" and cannot be taken back |
 
 | Kind | When to use it |
 | :-- | :-- |
@@ -37,6 +38,7 @@ A task is a session that delivers no issue; it costs money like any session ([st
 | `learn` | review findings come back and rules against them are wanted; `--since` takes a time, and `--allow-cost` as `observe` |
 | `refine` | one issue is to be checked against the code; it needs `--issue <n>`, writes nothing, and `task show` prints the new text and questions |
 | `project-review` | where the repository stands as a project, what is missing and what comparable projects offer is wanted; its sessions write nothing (with proposals on, each confirmed finding becomes a proposed issue), and `task show` prints the report, which may name a security flaw. It takes several `<owner/repo>`, one task for each, and needs `--allow-cost` once a [cost limit of it](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks) was passed |
+| `onboard` | a repository of the store lacks `AGENTS.md` or a gate in it; it opens one pull request, which the person merges, and lists the labels to create. It needs `--allow-cost` once a [cost limit of it](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks) was passed |
 
 `--cause <text>` names what the task is for, so that the same cause starts one task. `--needs <tag>` asks for a worker with that tag, such as `browser`. Some kinds write issues on GitHub: say which before you ask for the yes.
 
@@ -44,7 +46,7 @@ To refine several issues in one run, with `refine start`, `show` and `discard`: 
 
 ## Notifications
 
-The dispatcher sends a short message when an item needs a person ([notifications](https://github.com/GravionLabs/partition/blob/main/docs/running.md#notifications)). It is off without `notify.url_file` in `partition.yaml`, which it reads at its start; a change of the file takes a restart of the dispatcher, with a yes of its own.
+The dispatcher sends a short message when an item needs a person ([notifications](https://github.com/GravionLabs/partition/blob/main/docs/watching.md#notifications)). It is off without `notify.url_file` in `partition.yaml`, which it reads at its start; a change of the file takes a restart of the dispatcher, with a yes of its own.
 
 | Command | When to use it |
 | :-- | :-- |
@@ -54,4 +56,4 @@ The file of the address can hold a secret: the person writes it, with mode 0600.
 
 ## Only after a yes
 
-`partition release start`, `approve`, `continue`, `stop` and `withdraw`, `partition task start`, and `partition notify test`, which sends a message off the machine. Ask for each on its own; an `approve` covers only the candidate you showed.
+`partition release start`, `approve`, `continue`, `stop` and `withdraw`, `partition task start` and `task dismiss`, and `partition notify test`, which sends a message off the machine. Ask for each on its own; an `approve` covers only the candidate you showed.

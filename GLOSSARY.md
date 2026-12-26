@@ -104,6 +104,14 @@ Names: command line "Handed over" in `partition status`; protocol the step `hand
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
+### Idle instance
+
+The instance is idle when nothing runs although a worker has a free slot, because all that is released waits for a person or for a blocker ([watching.md](docs/watching.md#idle-instance)).
+
+Names: command line "Idle since" in `partition status`; protocol `idle` of the state, the events `instance.idle_started` and `instance.idle_ended`, the reason `idle`; labels none; web app "Idle".
+
+_Avoid_: stalled, stuck
+
 ### Handover code
 
 A handover code is the word from a closed list that names the kind of the reason of a handover.
@@ -128,6 +136,14 @@ Names: command line `health`; protocol `GET /healthz` with the parts `store`, `r
 
 _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
+### Heavy test
+
+A heavy test is a test of `deploy` that loads a machine with containers and a browser for minutes (the demo, the image, the pictures), so on one machine only one runs at a time: it takes the turn, a lock on a file.
+
+Names: command line `PARTITION_TURN_FILE`; protocol none; labels none; web app none.
+
+_Avoid_: slow test, integration test, end-to-end test
+
 ### Intake
 
 The intake is what waits before it can be an item: the open proposals and the issues with the accept label that are not accepted.
@@ -143,6 +159,14 @@ An item is an issue as partition delivers it, with its state in the dispatcher.
 Names: command line `partition item`; protocol `item` and `items`; labels none; web app "item".
 
 _Avoid_: ticket, card, task (a session without an issue)
+
+### Items in work limit
+
+The items in work limit is how many items of a repository may be in work before partition starts no new one; 0 starts none.
+
+Names: command line `settings repo set --open-items-limit`; protocol `open_items_limit`, also the reason a job waits; labels none; web app "Items in work".
+
+_Avoid_: slot limit (which is that of a worker), pause of new items (which starts none for a while, whatever the limit)
 
 ### Job
 
@@ -180,7 +204,7 @@ _Avoid_: lock, claim, reservation
 
 The palette is the search of the web app that Ctrl K opens and that jumps to an item, a page, a worker, the settings of a repository or a control of the current page, and writes nothing.
 
-Names: command line none; protocol none; labels none; web app "Search" in the top bar.
+Names: command line none; protocol none; labels none; web app "Search" at the top of the navigation.
 
 _Avoid_: command palette, quick search
 
@@ -191,6 +215,14 @@ A part is one of the stretches the time from accepted to merged of an item is sp
 Names: command line the table of the parts of `partition report`; protocol none; labels none; web app none.
 
 _Avoid_: phase, stage
+
+### Pass
+
+A pass is one stay of an item in a step, from the time it came into it, or began in it, to the time it left; a step can have several sessions in one pass, or none.
+
+Names: command line none; protocol none, counted from `item.step_changed`; labels none; web app "pass".
+
+_Avoid_: visit, round (of a step)
 
 ### Picture
 
@@ -218,9 +250,9 @@ _Avoid_: profile, configuration (the whole file), flow
 
 ### Protected path
 
-A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it, and some of them never.
+A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it or an admin allowed the issue all of them, and some of them never, as listed in the binary for the repository of partition and in `partition.yaml` for any repository.
 
-Names: command line none; protocol the reason `protected_path` and `protected` of the action `merge`; labels none; web app "The pull request changes a protected path, so a person has to merge it."
+Names: configuration `repositories.<owner/repo>.protected_paths`; command line none; protocol the reason `protected_path` and `protected` of the action `merge`; labels none; web app "The pull request changes a protected path, so a person has to merge it."
 
 _Avoid_: forbidden path, locked file
 
@@ -272,6 +304,14 @@ Names: command line `partition release`; protocol `releases`; labels none; web a
 
 _Avoid_: release for the ready mark or for a version of partition, deployment
 
+### Release success rate
+
+The release success rate is the share of the releases that ended in a period as released, among those that ended as released, failed or stopped.
+
+Names: command line `report`; protocol `release_figures.success_rate`; labels none; web app "Release success rate".
+
+_Avoid_: deployment frequency, change failure rate
+
 ### Route
 
 A route is the rule that chooses the policy of an item by its repository or a label.
@@ -287,6 +327,14 @@ A session is one run of a coding agent on a worker, which does one job.
 Names: command line "running" in `partition status`; protocol `session` and the events of a session; labels none; web app "session" (its sign-in also speaks of a session).
 
 _Avoid_: run (of a workflow), agent, task
+
+### Session mark
+
+A session mark is the variable in the environment of a session that names the worker, its run, the job and the lease, by which the worker [ends what the session left](docs/worker.md#what-a-session-leaves-behind).
+
+Names: command line none; protocol none; labels none; web app none. The environment has `PARTITION_SESSION_MARK`.
+
+_Avoid_: tag, marker (that is the `.cleanup` file of a worktree)
 
 ### Share
 
@@ -328,6 +376,22 @@ Names: command line `item take`; protocol `/v1/take-over` and the event `item.ta
 
 _Avoid_: cancel, assign, claim
 
+### Dismiss
+
+To dismiss is to say that a failed task asks nothing of a person anymore.
+
+Names: command line `task dismiss`; protocol `/v1/dismiss-task`, the event `task.dismissed` and `dismissed_by`; labels none; web app the button "Dismiss".
+
+_Avoid_: delete, close, acknowledge
+
+### Overtaken
+
+A failed task is overtaken once a newer task for the same work has started or is done.
+
+Names: command line none; protocol `overtaken_by`; labels none; web app "Overtaken by task".
+
+_Avoid_: superseded, replaced
+
 ### Task
 
 A task is a session that delivers no issue.
@@ -343,6 +407,14 @@ A project review is a task that reports where a repository stands as a project, 
 Names: command line `task start project-review`; protocol `project_review`; labels none; web app none.
 
 _Avoid_: project audit, `flow:review` (which reviews an application for an issue)
+
+### Onboarding
+
+Onboarding a repository is giving it what it lacks to be delivered, a gate script and an `AGENTS.md`, in one pull request of an `onboard` task, which says whether the gate passed or failed in its session and which a person merges.
+
+Names: command line `task start onboard`; protocol `pull_request`; labels none; web app none.
+
+_Avoid_: setup, bootstrap
 
 ### Rhythm
 
@@ -375,6 +447,14 @@ An answer is a comment in a collecting issue, of an author with write access, th
 Names: command line none; protocol `refine.commented`, `refine.answered` and the result shape `refine_answers`; labels none; web app none.
 
 _Avoid_: reply, feedback
+
+### Split
+
+A split is the parts, 2 to 6, that a [refinement](#refinement) proposes in place of one issue; a release writes the first into the issue and creates the others beside it.
+
+Names: command line none; protocol `parts`, `refine.split_planned` and `refine.part_created`; labels none; web app none.
+
+_Avoid_: breakdown (which is that of a Feature)
 
 ### Refine run
 
@@ -423,3 +503,11 @@ A worker is the process on a machine that runs jobs of its user as sessions.
 Names: command line `partition worker`; protocol `worker`, and `/v1/register`; labels `needs:<tag>` asks for a worker with that tag; web app "Workers".
 
 _Avoid_: runner, agent, executor
+
+### Regional format
+
+The regional format is how the web app writes dates, times, numbers and amounts for one browser, chosen by the person or taken from its language, while the words stay English.
+
+Names: command line none; protocol none; labels none; web app "Regional format".
+
+_Avoid_: locale, language setting

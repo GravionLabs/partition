@@ -10,7 +10,7 @@ partition dispatch --listen <server LAN address>:8443 --config partition.yaml --
   --web-listen <server LAN address>:8446 --web-cert web.crt --web-key web.key
 ```
 
-`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token. The web app has port 8446, here and in the compose file: 8444 is that of the [log viewer](running.md#logs-seq-on-server), 8445 that of [Keycloak](#sign-in-keycloak-on-server).
+`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token. The web app has port 8446, here and in the compose file: 8444 is that of the [log viewer](logs.md#logs-seq-on-server), 8445 that of [Keycloak](#sign-in-keycloak-on-server).
 
 For the Keycloak of `deploy/`, with `ca.crt` of `partition cert ca` beside `partition.yaml`:
 
@@ -34,6 +34,12 @@ A signed-in person reads the [state, the event stream, the findings and the even
 
 On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8446/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.
 
+### Navigation and breadcrumb
+
+The navigation is at the left. At its top is [**Search**](#search-and-keyboard-shortcuts), then **Control room**, the sections **Work** (Board, Intake, Items, Releases), **Factory** (Flows, Tasks, Workers) and **Insight** (Dashboard), and at the end **Help** and **Settings**. **Help** opens the [first steps](#first-steps) and, while the links into the documentation are on, the documentation. A click on the name of a section closes or opens it, and it stays so after a reload. The entry of the open page is marked, also on the pages below it; the page of an item belongs to **Control room**. The button at its foot collapses the navigation to icons; in a narrow window it is a drawer that the button at the left of the top bar opens.
+
+The top bar has the breadcrumb at its left: home, the entry of the navigation and, on a page that shows one thing, its name, such as a flow, a task, a page of the settings or `#42`. Every entry but the last is a link that keeps the parameters of the address, such as the repository filter. A long name is shortened.
+
 ### The status bar
 
 Every page has the status bar of the app at its foot. It says whether what you see is current:
@@ -46,7 +52,7 @@ Beside it stand the slots in use of all slots of the workers you see, silent one
 
 ### Search and keyboard shortcuts
 
-**Ctrl K** (**Cmd K** on a Mac), or **Search** in the top bar, opens the palette from every page. It lists the pages and the fields and buttons of the current page, and what you type finds:
+**Ctrl K** (**Cmd K** on a Mac), or **Search** at the top of the navigation, opens the palette from every page. It lists the pages and the fields and buttons of the current page, and what you type finds:
 
 - items, by number (`42` or `#42`, the exact number first) and by words of the title or the repository, at most 50 at a time;
 - pages, by name;
@@ -91,11 +97,15 @@ The first three wait for a person: they are also rows under [Needs you](#what-ne
 
 ### The control room
 
-The start page shows, in this order: [what needs you](#what-needs-you), what runs (role, worker, since when), what waits and why ([in the order it starts](#the-order-under-waiting)), and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the three [times](#the-times-of-a-delivery), **Accepted to merged**, **Waited for start** and **Start to merged**, and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. Where the cost limit counts its day in another time zone than that of your browser, a line under **Today** names both. They are read every minute while the page is visible, and the line below them says from when they are. With a [limit for the cost of a day](configuration.md#daily-cost-limit), **Cost of the day** stands above **Today**: what the day cost so far against the limit, with a bar, **Below the limit**, **Near the limit** or **Limit reached**, and how many sessions of the day have no known cost. It counts all repositories and the day of the time zone of the limit, so the repository filter does not narrow it, and it can differ from the cost under **Today**. Without a limit there is no bar: the cost of the day is the known cost under **Today**. Each worker has the one [tag of its health](#the-workers), as **Silent** when it was not seen for two minutes. A row or card of work that waits because new work is [paused](#pause-and-unpause-in-the-web-app) is tagged **Paused**. A row of what runs or waits opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab. The heading of each of the three lists closes and opens it; its number stays, and the browser keeps the choice. On a wide window the workers and the figures stay in view while the lists scroll.
+While there is no item, the start page is the [checklist of the first steps](#first-steps) below [what needs you](#what-needs-you). Otherwise it shows, in this order: [what needs you](#what-needs-you), what runs (role, worker, since when), what waits and why ([in the order it starts](#the-order-under-waiting)), and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the three [times](#the-times-of-a-delivery), **Accepted to merged**, **Waited for start** and **Start to merged**, and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. Where the cost limit counts its day in another time zone than that of your browser, a line under **Today** names both. They are read every minute while the page is visible, and the line below them says from when they are. With a [limit for the cost of a day](configuration.md#daily-cost-limit), **Cost of the day** stands above **Today**: what the day cost so far against the limit, with a bar, **Below the limit**, **Near the limit** or **Limit reached**, and how many sessions of the day have no known cost. It counts all repositories and the day of the time zone of the limit, so the repository filter does not narrow it, and it can differ from the cost under **Today**. Without a limit there is no bar: the cost of the day is the known cost under **Today**. Each worker has the one [tag of its health](#the-workers), as **Silent** when it was not seen for two minutes. A row or card of work that waits because new work is [paused](#pause-and-unpause-in-the-web-app) is tagged **Paused**. A row of what runs or waits opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab. The heading of each of the three lists closes and opens it; its number stays, and the browser keeps the choice. In a list, Tab reaches one row and the arrow keys, **Home** and **End** move between its rows; the same holds for the lists of the [board](#the-board), where **ArrowRight** goes from a card to its icon for GitHub and **ArrowLeft** back. A list without a row shows an empty state, and figures that are read for the first time show a placeholder. On a wide window the workers and the figures stay in view while the lists scroll.
 
 Every page says its name once, in its header; the repository filter and the other choices of a page, such as the period, stand at the right of that header, below it in a narrow window. The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers and not the rows of the instance under **Needs you**. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible or [notifications](#notifications-of-the-browser) are on.
 
 An item whose merge waits for a red base says **Waits for the red base of owner/repo.**, in **Waiting** here and on the [board](#the-board). Once the base is green, the reason and the row and the text in the status bar go by themselves: at once for a token of everything, which gets the event, else with the next read of the state.
+
+#### The idle instance
+
+While the [instance is idle](watching.md#idle-instance), **Idle** stands at the head of the lists, also above the checklist: since when, and a list of the items that hold up released issues, those that hold up the most first, each with **Handed over**, **Not released** or **Merged but still open** and how many issues it holds up. A row opens the page of the item, and on GitHub what is no item. The repository filter narrows the list, not the heading: the idle time is that of the instance. It goes without a reload when the idle time ends.
 
 #### The order under Waiting
 
@@ -108,15 +118,17 @@ An item whose merge waits for a red base says **Waits for the red base of owner/
 | Kind | Listed | The row opens |
 | :-- | :-- | :-- |
 | **Handover** ([sentence and reason](#a-handover-in-the-web-app)) | an item in `handover`, unless its issue was [closed or taken back](read.md#what-an-item-is) | the [page of the item](#the-page-of-an-item) |
-| **Release** | an open [release](running.md#releases) that only a person brings on (`needs_person`), with what it waits for | on GitHub the pull requests while it waits for the approval, the issues while it waits for fault issues, else its run or candidate, or the repository |
+| **Release** | an open [release](releases.md#releases) that only a person brings on (`needs_person`), with what it waits for | on GitHub the pull requests while it waits for the approval, the issues while it waits for fault issues, else its run or candidate, or the repository |
 | **Red base** | a repository whose base branch is [red](read.md#red-bases), with the branch, the commit and, as its age, since when | on GitHub the first failed check, else the commit |
 | **Unreadable repository** | a repository the dispatcher [cannot read](#repositories-that-cannot-be-read), except for `read_failed` and a code the app does not know, with reason, what to do and, as its age, since when | on GitHub the branches for a missing base, else the repository |
-| **Failed task** | a task that ended as `failed`, with the reason; it stays in the list, as the state keeps it | the task on the [page of the tasks](#the-tasks) |
+| **Failed task** | a task that ended as `failed`, with the reason, while it [still asks something of a person](flow.md#failed-tasks): not one that is overtaken, one whose release pull request is settled, or one that was [dismissed](#dismiss-a-failed-task) | the task on the [page of the tasks](#the-tasks) |
 | **Silent worker** | a worker not seen for two minutes while a job waits that it could take: of its user, with tags it has, and held back by neither a pause, the cost limit nor a missing grant. The age is that of its last heartbeat | the [page of the worker](#settings) |
-| **Cost limit** | the [daily cost limit](running.md#daily-cost-limit) is reached | [Settings](#settings), **Cost limit** |
+| **Cost limit** | the [daily cost limit](queue.md#daily-cost-limit) is reached | [Settings](#settings), **Cost limit** |
 | **Refused setting** | a worker refused [settings of the store](worker.md#settings-of-the-dispatcher), with each key and reason | the [page of the worker](#settings) |
 
 Handovers come first and the other kinds follow in the order of the table; within a kind the oldest comes first where the state has a time, which it has for handovers, red bases, unreadable repositories and silent workers. The repository filter narrows handovers, releases, red bases, unreadable repositories and failed tasks; the other rows belong to the instance and are always shown. The number of rows stands before the title of the browser tab, as `(2) Control room`, on every page. When nothing waits, the list says **Nothing needs you.**
+
+A handed-over item whose issue is released again and [waits only for open blockers](read.md#issues-that-wait-for-a-blocker) is no row of **Needs you** and has no **Open in poimen** or **Give back to partition**. **Waiting** lists it with the other issues that wait for a blocker: each row says "Waits for #796." below it, with a link to each blocker (`owner/repo#n` for one of another repository), and the row of such an item opens its page. The page says the same in place of **Needs you**, and its card in the column `handover` of the [board](#the-board) says what it waits for.
 
 #### A handover in the web app
 
@@ -128,7 +140,7 @@ A [handover](../GLOSSARY.md#handover) is shown as one short sentence of its [cod
 
 While it is on and the tab is in the background, a new row under **Needs you** shows one notification with its kind, what it is about and the reason. This holds for every kind above, whatever the repository filter shows. Rows that were there when the page loaded are not notified, a row is notified once, and a row that left and came back counts as new. An unreadable repository is notified once per failure: not again while it keeps failing since the same time, also when its row was away because a read in between failed for another reason. Several open tabs show one notification for a row. A click brings the tab forward and shows the control room at the row: its list is unfolded and a repository filter that hides the row is dropped. A row that is gone by then leaves you in the control room. A form with changes that you do not leave stays.
 
-With the switch on, a hidden tab reads the state every 15 s as a visible one does. A browser slows the timers of a hidden tab, so a notification can come later than that, after a minute or more. It needs an open tab: the [notifier of the dispatcher](running.md#notifications) tells you without one, for the [reasons it sends for](configuration.md#notifications).
+With the switch on, a hidden tab reads the state every 15 s as a visible one does. A browser slows the timers of a hidden tab, so a notification can come later than that, after a minute or more. It needs an open tab: the [notifier of the dispatcher](watching.md#notifications) tells you without one, for the [reasons it sends for](configuration.md#notifications).
 
 When the browser blocks the permission, or you close its question, the page says so and what to do. It says so too for a browser that cannot show notifications from a page, such as Chrome on Android, and the switch stays off.
 
@@ -144,7 +156,7 @@ The dashboard shows beside each median the 85th percentile: 85 of 100 such items
 
 ### The dashboard
 
-**Dashboard** in the navigation shows how deliveries develop over the last 7, 30 or 90 days of your browser, today included and counted up to now, for all repositories or one. Period and repository are part of the address (`/dashboard?days=90&repo=<owner/repo>`), so a link and a reload show the same; without `days` it is 7.
+**Dashboard** in the navigation shows how deliveries develop over the last 7, 30 or 90 days of your browser, today included and counted up to when the figures were read, for all repositories or one. Period and repository are part of the address (`/dashboard?days=90&repo=<owner/repo>`), so a link and a reload show the same; without `days` it is 7.
 
 At the top stand items merged by partition, handovers, the three [times](#the-times-of-a-delivery) and the known cost ([figures of a period](read.md#figures-of-a-period)), each with the change against the 7, 30 or 90 days before: an arrow for the direction and, in words, **Better** or **Worse** (more items merged is better; fewer handovers, shorter times and less cost are better), or that it reads the same. Where one of the two periods has no data for a figure, the page says so instead of a change. A period of which nothing is known, no merge, handover or session, shows `No data`.
 
@@ -155,33 +167,45 @@ Below them, two sections have the figures of the [report of the period](read.md#
 - **Quality:** the share of reviews that passed at the first try, review rounds per item in work, new findings per merged item with a card for each kind, faults after the merge per merged item, reverted merges, and the cost per merged item, with "known for n of m sessions" and a note where that makes it a lower bound.
 - **Disturbances:** the handover rate with its three most frequent reasons, conflicts, repair sessions, stopped sessions, lease losses, the time a base was red, added over the repositories, and flaky checks.
 
-Each card says what its figure counts and whether it is better or worse than in the period before, or that it reads the same. A figure without data in a period says `No data`, and no comparison is made with it; a red base or a flaky check that none was seen of says `None seen`. The period of these sections ends at the time they are read, so a base that is still red counts up to then. When the report cannot be read, the page says so and keeps the other figures.
+Each card says what its figure counts and whether it is better or worse than in the period before, or that it reads the same. A figure without data in a period says `No data`, and no comparison is made with it; a red base or a flaky check that none was seen of says `None seen`. A base that is still red counts up to the time the figures were read. When the report cannot be read, the page says so and keeps the other figures.
 
-![The dashboard of the demo: cards with the figures of the period, then the sections Quality and Disturbances with a card per figure, each with its value, a sentence on the period before and what it counts, then the charts and the table per repository.](https://gravionlabs.github.io/partition/pictures/dashboard-light.png)
+Below these, **Releases** says how often partition released, how many releases succeeded and how long one took, of the releases that ended in the period ([report](read.md#report-of-a-period)): **Releases released**, which says only that it changed, as more releases are not better; **Release success rate**, with the released, failed and stopped ones it counts; and **Median time to release**, from the request to the release. The last two are better or worse than in the period before. A figure without data says `No data`. Under the cards a list names each release that ended in the period, the newest first, with how it ended, its repository and number, its version where known, how long it took and when it ended. Its name links to its release on GitHub, or to [**Releases**](#the-releases) of its repository when it has none. When no release ended, the section says so and shows no figure. With a dispatcher of an older version there is no section.
+
+![The dashboard of the demo: cards with the figures of the period, then the sections Quality, Disturbances and Releases with a card per figure, each with its value, a sentence on the period before and what it counts, under Releases also the list of the ended releases, then the charts and the table per repository.](https://gravionlabs.github.io/partition/pictures/dashboard-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/dashboard-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/dashboard-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/dashboard-narrow-dark.png).
 
 The charts show per day of your time zone ([trends](read.md#trends-of-a-period)): items merged and handed over, the known cost in USD, working against waiting time in hours, and per worker the share of its slots in use in percent. Below each chart, **Values of …** opens the same numbers as a table. The table **Per repository** names the figures of each repository, the three times among them; a column heading sorts by it, and a row sets the repository filter. **All repositories** in the filter goes back.
 
+A count opens the [items behind it](#the-items-of-a-period): below **Merged** and **Handed over**, and below **Reverted merges**, **Handover rate**, **Conflicts** and **Lease losses**, stands **Show … items**; in **Per repository** the figures under **Merged**, **Merged by hand** and **Handed over** are links, which leave the filter of the dashboard as it is; and in the table below **Merged and handed over per day**, as at a point of that chart, a count of a day opens the items of that count. An item handed over twice counts twice in the figure and once in the list, so the name of the link says how many items it opens. The day in the table below every chart, and a point of a chart without such a count, opens all items of that day. The links of a table are reached with the keyboard once **Values of …** is open. **Items of the period** opens all items of the period. A figure of 0, a median, the cost and a count without a set of items, such as **Repair sessions**, have no link.
+
 The cost is a lower bound, and the page says for how many sessions it is known. The share of slots in use is an estimate: it is worked out with the slots of each worker's last registration, not those of the day. With a repository selected it counts the sessions of that repository only.
 
 A period in which nothing happened says so, and so does one in which partition did not run: something happened or waited, but no session ran. With a repository selected both texts speak of that repository only, as partition may have run sessions for others. When the figures cannot be read, the page says so; what was read before stays, with its age. They are read every minute while the page is visible.
 
+The dashboard shows figures at once when the dispatcher worked them out shortly before: what it gives can be [up to 10 minutes old](read.md#figures-of-a-period), and an answer older than 30 seconds is replaced by a new one, which the page gets with its next read, a minute later. **Figures from** below the cards says when the oldest figures on the page were read. The first load of a period, such as after midnight, waits for the read. The same holds for the figures under **Today** of the control room and for the [items of a period](#the-items-of-a-period).
+
+### The items of a period
+
+With a period in its address (`/items?since=<time>&until=<time>`) the page `/items` lists the items of that period, from the [report of the period](read.md#report-of-a-period), with **Number**, **Title**, **Repository**, **Outcome**, **Accepted to merged**, **Sessions**, **Known cost** and **Review rounds**. A column heading sorts by it; an item without a time or a known cost comes last either way. Below the outcome stands what else happened in the period: **Merge taken back**, handovers, conflicts and lost leases. A row opens the [page of the item](#the-page-of-an-item). **All items** leads back to [all items](#all-items), and the repository filter narrows the list.
+
+`outcome=` leaves the items one count counted: `merged`, `merged_by_hand`, `handed_over`, `reverted`, `conflicts` or `lease_losses`. With `day=<YYYY-MM-DD>` it leaves those merged or handed over on that day of your time zone.
+
 ### All items
 
-**Items** in the navigation (`/items`) is a table of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used and pull request. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A row opens the [page of the item](#the-page-of-an-item), and going back shows the list as it was. The pull request opens on GitHub in a new tab.
+**Items** in the navigation (`/items`) is, without a [period](#the-items-of-a-period) in the address, a grid ([AG Grid](STYLEGUIDE.md#ag-grid-or-hx-data-table)) of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used and pull request. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A click on a row, or the link of its title, opens the [page of the item](#the-page-of-an-item), and going back shows the same choice. The pull request opens on GitHub in a new tab. The rows scroll without pages, also with some thousand items.
 
-The search and the filters are in the headings of their columns; the repository filter is at the right of the page's header, as on the other pages. The search below **Title** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. The choices below **Step**, **User** and **Priority** filter the list, and **Mine** below **User** leaves the items of your user. The headings stay when nothing fits. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. The table shows 50 rows at a time.
+The search and the filters are in the headings of their columns; the repository filter is at the right of the page's header, as on the other pages, and filters the column **Repository**. The search below **Title** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. **Number** and **Pull request** are filtered by the first digits of a number, **Sessions** by the exact count. The choices below **Step**, **User** and **Priority** filter the list, and **Mine** below **User** leaves the items of your user. The headings stay when nothing fits. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. A column is made wider by dragging the edge of its heading and moved by dragging the heading; with the keyboard, on the button that sorts it, **Alt** and an arrow widen it and **Shift** and an arrow move it. Widths and order hold while the page is open and are not part of the address.
 
-Search, filters, sorting and the page of rows are part of the address (`/items?q=login&step=merged&sort=sessions&dir=desc`), so they survive a reload and can be kept as a bookmark. The repository filter is that of the other pages; nothing else of this address is carried to another page. The table is as high as the window leaves it: its rows scroll, and the headings with the filters and the page buttons stay in sight. In a narrow window each row is a block, the column headings, which sort, stand above the rows, and the whole page scrolls.
+Search, filters and sorting are part of the address (`/items?q=login&step=merged&sort=sessions&dir=desc`; the filters of the columns of numbers are `number`, `sessions` and `pull`), so they survive a reload and can be kept as a bookmark. An address of before the rows scrolled may name a page (`page=3`): the grid scrolls to the first row of it, 50 rows a page. The repository filter is that of the other pages; nothing else of this address is carried to another page. In a narrow window each row is a block, the headings, which sort and filter, stand above the grid, and the page scrolls to the rows.
 
-![The list of items of the demo: a table with number, title, repository, user, step, priority, sessions and pull request, with the search and the filters for user, step and priority in the headings of their columns.](https://gravionlabs.github.io/partition/pictures/items-light.png)
+![The list of items of the demo: a grid with number, title, repository, user, step, priority, sessions and pull request, with the search and the filters in the headings of their columns.](https://gravionlabs.github.io/partition/pictures/items-light.png)
 
 The same list [in the dark theme](https://gravionlabs.github.io/partition/pictures/items-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/items-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/items-narrow-dark.png).
 
 ### The releases
 
-**Releases** in the navigation (`/releases`) shows the [releases](running.md#releases) of every repository that has a [`release` section](configuration.md#repositories-and-labels), and of every repository the state has a release of. Those whose release needs you come first. You see the repositories whose releases you may see; the repository filter narrows the page to one. The page follows the stream, and reads which repositories have the section every minute.
+**Releases** in the navigation (`/releases`) shows the [releases](releases.md#releases) of every repository that has a [`release` section](configuration.md#repositories-and-labels), and of every repository the state has a release of. Those whose release needs you come first. You see the repositories whose releases you may see; the repository filter narrows the page to one. The page follows the stream, and reads which repositories have the section every minute.
 
 For each repository it shows the open release, or **Open release: none**:
 
@@ -199,18 +223,28 @@ The same page [in the dark theme](https://gravionlabs.github.io/partition/pictur
 
 ### The intake
 
-**Intake** in the navigation (`/intake`) lists, per repository, what waits before it can be an [item](../GLOSSARY.md#item): the open [proposals](flow.md#proposals-from-a-report) and the open issues with the accept label that are not accepted, from [`GET /v1/intake`](read.md#intake). The repository filter narrows the page to one. No event of the stream says that the list changed, so the page reads it every 30 s while it is visible.
+**Intake** in the navigation (`/intake`) lists, per repository, what waits before it can be an [item](../GLOSSARY.md#item): the open [proposals](flow.md#proposals-from-a-report) and the open issues with the accept label that are not accepted, from [`GET /v1/intake`](read.md#intake), and below them the other open issues of one repository. The repository filter narrows the page to one. No event of the stream says that the list changed, so the page reads it every 30 s while it is visible.
 
 Each entry has the number and title of the issue (the number alone for one without a title) as a link to GitHub, the reason in words and how long ago the issue was opened, or **Age unknown**. A reason the app does not know is shown as the dispatcher names it.
 
-- A proposal, an issue without a [ready mark](github-app.md#the-ready-mark) and one whose mark is for another text show [`partition issue ready <owner/repo#n>`](running.md#mark-an-issue-as-ready) with a button that copies it. Run it on `server`; it shows the text and asks first.
+- A proposal, an issue without a [ready mark](github-app.md#the-ready-mark) and one whose mark is for another text show [`partition issue ready <owner/repo#n>`](items.md#mark-an-issue-as-ready) with a button that copies it. Run it on `server`; it shows the text and asks first.
 - A skip label, an open blocker and a `Requires:` line that is not met show what ends the wait, and no command.
 
-A repository whose issues were not read completely since the dispatcher started is named as such. Without an entry and without such a repository the page says **Nothing waits.** It says when the list cannot be read, and when the dispatcher runs an older version without it. The page shows and links only: it sets no mark.
+A repository whose issues were not read completely since the dispatcher started is named as such. Without an entry and without such a repository the page says **Nothing waits.** It says when the list cannot be read, and when the dispatcher runs an older version without it. A person with the right also [hands an issue over](#hand-an-issue-over) there.
 
 ![The intake of the demo: two repositories with a proposal and an issue without a ready mark, each with the command to copy, and blocked issues.](https://gravionlabs.github.io/partition/pictures/intake-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/intake-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-narrow-dark.png).
+
+#### Hand an issue over
+
+The card **Open issues of** a repository lists the [open issues partition does not have yet](read.md#open-issues), each with number, title, age, labels and whether it waits for the refinement. It is the repository of the filter, or the only one. **Filter by text** looks in number and title, **Label** shows the issues with one label.
+
+**Hand over to partition**, at each of them and beside the command of an entry of the intake, opens a dialog with title and text, control and invisible characters written as `\u{…}`. **Mark as ready** releases that text; **Refine**, only where the refinement is switched on, adds the refine label and says when a run may take the issue. The dispatcher then writes the accept label and, for **Mark as ready**, the mark with the GitHub App. The page says whether the mark is written or still to be written, and what holds the issue back: a skip label, an open blocker or a `Requires:` line. After **Refine** the next run may take the issue by command, at a time of day or 10 minutes after the last label. The demo has such issues, but no GitHub App, so it hands none over. A text that changed meanwhile is shown anew, and nothing is handed over. The buttons are there only for a person with [the right](read.md#hand-an-issue-over). The writes are [`POST /v1/ready` and `POST /v1/refine`](read.md#hand-an-issue-over).
+
+![The open issues of a repository of the demo with the filters and the button to hand each over.](https://gravionlabs.github.io/partition/pictures/intake-open-light.png)
+
+The same [in the dark theme](https://gravionlabs.github.io/partition/pictures/intake-open-dark.png), at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-open-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-open-narrow-dark.png), and the dialog [light](https://gravionlabs.github.io/partition/pictures/intake-handover-light.png), [dark](https://gravionlabs.github.io/partition/pictures/intake-handover-dark.png), at 400 px [light](https://gravionlabs.github.io/partition/pictures/intake-handover-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/intake-handover-narrow-dark.png).
 
 ### The flows
 
@@ -230,15 +264,18 @@ The pages show only. Flows are changed in [`partition.yaml`](configuration.md), 
 
 `https://<server name>:8446/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
 
-The header of the page has the title, the way back and the actions of the item. The way back leads to the page of the app you came from, with the parameters of its address, such as the repository filter, and to the control room when you opened the item directly. The title of the browser tab is `#<number> <title> · <owner/repo>`, after the number of what needs you.
+The header of the page has the title and the actions of the item. The way back is in the [breadcrumb](#navigation-and-breadcrumb): it leads to the page of the app you came from, with the parameters of its address, such as the repository filter, and to the control room when you opened the item directly. The title of the browser tab is `#<number> <title> · <owner/repo>`, after the number of what needs you.
 
 The actions are those that apply, each once: **Hand over to poimen**, **Open in poimen**, **Give back to partition**, **Open pull request** and **Open issue**. One of them is the main one: [Hand over to poimen](#hand-over-to-poimen) where you may take the item over; else [Open in poimen](#open-in-poimen) for a handed-over item that has that link; else the pull request, or the issue when there is none. What a write answers stands below the actions.
 
-Below the header, tags say the repository and number, the step, the flow and its version, the [priority](running.md#priority-of-an-issue) and the sessions used of the budget. For the flow `default` the count says that reviews are not counted, as they are no part of the [budget](flow.md). Below the figures the page has two tabs: **Timeline**, which is shown first, and **Flow**, the way of the item. The tab **Flow** is there on a page at least 768 px wide (48rem) and holds a diagram of the [flow](flow.md) in the version of the item, drawn from what [`GET /v1/flows`](read.md#flows-and-routes) says about it:
+Where a log viewer is configured, **Open logs** is one more action, never the main one, and each session of the timeline has it too ([open the logs](#open-the-logs-of-an-item)).
+
+Below the header, tags say the repository and number, the step, the flow and its version, the [priority](queue.md#priority-of-an-issue) and the sessions used of the budget. For the flow `default` the count says that reviews are not counted, as they are no part of the [budget](flow.md). Below the figures the page has two tabs: **Timeline**, which is shown first, and **Flow**, the way of the item. The tab **Flow** is there on a page at least 768 px wide (48rem) and holds a diagram of the [flow](flow.md) in the version of the item, drawn from what [`GET /v1/flows`](read.md#flows-and-routes) says about it:
 
 - It shows the steps and ways of the normal way. What is a disturbance, such as a step back from the merge to `fix`, a repair or a handover, is drawn only when the item met it; the switch **Show all disturbances** draws every step and way of the version.
 - Each step is **open**, **current**, **done**, **skipped** or **failed**, told in words and by a symbol. Skipped is what a merged item did not go through, and an optional step the item went past, such as a review that is switched off. Failed is a step the item left, whose last session failed or was lost, or whose merge was refused or failed. The ways the item took are marked too.
-- A step the item was in more than once says how often.
+- Every step the item was in has a badge with the number of passes, such as `8×`, and every way it took is labeled with how often it took it; a step it was not in and a way it did not take have neither. A [pass](../GLOSSARY.md#pass) is each time the item came into the step, and the one it began in counts too. A tooltip on the step, on hover or keyboard focus, names passes and sessions, such as "8 passes, 6 sessions"; a screen reader reads both in the list of the steps. A session is each one that began while the item was in the step, a running one too. The two numbers can differ: a pass without a session, as a step left again at once, or a step such as `merge` that runs none, and several sessions in one pass, as after a failed or lost session. A further session after a result, in a step the flow can stay in, is a way from the step to itself and no new pass. After a merge that was [taken back](flow.md#a-merge-that-is-taken-back) all counts start anew, as the states do.
+- The diagram fills the page: it reaches from the tabs to the lower end of the window, and the page does not scroll. In a low window it keeps a height of 20rem, and the page scrolls. When its size changes, with the window, the navigation or a message above it, the whole flow is fitted anew, unless you zoomed or moved the view: then both stay.
 - It follows live events. Once you zoomed or moved it, a step that is added does not move your view; **Fit** (or the key `0`) shows the whole flow again, and follows it from then on. The wheel, a double click beside the steps, `+` and `-` zoom, dragging and the arrow keys move.
 - Choosing a step, by click, Enter or space, opens the tab **Timeline**, marks its sessions there and brings the newest into view; **Clear** takes the marks away. For a step without a session the tab **Flow** stays open and says so.
 
@@ -257,7 +294,7 @@ Once the whole history is read, the page shows the item in short, above the tabs
 - **Sessions**: how many, and how many per role, running ones among them.
 - **Review rounds**: the reviews that ended with a verdict.
 
-The timeline stands under a heading per day, the newest first. Each entry shows the time of day in your time zone and how long ago that was; a screen reader reads the exact time. Its main entries are the sessions, one each, with role, worker, duration, result, cost, turns, per model its tokens in and out, the summary and the tool calls; what a review says is below. Tokens in are those the harness counts as input, without those read from or written to its cache. An ended session whose cost is not known says `cost unknown`; turns and models are left out when the worker reported none. A running session says since how long it runs, renewed every 5 s. Its outcome is a tag: `Succeeded`, `Failed`, `Lost` (its lease), `Stopped` (cancelled, also because its job was dropped), or for a review that ended `Approved` or `Changes asked for`; a running one is tagged `Running`. A running session grows without a reload. The text and the tool calls of a session are not here; they are in the [log viewer](running.md#logs-seq-on-server).
+The timeline stands under a heading per day, the newest first. Each entry shows the time of day in your time zone and how long ago that was; a screen reader reads the exact time. Its main entries are the sessions, one each, with role, worker, duration, result, cost, turns, per model its tokens in and out, the summary and the tool calls; what a review says is below. Tokens in are those the harness counts as input, without those read from or written to its cache. An ended session whose cost is not known says `cost unknown`; turns and models are left out when the worker reported none. A running session says since how long it runs, renewed every 5 s. Its outcome is a tag: `Succeeded`, `Failed`, `Lost` (its lease), `Stopped` (cancelled, also because its job was dropped), or for a review that ended `Approved` or `Changes asked for`; a running one is tagged `Running`. A running session grows without a reload. The text and the tool calls of a session are not here; they are in the [log viewer](logs.md#logs-seq-on-server).
 
 The entry of a review also shows the reviewed commit, short and linked to GitHub. Each finding has a tag with its [kind](protocol.md#kind-of-a-finding), when the review named one, and its path and line as a link to that place at the reviewed commit: without a line the link leads to the file, without a path there is none. A finding with the same path and kind as one of the review before is tagged `Repeated`, by the rule of the [report](report.md#report); one without a path or a kind is never repeated. Under **Criteria** stands each entry of the review's [evidence](protocol.md#evidence): the tag `Met` or `Not met`, the criterion as the review wrote it and, when named, the test, the path and symbol and the note. A review without evidence says so.
 
@@ -265,17 +302,29 @@ What happened outside a session, such as a merge or a handover, has entries of i
 
 Every entry, and every event in its details, has a **Link** with its address (`#job-<n>` or `#event-<position>`); opening such an address shows the entry and opens its details. What arrives live does not close open details.
 
-The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs with [`scripts/verify.sh`](running.md#the-gate) when the change reaches it and Docker, Node.js and Chrome are there, and is skipped otherwise.
+The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs with [`scripts/verify.sh`](gate.md#the-gate) when the change reaches it and Docker, Node.js and Chrome are there, and is skipped otherwise.
 
-The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible or [notifications](#notifications-of-the-browser) are on, reads the state again every 15 s. **Sign out** is in the panel that [your name in the top bar](running.md#help-in-the-web-app) opens; it also ends the session at Keycloak.
+The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible or [notifications](#notifications-of-the-browser) are on, reads the state again every 15 s. **Sign out** is in the panel that [your name in the top bar](#help-in-the-web-app) opens; it also ends the session at Keycloak.
 
-The texts of the app are US English. Dates, times and numbers follow the language of your browser, with the 12 or 24 hours it has, and are shown in your time zone. Amounts are US dollars, with the sign your language uses for them; a form still takes an amount written with a point.
+The texts of the app are US English. How dates, times, numbers and amounts are written is your choice, **Regional format** in the panel that [your name in the top bar](#help-in-the-web-app) opens. Each choice shows an example:
+
+| Regional format | Date | Time | Number | Amount |
+| :-- | :-- | :-- | :-- | :-- |
+| Germany | 25.12.2026 | 17:17 | 12.345,6 | 3,56 $ |
+| Switzerland | 25.12.2026 | 17:17 | 12’345.6 | $ 3.56 |
+| France | 25/12/2026 | 17:17 | 12 345,6 | 3,56 $US |
+| United Kingdom | 25/12/2026 | 17:17 | 12,345.6 | US$3.56 |
+| United States | 12/25/2026 | 05:17 PM | 12,345.6 | $3.56 |
+
+**Automatic**, the default, takes the format of the first language of your browser that it knows, and that of the United States when there is none. A language without a region, such as `de`, counts as the browser resolves it. A browser tells its languages, not the region of your operating system: with English (United States) Automatic gives the formats of the United States, also in Germany, so choose your region there.
+
+Weekdays, months, relative times ("5 min ago"), units and all other words are English in every region (`Friday, 25.12.2026`). The choice applies at once to every page, is kept in this browser over a reload and a new sign-in, and is not sent to the dispatcher. Without access to the storage of the browser it holds until the next reload. Times are shown in your time zone, amounts are in US dollars. The field for a date and time in the form of a slot limit is written by the browser itself, in its own language, and an amount is entered with a point.
 
 ### Pause and unpause in the web app
 
-While something is [paused](running.md#pause), every page of the app has a banner for each pause above its content: **the instance** or the repository, the reason, who paused and since when, in the time of your browser. The banner appears and goes without a reload, within 15 s, is announced to a screen reader and names the pause in words beside its color and icon. The repository filter hides none. Everyone who sees a pause sees its banner: that of the instance every person, that of a repository its user and `partition-admin`.
+While something is [paused](queue.md#pause), every page of the app has a banner for each pause above its content: **the instance** or the repository, whether everything or only new items are paused, the reason, who paused and since when, in the time of your browser. The banner appears and goes without a reload, within 15 s, is announced to a screen reader and names the pause in words beside its color and icon. The repository filter hides none. Everyone who sees a pause sees its banner: that of the instance every person, that of a repository its user and `partition-admin`.
 
-With the role `partition-admin` or `partition-operator` every page also has the button **Pause**. It asks for the **Scope** and a **Reason**, both needed: `partition-admin` may choose the instance and every repository, `partition-operator` their own repositories. What is paused already is not offered; the repository of the filter is chosen beforehand. **Unpause** on a banner, there only when you may lift that pause, asks first, and says when the instance stays paused after the unpause of a repository.
+With the role `partition-admin` or `partition-operator` every page also has the button **Pause**. It asks what stops, **New items only**, chosen beforehand, or **Everything** ([the difference](queue.md#pause-new-items-only)), and for the **Scope** and a **Reason**, both needed: `partition-admin` may choose the instance and every repository, `partition-operator` their own repositories. What is paused already is not offered, except that everything can be paused where new items are; the repository of the filter is chosen beforehand. **Unpause** on a banner, there only when you may lift that pause, asks first, and says when the instance stays paused after the unpause of a repository.
 
 Each sends [one request](read.md#pause-and-unpause), and nothing is sent again by itself. The app says what became of it, a refusal as a sentence, one it does not know with its code. When no answer comes within 30 s it says that the outcome is not known, and reads the state anew.
 
@@ -294,7 +343,7 @@ A browser does not say when no program opens a link: if nothing happens, poimen 
 
 The header of the [page](#the-page-of-an-item) of an item in work has the button **Hand over to poimen**. It is there when the flow of the item knows the take-over and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. An item that is new, handed over, merged, closed, `inactive` or an answered [report](flow.md#the-report-flow) has none, and the lists have no button.
 
-It asks first and names the item: the running session is stopped, changes it had not committed are lost, and partition goes on only when the item is [given back](running.md#give-a-handed-over-item-back), with [Give back to partition](#give-back-to-partition) or on the command line. For a flow whose handover is final the dialog says so. **Cancel**, which has the focus, and Escape send nothing.
+It asks first and names the item: the running session is stopped, changes it had not committed are lost, and partition goes on only when the item is [given back](items.md#give-a-handed-over-item-back), with [Give back to partition](#give-back-to-partition) or on the command line. For a flow whose handover is final the dialog says so. **Cancel**, which has the focus, and Escape send nothing.
 
 **Hand over** [takes the item over](read.md#take-an-item-over), and the button is locked until the answer. The page then shows the item in `handover` with [Open in poimen](#open-in-poimen), which you click; nothing opens by itself. Wait 30 seconds before you work on the branch, since the session may still end.
 
@@ -302,15 +351,31 @@ A refusal, for example because a merge has begun, is shown as a sentence, and th
 
 ### Give back to partition
 
-A handed-over item has the button **Give back to partition** in the header of its [page](#the-page-of-an-item) and in its row under **Needs you**. It is the web form of [`partition item resume`](running.md#give-a-handed-over-item-back). It is there when the item can be given back (its flow goes on after a handover, and it is not `inactive`) and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. Do [what the reason asks for](handover.md) first.
+A handed-over item has the button **Give back to partition** in the header of its [page](#the-page-of-an-item) and in its row under **Needs you**. It is the web form of [`partition item resume`](items.md#give-a-handed-over-item-back). It is there when the item can be given back (its flow goes on after a handover, and it is not `inactive`) and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. Do [what the reason asks for](handover.md) first.
 
 It asks first and says what happens next: a review of the pull request, which merges it when the review approves, or a new implementation when there is no open one, each with a new budget. **Cancel**, which has the focus, and Escape send nothing. **Give back** sends [one request](read.md#pause-slots-and-giving-back), and the button is locked until the answer. The item leaves **Needs you** once the dispatcher has followed, without a reload.
 
 A refusal is shown as a sentence, and the app reads the state anew. A sign-in that ended is renewed and the request sent once more. When no answer comes within 30 s, or the connection breaks, the app sends nothing again by itself: look at the state it then shows.
 
+### Allow protected paths
+
+For an item of partition's own repository that is not merged, an admin sees **Allow all protected paths** on its [page](#the-page-of-an-item). It gives the issue the [permission](flow.md#the-permission-for-one-issue) to change every protected path, also those its `Touches:` line does not name.
+
+It asks first, says that review and checks stay, and lists the paths a person merges in any case. **Allow** sends [one request](read.md#allow-an-issue-protected-paths) for the text you see accepted; when another text was accepted meanwhile, it is refused. From then on the page says who allowed it and when, to everybody who sees the item, and an admin can **Take the permission back** until the merge. An item that waited only for this goes on with the merge.
+
+After such a merge the page lists the protected paths that were changed and that `Touches:` did not name.
+
+The sign-in of `partition login` cannot give the permission.
+
+### Dismiss a failed task
+
+A failed task that [still asks something of a person](flow.md#failed-tasks) has the button **Dismiss** in its row under **Needs you** and on the [page of the tasks](#the-tasks). It is the web form of [`partition task dismiss`](commands.md). It is there when your roles allow it: `partition-operator` for your own tasks, `partition-admin` too for those of other users.
+
+It asks first, since a dismissal cannot be taken back. **Cancel** and Escape send nothing. **Dismiss task** sends [one request](read.md#dismiss-a-failed-task). The task leaves **Needs you**, the number before the title of the tab follows, and the page of the tasks says who dismissed it. A refusal is shown as a sentence.
+
 ### Priority in the web app
 
-The [page of an item](#the-page-of-an-item) has the [priority](running.md#priority-of-an-issue) of its issue as a tag and, for who may change it, the choice **High**, **Normal**, **Low**, and an issue that waits for a blocker has it in its row under **Waiting** of the [control room](#the-control-room). `partition-admin` changes every issue, `partition-operator` those of their own repositories ([rights](read.md#priority-of-an-issue)); who may not, sees the value. A merged, closed or `inactive` item and an answered [report](flow.md#the-report-flow) show their value only.
+The [page of an item](#the-page-of-an-item) has the [priority](queue.md#priority-of-an-issue) of its issue as a tag and, for who may change it, the choice **High**, **Normal**, **Low**, and an issue that waits for a blocker has it in its row under **Waiting** of the [control room](#the-control-room). `partition-admin` changes every issue, `partition-operator` those of their own repositories ([rights](read.md#priority-of-an-issue)); who may not, sees the value. A merged, closed or `inactive` item and an answered [report](flow.md#the-report-flow) show their value only.
 
 The control shows the value of the dispatcher, not what you pressed: it changes when the dispatcher has taken the change, and the line below says what became of it. So it also says a refusal, that no answer came within 30 s (nothing is sent again by itself), and that someone else changed the value. An issue raised by another one says by which; set to low, it still counts as high.
 
@@ -322,7 +387,7 @@ The control room and the [board](#the-board) mark such an issue with **High prio
 
 The page of the [cost limit of the day](configuration.md#daily-cost-limit) shows what is in force and who changed it last and when; a setting that was never set says so.
 
-The page of a worker says how many sessions may run there, from when and until when. **Slots** shows the maximum, what the worker may use now, what is in use, and whether the maximum, the schedule or a [limit set by hand](running.md#limit-the-slots-of-a-worker) decides, with its end. **Heartbeat** gives the last one with the tag of the worker's health, **Silent** when it was not heard for two minutes. A limit set by hand holds beside the schedule: while both hold, the number set by hand applies, also where the schedule names more. To set one, give a number from 0 to the maximum and, if it is to end by itself, a date and time in the time of your browser; **Remove limit** takes it away. The app asks before it sends, and running sessions go on. **Now and next** says in words what applies and what comes next; where the schedule and the time of the next change do not tell the number, it says only that another may apply. Below are the [schedule](configuration.md#schedule-of-the-slots) with the days, from, to and slots of each entry, and who changed it last and when. A worker without a schedule shows that its maximum counts, and **Add entry**.
+The page of a worker says how many sessions may run there, from when and until when. **Slots** shows the maximum, what the worker may use now, what is in use, and whether the maximum, the schedule or a [limit set by hand](queue.md#limit-the-slots-of-a-worker) decides, with its end. **Heartbeat** gives the last one with the tag of the worker's health, **Silent** when it was not heard for two minutes. A limit set by hand holds beside the schedule: while both hold, the number set by hand applies, also where the schedule names more. To set one, give a number from 0 to the maximum and, if it is to end by itself, a date and time in the time of your browser; **Remove limit** takes it away. The app asks before it sends, and running sessions go on. **Now and next** says in words what applies and what comes next; where the schedule and the time of the next change do not tell the number, it says only that another may apply. Below are the [schedule](configuration.md#schedule-of-the-slots) with the days, from, to and slots of each entry, and who changed it last and when. A worker without a schedule shows that its maximum counts, and **Add entry**.
 
 What your roles allow has a form, the rest is read-only and says which role is missing ([rights](read.md#read-and-change-settings)): `partition-admin` changes the cost limit and every schedule, `partition-operator` the schedules of their own workers (the [settings of workers](#all-workers-and-the-settings-of-a-worker) likewise), and without a role you change nothing. The [limit by hand](read.md#limit-the-slots-of-a-worker) has other rights: `partition-operator` sets it for their own workers, with `partition-admin` too for every worker, and `partition-admin` alone for none. Who is no admin reads the cost limit that holds, without who changed it.
 
@@ -376,7 +441,7 @@ To remove one, open its dialog and press **Remove** at its end. The app says wha
 
 Before a change of user or base, and before switching on or off, the app says what follows and asks. When someone else changed another key meanwhile, your change keeps theirs.
 
-The page **Labels** has the two [labels of the instance](configuration.md#settings-in-the-store): the accept label and the skip labels. Only `partition-admin` sees their values and changes them; anyone else is told so. Each shows what is in force and who changed it last, and is set to the default (`ready`; `interactive` and `needs-decision`) or to labels you write, several separated by commas; **No skip label** skips nothing, which is not the default. Before another accept label is saved, the app says that open issues without it are not accepted any more, and names the repositories with an accept label of their own, which stay as they are. The page also lists, read-only, the labels whose name is fixed (the plan label is the default of a repository) with what each is for. Whatever the accept label is, an issue also needs the [ready mark](running.md#mark-an-issue-as-ready).
+The page **Labels** has the two [labels of the instance](configuration.md#settings-in-the-store): the accept label and the skip labels. Only `partition-admin` sees their values and changes them; anyone else is told so. Each shows what is in force and who changed it last, and is set to the default (`ready`; `interactive` and `needs-decision`) or to labels you write, several separated by commas; **No skip label** skips nothing, which is not the default. Before another accept label is saved, the app says that open issues without it are not accepted any more, and names the repositories with an accept label of their own, which stay as they are. The page also lists, read-only, the labels whose name is fixed (the plan label is the default of a repository) with what each is for. Whatever the accept label is, an issue also needs the [ready mark](items.md#mark-an-issue-as-ready).
 
 ### The board
 
@@ -398,7 +463,7 @@ In **Running** the first started card is on top, in **Waiting** the one that wai
 
 - **one tag** for the health of the worker. The first that applies counts: **Silent** (not heard for two minutes), **At its limit** (an account of it is), **Other version** ([than the dispatcher](read.md#versions)), else **Live**.
 - its user, tags, last heartbeat and version; a worker that names no version has **Version unknown**, and a version that differs from that of the dispatcher is said to, whatever the tag is.
-- its slots as a bar, filled when in use, outlined when free and dashed when held back, with the three numbers. A [limit](running.md#limit-the-slots-of-a-worker) is named with who decides it, the schedule or a limit set by hand, and until when.
+- its slots as a bar, filled when in use, outlined when free and dashed when held back, with the three numbers. A [limit](queue.md#limit-the-slots-of-a-worker) is named with who decides it, the schedule or a limit set by hand, and until when.
 - how many [worktrees of stopped sessions](worker.md#kept-branches) it keeps and the size of their files, as **2 kept worktrees, 1.4 GB on disk**; only while it keeps any. Below it each of them with its item, which opens the [page of the item](#the-page-of-an-item), and its `<job>-<lease>`; the item of a task or release is named without a link, and one you may not see or the dispatcher does not know as **Item unknown**. One whose item is merged, or ended with its issue closed, has the tag **Safe to remove: merged** or **Safe to remove: issue closed** ([read.md](read.md#kept-worktrees)). The list is not narrowed by the repository filter.
 - each account at its limit, with the time it is free again.
 - its sessions (issue, role, since when; a session opens the [page of its item](#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab) and the [tasks](flow.md#tasks) that run on it (number, repository, kind, since when).
@@ -412,7 +477,7 @@ The repository filter narrows the sessions and tasks only; slots stay whole, and
 **Tasks** in the navigation (`/tasks`) lists the [tasks](flow.md#tasks), the sessions that deliver no issue. Each has its number, kind, one sentence that says what the kind is for, and its repository; a kind the app does not know has its name only.
 
 - **Running and waiting** are all tasks that have not ended, whatever the period: the worker of a running one, **No worker yet** for a waiting one, and how long ago it was requested.
-- **Ended** are the failed, finished (**Done**) and dropped tasks of the last 7 days, or of 30 days, the newest first; a task without a time comes last. A failed one shows its reason. What a task wrote is linked to GitHub where the log [names it](read.md#tasks), else a finished one says that nothing is recorded. Each shows `partition task show` with its reference, and **Copy** takes the command to the clipboard; run it where `PARTITION_DATABASE_URL` is set to read the report.
+- **Ended** are the failed, finished (**Done**) and dropped tasks of the last 7 days, or of 30 days, the newest first; a task without a time comes last. A failed one shows its reason and, once it [asks nothing anymore](flow.md#failed-tasks), why: **Overtaken by task 5.**, **Dismissed by** the user, or what became of its release pull request; else it has the button [**Dismiss**](#dismiss-a-failed-task). What a task wrote is linked to GitHub where the log [names it](read.md#tasks), else a finished one says that nothing is recorded. Each shows `partition task show` with its reference, and **Copy** takes the command to the clipboard; run it where `PARTITION_DATABASE_URL` is set to read the report.
 
 The period (`?days=30`) and the repository filter are part of the address. `/tasks/<owner>/<repo>/<number>`, where **Failed task** under [what needs you](#what-needs-you) leads, opens one task: it is marked and listed even when it ended before the period. The page shows the state as last read, which for tasks no event of the stream renews: it is read again every 15 s while the page is visible. A task cannot be started in the app; see [Start a task](tasks.md#start-a-task).
 
@@ -423,12 +488,40 @@ The period (`?days=30`) and the repository filter are part of the address. `/tas
 | Sign in | you are not signed in | **Sign in** |
 | Your session ended | the session at Keycloak is over, or was ended there | **Sign in again** |
 | Your account is not linked | the account sees nothing yet; the view shows its id | a person on `server` runs `partition user link <user> <id>`, then **Try again** |
-| Nothing here yet | the instance shows you no worker and no item | start a worker, or mark an issue as ready; it appears by itself |
+| [First steps](#first-steps) | the instance shows you no item | complete the step that is highlighted; the page follows by itself |
 | The dispatcher cannot be reached | no state could be read, or the sign-in does not answer within 15 seconds | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
 
 **Connection lost** in the [status bar](#the-status-bar) means that the stream to the dispatcher broke. What you see may be old. The app tries again, with growing waits up to 30 s, and resumes after the last event it got; the mark disappears by itself.
 
 **Not up to date** in the top bar means that the stream is there, but the last read of the state failed, so parts of what you see may be old. The app reads the state again every 15 s while the page is visible; the words disappear with the next read that succeeds.
+
+### Open the logs of an item
+
+With [`web.log_viewer_url`](configuration.md#web-app), the address of the pages of the [log viewer](logs.md#logs-seq-on-server) (`https://<server name>:8444`, not that of `--logs-url`), the page of an item has **Open logs** for the item and for each session in its timeline. Each opens the viewer in a new tab with the [search for that item or session](logs.md#search-for-one-item): `item = 'acme/shop#147'` or `job = 'job-17'`. The viewer asks for its own login: the sign-in of the web app does not reach it. Without the key there is no link. A search finds what the viewer holds, which needs the [log lines sent to it](logs.md#send-the-log-lines).
+
+### Help in the web app
+
+- **Your name in the top bar** is a button. It opens a panel with your name, the user of partition your account is linked to, each of your roles with a line on what it may do, the [**Regional format**](#web-app) of dates, times, numbers and amounts, and **Sign out**. Without a role it says that you only see what is yours. Until the dispatcher has answered who you are, the panel has the name, the regional format and **Sign out**. Enter and Space open it with the focus on your name, and Escape closes it and gives the focus back to the button.
+- **A document the app names** is a link to its page of the documentation, which opens in a new tab.
+- **What can I do?** of a handover, under **Needs you** and on the page of the item, opens the section of [the guide](handover.md#reasons-by-code) for its code. A handover without a code, such as one recorded before there were codes, leads to the top of the guide.
+- **Help** in the navigation has two entries: **Documentation** opens the documentation in a new tab, and **First steps** opens the [checklist](#first-steps).
+
+The documentation is the public site. [`web.docs_url`](configuration.md#web-app) points the links elsewhere, such as for an instance without internet access, and an empty value switches them off: then the names stay as text, and **What can I do?** and **Documentation** are not there.
+
+### First steps
+
+While the instance shows you no item, the control room is a checklist of the steps to the first delivery; [what needs you](#what-needs-you) stands above it when there is a row. It goes with the first item, without a reload, and **First steps** under **Help** in the navigation (`/first-steps`) opens it again. Each step is **Done**, **Not done** or **The app cannot see this**, each with an icon, and the first one that is not done is highlighted; a step the app cannot see is never done and does not hold the highlight. Each links to the page of the settings or the section of the documentation that completes it, and says who can do it when your role does not.
+
+| Step | Done when |
+| :-- | :-- |
+| A worker was seen | the state has a time at which one of your workers was seen |
+| A repository is added and switched on | one of the repositories you are shown is on |
+| Its user may work on it | never: the app cannot see the grant; the step names [the command](running.md#take-a-right-away) |
+| The GitHub App reaches it | the app lists a repository that is on, or, while none is, one that is added; only an admin is shown this, and an instance without a GitHub App says so |
+| The accept label exists | never: the app has the name of the label, not whether GitHub has it |
+| An issue is ready | there is an item, or an issue that waits for a blocker |
+
+The list of the GitHub App is asked for once, when the checklist opens.
 
 ## Certificates for browsers
 
@@ -731,4 +824,4 @@ docker compose -f deploy/compose.yaml exec -T postgres dropdb -U partition keycl
 docker compose -f deploy/compose.yaml exec -T postgres dropuser -U partition keycloak
 ```
 
-Compose needs the values of `deploy/.env` for `stop` and `down`, so delete that file afterwards, with `keycloak.crt` and `keycloak.key`. Run `down` before you run `down` on the store, whose network Keycloak uses. After a reboot Keycloak stays stopped until you start it again, unless you added the [restart policies](running.md#run-as-services).
+Compose needs the values of `deploy/.env` for `stop` and `down`, so delete that file afterwards, with `keycloak.crt` and `keycloak.key`. Run `down` before you run `down` on the store, whose network Keycloak uses. After a reboot Keycloak stays stopped until you start it again, unless you added the [restart policies](services.md#run-as-services).

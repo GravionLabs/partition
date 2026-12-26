@@ -97,6 +97,9 @@ type Records struct {
 	// results of its review and implement sessions and the events that name its
 	// pull request.
 	Reviews []ReviewEvent
+	// Conflicts are the job.result events of the period, of issues and tasks,
+	// whose result names files that conflicted.
+	Conflicts []Event
 	// Releases are those requested before the end of the period.
 	Releases []ReleaseRecord
 	// TaskEvents are the requests and step changes of every task that was
@@ -108,6 +111,9 @@ type Records struct {
 	// Defects are the reports and withdrawals of bug issues up to now, also
 	// after the period: a fault counts for the period its cause was merged in.
 	Defects []Event
+	// Idle are the events of the idle times of the instance, from the first
+	// one to the end of the period.
+	Idle []Event
 	// CauseEvents are the events of the asked types of every item a bug issue
 	// named as a cause, over all time.
 	CauseEvents []Event
@@ -130,6 +136,8 @@ type Records struct {
 // ReleaseRecord is a release with its log as far as a report reads it.
 type ReleaseRecord struct {
 	Ref ItemRef
+	// Owner is the user the release belongs to, empty when it names none.
+	Owner string
 	// State is that of now, also after the period.
 	State json.RawMessage
 	// Events are its requests and step changes to the end of the period.
@@ -307,6 +315,17 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	rows, err = tx.Query(ctx, `
 		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
 		FROM events
+		WHERE source = $2 AND type IN ($3, $4) AND item_repo IS NULL AND created_at < $1
+		ORDER BY position`, until, SourceDispatcher, EventIdleStarted, EventIdleEnded)
+	if err != nil {
+		return out, fmt.Errorf("store: records: idle times: %w", err)
+	}
+	if out.Idle, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: idle times: %w", err)
+	}
+	rows, err = tx.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
+		FROM events
 		WHERE source = $2 AND type = ANY($3) AND item_repo IS NULL AND ($1 = '' OR payload->>'repo' = $1)
 		ORDER BY position`, repo, SourceGitHub, []string{EventDefectReported, EventDefectWithdrawn})
 	if err != nil {
@@ -333,6 +352,18 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	}
 	if out.Reviews, err = reviewEvents(ctx, tx, since, until, repo, reviews); err != nil {
 		return out, fmt.Errorf("store: records: reviews: %w", err)
+	}
+	rows, err = tx.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
+		FROM events
+		WHERE source = $4 AND type = $5 AND created_at >= $1 AND created_at < $2 AND item_repo IS NOT NULL
+			AND ($3 = '' OR item_repo = $3) AND payload->'result' ? 'conflict_files'
+		ORDER BY position`, since, until, repo, SourceDispatcher, EventJobResult)
+	if err != nil {
+		return out, fmt.Errorf("store: records: conflicts: %w", err)
+	}
+	if out.Conflicts, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: conflicts: %w", err)
 	}
 	if out.Releases, err = releaseRecords(ctx, tx, until, repo, taskTypes); err != nil {
 		return out, fmt.Errorf("store: records: releases: %w", err)
@@ -405,8 +436,9 @@ func releaseRecords(ctx context.Context, tx pgx.Tx, until time.Time, repo string
 	}
 	for i, r := range out {
 		var state []byte
-		err := tx.QueryRow(ctx, `SELECT state FROM items WHERE repo = $1 AND number = $2 AND kind = $3`,
-			r.Ref.Repo, r.Ref.Number, KindRelease).Scan(&state)
+		err := tx.QueryRow(ctx, `SELECT i.state, coalesce(u.name, '') FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
+			WHERE i.repo = $1 AND i.number = $2 AND i.kind = $3`,
+			r.Ref.Repo, r.Ref.Number, KindRelease).Scan(&state, &out[i].Owner)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}

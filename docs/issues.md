@@ -54,7 +54,7 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 
 | Read | Format | Example | What it does |
 | :-- | :-- | :-- | :-- |
-| `Touches:` | `Touches: <path>, <path>`; a remark in brackets after a path is dropped, an entry with a space is no path | `Touches: internal/export/, docs/export.md` | the files the issue plans to change; they keep issues that change the same files from [starting together](flow.md#the-default-flow); in the repository of partition they also allow the merge of [protected paths](flow.md#protected-paths) |
+| `Touches:` | `Touches: <path>, <path>`; a remark in brackets after a path is dropped, an entry with a space is no path | `Touches: internal/export/, docs/export.md` | the files the issue plans to change; they keep issues that change the same files from [starting together](flow.md#the-default-flow); in the repository of partition and in one with [protected paths](configuration.md#protected-paths) they also allow the merge of [protected paths](flow.md#protected-paths) |
 | `Requires:` | `Requires: <owner>/<repo>@M<nnn> released` or `Requires: <owner>/<repo>#<n>` | `Requires: acme/tables@M2 released` | the issue [waits](github-app.md#requires) for a closed milestone or a released Feature; the lines of its Feature count too |
 | `Caused by:` | `Caused by: #<n>`, one issue a line | `Caused by: #41` | in a bug issue: the delivered issue that brought the fault in, counted by the [report](github-app.md#bug-issues) |
 | `Cost limit:` | `Cost limit: <amount> USD`, an amount above zero; lines that name different amounts do not parse | `Cost limit: 5 USD` | in a research or review issue: once the known cost of its sessions reaches it, [no further session starts](flow.md#the-report-flow) |
@@ -62,7 +62,7 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 | `Size:` | `Size: S`, `M` or `L`; a remark may follow | `Size: S` | how large the change is. It decides nothing: `partition issue ready` warns when it is missing |
 | Acceptance criteria | a heading `Acceptance criteria` with a list below it | `## Acceptance criteria` | each entry is one criterion that the [test of a release candidate](flow.md#the-test-of-a-candidate) tries; without the heading the issue is one criterion. `partition issue ready` warns when there is no list, or no `Touches:` line with a path |
 | Title | `[Feature]`, `[PBI]` or `[Bug]` at its start | `[PBI] fix: the export drops a row` | the kind of an issue for a `Requires:` line, as the labels `feature`, `pbi` and `bug` |
-| Closing keyword | in the body of a pull request: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, then `#<n>`, with or without a colon | `Closes #7` | the pull request [delivers](github-app.md#events) the item `#<n>`; the first one counts, also in a code fence |
+| Closing keyword | in the body of a pull request: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, then `#<n>`, with or without a colon | `Closes #7` | the pull request [delivers](github-app.md#events) the item `#<n>`; the first one counts, also in a code fence; none counts from the branch `agent/task-<n>` of a [task](flow.md#tasks) |
 | Branch name | `<type>/<n>-<slug>`, of a pull request without a closing keyword | `feat/7-export` | as the closing keyword |
 
 partition reads no other line. `Tests:` or `Tier:` are text for the session, which reads the whole issue; the parent of an issue is the sub-issue relation of GitHub, not a line.
@@ -91,7 +91,7 @@ partition recognizes what it wrote, and what a person accepted, by HTML comments
 | `<!-- partition:code-scanning batch=<time> -->` | body of an issue | the [issue of code scanning alerts](github-app.md#code-scanning-alerts), found again after a stop |
 | `<!-- partition:release-closed -->` | comment on a release pull request | why partition closed it |
 | `<!-- partition: <event key> -->` | comment on a release pull request | a [conflict](flow.md#a-conflicting-release-pull-request) a person is asked about |
-| `<!-- partition: withdrawal of v<version> -->` | body of an issue or comment | the [withdrawal of a release](running.md#withdraw-a-release) |
+| `<!-- partition: withdrawal of v<version> -->` | body of an issue or comment | the [withdrawal of a release](releases.md#withdraw-a-release) |
 | `<!-- partition: withdrawn -->` | text of a release | `partition update` refuses the release |
 | `<!-- partition: end of the withdrawal -->` | text of a release | the end of the note of a withdrawal |
 

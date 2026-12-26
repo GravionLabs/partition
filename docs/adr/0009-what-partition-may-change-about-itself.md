@@ -109,6 +109,14 @@ and in them no test file is removed or renamed.
 
 The rule of ADR 0003 stays beside it: an issue that changes what is merged without a person is built outside partition.
 
+**Amendment of 2026-12-26** (#827), decided by the owner. On 2026-12-25 and 26, 11 items with an approved review and green checks waited for a person within 6 hours, most because they had changed a file beside the planned ones.
+
+- **More is open:** `GLOSSARY.md`, and `web/src/` without `web/src/app/auth/`, `web/src/app/data/api.ts`, `web/src/main.ts`, `web/src/app/app.config.ts` and `web/src/testing/`. The server checks the rights of each request itself, and build, lint and dependencies lie outside `web/src/`. Test files there may be added and changed, not removed or renamed.
+- **The owner may allow one issue every protected path**, before the work or after a handover for a protected path. The permission is given and taken back in the web app only, by a signed-in admin, since sessions run with the login of the owner and a label, a comment or a command proves nothing. It holds for the accepted text and ends when the text changes. Review and checks stay as they are.
+- **Never merged by the dispatcher, also with the permission:** `.github/workflows/`, `docs/adr/`, the file that holds this list and `scripts/verify.sh`.
+- The log records each permission, and the item and the report name the protected paths that were merged by it.
+- **The risk:** with the permission only the review stands before a change of a limit or a rule of the merge. What runs on the machines changes only with an update a person starts.
+
 **Preconditions for sessions.** The path rule binds what the dispatcher does. Before step 2:
 
 - workers use a login that is not the owner's; a ruleset lets only the app and the owner update the base and `main`, and that login cannot change the ruleset,
@@ -116,6 +124,8 @@ The rule of ADR 0003 stays beside it: an issue that changes what is merged witho
 - a session on `server` or `mac` runs as a user of the system that can reach neither the database, `partition.yaml`, the keys of the dispatcher nor the installed binary.
 
 Until all three hold, `self_release` stays `off`.
+
+**Note of 2026-12-26** (#504): [ADR 0015](0015-sessions-run-under-an-account-of-their-own.md) decides how they are met: a user of the system for the worker and its sessions, and a token of a second GitHub App for each session instead of a login.
 
 ### Text from logs, findings and issues is data
 
@@ -175,7 +185,7 @@ A change that brings a migration is never merged without a person, since the mig
 
 ## Consequences
 
-- For this repository the open paths are few. At step 2 most faults are worked on at once, but a person merges them, since they are in the dispatcher, the flows or the store. More goes by itself only when a person opens more paths, which is a change of this ADR.
+- For this repository the open paths are few, also after the amendment of 2026-12-26. At step 2 most faults are worked on at once, but a person merges them, since they are in the dispatcher, the flows or the store. More goes by itself only when a person opens more paths, which is a change of this ADR.
 - An issue a person releases needs a `Touches:` line that covers its protected paths, else it ends with a person at the merge.
 - Building it needs issues of its own: the path rule, the preconditions, the report of the watching session, the fingerprint and limits, the release by the dispatcher, and the record of the installed version. None is part of this ADR.
 - The path rule is worth having before step 1: it already checks the amendment of ADR 0003 for every delivery.

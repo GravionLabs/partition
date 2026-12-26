@@ -525,9 +525,40 @@ func TestProtectedPaths(t *testing.T) {
 		"docs/flow.md": false, "docs/research-log/": false, "site/src/content/x.md": false,
 		"docs/": true, "docs/adr/0009.md": true, "docs/names_test.go": true, "internal/flow/": true,
 		"docs/../scripts/": true, "new/": true, ".": true,
+		"GLOSSARY.md": false, "docs/GLOSSARY.md": false, "web/GLOSSARY.md": true,
+		"web/src/app/item/item.ts": false, "web/src/app/item/": false, "web/src/app/item/item.spec.ts": false,
+		"web/src/index.html": false, "web/src/app/data/read.ts": false, "web/src/app/authors.ts": false,
+		"web/src/app/auth/session.ts": true, "web/src/app/auth/": true, "web/src/app/auth/oidc-session.spec.ts": true,
+		"web/src/app/data/api.ts": true, "web/src/main.ts": true, "web/src/app/app.config.ts": true,
+		"web/src/testing/dispatcher.ts": true, "web/src/testing/": true,
+		"web/src/app/item/../auth/session.ts": true,
+		// A folder that holds a closed path.
+		"web/": true, "web/src/": true, "web/src/app/": true, "web/src/app/data/": true,
+		"web/angular.json": true, "web/package.json": true, "web/eslint.config.js": true, "web/new/a.ts": true,
 	} {
 		if got := protectedPath(path); got != want {
 			t.Errorf("protected(%q) = %v", path, got)
+		}
+	}
+}
+
+func TestAProposalNamesTheConfiguredProtectedPaths(t *testing.T) {
+	for _, c := range []struct {
+		path   string
+		listed []string
+		warns  bool
+	}{
+		{"docs/security.md", nil, false},
+		{"docs/security.md", []string{"docs/security.md"}, true},
+		{"docs/security/a.md", []string{"docs/security"}, true},
+		// The folder holds a listed file.
+		{"docs/a/", []string{"docs/a/b.md"}, true},
+		{"docs/flow.md", []string{"docs/security.md"}, false},
+	} {
+		var b strings.Builder
+		pathSection(&b, []string{c.path}, c.listed...)
+		if got := strings.Contains(b.String(), "touches protected paths"); got != c.warns {
+			t.Errorf("%s with %q: warns %v", c.path, c.listed, got)
 		}
 	}
 }

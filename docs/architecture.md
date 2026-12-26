@@ -32,9 +32,9 @@ Two machines take part here: `server`, a Linux machine that runs the dispatcher,
 | Worker, `partition worker` | laptop, server | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, heartbeats, reports events and the result | yes, at least one |
 | [Web app](web-app.md#web-app) | a browser, served by the dispatcher on a listener of its own | Shows what runs, waits and needs a person; settings, slot limits and hand-over | optional |
 | [Sign-in](web-app.md#sign-in-keycloak-on-server) | server, an identity provider such as Keycloak | Signs people in for the web app and `partition mcp --write` | optional, needed for those two |
-| [Log viewer](running.md#logs-seq-on-server) | server, Seq | Takes the log lines of dispatcher and workers and the events | optional |
-| [MCP server](running.md#ask-from-a-coding-agent), `partition mcp` | a machine of a person | Lets a coding agent ask for the state and, signed in with `--write`, make a few changes such as a pause | optional |
-| [Notifier](running.md#notifications) | part of the dispatcher | Sends a short message when an item needs a person or a worker is silent | optional |
+| [Log viewer](logs.md#logs-seq-on-server) | server, Seq | Takes the log lines of dispatcher and workers and the events | optional |
+| [MCP server](watching.md#ask-from-a-coding-agent), `partition mcp` | a machine of a person | Lets a coding agent ask for the state and, signed in with `--write`, make a few changes such as a pause | optional |
+| [Notifier](watching.md#notifications) | part of the dispatcher | Sends a short message when an item needs a person or a worker is silent | optional |
 
 Workers reach the dispatcher over HTTPS in the home LAN with one token each; a token belongs to a user. The laptop takes part while it is at home.
 
@@ -170,7 +170,7 @@ A job requires the tags of the item's `needs:<tag>` labels (e.g. `needs:macos`).
 
 ## The default flow
 
-The dispatcher hands every event of an item to its flow. The default flow (`default`; [docs/flow.md](flow.md#the-default-flow) has its versions) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion, and each finding names its kind. The session that implements checks its work before it ends, and a policy can ask it to [reproduce a bug](flow.md#reproduction-of-a-bug) before the fix. A person can [take an item over](running.md#take-an-item-over). By default an item gets at most 5 worker sessions (`budget` of a policy), reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person; [when an item is handed to you](handover.md) says what to do then.
+The dispatcher hands every event of an item to its flow. The default flow (`default`; [docs/flow.md](flow.md#the-default-flow) has its versions) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion, and each finding names its kind. The session that implements checks its work before it ends, and a policy can ask it to [reproduce a bug](flow.md#reproduction-of-a-bug) before the fix. A person can [take an item over](items.md#take-an-item-over). By default an item gets at most 5 worker sessions (`budget` of a policy), reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person; [when an item is handed to you](handover.md) says what to do then.
 
 The way of an item. A step an item only waits in, such as a merge while the base is red too, is no arrow:
 
@@ -221,6 +221,7 @@ stateDiagram-v2
   handover --> implement: given back, no pull request
   handover --> review: given back with a pull request
   handover --> checks: given back, review is off
+  handover --> merge: an admin allows the protected paths
   handover --> merged: a person merged it
   handover --> closed: the issue was closed
 
@@ -254,6 +255,7 @@ classDiagram
   class Tracker {
     <<interface>>
     Handover(item, reason)
+    Mark(item)
     Resume(item)
     Mirror(item, step)
     Close(item, pull)
@@ -272,6 +274,7 @@ classDiagram
     CarriesPictures(repo, number, facts)
     MissingPictures(repo, number, facts, paths, looked)
     Merge(repo, number, head, method)
+    DeleteMergedBranch(repo, number, base)
   }
   class Log {
     <<interface>>

@@ -14,6 +14,7 @@ The pages of the settings are the reference: where neither guide says something,
 | :----------------------- | :--------------------------------------------------------------------- | :-------------- |
 | A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. |
 | A table of figures       | `hx-data-table` or `table[hx-table]`, as [lists][lists] decides         | A figure that is not known says so in words, never `0` or an empty cell. |
+| A list a person works through: many rows, to be sorted, filtered and arranged | AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-hx-data-table). Today the list of items. |
 | A card                   | `hx-stat-card` for one figure, `hx-card` for grouped content           | A card is not a link as a whole. |
 | A banner                 | `hx-message` ([status][status])                                        | What holds for the whole page stands below its header, across its width: a pause, a lost connection, "Needs you". |
 | A dialog of a write      | `hx-dialog`; without fields, see [confirmations][confirm]              | The header names what is written to. The answer is said on the page in a `role="status"` line ([deviation](#deviations)); an answer that did not come is called unknown, and the state is read anew. |
@@ -26,6 +27,18 @@ The pages of the settings are the reference: where neither guide says something,
 [confirm]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/dialogs.md#confirmations
 [states]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#empty-and-error-states
 [loading]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/STYLEGUIDE.md#ux-rules
+
+## AG Grid or hx-data-table
+
+A table is an AG Grid when it has no bound, such as every item there is, and a person arranges it: rows scroll without pages, and columns are sorted, filtered, made wider and moved. Every other table is an `hx-data-table` or a `table[hx-table]`: a table of figures, a list of bounded length, the items of a period. The grid is loaded with its page alone, never with the frame of the app.
+
+An AG Grid of the app:
+
+- has `helixGridTheme`, with `browserColorScheme: 'inherit'` so that focus rings follow the dark theme, and the nonce of the response as `styleNonce`;
+- registers only the modules it uses;
+- leaves Tab to the page: `suppressCellFocus`, `suppressHeaderFocus`, `tabIndex` -1, and its own headings and cells keep Tab from the grid. A column is moved with Shift and an arrow and widened with Alt and an arrow on the button that sorts it;
+- has `getRowId` and columns that a new state does not replace, so that the place, the focus and the widths stay;
+- below 60rem of width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid.
 
 ## Deviations
 
@@ -96,7 +109,7 @@ A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `s
 `internal/dispatcher/browser_demo_test.go` holds every route of the app to this, on the data of the demo, and runs in the gate when `web/` changes. It needs Chrome, Postgres, the built app and `npm ci` in `web/`, and is skipped without one of them. A new route gets its page there.
 
 - axe-core finds nothing of the impact serious or critical, light and dark, wide and at 400 px. An exception is in `axeOff` of that test, as narrow as it can be, with its reason.
-- Tab alone, and the arrows within tabs, a tree or a group of radio buttons, reaches every control, and the focus shows on each: something is painted in a color with a contrast of 3 to 1 to what was there without the focus. The filter of the navigation has a ring of 2 px.
+- Tab alone, and the arrows within tabs, a tree, an `hx-list` or a group of radio buttons, reaches every control, and the focus shows on each: something is painted in a color with a contrast of 3 to 1 to what was there without the focus. The filter of the navigation has a ring of 2 px.
 - With `prefers-reduced-motion: reduce` nothing moves.
 - A link within a sentence or in a cell of a table is underlined.
 
@@ -105,6 +118,21 @@ What Helix does not bring for this is in `web/src/app/accessibility.css`.
 ## Secondary text
 
 Secondary text (repository, times, hints, counts beside a heading) has the color `--h-text-muted-color`, never an `opacity`. An opacity also fades links, tags and focus rings in it, and its contrast depends on what lies behind.
+
+## Dates, numbers and amounts
+
+The words are US English; the figures are written in the regional format a person chose ([web-app.md](web-app.md)). Take them from `web/src/app/room/format.ts` and `time.ts`; nothing else formats. Only these two and `room/region.ts`, which keeps the choice, read the language of the browser, and `room/formats.spec.ts` fails otherwise. A component of the library that takes a language, such as `hx-chart`, gets `figureLocale()` of `format.ts`. The choice is a signal: format in a template or a `computed`, never once into a field, so that a new choice shows at once.
+
+| What | Germany | United States | Function |
+| :-- | :-- | :-- | :-- |
+| Heading of a day | Friday, 25.12.2026 | Friday, 12/25/2026 | `day` |
+| Date and time | 25.12.2026, 17:17:44 | 12/25/2026, 05:17:44 PM | `exact` |
+| Time of day | 17:17, midnight 00:00 | 05:17 PM, midnight 12:00 AM | `timeOfDay` |
+| Day in a chart | 25.12. | 12/25 | `shortDay` |
+| Amount | 3,56 $ | $3.56 | `dollars` |
+| Number | 12.345,6 | 12,345.6 | `number`, `decimal`, `percent`, `bytes` |
+
+Times are in the time zone of the browser. A weekday and time of a schedule (`wallClock`) is written as the configuration writes it, in every region.
 
 ## Spacing
 
@@ -123,15 +151,24 @@ A section that follows another one has `--h-space-6` above its heading.
 - An `h2` is `--h-font-size-lg`, an `h3` `--h-font-size-md`.
 - A heading is in the words of the thing it shows. A count beside it is secondary text.
 
+## The frame
+
+The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a style of `app.ts` adds what the layout has no place for and changes none of these.
+
+- The top bar has the breadcrumb at its left: home, the entry of the navigation, then the thing the page shows (`trail.ts`). Every entry but the last is a link that keeps the query of the address. It is one line: a long name is shortened.
+- The search of the app is at the top of the navigation, also when it is collapsed or a drawer.
+- The entries of the navigation are in sections that close: Work, Factory, Insight. Control room on top and Settings at the end stand alone. A new page gets its section in `palette/pages.ts`.
+
 ## Header of a page
 
 - Every page starts with `hx-page-header`. Two have none: the settings, whose view of Helix brings its own titles, and the views without a state (sign-in, unreachable), which have no frame.
 - A page of the navigation has its name there as `title` and, as `subtitle`, the question it answers ("What needs a person?").
-- A page below another one (an item) has the name of its thing as `title` and the way back as `breadcrumb`.
+- A page below another one (an item, a flow) has the name of its thing as `title`. The way back is in the breadcrumb of the top bar, never above the title: no page header has a `breadcrumb`.
 - The actions of the page are in `hxPageActions` of the header. Facts about the thing stand below the header as tags, not in the subtitle.
 - A filter of the page is in `hxPageActions` of the header, in a `div` with the class `page-actions` together with the actions, or in the heading of the column it filters. Several are side by side, each an `app-filter-select`; on a narrow page each has a line, with labels and selects aligned.
-- A page is named once: its header says its name, and the top bar does not repeat it. No breadcrumb ends with the title.
+- A page is named once: its header is the one heading with its name, and the top bar has no title. The breadcrumb of the top bar says where the page stands, not what it is called: its last entry may be the word of the title.
 - A table with pages is at most as high as the window: its rows scroll within it, between its headings and its page buttons. On a narrow page, where a row is a block, the page scrolls.
+- An AG Grid takes the height the window leaves it, and at least 24rem: its rows scroll within it.
 
 ## A page at 400 px
 

@@ -120,7 +120,7 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	// One answer sees one state of the repositories.
 	set := s.repositories()
 	users := set.Users()
-	state, err := s.store.ReadState(r.Context(), reader, users, InWork())
+	state, err := s.store.ReadState(r.Context(), reader, users, inWorkOf(set))
 	if err != nil {
 		s.internal(w, r, err)
 		return
@@ -134,6 +134,10 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	s.addBlocked(&out, reader, set, users)
 	for i, b := range out.BlockedIssues {
 		out.BlockedIssues[i].Priority, out.BlockedIssues[i].RaisedBy = priorityOf(state.Priorities, b.Repo, b.Number)
+	}
+	if err := s.addIdle(r.Context(), &out, reader, users); err != nil {
+		s.internal(w, r, err)
+		return
 	}
 	out.Rhythms, err = RhythmStatuses(r.Context(), s.store, func(kind string) []config.RepoRhythm {
 		// Each belongs to the user of its repository.
@@ -208,6 +212,21 @@ func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader, set Re
 	default:
 		unread = slices.Sorted(slices.Values(set.Accepted()))
 	}
+	// An item is shown with what it waits for, also to a reader who owns the
+	// item and not its repository.
+	listed := map[string]bool{}
+	blockers := map[string][]string{}
+	for _, i := range issues {
+		blockers[strings.ToLower(i.Ref.String())] = i.Blockers
+	}
+	for n, item := range out.Items {
+		ref := strings.ToLower(store.ItemRef{Repo: item.Repo, Number: item.Number}.String())
+		if item.Step == flow.StepHandover && item.Inactive == "" && len(blockers[ref]) > 0 &&
+			startsAnew(s.flows, item.Flow.Name, item.Flow.Version) {
+			out.Items[n].WaitsForBlockers = blockers[ref]
+			listed[ref] = true
+		}
+	}
 	userOf := func(repo string) string {
 		for name, user := range users {
 			if strings.EqualFold(name, repo) {
@@ -219,7 +238,7 @@ func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader, set Re
 	visible := func(repo string) bool { return reader.All || userOf(repo) == reader.User }
 	out.BlockedIssues, out.UnreadRepos = []protocol.ReadBlockedIssue{}, []string{}
 	for _, i := range issues {
-		if visible(i.Ref.Repo) {
+		if visible(i.Ref.Repo) || listed[strings.ToLower(i.Ref.String())] {
 			out.BlockedIssues = append(out.BlockedIssues, protocol.ReadBlockedIssue{
 				Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: userOf(i.Ref.Repo),
 				Blockers: i.Blockers, ReadAt: i.ReadAt.UTC(),
@@ -256,7 +275,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		})
 	}
 	for _, p := range st.Pauses {
-		out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
+		out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Kind: p.Kind, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
 	}
 	if d := st.CostDay; d != nil {
 		limit := &protocol.ReadCostLimit{
@@ -353,6 +372,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		task := protocol.ReadTask{
 			Repo: t.Ref.Repo, Number: t.Ref.Number, Kind: t.FlowName, User: t.User, Step: t.Step, Reason: t.Reason,
 			SessionsUsed: t.SessionsUsed, Budget: t.Budget, Flow: protocol.ReadFlow{Name: t.FlowName, Version: t.FlowVersion},
+			OvertakenBy: t.OvertakenBy, DismissedBy: t.DismissedBy, Settled: t.Settled,
 		}
 		if t.RequestedAt != nil {
 			at := t.RequestedAt.UTC()

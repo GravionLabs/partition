@@ -391,7 +391,6 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	if len(blockers) > 0 {
 		return s.observeBlocked(ctx, repo, i, number, blockers)
 	}
-	s.unblock(ctx, repo, number)
 	if p, ok := s.priorities(); ok {
 		if err := p.ForgetBlockers(ctx, store.ItemRef{Repo: repo, Number: number}); err != nil {
 			return err
@@ -402,6 +401,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		return err
 	}
 	if !met {
+		s.unblock(ctx, repo, number)
 		s.hold(ctx, repo, number, i, store.IntakeRequires)
 		return nil
 	}
@@ -427,6 +427,9 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	}); err != nil {
 		return err
 	}
+	// Only now: the dispatcher reads this list, and an issue that left it
+	// before its acceptance was appended would look as if nobody released it.
+	s.unblock(ctx, repo, number)
 	s.unhold(ctx, repo, number)
 	return nil
 }
@@ -463,6 +466,8 @@ type pull struct {
 var (
 	closes   = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+#([1-9]\d*)`)
 	branchOf = regexp.MustCompile(`^[a-z]+/([1-9]\d*)-`)
+	// taskBranch is the branch of a task's session, agent/task-<n>.
+	taskBranch = regexp.MustCompile(`^agent/task-[1-9]\d*$`)
 )
 
 func (p pull) fork(repo string) bool {
@@ -496,9 +501,10 @@ func (s *Source) itemOf(ctx context.Context, repo string, p pull) (*store.ItemRe
 
 // item is the item a pull request delivers: Closes #<n> in its body or a
 // branch <type>/<n>-<slug>. A head of another repository delivers none: anyone
-// can open one and write its body.
+// can open one and write its body. Neither does the branch of a task, whatever
+// the body says: a person merges its pull request, and no flow takes it.
 func (p pull) item(repo string) *store.ItemRef {
-	if p.fork(repo) {
+	if p.fork(repo) || taskBranch.MatchString(p.Head.Ref) {
 		return nil
 	}
 	m := closes.FindStringSubmatch(p.Body)

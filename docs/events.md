@@ -4,7 +4,7 @@ Every event type partition writes into the event log ([store](store.md)): its so
 
 Every event a reader may see is also on the event stream and the page of its item ([read side](read.md#data-of-an-event)); "Read by" names the code that acts on a type or computes from it. The read side, the web app and the log viewer show the others too, the report counts every type and a proposal may name any event as evidence: they are not named for that.
 
-In that column "take-over" stands for [`partition item take`](running.md#take-an-item-over), [`partition item resume`](running.md#give-a-handed-over-item-back) and the same in the web app, "revert" for [`partition item revert`](github-app.md#taking-a-merge-back), "releases" for the [faults of releases](github-app.md#faults-of-releases), and observe, learn and acceptance tasks for what their start reads. The other references: [endpoints](endpoints.md) and [MCP tools](mcp-tools.md).
+In that column "take-over" stands for [`partition item take`](items.md#take-an-item-over), [`partition item resume`](items.md#give-a-handed-over-item-back) and the same in the web app, "revert" for [`partition item revert`](github-app.md#taking-a-merge-back), "releases" for the [faults of releases](github-app.md#faults-of-releases), and observe, learn and acceptance tasks for what their start reads. The other references: [endpoints](endpoints.md) and [MCP tools](mcp-tools.md).
 
 ## Items, pull requests and repositories
 
@@ -20,7 +20,7 @@ Source `github`. Both ways in, webhooks and the reconciling reader, give a chang
 | `refine.commented` | `github` | `<repo>#<n>/refine.commented/<id of the comment>` | `repo`, `issue` (the collecting issue), `id`, `author`, `text`, `at`, `edited` | the source: a new comment of an author with write access in an open [collecting issue](github-app.md#answers) | the reactor, which works the answers in and [releases](flow.md#releasing-the-issues-of-a-run) |
 | `pull_request.opened` | `github` | `<repo>#<pr>/head/<commit>` | `pull`, `head`, `head_ref`, `base_ref`, `fork`, `author`, `author_type` | the source: the first head of a pull request the log sees | flow `default` from v3; the source, [dependency updates](github-app.md#dependency-updates), report |
 | `pull_request.head_changed` | `github` | `<repo>#<pr>/head/<commit>` | as `pull_request.opened` | the source: every later head | flow `default`; the source, [dependency updates](github-app.md#dependency-updates), report |
-| `pull_request.merged` | `github` | `<repo>#<pr>/merged` | as `pull_request.opened` | the source | flow `default`; the reader, [dependency updates](github-app.md#dependency-updates), releases, take-over, revert, acceptance tasks, report, web app |
+| `pull_request.merged` | `github` | `<repo>#<pr>/merged` | as `pull_request.opened` | the source | flow `default`; the reactor, for [the close](github-app.md#the-close); the reader, [dependency updates](github-app.md#dependency-updates), releases, take-over, revert, acceptance tasks, report, web app |
 | `pull_request.closed` | `github` | `<repo>#<pr>/closed/<commit>` | as `pull_request.opened` | the source: closed without a merge | flow `default`; the reader, [dependency updates](github-app.md#dependency-updates) |
 | `checks.completed` | `github` | `<repo>#<pr>/checks/<commit>/<success or failure>` | `pull`, `head`, `conclusion`, `failed_checks` (`name`, `url`) | the source: every check suite of the head with check runs has completed | flow `default`; the source, for [flaky checks](github-app.md#flaky-checks), [dependency updates](github-app.md#dependency-updates), proposals |
 | `check.flaky` | `github` | `<repo>#0/check.flaky/<commit>/<check>` | `repo`, `check`, `url`, `commit`, `pull`, `item`, `failed_at` | the source: a check that failed on a commit has passed on the same one ([flaky checks](github-app.md#flaky-checks)) | the reactor, proposals, report |
@@ -48,7 +48,7 @@ Written by the store, source `dispatcher`, when a [lease](../GLOSSARY.md#lease) 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `job.leased` | `dispatcher` | `leased/<lease>` | `job`, `lease`, `fencing_token`, `user`, `worker`, `expires_at` | a [pull](protocol.md#pull) that leases a job | read side, web app |
-| `job.result` | `dispatcher` | `result/<lease>` | `job`, `lease`, `outcome`, `result`, `summary`, `usage` | a [result](protocol.md#result) under a live lease | flows `default`, `task`, `draft`, `report`; the reactor, proposals, observe tasks, `partition task show`, read side, report, web app |
+| `job.result` | `dispatcher` | `result/<lease>` | `job`, `lease`, `outcome`, `result`, `summary`, `usage` | a [result](protocol.md#result) under a live lease; the `result` of a session that solved a conflict may name the [files that conflicted](protocol.md#files-that-conflicted) | flows `default`, `task`, `draft`, `report`; the reactor, proposals, observe tasks, `partition task show`, read side, report, web app |
 | `job.result_refused` | `dispatcher` | `result_refused/<lease>/<fencing token>/<worker id>` | `job`, `lease`, `fencing_token`, `worker_id`, `outcome`, `result`, `summary`, `usage` | a result whose lease no longer holds | report, web app |
 | `job.lease_lost` | `dispatcher` | `lease_lost/<lease>` | `job`, `lease`, `fencing_token`, `worker_id` | the expiry of a lease | flows `default`, `task`, `draft`, `report`; the reactor, proposals, observe tasks, report, web app |
 | `job.dropped` | `dispatcher` | `dropped/<job>` | `job`, `lease` (when a worker had it) | the store, when a job is taken from the queue or its session is stopped | flows `default` from v4, `task`; the reactor, web app |
@@ -84,8 +84,10 @@ Source `dispatcher`.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `item.resumed` | `dispatcher` | `resume/<item>/<processed position>`, so once per handover | `by`, `owner`, `via` | [`partition item resume`](running.md#give-a-handed-over-item-back) and `POST /v1/give-back` | flow `default` from v3; take-over |
-| `item.taken_over` | `dispatcher` | `take/<item>/<processed position>` | `by`, `owner`, `via` | [`partition item take`](running.md#take-an-item-over) and `POST /v1/take-over` | flow `default` from v7; the reactor, take-over |
+| `item.resumed` | `dispatcher` | `resume/<item>/<processed position>`, so once per handover | `by`, `owner`, `via` | [`partition item resume`](items.md#give-a-handed-over-item-back) and `POST /v1/give-back` | flow `default` from v3; take-over |
+| `item.taken_over` | `dispatcher` | `take/<item>/<processed position>` | `by`, `owner`, `via` | [`partition item take`](items.md#take-an-item-over) and `POST /v1/take-over` | flow `default` from v7; the reactor, take-over |
+| `item.paths_allowed` | `dispatcher` | `allowed-paths/<item>/<position of the last event of the item>` | `by`, `via`, `body_sha256` (of the accepted text it holds for), `at` | [`POST /v1/allowed-paths`](read.md#allow-an-issue-protected-paths) | flow `default` from v14; the reactor before a merge, `partition item show`, web app |
+| `item.paths_disallowed` | `dispatcher` | as `item.paths_allowed` | as `item.paths_allowed` | [`POST /v1/allowed-paths`](read.md#allow-an-issue-protected-paths) | the reactor before a merge, `partition item show`, web app |
 | `item.reverted` | `dispatcher` | `reverted/<item>/<revert pull request>` | `pull`, `commit`, `revert_pull`, `reason`, `by` | [`partition item revert`](github-app.md#taking-a-merge-back) | the reactor, releases, revert, acceptance tasks, report, web app |
 | `item.claimed` | `dispatcher` | `claim/<item>/<position>/<index>` | `request`, `name`, `until`, `by` | the reactor, when a flow claims a name | flow `default` from v5; the reactor |
 | `item.claim_refused` | `dispatcher` | `claim/<item>/<position>/<index>` | as `item.claimed`, `by` the item that holds it | the reactor | flow `default` from v5 |
@@ -102,13 +104,13 @@ Source `dispatcher`, written by the reaction loop ([flow](flow.md#the-reaction-l
 | `item.merge_requested` | `dispatcher` | `merge/<item>/<position>`; after a pause `released/<key of the held one>` | `request`, the action of the flow (`kind`, `pull`, `head`, `method`, `gates`, `sync`) | the reactor | the reactor, take-over |
 | `item.merge_held` | `dispatcher` | as `item.merge_requested` | as `item.merge_requested` | the reactor, for a merge during a pause | the reactor, take-over |
 | `item.merge_waits` | `dispatcher` | `waits/<key of the request>/<item it waits for>` | `request`, `pull`, `head`, `behind` | the reactor, when [another item goes first](flow.md#merges-after-a-conflict); the request stays open | nothing, it is only shown |
-| `item.merge_done` | `dispatcher` | `merged/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `error` | the reactor, after [the merge](github-app.md#the-merge) | flows `default`, `task`; the reactor, take-over, releases, revert, acceptance tasks, report, web app |
-| `item.merge_refused` | `dispatcher` | `refused/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `error` | the reactor: GitHub or a gate refuses the merge | flows `default`, `task`; the reactor, take-over, report |
-| `item.merge_failed` | `dispatcher` | `failed/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `error` | the reactor: the merge could not be tried | flows `default`, `task`; the reactor, take-over |
+| `item.merge_done` | `dispatcher` | `merged/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `base_ref`, `error`; of a merge by a [permission for protected paths](flow.md#the-permission-for-one-issue) `allowed_paths` and `allowed_by` | the reactor, after [the merge](github-app.md#the-merge) | flows `default`, `task`; the reactor, take-over, releases, revert, acceptance tasks, report, web app |
+| `item.merge_refused` | `dispatcher` | `refused/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `base_ref`, `error` | the reactor: GitHub or a gate refuses the merge | flows `default`, `task`; the reactor, take-over, report |
+| `item.merge_failed` | `dispatcher` | `failed/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `base_ref`, `error` | the reactor: the merge could not be tried | flows `default`, `task`; the reactor, take-over |
 | `item.pull_read_requested` | `dispatcher` | `read/<item>/<position>` | `request`, `pull`, `head` | the reactor, when a flow asks for the state of a pull request | the reactor |
 | `item.pull_read` | `dispatcher` | `answer/<key of the request>` | `request`, `pull`, `head`, `conflict`, `error` | the reactor | flow `default` from v2; the reactor, report |
-| `tracker.write` | `dispatcher` | the id of the write: `write/<item>/<position>/<index of the action>`; of a close `write/<key of the merge request>/close`, after the merge of a person `write/<key of the refusal>/close`; of removing the mark of a closed issue `write/closed/<item>/<position>` | `id`, `action` (`kind` and what the write needs, such as `reason`; of a handover also `code`, the kind of the reason, [one of a closed list](handover.md#reasons-by-code), absent in events from before there were codes) | the reactor, when a flow or a close asks for a write on the tracker | the reactor, notifications, proposals, observe tasks, take-over, revert, read side, report |
-| `tracker.write_done` | `dispatcher` | `done/<id>` | `id`, `kind`, `dropped` | the reactor; `partition item revert` drops a close | the reactor, revert |
+| `tracker.write` | `dispatcher` | the id of the write: `write/<item>/<position>/<index of the action>`; of a close `write/<item>/<position of the first event of the merge>/close`; of removing the mark of a closed issue `write/closed/<item>/<position>`; of deleting the branch of a merged pull request `write/<item>/delete_branch/<pull>`; of removing the label of an item that waits only for blockers `write/blocked/<item>/<position>`, and of adding it again `write/unblocked/<item>/<position>` | `id`, `action` (`kind` and what the write needs, such as `reason`; of a handover also `code`, the kind of the reason, [one of a closed list](handover.md#reasons-by-code), absent in events from before there were codes) | the reactor, when a flow or a close asks for a write on the tracker, or when an item starts or ends waiting only for blockers | the reactor, notifications, proposals, observe tasks, take-over, revert, read side, report |
+| `tracker.write_done` | `dispatcher` | `done/<id>` | `id`, `kind`, `dropped`; of a branch that was kept `branch` and `kept`, the reason | the reactor; `partition item revert` drops a close | the reactor, revert |
 | `tracker.write_failed` | `dispatcher` | `failed/<id>/<position of the last handled event>`, 0 for a close tried again without one | `id`, `kind`, `error` | the reactor | the reactor |
 | `timer.set` | `dispatcher` | `timer/<item>/<name>/<time>` | `name`, `at`, `fired_key` | the reactor, when a flow sets a timer | the reactor |
 | `timer.fired` | `dispatcher` | `fired/<item>/<name>/<time>`, the `fired_key` of `timer.set` | `name`, `at` | the reactor, once the time has passed | flows `default`, `task`, `release` |
@@ -150,6 +152,7 @@ Source `dispatcher` ([releases](flow.md#releases)). A request is written before 
 | `release.sync_stopped` | `dispatcher` | `sync-stopped/<repo>#<pr>/<position of the last release.clean, 0 without one>` past the budget, `sync-left/<repo>#task-<n>` or `sync-lost/<repo>#task-<n>` | `repo`, `pull`, `reason`, `budget`, `task`, `proposed`, `why` | the reactor: a conflicting release pull request needs a person | the reactor, notifications |
 | `release.sync_commented` | `dispatcher` | `commented/<key of release.sync_stopped>` | none | the reactor, after the comment on the pull request | the reactor |
 | `release.sync_checked` | `dispatcher` | `sync-checked/<task>` | none | the reactor, once it has judged an ended sync task | the reactor |
+| `onboard.checked` | `dispatcher` | `onboard-checked/<task>` | `pull`, `gate`, `problems` | the reactor, once it has read the pull request of a done onboard task | the reactor, `partition task show` |
 
 ## Tasks
 
@@ -159,6 +162,16 @@ Source `dispatcher` ([tasks](flow.md#tasks)). Tasks are items of the kind task.
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `task.requested` | `dispatcher` | `task/<repo>/<kind>/<cause>` | `kind`, `cause`, `input`, `needs`, `ref`, `given`, `base`, `limit`, `allow_cost`, `answers` | the store, when a task starts ([`partition task start`](commands.md) or the dispatcher) | flow `task`; the reactor, observe, learn and acceptance tasks, report |
 | `task.dropped` | `dispatcher` | `task-drop/<task>` | none | the reactor, for the test of a stopped release and for a red-base task once the base is green | flow `task`; the reactor |
+| `task.dismissed` | `dispatcher` | `task-dismiss/<task>`, so once per task | `by`, `via` | [`partition task dismiss`](commands.md) and `POST /v1/dismiss-task` | the state of the [read side](read.md#tasks) |
+
+## The idle instance
+
+Source `dispatcher`, events of no item.
+
+| Type | Source | Key | Payload | Written by | Read by |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `instance.idle_started` | `dispatcher` | `instance.idle_started/<start of the quiet time>` | `since`, `session` (the last lease before it, 0 without one), `repo` and `number` of the item that holds up the most | the dispatcher, when the [instance is idle](watching.md#idle-instance) | the state, the notifier, report |
+| `instance.idle_ended` | `dispatcher` | `instance.idle_ended/<start of the quiet time>` | `since` | the dispatcher, when it is idle no longer | the state, report |
 
 ## What the reactions of a repository record
 
@@ -186,11 +199,14 @@ Source `dispatcher`, events of no item unless the key names one.
 | `refine.listed` | `dispatcher` | `refine-listed/<repo>/<run>` | `repo`, `run`, `collecting` | the reactor, after it wrote or found the collecting issue | the reactor |
 | `refine.shown` | `dispatcher` | `refine-shown/<repo>/<run>`, later ones with `/<time>` | `repo`, `run`, `collecting`, `questions` (open), `body_sha256`, `first`, `discarded`, `rounds`, `at` (when the body was written; decides which version a comment releases) | the reactor, after it wrote the body | the reactor; the notifier; `partition refine show` |
 | `refine.release_asked` | `dispatcher` | `refine-release_asked/<repo>/<run>/<id of the comment>` | `repo`, `run`, `comment`, `by`, `issues` (`number`, `version`, `text`), `refused` (`number`, `reason`) | the reactor, for a comment that [releases](flow.md#releasing-the-issues-of-a-run) | the reactor |
-| `refine.released` | `dispatcher` | `refine-released/<repo>/<run>/<id of the comment>/<issue>` | `repo`, `run`, `comment`, `issue`, `reason` (why it was not released after all), `skip` (skip labels it keeps) | the reactor, after the writes of an issue | the reactor, which writes the collecting issue |
+| `refine.released` | `dispatcher` | `refine-released/<repo>/<run>/<id of the comment>/<issue>` | `repo`, `run`, `comment`, `issue`, `reason` (why it was not released after all), `skip` (skip labels it keeps), `parts` (issues of the other parts of a split) | the reactor, after the writes of an issue | the reactor, which writes the collecting issue |
 | `refine.release_answered` | `dispatcher` | `refine-release_answered/<repo>/<run>/<id of the comment>` | `repo`, `run`, `comment` | the reactor, after it named what was not released | the reactor |
+| `refine.split_planned` | `dispatcher` | `refine-split_planned/<repo>/<run>/<id of the comment>/<issue>` | `repo`, `run`, `comment`, `issue`, `kind` (`pbi` or `bug`), `hold` (labels the parts get), `parent`, `parent_kind`, `blockers`, `blocking` | the reactor, before the first write of a [split](flow.md#releasing-the-issues-of-a-run) | the reactor |
+| `refine.part_created` | `dispatcher` | `refine-part_created/<repo>/<run>/<issue>/<part>/<hash of the text>` | `repo`, `run`, `issue`, `part` (from 1), `number` | the reactor, after it created or found the issue of a part | the reactor |
 | `observe.limits` | `dispatcher` | `observe-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, observe tasks |
 | `project_review.limits` | `dispatcher` | `project-review-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, project reviews |
 | `learn.limits` | `dispatcher` | `learn-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, learn tasks |
+| `onboard.limits` | `dispatcher` | `onboard-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, onboard tasks |
 | `milestones.judged` | `dispatcher` | `milestones/<repo>/<position of the one before>` | `repo`, `milestones` (`number`, `title`, `holding`, `error`) | the reactor, when what holds the [milestones](flow.md#the-start-by-a-done-milestone) changed | the reactor, `partition release status` |
 | `rhythm.noted` | `dispatcher` | `rhythm/<kind>/<repo>/<position of the note before>` | `note` (`set`, `held`, `skipped` or `reviewed`), `kind`, `repo`, `at`, and by note `rhythm`, `due`, `code`, `reason`, `task`, `commit` | the reactor, for a [rhythm](flow.md#reviews-on-a-rhythm), of a [review](flow.md#reviews-on-a-rhythm) or of [`observe` and `learn`](flow.md#observe-and-learn-on-a-rhythm) | the reactor, read side |
 | `check.flaky_reported` | `dispatcher` | `reported/<key of check.flaky>` | `repo`, `check`, `commit`, `issue` | the reactor, after it named the check in an issue | the reactor |
@@ -209,7 +225,7 @@ Source `dispatcher`, events of no item.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `backup.started` | `dispatcher` | `backup/<random>/started` | none | [`partition db backup`](running.md#back-up-the-database) and the dispatcher in an [exchange](running.md#exchange-the-running-dispatcher) with missing migrations, before [`backup.command`](configuration.md#backup) runs | nothing, it is only shown |
+| `backup.started` | `dispatcher` | `backup/<random>/started` | none | [`partition db backup`](updating.md#back-up-the-database) and the dispatcher in an [exchange](updating.md#exchange-the-running-dispatcher) with missing migrations, before [`backup.command`](configuration.md#backup) runs | nothing, it is only shown |
 | `backup.finished` | `dispatcher` | `backup/<random of the start>/finished` | `result` (`done` or `failed`), `why` (`timed_out` or `interrupted`), `duration_ms` | as `backup.started`, at every end of the command | the store, for the last good backup of the [state](read.md#backups) |
 | `dispatcher.started` | `dispatcher` | `dispatcher_started/<random>` | `version`, `release_repos` | every start of a dispatcher, and a change of the repositories with a release section | the dispatcher itself, proposals, `partition release start` |
 | `user.grant_revoked` | `dispatcher` | `rights/<user>/<position of the event of a right before>` | `user`, `repo`, `by` | [`partition user revoke`](running.md#take-a-right-away) | the store, to say that a grant was revoked already |
@@ -219,11 +235,11 @@ Source `dispatcher`, events of no item.
 | `worker.added` | `dispatcher` | `worker/<worker id>/<position>` | `user`, `worker`, `worker_id`, `by`, `via` | [`POST /v1/workers`](read.md#add-and-remove-workers) of the web listener | the store, for the key of the next one |
 | `worker.token_replaced` | `dispatcher` | as `worker.added` | as `worker.added` | as `worker.added`, for a new token | the store, for the key of the next one |
 | `worker.removed` | `dispatcher` | as `worker.added` | as `worker.added` | as `worker.added`, for a removal | the store, for the key of the next one |
-| `worker.slots_limited` | `dispatcher` | `slots/<worker id>/<position>` | `user`, `worker`, `worker_id`, `limit`, `until`, `by`, `via` | [`partition slots`](running.md#limit-the-slots-of-a-worker) and `POST /v1/slots` | the store, read side |
-| `worker.slots_unlimited` | `dispatcher` | `slots/<worker id>/<position>` | as `worker.slots_limited` | a person who removes a limit: [`partition slots`](running.md#limit-the-slots-of-a-worker) or `POST /v1/slots`; a person who removes a worker with a limit: `POST /v1/workers` | the store, read side |
-| `dispatch.paused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `reason`, `by`, `via` | [`partition pause`](running.md) and `POST /v1/pause` | the store, the reactor, read side |
+| `worker.slots_limited` | `dispatcher` | `slots/<worker id>/<position>` | `user`, `worker`, `worker_id`, `limit`, `until`, `by`, `via` | [`partition slots`](queue.md#limit-the-slots-of-a-worker) and `POST /v1/slots` | the store, read side |
+| `worker.slots_unlimited` | `dispatcher` | `slots/<worker id>/<position>` | as `worker.slots_limited` | a person who removes a limit: [`partition slots`](queue.md#limit-the-slots-of-a-worker) or `POST /v1/slots`; a person who removes a worker with a limit: `POST /v1/workers` | the store, read side |
+| `dispatch.paused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `kind` (`new_items`; absent for everything), `reason`, `by`, `via` | [`partition pause`](queue.md) and `POST /v1/pause` | the store, the reactor, read side |
 | `dispatch.unpaused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `by`, `via` | `partition unpause` and `POST /v1/unpause` | the store, the reactor, read side |
-| `priority.changed` | `dispatcher` | `priority/<repo>/<number>/<position>` | `repo`, `number`, `old`, `new`, `by`, `via`, `reason` | [`partition priority`](running.md#priority-of-an-issue), `POST /v1/priority`, and the end of a priority at a merge or close | the store, read side |
+| `priority.changed` | `dispatcher` | `priority/<repo>/<number>/<position>` | `repo`, `number`, `old`, `new`, `by`, `via`, `reason` | [`partition priority`](queue.md#priority-of-an-issue), `POST /v1/priority`, and the end of a priority at a merge or close | the store, read side |
 | `setting.changed` | `dispatcher` | `setting/<position>` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `by` | a change of a [setting](store.md#settings) | the store, workers' settings, read side |
 
 ## Measurements and the demo
@@ -236,3 +252,4 @@ These wake no flow.
 | `demo.loaded` | `demo` | `loaded` | empty object | [the demo](running.md), once its data is in | the demo |
 | `demo.blocked` | `demo` | `blocked/<repo>#<n>` | the issue that waits for blockers | the demo | the demo |
 | `demo.intake` | `demo` | `intake/<repo>#<n>` | an issue of the [intake](read.md#intake), with its reason | the demo | the demo |
+| `demo.open_issue` | `demo` | `open/<repo>#<n>` | an open issue with its text, to hand over | the demo | the demo |

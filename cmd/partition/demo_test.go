@@ -150,6 +150,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 		t.Errorf("kinds of the findings: %v, want %v", kinds, want)
 	}
 	// One release waits for an approval, and each repository has an ended one.
+	// The state has the two newest of each.
 	// None is left to the flow, so the waiting one stays in its step.
 	releases := map[string]string{}
 	for _, r := range state.Releases {
@@ -158,7 +159,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 			t.Errorf("%s has no time of its step", r.Ref)
 		}
 	}
-	if releases[demo.Shop] != "approval released " || releases[demo.Mobile] != "failed " {
+	if releases[demo.Shop] != "approval released " || releases[demo.Mobile] != "failed stopped " {
 		t.Errorf("releases: %v", releases)
 	}
 	behind, err := s.ItemsBehind(ctx)
@@ -217,7 +218,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	server, err := dispatcher.New(dispatcher.Options{
-		Store: s, Held: intake.HeldOf, SeenProposal: intake.SeenProposal,
+		Store: s, Held: intake.HeldOf, SeenProposal: intake.SeenProposal, OpenIssues: intake,
 		Repositories: func() dispatcher.ReadRepositories { return repos.Current() },
 	})
 	if err != nil {
@@ -245,6 +246,37 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	wantIntake := []string{"acme/mobile#47 blocked", "acme/shop#115 blocked", "acme/shop#116 proposal", "acme/shop#117 no_mark"}
 	if !slices.Equal(entries, wantIntake) || len(listed.UnreadRepos) != 0 {
 		t.Errorf("intake: %v, unread %v", entries, listed.UnreadRepos)
+	}
+
+	// The open issues are those partition does not have, and the text of an
+	// issue of the intake is there to be handed over. One repository refines.
+	get := func(path string, out any) {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		request.Header.Set("Authorization", "Bearer "+token)
+		answer := httptest.NewRecorder()
+		server.Handler().ServeHTTP(answer, request)
+		if err := json.Unmarshal(answer.Body.Bytes(), out); err != nil || answer.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, answer.Code, answer.Body)
+		}
+	}
+	for repo, want := range map[string][]int{demo.Shop: {118, 119}, demo.Mobile: {48}} {
+		var open protocol.ReadOpenIssues
+		get(protocol.PathOpenIssues+"?repo="+repo, &open)
+		var numbers []int
+		for _, i := range open.Issues {
+			numbers = append(numbers, i.Number)
+		}
+		if !slices.Equal(numbers, want) || open.Refinement != (repo == demo.Shop) {
+			t.Errorf("open issues of %s: %v, refinement %t", repo, numbers, open.Refinement)
+		}
+	}
+	for _, number := range []int{116, 117, 118} {
+		var text protocol.ReadOpenIssue
+		get(fmt.Sprintf("%s?repo=%s&number=%d", protocol.PathOpenIssue, demo.Shop, number), &text)
+		if text.Title == "" || text.Body == "" {
+			t.Errorf("#%d: %+v", number, text)
+		}
 	}
 
 	// The dispatcher of the demo has no tracker and no code host; it finds
@@ -280,6 +312,27 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	}
 	if after := count(); after != before {
 		t.Errorf("a refused load added %d events", after-before)
+	}
+}
+
+// With a fixed clock the demo is loaded relative to it, not to the machine.
+func TestDemoLoadGoesByTheFixedClock(t *testing.T) {
+	config := demoConfig(t)
+	pool, _ := demoStore(t)
+	t.Setenv(demo.EnvClock, "yesterday")
+	if code, out := runDemo("load", "--config", config); code != 1 || !strings.Contains(out, demo.EnvClock) {
+		t.Errorf("no time: exit %d: %s", code, out)
+	}
+	t.Setenv(demo.EnvClock, "2026-01-15T14:00:00Z")
+	if code, out := runDemo("load", "--config", config); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	var newest time.Time
+	if err := pool.QueryRow(context.Background(), `SELECT max(created_at) FROM events`).Scan(&newest); err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 1, 15, 14, 0, 0, 0, time.UTC); !newest.Equal(want) {
+		t.Errorf("the newest event is of %s, want %s", newest.UTC(), want)
 	}
 }
 

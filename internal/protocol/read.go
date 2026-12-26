@@ -240,24 +240,39 @@ const (
 	RefusedWithdrawn = "withdrawn"
 	// RefusedSessionRuns: a session of the item still runs.
 	RefusedSessionRuns = "session_running"
+	// RefusedNoPermission: the item takes no permission for protected paths: it
+	// is merged or closed, or its repository has no list of them.
+	RefusedNoPermission = "no_permission_possible"
 	// RefusedGivenBack: it was given back and that is not taken yet.
 	RefusedGivenBack = "given_back_already"
 )
 
+// Kinds of a pause.
+const (
+	// PauseAll: nothing new starts and nothing is merged.
+	PauseAll = "all"
+	// PauseNewItems: no issue gets its first session; what was started goes on.
+	PauseNewItems = "new_items"
+)
+
 // PauseRequest asks to pause or unpause a repository, or with an empty Repo
-// the instance. Reason is that of a pause.
+// the instance. Kind, PauseAll or PauseNewItems, and Reason are those of a
+// pause; without a Kind it is PauseAll.
 type PauseRequest struct {
 	Repo   string `json:"repo,omitempty"`
+	Kind   string `json:"kind,omitempty"`
 	Reason string `json:"reason,omitempty"`
 }
 
 // PauseResponse is the answer of a pause or unpause: whether anything
 // changed, and the pauses that hold the scope now.
 type PauseResponse struct {
-	Version int         `json:"version"`
-	Repo    string      `json:"repo,omitempty"`
-	Changed bool        `json:"changed"`
-	Pauses  []ReadPause `json:"pauses"`
+	Version int    `json:"version"`
+	Repo    string `json:"repo,omitempty"`
+	Changed bool   `json:"changed"`
+	// Replaced says that a pause of everything replaced one of new items.
+	Replaced bool        `json:"replaced,omitempty"`
+	Pauses   []ReadPause `json:"pauses"`
 }
 
 // PriorityRequest asks to set the priority of an issue: high, normal or low.
@@ -408,6 +423,89 @@ type SlotsLimit struct {
 	Slots int        `json:"slots"`
 	Until *time.Time `json:"until,omitempty"`
 	By    string     `json:"by"`
+}
+
+// PathDismissTask is the write that dismisses a failed task, a POST on the web
+// listener only (docs/read.md). Its body is a DismissTaskRequest.
+const PathDismissTask = "/v1/dismiss-task"
+
+// Why a dismissal is refused, beside RefusedNoRight.
+const (
+	// RefusedNoTask: there is no such task, or the person may not see it.
+	RefusedNoTask = "no_task"
+	// RefusedNotFailed: only a failed task is dismissed.
+	RefusedNotFailed = "not_failed"
+)
+
+// DismissTaskRequest asks to dismiss a failed task; Number is that of the task.
+type DismissTaskRequest struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// DismissTaskResponse is the answer of a DismissTaskRequest. Changed is false
+// for a task that was dismissed already.
+type DismissTaskResponse struct {
+	Version int    `json:"version"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	Changed bool   `json:"changed"`
+}
+
+// DecodeDismissTask reads the body of a dismissal.
+func DecodeDismissTask(data []byte) (DismissTaskRequest, error) {
+	return decodeWrite[DismissTaskRequest]("dismiss-task.schema.json", data)
+}
+
+// ValidateDismissTaskResponse checks the answer of a dismissal.
+func ValidateDismissTaskResponse(data []byte) error {
+	_, err := check("dismiss-task-response.schema.json", data)
+	return err
+}
+
+// PathAllowedPaths takes the query parameters repo and number, and a POST an
+// AllowPathsRequest.
+const PathAllowedPaths = "/v1/allowed-paths"
+
+// AllowPathsRequest allows an issue every protected path, or takes that back.
+type AllowPathsRequest struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Allow  bool   `json:"allow"`
+	// BodySHA256 is that of the accepted text the person saw; it is not needed
+	// to take the permission back.
+	BodySHA256 string `json:"body_sha256,omitempty"`
+}
+
+// AllowedPaths is the permission of an issue to change protected paths.
+type AllowedPaths struct {
+	Version int    `json:"version"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	// MayChange says that the reader may give the permission, or take it back.
+	MayChange bool `json:"may_change"`
+	// BodySHA256 is that of the accepted text, empty without one.
+	BodySHA256 string `json:"body_sha256"`
+	Allowed    bool   `json:"allowed"`
+	// By and Since are who gave the permission that holds, and when.
+	By    string     `json:"by,omitempty"`
+	Since *time.Time `json:"since,omitempty"`
+	// Never are the paths a person merges also with the permission.
+	Never []string `json:"never"`
+	// Merged are the paths the merge changed by the permission of MergedBy.
+	Merged   []string `json:"merged"`
+	MergedBy string   `json:"merged_by,omitempty"`
+}
+
+// DecodeAllowPaths reads the body of a permission.
+func DecodeAllowPaths(data []byte) (AllowPathsRequest, error) {
+	return decodeWrite[AllowPathsRequest]("allow-paths.schema.json", data)
+}
+
+// ValidateAllowedPaths checks an answer with a permission.
+func ValidateAllowedPaths(data []byte) error {
+	_, err := check("allowed-paths.schema.json", data)
+	return err
 }
 
 // GiveBackRequest asks to give a handed-over item back.
@@ -564,10 +662,14 @@ const WorkerSilentAfter = 2 * time.Minute
 // Why no worker takes a waiting job: the reason of a ReadWaitingJob, the first
 // that applies.
 const (
-	WaitPaused           = "paused"
-	WaitCostLimit        = "daily_cost_limit"
-	WaitUserDisabled     = "user_disabled"
-	WaitNotGranted       = "not_granted"
+	WaitPaused       = "paused"
+	WaitCostLimit    = "daily_cost_limit"
+	WaitUserDisabled = "user_disabled"
+	WaitNotGranted   = "not_granted"
+	// WaitOpenItemsLimit: its repository has as many items in work as its limit,
+	// and no session of the item was started yet. It comes before what the
+	// workers say.
+	WaitOpenItemsLimit   = "open_items_limit"
 	WaitNoWorker         = "no_worker"
 	WaitNoWorkerSeen     = "no_worker_seen"
 	WaitNoWorkerWithTags = "no_worker_with_tags"
@@ -598,6 +700,33 @@ type ReadUnreadableRepo struct {
 	Since time.Time `json:"since"`
 }
 
+// The reasons an item holds up released issues of an idle instance.
+const (
+	HolderHandedOver  = "handed_over"
+	HolderNotReleased = "not_released"
+	HolderMergedOpen  = "merged_open"
+)
+
+// ReadIdle is the idle time of the instance that has not ended.
+type ReadIdle struct {
+	Since time.Time `json:"since"`
+	// Holders are the items that hold up released issues, those that hold up
+	// the most first.
+	Holders []ReadIdleHolder `json:"holders"`
+}
+
+// ReadIdleHolder is an item that waits for a person, or a blocker.
+type ReadIdleHolder struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	// Title is empty when the dispatcher does not know it.
+	Title  string `json:"title,omitempty"`
+	Reason string `json:"reason"`
+	// Holds is the number of released issues it holds up, over any number of
+	// steps; 0 for a handed-over item nothing else waits for.
+	Holds int `json:"holds"`
+}
+
 // ReadState is the answer of GET /v1/state.
 type ReadState struct {
 	Version  int       `json:"version"`
@@ -621,6 +750,8 @@ type ReadState struct {
 	Pauses []ReadPause `json:"pauses,omitzero"`
 	// CostLimit is nil without a limit for the cost of a day.
 	CostLimit *ReadCostLimit `json:"cost_limit,omitempty"`
+	// Idle is nil while the instance is not idle.
+	Idle *ReadIdle `json:"idle,omitempty"`
 	// Tasks are no items, and their sessions are not in WaitingJobs and
 	// Leases (ADR 0006). A dispatcher of an older release sends none.
 	Tasks []ReadTask `json:"tasks,omitzero"`
@@ -775,7 +906,10 @@ type ReadCostLimit struct {
 // ReadPause is a pause: no new work starts in its scope.
 type ReadPause struct {
 	// Repo is the paused repository, empty for the instance.
-	Repo   string    `json:"repo,omitempty"`
+	Repo string `json:"repo,omitempty"`
+	// Kind is PauseNewItems, or empty for a pause of everything, which is all a
+	// dispatcher of an older release has.
+	Kind   string    `json:"kind,omitempty"`
 	Reason string    `json:"reason,omitempty"`
 	By     string    `json:"by"`
 	Since  time.Time `json:"since"`
@@ -805,7 +939,28 @@ type ReadTask struct {
 	// log names as written by it; absent without one, which also holds for the
 	// kinds the log names none for. A dispatcher of an older release sends none.
 	Wrote []ReadWritten `json:"wrote,omitempty"`
+	// OvertakenBy, DismissedBy and Settled are of a failed task only; with any
+	// of them it asks nothing of a person anymore. OvertakenBy is the newest
+	// newer task for the same work, DismissedBy the person who dismissed it,
+	// and Settled, of a sync task, what became of its release pull request.
+	OvertakenBy int    `json:"overtaken_by,omitempty"`
+	DismissedBy string `json:"dismissed_by,omitempty"`
+	Settled     string `json:"settled,omitempty"`
 }
+
+// AsksPerson reports whether a failed task still asks something of a person
+// (docs/flow.md, "Failed tasks").
+func (t ReadTask) AsksPerson() bool {
+	return t.Step == "failed" && t.OvertakenBy == 0 && t.DismissedBy == "" && t.Settled == ""
+}
+
+// The values of ReadTask.Settled: the release pull request of the task is
+// merged or closed, or no longer conflicts.
+const (
+	SettledPullMerged = "pull_merged"
+	SettledPullClosed = "pull_closed"
+	SettledPullClean  = "pull_clean"
+)
 
 // The types of a ReadWritten.
 const (
@@ -967,6 +1122,11 @@ type ReadItem struct {
 	// its repository; absent for every other item. A dispatcher of an older
 	// release does not send it.
 	WaitsForRedBase bool `json:"waits_for_red_base,omitempty"`
+	// WaitsForBlockers are the open blockers, each as owner/repo#n, of a
+	// handed-over item whose issue is released again and waits only for them:
+	// nobody has to do anything, and blocked_issues lists it too. Absent for
+	// every other item, and not sent by a dispatcher of an older release.
+	WaitsForBlockers []string `json:"waits_for_blockers,omitempty"`
 }
 
 // ReadFlow is the flow an item runs on.
@@ -1082,7 +1242,8 @@ type ReadTotals struct {
 
 // ReadReport is the answer of GET /v1/report: the quality and disturbance
 // figures of the period since until, without until, the rates derived from
-// them and its items, of what the reader may see. It has no text of a finding
+// them, its items and the releases that ended in it, of what the reader may
+// see. It has no text of a finding
 // and no reason of a handover.
 type ReadReport struct {
 	Version int       `json:"version"`
@@ -1111,6 +1272,40 @@ type ReadReport struct {
 	FlakyChecks                []ReadReportFlaky `json:"flaky_checks"`
 	Rates                      ReadReportRates   `json:"rates"`
 	Items                      []ReadReportItem  `json:"items"`
+	// ReleaseFigures are of the releases that ended in the period, Releases
+	// those releases, the newest first. A dispatcher of an older version sends
+	// neither.
+	ReleaseFigures ReadReleaseFigures  `json:"release_figures"`
+	Releases       []ReadReportRelease `json:"releases"`
+}
+
+// ReadReleaseFigures count the releases that ended in the period.
+type ReadReleaseFigures struct {
+	Released int `json:"released"`
+	Failed   int `json:"failed"`
+	Stopped  int `json:"stopped"`
+	Empty    int `json:"empty"`
+	// SuccessRate is Released by Released, Failed and Stopped; null without
+	// one of these.
+	SuccessRate *float64 `json:"success_rate"`
+	// MedianLeadSeconds is from the request to the release of the released
+	// ones; null without one.
+	MedianLeadSeconds *int64 `json:"median_lead_seconds"`
+}
+
+// ReadReportRelease is a release that ended in the period.
+type ReadReportRelease struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	// Step is how it ended.
+	Step string `json:"step"`
+	// Version is the one the release run published, empty where none is known.
+	Version         string    `json:"version,omitempty"`
+	RequestedAt     time.Time `json:"requested_at"`
+	EndedAt         time.Time `json:"ended_at"`
+	DurationSeconds int64     `json:"duration_seconds"`
+	// URL is that of the release on GitHub, absent without one.
+	URL string `json:"url,omitempty"`
 }
 
 // ReadReportBug is a bug issue that counts, with the issue it names as its
@@ -1187,6 +1382,15 @@ type ReadReportItem struct {
 	CostUSD             *float64 `json:"cost_usd"`
 	SessionsWithoutCost int      `json:"sessions_without_cost"`
 	ReviewRounds        int      `json:"review_rounds"`
+	// MergedAt is when the item was merged, by partition or by hand, for a
+	// merge the period counts; null otherwise.
+	MergedAt *time.Time `json:"merged_at"`
+	// HandedOverAt are the times of the handovers in the period.
+	HandedOverAt []time.Time `json:"handed_over_at"`
+	// Reverted says that a merge of the item was taken back in the period.
+	Reverted    bool `json:"reverted"`
+	Conflicts   int  `json:"conflicts"`
+	LeaseLosses int  `json:"lease_losses"`
 }
 
 // ValidateReadReport checks the report of a period against its schema.

@@ -192,10 +192,13 @@ func TestThePathsOfAPullRequestCountARenamedFileWithBoth(t *testing.T) {
 		file("renamed", "docs/a.go", "internal/a.go", sha1), file("copied", "b.go", "a.go", sha1),
 	})
 	c := newAppClient(t, f)
-	got, why, err := c.PullFiles(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: 4})
+	got, gone, why, err := c.PullFiles(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: 4})
 	want := []string{"go.mod", "old.go", "docs/a.go", "internal/a.go", "b.go"}
 	if err != nil || why != "" || !slices.Equal(got, want) {
 		t.Errorf("paths %q, reason %q, %v; want %q", got, why, err, want)
+	}
+	if want := []string{"old.go", "internal/a.go"}; !slices.Equal(gone, want) {
+		t.Errorf("taken away %q, want %q", gone, want)
 	}
 }
 
@@ -204,7 +207,8 @@ func TestAListOfFilesThatIsNotWholeIsNoList(t *testing.T) {
 	files(f, []m{file("modified", "go.mod", "", sha1)})
 	c := newAppClient(t, f)
 	ask := func(head string, changed int) ([]string, string, error) {
-		return c.PullFiles(context.Background(), repo, 12, events.PullState{Head: head, ChangedFiles: changed})
+		files, _, why, err := c.PullFiles(context.Background(), repo, 12, events.PullState{Head: head, ChangedFiles: changed})
+		return files, why, err
 	}
 	if got, why, err := ask(sha1, maxFiles+1); err != nil || got != nil || !strings.Contains(why, "lists only 3000") {
 		t.Errorf("cut off: %q, %q, %v", got, why, err)
@@ -219,7 +223,7 @@ func TestAListOfFilesThatIsNotWholeIsNoList(t *testing.T) {
 		w.WriteHeader(http.StatusBadGateway)
 		return true
 	}
-	if got, _, err := newAppClient(t, f).PullFiles(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: 1}); err == nil || got != nil {
+	if got, _, _, err := newAppClient(t, f).PullFiles(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: 1}); err == nil || got != nil {
 		t.Errorf("unreadable: %q, %v", got, err)
 	}
 }

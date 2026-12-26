@@ -2,9 +2,12 @@ package deploy
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -52,7 +55,8 @@ const pageState = `(() => {
 })()`
 
 // waitFor waits until the page is ready, two frames after it, and says what
-// error it shows instead.
+// error it shows instead. Its error names the requests of the browser first and
+// ends with the cause, which the end of the output of a run is to show.
 func waitFor(b *browsertest.Browser, data string, within time.Duration) error {
 	deadline := time.Now().Add(within)
 	for ready := 0; ; time.Sleep(50 * time.Millisecond) {
@@ -67,12 +71,12 @@ func waitFor(b *browsertest.Browser, data string, within time.Duration) error {
 			}
 			continue
 		case err == nil && text != "":
-			return fmt.Errorf("the page shows an %s", text)
+			return fmt.Errorf("%s\nthe page shows an %s", b.Requests(), text)
 		}
 		ready = 0
 		if time.Now().After(deadline) {
-			page, _ := b.Evaluate(`location.href + '\n' + document.body.innerText.slice(0, 2000)`)
-			return fmt.Errorf("not ready after %s (%v)\n%v", within, err, page)
+			page := b.Page()
+			return fmt.Errorf("%s\n%v\nnot ready after %s (%v)", b.Requests(), page, within, err)
 		}
 	}
 }
@@ -83,8 +87,29 @@ const fullHeight = `Math.ceil(Math.max(document.documentElement.scrollHeight,
 		.filter((n) => ['auto', 'scroll'].includes(getComputedStyle(n).overflowY) && n.clientHeight > 0)
 		.map((n) => innerHeight + n.scrollHeight - n.clientHeight)))`
 
-// What the pictures are taken with, so that dates, numbers and the day are the
-// same on every machine.
+// emptyInstance makes the page of the address ?empty=1 that of an instance that
+// is new: the demo is filled, so the state and the settings it reads are emptied
+// in the browser.
+const emptyInstance = `(() => {
+	const fetch = window.fetch;
+	window.fetch = async (input, init) => {
+		// Asked at the read: a sign-in loads the page under another address first.
+		const emptied = new URLSearchParams(location.search).has('empty');
+		const response = await fetch.call(window, input, init);
+		const path = new URL(input instanceof Request ? input.url : input, location.href).pathname;
+		if (!emptied || !response.ok || (init?.method ?? 'GET') !== 'GET' || (path !== '/v1/state' && path !== '/v1/settings')) return response;
+		const body = await response.json();
+		const empty = path === '/v1/settings' ? { version: body.version, settings: [] } : {
+			version: body.version, position: body.position, read_at: body.read_at,
+			dispatcher_version: body.dispatcher_version,
+			workers: [], items: [], waiting_jobs: [], leases: [],
+		};
+		return new Response(JSON.stringify(empty), { status: response.status, headers: { 'Content-Type': 'application/json' } });
+	};
+})()`
+
+// What the pictures are taken with, so that the fields of the browser and the
+// day are the same on every machine.
 const (
 	pictureLocale = "en-US"
 	pictureZone   = "UTC"
@@ -98,7 +123,8 @@ func fixLocale(t *testing.T, b *browsertest.Browser) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The app formats by navigator.languages, which follows the accepted language.
+	// What the browser writes itself follows the accepted language, such as the field for a date
+	// and time, and so does the regional format of the app, which is Automatic in a fresh browser.
 	b.Call("Network.setUserAgentOverride", map[string]any{"userAgent": agent, "acceptLanguage": pictureLocale})
 	b.Call("Emulation.setLocaleOverride", map[string]any{"locale": pictureLocale})
 	b.Call("Emulation.setTimezoneOverride", map[string]any{"timezoneId": pictureZone})
@@ -109,51 +135,6 @@ func viewport(b *browsertest.Browser, width, height int) {
 		"width": width, "height": height, "deviceScaleFactor": pictureScale, "mobile": false})
 }
 
-// What says that a page shows its data.
-const (
-	roomData   = `document.querySelectorAll('app-rows li > a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
-	boardData  = `document.querySelectorAll('app-board a').length > 0`
-	itemsData  = `document.querySelectorAll('app-items-page [data-item]').length > 3`
-	itemData   = `document.querySelectorAll('app-item [data-entry]').length > 3`
-	intakeData = `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`
-	// The diagram is behind a tab, which is opened as soon as it is there.
-	flowData = `(document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null || (document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`
-	// The commands come with the state, the repository without an open release with the settings.
-	releasesData = `document.querySelectorAll('app-releases-page [data-repo]').length === 2 && document.querySelector('app-releases-page .command') !== null`
-	// The diagram is drawn and a route is named once the flows are read.
-	flowsData = `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null && document.querySelector('app-flow-page .route') !== null`
-	// The link to the settings comes with the answer of who is signed in.
-	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
-	tasksData   = `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`
-	// The sections of the report and the charts are read apart.
-	dashboardData       = `document.querySelectorAll('app-dashboard-page hx-stat-card').length > 3 && document.querySelectorAll('app-dashboard-page app-figure-section').length === 2 && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
-	settingsWorkersData = `document.querySelector('app-settings-page app-worker-table tbody tr') !== null`
-)
-
-// picturePages are the pages scripts/screenshots.sh takes; it names them too. A
-// narrow page is also taken at narrowWidth.
-var picturePages = []struct {
-	name, path, data string
-	narrow           bool
-}{
-	{"control-room", "/", roomData, true},
-	{"board", "/board", boardData, true},
-	{"items", "/items", itemsData, true},
-	{"releases", "/releases", releasesData, true},
-	{"intake", "/intake", intakeData, true},
-	{"flows", "/flows/default", flowsData, true},
-	{"workers", "/workers", workersData, true},
-	{"tasks", "/tasks", tasksData, true},
-	{"dashboard", "/dashboard", dashboardData, true},
-	{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, false},
-	{"settings-workers", "/settings/all-workers", settingsWorkersData, true},
-	{"settings-worker", "/settings/workers/demo/atlas/schedule", `document.querySelector('app-worker-slots .heartbeat app-ago') !== null`, true},
-	{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`, true},
-	{"item-flow", "/items/acme/mobile/44", itemData + " && " + flowData, false},
-	{"item-merged-by-person", "/items/acme/shop/103",
-		itemData + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`, false},
-}
-
 // picture is one file to take.
 type picture struct {
 	file, path, data, theme string
@@ -161,10 +142,10 @@ type picture struct {
 }
 
 // picturesOf lists the pictures of the named pages, of all pages without a name:
-// each theme and width a page has, a theme after the other.
+// each theme and width, a theme after the other.
 func picturesOf(names []string) ([]picture, error) {
 	known := map[string]bool{}
-	for _, p := range picturePages {
+	for _, p := range picturePages() {
 		known[p.name] = true
 	}
 	for _, name := range names {
@@ -174,14 +155,12 @@ func picturesOf(names []string) ([]picture, error) {
 	}
 	var pictures []picture
 	for _, theme := range []string{"light", "dark"} {
-		for _, p := range picturePages {
+		for _, p := range picturePages() {
 			if len(names) > 0 && !slices.Contains(names, p.name) {
 				continue
 			}
-			pictures = append(pictures, picture{p.name + "-" + theme + ".png", p.path, p.data, theme, pictureWidth})
-			if p.narrow {
-				pictures = append(pictures, picture{p.name + "-narrow-" + theme + ".png", p.path, p.data, theme, narrowWidth})
-			}
+			pictures = append(pictures, picture{p.name + "-" + theme + ".png", p.path, p.data, theme, pictureWidth},
+				picture{p.name + "-narrow-" + theme + ".png", p.path, p.data, theme, narrowWidth})
 		}
 	}
 	return pictures, nil
@@ -198,13 +177,18 @@ func TestTakeScreenshots(t *testing.T) {
 	if chrome == "" || dir == "" {
 		t.Fatal("no Chrome or no directory for the pictures")
 	}
+	clock, err := time.Parse(time.RFC3339, os.Getenv("PARTITION_PICTURES_CLOCK"))
+	if err != nil {
+		t.Fatalf("PARTITION_PICTURES_CLOCK: %v", err)
+	}
 	pictures, err := picturesOf(strings.Fields(os.Getenv("PARTITION_PICTURES_PAGES")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := browsertest.Start(t, chrome)
+	b := browsertest.StartFor(t, chrome, 25*time.Minute)
 	b.Call("Page.enable", map[string]any{})
 	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": countRequests})
+	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": emptyInstance})
 	b.Call("Emulation.setScrollbarsHidden", map[string]any{"hidden": true})
 	viewport(b, pictureWidth, pictureHeight)
 	fixLocale(t, b)
@@ -213,16 +197,17 @@ func TestTakeScreenshots(t *testing.T) {
 	if err := waitFor(b, roomData, time.Minute); err != nil {
 		t.Fatal(err)
 	}
+	fixClock(b, clock)
 	for _, p := range pictures {
 		b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []any{
 			map[string]any{"name": "prefers-color-scheme", "value": p.theme}}})
 		viewport(b, p.width, pictureHeight)
 		b.Call("Page.navigate", map[string]any{"url": address + p.path})
 		// The page before is gone once the address and a new count are there.
-		b.Until(p.file, fmt.Sprintf(`location.pathname === '%s' && window.__pending !== undefined && document.readyState === 'complete'`, p.path), time.Minute)
+		b.Until(p.file, fmt.Sprintf(`location.pathname + location.search === '%s' && window.__pending !== undefined && document.readyState === 'complete'`, p.path), time.Minute)
 		data := fmt.Sprintf(`document.documentElement.classList.contains('app-dark') === %t && %s`, p.theme == "dark", p.data)
 		if err := waitFor(b, data, time.Minute); err != nil {
-			t.Fatalf("%s: %v", p.file, err)
+			t.Fatalf("%v\n%s: no picture", err, p.file)
 		}
 		height, err := b.Evaluate(fullHeight)
 		if err != nil {
@@ -231,7 +216,7 @@ func TestTakeScreenshots(t *testing.T) {
 		if full, ok := height.(float64); ok && int(full) > pictureHeight {
 			viewport(b, p.width, int(full))
 			if err := waitFor(b, data, time.Minute); err != nil {
-				t.Fatalf("%s: %v", p.file, err)
+				t.Fatalf("%v\n%s: no picture", err, p.file)
 			}
 		}
 		shot, err := shrink(b.Capture())
@@ -245,6 +230,27 @@ func TestTakeScreenshots(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// fixClock gives the pages loaded from now on, from their first read of the API
+// on, a clock that starts at the time and goes on, so that what moves on a page
+// still ends. Until then the clock is that of the machine: a page signs in anew
+// when it loads, and the sign-in refuses a token of another time.
+func fixClock(b *browsertest.Browser, at time.Time) {
+	source := fmt.Sprintf(`(() => {
+		const Real = Date, start = %d;
+		const now = () => start + Math.floor(performance.now());
+		class Fixed extends Real {
+			constructor(...args) { if (args.length) super(...args); else super(now()); }
+			static now() { return now(); }
+		}
+		const fetch = window.fetch;
+		window.fetch = (...args) => {
+			if (String(args[0]?.url ?? args[0]).includes('/v1/')) window.Date = Fixed;
+			return fetch.apply(window, args);
+		};
+	})()`, at.UnixMilli())
+	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": source})
 }
 
 // The pictures do not change with the locale and time zone of the machine.
@@ -305,4 +311,72 @@ func TestPictureWaitsForDataAndRefusesAnError(t *testing.T) {
 			t.Errorf("%s: %v", body, err)
 		}
 	}
+}
+
+// The error of a wait holds the failed and the open requests of the browser
+// with their times, and no query.
+func TestAFailedWaitNamesTheRequests(t *testing.T) {
+	released := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/open":
+			<-released
+		case "/lost":
+			// The connection ends without an answer.
+			panic(http.ErrAbortHandler)
+		case "/bad":
+			w.WriteHeader(http.StatusBadGateway)
+		default:
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<body><p>here</p></body>`)
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(released) })
+	b := browsertest.Start(t, browsertest.Chrome(t))
+	b.Call("Page.navigate", map[string]any{"url": server.URL + "/?code=hunter2"})
+	b.Until("the page", `document.readyState === 'complete' && document.querySelector('p') !== null`, time.Minute)
+	b.Eval(`window.__pending = 0; fetch('/open?token=hunter3'); void 0`)
+	if _, err := b.Await(`Promise.allSettled([fetch('/lost?token=hunter4'), fetch('/bad?token=hunter5')]).then(() => true)`); err != nil {
+		t.Fatal(err)
+	}
+	check := func(cause string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatalf("%s: no error", cause)
+		}
+		got := err.Error()
+		at := `\n\d\d:\d\d:\d\d\.\d{3} GET ` + regexp.QuoteMeta(server.URL)
+		for _, want := range []string{at + `/open: no answer for `, at + `/lost: net::ERR_\w+`, at + `/bad: HTTP 502`, cause + `[^\n]*$`} {
+			if !regexp.MustCompile(want).MatchString(got) {
+				t.Errorf("no %s in %s", want, got)
+			}
+		}
+		if strings.Contains(got, "hunter") {
+			t.Errorf("a secret: %s", got)
+		}
+	}
+	check("not ready after ", waitFor(b, `false`, 200*time.Millisecond))
+	b.Eval(`document.body.innerHTML = '<app-gate><h1>The dispatcher cannot be reached</h1></app-gate>'`)
+	check("the page shows an error: The dispatcher cannot be reached", waitFor(b, `false`, time.Minute))
+}
+
+// A page goes by the clock of the machine until it reads the API, and then by
+// one that starts at the fixed time, goes on, and leaves a given time alone.
+func TestPicturesHaveAFixedClock(t *testing.T) {
+	b := browsertest.Start(t, browsertest.Chrome(t))
+	b.Call("Page.enable", map[string]any{})
+	at := time.Date(2026, 1, 15, 14, 0, 0, 0, time.UTC)
+	fixClock(b, at)
+	b.Call("Page.navigate", map[string]any{"url": "data:text/html,<body>clock</body>"})
+	b.Until("the page", `document.readyState === 'complete' && document.body.innerText === 'clock'`, time.Minute)
+	machine := fmt.Sprintf(`Math.abs(Date.now() - %d) < 3600000`, time.Now().UnixMilli())
+	b.Expect("the clock of the machine before a read", machine)
+	b.Eval(`fetch('data:text/plain,/config.json')`)
+	b.Expect("the clock of the machine after another read", machine)
+	b.Eval(`fetch('data:text/plain,/v1/state')`)
+	b.Expect("the clock starts at the time", fmt.Sprintf(`[Date.now(), new Date().getTime()].every((t) => t >= %d && t < %d)`,
+		at.UnixMilli(), at.Add(time.Minute).UnixMilli()))
+	b.Until("the clock goes on", fmt.Sprintf(`Date.now() > %d`, at.UnixMilli()+100), time.Minute)
+	b.Expect("a given time stays", `new Date(0).getTime() === 0 && Date.parse('1970-01-01T00:00:01Z') === 1000`)
 }

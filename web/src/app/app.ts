@@ -1,11 +1,13 @@
 import {
   afterEveryRender,
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   effect,
   ElementRef,
   inject,
+  Injector,
   TemplateRef,
   viewChild,
 } from '@angular/core';
@@ -31,6 +33,7 @@ import { PageLoad } from './page-load';
 import { Palette } from './palette/palette';
 import { pages } from './palette/pages';
 import { PageTitle } from './page-title';
+import { Trail } from './trail';
 import { needsYou } from './room/needs';
 import { injectNow, injectRepoFilter } from './room/page';
 import { relative } from './room/time';
@@ -41,10 +44,10 @@ import { relative } from './room/time';
  */
 const CONTROL_ROOM = 'control-room';
 
-/** The frame: navigation, top bar, status bar. The pages render in its router outlet, once there is a state. */
+/** The frame: navigation, top bar with the breadcrumb, status bar. The pages render in its router outlet, once there is a state. */
 @Component({
   selector: 'app-root',
-  imports: [Account, Gate, HxKbd, HxPopover, HxStatusItem, HxWebLayout, PageLoad, Palette],
+  imports: [Account, Gate, HxKbd, HxPopover, HxStatusItem, HxWebLayout, PageLoad, Palette, Trail],
   host: { '[class.stale]': 'lost()' },
   styles: `
     /* While the connection is lost, what a page shows is old: the content panel says and frames it. */
@@ -61,40 +64,48 @@ const CONTROL_ROOM = 'control-room';
       color: var(--h-text-color);
       font-weight: 600;
     }
-    /* The filter of the navigation finds nothing but its own entries: the search of the app, in the
-       top bar, takes its place. */
+    /* The search of the app takes the place of the filter of the navigation, which only finds its
+       own entries. */
     :host ::ng-deep .helix-nav-rail-search {
       display: none;
     }
     .search {
-      position: relative;
-      display: inline-flex;
+      flex: 0 0 auto;
+      display: flex;
       align-items: center;
-      justify-content: center;
       gap: var(--h-space-2);
-      min-width: 2rem;
-      height: 2rem;
+      height: var(--helix-control-height, 32px);
+      margin: var(--h-space-3) var(--h-space-2) 0;
       padding: 0 var(--h-space-2);
-      color: inherit;
+      color: var(--helix-nav-text-muted);
       font: inherit;
-      background: transparent;
-      border: 1px solid var(--h-content-border-color);
-      border-radius: var(--h-border-radius-md);
+      text-align: left;
+      background: var(--h-inputtext-background);
+      border: 1px solid var(--h-inputtext-border-color);
+      border-radius: var(--h-inputtext-border-radius);
       cursor: pointer;
     }
-    @media (width < 600px) {
-      .search hx-kbd {
-        display: none;
-      }
-      /* Out of sight, but still the name of the button. */
-      .search span {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-      }
+    .search:focus-visible {
+      outline: 2px solid var(--h-primary-color);
+      outline-offset: 2px;
+    }
+    .search span {
+      flex: 1;
+    }
+    .search.collapsed {
+      justify-content: center;
+    }
+    /* Out of sight, but still the name of the button. */
+    .search.collapsed span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .search.collapsed hx-kbd {
+      display: none;
     }
     /* One line does not hold the state, the version and a warning on a narrow window: two do. */
     @media (width < 600px) {
@@ -107,10 +118,13 @@ const CONTROL_ROOM = 'control-room';
         align-content: center;
       }
     }
-    /* A page names itself once, in its header: the top bar does not repeat it. A page without a
-       header of its own, such as the settings, keeps the name there. */
-    :host:has(hx-page-header:not(.layout-topbar-title)) ::ng-deep .layout-topbar-title {
+    /* The breadcrumb stands at the left of the top bar, in place of a title of the page. */
+    :host ::ng-deep .layout-topbar-title {
       display: none;
+    }
+    :host ::ng-deep .layout-topbar-zone-start {
+      flex: 1;
+      margin-left: 0;
     }
     /* The filters and actions of a page, at the right of its header. */
     :host ::ng-deep .hx-page-header-actions:has(.page-actions) {
@@ -165,19 +179,7 @@ const CONTROL_ROOM = 'control-room';
         Connection lost
       }
     </span>
-    <ng-template #search>
-      <button
-        type="button"
-        class="search"
-        aria-haspopup="dialog"
-        [attr.aria-keyshortcuts]="searchShortcut.aria"
-        (click)="palette()?.open()"
-      >
-        <i class="pi pi-search" aria-hidden="true"></i>
-        <span>Search</span>
-        <hx-kbd size="sm" [keys]="searchShortcut.keys" aria-hidden="true" />
-      </button>
-    </ng-template>
+    <ng-template #trail><app-trail /></ng-template>
     <ng-template #connection>{{ connectionWords() }}</ng-template>
     <ng-template #person>
       <span role="status">
@@ -227,6 +229,21 @@ const CONTROL_ROOM = 'control-room';
           }
         </ng-container>
       </hx-web-layout>
+      <!-- The navigation of Helix has no place for it: it is moved to its top after a render. -->
+      <button
+        #navSearch
+        type="button"
+        class="search"
+        [class.collapsed]="navigation.isCollapsed()"
+        aria-haspopup="dialog"
+        [attr.aria-keyshortcuts]="searchShortcut.aria"
+        [title]="navigation.isCollapsed() ? 'Search' : ''"
+        (click)="search()"
+      >
+        <i class="pi pi-search" aria-hidden="true"></i>
+        <span>Search</span>
+        <hx-kbd size="sm" [keys]="searchShortcut.keys" aria-hidden="true" />
+      </button>
       <app-palette />
     } @else {
       <app-gate />
@@ -242,7 +259,11 @@ export class App {
   private readonly window = inject(DOCUMENT).defaultView;
   protected readonly store = inject(StateStore);
   private readonly person = viewChild.required<TemplateRef<unknown>>('person');
-  private readonly search = viewChild.required<TemplateRef<unknown>>('search');
+  private readonly trail = viewChild.required<TemplateRef<unknown>>('trail');
+  private readonly navSearch = viewChild<ElementRef<HTMLButtonElement>>('navSearch');
+  protected readonly navigation = inject(HxNavigationState);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly palette = viewChild(Palette);
   protected readonly searchShortcut = hxShortcut('Mod+K');
   private readonly connectionNote = viewChild.required<TemplateRef<unknown>>('connection');
@@ -296,40 +317,74 @@ export class App {
       detail: found.map((w, i) => `${names[i]}: ${w.version ?? 'unknown'}`).join(', '),
     };
   });
-  /** The pages of the app, and "Help" unless the links into the documentation are off. */
+  /**
+   * The pages of the app in their sections, and "Help" with the checklist of the first steps and,
+   * unless the links into the documentation are off, the documentation. A group without a section
+   * cannot be closed: "Control room" on top, "Help" and "Settings" at the end.
+   */
   protected readonly navGroups = computed<HxNavGroup[]>(() => {
     const help = this.docs.url();
-    return [
-      {
-        items: [
-          ...pages.map(({ label, icon, url }) => ({
-            label,
-            icon,
-            path: url === '/' ? CONTROL_ROOM : url.slice(1),
-            routerLink: url,
-          })),
-          // It is no page of the app: the frame has no link for it, so a command opens it.
-          ...(help
-            ? [
-                {
-                  label: 'Help',
-                  icon: 'pi pi-question-circle',
-                  path: 'help',
-                  command: () => void this.window?.open(help, '_blank', 'noopener'),
-                },
-              ]
-            : []),
-        ],
-      },
-    ];
+    const groups: HxNavGroup[] = [];
+    for (const { label, icon, url, section } of pages) {
+      let group = groups.at(-1);
+      if (!group || (group.section ?? '') !== section) {
+        group = { ...(section ? { section } : {}), items: [] };
+        groups.push(group);
+      }
+      group.items.push({
+        label,
+        icon,
+        path: url === '/' ? CONTROL_ROOM : url.slice(1),
+        routerLink: url,
+      });
+    }
+    groups.splice(-1, 0, {
+      items: [
+        {
+          label: 'Help',
+          icon: 'pi pi-question-circle',
+          path: 'help',
+          items: [
+            // It is no page of the app: the frame has no link for it, so a command opens it.
+            ...(help
+              ? [
+                  {
+                    label: 'Documentation',
+                    icon: 'pi pi-book',
+                    path: 'help/documentation',
+                    command: () => void this.window?.open(help, '_blank', 'noopener'),
+                  },
+                ]
+              : []),
+            {
+              label: 'First steps',
+              icon: 'pi pi-flag',
+              path: 'first-steps',
+              routerLink: '/first-steps',
+            },
+          ],
+        },
+      ],
+    });
+    return groups;
   });
   protected readonly topbarActions = computed<HxTopbarActionConfig[]>(() => [
-    { action: { id: 'search', template: this.search() } },
+    { action: { id: 'trail', template: this.trail() }, position: 'start' },
     { action: 'darkMode' },
     { action: { id: 'person', template: this.person() } },
   ]);
+  /** Opens the palette from the navigation, which in a narrow window is a drawer over the page. */
+  protected search(): void {
+    if (this.navigation.mobileMenuActive()) {
+      this.navigation.closeMobileMenu();
+      // The palette gives the focus back to what had it, and the drawer is out of sight.
+      this.host.querySelector<HTMLElement>('.layout-menu-button')?.focus();
+    }
+    // Once the page is no longer inert, its controls can be found.
+    afterNextRender(() => this.palette()?.open(), { injector: this.injector });
+  }
   /**
-   * Enter on an entry of the navigation without a route, such as "Help": it has no `href`, so the
+   * Enter on an entry of the navigation without a route, such as "Documentation": it has no `href`, so the
    * browser does not click it, and the frame handles Enter only for an entry with entries below.
    */
   protected activate(event: Event): void {
@@ -351,8 +406,13 @@ export class App {
   constructor() {
     // The dark mode button of Helix 23 has an icon alone and no input for its name. It is drawn
     // anew when the width changes, so it is named after every render.
-    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const host = this.host;
     afterEveryRender(() => {
+      const nav = host.querySelector('.helix-nav-rail-nav');
+      const search = this.navSearch()?.nativeElement;
+      if (nav && search && search.nextElementSibling !== nav) {
+        nav.before(search);
+      }
       const button = host.querySelector('hx-dark-mode-action button');
       button?.setAttribute('aria-label', 'Toggle dark mode');
       button?.setAttribute('title', 'Toggle dark mode');
@@ -364,7 +424,7 @@ export class App {
     // below an entry. The start page and the page of an item, which belongs to the control room,
     // are marked as that: `/items` alone is the entry of the list. They have no such
     // start: they are stored as the control room. An effect runs after the frame stored the URL.
-    const navigation = inject(HxNavigationState);
+    const navigation = this.navigation;
     effect(() => {
       const path = navigation.activePath();
       if (path !== null && /^\/?($|[?#;]|items\/)/.test(path)) {

@@ -181,7 +181,10 @@ services:
       - --config=/demo/config/partition.yaml
       - --account-file=/demo/state/account
       - --since-midnight=${PARTITION_DEMO_SINCE_MIDNIGHT:-24h}
-    environment: *database
+    # PARTITION_DEMO_CLOCK fixes the clock of the demo, for its pictures.
+    environment: &demo
+      <<: *database
+      PARTITION_DEMO_CLOCK: ${PARTITION_DEMO_CLOCK:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -210,7 +213,7 @@ services:
       - --web-listen=dispatcher:8446
       - --web-cert=/demo/tls/dispatcher.crt
       - --web-key=/demo/tls/dispatcher.key
-    environment: *database
+    environment: *demo
     depends_on:
       load:
         condition: service_completed_successfully

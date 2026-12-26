@@ -307,6 +307,29 @@ func TestAnIssueLeavesTheList(t *testing.T) {
 	}
 }
 
+// The dispatcher takes an issue that left the list, and is not accepted, for
+// one that waits no longer only for blockers.
+func TestAnAcceptedIssueLeavesTheListOnlyAfterItsAcceptance(t *testing.T) {
+	f := newFake(t)
+	f.blockedIssue7(body7)
+	s, log := newSource(t, f)
+	reconcile(t, s)
+
+	f.set(blockedByURI, []m{})
+	log.fail = true
+	if err := s.ObserveItem(context.Background(), ViaWebhook, repo, 7); err == nil {
+		t.Fatal("the acceptance was appended")
+	}
+	equal(t, listedRefs(s), wantBlocked)
+
+	log.fail = false
+	if err := s.ObserveItem(context.Background(), ViaWebhook, repo, 7); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, listedRefs(s))
+	equal(t, log.keys(), accepted(hash7))
+}
+
 func TestAWebhookTakesAClosedIssueOffTheList(t *testing.T) {
 	f := newFake(t)
 	f.blockedIssue7(body7)

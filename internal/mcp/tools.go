@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -57,8 +58,8 @@ func (s *Server) allTools() []tool {
 	repo := text("only of this repository, as owner/repo")
 	return []tool{
 		newTool("state", "What needs a person, runs and waits",
-			"What needs a person (handed-over items, releases and failed tasks), what runs and what waits, each with the "+
-				"reason where one is recorded, also the issues blocked by others, the repositories that cannot be read, pauses and the cost limit of the day. "+
+			"What needs a person (handed-over items, releases and failed tasks that are not overtaken, settled or dismissed), what runs and what waits, each with the "+
+				"reason where one is recorded, also the issues blocked by others, the repositories that cannot be read, pauses, the cost limit of the day and since when the instance is idle. "+
 				"Merged, closed and withdrawn items are not listed.",
 			map[string]any{"repo": repo}, nil, s.stateTool),
 		newTool("workers", "The workers",
@@ -174,6 +175,8 @@ func (s *Server) stateTool(ctx context.Context, data json.RawMessage) (*answer, 
 		switch {
 		case !in(i.Repo), i.Step == flow.StepClosed, i.Step == flow.StepMerged, i.Step == flow.StepDone,
 			i.Inactive != "" && !listed && !queued:
+		case len(i.WaitsForBlockers) > 0:
+			// Listed under blocked.
 		case i.Step == flow.StepHandover && i.Inactive == "":
 			reason := i.HandoverReason
 			if reason == "" {
@@ -207,7 +210,9 @@ func (s *Server) stateTool(ctx context.Context, data json.RawMessage) (*answer, 
 		}
 	}
 	for _, t := range state.Tasks {
-		if t.Step == flow.StepDone || t.Step == flow.StepDropped || !in(t.Repo) {
+		if t.Step == flow.StepDone || t.Step == flow.StepDropped || !in(t.Repo) ||
+			// A failed task that asks nothing anymore is over.
+			t.Step == flow.StepFailed && !t.AsksPerson() {
 			continue
 		}
 		e := map[string]any{"task": fmt.Sprintf("%s#task-%d", t.Repo, t.Number), "kind": t.Kind, "step": t.Step}
@@ -247,6 +252,11 @@ func (s *Server) stateTool(ctx context.Context, data json.RawMessage) (*answer, 
 		if p.Repo == "" || in(p.Repo) {
 			pauses.add(p)
 		}
+	}
+	if i := state.Idle; i != nil {
+		idle := *i
+		idle.Holders = slices.DeleteFunc(slices.Clone(i.Holders), func(h protocol.ReadIdleHolder) bool { return !in(h.Repo) })
+		out.fields["idle"] = idle
 	}
 	if c := state.CostLimit; c != nil {
 		limit := *c

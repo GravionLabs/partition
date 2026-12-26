@@ -107,6 +107,7 @@
         "accept_label": { "$ref": "#/$defs/label" },
         "skip_labels": { "$ref": "#/$defs/labels" },
         "close_issues": { "type": "boolean" },
+        "delete_branches": { "type": ["boolean", "null"] },
         "flaky_issues": { "type": "boolean" },
         "red_base_issues": { "type": "boolean" },
         "dependency_issues": { "type": "boolean" },
@@ -123,6 +124,7 @@
         "old_labels_ended": { "type": "boolean" },
         "proposals": { "type": "boolean" },
         "review_proposals_limit": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 1, "maximum": 50 }] },
+        "open_items_limit": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 0, "maximum": 100 }] },
         "refine_proposals": { "type": "boolean" },
         "release": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/release" }] },
         "rhythms": {

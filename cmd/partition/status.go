@@ -156,6 +156,12 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.Pauses = slices.DeleteFunc(state.Pauses, func(p protocol.ReadPause) bool { return p.Repo != "" && other(p.Repo) })
 	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	state.Releases = slices.DeleteFunc(state.Releases, func(r protocol.ReadRelease) bool { return other(r.Repo) })
+	if state.Idle != nil {
+		// The idle time is that of the instance.
+		idle := *state.Idle
+		idle.Holders = slices.DeleteFunc(slices.Clone(idle.Holders), func(h protocol.ReadIdleHolder) bool { return other(h.Repo) })
+		state.Idle = &idle
+	}
 	return state
 }
 
@@ -218,6 +224,19 @@ func clean(text string) string {
 	}, text)
 }
 
+// holderText says why an item holds up released issues.
+func holderText(reason string) string {
+	switch reason {
+	case protocol.HolderHandedOver:
+		return "handed over"
+	case protocol.HolderNotReleased:
+		return "not released"
+	case protocol.HolderMergedOpen:
+		return "merged but still open"
+	}
+	return reason
+}
+
 // versionText names a version for a person.
 func versionText(version string) string {
 	if version = clean(version); version == "" {
@@ -268,6 +287,9 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		switch {
 		case i.Step == flow.StepClosed || i.Step == flow.StepDone || (i.Inactive != "" && !busy[name] && len(jobs[name]) == 0):
 			inactive++
+		case len(i.WaitsForBlockers) > 0:
+			// Listed with the issues that wait for a blocker, and a session
+			// that still runs under Running.
 		case i.Step == flow.StepHandover && i.Inactive == "":
 			reason := clean(i.HandoverReason)
 			if reason == "" {
@@ -294,8 +316,8 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	}
 	var blocked, unread []string
 	for _, i := range state.BlockedIssues {
-		blocked = append(blocked, fmt.Sprintf("%s\tblocked by %s\tread %s\t%s",
-			item(i.Repo, i.Number), clean(strings.Join(i.Blockers, ", ")), since(i.ReadAt), clean(i.Title)))
+		blocked = append(blocked, fmt.Sprintf("%s\twaits for %s\tread %s\t%s",
+			item(i.Repo, i.Number), clean(blockerNames(i.Repo, i.Blockers)), since(i.ReadAt), clean(i.Title)))
 	}
 	for _, repo := range state.UnreadRepos {
 		unread = append(unread, clean(repo))
@@ -400,10 +422,24 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		if reason == "" {
 			reason = "no reason given"
 		}
+		if p.Kind == protocol.PauseNewItems {
+			reason += " (new items only)"
+		} else {
+			reason += " (everything)"
+		}
 		paused = append(paused, fmt.Sprintf("%s\tsince %s\tby %s\t%s", scope, since(p.Since), clean(p.By), reason))
 	}
 	if len(paused) > 0 {
 		section("Paused", paused)
+	}
+	if i := state.Idle; i != nil {
+		var holders []string
+		for _, h := range i.Holders {
+			holders = append(holders, fmt.Sprintf("%s\t%s\tholds up %d\t%s",
+				item(h.Repo, h.Number), holderText(clean(h.Reason)), h.Holds, clean(h.Title)))
+		}
+		fmt.Fprintf(&out, "Idle since %s: released issues wait for a person or a blocker\n\n", since(i.Since))
+		section("Holding up", holders)
 	}
 	var unreadable []string
 	for _, r := range state.UnreadableRepos {
@@ -464,6 +500,19 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	return err
 }
 
+// blockerNames names the blockers of an issue of the repository: #n for one of
+// it, owner/repo#n for one of another.
+func blockerNames(repo string, blockers []string) string {
+	names := make([]string, len(blockers))
+	for n, b := range blockers {
+		names[n] = b
+		if of, number, found := strings.Cut(b, "#"); found && strings.EqualFold(of, repo) {
+			names[n] = "#" + number
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
 // waitText words the reasons of a waiting job that a code alone does not say;
 // another one is shown as it is.
 func waitText(reason string) string {
@@ -472,6 +521,8 @@ func waitText(reason string) string {
 		return "its user is switched off (" + reason + ")"
 	case protocol.WaitNotGranted:
 		return "the repository is not granted to its user (" + reason + ")"
+	case protocol.WaitOpenItemsLimit:
+		return "its repository has as many items in work as its limit (" + reason + ")"
 	}
 	return reason
 }

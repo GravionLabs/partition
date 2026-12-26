@@ -49,7 +49,7 @@ The worker announces its name, its tags, its harnesses with their accounts, its 
 }
 ```
 
-`version` is optional: the version of the worker's binary, 1 to 64 characters without control characters; another one is an invalid message. A worker that sends none is shown as unknown. A dispatcher that does not know the field ignores it ([order of an update](running.md#update)).
+`version` is optional: the version of the worker's binary, 1 to 64 characters without control characters; another one is an invalid message. A worker that sends none is shown as unknown. A dispatcher that does not know the field ignores it ([order of an update](updating.md#update)).
 
 The answer names the user and the worker the token belongs to:
 
@@ -136,7 +136,7 @@ A key that is left out is not set. `revision` changes with every change of the d
 
 ## pull
 
-The worker says how many slots are free and, per harness account, whether it is at its limit. `resets_at` is required when `at_limit` is true. The dispatcher gives out no job while the worker runs as many sessions as it may: its registered slots, or a lower [limit of them](running.md#limit-the-slots-of-a-worker), set by hand or by the [schedule](configuration.md#schedule-of-the-slots). `free_slots` does not know that limit, and no message changed for it.
+The worker says how many slots are free and, per harness account, whether it is at its limit. `resets_at` is required when `at_limit` is true. The dispatcher gives out no job while the worker runs as many sessions as it may: its registered slots, or a lower [limit of them](queue.md#limit-the-slots-of-a-worker), set by hand or by the [schedule](configuration.md#schedule-of-the-slots). `free_slots` does not know that limit, and no message changed for it.
 
 ```json pull.request
 {
@@ -160,7 +160,7 @@ The worker says how many slots are free and, per harness account, whether it is 
 }
 ```
 
-A dispatcher that does not know `repos` ignores it ([order of an update](running.md#update)).
+A dispatcher that does not know `repos` ignores it ([order of an update](updating.md#update)).
 
 The answer holds no job:
 
@@ -224,6 +224,14 @@ After `lease_lost` the worker stops the session. The same holds for `lease_lost`
 ```json heartbeat.response
 { "protocol_version": 1, "status": "lease_lost" }
 ```
+
+### Leases and outages
+
+A lease holds for 2 minutes after its claim and after each heartbeat. Then the dispatcher releases it and discards its job, and the flow of the item decides what comes next. An outage of the dispatcher does not end a session ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)):
+
+- A worker keeps a session for 15 minutes while its heartbeats get no answer. `lease_lost` stops it at once, and it then pushes and sends nothing.
+- The dispatcher stores when its expiry last ran. After a start, before it answers, it spares the leases that were live then: each holds for at least 5 minutes from the start. Nobody handed out jobs while it was down, so no other worker has one of them. A worker that sends a heartbeat or its result within that time goes on under the lease; the lease of one that does not expires, and its job goes on as above.
+- A worker that alone cannot reach a running dispatcher loses its lease after 2 minutes, but goes on for up to 15: the fencing token refuses its result.
 
 ## events
 
@@ -442,12 +450,12 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 | Shape | Fields |
 | :-- | :-- |
-| `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) |
+| `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) and [`conflict_files`](#files-that-conflicted) |
 | `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence` |
-| `commits` | `branch`, `head_commit` |
+| `commits` | `branch`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
-| `refinement` | `verdict` (`fine`, `changed` or `questions`), `text_sha256`, `title` (256 characters, one line), `body` (60,000), `blockers` (at most 20, each `#<n>` or `<owner>/<repo>#<n>`), `size` (`S`, `M` or `L`), `same_files` (at most 50 issues), optional `parts` (2 to 10; each `title`, `body`, `blockers`, also `part <n>` for an earlier one) and `questions` (at most 10; each `question` (500), `options` (2 to 6, 500 each), `recommendation` (the number of an option) and `reason` (500)) |
+| `refinement` | `verdict` (`fine`, `changed` or `questions`), `text_sha256`, `title` (256 characters, one line), `body` (60,000), `blockers` (at most 20, each `#<n>` or `<owner>/<repo>#<n>`), `size` (`S`, `M` or `L`), `same_files` (at most 50 issues), optional `parts` (2 to 6; each `title`, `body`, `blockers`, also `part <n>` for an earlier one) and `questions` (at most 10; each `question` (500), `options` (2 to 6, 500 each), `recommendation` (the number of an option) and `reason` (500)) |
 | `refine_answers` | `questions` (each `number`, `state` `answered` or `open`, and `text`, one line of at most 500 characters: the decision, or what is unclear), `issues` (each `issue` and the complete `title`, `body`, `blockers`, `size`, `same_files` and optional `parts`, with the limits of `refinement`) and `new_questions` (each `issue` and a question as in `refinement`) |
 | `investigation` | `report` with `summary` (2000 characters), `sections` (at most 6; `title` 100, `text` 1500), `findings` (at most 20; `severity` `critical`, `high`, `medium` or `low`, `security`, `title` 100, `place` 200, `evidence` 600, `proposal` 500), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
 | `project_review` | `report` with `summary` (2000 characters), `findings` (at most 20; `part` `state`, `gap`, `improvement` or `comparison`, `severity`, `security`, `title` 100, `evidence` 600, `proposal` 500, `size` `S`, `M` or `L`; a `comparison` has a `url` (300), every other part a `path` (200) and a full `commit`), `projects` (at most 10; `name` 100, `url` 300), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
@@ -492,6 +500,10 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 The field is additive, and the protocol version stays 1: a dispatcher and a worker of the version before take a result with and without it. The shape is in `$defs/reproduction` of [`result-pull_request.schema.json`](../schema/protocol/result-pull_request.schema.json) and is **not enforced**, since a refused result would be lost; the flow takes another shape as missing.
 
+### Files that conflicted
+
+`conflict_files`, in the shapes `commits` and `pull_request`, names the files that conflicted in the merges a session made. The worker fills it from git and drops what the session wrote there: it does each merge commit on the first parents between the commit the session started at and the head of its result (the latest 20) again with `git merge-tree`, which needs Git 2.38 or newer, and takes the files git names. It names at most 50 files, each once, sorted, and none without a conflict, after a rebase or with an older Git. The dispatcher cuts the list to 50 names of at most 1024 bytes before the log keeps it in `job.result`, and drops it from a result of another shape. The field is additive, and the protocol version stays 1: a result of a worker of the version before names no file and is taken. The shape is **not enforced**, as that of `reproduction`.
+
 ### Evidence
 
 `evidence` is a list with one entry per acceptance criterion. A session gives it when its prompt asks for it, as the reviews of `default` v6 do ([flow.md](flow.md#evidence-of-a-review)).
@@ -527,11 +539,11 @@ The list is in `$defs/kind` of [`result-verdict.schema.json`](../schema/protocol
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token and the resume rule. [read.md](read.md) describes how it behaves, also the [fields of `data` per event type](read.md#data-of-an-event). The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-trends.schema.json`](../schema/protocol/read-trends.schema.json), [`read-report.schema.json`](../schema/protocol/read-report.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json), [`read-intake.schema.json`](../schema/protocol/read-intake.schema.json), [`read-open-issues.schema.json`](../schema/protocol/read-open-issues.schema.json), [`read-open-issue.schema.json`](../schema/protocol/read-open-issue.schema.json) and [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token and the resume rule. [read.md](read.md) describes how it behaves, also the [fields of `data` per event type](read.md#data-of-an-event). The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-trends.schema.json`](../schema/protocol/read-trends.schema.json), [`read-report.schema.json`](../schema/protocol/read-report.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json), [`read-intake.schema.json`](../schema/protocol/read-intake.schema.json), [`read-open-issues.schema.json`](../schema/protocol/read-open-issues.schema.json), [`read-open-issue.schema.json`](../schema/protocol/read-open-issue.schema.json), [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json) and [`read-repository-check.schema.json`](../schema/protocol/read-repository-check.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take-over` on the web listener only, has [`take-over.schema.json`](../schema/protocol/take-over.schema.json) and [`take-over-response.schema.json`](../schema/protocol/take-over-response.schema.json).
 
-The writes of a signed-in person on [pauses, the slots of a worker and handed-over items](read.md#pause-slots-and-giving-back), `POST /v1/pause`, `/v1/unpause`, `/v1/slots` and `/v1/give-back`, are on the web listener only. The shapes are [`pause.schema.json`](../schema/protocol/pause.schema.json), [`unpause.schema.json`](../schema/protocol/unpause.schema.json), [`pause-response.schema.json`](../schema/protocol/pause-response.schema.json), [`slots.schema.json`](../schema/protocol/slots.schema.json), [`slots-response.schema.json`](../schema/protocol/slots-response.schema.json), [`give-back.schema.json`](../schema/protocol/give-back.schema.json) and [`give-back-response.schema.json`](../schema/protocol/give-back-response.schema.json). That of the [priority of an issue](read.md#priority-of-an-issue), `POST /v1/priority`, has [`priority.schema.json`](../schema/protocol/priority.schema.json) and [`priority-response.schema.json`](../schema/protocol/priority-response.schema.json).
+The writes of a signed-in person on [pauses, the slots of a worker and handed-over items](read.md#pause-slots-and-giving-back), `POST /v1/pause`, `/v1/unpause`, `/v1/slots` and `/v1/give-back`, are on the web listener only. The shapes are [`pause.schema.json`](../schema/protocol/pause.schema.json), [`unpause.schema.json`](../schema/protocol/unpause.schema.json), [`pause-response.schema.json`](../schema/protocol/pause-response.schema.json), [`slots.schema.json`](../schema/protocol/slots.schema.json), [`slots-response.schema.json`](../schema/protocol/slots-response.schema.json), [`give-back.schema.json`](../schema/protocol/give-back.schema.json) and [`give-back-response.schema.json`](../schema/protocol/give-back-response.schema.json). To [dismiss a failed task](read.md#dismiss-a-failed-task), `POST /v1/dismiss-task`, has [`dismiss-task.schema.json`](../schema/protocol/dismiss-task.schema.json) and [`dismiss-task-response.schema.json`](../schema/protocol/dismiss-task-response.schema.json). That of the [priority of an issue](read.md#priority-of-an-issue), `POST /v1/priority`, has [`priority.schema.json`](../schema/protocol/priority.schema.json) and [`priority-response.schema.json`](../schema/protocol/priority-response.schema.json).
 
 The writes on an issue that is no item, to [hand it over](read.md#hand-an-issue-over), are on the web listener only: `POST /v1/ready` has [`ready.schema.json`](../schema/protocol/ready.schema.json) and [`ready-response.schema.json`](../schema/protocol/ready-response.schema.json), `POST /v1/refine` [`refine.schema.json`](../schema/protocol/refine.schema.json) and [`refine-response.schema.json`](../schema/protocol/refine-response.schema.json). A refusal is `{"error":"<code>"}` with the [code](read.md#hand-an-issue-over).
 
@@ -551,7 +563,7 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | flows | `GET /v1/flows` | 200, the [flows and the routes to them](read.md#flows-and-routes), the routes by repository only of those the reader may see |
 | intake | `GET /v1/intake` | 200, the [open proposals and the issues that are not accepted](read.md#intake), each with its code, only of repositories the reader may see |
 | open issues | `GET /v1/open-issues?repo=<owner/repo>`, optionally `&refresh=true` | 200, the [open issues partition does not have yet](read.md#open-issues); 400 without `repo` or for a bad value; 404 for no such repository and without a GitHub App; 502 when GitHub could not be read |
-| open issue | `GET /v1/open-issue?repo=<owner/repo>&number=<n>` | 200, the [text of one of them](read.md#open-issues); 400 without both; 404 for no such repository or issue and without a GitHub App; 502 when GitHub could not be read |
+| open issue | `GET /v1/open-issue?repo=<owner/repo>&number=<n>` | 200, the [text of an open issue](read.md#open-issues), also of a proposal and of one of the intake; 400 without both; 404 for no such repository or issue and without a GitHub App; 502 when GitHub could not be read |
 
 The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `handover_code`, `last_seen` and `resets_at` are left out when there is none.
 
@@ -582,6 +594,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `kept_worktrees` and `kept_bytes` of a worker: what it keeps of stopped sessions, see [read.md](read.md#kept-worktrees). Both are left out for a worker that did not report.
 - `kept` of a worker: its kept worktrees, each with `job`, `lease`, the item (`repo`, `number`, `kind`, `title`) and `ended`, see [read.md](read.md#kept-worktrees).
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
+- The `reason` `open_items_limit` of a waiting job, see [read.md](read.md#why-a-job-waits).
 - The event `setting.changed` with `repo`, `user`, `worker`, `name`, `old`, `new` and `by` in `data`, see [read.md](read.md#settings).
 - `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. An open one names in `commands` what applies now (`approve`, `continue`, `stop`), an ended one has `ended_at`, a released one `released_version` where it is known; all three are optional. In the stream, an event of a release has `item` `null` and names it in `release`.
 
@@ -705,7 +718,7 @@ data: {"version":1,"position":131,"time":"2026-12-19T10:01:06Z","type":"step.sta
 
 ## The dispatcher
 
-`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). You start it by hand on `server`, or it [runs there as a service](running.md#run-as-services) of your account.
+`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). You start it by hand on `server`, or it [runs there as a service](services.md#run-as-services) of your account.
 
 ```sh
 partition cert init --host server.lan          # writes dispatcher.crt and dispatcher.key (mode 0600), prints the fingerprint
@@ -721,6 +734,6 @@ partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dis
 - **Identity.** User and worker come from the token, never from a body; the `name` of `register` is informational.
 - **Timeouts.** Every request, also of a mounted handler, is bounded by `request_timeout` and answered 503 past it, but for the [event stream](read.md#the-stream-stays-open), which stays open.
 - **Expiry.** A background loop runs `ExpireLeases` every 10 s; an error is logged and the loop keeps running.
-- **Stop.** `SIGINT` or `SIGTERM` stops it: `pull` hands out no job, the listener closes, open requests finish. Leases stay as they are; if the dispatcher stays down, they expire when it runs again.
+- **Stop.** `SIGINT` or `SIGTERM` stops it: `pull` hands out no job, the listener closes, open requests finish. Leases stay as they are; [after a start](#leases-and-outages) the dispatcher spares them.
 - **Log.** One line per request on stderr with user, worker, exchange, job, outcome, status and duration. A token is never logged.
 - **Mounted handlers.** Other endpoints, such as the GitHub webhook under `/webhooks/github`, are mounted with `Server.Mount` and bring their own authentication; they get the timeout and the log line, but no token check.

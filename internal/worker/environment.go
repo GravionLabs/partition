@@ -52,7 +52,7 @@ func looksSecret(name string) bool {
 var neverInherited = []string{"PARTITION_DATABASE_URL", restart.EnvService}
 
 // setForSession are set by the worker for each session.
-var setForSession = []string{"PARTITION_RESULT", "AGENT_EVENTS_DIR", "PARTITION_TIER"}
+var setForSession = []string{"PARTITION_RESULT", "AGENT_EVENTS_DIR", "PARTITION_TIER", markVariable}
 
 // loginVariables hold a login of gh or of claude.
 var loginVariables = []string{"GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"}

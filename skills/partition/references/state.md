@@ -6,7 +6,7 @@ Reading changes nothing.
 
 With the MCP server: `state` for what needs a person, what runs and what waits; `item` with `repo` and `number` for one item; `workers` for slots, limits and heartbeats; `figures` for a period.
 
-Without it ([read the state](https://github.com/GravionLabs/partition/blob/main/docs/running.md#read-the-state)):
+Without it ([read the state](https://github.com/GravionLabs/partition/blob/main/docs/watching.md#read-the-state)):
 
 ```sh
 partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
@@ -14,7 +14,7 @@ partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:..
 partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...> --kept   # kept worktrees of the workers, and which are safe to remove
 ```
 
-Whether the dispatcher itself works, without a token ([health](https://github.com/GravionLabs/partition/blob/main/docs/running.md#health)):
+Whether the dispatcher itself works, without a token ([health](https://github.com/GravionLabs/partition/blob/main/docs/watching.md#health)):
 
 ```sh
 partition health --dispatcher <url> --fingerprint <sha256:...>
@@ -40,6 +40,7 @@ A waiting job names a `reason` ([all of them](https://github.com/GravionLabs/par
 | `no_worker` | is a worker of the user granted the repository? | [repository.md](repository.md) |
 | `user_disabled` | its user was switched off with `partition user disable` | the person runs `partition user enable <user> --by <user>`, if that was not meant |
 | `not_granted` | the repository is not granted to its user | the person runs `partition user grant <user> <owner/repo>`, if that was not meant |
+| `open_items_limit` | the items in work of the repository and its limit | wait, or the person raises `partition settings repo set <owner/repo> --open-items-limit <n> --by <user>` |
 | `no_worker_seen` | the workers marked `SILENT` | the person starts the worker on its machine |
 | `no_worker_with_tags` | the tags the job needs and those of the workers | the person changes the worker configuration |
 | `no_free_slot` | what runs | wait |

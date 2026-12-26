@@ -86,22 +86,40 @@ func TestWithoutTheSettingAMergeClosesNothing(t *testing.T) {
 	}
 }
 
+// A pull request that names the issue is merged before the issue is accepted,
+// as a partial one or before the issue was opened again: the event waits for
+// the acceptance and closes nothing then.
+func TestAMergeFromBeforeTheAcceptanceClosesNothing(t *testing.T) {
+	e, woken := closing(t)
+	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
+		Source: events.SourceGitHub, Key: "merged-before-acceptance", Type: events.PullMerged, Item: new(ref(7)),
+		Payload: []byte(`{"pull":12,"base_ref":"main"}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	e.accept()
+	e.react()
+	if got := e.closes(); len(got) != 0 || len(*woken) != 0 || e.step() != flow.StepImplement {
+		t.Errorf("closes %q, woken %q, step %s", got, *woken, e.step())
+	}
+}
+
 // A person merges while the dispatcher waits for the checks: its read finds
-// the pull request merged and names no commit of its own.
-func TestAMergeByAPersonClosesNothing(t *testing.T) {
+// the pull request merged and names no commit of its own. Here the log has that
+// outcome only, not the event of GitHub.
+func TestAMergeFoundDoneClosesTheIssue(t *testing.T) {
 	e, woken := closing(t)
 	e.approve(e.toReview(), headA)
 	if err := e.host.Checks(e.ctx, repo, 12, events.ConclusionSuccess); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.host.Merge(e.ctx, repo, 12, headA, "merge"); err != nil {
-		t.Fatal(err)
-	}
+	e.reactor.host = &stubHost{reads: []events.PullState{{State: events.StateMerged, Head: headA, BaseRef: "main"}}}
 	e.react()
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, flow.EventMergeDone); e.step() != flow.StepMerged || n != 1 {
-		t.Fatalf("step %s, %d merges done", e.step(), n)
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND NOT payload ? 'commit'`, flow.EventMergeDone); e.step() != flow.StepMerged || n != 1 {
+		t.Fatalf("step %s, %d merges done without a commit", e.step(), n)
 	}
-	if got := e.closes(); len(got) != 0 || len(*woken) != 0 {
+	if got := e.closes(); !slices.Equal(got, []string{ref(7).String() + " #12"}) || len(*woken) != 1 {
 		t.Errorf("closes %q, woken %q", got, *woken)
 	}
 }

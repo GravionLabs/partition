@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"regexp"
-	"strings"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
@@ -16,8 +14,6 @@ import (
 )
 
 const repoCheckUsage = "partition repo check --config <file> [--base <branch>] <owner/repo>"
-
-var repoName = regexp.MustCompile(`^[A-Za-z0-9-]+/(\.?[A-Za-z0-9_-][A-Za-z0-9._-]*)$`)
 
 // repoCheckCommand runs partition repo check, which says what a repository
 // lacks to be delivered. It ends with 0 only when every required line is yes.
@@ -37,7 +33,7 @@ func repoCheckCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return 2
 	}
-	if len(words) != 1 || *configPath == "" || !repoName.MatchString(words[0]) {
+	if len(words) != 1 || *configPath == "" || !dispatcher.ValidRepositoryName(words[0]) {
 		return usageError()
 	}
 	fail := func(err error) int {
@@ -71,12 +67,7 @@ func repoCheckCommand(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return err
 		}
-		repo := config.Repo{Repo: words[0]}
-		for _, r := range current.Repos {
-			if strings.EqualFold(r.Repo, words[0]) {
-				repo = r
-			}
-		}
+		repo := dispatcher.RepositoryToCheck(current, words[0])
 		if *base != "" {
 			repo.Base = *base
 		}
@@ -84,7 +75,7 @@ func repoCheckCommand(args []string, stdout, stderr io.Writer) int {
 			return fmt.Errorf("the store does not hold %s; name its base with --base <branch>", repo.Repo)
 		}
 		lines := dispatcher.CheckRepository(ctx, dispatcher.RepositoryCheck{
-			Settings: current, Repo: repo, GitHub: gh.client, Grant: grantOf(s),
+			Settings: current, Repo: repo, GitHub: gh.client, Grant: dispatcher.StoreGrant(s),
 		})
 		code = printRepoCheck(stdout, repo, lines)
 		return nil
@@ -92,17 +83,6 @@ func repoCheckCommand(args []string, stdout, stderr io.Writer) int {
 		return failed
 	}
 	return code
-}
-
-func grantOf(s *store.Store) func(context.Context, string, string) (bool, bool, error) {
-	return func(ctx context.Context, user, repo string) (bool, bool, error) {
-		exists, err := s.UserExists(ctx, user)
-		if err != nil || !exists {
-			return false, false, err
-		}
-		granted, err := s.Granted(ctx, user, repo)
-		return true, granted, err
-	}
 }
 
 // printRepoCheck writes the list and returns the exit code.

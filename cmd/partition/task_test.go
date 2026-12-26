@@ -515,3 +515,54 @@ func TestTaskStartRefusesTheTaskThatOnlyAnAnswerStarts(t *testing.T) {
 		t.Errorf("%d, %q", code, stderr.String())
 	}
 }
+
+func TestTaskDismissDismissesAFailedTaskOnce(t *testing.T) {
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
+	t.Setenv(envDatabaseURL, url)
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateUser(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.GrantRepo(ctx, "alice", "o/r"); err != nil {
+		t.Fatal(err)
+	}
+	ref, _, err := s.StartTask(ctx, store.NewTask{
+		Repo: "o/r", Flow: flow.KindAnswer, Version: 1, Requested: flow.EventTaskRequested, StepNew: flow.StepFailed,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := func(wantCode int, args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode {
+			t.Fatalf("partition %s = %d, want %d; stderr %q", strings.Join(args, " "), code, wantCode, stderr.String())
+		}
+		return stdout.String() + stderr.String()
+	}
+	name := ref.String()
+	if out := cmd(2, "task", "dismiss", name); !strings.Contains(out, taskUsage) {
+		t.Errorf("without --by: %q", out)
+	}
+	if out := cmd(2, "task", "dismiss", "o/r#1", "--by", "alice"); !strings.Contains(out, taskUsage) {
+		t.Errorf("an issue: %q", out)
+	}
+	if out := cmd(1, "task", "dismiss", name, "--by", "bob"); !strings.Contains(out, "not granted") {
+		t.Errorf("a user without the repository: %q", out)
+	}
+	if out := cmd(0, "task", "dismiss", name, "--by", "alice"); out != name+" is dismissed.\n" {
+		t.Errorf("first: %q", out)
+	}
+	if out := cmd(0, "task", "dismiss", "--by", "alice", name); !strings.Contains(out, "Nothing changed") {
+		t.Errorf("second: %q", out)
+	}
+}

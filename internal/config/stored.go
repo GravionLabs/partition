@@ -19,7 +19,11 @@ type Stored struct {
 // RepoFile is one entry of the section repositories of partition.yaml: what
 // stays in the file of a repository that the store holds.
 type RepoFile struct {
-	Release struct {
+	// ProtectedPaths are the folders and files of the repository whose change
+	// the dispatcher merges only when the accepted text names them (ADR 0009).
+	// They add to the list the binary has, if it has one for the repository.
+	ProtectedPaths []string `yaml:"protected_paths"`
+	Release        struct {
 		// Faults says who releases the issues of faults; only propose so far,
 		// which also holds without an entry.
 		Faults string `yaml:"faults"`
@@ -40,6 +44,20 @@ func (f *File) checkPerRepo() error {
 		release := ReleaseSpec{Faults: f.PerRepo[name].Release.Faults}
 		if err := release.check(key + ".release"); err != nil {
 			return err
+		}
+		if err := checkPaths(key+".protected_paths", f.PerRepo[name].ProtectedPaths, "protect nothing more"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ProtectedPaths are the paths the file protects in a repository, none for one
+// it names none for.
+func (f *File) ProtectedPaths(repo string) []string {
+	for name, r := range f.PerRepo {
+		if strings.EqualFold(name, repo) {
+			return slices.Clone(r.ProtectedPaths)
 		}
 	}
 	return nil

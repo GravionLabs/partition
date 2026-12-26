@@ -1,0 +1,266 @@
+# Refinement and project reviews
+
+This guide is for a person who uses them. A [refinement](../GLOSSARY.md#refinement) turns an issue that is not ready for work into a text that is, with your decisions in it. A [project review](../GLOSSARY.md#project-review) finds what a repository lacks, and its findings can become such issues. In both, partition proposes and you decide. The reference of what happens behind it is in [flow.md](flow.md#refine-runs).
+
+## Set up first
+
+### Settings of the repository
+
+Refining several issues together is off until you switch it on. The commands change the [store](configuration.md#repositories-and-labels), so run them on `server` with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition settings repo set acme/website --refine-issues --by alice
+```
+
+| Flag | What you get | Default |
+| :-- | :-- | :-- |
+| `--refine-issues` | refine runs; the other `--refine-*` flags need it | off |
+| `--refine-label <label>` | another name of the refine label | `partition:refine` |
+| `--refine-limit <n>` | the most issues of one run, 1 to 50 | 10 |
+| `--refine-at "07:00 Europe/Berlin"` | a run starts by itself once a day | off |
+| `--refine-on-label` | a run starts by itself 10 minutes after the last refine label was set | off |
+| `--refine-clears needs-refinement` | labels of others that a release takes off | none |
+| `--proposals` | confirmed findings of a project review become issues | off |
+| `--refine-proposals` | those issues get the refine label and `pbi`; needs `--refine-issues` | off |
+| `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50 | 10 |
+
+A collecting issue, a run that starts by itself, a review on a rhythm and proposals need the [`github` section](github-app.md#configuration) of `partition.yaml`. Create the refine label in the repository, so that you can pick it on GitHub. [Update the workers](running.md#with-partition-update) first: one of an earlier version ends such a session as `failed`.
+
+### Permissions of the GitHub App
+
+The app writes the collecting issue, its comments, the released texts, their blockers, the parts of a split and the proposals. All of this needs **Issues: read and write**; it reads the head of the base with **Contents: read**, and **Metadata: read** comes with every app. These are part of the [settings of the app](github-app.md#settings-of-the-app), so an app set up by that table needs nothing new. It must be installed on the repository, and on every repository an issue has a blocker or a parent in. Without a webhook your answers are found at the next [read](github-app.md#configuration) of the reader, by default every 5 minutes.
+
+`partition refine start` and `partition task start project-review` also need your own GitHub login (`GH_TOKEN` or `gh auth login`). Who answers and releases needs write access to the repository.
+
+### What it costs
+
+- **A refine run** is one session for each issue, on the strong [tier](../GLOSSARY.md#tier) unless [`tasks.refine`](configuration.md#tasks) says otherwise. A run of 10 issues, the default limit, is 10 sessions; the limit can be raised to 50. A session whose lease is lost runs again, up to 3 sessions for an issue.
+- **Answers** add one session each time they are worked in, at most 10 per run.
+- **A project review** is two sessions, four when the check sends the report back.
+- **Refined proposals** add up: each proposal of a review with `--refine-proposals` is one more session of a later run.
+
+A refine run has **no cost limit of its own**, and no start asks for `--allow-cost`. What holds it is the [daily cost limit](queue.md#daily-cost-limit): once it is reached, no new session starts.
+
+```sh
+partition settings cost-limit 40 --time-zone Europe/Berlin --by alice
+```
+
+A project review has limits of its own: after a run that cost more than 25 USD, or while the runs of 7 days cost more than 100 USD in a repository, a start by hand needs `--allow-cost`, and no rhythm starts one ([settings](configuration.md#tasks)). The [report](report.md) of a period shows what sessions cost.
+
+## Who does what
+
+The steps marked **YOU DECIDE** wait for you. Nothing times out: partition waits as long as you take.
+
+```mermaid
+sequenceDiagram
+  actor P as Person
+  participant D as partition dispatcher
+  participant S as Session on a worker
+  participant G as GitHub
+  P->>G: sets the refine label on issues
+  Note over P: YOU DECIDE: which issues, and when a run starts
+  P->>D: partition refine start (or a run starts by itself)
+  D->>G: reads the labeled issues
+  D->>S: one refine task per issue
+  S->>G: reads the issue, writes nothing
+  S-->>D: verdict, new text, questions
+  D->>G: writes the collecting issue and the versions
+  Note over P: YOU DECIDE: the answers to the questions
+  P->>G: answers in a comment
+  D->>G: reads the comment
+  D->>S: one refine-answers task, 2 minutes after the last answer
+  S-->>D: decisions and new texts
+  D->>G: writes the new versions
+  Note over P: YOU DECIDE: what is released
+  P->>G: comments a release line
+  D->>G: writes text and blockers, marks as ready
+  D->>G: closes the collecting issue when nothing is left
+```
+
+## Refinement, step by step
+
+### 1. Label
+
+Set the refine label, `partition:refine`, on each issue that needs work. A run takes open issues that also have the label `pbi` or `bug`. Setting the label starts nothing, unless the repository has `--refine-on-label`.
+
+### 2. Run
+
+```sh
+partition refine start acme/website                          # the labeled issues
+partition refine start acme/website --issue 12 --issue 14    # these, labeled or not
+partition refine show acme/website
+```
+
+`refine start` says what it took and what it left out, with the reason: an issue that is closed, accepted or in work, one without `pbi` or `bug`, one over the limit and, without `--issue`, one whose text is still that of its last refinement. A run also starts by itself with [`--refine-at` or `--refine-on-label`](flow.md#runs-that-start-by-themselves); `refine show` says when the next one does, or why none does. A repository has one open run at a time.
+
+### 3. Collecting issue
+
+When all tasks have ended, the dispatcher writes one [collecting issue](github-app.md#the-collecting-issue) in the repository: a table of the run, the failed tasks with their reasons, the open questions numbered through the run, and a comment for each new text with its difference to the issue. It never becomes work. What you add to its body is lost: write comments.
+
+### 4. Answer
+
+Write a comment in the collecting issue, in your own words. Name an issue as `#12` to change it without a question. About 2 minutes after your last comment a session works the answers in. Only comments of authors with write access count, and a comment you edit later is not read again: write a new one.
+
+### 5. New version
+
+The dispatcher raises the version of each text that changed, comments it, and writes the table and the open questions anew. Your decisions stand in the text under `## Decisions`, with the date and without your name. An answer that stays unclear leaves its question open with what is unclear, and an answer may lead to new questions.
+
+### 6. Release
+
+Comment a line of its own: `/release all`, or `/release` and the numbers, such as `/release #12 #14`. A line in a quote or in code releases nothing, nor does an edited comment. It releases the versions that were shown when you wrote the comment.
+
+### 7. Taken over
+
+For each released issue the dispatcher writes the title and the text into the issue, adds the missing blockers, marks it as [ready](../GLOSSARY.md#ready-mark), sets the accept label, and takes off the refine label and those of `--refine-clears`. From here partition [delivers it](flow.md#the-default-flow) like any accepted issue, once no blocker is open. An issue with the label `interactive` gets the ready mark but no accept label. A split, parts in place of one issue, is released as a whole: the first part into the issue, the others as new issues. An issue that is not released is named in a comment with the reason.
+
+## An example
+
+`acme/website` has two issues with the refine label: #12, "Search orders by date", and #14, "Export orders". Both have the label `pbi`.
+
+```sh
+partition refine start acme/website
+```
+
+Both tasks end with questions, and the dispatcher writes the collecting issue #20, "Refinement run 1: 2 issues". Its table and questions, shortened:
+
+```text
+| Issue | Verdict   | Size | Version | Open questions | Meanwhile |
+| #12   | questions | M    | 1       | 2              |           |
+| #14   | questions | S    | 1       | 1              |           |
+
+Question 1, about #12:
+Should the search also find orders by the day they were shipped?
+A) Yes, by the day of the order and of the shipment
+B) No, by the day of the order only
+Recommended: A. Support asks for both.
+
+Question 2, about #12:
+What does a search without an end date show?
+A) All orders since the start date
+B) The orders of the start date only
+Recommended: B. It is what the list does today.
+
+Question 3, about #14:
+Which format does the export have?
+A) CSV
+B) JSON
+Recommended: A. The accounting tool reads CSV.
+```
+
+Alice answers in a comment, in free words:
+
+<!-- example: answer -->
+
+```text
+Yes to the first, people look for both days. For the second I rather want everything
+since the start date, anything else surprises. The export is fine as you recommend.
+```
+
+The session works this in. Both issues get version 2, the verdict turns to `changed` and no question is left. The text of #12 now ends so:
+
+```markdown
+## Decisions
+
+- 2026-12-20: The search finds orders by the day of the order and of the shipment.
+- 2026-12-20: A search without an end date shows all orders since the start date.
+```
+
+Alice reads the comments "Version 2 of #12" and "Version 2 of #14" and releases both:
+
+<!-- example: release all -->
+
+```text
+/release all
+```
+
+To release one of them and keep the other for later, the line names it:
+
+<!-- example: release #12 -->
+
+```text
+/release #12
+```
+
+After `/release all` both issues carry their new text, are marked as ready and accepted, and have no refine label. The dispatcher closes #20: the run is over.
+
+## Project reviews
+
+A review asks where a repository stands as a project, what is missing and what comparable projects offer. A second session checks the findings. The sessions change nothing and write nothing to GitHub.
+
+### Start
+
+By command, for one or several repositories:
+
+```sh
+partition task start project-review acme/website
+partition task show 'acme/website#task-14'
+```
+
+Or on a [rhythm](configuration.md#rhythm-of-project-reviews), every 1 to 26 weeks, also set in the web app:
+
+```sh
+partition settings repo set acme/website --review-every 4 --review-at 02:00 --review-time-zone Europe/Berlin --by alice
+```
+
+One review of a repository runs at a time. A rhythm never goes past a limit of cost, skips a review when the base has not changed since the last one, and `partition settings repo show` says when the next one is due or why none starts.
+
+### The report
+
+`task show` prints the report: a summary, at most 20 findings with severity, evidence, proposal and size, the comparable projects with their addresses, the sources and what could not be tried. A finding marked as a security flaw is printed there and stands in the log, and is written nowhere else: treat that output as you would the flaw.
+
+### Proposals
+
+With `--proposals`, each confirmed finding of a review that ended `done` becomes a [proposed issue](flow.md#findings-of-a-project-review) with the label `partition:proposal`. It is neither marked as ready nor accepted: nothing is delivered from it until you decide. At most `--review-proposals-limit` of them are open, the most severe first, and a finding with the place and title of a proposal you closed as not planned is not proposed again. A finding that is not confirmed, or marked as a security flaw, is never proposed.
+
+### From proposal to refinement
+
+With `--refine-proposals` a proposal also gets the refine label and `pbi`, so the next refine run takes it; with `--refine-on-label` that run starts by itself. Without the flag, set the refine label and `pbi` or `bug` on the proposals you want. Close the others, as not planned to decline them. Either way a proposal turns into work only by your decision: your release line in the collecting issue, or, without a refinement, your own ready mark with [`partition issue ready`](items.md#mark-an-issue-as-ready) or [`POST /v1/ready`](read.md#hand-an-issue-over).
+
+A hexagon is where you decide:
+
+```mermaid
+flowchart TD
+  start{{"You decide: start a review, or set a rhythm"}}
+  review["Review session, then a check session"]
+  report["Report, and proposals as issues"]
+  choose{{"You decide: which proposals to refine or close"}}
+  refine["Refine run: one session per issue"]
+  answer{{"You decide: answer the questions"}}
+  release{{"You decide: release with a line /release"}}
+  deliver["Delivery: implement, review, merge"]
+  person{{"You decide: what a handed-over item needs"}}
+  start --> review --> report --> choose --> refine --> answer --> release --> deliver
+  refine -- no questions --> release
+  deliver -. only when partition cannot finish .-> person
+```
+
+With `--refine-proposals` partition labels the proposals itself; you still decide at the answers and the release, and can close a proposal before. How a [handed-over item](handover.md) goes on is described there.
+
+## Labels
+
+| Label | What it says | Who sets it | Who removes it |
+| :-- | :-- | :-- | :-- |
+| `partition:refine`, the refine label | asks partition to refine the issue | you, on GitHub or with [`POST /v1/refine`](read.md#hand-an-issue-over); partition on a proposal of a project review with `--refine-proposals` | partition when the issue is released, and from the issues not released when you close the collecting issue; you |
+| `needs-refinement` | only that a text is not ready; used outside partition too. It starts and collects nothing | you or another tool; partition never | you or that tool; partition only at a release, when `--refine-clears` names it |
+| `ready`, the default accept label | asks for the delivery; counts only with a [ready mark](github-app.md#the-ready-mark) | you, with [`partition issue ready`](items.md#mark-an-issue-as-ready) or [`POST /v1/ready`](read.md#hand-an-issue-over); partition when you release an issue of a refine run | you; [`partition item revert`](github-app.md#taking-a-merge-back) |
+
+A repository can name its [accept label](configuration.md#repositories-and-labels) and its refine label differently. partition also marks the collecting issue with `partition:refinement`; [every label](issues.md#labels) is in one table.
+
+## When something goes wrong or waits
+
+- **An issue changed meanwhile.** The table of the collecting issue says `text changed`, `closed` or `gone`. partition does not release a version over a text it was not made from: it says so in a comment. To refine the new text, end the run and start another.
+- **A question stays open.** Its issue is not released; the others can be. The question stays in the list and the run stays open, so no new run starts until you answer it, close the collecting issue or discard the run.
+- **A refine session fails.** The collecting issue names the issue and the reason; the other issues go on. The session is not run again by itself; the next run takes the issue again. When every task of a run fails, no collecting issue is written and `partition refine show` has no open run.
+- **A session on your answers fails.** The versions stay and a comment says so. Your next answer starts a session with the earlier answers too. After 10 such sessions the run takes no more answers; you can still release.
+- **A review session fails.** The task is `failed`, and `task show` prints a report given before the failure as not checked. No proposal is written.
+- **You close the collecting issue.** What is not released is discarded within 5 minutes: the refine labels come off and no text is changed. Setting the label again is not enough to refine such an issue later: a run without `--issue` leaves out an issue whose title and text are those of its last refinement. Change the issue and set the label, or name it with `partition refine start acme/website --issue 12`.
+- **You discard the run** with `partition refine discard acme/website`: the run ends, a written collecting issue stays open and says so, and the labels stay. A new run without `--issue` still leaves out an issue that has a result and did not change: change it, or name it with `--issue`.
+- **The repository is paused or switched off.** A [pause](queue.md#pause) holds the sessions. A repository that is switched off also releases nothing until it is switched on; your comments wait.
+
+## What partition never does without you
+
+- It starts no refine run and no review unless you start it or switched on its time, label or rhythm.
+- It changes no title, text or blocker of an issue of a run, and creates no part of a split, before a release line of a person with write access.
+- It marks no refined issue and no proposal as ready, and sets no accept label on them, before you release it or mark it yourself.
+- It decides no open question: a recommendation stays a recommendation until you answer, and an issue with an open question is not released.
+- It writes no security finding into an issue.

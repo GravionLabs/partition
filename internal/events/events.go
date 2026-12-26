@@ -414,8 +414,19 @@ type PullState struct {
 	Checks string
 	// BaseChecks is the same for the head commit of the base branch.
 	BaseChecks string
+	// BaseRef is the name of the base branch.
+	BaseRef string
 	// ChangedFiles is the number of files the pull request changes.
 	ChangedFiles int
+}
+
+// PullText is what a pull request says, and where it is from and into.
+type PullText struct {
+	Title, Body string
+	// Branch is its head branch, Base the branch it is into.
+	Branch, Base string
+	// Commits are the messages of its commits.
+	Commits []string
 }
 
 // subject is the start of every key: <repo>#<n>/ with the number of the item

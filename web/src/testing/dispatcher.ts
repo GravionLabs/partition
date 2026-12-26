@@ -1,11 +1,15 @@
 import { signal } from '@angular/core';
 import { Renewal, Session, Start } from '../app/auth/session';
 import type {
+  AllowedPaths,
+  ReadMe,
   ReadEvent,
   ReadEventData,
   ReadFlows,
   ReadPrompts,
   ReadIntake,
+  ReadOpenIssue,
+  ReadOpenIssues,
   ReadReachable,
   ReadReport,
   ReadReportRates,
@@ -13,6 +17,7 @@ import type {
   ReadState,
   ReadTotals,
   ReadTrends,
+  ReadReportItem,
 } from '../app/data/read';
 
 export const origin = 'https://server.example:8444';
@@ -121,8 +126,27 @@ export const trends = (more: Partial<ReadTrends> = {}): ReadTrends => ({
   ...more,
 });
 
+export const reportItem = (more: Partial<ReadReportItem> = {}): ReadReportItem => ({
+  repo: 'acme/shop',
+  number: 1,
+  outcome: 'open',
+  lead_seconds: null,
+  sessions: {},
+  cost_usd: null,
+  sessions_without_cost: 0,
+  review_rounds: 0,
+  merged_at: null,
+  handed_over_at: [],
+  reverted: false,
+  conflicts: 0,
+  lease_losses: 0,
+  ...more,
+});
+
 export const report = (
-  more: Partial<Omit<ReadReport, 'rates'>> & { rates?: Partial<ReadReportRates> } = {},
+  more: Partial<Omit<ReadReport, 'rates'>> & {
+    rates?: Partial<ReadReportRates>;
+  } = {},
 ): ReadReport => ({
   version: 1,
   since: '2026-12-22T00:00:00Z',
@@ -146,6 +170,15 @@ export const report = (
   bases: [],
   flaky_checks: [],
   items: [],
+  release_figures: {
+    released: 0,
+    failed: 0,
+    stopped: 0,
+    empty: 0,
+    success_rate: null,
+    median_lead_seconds: null,
+  },
+  releases: [],
   ...more,
   rates: {
     first_round_reviews: 0,
@@ -225,12 +258,14 @@ export class Dispatcher {
   figures = totals();
   /** What GET /v1/trends answers now. */
   trends = trends();
-  /** The figures of a period that ended before today, when they differ. */
-  earlier?: ReadTotals;
   /** What GET /v1/report answers now. */
   report = report();
+  /** The figures of a period that ended before today, when they differ. */
+  earlier?: ReadTotals;
   /** The report of a period that ended before today, when it differs. */
   earlierReport?: ReadReport;
+  /** Answers of GET /v1/totals that come before the usual one, in order. */
+  readonly totalsAnswers: Answer[] = [];
   /** Answers of GET /v1/report that come before the usual one, in order. */
   readonly reportAnswers: Answer[] = [];
   /** Answers of GET /v1/trends that come before the usual one, in order. */
@@ -246,7 +281,7 @@ export class Dispatcher {
   /** What GET /v1/flows answers now; without one the dispatcher has no such path. */
   flows?: ReadFlows;
   /** What GET /v1/me answers. */
-  me = { user: 'alice', roles: ['operator'] };
+  me: ReadMe = { user: 'alice', roles: ['operator'] };
   /** What GET /v1/intake answers now. */
   intake: ReadIntake = {
     version: 1,
@@ -256,6 +291,33 @@ export class Dispatcher {
   };
   /** Answers of GET /v1/intake that come before the usual one, in order. */
   readonly intakeReads: Answer[] = [];
+  /** What GET /v1/open-issues answers now, but for the repository it is asked for. */
+  openIssues: ReadOpenIssues = {
+    version: 1,
+    repo: 'acme/shop',
+    read_at: '2026-12-22T10:00:00Z',
+    refinement: false,
+    issues: [],
+  };
+  /** Answers of GET /v1/open-issues that come before the usual one, in order. */
+  readonly openIssueLists: Answer[] = [];
+  /** What GET /v1/open-issue answers now, with the repository and number it is asked for. */
+  openIssue: ReadOpenIssue = {
+    version: 1,
+    repo: 'acme/shop',
+    number: 1,
+    title: 'Remember the basket',
+    body: 'The basket is there after a reload.',
+    body_sha256: 'a'.repeat(64),
+    read_at: '2026-12-22T10:00:00Z',
+    refinement: false,
+  };
+  /** Answers of GET /v1/open-issue that come before the usual one, in order. */
+  readonly openIssueReads: Answer[] = [];
+  /** Answers of POST /v1/ready, in order; without one the mark is written. */
+  readonly readies: Answer[] = [];
+  /** Answers of POST /v1/refine, in order; without one the label is added. */
+  readonly refines: Answer[] = [];
   /** What GET /v1/settings answers now. */
   settings: ReadSetting[] = [];
   /** Answers of GET /v1/settings that come before the usual one, in order. */
@@ -285,6 +347,12 @@ export class Dispatcher {
   readonly takeOvers: Answer[] = [];
   /** Answers of POST /v1/give-back, in order; without one the give-back is done. */
   readonly giveBacks: Answer[] = [];
+  /** What GET /v1/allowed-paths answers now; without one the dispatcher has no such path. */
+  allowed?: AllowedPaths;
+  /** Answers of POST /v1/allowed-paths, in order; without one the change is done. */
+  readonly allowances: Answer[] = [];
+  /** Answers of POST /v1/dismiss-task, in order; without one the dismissal is done. */
+  readonly dismissals: Answer[] = [];
   /** Answers of POST /v1/pause and /v1/unpause, in order; without one the change is done. */
   readonly pauses: Answer[] = [];
   readonly streams: Stream[] = [];
@@ -335,6 +403,33 @@ export class Dispatcher {
       }
       return answer ?? json(this.intake);
     }
+    if (url.pathname === '/v1/open-issues') {
+      const answer = this.openIssueLists.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer ?? json({ ...this.openIssues, repo: url.searchParams.get('repo') });
+    }
+    if (url.pathname === '/v1/open-issue') {
+      const answer = this.openIssueReads.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      const repo = url.searchParams.get('repo');
+      return answer ?? json({ ...this.openIssue, repo, number: Number(number) });
+    }
+    if (url.pathname === '/v1/ready' || url.pathname === '/v1/refine') {
+      const ready = url.pathname === '/v1/ready';
+      const answer = (ready ? this.readies : this.refines).shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      const { repo, number } = JSON.parse(String(init.body));
+      const done = ready
+        ? { mark: 'written', skip_labels: [], blockers: [], requires: [] }
+        : { label: 'partition:refine', added: true };
+      return answer ?? json({ version: 1, repo, number, ...done });
+    }
     if (url.pathname === '/v1/me') {
       return json(this.me);
     }
@@ -373,6 +468,36 @@ export class Dispatcher {
         return Promise.race([answer, aborted]);
       }
       return json({ version: 1, ...JSON.parse(String(init.body)) });
+    }
+    if (url.pathname === '/v1/allowed-paths') {
+      if (init.method === 'POST') {
+        const answer = this.allowances.shift();
+        if (answer instanceof Error) {
+          throw answer;
+        }
+        if (answer) {
+          // As fetch does, an answer that is still out fails when the request is aborted.
+          const aborted = new Promise<never>((_, reject) =>
+            init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+          );
+          return Promise.race([answer, aborted]);
+        }
+        const { allow } = JSON.parse(String(init.body)) as { allow: boolean };
+        this.allowed = {
+          ...this.allowed!,
+          allowed: allow,
+          by: allow ? this.me.user : undefined,
+          since: allow ? '2026-12-22T11:00:00Z' : undefined,
+        };
+      }
+      return this.allowed ? json(this.allowed) : json({ error: 'not found' }, 404);
+    }
+    if (url.pathname === '/v1/dismiss-task') {
+      const answer = this.dismissals.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), changed: true });
     }
     if (url.pathname === '/v1/slots') {
       const answer = this.slots.shift();
@@ -484,6 +609,13 @@ export class Dispatcher {
       );
     }
     if (url.pathname === '/v1/totals') {
+      const answer = this.totalsAnswers.shift();
+      if (answer !== undefined) {
+        if (answer instanceof Error) {
+          throw answer;
+        }
+        return answer;
+      }
       const until = Date.parse(url.searchParams.get('until') ?? '');
       return json(this.earlier && until <= Date.now() ? this.earlier : this.figures);
     }
@@ -495,8 +627,7 @@ export class Dispatcher {
       const until = Date.parse(url.searchParams.get('until') ?? '');
       // The current period ends now; only the one before ends earlier.
       return (
-        answer ??
-        json(this.earlierReport && until < Date.now() ? this.earlierReport : this.report)
+        answer ?? json(this.earlierReport && until < Date.now() ? this.earlierReport : this.report)
       );
     }
     if (url.pathname === '/v1/trends') {

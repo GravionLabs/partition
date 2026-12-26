@@ -1,4 +1,4 @@
-// The event log in the viewer (docs/running.md): every event is sent after it
+// The event log in the viewer (docs/logs.md): every event is sent after it
 // is stored, with a readable line, so that the events of an item stand between
 // its log lines. The log in Postgres stays the authority; the viewer is a copy
 // for reading and may have gaps.
@@ -114,10 +114,11 @@ var (
 		store.EventJobLeased: jobFields, store.EventJobLeaseLost: jobFields, store.EventJobDropped: jobFields,
 		store.EventJobResult: viewerResultFields, store.EventJobResultRefused: viewerResultFields,
 		"item.step_changed": named("from to"), "item.resumed": named("by"),
-		"item.taken_over":      named("by"),
-		"item.merge_requested": mergeFields, EventMergeWaits: named("pull head behind"), "item.merge_done": named("pull head commit reason base_checks error"),
-		"item.merge_refused":       named("pull head commit reason base_checks error"),
-		"item.merge_failed":        named("pull head commit reason base_checks error"),
+		"item.taken_over":    named("by"),
+		"item.paths_allowed": named("by"), "item.paths_disallowed": named("by"),
+		"item.merge_requested": mergeFields, EventMergeWaits: named("pull head behind"), "item.merge_done": named("pull head commit reason base_checks base_ref error allowed_paths allowed_by"),
+		"item.merge_refused":       named("pull head commit reason base_checks base_ref error"),
+		"item.merge_failed":        named("pull head commit reason base_checks base_ref error"),
 		"item.pull_read_requested": readFields, "item.pull_read": named("pull head conflict error"),
 		"item.conflict_session": fixFields, "item.repair_session": fixFields,
 		"item.claimed": named("name until by"), "item.claim_refused": named("name until by"),

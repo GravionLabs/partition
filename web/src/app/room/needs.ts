@@ -4,10 +4,11 @@ import type {
   ReadWaitingJob,
   ReadWorker,
 } from "../data/read";
-import { dollars, number } from "./format";
+import { asksForPerson } from "../tasks/tasks";
+import { dollars, fullDay, number } from "./format";
 import { handover } from "./reason";
 import { unreadableKey, unreadableWords } from "./unreadable";
-import { itemRow, poimenLink, type Row, silent } from "./view";
+import { itemRow, needsPerson, poimenLink, type Row, silent } from "./view";
 
 /** What the kinds are built from. */
 interface Source {
@@ -80,14 +81,14 @@ function oldestFirst<T extends { since?: string }>(rows: T[]): T[] {
 
 /**
  * Every kind of thing that waits for a person, in the order of the list; a new
- * one is one entry here (docs/running.md, "Web app").
+ * one is one entry here (docs/web-app.md, "Web app").
  */
 const kinds: Kind[] = [
   {
     tag: "Handover",
     rows: ({ state }) =>
       state.items
-        .filter((i) => i.step === "handover" && !i.inactive)
+        .filter(needsPerson)
         .map((i) => {
           const { line, detail } = handover(i.handover_code, i.handover_reason);
           return {
@@ -163,8 +164,9 @@ const kinds: Kind[] = [
     tag: "Failed task",
     rows: ({ state }) =>
       (state.tasks ?? [])
-        .filter((t) => t.step === "failed")
+        .filter(asksForPerson)
         .map((t) => ({
+          failedTask: t,
           ...entry(
             `task ${t.repo}#${t.number}`,
             t.repo,
@@ -213,7 +215,7 @@ const kinds: Kind[] = [
             "cost limit",
             "",
             "The cost limit of the day is reached",
-            `At least ${dollars(limit.spent_usd)} of ${dollars(limit.limit_usd)} on ${limit.day} (${limit.time_zone}). No new session starts.`,
+            `At least ${dollars(limit.spent_usd)} of ${dollars(limit.limit_usd)} on ${fullDay(limit.day)} (${limit.time_zone}). No new session starts.`,
           ),
           route: ["/settings", "cost-limit"],
         },
