@@ -135,12 +135,14 @@ func (s *Store) ConflictResults(ctx context.Context, repo string, since time.Tim
 
 // ReposOfPositionsTx returns the repository of each of the positions that is in the
 // log: that of its item, else the one its payload names, else empty for an
-// event of the instance.
+// event of the instance. The begin of an idle time is of the instance: the
+// repository its payload names is only that of what held up the most.
 func (s *Store) ReposOfPositionsTx(ctx context.Context, tx Tx, positions []int64) (map[int64]string, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := tx.Query(ctx, `
-		SELECT position, coalesce(item_repo, payload->>'repo', '') FROM events WHERE position = ANY($1)`, positions)
+		SELECT position, coalesce(item_repo, CASE WHEN source = $2 AND type = $3 THEN '' ELSE payload->>'repo' END, '')
+		FROM events WHERE position = ANY($1)`, positions, SourceDispatcher, EventIdleStarted)
 	if err != nil {
 		return nil, fmt.Errorf("store: repositories of events: %w", err)
 	}

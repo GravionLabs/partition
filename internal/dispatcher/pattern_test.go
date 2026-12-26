@@ -1,6 +1,7 @@
 package dispatcher
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -155,7 +156,7 @@ func TestARedBaseAfterGreenChecksIsAPattern(t *testing.T) {
 
 func TestAnIdleInstanceLeadsToOneTaskWhereTheMostIsHeld(t *testing.T) {
 	e := newPatternEnv(t, ReactorOptions{PatternRepos: []string{repo, "acme/other"}})
-	e.event(store.SourceDispatcher, store.EventIdleStarted, nil,
+	position := e.event(store.SourceDispatcher, store.EventIdleStarted, nil,
 		store.Idle{Since: e.clock.Now(), Repo: "acme/other", Number: 1, HoldsMost: repo})
 	e.started(1)
 	if got := e.observations()[0].Ref.Repo; got != repo {
@@ -164,6 +165,10 @@ func TestAnIdleInstanceLeadsToOneTaskWhereTheMostIsHeld(t *testing.T) {
 	if got := e.noticed(patternIdle); len(got) != 1 {
 		t.Fatalf("%+v", got)
 	}
+	// The idle time is of the instance: an entry may cite it, whatever
+	// repository its largest holder is of.
+	e.seen(position)
+	e.created(1)
 }
 
 func TestTheRepositoryThatHoldsTheMostIsNamed(t *testing.T) {
@@ -302,8 +307,20 @@ func TestAnObservationKnowsWhatWaitedAndWhenItWasIdle(t *testing.T) {
 	var blocked []store.BlockedIssue
 	e := newPatternEnv(t, ReactorOptions{BlockedOf: func([]string) ([]store.BlockedIssue, []string) { return blocked, nil }})
 	since := e.clock.Now()
+	for number, step := range map[int]string{2: flow.StepHandover, 3: flow.StepMerged} {
+		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			return e.store.PutItem(ctx, tx, store.Item{
+				Ref: ref(number), Owner: "owner", FlowName: "default", FlowVersion: 7,
+				Step: step, State: json.RawMessage(`{}`),
+			})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	blocked = []store.BlockedIssue{{Ref: ref(5), Blockers: []string{fmt.Sprintf("%s#4", repo)}},
-		{Ref: ref(6), Blockers: []string{fmt.Sprintf("%s#5", repo)}}}
+		{Ref: ref(6), Blockers: []string{fmt.Sprintf("%s#5", repo)}},
+		{Ref: ref(7), Blockers: []string{fmt.Sprintf("%s#2", repo), fmt.Sprintf("%s#3", repo)}}}
 	e.react()
 	idle := e.event(store.SourceDispatcher, store.EventIdleStarted, nil, store.Idle{Since: since, Repo: repo, Number: 4})
 	e.react()
@@ -321,7 +338,8 @@ func TestAnObservationKnowsWhatWaitedAndWhenItWasIdle(t *testing.T) {
 		t.Errorf("idle times:\n%s", got)
 	}
 	for _, want := range []string{fmt.Sprintf("- event %d, idle from", idle), "#5 waits for " + repo + "#4 (not released)",
-		"#6 waits for " + repo + "#5 (released, waits for blockers itself)"} {
+		"#6 waits for " + repo + "#5 (released, waits for blockers itself)",
+		"#7 waits for " + repo + "#2 (handed over), " + repo + "#3 (merged but still open)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, got)
 		}
@@ -330,7 +348,7 @@ func TestAnObservationKnowsWhatWaitedAndWhenItWasIdle(t *testing.T) {
 	e.react()
 	blocked = nil
 	e.react()
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventIssueWaiting); n != 4 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventIssueWaiting); n != 6 {
 		t.Errorf("%d events", n)
 	}
 	if got := input(); !strings.Contains(got, "#5 waits no more") {

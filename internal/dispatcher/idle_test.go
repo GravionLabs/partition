@@ -244,6 +244,10 @@ func TestAnIdleTimeBeginsAfterFifteenMinutesAndIsToldOnce(t *testing.T) {
 	if idle == nil || !idle.Since.Equal(since) || len(idle.Holders) != 1 || idle.Holders[0].Number != 1 {
 		t.Fatalf("idle %+v, want since %s held up by 1", idle, since)
 	}
+	open, err := e.store.OpenIdle(e.ctx)
+	if err != nil || open == nil || open.HoldsMost != repo {
+		t.Fatalf("open idle time %+v, %v, want %s to hold the most", open, err, repo)
+	}
 	e.once()
 	if len(e.sender.sent) != 1 || e.sender.sent[0].URL != "https://github.com/"+repo+"/issues/1" {
 		t.Fatalf("sent %+v", e.sender.sent)
