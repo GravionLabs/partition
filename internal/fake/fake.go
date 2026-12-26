@@ -739,7 +739,7 @@ func (h *CodeHost) PullFacts(_ context.Context, repo string, number int) (events
 	if !ok {
 		return events.PullState{}, fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
-	state := events.PullState{State: events.StateOpen, Head: p.head, Mergeable: "MERGEABLE", Checks: p.checks, BaseChecks: h.baseChecks}
+	state := events.PullState{State: events.StateOpen, Head: p.head, Mergeable: "MERGEABLE", Checks: p.checks, BaseChecks: h.baseChecks, BaseRef: "main"}
 	switch {
 	case p.merged:
 		state.State = events.StateMerged

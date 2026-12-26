@@ -124,7 +124,7 @@ func TestPullFactsJudgeEveryCheckOfTheHeadAndTheBase(t *testing.T) {
 			baseRef = `{"target":{"statusCheckRollup":{"contexts":{"checkRunCountsByState":[{"state":"TIMED_OUT","count":0},{"state":"QUEUED","count":0}` +
 				counts(base) + `],"statusContextCountsByState":null}}}}`
 		}
-		return `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","mergeable":"CONFLICTING","baseRef":` + baseRef + `,
+		return `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","mergeable":"CONFLICTING","baseRefName":"main","baseRef":` + baseRef + `,
 			"commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":{"state":"PENDING","contexts":{"pageInfo":{"hasNextPage":false},
 			"nodes":[` + contexts + `]}}}}]}}}}}`
 	}
@@ -156,7 +156,7 @@ func TestPullFactsJudgeEveryCheckOfTheHeadAndTheBase(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := events.PullState{State: "OPEN", Head: sha1, Mergeable: "CONFLICTING", Checks: c.checks, BaseChecks: c.baseChecks}
+			want := events.PullState{State: "OPEN", Head: sha1, Mergeable: "CONFLICTING", Checks: c.checks, BaseChecks: c.baseChecks, BaseRef: "main"}
 			if got != want {
 				t.Errorf("PullFacts = %+v, want %+v", got, want)
 			}

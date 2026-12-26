@@ -403,7 +403,9 @@ Once an hour, and when it stops, it also appends the calls since the last such r
 
 ## The close
 
-With `--close-issues` on for a repository ([configuration.md](configuration.md)) a merge by the dispatcher closes the issue of the item, and so does the merge by a person of a pull request the dispatcher left to them for its [workflow files](#workflow-files). GitHub does that itself only for a merge into the default branch.
+With `--close-issues` on for a repository ([configuration.md](configuration.md)) the merge of the pull request of an item closes its issue, whoever merged it and in whatever step the item was. GitHub does that itself only for a merge into the default branch.
+
+The close is asked for at the first event of a merge in the log, `pull_request.merged` or `item.merge_done`, so once, in either order; a merge that was seen before, also before the setting was on, asks nothing. In a handover every pull request of the item counts, in a step before only the one its flow follows. The issue stays open when the pull request was not merged into the base of the item, when the merge came before the issue was accepted for the first time, when the issue was taken back before the merge and not accepted again, and when the merge was taken back. A person who opens the issue again keeps it open.
 
 `Close(item, pull)` reads the issue and leaves it alone when it is closed already, gone or transferred. Else it writes one comment that names the pull request, then closes the issue as completed. The comment starts with the mark `<!-- partition: closed by #<pr> -->`; a repeat after a failed close finds it and writes no second one. Both reads are conditional.
 

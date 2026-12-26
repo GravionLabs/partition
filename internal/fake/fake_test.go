@@ -118,7 +118,7 @@ func TestTheCodeHostMergesOnlyTheHeadItIsGiven(t *testing.T) {
 	}
 	h.BaseChecks(events.ConclusionFailure)
 	state, err := h.PullFacts(ctx, repo, 12)
-	want := events.PullState{State: events.StateOpen, Head: "a1", Mergeable: "MERGEABLE", Checks: "success", BaseChecks: "failure"}
+	want := events.PullState{State: events.StateOpen, Head: "a1", Mergeable: "MERGEABLE", Checks: "success", BaseChecks: "failure", BaseRef: "main"}
 	if err != nil || state != want {
 		t.Errorf("PullFacts = %+v, %v; want %+v", state, err, want)
 	}

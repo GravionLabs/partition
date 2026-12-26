@@ -43,10 +43,12 @@ type PullState struct {
 	BaseChecks map[string]int
 	// ChangedFiles is the number of files the pull request changes.
 	ChangedFiles int
+	// BaseRef is the name of the base branch.
+	BaseRef string
 }
 
 const pullStateQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-state headRefOid mergeable changedFiles baseRef{target{... on Commit{statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
+state headRefOid mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
 nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}`
 
 // PullState reads head, mergeable state and check results in one query. It
@@ -64,6 +66,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 				HeadRefOid string `json:"headRefOid"`
 				Mergeable  string `json:"mergeable"`
 				Files      int    `json:"changedFiles"`
+				BaseName   string `json:"baseRefName"`
 				BaseRef    *struct {
 					Target struct {
 						Rollup *struct {
@@ -113,7 +116,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 	if p == nil {
 		return PullState{}, fmt.Errorf("github: pull request %s#%d: %w", repo, number, ErrNotFound)
 	}
-	state := PullState{State: p.State, Head: p.HeadRefOid, Mergeable: p.Mergeable, ChangedFiles: p.Files}
+	state := PullState{State: p.State, Head: p.HeadRefOid, Mergeable: p.Mergeable, ChangedFiles: p.Files, BaseRef: p.BaseName}
 	if p.BaseRef != nil && p.BaseRef.Target.Rollup != nil {
 		contexts := p.BaseRef.Target.Rollup.Contexts
 		state.BaseChecks = map[string]int{}
@@ -217,6 +220,7 @@ func (c *Client) PullFacts(ctx context.Context, repo string, number int) (events
 	return events.PullState{
 		State: p.State, Head: p.Head, Mergeable: p.Mergeable,
 		Checks: p.Conclusion(), BaseChecks: p.BaseConclusion(), ChangedFiles: p.ChangedFiles,
+		BaseRef: p.BaseRef,
 	}, nil
 }
 
