@@ -208,6 +208,8 @@ func TestReleaseStatusNamesTheMilestones(t *testing.T) {
 		}},
 		{Number: 4, Title: "M4"},
 		{Number: 5, Title: "M5", Error: "HTTP 502"},
+		{Number: 6, Title: "M6", Unclosed: "merges that are not released yet"},
+		{Number: 7, Title: "M7", Unclosed: "the close failed: HTTP 403"},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +222,9 @@ func TestReleaseStatusNamesTheMilestones(t *testing.T) {
 	want := "o/r has no release.\n" +
 		"milestone M3 (#3): held by\n  #7: handed over\n  o/other#4: pull request open #9\n" +
 		"milestone M4 (#4): done\n" +
-		"milestone M5 (#5): not done, it cannot be read: HTTP 502\n"
+		"milestone M5 (#5): not done, it cannot be read: HTTP 502\n" +
+		"milestone M6 (#6): done, still open: merges that are not released yet\n" +
+		"milestone M7 (#7): done, still open: the close failed: HTTP 403\n"
 	if out := status(); out != want {
 		t.Errorf("status %q, want %q", out, want)
 	}

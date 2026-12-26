@@ -383,6 +383,7 @@ const elsewhere = [
   ...['task.requested', 'task.dropped', 'task.dismissed', 'onboard.checked'],
   // What the reactions of a repository record.
   ...['proposal.written', 'proposal.skipped', 'proposal.state', 'report.accepted'],
+  ...['proposal.measured'],
   ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
   ...['plan.closed', 'refine.requested', 'refine.skipped', 'refine.ended', 'refine.ready'],
   ...['refine.discarded', 'refine.closed', 'refine.version', 'refine.listed', 'refine.shown'],
@@ -397,7 +398,7 @@ const elsewhere = [
     'check.flaky_reported',
   ],
   ...['pattern.noticed', 'pattern.commented', 'issue.waiting'],
-  ...['milestones.judged'],
+  ...['milestones.judged', 'milestone.closed'],
   ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
   ...['code_scanning.read', 'code_scanning.due', 'code_scanning.reported'],
   ...['secret_scanning.read', 'secret_scanning.open'],

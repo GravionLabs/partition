@@ -788,6 +788,15 @@ No issue is written, and `proposal.skipped` records why, when
 
 The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `--proposals` was switched off, as long as one is open. With 10 open proposals, those of project reviews not counted, [no observation starts](tasks.md#observe-a-period).
 
+#### The figure after the change
+
+A proposal of an entry of a watching session, and of a [pattern](#patterns), shows whether it helped. When its issue was closed as completed, and a new version of the dispatcher has run for 7 days since the first start after the close, the dispatcher writes one comment on it with the [figure before and after](report.md#the-figure-of-a-proposal) and records `proposal.measured`. It does nothing else: nothing is undone, no issue is opened again and no new one is written.
+
+- **Which figure.** The one the session named in `figure`, with `direction` `up` or `down`; of a pattern of files the conflicts with its files per merged item, down, whatever the session named. A proposal whose figure is none partition compares, one of a finding, of a rule or of a check after a release, and one written by an earlier version get no comment.
+- **The version.** The log does not say which version has the change, so the first new version started after the close counts, also for a repository that is not the one of the dispatcher. Without one, nothing is written. One that was opened again is not measured while it is open: the issue is read before the comment is written, also when the states of its repository are not read, and after its next close as completed it counts from that close. A written comment stays.
+- **Retries.** A failed comment is tried again, with a wait that doubles from a minute to an hour.
+
+
 #### Findings of a report
 
 Each confirmed finding of a published report of the [report flow](#the-report-flow) gives one proposal, with the same switch, label, age of at most 7 days (from `item.report_published`), records `proposal.written` and `proposal.skipped`, retries and states.
@@ -961,7 +970,7 @@ stateDiagram-v2
 
 ### The start by a done milestone
 
-A person starts a release with `partition release start`. A repository set with [`--release-start milestone`](configuration.md#releases) also gets one when a milestone is done ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`milestone.go`](../internal/flow/milestone.go)). The dispatcher reads the open milestones of every repository with a release section every 5 minutes, writes what holds them as `milestones.judged` and changes nothing on GitHub.
+A person starts a release with `partition release start`. A repository set with [`--release-start milestone`](configuration.md#releases) also gets one when a milestone is done ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`milestone.go`](../internal/flow/milestone.go)). The dispatcher reads the open milestones of every repository with a release section every 5 minutes, writes what holds them as `milestones.judged`. The one thing it changes on GitHub is that it [closes a released milestone](#the-close-of-a-released-milestone).
 
 - **Done** is an open milestone that holds at least one Feature and no issue that holds it. A Feature is done when all issues below it are closed, have no open pull request and what was made for them is merged into the base, whether they carry the milestone or not; one with no issue below has to be closed itself. An issue of the milestone below no Feature counts like one below a Feature. An issue closed as not planned or as a duplicate counts as done. A handed-over issue is open. A merged pull request counts when it was merged into the base, a pull request from a fork too, or when the base or the default branch holds its merge commit; an issue with merged pull requests of which none counts holds the milestone. A milestone that cannot be read in full is not done.
 - **The start** happens once per milestone, when its merges are not all on the default branch already and the base has a commit that no release holds. It waits while another release is open, and starts nothing while the instance or the repository is paused or the repository is switched off. A release that ends as `failed` or `stopped` is not started again by its milestone.
@@ -969,6 +978,21 @@ A person starts a release with `partition release start`. A repository set with 
 - **Before the approval** the release pull request and `release status`, and `release status` also when the last candidate the limit allows has faults, name the issues of the milestone that are not in the candidate, such as one added later.
 
 The cause is in `release.requested`, in the state of the release and on the [read side](read.md).
+
+### The close of a released milestone
+
+In a repository with [`--release-start milestone`](configuration.md#releases) the dispatcher closes an open milestone after a release brought its work out, so that [`Requires: …@M<nnn> released`](github-app.md#requires) is met without a step by hand, and not before. It does so at a read of the milestones when all of this holds:
+
+- the milestone is done by the rule above;
+- it has at least one merge in the repository, and the default branch holds all of them;
+- no release of the repository is open, and the last one ended as `released`.
+
+It does not matter what started that release. With `--release-workflow` a release is `released` only after its release run succeeded. After a release that ended as `failed`, `stopped` or `empty` nothing is closed, and with `--release-start person` nothing ever is. An issue added late that is open, or whose merge the default branch lacks, keeps the milestone open until a release brought the issue out or a person moved it to another milestone.
+
+- **Once.** A milestone is closed once per release: one that a person opened again stays open until another release ended as `released`.
+- **Paused.** Nothing is closed while the instance or the repository is paused or the repository is switched off; it is done afterwards.
+- **A close that fails** is logged and tried again at the next read. No release and no issue waits for it.
+- **What is seen.** The close is recorded as `milestone.closed` with the number and title of the milestone and the number of the release. [`partition release status`](releases.md#releases) names each done milestone that is still open after a release, and why.
 
 ### The test of a candidate
 

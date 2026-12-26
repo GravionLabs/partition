@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts); Code scanning alerts, for the [issue of code scanning alerts](#code-scanning-alerts); Secret scanning alerts, for the [notice of secret scanning alerts](#secret-scanning-alerts) |
-| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals and the faults of releases, and the [close of a released milestone](#requires); Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -280,6 +280,8 @@ Requires: <owner>/<repo>#<n>
 - **What is not found is not met**, such as a repository the app is not installed on.
 
 An issue that is not accepted because of a line is read again with the next read.
+
+A person closes the milestone, or partition does in a repository with `--release-start milestone` once [a release brought its work out](flow.md#the-close-of-a-released-milestone): `PATCH /repos/{repo}/milestones/{n}` with `state: closed`, with the token that may write issues (Issues: write). partition creates and renames no milestone, moves no issue between them and opens none again.
 
 ## The ready mark
 

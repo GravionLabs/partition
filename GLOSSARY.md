@@ -44,9 +44,9 @@ _Avoid_: release candidate for any other build, snapshot
 
 A done milestone is an open milestone that holds at least one Feature and no issue that is open or has an open pull request, also not below its Features ([the rule](docs/flow.md#the-start-by-a-done-milestone)).
 
-Names: command line `settings repo set --release-start milestone`; protocol `milestone` of a release; labels none; web app none. In the log `milestones.judged`.
+Names: command line `settings repo set --release-start milestone`; protocol `milestone` of a release; labels none; web app none. In the log `milestones.judged`, and `milestone.closed` for the close partition makes [after a release brought its work out](docs/flow.md#the-close-of-a-released-milestone).
 
-_Avoid_: finished milestone, closed milestone (which is one a person closed and starts nothing)
+_Avoid_: finished milestone, closed milestone (which is one that a person, or partition after its release, closed, and starts nothing)
 
 ### Claim
 
@@ -487,6 +487,62 @@ A refine run is the refinement of several issues of one repository together, wit
 Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switches "Refine runs" and "Refine runs shortly after the label" and the fields "Refine at", "Refine label", "Issues of a refine run" and "Labels a refine release takes off".
 
 _Avoid_: batch, refinement (which is the result for one issue)
+
+### Lead time
+
+The lead time is the time from when partition accepted an issue to its merge.
+
+Names: command line `report`, "time from accepted to merged"; protocol `lead_seconds`, `median_lead_seconds`; labels none; web app "Lead time".
+
+_Avoid_: accepted to merged as a name in the web app, cycle time
+
+### Wait time
+
+The wait time is the part of the lead time from the acceptance to the start of the first session for the item.
+
+Names: command line `report`, "waited for start"; protocol `waited_for_start_seconds`, `median_waited_for_start_seconds`; labels none; web app "Wait time".
+
+_Avoid_: waited for start as a name in the web app, queue time
+
+### Delivery time
+
+The delivery time is the part of the lead time from the start of the first session to the merge.
+
+Names: command line `report`, "time from start to merged"; protocol `start_to_merged_seconds`, `median_start_to_merged_seconds`; labels none; web app "Delivery time".
+
+_Avoid_: start to merged as a name in the web app, work time
+
+### First-pass rate
+
+The first-pass rate is the share of the first reviews of an item that approved.
+
+Names: command line `report`, "Approved at the first round"; protocol `first_round_approval_share`; labels none; web app "First-pass rate".
+
+_Avoid_: reviews passed at the first try, approval rate
+
+### Review rounds
+
+The review rounds of a period are the reviews that ended with a verdict, divided by the items in work in it.
+
+Names: command line `report`, "Review rounds per item"; protocol `review_rounds_per_item`; labels none; web app "Review rounds".
+
+_Avoid_: iterations
+
+### Escaped faults
+
+The escaped faults are the bugs that name an item merged in a period as their cause, divided by the number of these items.
+
+Names: command line `report`, "Faults per merged item"; protocol `faults_per_merged_item`; labels none; web app "Escaped faults".
+
+_Avoid_: defect rate, change failure rate
+
+### Cost per item
+
+The cost per item is the known cost of the sessions of the items merged in a period, divided by their number.
+
+Names: command line `report`, "Cost per merged item"; protocol `cost_usd_per_merged_item`; labels none; web app "Cost per item".
+
+_Avoid_: price per item
 
 ### Tier
 

@@ -71,7 +71,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition priority` | set the priority of an issue to high, normal or low, or list those that are not normal | [priority of an issue](queue.md#priority-of-an-issue) |
 | `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](queue.md#limit-the-slots-of-a-worker) |
 | `partition release start` | start a release of a repository with a `release` section, or name the one that runs | [releases](releases.md#releases) |
-| `partition release status` | show step, commit and items of the release and what it waits for, and what holds each open milestone with a Feature | [releases](releases.md#releases) |
+| `partition release status` | show step, commit and items of the release and what it waits for, what holds each open milestone with a Feature, and why a done one is still open after a release | [releases](releases.md#releases) |
 | `partition release approve` | approve the candidate that waits, so partition merges it into the default branch | [releases](releases.md#releases) |
 | `partition release continue` | let a release that asks a person go on | [releases](releases.md#releases) |
 | `partition release stop` | end the running release as stopped | [releases](releases.md#releases) |

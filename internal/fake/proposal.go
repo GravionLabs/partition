@@ -117,3 +117,17 @@ func (t *Tracker) CloseProposal(number int, reason string, at time.Time) {
 	}
 	panic("fake: no proposal #" + strconv.Itoa(number))
 }
+
+// ReopenProposal opens a closed proposal again, as a person does.
+func (t *Tracker) ReopenProposal(number int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i := range t.proposals {
+		if t.proposals[i].Number != number {
+			continue
+		}
+		t.proposals[i].Open, t.proposals[i].StateReason, t.proposals[i].ClosedAt = true, "", time.Time{}
+		return
+	}
+	panic("fake: no proposal #" + strconv.Itoa(number))
+}

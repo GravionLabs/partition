@@ -203,7 +203,8 @@ func printRelease(w io.Writer, item store.Item, test *store.WaitingJob) error {
 }
 
 // printMilestones prints the open milestones that hold a Feature, as the
-// dispatcher judged them last, and the issues that hold each.
+// dispatcher judged them last, the issues that hold each, and why a done one is
+// still open after a release.
 func printMilestones(ctx context.Context, w io.Writer, s *store.Store, repo string) error {
 	_, payload, err := s.LastRepoNote(ctx, dispatcher.EventMilestonesJudged, repo)
 	if err != nil || payload == nil {
@@ -217,6 +218,8 @@ func printMilestones(ctx context.Context, w io.Writer, s *store.Store, repo stri
 		switch {
 		case m.Error != "":
 			fmt.Fprintf(w, "milestone %s (#%d): not done, it cannot be read: %s\n", clean(m.Title), m.Number, clean(m.Error))
+		case len(m.Holding) == 0 && m.Unclosed != "":
+			fmt.Fprintf(w, "milestone %s (#%d): done, still open: %s\n", clean(m.Title), m.Number, clean(m.Unclosed))
 		case len(m.Holding) == 0:
 			fmt.Fprintf(w, "milestone %s (#%d): done\n", clean(m.Title), m.Number)
 		default:
