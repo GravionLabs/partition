@@ -34,6 +34,12 @@ A signed-in person reads the [state, the event stream, the findings and the even
 
 On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8446/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.
 
+### Navigation and breadcrumb
+
+The navigation is at the left. At its top is [**Search**](#search-and-keyboard-shortcuts), then **Control room**, the sections **Work** (Board, Intake, Items, Releases), **Factory** (Flows, Tasks, Workers) and **Insight** (Dashboard), and at the end **Help** and **Settings**. **Help** opens the [first steps](running.md#first-steps) and, while the links into the documentation are on, the documentation. A click on the name of a section closes or opens it, and it stays so after a reload. The entry of the open page is marked, also on the pages below it; the page of an item belongs to **Control room**. The button at its foot collapses the navigation to icons; in a narrow window it is a drawer that the button at the left of the top bar opens.
+
+The top bar has the breadcrumb at its left: home, the entry of the navigation and, on a page that shows one thing, its name, such as a flow, a task, a page of the settings or `#42`. Every entry but the last is a link that keeps the parameters of the address, such as the repository filter. A long name is shortened.
+
 ### The status bar
 
 Every page has the status bar of the app at its foot. It says whether what you see is current:
@@ -46,7 +52,7 @@ Beside it stand the slots in use of all slots of the workers you see, silent one
 
 ### Search and keyboard shortcuts
 
-**Ctrl K** (**Cmd K** on a Mac), or **Search** in the top bar, opens the palette from every page. It lists the pages and the fields and buttons of the current page, and what you type finds:
+**Ctrl K** (**Cmd K** on a Mac), or **Search** at the top of the navigation, opens the palette from every page. It lists the pages and the fields and buttons of the current page, and what you type finds:
 
 - items, by number (`42` or `#42`, the exact number first) and by words of the title or the repository, at most 50 at a time;
 - pages, by name;
@@ -240,7 +246,7 @@ The pages show only. Flows are changed in [`partition.yaml`](configuration.md), 
 
 `https://<server name>:8446/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
 
-The header of the page has the title, the way back and the actions of the item. The way back leads to the page of the app you came from, with the parameters of its address, such as the repository filter, and to the control room when you opened the item directly. The title of the browser tab is `#<number> <title> · <owner/repo>`, after the number of what needs you.
+The header of the page has the title and the actions of the item. The way back is in the [breadcrumb](#navigation-and-breadcrumb): it leads to the page of the app you came from, with the parameters of its address, such as the repository filter, and to the control room when you opened the item directly. The title of the browser tab is `#<number> <title> · <owner/repo>`, after the number of what needs you.
 
 The actions are those that apply, each once: **Hand over to poimen**, **Open in poimen**, **Give back to partition**, **Open pull request** and **Open issue**. One of them is the main one: [Hand over to poimen](#hand-over-to-poimen) where you may take the item over; else [Open in poimen](#open-in-poimen) for a handed-over item that has that link; else the pull request, or the issue when there is none. What a write answers stands below the actions.
 

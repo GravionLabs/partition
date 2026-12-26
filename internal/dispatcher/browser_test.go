@@ -1243,5 +1243,20 @@ func TestTheFrameInABrowser(t *testing.T) {
 	b.Until("the board without the menu", `location.pathname === '/board'
 		&& document.querySelector('.layout-mobile-active') === null`, 5*time.Second)
 	b.Expect("no sideways scrolling at 400 px", `document.documentElement.scrollWidth <= 400`)
+
+	// The search in the drawer, and a breadcrumb that does not fit.
+	b.Eval(`document.querySelector('.layout-menu-button').click()`)
+	b.Until("the search in the drawer", `document.querySelector('.layout-mobile-active hx-nav-rail aside > .search') !== null`, 5*time.Second)
+	b.Eval(`document.querySelector('hx-nav-rail .search').click()`)
+	b.Until("the palette without the drawer", `document.querySelector('[role="dialog"][aria-label="Search"]') !== null
+		&& document.querySelector('.layout-mobile-active') === null`, 5*time.Second)
+	long := "a-flow-with-a-name-that-is-far-too-long-for-the-top-bar-of-a-narrow-window"
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/flows/" + long})
+	b.Until("the shortened breadcrumb", fmt.Sprintf(`window.old === undefined && (() => {
+		const name = document.querySelector('hx-topbar [aria-current="page"] span');
+		return !!name && name.textContent.trim() === %q && name.scrollWidth > name.clientWidth
+			&& name.getBoundingClientRect().right <= 400;
+	})()`, long), 30*time.Second)
+	b.Expect("no sideways scrolling with it", `document.documentElement.scrollWidth <= 400`)
 	b.NoPolicyViolation()
 }
