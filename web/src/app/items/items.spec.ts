@@ -2,7 +2,7 @@ import { chooseRegion } from '../room/region';
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { Dispatcher, FakeSession, item, origin, state } from '../../testing/dispatcher';
+import { Dispatcher, event, FakeSession, item, origin, state } from '../../testing/dispatcher';
 import { pick as pickOption } from '../../testing/select';
 import { App } from '../app';
 import { appConfig } from '../app.config';
@@ -18,9 +18,9 @@ let element: HTMLElement;
 let failing: Dispatcher['fetch'] | undefined;
 
 async function settle(): Promise<void> {
-  await vi.advanceTimersByTimeAsync(1);
+  await vi.advanceTimersByTimeAsync(20);
   TestBed.tick();
-  await vi.advanceTimersByTimeAsync(1);
+  await vi.advanceTimersByTimeAsync(20);
   TestBed.tick();
 }
 
@@ -67,10 +67,10 @@ const some = (): ReadItem[] => [
 
 const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
 const page = () => element.querySelector('app-items-page')!;
-const table = () => page().querySelector('hx-data-table')!;
+const table = () => page().querySelector('ag-grid-angular')!;
 /** The items the table shows, in its order. */
 const shown = () => [...page().querySelectorAll<HTMLElement>('[data-item]')].map(clean);
-const rowOf = (key: string) => table().querySelector(`[data-item="${key}"]`)!.closest('tr')!;
+const rowOf = (key: string) => table().querySelector(`[data-item="${key}"]`)!.closest('[role="row"]')!;
 const address = () => TestBed.inject(Router).url;
 const params = () => new URL(address(), origin).searchParams;
 const field = <T extends HTMLElement>(id: string) => page().querySelector<T>(`#${id}`)!;
@@ -86,7 +86,7 @@ async function search(text: string): Promise<void> {
 const pick = (id: string, label: string) => pickOption(id, label, settle);
 
 async function sortBy(header: string): Promise<void> {
-  [...table().querySelectorAll<HTMLButtonElement>('thead button')]
+  [...table().querySelectorAll<HTMLButtonElement>('button[data-sort]')]
     .find((b) => clean(b) === header)!
     .click();
   await settle();
@@ -142,7 +142,7 @@ describe('the list of items', () => {
     );
     expect(clean(rowOf('acme/shop#3'))).toContain('Closed or taken back');
     // What is not there is said in words.
-    expect(clean(rowOf('acme/shop#3'))).toContain('Pull request None');
+    expect(clean(rowOf('acme/shop#3').querySelector('[col-id="pull"]')!)).toBe('None');
     expect(clean(rowOf('acme/shop#7'))).toContain('High priority');
   });
 
@@ -191,16 +191,178 @@ describe('the list of items', () => {
     expect(shown()).toHaveLength(4);
   });
 
-  it('has each filter in the heading of its column, and the repository above the table', async () => {
+  it('has each filter in the heading of its column, and the repository above the grid', async () => {
     await render('/items');
 
-    const heading = (id: string) =>
-      clean(field(id).closest('th')!.querySelector('.hx-data-table-header-content > :first-child')!);
+    const heading = (id: string) => clean(field(id).closest('app-items-heading')!.querySelector('button')!);
+    expect(heading('number')).toBe('Number');
     expect(heading('search')).toBe('Title');
     expect(heading('step')).toBe('Step');
     expect(heading('user')).toBe('User');
     expect(heading('priority')).toBe('Priority');
-    expect(field('repo').closest('hx-data-table')).toBeNull();
+    expect(heading('sessions')).toBe('Sessions');
+    expect(heading('pull')).toBe('Pull request');
+    expect(field('repo').closest('ag-grid-angular')).toBeNull();
+  });
+
+  it.each([
+    ['number', '#4', ['#41']],
+    ['pull', '12', ['#12']],
+    ['sessions', '3', ['#12']],
+  ])('filters the column %s, in the address and after a reload', async (name, value, found) => {
+    await render('/items');
+
+    const input = field<HTMLInputElement>(name);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await settle();
+
+    expect(shown()).toEqual(found);
+    expect(params().get(name)).toBe(value);
+    await reload();
+    expect(shown()).toEqual(found);
+    expect(field<HTMLInputElement>(name).value).toBe(value);
+  });
+
+  it('is an AG Grid with the theme of Helix, whose styles carry the nonce', async () => {
+    // As the start page has it on `app-root`.
+    const root = document.createElement('div');
+    root.setAttribute('ngCspNonce', 'nonce-of-test');
+    document.body.append(root);
+    try {
+      await render('/items');
+
+      const styles = [...document.querySelectorAll('style')].filter((n) =>
+        n.textContent!.includes('--h-content-background'),
+      );
+      expect(table().querySelector('.ag-root-wrapper')).not.toBeNull();
+      expect(styles.length).toBeGreaterThan(0);
+      expect(styles.map((n) => n.nonce || n.getAttribute('nonce'))).toContain('nonce-of-test');
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('keeps widths, order and focus with a new state', async () => {
+    await render('/items');
+    const width = () => table().querySelector<HTMLElement>('.ag-header-cell[col-id="title"]')!.style.width;
+    const columns = () =>
+      [...table().querySelectorAll<HTMLElement>('.ag-header-cell')]
+        .sort((a, b) => parseFloat(a.style.left) - parseFloat(b.style.left))
+        .map((n) => n.getAttribute('col-id'));
+    const button = table().querySelector<HTMLButtonElement>('button[data-sort="title"]')!;
+    const key = async (name: string, more: KeyboardEventInit) => {
+      button.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, ...more }));
+      await settle();
+    };
+
+    const before = parseFloat(width());
+    await key('ArrowRight', { altKey: true });
+    expect(parseFloat(width())).toBe(before + 20);
+    await key('ArrowLeft', { shiftKey: true });
+    expect(columns().slice(0, 2)).toEqual(['title', 'number']);
+    const widened = width();
+
+    const link = rowOf('acme/shop#12').querySelector<HTMLAnchorElement>('a.title')!;
+    link.focus();
+    dispatcher.stream.send(event(11, 'item.step_changed', { to: 'review' }, 12));
+    await settle();
+    await settle();
+
+    expect(clean(rowOf('acme/shop#12').querySelector('[col-id="step"]')!)).toBe('review');
+    expect(width()).toBe(widened);
+    expect(columns().slice(0, 2)).toEqual(['title', 'number']);
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('turns every row into one block below 60rem', async () => {
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      await render('/items');
+      Object.defineProperty(page(), 'clientWidth', { value: 400, configurable: true });
+      resized();
+      await settle();
+      await settle();
+
+      expect(page().querySelectorAll('.headings app-items-heading')).toHaveLength(8);
+      const block = clean(rowOf('acme/shop#12').querySelector('[col-id="item"]')!);
+      for (const part of ['#12', 'Add a search field', 'Repository acme/shop', 'User alice',
+        'Step merged', 'Priority Normal', 'Sessions 3', 'Pull request#120']) {
+        expect(block).toContain(part);
+      }
+      expect(rowOf('acme/shop#12').querySelector('[col-id="title"]')).toBeNull();
+
+      // The headings above the grid sort the hidden columns, and so the blocks.
+      page().querySelector<HTMLButtonElement>('.headings button[data-sort="number"]')!.click();
+      await settle();
+      expect(shown()).toEqual(['#3', '#7', '#12', '#41']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps widths and order when the window gets narrow and wide again', async () => {
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        // The grid observes elements of its own.
+        observe(target: Element) {
+          if (target.localName === 'app-items-page') {
+            resized = this.callback;
+          }
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      await render('/items');
+      const resize = async (to: number) => {
+        Object.defineProperty(page(), 'clientWidth', { value: to, configurable: true });
+        resized();
+        await settle();
+        await settle();
+      };
+      const header = () => table().querySelector<HTMLElement>('.ag-header-cell[col-id="title"]')!;
+      const columns = () =>
+        [...table().querySelectorAll<HTMLElement>('.ag-header-cell')]
+          .sort((a, b) => parseFloat(a.style.left) - parseFloat(b.style.left))
+          .map((n) => n.getAttribute('col-id'));
+      const button = table().querySelector<HTMLButtonElement>('button[data-sort="title"]')!;
+      for (const [key, more] of [
+        ['ArrowRight', { altKey: true }],
+        ['ArrowRight', { shiftKey: true }],
+      ] as const) {
+        button.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...more }));
+        await settle();
+      }
+      const width = header().style.width;
+      const order = columns();
+      expect(order.slice(0, 3)).toEqual(['number', 'repo', 'title']);
+
+      await resize(800);
+      expect(rowOf('acme/shop#12').querySelector('[col-id="title"]')).toBeNull();
+      await resize(1600);
+
+      expect(rowOf('acme/shop#12').querySelector('[col-id="item"]')).toBeNull();
+      expect(header().style.width).toBe(width);
+      expect(columns()).toEqual(order);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('does not sort when a filter is used', async () => {
@@ -260,6 +422,34 @@ describe('the list of items', () => {
     expect(shown()).toEqual(['#7', '#41', '#12', '#3']);
   });
 
+  // As the dashboard, the board and bookmarks have them.
+  it.each([
+    ['step=merged', ['#12']],
+    ['repo=acme%2Fshop&step=merged', ['#12']],
+    ['mine=1', ['#41', '#12', '#7']],
+    ['user=bob', ['#3']],
+    ['priority=high', ['#7']],
+    ['q=search&sort=number&dir=desc', ['#12', '#3']],
+    ['sort=pull', ['#41', '#7', '#3', '#12']],
+    ['sort=level&page=1', ['#7', '#41', '#12', '#3']],
+  ])('opens the same rows with the address of before: %s', async (query, found) => {
+    await render(`/items?${query}`);
+
+    expect(shown()).toEqual(found);
+  });
+
+  it('leaves the pull request a link of its own', async () => {
+    await render('/items');
+    const link = rowOf('acme/shop#12').querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
+    // jsdom opens no window.
+    link.addEventListener('click', (e) => e.preventDefault());
+
+    link.click();
+    await settle();
+
+    expect(address()).toBe('/items');
+  });
+
   it('keeps search, filters and sorting together', async () => {
     await render('/items');
 
@@ -299,7 +489,7 @@ describe('the list of items', () => {
       expect(shown()).toEqual(['#3', '#12']);
 
       const row = rowOf('acme/shop#12');
-      (by === 'row' ? row : row.querySelector<HTMLAnchorElement>('a.title')!).click();
+      (by === 'row' ? (row as HTMLElement) : row.querySelector<HTMLAnchorElement>('a.title')!).click();
       await settle();
 
       expect(address()).toBe('/items/acme/shop/12?repo=acme%2Fshop');
@@ -314,62 +504,29 @@ describe('the list of items', () => {
 
   const many = () =>
     Array.from({ length: 2000 }, (_, i) => ({ ...item(i + 1, 'merged'), title: `Item ${i + 1}` }));
-  const press = async (label: string) => {
-    table().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
-    await settle();
-  };
 
-  it('shows one page of 2,000 items, and keeps the page in the address', async () => {
+  it('scrolls 2,000 items without pages, and builds only the rows in sight', async () => {
     await render('/items', many());
 
-    expect(shown()).toHaveLength(50);
+    expect(count()).toBe('2,000 items');
     expect(shown()[0]).toBe('#2000');
+    expect(shown().length).toBeLessThan(200);
+    expect(page().querySelector('.ag-paging-panel:not(.ag-hidden), .hx-paginator')).toBeNull();
+  });
 
-    await press('Next page');
-    expect(shown()[0]).toBe('#1950');
-    expect(params().get('page')).toBe('2');
-    await reload();
-    expect(shown()[0]).toBe('#1950');
+  it('scrolls to the page an old address names', async () => {
+    await render('/items?page=3', many());
 
-    // Another choice starts at the first page.
+    expect(shown()).toContain('#1900');
+  });
+
+  it('drops the page of an old address with another choice', async () => {
+    await render('/items?page=3', many());
+
     await sortBy('Number');
+
+    expect(params().has('page')).toBe(false);
     expect(shown()[0]).toBe('#1');
-    expect(params().has('page')).toBe(false);
-  });
-
-  it('writes the range of a page with German figures with a German browser', async () => {
-    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
-    vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
-    await render('/items', many());
-    const range = () => clean(page().querySelector('.range')!);
-
-    expect(range()).toBe('1 - 50 of 2.000');
-    // The report of Helix, which writes 2000, is off.
-    expect(table().querySelector('.hx-paginator-report')).toBeNull();
-
-    await press('Next page');
-    expect(range()).toBe('51 - 100 of 2.000');
-
-    // Another region counts at once.
-    chooseRegion('en-US');
-    await settle();
-    expect(range()).toBe('51 - 100 of 2,000');
-  });
-
-  it('starts at the first page with another repository', async () => {
-    await render('/items?page=3', [...many(), { ...item(1), repo: 'acme/app' }]);
-
-    await pick('repo', 'acme/shop');
-
-    expect(params().has('page')).toBe(false);
-    expect(shown()[0]).toBe('#2000');
-  });
-
-  it('shows the last page for one behind it', async () => {
-    await render('/items?page=99', many());
-
-    expect(shown()).toHaveLength(50);
-    expect(shown()[0]).toBe('#50');
   });
 
   it('says so when there is no item', async () => {
