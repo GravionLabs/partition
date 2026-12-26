@@ -4,7 +4,6 @@
 package dispatcher
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -22,16 +21,15 @@ func (s *Server) periodReport(w http.ResponseWriter, r *http.Request) {
 
 // writeReport answers GET /v1/report for a reader, on either listener.
 func (s *Server) writeReport(w http.ResponseWriter, r *http.Request, reader store.Reader) {
-	s.writePeriod(w, r, reader, &s.keptReports,
-		func(ctx context.Context, p keptPeriod) ([]byte, error) {
-			out, err := s.readReport(ctx, s.store, reader, p.users, p.since, p.until, p.repo)
-			if err != nil {
-				return nil, err
-			}
-			return json.Marshal(readReport(out, protocol.ReadReport{
-				Version: protocol.ReadVersion, Since: p.since, Until: p.until, Repo: p.repo, ReadAt: p.readAt,
-			}))
-		})
+	s.writePeriod(w, r, reader, keptReport, "", func(period *report.Period, p keptPeriod) ([]byte, error) {
+		out, err := period.Report()
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(readReport(out, protocol.ReadReport{
+			Version: protocol.ReadVersion, Since: p.since, Until: p.until, Repo: p.repo, ReadAt: p.readAt,
+		}))
+	})
 }
 
 // readReport adds to out the figures of r that a reader is sent: no text of a

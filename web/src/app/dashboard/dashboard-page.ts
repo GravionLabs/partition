@@ -217,7 +217,7 @@ const cents = (usd: number | null) =>
       }
       <p class="note">
         {{ note() }} Figures from
-        <app-ago [at]="f.trends.read_at" [now]="now()" />
+        <app-ago [at]="oldest()" [now]="now()" />
       </p>
       @if (reportFailed()) {
         <p role="alert">
@@ -342,10 +342,9 @@ export class DashboardPage {
       return {
         key: `${current.since} ${days} ${repo}`,
         read: async (signal) => {
-          // Up to now: the report counts a base that is red until the end of its period.
-          const upToNow = { ...current, until: new Date().toISOString() };
+          // The same periods as for the other figures, so that the dispatcher reads each once.
           const [now, then] = await Promise.all(
-            [upToNow, before].map((range) =>
+            [current, before].map((range) =>
               this.get<ReadReport>("/v1/report", range, repo, signal),
             ),
           );
@@ -414,8 +413,24 @@ export class DashboardPage {
       `The cost is a lower bound: it is known for ${number(cost.sessions_with_cost)} ` +
       `of ${number(cost.sessions)} sessions. The share of slots in use is an estimate: ` +
       `it is worked out with the slots of the last registration of each ` +
-      `worker${only}. Today counts up to now.`
+      `worker${only}. Today counts up to when the figures were read.`
     );
+  });
+  /** When the oldest figures on the page were read: the dispatcher may give ones it kept. */
+  protected readonly oldest = computed(() => {
+    const figures = this.figures();
+    if (!figures) {
+      return "";
+    }
+    const report = this.report.value();
+    return [
+      figures.trends,
+      figures.totals,
+      figures.before,
+      ...(report ? [report.now, report.before] : []),
+    ]
+      .map((answer) => answer.read_at)
+      .reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
   });
   protected readonly cards = computed<Card[]>(() => {
     const figures = this.figures();
