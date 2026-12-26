@@ -21,6 +21,7 @@ import (
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 const otherRepo = "GravionLabs/other"
@@ -671,6 +672,65 @@ func fill(e *env) {
 	}
 }
 
+// heldTransactions describes the transactions of the dispatcher that are open
+// for longer than limit: a short one ends by itself. A process of Postgres,
+// such as an autovacuum worker, is not the dispatcher's. In the database of a
+// test, every other client is the dispatcher or the test.
+func heldTransactions(e *env, limit time.Duration) []string {
+	e.t.Helper()
+	rows, err := e.pool.Query(e.ctx, `
+		SELECT format('%s, state %s, open for %s, query: %s',
+			backend_type, state, clock_timestamp() - xact_start, query)
+		FROM pg_stat_activity
+		WHERE datname = current_database() AND pid <> pg_backend_pid()
+			AND backend_type = 'client backend'
+			AND clock_timestamp() - xact_start > $1`, limit)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	held, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return held
+}
+
+func TestHeldTransactionsAreThoseThatDoNotEndByThemselves(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, readOptions())
+	begin := func(query string) pgx.Tx {
+		t.Helper()
+		tx, err := e.pool.Begin(e.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback(e.ctx) })
+		if _, err := tx.Exec(e.ctx, query); err != nil {
+			t.Fatal(err)
+		}
+		return tx
+	}
+	begin(`SELECT 'held'`)
+	short := begin(`SELECT 'short'`)
+	if held := heldTransactions(e, time.Second); len(held) != 0 {
+		t.Errorf("young transactions count as held: %q", held)
+	}
+	if err := short.Commit(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond)
+
+	held := heldTransactions(e, time.Second)
+	if len(held) != 1 {
+		t.Fatalf("held: %q", held)
+	}
+	for _, want := range []string{"client backend", "state idle in transaction", "open for 00:00:0", "query: SELECT 'held'"} {
+		if !strings.Contains(held[0], want) {
+			t.Errorf("%q does not name %q", held[0], want)
+		}
+	}
+}
+
 func TestAStalledReaderHoldsNothingUp(t *testing.T) {
 	opts := readOptions()
 	opts.StreamWriteTimeout = 3 * time.Second
@@ -695,17 +755,22 @@ func TestAStalledReaderHoldsNothingUp(t *testing.T) {
 	if took := time.Since(begin); took > 2*time.Second {
 		t.Errorf("the exchanges took %s", took)
 	}
-	if n := e.count(`SELECT count(*) FROM pg_stat_activity
-		WHERE datname = current_database() AND pid <> pg_backend_pid() AND xact_start IS NOT NULL`); n != 0 {
-		t.Errorf("open transactions while the reader is stalled: %d", n)
-	}
-	// The write deadline disconnects the reader.
+	// The write deadline disconnects the reader. Until then no transaction
+	// stays open: one held across a write is as old as the stall. When the
+	// write stalls depends on the buffers, so one look is not enough.
 	deadline := time.Now().Add(10 * time.Second)
+	var held []string
 	for len(e.log.lines("exchange=stream")) == 0 {
+		if len(held) == 0 {
+			held = heldTransactions(e, time.Second)
+		}
 		if time.Now().After(deadline) {
 			t.Fatal("the stalled reader is still connected")
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+	if len(held) != 0 {
+		t.Errorf("transactions held while the reader is stalled:\n%s", strings.Join(held, "\n"))
 	}
 }
 
