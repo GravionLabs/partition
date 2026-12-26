@@ -12,8 +12,8 @@ rules:
     ignore:
       - candidate.yml
       - release.yml
-  # The job verify of ci.yml uploads and publishes nothing, also when release.yml and candidate.yml call it:
-  # they build their archives in jobs of their own.
+  # The jobs gate and verify of ci.yml upload and publish nothing, also when release.yml and candidate.yml
+  # call it: they build their archives in jobs of their own.
   cache-poisoning:
     ignore:
       - ci.yml

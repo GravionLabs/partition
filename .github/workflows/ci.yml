@@ -26,9 +26,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  # The gate in parts, each on a runner of its own; scripts/verify.sh says what each runs. The containers
+  # of deploy and scripts are so never beside the browser tests of another part.
+  gate:
+    name: gate (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false # one run shows the findings of every part
+      matrix:
+        part: [dispatcher, flow, cmd, containers, rest]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -48,16 +55,42 @@ jobs:
       - name: Gate
         shell: bash
         env:
+          PART: ${{ matrix.part }}
+          REF: ${{ inputs.ref }}
           BASE: ${{ !inputs.full && (github.event_name == 'pull_request' && github.base_ref == 'release/next' && github.event.pull_request.base.sha || github.event_name == 'push' && github.ref == 'refs/heads/release/next' && github.event.before) || '' }}
         run: |
+          # A checked commit (inputs.ref) may be older than the parts: rest then runs the whole gate.
+          if [[ -n "$REF" ]] && ! grep -q -e '--part' scripts/verify.sh; then
+            if [[ "$PART" != rest ]]; then
+              echo "::notice::$REF has no parts: the part rest runs the whole gate"
+              exit 0
+            fi
+            exec scripts/verify.sh
+          fi
           if [[ -n "$BASE" ]]; then
             selector=$(mktemp -d "${RUNNER_TEMP:-/tmp}/selector.XXXXXX")
             if git archive "$BASE" -- scripts/select scripts/changed-paths.json | tar -x -C "$selector"; then
-              PARTITION_GATE_SELECTOR="$selector/scripts" exec scripts/verify.sh --changed "$BASE"
+              PARTITION_GATE_SELECTOR="$selector/scripts" exec scripts/verify.sh --part "$PART" --changed "$BASE"
             fi
             echo "gate: there is no selection in $BASE; everything runs"
           fi
-          exec scripts/verify.sh
+          exec scripts/verify.sh --part "$PART"
+
+  # The check partition and the ruleset wait for. It always runs, as a required check that is skipped counts
+  # as passed, and is green only when every part ended green.
+  verify:
+    needs: gate
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Result of the parts
+        shell: bash
+        env:
+          GATE: ${{ needs.gate.result }}
+        run: |
+          echo "the parts of the gate: $GATE"
+          [[ "$GATE" == success ]]
 
   # The two jobs below publish nothing and need no token. Each tool is a release binary at a fixed version,
   # checked against its hash: raise version and hash together. AGENTS.md says how to run them locally.
