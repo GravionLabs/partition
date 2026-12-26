@@ -568,6 +568,42 @@ describe('the dashboard', () => {
     expect(names()).toEqual(['acme/shop', 'acme/app']);
   });
 
+  it('shows the figures per repository in the data table of the library', async () => {
+    await render();
+    const table = page().querySelector('app-repo-table hx-data-table')!;
+    expect(table.querySelector('caption')!.textContent!.trim()).toBe('Figures per repository');
+    expect(table.querySelectorAll('thead .hx-data-table-sort')).toHaveLength(10);
+    expect([...table.querySelectorAll('tbody th')].map((c) => c.getAttribute('scope'))).toEqual([
+      'row',
+      'row',
+    ]);
+  });
+
+  it('turns a sorted column around again and again, and never leaves it unsorted', async () => {
+    await render();
+    const sorted = () => header('Merged').parentElement!.getAttribute('aria-sort');
+    const seen: (string | null)[] = [];
+    for (let i = 0; i < 4; i++) {
+      header('Merged').click();
+      await settle();
+      seen.push(sorted());
+    }
+    expect(seen).toEqual(['descending', 'ascending', 'descending', 'ascending']);
+    expect(names()).toEqual(['acme/app', 'acme/shop']);
+    for (let i = 0; i < 3; i++) {
+      header('Repository').click();
+      await settle();
+    }
+    expect(header('Repository').parentElement!.getAttribute('aria-sort')).toBe('ascending');
+  });
+
+  it('sets the filter by the name of a repository', async () => {
+    await render();
+    page().querySelector<HTMLElement>('app-repo-table tbody th button')!.click();
+    await settle(1);
+    expect(TestBed.inject(Router).url).toContain('repo=acme%2Fapp');
+  });
+
   it('sets the filter by a row of the table', async () => {
     await render();
     page().querySelector<HTMLElement>('app-repo-table tbody tr td')!.click();
