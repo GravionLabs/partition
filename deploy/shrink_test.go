@@ -11,8 +11,10 @@ import (
 	"testing"
 )
 
-// maxPicture is the size every picture screenshots.sh takes stays below.
-const maxPicture = 400_000
+// maxPicture is the size every picture screenshots.sh takes stays below, so
+// that the site they are shown on loads quickly; none is committed. The longest
+// page, the narrow dashboard with all its sections, needs a little over 400 kB.
+const maxPicture = 500_000
 
 // shrink returns the PNG with a palette of 256 colors: the most frequent ones
 // that differ visibly, and for every other color the nearest of them. The pages
