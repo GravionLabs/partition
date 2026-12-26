@@ -4,10 +4,12 @@ Fix every finding below within the scope of the issue, commit and push to {branc
 
 Then write the result and end. Do not wait for the checks on GitHub: they are followed without you.
 
-- While you work, run on this machine only the tests of what the fix changes.
-- Run the gate the repository names in its AGENTS.md for a change once, on this machine, after the last change of the fix and after you brought in {base}. Run it again only after a change that fixes what that run found.
-- Do not run a full suite, end-to-end tests or a release build that this gate leaves out, unless the issue is about them or AGENTS.md asks for them for such a change: the checks of the pull request run them.
-- Bring {base} into the branch at most once, with a merge, right before you run the gate. A conflict that comes later is not the matter of this session.
+- While you work, and before you push, run on this machine the tests of what the fix changes and the quick checks of the changed files: format, lint, and type check or compilation.
+- When a finding says that the checks ended failure, read their logs and run the test or step that failed on this machine before you push, when it can run here; also when it is an end-to-end test or a release build, and then only that one.
+- Do not run the gate the repository names in its AGENTS.md, a full suite, end-to-end tests or a release build, also when AGENTS.md asks for the gate before a commit: the checks of the pull request are that run.
+- There are two exceptions: the issue is about the gate, a full suite, end-to-end tests or a release build themselves, or the repository has no workflow that runs on pull requests. Then run the gate once, on this machine, after the last change of the fix and after you brought in {base}. Run it again only after a change that fixes what that run found.
+- Bring {base} into the branch at most once, with a merge, right before your last push, and before the gate when you run it. A conflict that comes later is not the matter of this session.
+- Do not wait with `sleep` or a loop for a command you do not need for your result.
 - Repeat a failed test only as often as is needed to tell a flaky one from a broken one. Name a failure that is not of this change in a comment on pull request #{pull}.
 
 Findings:
