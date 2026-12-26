@@ -91,7 +91,7 @@ Each of them has a note.
 - Without the dispatcher a session gets no new token: after an outage of up to an hour it can no longer push.
 - The limit of GitHub requests is that of the app and no longer that of a person.
 - The subscription is shared as today, and so are its limits.
-- Clones, toolchains and caches exist twice while both accounts are used. A lock or a cache in a directory both share, such as the turn of the [heavy tests](../running.md#heavy-tests-take-turns), has to work for both.
+- Clones, toolchains and caches exist twice while both accounts are used. A lock or a cache in a directory both share, such as the turn of the [heavy tests](../gate.md#heavy-tests-take-turns), has to work for both.
 - Updating a worker needs a step under the other account.
 - A new repository needs the session app installed, which `partition repo check` can say.
 

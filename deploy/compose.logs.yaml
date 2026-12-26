@@ -1,4 +1,4 @@
-# The log viewer Seq on `server`, started and stopped by hand (docs/running.md,
+# The log viewer Seq on `server`, started and stopped by hand (docs/logs.md,
 # "Logs: Seq on server"): UI on port 8444, ingestion on 45341, both over TLS.
 #   docker compose -f deploy/compose.logs.yaml up -d
 #   docker compose -f deploy/compose.logs.yaml stop

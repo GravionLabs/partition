@@ -2,9 +2,9 @@
 
 Every command of the `partition` binary, with [its flags](#flags). `partition help` prints them with their arguments. What the words mean is in the [glossary](../GLOSSARY.md), such as [version](../GLOSSARY.md#version) of partition and [release](../GLOSSARY.md#release) of software.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `slots`, `settings`, `labels`, `repo check`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `slots`, `settings`, `labels`, `repo check`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](logs.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
-The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `db backup` needs a shell and the tools of your command, which the image does not have; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
+The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `db backup` needs a shell and the tools of your command, which the image does not have; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
 ## The programs that run
 
@@ -14,7 +14,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition worker` | run the jobs of the dispatcher as sessions on this machine | [worker](worker.md) |
 | `partition worker kept list` | list the worktrees and branches that workers kept on this machine | [kept branches](worker.md#kept-branches) |
 | `partition worker kept remove` | ask, then remove kept worktrees with their branches, one by name or all older than a duration | [kept branches](worker.md#kept-branches) |
-| `partition restart` | have a worker or the dispatcher go on as the installed binary, a worker once its sessions ended | [worker](worker.md#exchange-for-the-installed-binary), [dispatcher](running.md#exchange-the-running-dispatcher) |
+| `partition restart` | have a worker or the dispatcher go on as the installed binary, a worker once its sessions ended | [worker](worker.md#exchange-for-the-installed-binary), [dispatcher](updating.md#exchange-the-running-dispatcher) |
 
 ## Set up
 
@@ -22,7 +22,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | :-- | :-- | :-- |
 | `partition db migrate` | create or update the tables of the store | [database](running.md#1-database-on-server) |
 | `partition db pending` | name the migrations the database is missing or this version does not know | [store](store.md#migrations-and-the-dispatcher) |
-| `partition db backup [--config <file>]` | run `backup.command` of `partition.yaml` and record the run | [running](running.md#back-up-the-database) |
+| `partition db backup [--config <file>]` | run `backup.command` of `partition.yaml` and record the run | [running](updating.md#back-up-the-database) |
 | `partition user create` | add a user | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user grant` | let the workers of a user take jobs of a repository | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user link` | link an account of the identity provider to a user for the web app | [web app](configuration.md#web-app) |
@@ -30,7 +30,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition user revoke` | take the grant of a repository away from a user | [take a right away](running.md#take-a-right-away) |
 | `partition user disable` | switch a user off: no new job, nothing read or changed as them | [take a right away](running.md#take-a-right-away) |
 | `partition user enable` | switch a user on again | [take a right away](running.md#take-a-right-away) |
-| `partition token create` | print a new token of a worker once; it replaces the token of a worker of that name | [move a worker](running.md#move-a-worker) |
+| `partition token create` | print a new token of a worker once; it replaces the token of a worker of that name | [move a worker](updating.md#move-a-worker) |
 | `partition token revoke` | stop the token of a worker | [remove](running.md#remove) |
 | `partition token create-read` | print a new read token of a user once | [read token](read.md#read-token) |
 | `partition token revoke-read` | stop the read token of a user | [read token](read.md#read-token) |
@@ -38,7 +38,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition demo load` | fill an empty database with the invented data of the demo; it refuses one that holds any event, item or user, with `--once` it leaves one that holds the demo; for the demo only, never for operation | [demo](running.md#a-demo) |
 | `partition config check` | check a `partition.yaml` as `dispatch` does, without starting; for `worker.yaml` it is `partition worker --check` | [checks](configuration.md#checks) |
 | `partition repo check` | list what a repository lacks to be delivered; it reads GitHub with the app and the database, and changes nothing | [check a repository](running.md#check-a-repository) |
-| `partition config import` | write the settings of a `partition.yaml` that moved into the store, all or none, without changing the file | [take the settings over](running.md#take-the-settings-over-into-the-store) |
+| `partition config import` | write the settings of a `partition.yaml` that moved into the store, all or none, without changing the file | [take the settings over](updating.md#take-the-settings-over-into-the-store) |
 | `partition settings show` | print the settings of the store, with who changed each and when | [settings in the store](configuration.md#settings-in-the-store) |
 | `partition settings cost-limit` | set or end the cost limit of a day, without a restart | [daily cost limit](configuration.md#daily-cost-limit) |
 | `partition settings schedule` | show, set from a file or clear the schedule of the slots of a worker, without a restart | [schedule of the slots](configuration.md#schedule-of-the-slots) |
@@ -59,33 +59,33 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 
 | Command | Purpose | Details |
 | :-- | :-- | :-- |
-| `partition issue ready` | show an issue and set its ready mark and accept label with your own `gh` login, or with `--check` say whether it would be accepted | [mark an issue as ready](running.md#mark-an-issue-as-ready) |
-| `partition labels rename` | change the labels of a repository over to `partition:<action>` with your own `gh` login, go back with `--back`, or end the changeover with `--end`. Documents outside partition that name `agent:auto`, such as a decision record of another repository, are corrected by a person first | [the old names of the labels](running.md#the-old-names-of-the-labels) |
-| `partition item take` | stop the delivery of an item in work and hand it over to you | [take an item over](running.md#take-an-item-over) |
-| `partition item resume` | give a handed-over item back to its flow | [give an item back](running.md#give-a-handed-over-item-back) |
-| `partition item revert` | open the pull request that takes the merge of an item back and put its issue back to a person | [take a merge back](running.md#take-a-merge-back) |
-| `partition item show` | print the step of an item and the findings of its reviews | [findings of an item](running.md#see-the-findings-of-an-item) |
-| `partition pause` | start nothing new and merge nothing, or with `--new-items` only start no new item, in the instance or one repository; running sessions end | [pause](running.md#pause) |
-| `partition unpause` | end that pause | [pause](running.md#pause) |
-| `partition priority` | set the priority of an issue to high, normal or low, or list those that are not normal | [priority of an issue](running.md#priority-of-an-issue) |
-| `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](running.md#limit-the-slots-of-a-worker) |
-| `partition release start` | start a release of a repository with a `release` section, or name the one that runs | [releases](running.md#releases) |
-| `partition release status` | show step, commit and items of the release and what it waits for, and what holds each open milestone with a Feature | [releases](running.md#releases) |
-| `partition release approve` | approve the candidate that waits, so partition merges it into the default branch | [releases](running.md#releases) |
-| `partition release continue` | let a release that asks a person go on | [releases](running.md#releases) |
-| `partition release stop` | end the running release as stopped | [releases](running.md#releases) |
-| `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](running.md#withdraw-a-release) |
+| `partition issue ready` | show an issue and set its ready mark and accept label with your own `gh` login, or with `--check` say whether it would be accepted | [mark an issue as ready](items.md#mark-an-issue-as-ready) |
+| `partition labels rename` | change the labels of a repository over to `partition:<action>` with your own `gh` login, go back with `--back`, or end the changeover with `--end`. Documents outside partition that name `agent:auto`, such as a decision record of another repository, are corrected by a person first | [the old names of the labels](updating.md#the-old-names-of-the-labels) |
+| `partition item take` | stop the delivery of an item in work and hand it over to you | [take an item over](items.md#take-an-item-over) |
+| `partition item resume` | give a handed-over item back to its flow | [give an item back](items.md#give-a-handed-over-item-back) |
+| `partition item revert` | open the pull request that takes the merge of an item back and put its issue back to a person | [take a merge back](items.md#take-a-merge-back) |
+| `partition item show` | print the step of an item and the findings of its reviews | [findings of an item](items.md#see-the-findings-of-an-item) |
+| `partition pause` | start nothing new and merge nothing, or with `--new-items` only start no new item, in the instance or one repository; running sessions end | [pause](queue.md#pause) |
+| `partition unpause` | end that pause | [pause](queue.md#pause) |
+| `partition priority` | set the priority of an issue to high, normal or low, or list those that are not normal | [priority of an issue](queue.md#priority-of-an-issue) |
+| `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](queue.md#limit-the-slots-of-a-worker) |
+| `partition release start` | start a release of a repository with a `release` section, or name the one that runs | [releases](releases.md#releases) |
+| `partition release status` | show step, commit and items of the release and what it waits for, and what holds each open milestone with a Feature | [releases](releases.md#releases) |
+| `partition release approve` | approve the candidate that waits, so partition merges it into the default branch | [releases](releases.md#releases) |
+| `partition release continue` | let a release that asks a person go on | [releases](releases.md#releases) |
+| `partition release stop` | end the running release as stopped | [releases](releases.md#releases) |
+| `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](releases.md#withdraw-a-release) |
 | `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project, `onboard` opens a pull request with what a repository lacks | [start a task](tasks.md#start-a-task), [learn from findings](tasks.md#learn-from-findings), [review a project](tasks.md#review-a-project), [refine an issue](tasks.md#refine-an-issue), [onboard a repository](tasks.md#onboard-a-repository) |
 | `partition task show` | print the report of an ended task | [observe a period](tasks.md#observe-a-period), [review a project](tasks.md#review-a-project) |
 | `partition task dismiss` | dismiss a failed task, so that it no longer waits for a person | [failed tasks](flow.md#failed-tasks) |
 | `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](tasks.md#refine-several-issues) |
 | `partition refine show` | print the open refine run with the state of each issue, and when the next run starts or why none does | [refine several issues](tasks.md#refine-several-issues) |
 | `partition refine discard` | discard the open refine run of a repository | [refine several issues](tasks.md#refine-several-issues) |
-| `partition health` | ask a dispatcher whether it works and end with 0, or with 1 and the failing parts; it needs no token | [health](running.md#health) |
-| `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
-| `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period; with `--write` and a sign-in it also pauses and unpauses, limits the slots of a worker, gives an item back and sets the cost limit and schedules | [ask from a coding agent](running.md#ask-from-a-coding-agent), [changes](running.md#let-the-agent-change-something) |
-| `partition login` | sign a person in at the identity provider with a code in the browser and keep the refresh token in a file with mode 0600 | [sign in](running.md#sign-in-at-the-command-line) |
-| `partition logout` | end that sign-in at the provider and remove its file | [sign in](running.md#sign-in-at-the-command-line) |
+| `partition health` | ask a dispatcher whether it works and end with 0, or with 1 and the failing parts; it needs no token | [health](watching.md#health) |
+| `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](watching.md#read-the-state) |
+| `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period; with `--write` and a sign-in it also pauses and unpauses, limits the slots of a worker, gives an item back and sets the cost limit and schedules | [ask from a coding agent](watching.md#ask-from-a-coding-agent), [changes](watching.md#let-the-agent-change-something) |
+| `partition login` | sign a person in at the identity provider with a code in the browser and keep the refresh token in a file with mode 0600 | [sign in](watching.md#sign-in-at-the-command-line) |
+| `partition logout` | end that sign-in at the provider and remove its file | [sign in](watching.md#sign-in-at-the-command-line) |
 | `partition report` | print time, sessions, outcome, cost and review findings of the items of a period | [report](report.md#report) |
 
 ## The binary
@@ -94,7 +94,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | :-- | :-- | :-- |
 | `partition version` | print the version | [install](running.md#install-from-a-release) |
 | `partition help` | print the usage | [running](running.md) |
-| `partition update` | install a release in the place of the binary, compare with `--check`, with `--restart` exchange the running processes and go back from a bad version, or with `--back` return to the one before | [partition update](running.md#with-partition-update), [one command](running.md#update-with-one-command) |
+| `partition update` | install a release in the place of the binary, compare with `--check`, with `--restart` exchange the running processes and go back from a bad version, or with `--back` return to the one before | [partition update](running.md#with-partition-update), [one command](updating.md#update-with-one-command) |
 
 ## Flags
 
@@ -119,7 +119,7 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--web-cert <file>` | the TLS certificate of the web app in PEM |
 | `--web-key <file>` | the key of `--web-cert` in PEM |
 | `--pid-file <file>` | write the process id here, for `partition restart` |
-| `--logs-url <url>` | the https URL of the ingestion of the log viewer; the three `--logs-` flags go together ([send the log lines](running.md#send-the-log-lines)) |
+| `--logs-url <url>` | the https URL of the ingestion of the log viewer; the three `--logs-` flags go together ([send the log lines](logs.md#send-the-log-lines)) |
 | `--logs-key-file <file>` | the file with the API key of the log viewer, mode 0600 |
 | `--logs-fingerprint <sha256:...>` | the fingerprint of the certificate of the log viewer |
 
@@ -132,7 +132,7 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--config <file>` | [`worker.yaml`](worker.md#configuration); required |
 | `--pid-file <file>` | write the process id here, for `partition restart` |
 | `--check` | [only check](worker.md#check-the-files) the flags and the files they name, print the names of the variables that [`inherit` of `worker.yaml`](worker.md#environment-of-a-session) and the default hold back from sessions, and end |
-| `--logs-url <url>` | the https URL of the ingestion of the log viewer; the three `--logs-` flags go together ([send the log lines](running.md#send-the-log-lines)) |
+| `--logs-url <url>` | the https URL of the ingestion of the log viewer; the three `--logs-` flags go together ([send the log lines](logs.md#send-the-log-lines)) |
 | `--logs-key-file <file>` | the file with the API key of the log viewer, mode 0600 |
 | `--logs-fingerprint <sha256:...>` | the fingerprint of the certificate of the log viewer |
 

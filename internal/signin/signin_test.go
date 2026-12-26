@@ -77,7 +77,7 @@ func TestARefusedSignInSaysWhatToDo(t *testing.T) {
 			s.ExpiresIn, s.Answers = 1, []string{"authorization_pending"}
 		}, []string{"expired", "partition login again"}},
 		"no client at the provider": {func(s *signintest.State) { s.NoClient = true },
-			[]string{signintest.ClientID, "docs/running.md", "web app is not affected"}},
+			[]string{signintest.ClientID, "docs/watching.md", "web app is not affected"}},
 		"no client named": {func(s *signintest.State) { s.NoCLIClient = true }, []string{"web.cli_client_id"}},
 	} {
 		t.Run(name, func(t *testing.T) {
