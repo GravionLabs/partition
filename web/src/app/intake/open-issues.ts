@@ -141,7 +141,7 @@ export function filterIssues(
                   size="small"
                   type="button"
                   class="hand-over"
-                  [attr.aria-label]="'Hand over #' + i.number + ' to partition'"
+                  [attr.aria-label]="'Hand over to partition: #' + i.number"
                   (click)="handOver.emit({ repo: list.repo, number: i.number })"
                 >
                   Hand over to partition

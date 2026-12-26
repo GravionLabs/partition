@@ -160,7 +160,7 @@ export const intakeEvery = 30_000;
                           size="small"
                           type="button"
                           class="hand-over"
-                          [attr.aria-label]="'Hand over #' + i.number + ' to partition'"
+                          [attr.aria-label]="'Hand over to partition: #' + i.number"
                           (click)="handTo.ask({ repo: i.repo, number: i.number })"
                         >
                           Hand over to partition
