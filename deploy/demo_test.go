@@ -201,7 +201,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	rows("needs", 5)
 	rows("running", 3)
 	rows("waiting", 5)
-	b.Expect("blocked issues", `document.querySelector('#waiting-list').textContent.includes('Blocked by acme/shop#111.')`)
+	b.Expect("blocked issues", `document.querySelector('#waiting-list').textContent.replace(/\s+/g, ' ').includes('Waits for #111.')`)
 	b.Expect("workers that are not silent", `document.querySelectorAll('app-workers li').length === 2
 		&& document.querySelector('app-workers .silent') === null`)
 	b.Until("the figures of today", `(() => {

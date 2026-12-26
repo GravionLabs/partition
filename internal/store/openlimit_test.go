@@ -1,10 +1,12 @@
 package store
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 )
@@ -88,6 +90,105 @@ func TestAPauseIsTheReasonBeforeTheLimit(t *testing.T) {
 	e.pause(repo, "")
 	if got := e.reasons(atMost(0)); got[1] != protocol.WaitPaused {
 		t.Errorf("reasons %v", got)
+	}
+}
+
+func (e *env) pauseNewItems(repo string) (Pause, bool) {
+	e.t.Helper()
+	held, changed, err := e.store.PauseNewItems(e.ctx, repo, "drain", "alice")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return held, changed
+}
+
+func TestAPauseOfNewItemsLetsStartedOnesGoOn(t *testing.T) {
+	for _, scope := range []string{"", strings.ToUpper(repo)} {
+		// The pause holds with a limit, without one and without any rules.
+		for name, rules := range map[string]InWork{"limit": atMost(9), "no limit": work, "no rules": {}} {
+			t.Run(scope+"/"+name, func(t *testing.T) {
+				e := newEnv(t)
+				w := e.worker("owner", "mac", []string{repo, "o/other"}, claude(9))
+				busy(e, w, 1, "review")
+				touching(e, 1, 0, 0)
+				readyToStart(e, 2, 0, 0)
+				e.enqueueFor("owner", "o/other", 3)
+				e.enqueueRef(ItemRef{Repo: repo, Number: 4, Kind: KindTask})
+				if _, changed := e.pauseNewItems(scope); !changed {
+					t.Fatal("the pause changed nothing")
+				}
+
+				if got := e.reasons(rules); got[2] != protocol.WaitPaused || got[1] == protocol.WaitPaused || (got[3] == protocol.WaitPaused) != (scope == "") {
+					t.Errorf("reasons %v", got)
+				}
+				want := []int{1, 4}
+				if scope != "" {
+					want = []int{1, 3, 4}
+				}
+				got := taken(e, w, rules)
+				slices.Sort(got)
+				if !slices.Equal(got, want) {
+					t.Errorf("taken %v, want %v", got, want)
+				}
+				e.unpause(scope)
+				if got := taken(e, w, rules); !slices.Contains(got, 2) {
+					t.Errorf("taken after the pause %v, want 2 too", got)
+				}
+			})
+		}
+	}
+}
+
+func TestTheLimitHoldsAgainAfterAPauseOfNewItems(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(9))
+	busy(e, w, 1, "review")
+	readyToStart(e, 2, 0, 0)
+	rules := atMost(1)
+	e.pauseNewItems(repo)
+	if got := e.reasons(rules); got[2] != protocol.WaitPaused {
+		t.Errorf("reasons under the pause %v", got)
+	}
+	e.unpause(repo)
+	if got := e.reasons(rules); got[2] != protocol.WaitOpenItemsLimit {
+		t.Errorf("reasons after the pause %v", got)
+	}
+	if got := taken(e, w, rules); slices.Contains(got, 2) {
+		t.Errorf("taken after the pause %v, want not 2", got)
+	}
+}
+
+func TestAPauseOfEverythingReplacesOneOfNewItems(t *testing.T) {
+	e := newEnv(t)
+	e.worker("owner", "mac", []string{repo}, claude(1))
+	e.pauseNewItems("")
+	pauses, err := e.store.Pauses(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, full := pauses.Covering(repo); full {
+		t.Error("a pause of new items stops everything")
+	}
+	e.clock.Advance(time.Hour)
+	held, changed, err := e.store.Pause(e.ctx, "", "update", "bob")
+	if err != nil || !changed || !held.Replaced || held.Kind != "" {
+		t.Errorf("pause of everything: %+v, changed %v, %v", held, changed, err)
+	}
+	if held, changed := e.pauseNewItems(""); changed || held.Reason != "update" {
+		t.Errorf("a pause of new items weakened that of everything: %+v", held)
+	}
+	e.clock.Advance(time.Minute)
+	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+		paused, err := e.store.PausedTx(ctx, tx, repo, e.clock.Now())
+		if paused != time.Minute {
+			t.Errorf("paused for %s, want the minute under the pause of everything", paused)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !e.unpause("") || e.unpause("") {
+		t.Error("one unpause does not end it")
 	}
 }
 

@@ -38,6 +38,10 @@ The dispatcher sees the merge with its next read of GitHub (every 5 minutes by d
 
 ![The page of the item acme/shop #103 in the step merged: its header has Open pull request #206 as the main action beside Open issue, it says that a person merged it after the handover, and the timeline shows the merge of pull request #206 by a person above the entry for the handover, each with its details, and the sessions tagged with their outcomes, the review with the reviewed commit and its criteria.](https://gravionlabs.github.io/partition/pictures/item-merged-by-person-light.png)
 
+## When the item only waits for a blocker
+
+An item whose issue was taken back and is released again (its accept label, a ready mark for its current text, no skip label) while an issue that blocks it is open asks nothing of you. The label `agent:handover` goes, without a comment. The web app and `partition status` list it with the issues that [wait for a blocker](read.md#issues-that-wait-for-a-blocker), as "waits for #796", not under **Needs you** or **Handed over**, and it starts anew once the last blocker is closed. Take the accept label off again before that and it is a handover again, with its label. `partition issue ready --check <owner/repo#n>` names the open blockers.
+
 ## Other ways out
 
 `partition item` commands run on the machine of the dispatcher, with `PARTITION_DATABASE_URL` set.

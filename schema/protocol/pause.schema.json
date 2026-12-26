@@ -8,6 +8,9 @@
     "repo": {
       "$ref": "setting.schema.json#/$defs/repo"
     },
+    "kind": {
+      "enum": ["all", "new_items"]
+    },
     "reason": {
       "type": "string",
       "maxLength": 1000,
