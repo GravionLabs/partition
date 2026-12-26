@@ -95,7 +95,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	if _, err := os.Stat("../internal/web/static/app/index.html"); err != nil {
 		t.Skip("the web app is not built: npm run build in web/")
 	}
-	heavyTurn(t, 15*time.Minute)
+	heavyStack(t, 15*time.Minute)
 	var env []string
 	for _, v := range os.Environ() {
 		if !strings.HasPrefix(v, "PARTITION_DEMO_") && !strings.HasPrefix(v, "COMPOSE_") {
