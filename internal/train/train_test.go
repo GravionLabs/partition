@@ -167,6 +167,59 @@ func TestAnEventThatComesTwiceChangesNothing(t *testing.T) {
 	}
 }
 
+// TestANewEventNeedsALaterTime holds what a driver keeps: an event with the
+// time of the one before it may be taken for one that comes again, and the
+// least later time makes it count.
+func TestANewEventNeedsALaterTime(t *testing.T) {
+	at := time.Date(2030, 1, 2, 8, 0, 0, 0, time.UTC)
+	later := at.Add(time.Nanosecond)
+	run := func(state train.State, events ...train.Event) train.State {
+		for _, ev := range events {
+			state, _ = train.Decide(state, ev)
+		}
+		return state
+	}
+	ignored := func(state train.State, ev train.Event) {
+		t.Helper()
+		next, decisions := train.Decide(state, ev)
+		if len(decisions) > 0 || encode(t, next) != encode(t, state) {
+			t.Errorf("%s decides %s", encode(t, ev), encode(t, decisions))
+		}
+	}
+	empty := train.State{Base: "main", Head: "base", Size: 1}
+
+	// The base moves in the same second as a merge of the train.
+	two := empty
+	two.Size, two.WaitSeconds = 2, 600
+	merged := run(two,
+		train.Event{Kind: train.EventBoard, Time: at.Add(-3 * time.Minute), Pull: 1, Head: "a"},
+		train.Event{Kind: train.EventBoard, Time: at.Add(-3 * time.Minute).Add(time.Nanosecond), Pull: 2, Head: "b"},
+		train.Event{Kind: train.EventBuilt, Time: at.Add(-2 * time.Minute), Train: 1, Commit: "tree"},
+		train.Event{Kind: train.EventChecked, Time: at.Add(-time.Minute), Train: 1, Commit: "tree", Attempt: 1, Green: true},
+		train.Event{Kind: train.EventMerged, Time: at, Train: 1, Pull: 1, Commit: "m1"},
+	)
+	moved := train.Event{Kind: train.EventBaseMoved, Time: at, Commit: "other"}
+	ignored(merged, moved)
+	moved.Time = later
+	state := run(merged, moved, train.Event{Kind: train.EventMergeFailed, Time: at.Add(time.Second), Train: 1, Pull: 2})
+	if state.Head != "other" || state.Train == nil || state.Train.Number != 2 || len(state.Train.Groups[0]) != 1 {
+		t.Errorf("after the move: %s", encode(t, state))
+	}
+
+	// A pull request gets on again in the same second as its head changed.
+	changed := run(empty,
+		train.Event{Kind: train.EventBoard, Time: at.Add(-time.Minute), Pull: 1, Head: "a"},
+		train.Event{Kind: train.EventHeadChanged, Time: at, Pull: 1, Head: "b"},
+	)
+	board := train.Event{Kind: train.EventBoard, Time: at, Pull: 1, Head: "b"}
+	ignored(changed, board)
+	board.Time = later
+	state = run(changed, board)
+	if state.Train == nil || state.Train.Groups[0][0].Head != "b" {
+		t.Errorf("after getting on again: %s", encode(t, state))
+	}
+}
+
 // TestAnEventAboutATrainThatEndedChangesNothing also holds late events of a
 // build that was replaced, long after the waiting time.
 func TestAnEventAboutATrainThatEndedChangesNothing(t *testing.T) {

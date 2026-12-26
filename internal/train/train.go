@@ -12,7 +12,11 @@
 //
 // What a driver keeps:
 //
-//   - Events are handed over in the order in which they happened.
+//   - Events are handed over in the order in which they happened, and their
+//     times strictly increase: every new event gets a time later than the one
+//     before, also when the host gives both the same, and a redelivery keeps
+//     its own. The time is what tells a new event from one that comes again, so
+//     a new one with the time of another may be ignored.
 //   - EventBaseMoved is only for a move by another hand, not for the merges the
 //     train decided.
 //   - A merge is made only when the head of the pull request and the commit of
