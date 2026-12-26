@@ -62,10 +62,13 @@ The [web app](web-app.md#priority-in-the-web-app) sets it too. It counts from th
 
 A worker takes waiting jobs in this order:
 
-1. fixes, repairs and reviews, whatever the priority of their issue: what has begun is finished first;
-2. implement sessions of high issues, also before those that wait for more than an hour;
-3. implement sessions of normal issues, and tasks, in [the order without priorities](flow.md);
-4. implement sessions of low issues, after tasks, however long they wait.
+1. the session that [tries the candidate of a release](flow.md#the-test-of-a-candidate), ahead of all other work: the open release waits for it;
+2. fixes, repairs and reviews, whatever the priority of their issue: what has begun is finished first;
+3. implement sessions of high issues, also before those that wait for more than an hour;
+4. implement sessions of normal issues, and all other tasks, in [the order without priorities](flow.md);
+5. implement sessions of low issues, after those tasks, however long they wait.
+
+No running session is stopped for the first: it takes the next free slot that may run it, and tags, slots, limits, pauses, grants and the cost limit hold for it as for every session.
 
 Within one priority that order holds too.
 

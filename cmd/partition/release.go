@@ -88,8 +88,14 @@ func releaseCommand(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "%s has no release.\n", repo)
 		} else if err != nil {
 			return fail(err)
-		} else if err := printRelease(stdout, item); err != nil {
-			return fail(err)
+		} else {
+			waiting, err := waitingTest(ctx, s, item)
+			if err != nil {
+				return fail(err)
+			}
+			if err := printRelease(stdout, item, waiting); err != nil {
+				return fail(err)
+			}
 		}
 		if err := printMilestones(ctx, stdout, s, repo); err != nil {
 			return fail(err)
@@ -98,9 +104,29 @@ func releaseCommand(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// waitingTest returns the session that tries the candidate of a release in
+// testing as long as no worker has taken it, else nil.
+func waitingTest(ctx context.Context, s *store.Store, item store.Item) (*store.WaitingJob, error) {
+	var st flow.ReleaseState
+	// printRelease reports a state that cannot be read.
+	if item.Step != flow.StepTesting || json.Unmarshal(item.State, &st) != nil || st.Task == 0 {
+		return nil, nil
+	}
+	state, err := s.ReadState(ctx, store.Reader{All: true}, nil, store.InWork{})
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range state.Tasks {
+		if t.Ref.Number == st.Task && strings.EqualFold(t.Ref.Repo, item.Ref.Repo) {
+			return t.Waiting, nil
+		}
+	}
+	return nil, nil
+}
+
 // printRelease prints the step, commit, items, candidate and link of a release
-// and what it waits for, or why it ended.
-func printRelease(w io.Writer, item store.Item) error {
+// and what it waits for, or why it ended. test is what waitingTest returns.
+func printRelease(w io.Writer, item store.Item, test *store.WaitingJob) error {
 	var st flow.ReleaseState
 	if len(item.State) > 0 {
 		if err := json.Unmarshal(item.State, &st); err != nil {
@@ -168,6 +194,8 @@ func printRelease(w io.Writer, item store.Item) error {
 		fmt.Fprintf(w, "  ended:  %s\n", clean(st.Reason))
 	case item.Step == flow.StepNew:
 		fmt.Fprintln(w, "  waits for: the dispatcher")
+	case test != nil:
+		fmt.Fprintf(w, "  waits for: a worker for %s: %s\n", clean(st.Waiting), clean(waitText(test.Reason)))
 	default:
 		fmt.Fprintf(w, "  waits for: %s\n", clean(st.Waiting))
 	}

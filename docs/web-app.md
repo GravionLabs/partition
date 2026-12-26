@@ -237,7 +237,7 @@ The same list [in the dark theme](https://gravionlabs.github.io/partition/pictur
 For each repository it shows the open release, or **Open release: none**:
 
 - its step, with **Needs you** where only a person brings it on;
-- what it waits for, in the words of the dispatcher, with its addresses as links;
+- what it waits for, in the words of the dispatcher, with its addresses as links; while the [test of the candidate](flow.md#the-test-of-a-candidate) has no worker, that it waits for a worker for that test, with the reason of the waiting session, such as that no suitable worker has a free slot;
 - the candidate and the run, as links to GitHub;
 - its items, each a link to the [page of the item](#the-page-of-an-item);
 - where it needs a person, **What you can do**: each command that [applies now](read.md#releases), with user, repository and candidate filled in, and a button that copies it. Run it on `server`. With a dispatcher of an older version, which names no command, only its sentence is shown.

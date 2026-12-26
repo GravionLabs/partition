@@ -9,6 +9,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
@@ -96,6 +97,32 @@ func TestReleaseStartStatusAndStop(t *testing.T) {
 	}
 	if out := cmd(1, "release", "continue", "o/r"); !strings.Contains(out, "no release of o/r asks a person") {
 		t.Errorf("continue while testing: %q", out)
+	}
+	// The session that tries the candidate waits for a worker, then runs.
+	item.State = json.RawMessage(`{"commit":"abc","task":3,"waiting":"the test of the candidate by o/r#task-3"}`)
+	put()
+	task := store.ItemRef{Repo: "o/r", Number: 3, Kind: store.KindTask}
+	if err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		if err := s.PutItem(ctx, tx, store.Item{Ref: task, Owner: "owner", FlowName: flow.KindCandidate, FlowVersion: 1, Step: flow.StepRunning}); err != nil {
+			return err
+		}
+		_, err := s.EnqueueJob(ctx, tx, store.JobSpec{User: "owner", Item: task, Priority: flow.PriorityTask,
+			Session: protocol.Session{Role: flow.KindCandidate, Harness: "claude"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.GrantRepo(ctx, "owner", "o/r"); err != nil {
+		t.Fatal(err)
+	}
+	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "  waits for: a worker for the test of the candidate by o/r#task-3: no_worker\n") {
+		t.Errorf("test without a worker: %q", out)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE river_job SET state = 'running'`); err != nil {
+		t.Fatal(err)
+	}
+	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "  waits for: the test of the candidate by o/r#task-3\n") {
+		t.Errorf("test that runs: %q", out)
 	}
 	item.Step, item.State = "asking", json.RawMessage(`{"attempt":2,"summary":"Nothing was tried.","waiting":"a person"}`)
 	put()
