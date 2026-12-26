@@ -292,7 +292,7 @@ func TestWithoutABaseOrRulesEverythingRuns(t *testing.T) {
 		"a field not known":      {unknown, "HEAD"},
 	} {
 		var stdout, stderr bytes.Buffer
-		run(dir, c.rules, c.base, &stdout, &stderr)
+		run(dir, c.rules, c.base, false, &stdout, &stderr)
 		if stdout.String() != "all=1\n" || !strings.Contains(stderr.String(), "everything runs: ") {
 			t.Errorf("%s: %q, %q", name, stdout.String(), stderr.String())
 		}
@@ -301,7 +301,7 @@ func TestWithoutABaseOrRulesEverythingRuns(t *testing.T) {
 	sites := filepath.Join(t.TempDir(), "site.json")
 	write(t, filepath.Dir(sites), map[string]string{"site.json": `{"rules": [{"paths": ["docs/"], "site": true, "why": "published"}]}`})
 	write(t, dir, map[string]string{"docs/x.md": ""})
-	run(dir, sites, "HEAD", &stdout, &stderr)
+	run(dir, sites, "HEAD", false, &stdout, &stderr)
 	if stdout.String() != "all=0\nweb=none\nsite=1\n" || !strings.Contains(stderr.String(), "runs tests and build of site/: docs/x.md changed: published") {
 		t.Errorf("a document: %q, %q", stdout.String(), stderr.String())
 	}
@@ -311,7 +311,7 @@ func TestWithoutABaseOrRulesEverythingRuns(t *testing.T) {
 	stdout.Reset()
 	stderr.Reset()
 	write(t, dir, map[string]string{"a/a.go": "package a // changed\n"})
-	run(dir, good, "HEAD", &stdout, &stderr)
+	run(dir, good, "HEAD", false, &stdout, &stderr)
 	if stdout.String() != "all=0\nweb=none\nsite=0\npackage=./a\n" {
 		t.Errorf("a change: %q, %q", stdout.String(), stderr.String())
 	}
@@ -443,6 +443,7 @@ func fake(t *testing.T) (dir string, env []string) {
 	}
 	files["bin/go"] = "#!/bin/sh\nif [ \"$1\" = list ]; then shift; [ \"$*\" = ./... ] && set -- ./a ./deploy ./b; " +
 		"for p; do echo \"example.com/partition/${p#./}\"; done; exit; fi\n" + strings.TrimPrefix(script, "#!/bin/sh\n") +
+		"[ \"$1 $2\" != \"run ./scripts/leftovers\" ] || exit \"${LEFTOVERS_STATUS:-0}\"\n" +
 		"if [ \"$1\" = run ]; then printf '%s' \"$PLAN\"; exit \"${PLAN_STATUS:-0}\"; fi\n" +
 		"[ \"$1\" != test ] || exit \"${TEST_STATUS:-0}\"\n"
 	// Without Docker: no database is started.
@@ -495,6 +496,13 @@ func TestVerify(t *testing.T) {
 		{name: "the web app", args: []string{"--changed"}, plan: "all=0\nweb=all\nsite=0\npackage=./a\n",
 			want: []string{"npm ci full=", "npm run lint full=", "npm test full=", "npm run build full=", "go vet ./... full=", tested("a")}},
 		{name: "no test", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", want: []string{"go vet ./... full="}},
+		{name: "some tests of packages", args: []string{"--changed", "--local"},
+			plan: "all=0\nweb=none\nsite=0\npackage=./a\nonly=./b=^(TestX|TestY)$\nonly=./deploy=^(TestZ)$\n",
+			want: []string{"go vet ./... full=", tested("a"), "go test -race -timeout 30m -run ^(TestX|TestY)$ ./b full=",
+				"go test -race -timeout 60m -run ^(TestZ)$ ./deploy full="}},
+		{name: "some tests only", args: []string{"--changed", "--local", "abc"}, plan: "all=0\nweb=none\nsite=0\nonly=./b=^(TestX)$\n",
+			want: []string{"go vet ./... full=", "go test -race -timeout 30m -run ^(TestX)$ ./b full="}},
+		{name: "everything with --local", args: []string{"--changed", "--local"}, plan: "all=1\n", want: everything},
 	} {
 		dir, env := fake(t)
 		write(t, dir, map[string]string{"scripts/verify.sh": string(script), "web/x": "", "site/x": "", "main.go": ""})
@@ -512,8 +520,11 @@ func TestVerify(t *testing.T) {
 		for line := range strings.Lines(string(log)) {
 			line = strings.TrimSuffix(line, "\n")
 			if strings.HasPrefix(line, "go run ") {
-				if len(c.args) == 2 && !strings.Contains(line, "--base "+c.args[1]) {
+				if last := c.args[len(c.args)-1]; !strings.HasPrefix(last, "--") && !strings.Contains(line, "--base "+last) {
 					t.Errorf("%s: the base is not passed: %s", c.name, line)
+				}
+				if strings.Contains(line, " --local ") != slices.Contains(c.args, "--local") {
+					t.Errorf("%s: --local is not passed as given: %s", c.name, line)
 				}
 			} else if !strings.HasPrefix(line, "gofmt ") {
 				got = append(got, line)
@@ -521,6 +532,26 @@ func TestVerify(t *testing.T) {
 		}
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	// With Docker it removes what stopped runs left before it starts its
+	// database, and goes on when that fails.
+	for _, status := range []string{"0", "1"} {
+		dir, env := fake(t)
+		write(t, dir, map[string]string{"scripts/verify.sh": string(script),
+			"bin/docker": "#!/bin/sh\necho \"docker $*\" >>\"$LOG\"\n"})
+		git(t, dir, "init", "--quiet")
+		cmd := exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"), "--changed")
+		cmd.Env = append(env, "PLAN=all=0\nweb=none\nsite=0\npackage=./a\n", "PLAN_STATUS=0", "LEFTOVERS_STATUS="+status)
+		out, err := cmd.CombinedOutput()
+		log, _ := os.ReadFile(filepath.Join(dir, "log"))
+		removal := strings.Index(string(log), "go run ./scripts/leftovers")
+		start := strings.Index(string(log), " up --detach")
+		if err != nil || removal < 0 || start < removal || !strings.Contains(string(log), tested("a")) {
+			t.Errorf("leftovers with status %s: %v, %s\n%s", status, err, out, log)
+		}
+		if said := strings.Contains(string(out), "could not remove what stopped test runs left"); said != (status == "1") {
+			t.Errorf("leftovers with status %s: %s", status, out)
 		}
 	}
 	// A failure of the first tests does not hide those of deploy, and is kept.
@@ -562,11 +593,23 @@ func TestVerify(t *testing.T) {
 		}
 	}
 
+	// A failure of the tests that run in part is kept.
 	dir, env = fake(t)
 	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
-	cmd = exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"), "--change")
-	cmd.Env = env
-	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "usage:") {
-		t.Errorf("an unknown argument: %v, %s", err, out)
+	git(t, dir, "init", "--quiet")
+	cmd = exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"), "--changed", "--local")
+	cmd.Env = append(env, "PLAN=all=0\nweb=none\nsite=0\nonly=./b=^(TestX)$\n", "TEST_STATUS=1")
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Errorf("tests that run in part and fail: %s", out)
+	}
+
+	dir, env = fake(t)
+	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
+	for _, args := range [][]string{{"--change"}, {"--local"}, {"--changed", "abc", "--local"}, {"--changed", "--loca"}} {
+		cmd = exec.Command("bash", append([]string{filepath.Join(dir, "scripts/verify.sh")}, args...)...)
+		cmd.Env = env
+		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "usage:") {
+			t.Errorf("%q: %v, %s", args, err, out)
+		}
 	}
 }

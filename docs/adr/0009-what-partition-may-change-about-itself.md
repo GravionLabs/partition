@@ -125,6 +125,8 @@ The rule of ADR 0003 stays beside it: an issue that changes what is merged witho
 
 Until all three hold, `self_release` stays `off`.
 
+**Note of 2026-12-26** (#504): [ADR 0015](0015-sessions-run-under-an-account-of-their-own.md) decides how they are met: a user of the system for the worker and its sessions, and a token of a second GitHub App for each session instead of a login.
+
 ### Text from logs, findings and issues is data
 
 This holds for output of checks, log lines, findings of reviews, texts of issues and comments, and reports of sessions.

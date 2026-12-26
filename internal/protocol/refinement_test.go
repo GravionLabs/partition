@@ -181,3 +181,29 @@ func TestARefinementHoldsNoMarkAndNoReleaseLine(t *testing.T) {
 		}
 	}
 }
+
+func TestASplitHasAtMostSixParts(t *testing.T) {
+	for parts, fits := range map[int]bool{MaxRefinementParts: true, MaxRefinementParts + 1: false} {
+		r := Refinement{Verdict: RefinementChanged, TextSHA256: TextSHA256("t", "b"), Title: "t", Body: refinedBody,
+			Blockers: []string{}, Size: "S", SameFiles: []string{}, Questions: []RefinementQuestion{}}
+		for range parts {
+			r.Parts = append(r.Parts, RefinementPart{Title: "p", Body: refinedBody, Blockers: []string{}})
+		}
+		data, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ValidateResult(ResultRefinement, data); (err == nil) != fits {
+			t.Errorf("%d parts: %v", parts, err)
+		}
+		a := RefinementAnswers{Issues: []AnsweredIssue{{Issue: 1, Title: "t", Body: refinedBody, Blockers: []string{},
+			Size: "S", SameFiles: []string{}, Parts: r.Parts}},
+			Questions: []AnsweredQuestion{}, NewQuestions: []NewRefinementQuestion{}}
+		if data, err = json.Marshal(a); err != nil {
+			t.Fatal(err)
+		}
+		if err := ValidateResult(ResultRefineAnswers, data); (err == nil) != fits {
+			t.Errorf("%d parts in answers: %v", parts, err)
+		}
+	}
+}

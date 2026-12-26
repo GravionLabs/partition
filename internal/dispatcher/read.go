@@ -368,6 +368,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		task := protocol.ReadTask{
 			Repo: t.Ref.Repo, Number: t.Ref.Number, Kind: t.FlowName, User: t.User, Step: t.Step, Reason: t.Reason,
 			SessionsUsed: t.SessionsUsed, Budget: t.Budget, Flow: protocol.ReadFlow{Name: t.FlowName, Version: t.FlowVersion},
+			OvertakenBy: t.OvertakenBy, DismissedBy: t.DismissedBy, Settled: t.Settled,
 		}
 		if t.RequestedAt != nil {
 			at := t.RequestedAt.UTC()

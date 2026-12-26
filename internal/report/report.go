@@ -319,41 +319,22 @@ func Read(ctx context.Context, s *store.Store, since, until time.Time, repo stri
 // may see only; an empty repo means every repository.
 func ReadTotals(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
 	since, until time.Time, repo string) (Totals, error) {
-	visible, err := s.VisibleItems(ctx, reader, repoUsers)
+	p, err := ReadPeriod(ctx, s, reader, repoUsers, since, until, until, repo)
 	if err != nil {
 		return Totals{}, err
 	}
-	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
-	if err != nil {
-		return Totals{}, err
-	}
-	r, err := build(ofItems(records, visible), since, until, repo)
-	return r.Totals, err
+	return p.Totals()
 }
 
 // ReadFor reads the report of a period as Read does, of what the reader may see
-// only: the figures, items, red bases, flaky checks and bug issues. Who sees
-// all gets the report of Read.
+// only (Period.Report).
 func ReadFor(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
 	since, until time.Time, repo string) (Report, error) {
-	if reader.All {
-		return Read(ctx, s, since, until, repo)
-	}
-	visible, err := s.VisibleItems(ctx, reader, repoUsers)
+	p, err := ReadPeriod(ctx, s, reader, repoUsers, since, until, until, repo)
 	if err != nil {
 		return Report{}, err
 	}
-	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
-	if err != nil {
-		return Report{}, err
-	}
-	records, err = ofReader(records, visible, func(name string) bool { return reader.SeesRepo(repoUsers, name) })
-	if err != nil {
-		return Report{}, err
-	}
-	return build(records, since, until, repo)
+	return p.Report()
 }
 
 // ofReader keeps of the records what ofItems keeps, and also limits the causes

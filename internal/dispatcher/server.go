@@ -101,6 +101,9 @@ type Options struct {
 	// ReachableRepositories reads the repositories the GitHub App can reach,
 	// see github.Client.ReachableRepositories; nil without a GitHub App.
 	ReachableRepositories func(context.Context) (protocol.ReachableRepositories, error)
+	// RepositoryCheck is what GET /v1/github/repository-check is made of; nil
+	// without a GitHub App.
+	RepositoryCheck *RepositoryCheckSource
 	// Installation reads the installation of the GitHub App on a repository,
 	// see github.Client.Installation; nil without a GitHub App, and code
 	// scanning issues and secret scanning alerts are then switched on for no
@@ -165,12 +168,10 @@ type Server struct {
 	people      *people
 	viewerEvery time.Duration
 	flows       *flow.Registry
-	keptTotals  totalsCache
-	keptTrends  totalsCache
-	keptReports totalsCache
-	// readReport reads the report of GET /v1/report.
-	readReport func(context.Context, *store.Store, store.Reader, map[string]string,
-		time.Time, time.Time, string) (report.Report, error)
+	kept        totalsCache
+	reads       periodReads
+	// readPeriod reads the log for the three answers kept above.
+	readPeriod readOfPeriod
 	costLogged costLogged
 	// issueWrites carries out the writes of a person on an issue.
 	issueWrites IssueWrites
@@ -182,6 +183,8 @@ type Server struct {
 	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
 	reachable      reachableList
 	workerListener WorkerListener
+	checkSource    *RepositoryCheckSource
+	checks         repositoryChecks
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -213,7 +216,7 @@ func New(opts Options) (*Server, error) {
 		expireEvery:  opts.ExpireEvery,
 		log:          opts.Logger,
 		mux:          http.NewServeMux(),
-		readReport:   report.ReadFor,
+		readPeriod:   report.ReadPeriod,
 		repositories: opts.Repositories,
 		blocked:      opts.Blocked,
 		blockedOf:    opts.BlockedOf,
@@ -230,6 +233,7 @@ func New(opts Options) (*Server, error) {
 		installation:   opts.Installation,
 		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
+		checkSource:    opts.RepositoryCheck,
 
 		reactorLoop: opts.Reactor,
 		readerLoop:  opts.Reader,
@@ -265,6 +269,7 @@ func New(opts Options) (*Server, error) {
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
+	s.kept.log = s.log
 	s.started = s.now()
 	s.mux.HandleFunc("GET "+protocol.PathHealth, s.healthz)
 	s.mux.HandleFunc("POST "+protocol.PathRegister, s.register)
@@ -541,6 +546,8 @@ func (s *Server) RunExpiry(ctx context.Context) {
 		case <-ticker.C:
 			_ = s.ExpireOnce(ctx)
 			s.logCost(ctx)
+			// Also without a request no answer stays past its time.
+			s.kept.prune(s.now())
 			if err := s.recordReleaseRepos(ctx); err != nil && ctx.Err() == nil {
 				s.log.Error("recording the release repositories failed", "error", err)
 			}

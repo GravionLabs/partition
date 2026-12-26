@@ -22,6 +22,8 @@ export interface Repository {
   accept_label: string | null;
   skip_labels: string[] | null;
   close_issues: boolean;
+  /** Absent or null is on. */
+  delete_branches?: boolean | null;
   flaky_issues: boolean;
   red_base_issues: boolean;
   /** Absent in a setting stored before the key, which is off. */
@@ -69,6 +71,7 @@ export const reviewKind = 'project-review';
 
 export const switches = [
   { key: 'close_issues', label: 'Close the issue of a merged item' },
+  { key: 'delete_branches', label: 'Delete the branch of a merged item' },
   { key: 'flaky_issues', label: 'Issues for flaky checks' },
   { key: 'red_base_issues', label: 'Bug issues for a red base' },
   {
@@ -135,6 +138,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   instanceSkip: r.skip_labels === null,
   skipLabels: r.skip_labels?.join(', ') ?? '',
   close_issues: r.close_issues,
+  delete_branches: r.delete_branches ?? true,
   flaky_issues: r.flaky_issues,
   red_base_issues: r.red_base_issues,
   dependency_issues: r.dependency_issues ?? false,
@@ -176,6 +180,7 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     accept_label: d.acceptLabel.trim() || null,
     skip_labels: d.instanceSkip ? null : list(d.skipLabels),
     close_issues: d.close_issues,
+    delete_branches: d.delete_branches,
     flaky_issues: d.flaky_issues,
     red_base_issues: d.red_base_issues,
     dependency_issues: d.dependency_issues,
@@ -373,7 +378,9 @@ export function sectionField(section: Section, field: string): string {
 
 /** What is switched on for a repository. */
 export function switchedOn(r: Repository): string[] {
-  const on: string[] = switches.filter((s) => r[s.key]).map((s) => s.label);
+  // The draft knows which switches are on also where the value leaves a key out.
+  const draft = repositoryDraft(r);
+  const on: string[] = switches.filter((s) => draft[s.key]).map((s) => s.label);
   return r.release ? [...on, 'Releases'] : on;
 }
 

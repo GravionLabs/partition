@@ -69,8 +69,13 @@ const keyReleased = "released/"
 const keyWriteDone = "done/"
 
 // writeClose is the kind of the tracker write that closes the issue of an item
-// the dispatcher merged. No flow asks for it: it follows from the merge.
+// whose pull request is merged, whoever merged it. No flow asks for it: it
+// follows from the merge.
 const writeClose = "close"
+
+// writeDeleteBranch is the kind of the tracker write that deletes the branch
+// of the merged pull request of an item. It is tried by time like a close.
+const writeDeleteBranch = "delete_branch"
 
 // The wait before a failed close is tried again without an event of its item,
 // which a merged item may never get. It doubles with each failure.
@@ -117,6 +122,12 @@ type CodeHost interface {
 	// Merge merges the pull request only when head is its head, and returns
 	// the commit the merge made.
 	Merge(ctx context.Context, repo string, number int, head, method string) (string, error)
+	// DeleteMergedBranch deletes the head branch of a merged pull request. It
+	// keeps one of another repository, one that is no longer at the merged
+	// commit, the default branch, base, a protected branch and one another
+	// open pull request is from or into, and says why in kept. A branch that is
+	// gone already is no error.
+	DeleteMergedBranch(ctx context.Context, repo string, number int, base string) (branch, kept string, err error)
 }
 
 // Tracker is what the reaction loop writes to the tracker: a handover, its end
@@ -197,9 +208,13 @@ type ReactorOptions struct {
 	// CodeHost merges; nil fails each merge, and the failure is recorded as
 	// an event.
 	CodeHost CodeHost
-	// CloseIssues says whether a merge by the dispatcher closes the issue of
-	// the item in this repository; nil closes none.
+	// CloseIssues says whether the merge of the pull request of an item, by the
+	// dispatcher or a person, closes its issue in this repository; nil closes
+	// none.
 	CloseIssues func(repo string) bool
+	// DeleteBranches says whether the branch of the merged pull request of an
+	// item is deleted in this repository; nil deletes none.
+	DeleteBranches func(repo string) bool
 	// ProtectedPaths are the paths protected in a repository on top of the list
 	// of the binary; nil protects none.
 	ProtectedPaths func(repo string) []string
@@ -299,15 +314,17 @@ type Reactor struct {
 	pause         time.Duration
 	log           *slog.Logger
 
-	closeIssues    func(repo string) bool
+	closeIssues func(repo string) bool
+	// deleteBranches is ReactorOptions.DeleteBranches.
+	deleteBranches func(repo string) bool
 	protectedPaths func(repo string) []string
 	closed         func(repo string)
 	// passed is when ProcessAll last ended without an error.
 	passed atomic.Pointer[time.Time]
 	mu     sync.Mutex
-	// retries holds the closes that failed in this process. After a restart
-	// each open close is tried at once.
-	retries map[store.ItemRef]retry
+	// retries holds the writes tried by time that failed in this process, each
+	// kind of an item by itself. After a restart each open one is tried at once.
+	retries map[timedWrite]retry
 	// mergeWaits holds the merges that wait for that of another item, by the
 	// key of their request. After a restart each is read at once.
 	mergeWaits map[string]mergeWait
@@ -378,6 +395,12 @@ type Reactor struct {
 	fault func(ctx context.Context, tx store.Tx) error
 }
 
+// timedWrite names the writes of one kind of an item.
+type timedWrite struct {
+	ref  store.ItemRef
+	kind string
+}
+
 // retry is when a failed write is tried again, and the wait that led there.
 type retry struct {
 	at   time.Time
@@ -392,7 +415,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
-		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, closed: opts.Closed, retries: map[store.ItemRef]retry{}, mergeWaits: map[string]mergeWait{},
+		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos,
 		syncHost:     opts.Sync, syncRetries: map[string]retry{},
@@ -596,31 +619,16 @@ func (r *Reactor) processAll(ctx context.Context) error {
 		}
 		pulls = append(pulls, refs...)
 	}
-	drops, err := r.store.OpenWrites(ctx, EventTrackerWrite, flow.ActionCloseRelease, keyWriteDone)
-	if err != nil {
-		return errors.Join(failed, err)
+	var closes []store.ItemRef
+	for _, kind := range []string{
+		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, writeDeleteBranch,
+	} {
+		refs, err := r.store.OpenWrites(ctx, EventTrackerWrite, kind, keyWriteDone)
+		if err != nil {
+			return errors.Join(failed, err)
+		}
+		closes = append(closes, slices.DeleteFunc(refs, func(ref store.ItemRef) bool { return r.writeWaits(ref, kind) })...)
 	}
-	closes, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeClose, keyWriteDone)
-	if err != nil {
-		return errors.Join(failed, err)
-	}
-	unmarks, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeUnmark, keyWriteDone)
-	if err != nil {
-		return errors.Join(failed, err)
-	}
-	closes = append(closes, unmarks...)
-	marks, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeMark, keyWriteDone)
-	if err != nil {
-		return errors.Join(failed, err)
-	}
-	closes = append(closes, marks...)
-	closes = append(closes, drops...)
-	publishes, err := r.store.OpenWrites(ctx, EventTrackerWrite, flow.ActionPublishReport, keyWriteDone)
-	if err != nil {
-		return errors.Join(failed, err)
-	}
-	closes = append(closes, publishes...)
-	closes = slices.DeleteFunc(closes, r.closeWaits)
 	for _, ref := range slices.Concat(open, held, reads, bases, starts, runs, tests, faultWrites, faultReads, pulls, closes) {
 		if !slices.Contains(items, ref) {
 			items = append(items, ref)
@@ -752,6 +760,7 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 				return err
 			}
 		}
+		before := item
 		if ev.Source == events.SourceGitHub && ev.Type == events.ItemAccepted && item.Step == flow.StepClosed {
 			err = r.restart(ctx, tx, f, policy, &item, ev)
 		} else if flow.Subscribed(f, ev.Type) {
@@ -759,6 +768,9 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		}
 		if err == nil && item.Ref.Kind == store.KindIssue {
 			err = r.settleClosed(ctx, tx, f, policy, &item, ev)
+		}
+		if err == nil && item.Ref.Kind == store.KindIssue && set.CloseIssues(item.Ref.Repo) {
+			err = r.closeMerged(ctx, tx, before, policy, ev)
 		}
 		if err != nil {
 			return fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
@@ -896,7 +908,7 @@ func refuseWrites(kind store.Kind, f flow.Flow, d flow.Decision) error {
 			continue
 		}
 		switch a.Kind {
-		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, flow.ActionPublishReport:
+		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, writeDeleteBranch, flow.ActionPublishReport:
 			return fmt.Errorf("a %s may not %s", kind, a.Kind)
 		}
 	}
@@ -1096,8 +1108,9 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			return err
 		}
 	}
-	if item.Ref.Kind == store.KindIssue && d.Step == flow.StepMerged && in.Step != flow.StepMerged && set.CloseIssues(item.Ref.Repo) {
-		if err := r.closeForPerson(ctx, tx, item.Ref, ev); err != nil {
+	// After the close, so that a deletion never holds it up.
+	if item.Ref.Kind == store.KindIssue && d.Step == flow.StepMerged && in.Step != flow.StepMerged && set.DeleteBranches(item.Ref.Repo) {
+		if err := r.requestBranchDeletion(ctx, tx, item.Ref, ev); err != nil {
 			return err
 		}
 	}
@@ -1112,55 +1125,120 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	return nil
 }
 
-// closeForPerson asks for the close of the issue when a person merged the pull
-// request because the dispatcher had left it to them: its merge was refused for
-// the workflow files under the standing acceptance of the issue. Any other
-// merge of a person closes nothing.
-func (r *Reactor) closeForPerson(ctx context.Context, tx store.Tx, ref store.ItemRef, ev *store.Event) error {
+// closeMerged asks for the close of the issue of an item when its pull request
+// is merged, whoever merged it: at the first event of that merge in the log, so
+// that the event of GitHub and the outcome of a merge of the dispatcher ask
+// once, in either order. before is the item as the event found it: a handover
+// ends with whichever pull request of the item a person merges, a step before
+// only with the one its flow follows. Nothing is asked for a merge into another
+// branch than the base, before the issue was accepted, after it was taken
+// back, or for one that was reverted.
+func (r *Reactor) closeMerged(ctx context.Context, tx store.Tx, before store.Item, policy flow.Policy, ev *store.Event) error {
+	merged, ok, err := mergeOf(ev)
+	if err != nil || !ok || merged.Pull == 0 {
+		return err
+	}
+	if merged.BaseRef != "" && policy.Base != "" && merged.BaseRef != policy.Base {
+		return nil
+	}
+	if before.Step != flow.StepHandover && len(before.State) > 0 {
+		var st struct {
+			Pull   int `json:"pull"`
+			Opened *struct {
+				Pull int `json:"pull"`
+			} `json:"opened"`
+		}
+		if err := json.Unmarshal(before.State, &st); err != nil {
+			return fmt.Errorf("the state of %s: %w", before.Ref, err)
+		}
+		if st.Pull == 0 && st.Opened != nil {
+			st.Pull = st.Opened.Pull
+		}
+		if st.Pull != 0 && st.Pull != merged.Pull {
+			return nil
+		}
+	}
+	all, err := r.store.EventsAfterTx(ctx, tx, before.Ref, 0)
+	if err != nil {
+		return err
+	}
+	// A merge the log has before the first acceptance waits for it, and closes
+	// nothing then.
+	accepted := false
+	for _, e := range all {
+		switch {
+		case e.Source == store.SourceDispatcher && e.Type == events.ItemReverted:
+			var p events.Reverted
+			if err := json.Unmarshal(e.Payload, &p); err != nil {
+				return fmt.Errorf("event %d: %w", e.Position, err)
+			}
+			if p.Pull == merged.Pull {
+				return nil
+			}
+		case e.Position >= ev.Position:
+		case e.Source == events.SourceGitHub && e.Type == events.ItemAccepted:
+			accepted = true
+		case e.Source == events.SourceGitHub && e.Type == events.ItemWithdrawn:
+			accepted = false
+		default:
+			earlier, ok, err := mergeOf(&e)
+			if err != nil {
+				return err
+			}
+			if ok && earlier.Pull == merged.Pull {
+				return nil
+			}
+		}
+	}
+	if !accepted {
+		return nil
+	}
+	w := write{ID: fmt.Sprintf("write/%s/%d/%s", before.Ref, ev.Position, writeClose), Action: flow.Action{Kind: writeClose, Pull: merged.Pull}}
+	body, err := json.Marshal(w)
+	if err != nil {
+		return err
+	}
+	return r.appendTx(ctx, tx, before.Ref, EventTrackerWrite, w.ID, body)
+}
+
+// mergeNote is what an event of a merge says about it.
+type mergeNote struct {
+	Pull    int    `json:"pull"`
+	BaseRef string `json:"base_ref"`
+}
+
+// mergeOf reads an event that says that a pull request is merged: GitHub's, or
+// the outcome of a merge of the dispatcher. It reports false for any other.
+func mergeOf(ev *store.Event) (mergeNote, bool, error) {
+	var m mergeNote
+	github := ev.Source == events.SourceGitHub && ev.Type == events.PullMerged
+	dispatcher := ev.Source == store.SourceDispatcher && ev.Type == flow.EventMergeDone
+	if !github && !dispatcher {
+		return m, false, nil
+	}
+	if err := json.Unmarshal(ev.Payload, &m); err != nil {
+		return m, false, fmt.Errorf("event %d: %w", ev.Position, err)
+	}
+	return m, true, nil
+}
+
+// requestBranchDeletion asks for the deletion of the branch of the pull
+// request the event reports merged, by the dispatcher or by a person, once per
+// pull request.
+func (r *Reactor) requestBranchDeletion(ctx context.Context, tx store.Tx, ref store.ItemRef, ev *store.Event) error {
 	var merged struct {
 		Pull int `json:"pull"`
 	}
 	if err := json.Unmarshal(ev.Payload, &merged); err != nil {
 		return err
 	}
-	all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
-	if err != nil {
-		return err
-	}
-	refused, since := "", int64(0)
-	// closing says that the close of this merge was asked for already.
-	closing := false
-	for _, e := range all {
-		switch {
-		case e.Source == store.SourceDispatcher && e.Type == events.ItemReverted:
-			// What was done before the merge was taken back is over.
-			refused, closing = "", false
-		case e.Type == EventTrackerWrite:
-			// The merge of the dispatcher brings its close with it. GitHub's
-			// event of that merge can be in the log before it.
-			var w write
-			if err := json.Unmarshal(e.Payload, &w); err != nil {
-				return fmt.Errorf("event %d: %w", e.Position, err)
-			}
-			closing = closing || w.Action.Kind == writeClose
-		case e.Position > ev.Position:
-		case e.Source == events.SourceGitHub && (e.Type == events.ItemAccepted || e.Type == events.ItemWithdrawn):
-			// What was refused before is not what the issue asks for now.
-			refused, since = "", e.Position
-		case e.Source == store.SourceDispatcher && e.Type == flow.EventMergeRefused:
-			var o flow.MergeOutcome
-			if err := json.Unmarshal(e.Payload, &o); err != nil {
-				return fmt.Errorf("event %d: %w", e.Position, err)
-			}
-			if (o.Reason == flow.RefusedWorkflowFiles || o.Reason == flow.RefusedProtectedPath) && o.Pull == merged.Pull && o.Request > since {
-				refused = e.Key
-			}
-		}
-	}
-	if closing || refused == "" {
+	if merged.Pull <= 0 {
 		return nil
 	}
-	w := write{ID: fmt.Sprintf("write/%s/%s", refused, writeClose), Action: flow.Action{Kind: writeClose, Pull: merged.Pull}}
+	w := write{
+		ID:     fmt.Sprintf("write/%s/%s/%d", ref, writeDeleteBranch, merged.Pull),
+		Action: flow.Action{Kind: writeDeleteBranch, Pull: merged.Pull},
+	}
 	body, err := json.Marshal(w)
 	if err != nil {
 		return err
@@ -1298,7 +1376,15 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		// handover that a removal of its label waits for.
 		unmarking := slices.ContainsFunc(writes, func(w write) bool { return w.Action.Kind == writeUnmark })
 		writes = slices.DeleteFunc(writes, func(w write) bool {
-			return !writesDue && (!closeDue || (!timed(w.Action.Kind) && (!unmarking || w.Action.Kind != flow.ActionHandover)))
+			switch {
+			case writesDue:
+				return false
+			case !closeDue:
+				return true
+			case timed(w.Action.Kind):
+				return r.writeWaits(ref, w.Action.Kind)
+			}
+			return !unmarking || w.Action.Kind != flow.ActionHandover
 		})
 		// A merge that waits for another one is no work of this pass, or the
 		// passes of the item would not end.
@@ -1307,27 +1393,14 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			return err
 		}
 		ran = len(writes) > 0 || len(merges) > 0 || len(reads) > 0 || len(bases) > 0 || len(runs) > 0 || len(tests) > 0
-		// An outcome that ran out of time is recorded all the same, in one
-		// transaction with the writes that follow from it.
-		record := func(typ, key string, payload any, follow ...write) error {
+		// An outcome that ran out of time is recorded all the same.
+		record := func(typ, key string, payload any) error {
 			data, err := json.Marshal(payload)
 			if err != nil {
 				return err
 			}
 			return held.InTx(context.WithoutCancel(ctx), func(ctx context.Context, tx store.Tx) error {
-				if err := r.appendTx(ctx, tx, ref, typ, key, data); err != nil {
-					return err
-				}
-				for _, w := range follow {
-					body, err := json.Marshal(w)
-					if err != nil {
-						return err
-					}
-					if err := r.appendTx(ctx, tx, ref, EventTrackerWrite, w.ID, body); err != nil {
-						return err
-					}
-				}
-				return nil
+				return r.appendTx(ctx, tx, ref, typ, key, data)
 			})
 		}
 		for _, m := range merges {
@@ -1361,16 +1434,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			}[typ]
 			r.log.Info("merge", "item", ref.String(), "pull", m.Pull, "head", m.Head, "outcome", typ,
 				"reason", outcome.Reason, "error", outcome.Error)
-			// Only a merge call that succeeded names a commit. A pull request
-			// found merged may be the merge of a person, whose issue stays.
-			var follow []write
-			// The number of a task is that of no issue.
-			if typ == flow.EventMergeDone && outcome.Commit != "" && ref.Kind == store.KindIssue && set.CloseIssues(ref.Repo) {
-				follow = append(follow, write{
-					ID: fmt.Sprintf("write/%s/%s", m.key, writeClose), Action: flow.Action{Kind: writeClose, Pull: m.Pull},
-				})
-			}
-			if err := record(typ, prefix+m.key, outcome, follow...); err != nil {
+			if err := record(typ, prefix+m.key, outcome); err != nil {
 				return fmt.Errorf("recording the merge of #%d: %w", m.Pull, err)
 			}
 		}
@@ -1482,16 +1546,24 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			}
 			var failure error
 			withheld := false
-			if w.Action.Kind == flow.ActionPublishReport {
+			outcome := map[string]any{"id": w.ID, "kind": w.Action.Kind}
+			switch w.Action.Kind {
+			case flow.ActionPublishReport:
 				withheld, failure = r.publish(ctx, ref, w.Action)
-			} else {
+			case writeDeleteBranch:
+				branch, kept, err := r.deleteBranch(ctx, set, ref, w.Action.Pull)
+				failure = err
+				if kept != "" {
+					r.log.Info("branch kept", "item", ref.String(), "pull", w.Action.Pull, "branch", branch, "reason", kept)
+					outcome["branch"], outcome["kept"] = branch, kept
+				}
+			default:
 				failure = r.write(ctx, ref, w.Action)
 			}
-			outcome := map[string]any{"id": w.ID, "kind": w.Action.Kind}
 			typ, key := EventTrackerWriteDone, keyWriteDone+w.ID
 			unlabeled = unlabeled || (failure != nil && w.Action.Kind == flow.ActionHandover)
 			if timed(w.Action.Kind) {
-				r.closeTried(ref, failure)
+				r.writeTried(ref, w.Action.Kind, failure)
 			}
 			if failure != nil {
 				r.log.Warn("tracker write failed", "item", ref.String(), "kind", w.Action.Kind, "error", failure)
@@ -1524,25 +1596,38 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 	return ran, err
 }
 
-// closeWaits reports whether the close of an item failed and its wait is not
-// over.
-func (r *Reactor) closeWaits(ref store.ItemRef) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.now().Before(r.retries[ref].at)
+// deleteBranch deletes the branch of a merged pull request, unless the setting
+// was switched off since the write was asked for.
+func (r *Reactor) deleteBranch(ctx context.Context, set ReactorRepositories, ref store.ItemRef, pull int) (string, string, error) {
+	switch {
+	case !set.DeleteBranches(ref.Repo):
+		return "", "delete_branches is off", nil
+	case r.host == nil:
+		return "", "", errNoCodeHost
+	}
+	return r.host.DeleteMergedBranch(ctx, ref.Repo, pull, set.Base(ref.Repo))
 }
 
-// closeTried sets the wait after a failed close, and forgets it after one that
-// is done.
-func (r *Reactor) closeTried(ref store.ItemRef, failure error) {
+// writeWaits reports whether a write of the kind of an item failed and its wait
+// is not over.
+func (r *Reactor) writeWaits(ref store.ItemRef, kind string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.now().Before(r.retries[timedWrite{ref, kind}].at)
+}
+
+// writeTried sets the wait after a failed write, and forgets it after one that
+// is done.
+func (r *Reactor) writeTried(ref store.ItemRef, kind string, failure error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := timedWrite{ref, kind}
 	if failure == nil {
-		delete(r.retries, ref)
+		delete(r.retries, key)
 		return
 	}
-	wait := min(max(2*r.retries[ref].wait, closeRetry), closeRetryMax)
-	r.retries[ref] = retry{at: r.now().Add(wait), wait: wait}
+	wait := min(max(2*r.retries[key].wait, closeRetry), closeRetryMax)
+	r.retries[key] = retry{at: r.now().Add(wait), wait: wait}
 }
 
 // mergeRequest is the payload of item.merge_requested: the merge action and
@@ -1942,7 +2027,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 // GitHub does not start for a pull request with one. It reports false when the merge may go
 // ahead.
 func judge(state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string, bool) {
-	o.Head, o.BaseChecks = state.Head, state.BaseChecks
+	o.Head, o.BaseChecks, o.BaseRef = state.Head, state.BaseChecks, state.BaseRef
 	refuse := func(reason string) (string, bool) {
 		o.Reason = reason
 		return flow.EventMergeRefused, true

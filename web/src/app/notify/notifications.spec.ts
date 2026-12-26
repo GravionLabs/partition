@@ -82,7 +82,8 @@ async function render(snapshot: ReadState, path = '/'): Promise<void> {
   element = TestBed.createComponent(App).nativeElement as HTMLElement;
   // Focus needs the element in the page.
   document.body.append(element);
-  void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
 }
 
@@ -324,6 +325,25 @@ describe('Notifications', () => {
 
     expect(shown()).toEqual([[title, body]]);
     expect(FakeNotification.shown[0].options.tag).toBeTruthy();
+  });
+
+  it('notifies of no failed task that is overtaken or dismissed', async () => {
+    const task = {
+      repo: 'acme/shop',
+      number: 1,
+      kind: 'observe',
+      user: 'alice',
+      step: 'failed',
+      sessions_used: 1,
+      flow: { name: 'observe', version: 1 },
+    };
+    await render(state(10));
+    await switchOn();
+    visibility = 'hidden';
+
+    await read({ tasks: [{ ...task, overtaken_by: 2 }, { ...task, number: 3, dismissed_by: 'bob' }] });
+
+    expect(shown()).toEqual([]);
   });
 
   it('writes a notification in the chosen region', async () => {

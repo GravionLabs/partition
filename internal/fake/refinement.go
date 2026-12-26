@@ -34,7 +34,16 @@ type Refinements struct {
 	Blockers map[int][]string
 	Closed   map[int]bool
 	Log      []string
-	marked   map[int64]bool
+	// Links are what SplitContext returns by number, SubIssues the sub-issues
+	// linked to each parent. Parts are the numbers of the issues created for
+	// parts of a split, from 600, which are also in Issues.
+	Links     map[int]events.SplitContext
+	SubIssues map[string][]int
+	Parts     []int
+	// Lose, when set, is asked after the issue of a part was created: an error
+	// loses the answer, as a stop right after the write does.
+	Lose   func() error
+	marked map[int64]bool
 }
 
 func (r *Refinements) write() error {
@@ -59,20 +68,38 @@ func (r *Refinements) RefinedIssue(_ context.Context, _ string, number int) (eve
 	return i, nil
 }
 
-// FindRefinement returns the collecting issue with the mark, or zero.
+// FindRefinement returns the collecting issue or the issue of a part with the
+// mark, or zero.
 func (r *Refinements) FindRefinement(_ context.Context, _, mark string, _ time.Time) (int, error) {
 	for i, issue := range r.Created {
 		if events.FirstLine(issue.Body) == mark {
 			return 900 + i, nil
 		}
 	}
+	for _, n := range r.Parts {
+		if events.FirstLine(r.Issues[n].Body) == mark {
+			return n, nil
+		}
+	}
 	return 0, nil
 }
 
-// CreateProposal keeps a collecting issue.
+// CreateProposal keeps a collecting issue or the issue of a part.
 func (r *Refinements) CreateProposal(_ context.Context, _ string, p events.NewProposal) (int, error) {
 	if err := r.write(); err != nil {
 		return 0, err
+	}
+	if strings.HasPrefix(p.Body, "<!-- split-part ") {
+		n := 600 + len(r.Parts)
+		r.Parts = append(r.Parts, n)
+		r.Issues[n] = events.RefinedIssue{Title: p.Title, Body: p.Body, Open: true, Labels: slices.Clone(p.Labels)}
+		r.Log = append(r.Log, fmt.Sprintf("create #%d %s", n, strings.Join(p.Labels, ",")))
+		if r.Lose != nil {
+			if err := r.Lose(); err != nil {
+				return 0, err
+			}
+		}
+		return n, nil
 	}
 	r.Created = append(r.Created, p)
 	return 899 + len(r.Created), nil
@@ -124,7 +151,11 @@ func (r *Refinements) WriteRefined(_ context.Context, _ string, number int, w ev
 		r.Issues[number] = i
 		r.Log = append(r.Log, fmt.Sprintf("text #%d", number))
 	}
-	for _, b := range w.Blockers {
+	return r.addBlockers(number, w.Blockers)
+}
+
+func (r *Refinements) addBlockers(number int, blockers []string) error {
+	for _, b := range blockers {
 		if slices.Contains(r.Blockers[number], b) {
 			continue
 		}
@@ -138,6 +169,32 @@ func (r *Refinements) WriteRefined(_ context.Context, _ string, number int, w ev
 		r.Log = append(r.Log, fmt.Sprintf("blocker #%d %s", number, b))
 	}
 	return nil
+}
+
+// SplitContext returns the Links of an issue.
+func (r *Refinements) SplitContext(_ context.Context, _ string, number int) (events.SplitContext, error) {
+	return r.Links[number], nil
+}
+
+// LinkSubIssue makes an issue a sub-issue, once.
+func (r *Refinements) LinkSubIssue(_ context.Context, parent, _ string, number int) error {
+	if slices.Contains(r.SubIssues[parent], number) {
+		return nil
+	}
+	if err := r.write(); err != nil {
+		return err
+	}
+	if r.SubIssues == nil {
+		r.SubIssues = map[string][]int{}
+	}
+	r.SubIssues[parent] = append(r.SubIssues[parent], number)
+	r.Log = append(r.Log, fmt.Sprintf("sub-issue #%d of %s", number, parent))
+	return nil
+}
+
+// AddBlockers adds the blockers that are missing, one write each.
+func (r *Refinements) AddBlockers(_ context.Context, _ string, number int, blockers []string) error {
+	return r.addBlockers(number, blockers)
 }
 
 // RemoveIssueLabels takes labels off an issue of Issues, one write each.

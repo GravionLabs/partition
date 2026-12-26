@@ -249,8 +249,6 @@ func TestEachNewTextHasACommentWithDiffAndCompleteText(t *testing.T) {
 	e := newShownEnv(t, 1, 2)
 	e.finishNext(func(_ int, r *protocol.Refinement) {
 		r.Blockers = []string{"#7"}
-		r.Parts = []protocol.RefinementPart{{Title: "first part", Body: refinedBody, Blockers: []string{}},
-			{Title: "second part", Body: refinedBody, Blockers: []string{"part 1"}}}
 	})
 	// #2 is fine as it is: no comment.
 	e.to.Issues[2] = events.RefinedIssue{Title: "t2", Body: refinedBody, Open: true}
@@ -264,8 +262,7 @@ func TestEachNewTextHasACommentWithDiffAndCompleteText(t *testing.T) {
 	}
 	contains(t, comments[0], "**Version 1 of #1**", "Title:\n```text\nt\n```", "Blockers: #7",
 		"```diff\n-t1\n+t\n \n-b\n+## Acceptance criteria",
-		"<details><summary>The complete text</summary>\n\n```text\n"+refinedBody+"\n```", "</details>",
-		"first part", "second part", "Blockers: part 1")
+		"<details><summary>The complete text</summary>\n\n```text\n"+refinedBody+"\n```", "</details>")
 	contains(t, e.body(), "| #2 | fine | S | 1 | 0 |  |", "## Questions\n\nNone.")
 }
 

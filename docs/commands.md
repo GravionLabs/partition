@@ -77,6 +77,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](running.md#withdraw-a-release) |
 | `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project | [start a task](tasks.md#start-a-task), [learn from findings](tasks.md#learn-from-findings), [review a project](tasks.md#review-a-project), [refine an issue](tasks.md#refine-an-issue) |
 | `partition task show` | print the report of an ended task | [observe a period](tasks.md#observe-a-period), [review a project](tasks.md#review-a-project) |
+| `partition task dismiss` | dismiss a failed task, so that it no longer waits for a person | [failed tasks](flow.md#failed-tasks) |
 | `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](tasks.md#refine-several-issues) |
 | `partition refine show` | print the open refine run with the state of each issue, and when the next run starts or why none does | [refine several issues](tasks.md#refine-several-issues) |
 | `partition refine discard` | discard the open refine run of a repository | [refine several issues](tasks.md#refine-several-issues) |
@@ -249,6 +250,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--accept-label <label>` | the accept label of the repository |
 | `--skip-labels <a,b>` | the skip labels of the repository; empty names none |
 | `--close-issues` | close the issue after a merge; default `false` |
+| `--delete-branches` | delete the branch of a merged pull request of an item; default `true`, `--delete-branches=false` switches it off |
 | `--flaky-issues` | create an issue for a flaky check; default `false` |
 | `--red-base-issues` | look into a base that turns red; default `false` |
 | `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
@@ -389,6 +391,12 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--issue <n>` | `refine` only, and needed there: the number of the issue |
 | `--since <commit or time>` | for `acceptance` try what was merged since; for `observe` and `learn` the start of the period, without it [since the last one](tasks.md#observe-a-period) |
 | `--allow-cost` | `observe`, `learn` and `project-review`: start although a cost limit was passed |
+
+### `partition task dismiss`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--by <user>` | the user who dismisses it; required |
 
 ### `partition refine start`
 
