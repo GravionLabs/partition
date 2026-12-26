@@ -4,9 +4,9 @@ import type { ReadTotals } from '../data/read';
 
 /** The three times of a delivery, as both pages name them (docs/web-app.md). */
 export const timeNames = {
-  lead: 'Accepted to merged',
-  wait: 'Waited for start',
-  delivery: 'Start to merged',
+  lead: 'Lead time',
+  wait: 'Wait time',
+  delivery: 'Delivery time',
 } as const;
 
 /** Whether the dispatcher splits the lead time; one of an older release does not. */

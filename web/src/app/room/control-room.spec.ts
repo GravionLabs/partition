@@ -739,9 +739,9 @@ describe('ControlRoom', () => {
       'Merged: 12',
       'Merged by hand: 2',
       'Handed over: 1',
-      'Accepted to merged: 20 min',
-      'Waited for start: 5 min',
-      'Start to merged: 14 min',
+      'Lead time: 20 min',
+      'Wait time: 5 min',
+      'Delivery time: 14 min',
       'Cost, known for 30 of 34 sessions: $9.10',
     ]);
     expect(today()).toContain('Figures from now');
@@ -809,9 +809,9 @@ describe('ControlRoom', () => {
     expect(figures()).toEqual([
       'Merged: 0',
       'Handed over: 0',
-      'Accepted to merged: missing',
-      'Waited for start: missing',
-      'Start to merged: missing',
+      'Lead time: missing',
+      'Wait time: missing',
+      'Delivery time: missing',
       'Cost, known for 0 of 3 sessions: missing',
     ]);
   });
@@ -822,9 +822,9 @@ describe('ControlRoom', () => {
     const explained = element.querySelector('app-today app-times-explained')!;
     const text = explained.textContent!.replace(/\s+/g, ' ');
     for (const part of [
-      'Accepted to mergedFrom when partition accepted an issue to its merge.',
-      'Waited for startFrom that acceptance to the start of the first session',
-      'Start to mergedFrom the start of that session to the merge.',
+      'Lead timeFrom when partition accepted an issue to its merge.',
+      'Wait timeFrom that acceptance to the start of the first session',
+      'Delivery timeFrom the start of that session to the merge.',
       'Time behind a blocker is before the acceptance and in none of them.',
       'Medians do not add up',
     ]) {
@@ -865,9 +865,9 @@ describe('ControlRoom', () => {
     dispatcher.figures = old;
     await render(full());
 
-    expect(figures()).toContain('Accepted to merged: 20 min');
-    expect(today()).not.toContain('Waited for start');
-    expect(today()).not.toContain('Start to merged');
+    expect(figures()).toContain('Lead time: 20 min');
+    expect(today()).not.toContain('Wait time');
+    expect(today()).not.toContain('Delivery time');
     expect(element.querySelector('app-times-explained')).toBeNull();
   });
 
