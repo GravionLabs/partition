@@ -368,6 +368,14 @@ Names: command line `task start project-review`; protocol `project_review`; labe
 
 _Avoid_: project audit, `flow:review` (which reviews an application for an issue)
 
+### Onboarding
+
+Onboarding a repository is giving it what it lacks to be delivered, a gate script and an `AGENTS.md`, in one pull request of an `onboard` task, which a person merges.
+
+Names: command line `task start onboard`; protocol `pull_request`; labels none; web app none.
+
+_Avoid_: setup, bootstrap
+
 ### Rhythm
 
 A rhythm is how often, set per repository, the dispatcher starts a task of a kind by itself: every so many days or weeks at a time of day of a time zone, for `project-review` in weeks only, and also for `observe` and `learn`.

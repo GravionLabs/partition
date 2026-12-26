@@ -324,6 +324,8 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 
 What it sends to GitHub is in [github-app.md](github-app.md#check-a-repository).
 
+A repository without `AGENTS.md` or without a gate in it gets both in one pull request from [`partition task start onboard`](tasks.md#onboard-a-repository); it lists the labels to create.
+
 ## 5. Start the dispatcher on server
 
 In a terminal of its own, or a pane of [poimen](https://github.com/GravionLabs/poimen), a desktop app that runs terminals and coding agents:

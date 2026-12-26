@@ -43,6 +43,7 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	var refused []RefusedEntry
 	var rules []AcceptedRule
 	var refusedRules []RefusedRule
+	var checked *onboardChecked
 	for _, ev := range all {
 		if ev.Source != store.SourceDispatcher {
 			continue
@@ -70,6 +71,9 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 			into = accepted
 		case EventReportEntryRefused:
 			into = &entry
+		case EventOnboardChecked:
+			checked = &onboardChecked{}
+			into = checked
 		case EventRulesAccepted:
 			into = &kept
 		case EventRuleRefused:
@@ -103,6 +107,8 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 		fmt.Fprintf(&b, "Summary: %s\n", oneLine(summary))
 	}
 	switch {
+	case item.FlowName == flow.KindOnboard:
+		showOnboard(&b, item.Step, result, checked)
 	case item.FlowName == flow.KindProjectReview:
 		// The report is that of the state, with the marks of the check.
 		report, checked, err := flow.ProjectReviewState(item.State)

@@ -232,7 +232,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	for _, warning := range repos.Current().UnknownNames() {
 		logger.Warn("config " + *configPath + ": " + warning)
 	}
-	for _, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview} {
+	for _, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindOnboard} {
 		run, week := settings.TaskCostLimits(kind)
 		if err := dispatcher.RecordCostLimits(ctx, s, kind, dispatcher.CostLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -294,6 +294,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var proposals dispatcher.ProposalTracker
 	var releases dispatcher.ReleaseHost
 	var sync dispatcher.SyncHost
+	var onboard dispatcher.OnboardHost
 	var refinements dispatcher.RefinementTracker
 	var marks dispatcher.MarkTracker
 	var writes dispatcher.IssueWriteHost
@@ -309,11 +310,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		proposals = gh.client
 		releases = gh.client
 		sync = gh.client
+		onboard = gh.client
 		refinements = gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
-		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync,
+		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync, Onboard: onboard,
 		Issues: issues, Dependencies: dependencies, CodeScanning: scanning, SecretScanning: secrets, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
 		Rhythms:     rhythms,
 		Refinements: refinements,
