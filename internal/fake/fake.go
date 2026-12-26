@@ -398,6 +398,7 @@ type pull struct {
 	// body is what SetPull set; SetPull and SetFiles set files.
 	body   string
 	files  []string
+	gone   []string
 	item   store.ItemRef
 	head   string
 	branch string
@@ -632,18 +633,30 @@ func (h *CodeHost) SetFiles(repo string, number int, files ...string) error {
 	return nil
 }
 
-// PullFiles returns the paths SetFiles set.
-func (h *CodeHost) PullFiles(_ context.Context, repo string, number int, _ events.PullState) ([]string, string, error) {
+// SetGone sets which of the paths PullFiles returns are taken away.
+func (h *CodeHost) SetGone(repo string, number int, gone ...string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	p.gone = gone
+	return nil
+}
+
+// PullFiles returns the paths SetFiles and SetGone set.
+func (h *CodeHost) PullFiles(_ context.Context, repo string, number int, _ events.PullState) ([]string, []string, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.failFiles != nil {
-		return nil, "", h.failFiles
+		return nil, nil, "", h.failFiles
 	}
 	p, ok := h.pulls[pullKey(repo, number)]
 	if !ok {
-		return nil, "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+		return nil, nil, "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
-	return p.files, "", nil
+	return p.files, p.gone, "", nil
 }
 
 // FailFiles makes NeedsPerson, PullFiles and MissingPictures fail with err until it is called with nil.

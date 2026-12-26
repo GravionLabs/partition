@@ -104,7 +104,7 @@ type CodeHost interface {
 	NeedsPerson(ctx context.Context, repo string, number int, facts events.PullState) (string, error)
 	// PullFiles returns the paths the pull request touches, a renamed file with
 	// both of its own, or why no whole list of them can be had.
-	PullFiles(ctx context.Context, repo string, number int, facts events.PullState) ([]string, string, error)
+	PullFiles(ctx context.Context, repo string, number int, facts events.PullState) (files, gone []string, why string, err error)
 	// SyncNeedsPerson is NeedsPerson for the solution of a conflict of a
 	// release pull request: it also refuses a pull request that is not the one
 	// asked for, and passes workflow files that are those of the default
@@ -1973,13 +1973,13 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 		return flow.EventMergeRefused, o
 	}
 	if own := strings.EqualFold(ref.Repo, ownRepo); m.Protected != nil && (own || len(m.listed) > 0) {
-		files, why, err := r.host.PullFiles(ctx, ref.Repo, m.Pull, state)
+		files, gone, why, err := r.host.PullFiles(ctx, ref.Repo, m.Pull, state)
 		if err != nil {
 			o.Error = err.Error()
 			return flow.EventMergeFailed, o
 		}
 		if why == "" {
-			why = protectedChanges(m.Pull, files, m.Protected.Touches, own, m.listed)
+			why = protectedChanges(m.Pull, files, gone, m.Protected.Touches, own, m.listed)
 		}
 		if why != "" {
 			o.Reason, o.Error = flow.RefusedProtectedPath, why

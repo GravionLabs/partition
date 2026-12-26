@@ -28,6 +28,8 @@ func TestTheTouchesLineCoversProtectedPaths(t *testing.T) {
 		{"one of two", []string{"internal/flow/a.go", "internal/store/a.go"}, []string{"internal/flow/"}, []string{"internal/store/a.go"}},
 		{"the repository as a whole", []string{"go.mod"}, []string{".", "/"}, []string{"go.mod"}},
 		{"open paths", []string{"docs/flow.md", "site/src/content/a.mdx"}, nil, nil},
+		{"the web app and the glossary", []string{"GLOSSARY.md", "web/src/app/item/item.ts", "web/src/index.html"}, nil, nil},
+		{"a closed file of the web app", []string{"web/src/main.ts", "web/src/app/app.ts"}, nil, []string{"web/src/main.ts"}},
 		{"a test below docs/", []string{"docs/a_test.go"}, nil, []string{"docs/a_test.go"}},
 		{"workflow files", []string{".github/workflows/ci.yml"}, []string{".github/"}, []string{".github/workflows/ci.yml"}},
 		{"the list", []string{"internal/dispatcher/protected.go"}, []string{"internal/dispatcher/protected.go"}, []string{"internal/dispatcher/protected.go"}},
@@ -36,7 +38,7 @@ func TestTheTouchesLineCoversProtectedPaths(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			why := protectedChanges(12, c.files, c.touches, true, nil)
+			why := protectedChanges(12, c.files, nil, c.touches, true, nil)
 			if (why == "") != (len(c.refused) == 0) {
 				t.Fatalf("reason %q, want %q refused", why, c.refused)
 			}
@@ -54,15 +56,51 @@ func TestAReasonNamesTheFirstProtectedPaths(t *testing.T) {
 	for i := range maxProtectedNamed + 2 {
 		files = append(files, fmt.Sprintf("internal/%02d.go", i))
 	}
-	why := protectedChanges(12, append(files, files[0]), nil, true, nil)
+	why := protectedChanges(12, append(files, files[0]), nil, nil, true, nil)
 	if !strings.Contains(why, events.Code(files[maxProtectedNamed-1])+" and 2 more;") || strings.Contains(why, files[maxProtectedNamed]) {
 		t.Errorf("reason %q", why)
+	}
+}
+
+// Of an open path a test may be added and changed; taking one away needs the
+// line or a person.
+func TestATestOfAnOpenPathIsNotTakenAway(t *testing.T) {
+	const spec, moved = "web/src/app/item/item.spec.ts", "web/src/app/item/other.spec.ts"
+	for _, c := range []struct {
+		name                 string
+		files, gone, touches []string
+		refused              bool
+	}{
+		{"added or changed", []string{spec}, nil, nil, false},
+		{"removed", []string{spec}, []string{spec}, nil, true},
+		{"renamed", []string{moved, spec}, []string{spec}, nil, true},
+		{"renamed to no test", []string{"web/src/app/item/item.ts", spec}, []string{spec}, nil, true},
+		{"removed and named", []string{spec}, []string{spec}, []string{"web/src/app/item/"}, false},
+		{"no test removed", []string{"web/src/app/item/item.ts"}, []string{"web/src/app/item/item.ts"}, nil, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newReactEnv(t, ReactorOptions{})
+			e.approveChangingAndRemoving(c.touches, c.gone, c.files...)
+			if merged := len(e.host.Merges()) == 1; merged == c.refused {
+				t.Errorf("step %s, handovers %q", e.step(), e.handovers())
+			}
+			if c.refused && (len(e.handovers()) != 1 || !strings.Contains(e.handovers()[0], events.Code(spec))) {
+				t.Errorf("handovers %q", e.handovers())
+			}
+		})
 	}
 }
 
 // approveChanging brings item 7, whose issue names the paths, to the approval
 // of a pull request with these files and green checks.
 func (e *reactEnv) approveChanging(touches []string, files ...string) {
+	e.t.Helper()
+	e.approveChangingAndRemoving(touches, nil, files...)
+}
+
+// approveChangingAndRemoving is approveChanging for a pull request that takes
+// the files gone away.
+func (e *reactEnv) approveChangingAndRemoving(touches, gone []string, files ...string) {
 	e.t.Helper()
 	if err := e.tracker.AcceptTouching(e.ctx, ref(7), touches...); err != nil {
 		e.t.Fatal(err)
@@ -72,7 +110,7 @@ func (e *reactEnv) approveChanging(touches []string, files ...string) {
 	if err := e.host.Push(e.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
 		e.t.Fatal(err)
 	}
-	if err := e.host.SetFiles(repo, 12, files...); err != nil {
+	if err := errors.Join(e.host.SetFiles(repo, 12, files...), e.host.SetGone(repo, 12, gone...)); err != nil {
 		e.t.Fatal(err)
 	}
 	e.finish(implement, `{"number":12,"head_commit":"`+headA+`"}`)
@@ -85,7 +123,7 @@ func (e *reactEnv) approveChanging(touches []string, files ...string) {
 func TestAProtectedPathTheAcceptedTextDoesNotNameIsLeftToAPerson(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{CloseIssues: func(string) bool { return true }})
 	e.approveChanging([]string{"internal/flow/"}, "internal/flow/a.go", "internal/store/a.go", "docs/flow.md")
-	want := "the merge was refused: protected_path: " + protectedChanges(12, []string{"internal/store/a.go"}, nil, true, nil)
+	want := "the merge was refused: protected_path: " + protectedChanges(12, []string{"internal/store/a.go"}, nil, nil, true, nil)
 	if got := e.handovers(); e.step() != flow.StepHandover || len(e.host.Merges()) != 0 || !slices.Equal(got, []string{want}) {
 		t.Fatalf("step %s, merges %+v, handovers %q", e.step(), e.host.Merges(), got)
 	}
@@ -215,7 +253,7 @@ func TestAListedPathMergesNothingItCannotRead(t *testing.T) {
 func TestTheReactionLoopReadsTheConfiguredPaths(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{ProtectedPaths: func(string) []string { return []string{"docs/security.md"} }})
 	e.approveChanging(nil, "docs/security.md")
-	want := "the merge was refused: protected_path: " + protectedChanges(12, []string{"docs/security.md"}, nil, true, []string{"docs/security.md"})
+	want := "the merge was refused: protected_path: " + protectedChanges(12, []string{"docs/security.md"}, nil, nil, true, []string{"docs/security.md"})
 	if got := e.handovers(); e.step() != flow.StepHandover || len(e.host.Merges()) != 0 || !slices.Equal(got, []string{want}) {
 		t.Errorf("step %s, merges %+v, handovers %q", e.step(), e.host.Merges(), got)
 	}
