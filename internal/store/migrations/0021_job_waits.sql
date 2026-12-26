@@ -1,4 +1,4 @@
--- compatible: yes, from 0.8.0
+-- compatible: yes, from 0.10.0
 -- Why jobs wait (docs/store.md): an index of the job.waiting events by job, the
 -- time of the last judgment of the queue, and the times without one. A version
 -- before reads none of it.

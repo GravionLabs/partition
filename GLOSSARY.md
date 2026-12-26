@@ -216,6 +216,14 @@ Names: command line the table of the parts of `partition report`; protocol none;
 
 _Avoid_: phase, stage
 
+### Wait reason
+
+A wait reason is the code that says why no worker takes a waiting job, such as `no_free_slot`; the dispatcher records it when it changes, and time without a record is `unknown` ([read.md](docs/read.md#why-a-job-waits)).
+
+Names: command line the table "Wait, by reason" of `partition report`; protocol `reason` of a waiting job, the event `job.waiting`, `wait_reasons`; labels none; web app "Most frequent reasons".
+
+_Avoid_: blocker, hold reason
+
 ### Pass
 
 A pass is one stay of an item in a step, from the time it came into it, or began in it, to the time it left; a step can have several sessions in one pass, or none.

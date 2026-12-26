@@ -143,7 +143,7 @@ erDiagram
 
 ## Why jobs wait
 
-The dispatcher judges the waiting jobs at most once a minute, by the same code as `GET /v1/state`, and records the reason of a job in a `job.waiting` event of no item when it first judges it and when the reason changes ([events.md](events.md#why-jobs-wait)). The last record of a job is found by the partial index `events_job_waiting`. `wait_judged` keeps when the queue was judged last; a judgment more than two minutes after the one before adds that time to `wait_gaps`, and a report counts it, and the time since a judgment that is more than two minutes old, as `unknown`. Migration `0021` is compatible from release 0.8.0: a version before reads none of it, and while it runs nothing is judged, which shows as such a gap.
+The dispatcher judges the waiting jobs at most once a minute, by the same code as `GET /v1/state`, and records the reason of a job in a `job.waiting` event of no item when it first judges it and when the reason changes ([events.md](events.md#why-jobs-wait)). The last record of a job is found by the partial index `events_job_waiting`. `wait_judged` keeps when the queue was judged last; a judgment more than two minutes after the one before adds that time to `wait_gaps`, and a report counts it, and the time since a judgment that is more than two minutes old, as `unknown`. Migration `0021` is compatible from release 0.10.0: a version before reads none of it, and while it runs nothing is judged, which shows as such a gap.
 
 ## Pauses
 
