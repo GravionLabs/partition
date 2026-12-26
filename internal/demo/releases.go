@@ -26,19 +26,28 @@ func (d *loader) releases(ctx context.Context) error {
 	failed := "https://github.com/" + Mobile + "/actions/runs/4071"
 	waiting := candidate(Shop, "1.4.0", "8d21")
 	pull := "https://github.com/" + Shop + "/pull/231"
+	// The oldest first, as the numbers grow with each start. The first two are
+	// of the period before the last 7 days.
 	for _, r := range []struct {
 		repo, step, reason string
-		before             time.Duration
+		before, took       time.Duration
 		state              flow.ReleaseState
 	}{
-		{Shop, flow.StepReleased, "merged into the default branch", 26 * time.Hour,
-			flow.ReleaseState{Commit: shipped.Commit, Items: []int{96, 98}, Candidate: shipped,
-				Reason: "merged into the default branch"}},
-		{Mobile, flow.StepFailed, "the run of candidate.yml ended with failure", 3 * time.Hour,
+		{Shop, flow.StepReleased, "merged into the default branch", 10 * 24 * time.Hour, 3 * time.Hour,
+			flow.ReleaseState{Items: []int{90}, Version: "v1.1.0",
+				ReleaseURL: "https://github.com/" + Shop + "/releases/tag/v1.1.0",
+				Reason:     "merged into the default branch"}},
+		{Mobile, flow.StepStopped, "stopped by a person", 9 * 24 * time.Hour, 5 * time.Hour,
+			flow.ReleaseState{Items: []int{37}, Reason: "stopped by a person"}},
+		{Shop, flow.StepReleased, "merged into the default branch", 26 * time.Hour, 2 * time.Hour,
+			flow.ReleaseState{Commit: shipped.Commit, Items: []int{96, 98}, Candidate: shipped, Version: "v1.3.0",
+				ReleaseURL: "https://github.com/" + Shop + "/releases/tag/v1.3.0",
+				Reason:     "merged into the default branch"}},
+		{Mobile, flow.StepFailed, "the run of candidate.yml ended with failure", 3 * time.Hour, 25 * time.Minute,
 			flow.ReleaseState{Commit: strings.Repeat("b07e", 10), Items: []int{41},
 				Run:    &flow.ReleaseRun{ID: 4071, URL: failed},
 				Reason: "the run of candidate.yml ended with failure: " + failed}},
-		{Shop, flow.StepApproval, "", 20 * time.Minute,
+		{Shop, flow.StepApproval, "", 20 * time.Minute, 40 * time.Minute,
 			flow.ReleaseState{Commit: waiting.Commit, Items: []int{101, 102, 104}, Candidate: waiting,
 				Run:     &flow.ReleaseRun{ID: 4102, URL: "https://github.com/" + Shop + "/actions/runs/4102"},
 				PullURL: pull, Pull: 231,
@@ -46,16 +55,16 @@ func (d *loader) releases(ctx context.Context) error {
 					"Items: #101, #102, #104.", User, Shop, waiting.Version, pull)}},
 	} {
 		d.ago(r.before)
-		if err := d.release(ctx, r.repo, r.step, r.reason, r.state); err != nil {
+		if err := d.release(ctx, r.repo, r.step, r.reason, r.took, r.state); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// release writes one release with the event of its last step, which counts as
-// processed.
-func (d *loader) release(ctx context.Context, repo, step, reason string, state flow.ReleaseState) error {
+// release writes one release with the events of its request, took before, and
+// of its last step, which count as processed.
+func (d *loader) release(ctx context.Context, repo, step, reason string, took time.Duration, state flow.ReleaseState) error {
 	ref := store.ItemRef{Repo: repo, Kind: store.KindRelease}
 	if err := d.pool.QueryRow(ctx, `SELECT nextval('release_numbers')`).Scan(&ref.Number); err != nil {
 		return fmt.Errorf("demo: number of a release: %w", err)
@@ -77,6 +86,14 @@ func (d *loader) release(ctx context.Context, repo, step, reason string, state f
 	if err := d.store.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		return d.store.PutItem(ctx, tx, item)
 	}); err != nil {
+		return err
+	}
+	end := d.clock
+	d.clock = end.Add(-took)
+	_, _, err = d.store.AppendEvent(ctx, store.NewEvent{Source: store.SourceDispatcher, Type: flow.EventReleaseRequested,
+		Key: "demo-release-requested/" + ref.String(), Item: &ref, Payload: []byte(`{}`)})
+	d.clock = end
+	if err != nil {
 		return err
 	}
 	position, _, err := d.store.AppendEvent(ctx, store.NewEvent{Source: store.SourceDispatcher, Type: flow.EventStepChanged,

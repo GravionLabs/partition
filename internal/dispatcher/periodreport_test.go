@@ -572,3 +572,65 @@ func TestAnItemOfTheReportNamesTheMergeAndTheHandoversOfThePeriod(t *testing.T) 
 		t.Error("a later period has no item")
 	}
 }
+
+func TestTheReportHasTheEndedReleasesTheReaderSees(t *testing.T) {
+	w := newReportWorld(t)
+	release := func(name string, number int, to string) {
+		ref := store.ItemRef{Repo: name, Number: number, Kind: store.KindRelease}
+		w.add(&ref, store.SourceDispatcher, flow.EventReleaseRequested, `{}`)
+		w.clock.Advance(time.Minute)
+		w.add(&ref, store.SourceDispatcher, flow.EventStepChanged, `{"to":"`+to+`"}`)
+		state := `{}`
+		if to == flow.StepReleased {
+			state = `{"version":"v1.0.0","release_url":"https://example.test/v1.0.0"}`
+		}
+		w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
+			return w.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: flow.NameRelease, FlowVersion: 1, Step: to,
+				State: []byte(state)})
+		}))
+	}
+	release(repo, 1, flow.StepReleased)
+	release(repo, 2, flow.StepFailed)
+	release(repo, 3, flow.StepBuilding)
+	release("GravionLabs/elsewhere", 4, flow.StepReleased)
+
+	all := w.readToken("owner", true)
+	got, _ := w.report(all, "")
+	if f := got.ReleaseFigures; f.Released != 2 || f.Failed != 1 || number(f.SuccessRate) != 2.0/3 ||
+		f.MedianLeadSeconds == nil || *f.MedianLeadSeconds != 120 {
+		t.Errorf("all: %+v", f)
+	}
+	if len(got.Releases) != 3 || got.Releases[0].Number != 4 || got.Releases[1].Number != 2 ||
+		got.Releases[1].Step != flow.StepFailed || got.Releases[1].URL != "" {
+		t.Fatalf("all, the newest first: %+v", got.Releases)
+	}
+	if r := got.Releases[2]; r.Repo != repo || r.Number != 1 || r.Version != "v1.0.0" || r.DurationSeconds != 120 ||
+		r.EndedAt.Sub(r.RequestedAt) != 2*time.Minute || r.URL != "https://example.test/v1.0.0" {
+		t.Errorf("released: %+v", r)
+	}
+
+	// Who does not see all gets those of their repositories only. A new token
+	// of the same name takes the place of the old one.
+	got, _ = w.report(w.readToken("owner", false), "")
+	if len(got.Releases) != 2 || got.ReleaseFigures.Released != 1 || got.ReleaseFigures.Failed != 1 {
+		t.Errorf("own: %+v %+v", got.ReleaseFigures, got.Releases)
+	}
+	all = w.readToken("owner", true)
+	got, _ = w.report(all, "GravionLabs/elsewhere")
+	if len(got.Releases) != 1 || got.ReleaseFigures.Released != 1 || got.ReleaseFigures.Failed != 0 {
+		t.Errorf("repo: %+v %+v", got.ReleaseFigures, got.Releases)
+	}
+
+	// The figures are those of the command.
+	for _, name := range []string{"", repo} {
+		got, _ = w.report(all, name)
+		command, err := report.Read(w.ctx, w.store, start, start.Add(24*time.Hour), name)
+		w.must(err)
+		want := command.ReleaseFigures
+		if f := got.ReleaseFigures; f.Released != want.Released || f.Failed != want.Failed || f.Stopped != want.Stopped ||
+			f.Empty != want.Empty || number(f.SuccessRate) != number(want.SuccessRate) ||
+			*f.MedianLeadSeconds != int64(time.Duration(*want.MedianLead).Seconds()) {
+			t.Errorf("%q: %+v, the command has %+v", name, f, want)
+		}
+	}
+}

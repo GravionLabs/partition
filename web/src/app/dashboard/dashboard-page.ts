@@ -43,7 +43,8 @@ import {
   shares,
   type Way,
 } from "./figures";
-import { disturbances, type Figure, quality } from "./quality";
+import { disturbances, type Figure, quality, releaseCards } from "./quality";
+import { ReleaseSection } from "./release-section";
 import { RepoTable } from "./repo-table";
 import { Spark } from "./spark";
 import { type ItemsLink, TrendChart } from "./trend-chart";
@@ -87,6 +88,7 @@ const cents = (usd: number | null) =>
     HxSkeleton,
     HxStatCard,
     FilterSelect,
+    ReleaseSection,
     RepoFilter,
     RepoTable,
     RouterLink,
@@ -231,6 +233,9 @@ const cents = (usd: number | null) =>
           heading="Disturbances"
           [figures]="s.disturbances"
         />
+        @if (s.releases; as releases) {
+          <app-release-section [releases]="releases" [days]="days()" [now]="now()" />
+        }
       } @else if (!reportFailed()) {
         <div class="cards" role="status">
           <span class="sr-only">Reading quality and disturbances…</span>
@@ -385,6 +390,11 @@ export class DashboardPage {
     return {
       quality: linked(quality(report.now, report.before, days)),
       disturbances: linked(disturbances(report.now, report.before, days)),
+      // A dispatcher of an older release sends none.
+      releases: report.now.releases && {
+        figures: releaseCards(report.now, report.before, days),
+        ended: report.now.releases,
+      },
     };
   });
   /** The repositories of the last answers, also those without an item now. */

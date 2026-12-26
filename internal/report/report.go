@@ -285,6 +285,8 @@ type Report struct {
 	Tasks []TaskKind `json:"tasks"`
 	// Releases are those open at some time of the period.
 	Releases []Release `json:"releases"`
+	// ReleaseFigures are of the releases that ended in the period.
+	ReleaseFigures ReleaseFigures `json:"release_figures"`
 	// ConflictFiles are the files with the most conflicts of the period.
 	ConflictFiles []ConflictFile `json:"conflict_files"`
 	// Findings are those of the reviews of the period.
@@ -542,6 +544,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	if out.Releases, err = buildReleases(records, period); err != nil {
 		return Report{}, err
 	}
+	out.ReleaseFigures = releaseFigures(out.Releases)
 	if out.ConflictFiles, err = buildConflictFiles(records.Conflicts); err != nil {
 		return Report{}, err
 	}

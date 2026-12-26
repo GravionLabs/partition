@@ -169,6 +169,15 @@ export const report = (
   bases: [],
   flaky_checks: [],
   items: [],
+  release_figures: {
+    released: 0,
+    failed: 0,
+    stopped: 0,
+    empty: 0,
+    success_rate: null,
+    median_lead_seconds: null,
+  },
+  releases: [],
   ...more,
   rates: {
     first_round_reviews: 0,
