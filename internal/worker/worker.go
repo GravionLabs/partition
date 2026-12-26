@@ -195,6 +195,18 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	// drainAsked and drained are about the helper: it was told to pull no more,
 	// and said that it does not.
 	drainAsked, drained := false, false
+	// unheard is true until the helper that was handed over said again what it
+	// holds.
+	unheard := false
+	// heard takes what the helper says. With the note that it pulls no more, its
+	// settings and count of kept worktrees are the newest: it takes over from
+	// this process, which hands them on.
+	heard := func(n note) {
+		w.learn(*n.State, n.Kind == noteDrained)
+		theirs = n.State.Sessions
+		drained = drained || n.Kind == noteDrained
+		w.recountKept()
+	}
 	var fromWorker <-chan note
 	if w.from != nil {
 		w.learn(w.from.state, true)
@@ -204,6 +216,10 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 			// Read from now on: the registration may take long, and the
 			// helper must not wait with what it tells.
 			other.receive()
+			// What it told between the handover and now went with the
+			// process before.
+			other.send(note{Kind: noteAsk})
+			unheard = true
 		}
 	}
 	// Also on a failure or a stop before the loop.
@@ -358,6 +374,12 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		}
 		w.waiting(len(live), newWork)
 	}
+	// answer ends the wait for what the helper holds; until then no job is
+	// pulled.
+	var answer <-chan time.Time
+	if unheard {
+		answer = time.After(w.timing.helperStart)
+	}
 	for failure == nil && ctx.Err() == nil {
 		select {
 		case <-w.exchange.Requests:
@@ -379,7 +401,20 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 			case other == nil || drained:
 				// The binary that follows must not inherit a count that runs.
 				hush()
-				w.replace(ctx, Handover{Helper: other, state: w.handedOver(theirs)})
+				w.replace(ctx, func() Handover {
+					// What the helper said during the check.
+					for pending := other != nil; pending; {
+						select {
+						case n, ok := <-other.receive():
+							if pending = ok; ok && n.State != nil {
+								heard(n)
+							}
+						default:
+							pending = false
+						}
+					}
+					return Handover{Helper: other, state: w.handedOver(theirs)}
+				})
 				speak()
 				signalOn(w.settings.changed)
 				exchanging = false
@@ -387,7 +422,7 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 			}
 		}
 		var wait <-chan time.Time
-		if before := w.inForce(); !exchanging && !leaving && len(live)+total(theirs) < before.slots {
+		if before := w.inForce(); !exchanging && !leaving && answer == nil && len(live)+total(theirs) < before.slots {
 			counts := maps.Clone(perRepo)
 			for repo, n := range theirs {
 				counts[repo] += n
@@ -453,13 +488,16 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 				w.log.Info("no more jobs are pulled, the helper ends its sessions", "sessions", len(live))
 				state := w.snapshot()
 				w.helps.send(note{Kind: noteDrained, State: &state})
+			case n.Kind == noteAsk:
+				state := w.snapshot()
+				w.helps.send(note{Kind: noteAnswer, State: &state})
 			}
 		case n, ok := <-fromHelper:
 			switch {
 			case !ok:
 				w.log.Info("the helper ended", "state", other.end())
 				w.peer.Store(nil)
-				other, theirs, newWork = nil, map[string]int{}, ""
+				other, theirs, newWork, answer = nil, map[string]int{}, "", nil
 				w.recountKept()
 				if !speaking {
 					speak()
@@ -470,14 +508,17 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 					asked()
 				}
 			case n.State != nil:
-				w.learn(*n.State, false)
-				theirs = n.State.Sessions
-				w.recountKept()
-				drained = drained || n.Kind == noteDrained
+				heard(n)
+				if n.Kind == noteAnswer {
+					answer = nil
+				}
 				if pending {
 					w.waiting(total(theirs), w.version)
 				}
 			}
+		case <-answer:
+			w.log.Warn("the helper does not say what it holds, jobs are pulled with what was handed over")
+			answer = nil
 		case <-w.settings.wake:
 		case <-wait:
 		case <-cleaned:
@@ -562,9 +603,10 @@ func (e *endings) take() []int {
 	return ids
 }
 
-// replace exchanges the process for the installed binary. It returns when the
-// worker goes on as it is, or stops.
-func (w *Worker) replace(ctx context.Context, over Handover) {
+// replace exchanges the process for the installed binary; hand is asked for
+// what it gets right before. It returns when the worker goes on as it is, or
+// stops.
+func (w *Worker) replace(ctx context.Context, hand func() Handover) {
 	version, err := w.exchange.Check(ctx)
 	if ctx.Err() != nil {
 		return
@@ -573,7 +615,7 @@ func (w *Worker) replace(ctx context.Context, over Handover) {
 		w.log.Info("exchanging for the installed binary", "version", version)
 		var env []string
 		var undo func()
-		env, undo, err = over.environment()
+		env, undo, err = hand().environment()
 		if err == nil {
 			err = w.exchange.Exec(ctx, env)
 		}

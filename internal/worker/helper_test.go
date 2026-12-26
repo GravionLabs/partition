@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -237,6 +238,164 @@ func TestARefusedBinaryStartsNoHelper(t *testing.T) {
 		t.Error("a helper was started")
 	}
 	r.release()
+}
+
+// What the process that follows gets: the settings and kept worktrees of the
+// note that the helper pulls no more, and what it says until the exec.
+func TestTheHandoverHoldsWhatTheHelperSaidLast(t *testing.T) {
+	r := startExchange(t)
+	mine, theirs := pipes(t)
+	limited := shared{Sessions: map[string]int{"owner/repo": 1}, Resets: map[string]time.Time{"claude": time.Now().Add(time.Hour).UTC()}}
+	go func() {
+		for n := range theirs.receive() {
+			switch n.Kind {
+			case noteState:
+				theirs.send(note{Kind: noteReady})
+			case noteDrain:
+				theirs.send(note{Kind: noteDrained, State: &shared{
+					Sessions: map[string]int{"owner/repo": 2},
+					Kept:     &sharedKept{Worktrees: 5, Bytes: 100},
+					Settings: []byte(`{"revision":9}`),
+				}})
+			case noteStop:
+				_ = theirs.Out.Close()
+			}
+		}
+	}()
+	waitFor(t, "kept worktrees counted", func() bool { return r.worker.kept.figures() != nil })
+	r.worker.exchange.Start = func() (*Peer, error) { return mine, nil }
+	check := r.worker.exchange.Check
+	r.worker.exchange.Check = func(ctx context.Context) (string, error) {
+		// The second check is the one right before the exec.
+		if r.checks.Load() == 1 {
+			theirs.send(note{Kind: noteState, State: &limited})
+			for deadline := time.Now().Add(5 * time.Second); len(mine.notes) == 0 && time.Now().Before(deadline); {
+				time.Sleep(time.Millisecond)
+			}
+		}
+		return check(ctx)
+	}
+	handed := make(chan []string, 1)
+	exec := r.worker.exchange.Exec
+	r.worker.exchange.Exec = func(ctx context.Context, env []string) error {
+		handed <- env
+		return exec(ctx, env)
+	}
+	r.ask()
+	waitFor(t, "helper", func() bool { return r.logged("the new version takes new jobs") })
+	r.release()
+	r.wait()
+	var got handover
+	select {
+	case env := <-handed:
+		_, value, _ := strings.Cut(env[0], "=")
+		if err := json.Unmarshal([]byte(value), &got); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatal("no exec")
+	}
+	if k := got.State.Kept; k == nil || k.Worktrees != 5 {
+		t.Errorf("kept worktrees: %+v", k)
+	}
+	var sent protocol.SentSettings
+	if err := json.Unmarshal(got.State.Settings, &sent); err != nil || sent.Revision != 9 {
+		t.Errorf("settings: %s", got.State.Settings)
+	}
+	if total(got.State.Sessions) != 1 || len(got.State.Resets) != 1 {
+		t.Errorf("sessions %v, limits %v", got.State.Sessions, got.State.Resets)
+	}
+}
+
+// The process that follows asks the helper again and pulls with its answer: what
+// the helper said during the exec is lost.
+func TestTheProcessThatFollowsAsksTheHelperBeforeItPulls(t *testing.T) {
+	f := newFixture(t)
+	f.worker.config.Slots = 2
+	mine, theirs := pipes(t)
+	f.worker.from = &Handover{Helper: mine, state: shared{Sessions: map[string]int{"owner/repo": 1}}}
+	asked, answer := make(chan struct{}), make(chan struct{})
+	go func() {
+		for n := range theirs.receive() {
+			switch n.Kind {
+			case noteAsk:
+				close(asked)
+				<-answer
+				theirs.send(note{Kind: noteAnswer, State: &shared{Resets: map[string]time.Time{"claude": time.Now().Add(time.Hour)}}})
+			case noteStop:
+				_ = theirs.Out.Close()
+			}
+		}
+	}()
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- f.worker.Run(ctx, nil) }()
+	defer func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	select {
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the helper was not asked")
+	}
+	waitFor(t, "registration", func() bool {
+		var n int
+		f.dispatcher.snapshot(func() { n = len(f.dispatcher.registrations) })
+		return n > 0
+	})
+	time.Sleep(200 * time.Millisecond)
+	f.dispatcher.snapshot(func() {
+		if len(f.dispatcher.pulls) != 0 {
+			t.Errorf("%d pulls before the answer", len(f.dispatcher.pulls))
+		}
+	})
+	close(answer)
+	var first protocol.PullRequest
+	waitFor(t, "pull", func() (found bool) {
+		f.dispatcher.snapshot(func() {
+			if found = len(f.dispatcher.pulls) > 0; found {
+				first = f.dispatcher.pulls[0]
+			}
+		})
+		return found
+	})
+	if first.FreeSlots != 2 || len(first.Accounts) != 1 || !first.Accounts[0].AtLimit {
+		t.Errorf("the first pull: %+v", first)
+	}
+}
+
+func TestAHelperSaysAgainWhatItHolds(t *testing.T) {
+	f := newFixture(t)
+	mine, theirs := pipes(t)
+	f.worker.helps = theirs
+	done := make(chan error, 1)
+	go func() { done <- f.worker.Run(context.Background(), nil) }()
+	reset := time.Now().Add(time.Hour).UTC()
+	mine.send(note{Kind: noteState, State: &shared{Resets: map[string]time.Time{"claude": reset}}})
+	mine.send(note{Kind: noteAsk})
+	timeout := time.After(10 * time.Second)
+	for answered := false; !answered; {
+		select {
+		case n, ok := <-mine.receive():
+			if !ok {
+				t.Fatal("the helper ended")
+			}
+			if answered = n.Kind == noteAnswer; answered && (n.State == nil || !n.State.Resets["claude"].Equal(reset)) {
+				t.Errorf("answer: %+v", n.State)
+			}
+		case <-timeout:
+			t.Fatal("no answer")
+		}
+	}
+	mine.send(note{Kind: noteStop})
+	for range mine.receive() {
+	}
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
 }
 
 func TestHandoverIsReadOnceAndKeepsWhatItSays(t *testing.T) {

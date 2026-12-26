@@ -38,6 +38,8 @@ const (
 	noteFailed  = "failed"  // helper: why it does not come up
 	noteDrain   = "drain"   // pull no more, end your sessions and yourself
 	noteDrained = "drained" // helper: it pulls no more
+	noteAsk     = "ask"     // say again what you hold
+	noteAnswer  = "answer"  // helper: what it holds, after an ask
 	noteStop    = "stop"    // stop as on a signal
 	noteNow     = "now"     // stop as on a second signal
 )
