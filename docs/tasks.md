@@ -20,9 +20,9 @@ partition task start onboard acme/website
 partition task show 'acme/website#task-16'
 ```
 
-An [`onboard`](flow.md#onboarding-a-repository) task opens one pull request with what the repository lacks to be delivered: a gate script for its stack and a first `AGENTS.md`; the body names each line of the [repository check](running.md#check-a-repository) it answers and lists the labels to create. The command reads the repository with your `gh` login (or `GH_TOKEN`), as [`issue ready`](commands.md#partition-issue-ready) does, so [add the repository](configuration.md#repositories-and-labels) to the store first; it may still be switched off, and a worker of its user needs the [grant](running.md#3-the-user-the-repository-and-the-tokens). When only labels are missing, it names them and starts nothing.
+An [`onboard`](flow.md#onboarding-a-repository) task opens one pull request with what the repository lacks to be delivered: a gate script for its stack and a first `AGENTS.md`; the session runs the gate, and the body says whether it passed or failed, names each line of the [repository check](running.md#check-a-repository) it answers and lists the labels to create. The command reads the repository with your `gh` login (or `GH_TOKEN`), as [`issue ready`](commands.md#partition-issue-ready) does, so [add the repository](configuration.md#repositories-and-labels) to the store first; it may still be switched off, and a worker of its user needs the [grant](running.md#3-the-user-the-repository-and-the-tokens). When only labels are missing, it names them and starts nothing.
 
-Read the pull request and merge it yourself: partition never does. `task show` names it and says when its body or a commit message is not as asked. Then create the labels. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`.
+Read the pull request and merge it yourself: partition never does. `task show` names it, says whether the gate passed and says when its body or a commit message is not as asked. Then create the labels. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`.
 
 ### Observe a period
 

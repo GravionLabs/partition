@@ -152,7 +152,7 @@ Source `dispatcher` ([releases](flow.md#releases)). A request is written before 
 | `release.sync_stopped` | `dispatcher` | `sync-stopped/<repo>#<pr>/<position of the last release.clean, 0 without one>` past the budget, `sync-left/<repo>#task-<n>` or `sync-lost/<repo>#task-<n>` | `repo`, `pull`, `reason`, `budget`, `task`, `proposed`, `why` | the reactor: a conflicting release pull request needs a person | the reactor, notifications |
 | `release.sync_commented` | `dispatcher` | `commented/<key of release.sync_stopped>` | none | the reactor, after the comment on the pull request | the reactor |
 | `release.sync_checked` | `dispatcher` | `sync-checked/<task>` | none | the reactor, once it has judged an ended sync task | the reactor |
-| `onboard.checked` | `dispatcher` | `onboard-checked/<task>` | `pull`, `problems` | the reactor, once it has read the pull request of a done onboard task | the reactor, `partition task show` |
+| `onboard.checked` | `dispatcher` | `onboard-checked/<task>` | `pull`, `gate`, `problems` | the reactor, once it has read the pull request of a done onboard task | the reactor, `partition task show` |
 
 ## Tasks
 

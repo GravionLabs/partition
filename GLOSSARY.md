@@ -402,7 +402,7 @@ _Avoid_: project audit, `flow:review` (which reviews an application for an issue
 
 ### Onboarding
 
-Onboarding a repository is giving it what it lacks to be delivered, a gate script and an `AGENTS.md`, in one pull request of an `onboard` task, which a person merges.
+Onboarding a repository is giving it what it lacks to be delivered, a gate script and an `AGENTS.md`, in one pull request of an `onboard` task, which says whether the gate passed or failed in its session and which a person merges.
 
 Names: command line `task start onboard`; protocol `pull_request`; labels none; web app none.
 

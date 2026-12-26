@@ -2,6 +2,7 @@ package flow
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -32,6 +33,19 @@ func TestAnOnboardTaskAsksForNoReviewAndNoMerge(t *testing.T) {
 		d := task.Decide(item, event(EventJobResult, map[string]any{"outcome": "succeeded", "result": json.RawMessage(result)}), policy)
 		if d.Step != want || len(d.Jobs) != 0 || len(d.Actions) != 0 {
 			t.Errorf("%s: %+v", result, d)
+		}
+	}
+}
+
+// The session is told to run the gate it proposes and to report the run in the
+// body, also of a gate that fails.
+func TestThePromptOfAnOnboardTaskAsksForTheRunOfTheGate(t *testing.T) {
+	policy := DefaultTaskPolicy("owner", "main", KindOnboard)
+	text := policy.Prompt(KindOnboard)
+	for _, want := range []string{"Run the gate, the one you wrote", "also when the gate fails",
+		`heading "Result of the gate"`, "`passed` or `failed`", "at most 50 lines and 4000 characters", "no token, password, key"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the prompt lacks %q", want)
 		}
 	}
 }
