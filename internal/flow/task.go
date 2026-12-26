@@ -14,8 +14,8 @@ import (
 
 // A task is a session that delivers no issue (ADR 0006). Its flow is named
 // after its kind, asks for one session at a time and ends in one of the final
-// steps. It writes to no tracker or code host, and only that of KindSync, from
-// its v2 on, merges (see Sync).
+// steps. Its flow writes to no tracker or code host, and only that of KindSync,
+// from its v2 on, merges (see Sync).
 
 // Kinds of tasks.
 const (
@@ -62,6 +62,10 @@ const (
 	// refine run and returns a protocol.RefinementAnswers. It writes nothing.
 	// Only the dispatcher starts it.
 	KindRefineAnswers = "refine-answers"
+	// KindOnboard opens one pull request with what a repository lacks to be
+	// delivered: a gate script and an AGENTS.md. It merges nothing, and no
+	// flow reviews the pull request. Only a person starts it.
+	KindOnboard = "onboard"
 )
 
 // The default limits of the known cost of the sessions of KindObserve, past
@@ -72,6 +76,9 @@ const (
 	// The limits of KindLearn are those of KindObserve.
 	DefaultLearnRunCostUSD  = DefaultObserveRunCostUSD
 	DefaultLearnWeekCostUSD = DefaultObserveWeekCostUSD
+	// As are those of KindOnboard.
+	DefaultOnboardRunCostUSD  = DefaultObserveRunCostUSD
+	DefaultOnboardWeekCostUSD = DefaultObserveWeekCostUSD
 )
 
 // The same of KindProjectReview, whose sessions cost more.
@@ -143,6 +150,9 @@ type TaskRequest struct {
 	Given []GivenItem `json:"given,omitempty"`
 	// Answers is, of KindRefineAnswers, what the result is held to.
 	Answers *protocol.AnswerScope `json:"answers,omitempty"`
+	// Lines is, of KindOnboard, the lines of the repository check that the
+	// pull request has to name.
+	Lines []string `json:"lines,omitempty"`
 }
 
 // Dismissed is the payload of EventTaskDismissed.
@@ -229,7 +239,7 @@ func (t Task) resultSchema() string {
 		return protocol.ResultReleasePoints
 	case KindLearn:
 		return protocol.ResultProposals
-	case KindSync:
+	case KindSync, KindOnboard:
 		return resultPullRequest
 	case KindRefine:
 		return protocol.ResultRefinement
@@ -315,6 +325,9 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 	if t.Kind == KindRefineAnswers && request.Answers == nil {
 		return t.end(item, ev, taskState{}, StepFailed, "only an answer in a collecting issue starts this task")
 	}
+	if t.Kind == KindOnboard && len(request.Lines) == 0 {
+		return t.end(item, ev, taskState{}, StepFailed, "the request names no line of the repository check")
+	}
 	if t.Kind == KindSync {
 		if request.Base == "" || request.Ref == "" {
 			return t.end(item, ev, taskState{}, StepFailed, "only a conflict of a release pull request starts this task")
@@ -377,7 +390,7 @@ func (t Task) result(item Item, ev Event, st taskState) Decision {
 			}
 			return t.end(item, ev, st, StepDone, "")
 		}
-		if t.Kind == KindSync {
+		if t.Kind == KindSync || t.Kind == KindOnboard {
 			var r struct {
 				Number     int    `json:"number"`
 				HeadCommit string `json:"head_commit"`
@@ -478,9 +491,10 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 	// Judging a cause takes the strong tier, as a repair does, a plan replaces
 	// planning by hand, an observation judges the system it is part of,
 	// learning generalizes from findings, solving a conflict takes it too, the
-	// review of a project decides what is proposed, and a refined text is what
-	// later sessions work from.
-	if slices.Contains([]string{KindRedBase, KindPlan, KindObserve, KindLearn, KindSync, KindProjectReview, KindRefine, KindRefineAnswers}, kind) {
+	// review of a project decides what is proposed, a refined text is what
+	// later sessions work from, and a gate is what every later change is held
+	// to.
+	if slices.Contains([]string{KindRedBase, KindPlan, KindObserve, KindLearn, KindSync, KindProjectReview, KindRefine, KindRefineAnswers, KindOnboard}, kind) {
 		p.Tier = p.StrongTier
 	}
 	return p

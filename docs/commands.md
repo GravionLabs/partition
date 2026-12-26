@@ -48,7 +48,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition settings repo add` | add a repository, switched off | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo set` | change the keys of a repository, such as `--dependency-issues` for [issues of red dependency updates](github-app.md#dependency-updates) and [of dependency alerts](github-app.md#dependency-alerts) | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo on` | switch a repository on; its user needs the grant | [repositories and labels](configuration.md#repositories-and-labels) |
-| `partition settings repo off` | switch a repository off: no new item and no new task, items in work go on | [repositories and labels](configuration.md#repositories-and-labels) |
+| `partition settings repo off` | switch a repository off: no new item and no new task but `onboard`, items in work go on | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo remove` | take a repository that is switched off and has nothing in work out of the store; its history stays | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo show` | print the repositories of the store | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin; `--keep` leaves a pair that is there | [certificate](running.md#2-certificate-on-server) |
@@ -75,7 +75,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition release continue` | let a release that asks a person go on | [releases](running.md#releases) |
 | `partition release stop` | end the running release as stopped | [releases](running.md#releases) |
 | `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](running.md#withdraw-a-release) |
-| `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project | [start a task](tasks.md#start-a-task), [learn from findings](tasks.md#learn-from-findings), [review a project](tasks.md#review-a-project), [refine an issue](tasks.md#refine-an-issue) |
+| `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project, `onboard` opens a pull request with what a repository lacks | [start a task](tasks.md#start-a-task), [learn from findings](tasks.md#learn-from-findings), [review a project](tasks.md#review-a-project), [refine an issue](tasks.md#refine-an-issue), [onboard a repository](tasks.md#onboard-a-repository) |
 | `partition task show` | print the report of an ended task | [observe a period](tasks.md#observe-a-period), [review a project](tasks.md#review-a-project) |
 | `partition task dismiss` | dismiss a failed task, so that it no longer waits for a person | [failed tasks](flow.md#failed-tasks) |
 | `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](tasks.md#refine-several-issues) |
@@ -390,7 +390,7 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--needs <tag>` | a tag the worker must have; may be given more than once |
 | `--issue <n>` | `refine` only, and needed there: the number of the issue |
 | `--since <commit or time>` | for `acceptance` try what was merged since; for `observe` and `learn` the start of the period, without it [since the last one](tasks.md#observe-a-period) |
-| `--allow-cost` | `observe`, `learn` and `project-review`: start although a cost limit was passed |
+| `--allow-cost` | `observe`, `learn`, `onboard` and `project-review`: start although a cost limit was passed |
 
 ### `partition task dismiss`
 
