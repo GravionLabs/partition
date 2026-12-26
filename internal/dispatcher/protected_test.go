@@ -90,7 +90,7 @@ func TestAProtectedPathTheAcceptedTextDoesNotNameIsLeftToAPerson(t *testing.T) {
 		t.Fatalf("step %s, merges %+v, handovers %q", e.step(), e.host.Merges(), got)
 	}
 	e.none()
-	// The merge of a person closes the issue, as that for workflow files does.
+	// The merge of a person closes the issue.
 	e.mergeByHand()
 	if e.step() != flow.StepMerged || !slices.Equal(e.closes(), []string{ref(7).String() + " #12"}) {
 		t.Errorf("after the merge: step %s, closes %q", e.step(), e.closes())
