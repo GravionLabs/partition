@@ -1,6 +1,6 @@
 # ADR 0015: Sessions run under an account of their own
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-26
 - Issues: #504, #503, #464, #469
 - Builds on: [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0009](0009-what-partition-may-change-about-itself.md), [ADR 0011](0011-dispatcher-and-workers-may-run-as-services-of-a-person.md)
@@ -72,7 +72,7 @@ Each step is shown before the next one starts:
 
 ## What changes in other ADRs
 
-The notes are added to them when the owner accepts this one.
+Each of them has a note.
 
 | ADR | What it says | With this ADR |
 | :-- | :-- | :-- |
