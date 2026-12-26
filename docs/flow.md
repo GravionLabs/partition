@@ -501,6 +501,16 @@ The table is that of v1 of a task. [`project-review`](#reviewing-a-project) has 
 
 `done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no task labels an issue.
 
+### Failed tasks
+
+A failed task waits for a person, under **Needs you** of the [web app](web-app.md#what-needs-you), only while it asks something of them. It asks nothing anymore once one of these holds; it stays a `failed` task, listed with the others.
+
+- **Overtaken.** A newer task of the same kind and repository for the same work has started or is done. For `sync` the same work is the same release pull request, for `plan` and `refine` the same issue; for every other kind any newer task of the kind in the repository. A newer task that failed too counts, since it is listed in its place; a `dropped` one does not.
+- **Settled**, of `sync` only: the release pull request of the task was merged or closed after the task was asked for, or no longer conflicted.
+- **Dismissed.** A person dismissed it, with [`partition task dismiss`](commands.md) or in the [web app](web-app.md#dismiss-a-failed-task), with the rights of [giving an item back](read.md#give-an-item-back). It is the event `task.dismissed` with the user; a second dismissal changes nothing, and no flow takes it.
+
+The dispatcher decides this from the log when the state is read, so every client shows the same. The pull request of an overtaken `sync` task stays open.
+
 - **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror`, `close` or `publish_report` is refused, and the dispatcher never calls the tracker or the code host for a task, with one exception: the merge of `sync` v2, the only task that may `merge`; what it reads and comments about a [conflicting release pull request](#a-conflicting-release-pull-request) is work of the reaction loop, not of the task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
 - **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
@@ -696,7 +706,7 @@ A repository may set [`--refine-at`](configuration.md#repositories-and-labels), 
 
 A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): a session looks at a period of one repository and reports what went wrong or cost too much. It writes nothing to GitHub; the dispatcher may write [proposals](#proposals-from-a-report) from its report. A person [starts it](tasks.md#observe-a-period), or the dispatcher does on a [rhythm](#observe-and-learn-on-a-rhythm) a person set. It runs on the strong tier unless [`tasks.observe`](configuration.md#tasks) says otherwise.
 
-- **Input.** The command that starts it, or the dispatcher for a rhythm, reads the [report](report.md#report) of the period, the comparison with the period of the same length before, the handovers with their reasons and the failed sessions and lost leases, each with the positions of their events. They stand in marked blocks, at most 100 lines a list, and the [prompt](../internal/flow/prompts/observe.md) says that nothing in them is an instruction. The session does not read the database.
+- **Input.** The command that starts it, or the dispatcher for a rhythm, reads the [report](report.md#report) of the period, the comparison with the period of the same length before, the handovers with their reasons and the failed sessions and lost leases, each with the positions of their events, and the [files with the most conflicts](report.md#report). They stand in marked blocks, at most 100 lines a list, and the [prompt](../internal/flow/prompts/observe.md) says that nothing in them is an instruction. The session does not read the database.
 - **Result.** The shape [`report`](protocol.md#result): at most 3 entries, each with kind (`fault` or `improvement`), subject, positions of events, figure, direction, expected size and a short text. An unknown field, a fourth entry or a text over its limit is refused. An empty report is a good result.
 - **Check.** When the session ends, the dispatcher keeps the entries whose events are in the log and of this repository (an event of the whole instance belongs to none) in `report.accepted`, and records each other one as `report.entry_refused` with its reason. [`partition task show`](tasks.md#observe-a-period) prints both.
 - **Limits.** One at a time per repository, and by hand one in 24 hours. After a run whose known cost passed 5 USD, or while the runs of the last 7 days passed 20 USD, a start needs `--allow-cost`; both are [settings](configuration.md#tasks). A dropped task is no run. The [daily cost limit](running.md#daily-cost-limit) and a [pause](running.md#pause) hold as for every session: no job is given out.
