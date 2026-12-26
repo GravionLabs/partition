@@ -563,7 +563,7 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | flows | `GET /v1/flows` | 200, the [flows and the routes to them](read.md#flows-and-routes), the routes by repository only of those the reader may see |
 | intake | `GET /v1/intake` | 200, the [open proposals and the issues that are not accepted](read.md#intake), each with its code, only of repositories the reader may see |
 | open issues | `GET /v1/open-issues?repo=<owner/repo>`, optionally `&refresh=true` | 200, the [open issues partition does not have yet](read.md#open-issues); 400 without `repo` or for a bad value; 404 for no such repository and without a GitHub App; 502 when GitHub could not be read |
-| open issue | `GET /v1/open-issue?repo=<owner/repo>&number=<n>` | 200, the [text of one of them](read.md#open-issues); 400 without both; 404 for no such repository or issue and without a GitHub App; 502 when GitHub could not be read |
+| open issue | `GET /v1/open-issue?repo=<owner/repo>&number=<n>` | 200, the [text of an open issue](read.md#open-issues), also of a proposal and of one of the intake; 400 without both; 404 for no such repository or issue and without a GitHub App; 502 when GitHub could not be read |
 
 The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `handover_code`, `last_seen` and `resets_at` are left out when there is none.
 

@@ -7,6 +7,12 @@
 // "site=1|0" and a "package=./<folder>" for each package to test; on standard error what runs,
 // what is left out and why.
 //
+// With --local, for the gate of a session, it selects less and leaves the rest
+// to the checks of the pull request: what is reached only through the files
+// embedded in the web package runs its tests that use the app or a browser,
+// named by an "only=./<folder>=<pattern of go test -run>", and what is reached
+// only by starting the binary does not run.
+//
 // It uses the standard library only and is one file: on a pull request CI runs
 // the one of the base commit, outside the module.
 package main
@@ -39,12 +45,26 @@ type rules struct {
 	Rules []rule `json:"rules"`
 	// Starts says what the tests of a package run without importing it.
 	Starts []start `json:"starts"`
+	// Apps are the tests of a package that use the web app or a browser: with
+	// --local, the only ones of a package reached through the embedded app.
+	Apps []appTests `json:"apps"`
+	// NotInApp are the files of web/ that are no part of the built app: with
+	// --local, a rule about the app names no test for them.
+	NotInApp []string `json:"not_in_app"`
+}
+
+type appTests struct {
+	Package string   `json:"package"`
+	Run     []string `json:"run"`
 }
 
 type start struct {
 	Package string `json:"package"`
 	Runs    string `json:"runs"`
 	Why     string `json:"why"`
+	// Checks says that with --local the package is left to the checks of the
+	// pull request.
+	Checks bool `json:"checks"`
 }
 
 type rule struct {
@@ -58,6 +78,12 @@ type rule struct {
 	// Site says to test and build the public site in site/.
 	Site bool   `json:"site"`
 	Why  string `json:"why"`
+	// App says that the rule is about the built app: with --local it names no
+	// test for a file of not_in_app, and of a package that embeds the app only
+	// the tests of apps.
+	App bool `json:"app"`
+	// Run names the tests that are enough of Tests with --local.
+	Run []string `json:"run"`
 }
 
 // pkg is a package of the module, by its folder in the repository.
@@ -78,6 +104,16 @@ type plan struct {
 	siteWhy string
 	// tests are the packages to test with the reason of each.
 	tests map[string]string
+	// only are the packages of which some tests run, and left the packages no
+	// test of which runs although a change reaches them: both leave tests to
+	// the checks of the pull request, only with --local.
+	only map[string]*selected
+	left map[string]string
+}
+
+type selected struct {
+	run map[string]bool
+	why string
 }
 
 // match says whether a pattern of a rule covers a path: a folder ends in a
@@ -100,6 +136,11 @@ func matches(patterns []string, file string) bool {
 
 // decide returns what the changed files reach.
 func decide(r rules, packages map[string]pkg, files []string) plan {
+	return selection(r, packages, files, false)
+}
+
+// selection is decide, with local the narrower one of the gate of a session.
+func selection(r rules, packages map[string]pkg, files []string, local bool) plan {
 	everything := func(why string) plan {
 		p := plan{all: why, web: "all", webWhy: why, siteWhy: why, tests: map[string]string{}}
 		for folder := range packages {
@@ -108,10 +149,41 @@ func decide(r rules, packages map[string]pkg, files []string) plan {
 		return p
 	}
 	p := plan{web: "none", webWhy: "no file of web/ changed and no test to run needs the app", tests: map[string]string{}}
+	p.only, p.left = map[string]*selected{}, map[string]string{}
 	changed := map[string]string{} // package folder, the file that changed it
+	goChanged := map[string]bool{} // packages with a changed Go file
 	test := func(folder, why string) {
 		if p.tests[folder] == "" {
 			p.tests[folder] = why
+		}
+	}
+	// some selects the named tests of a package; without a name it is left.
+	some := func(folder string, names []string, why string) {
+		if len(names) == 0 {
+			if p.left[folder] == "" {
+				p.left[folder] = why
+			}
+			return
+		}
+		if p.only[folder] == nil {
+			p.only[folder] = &selected{run: map[string]bool{}, why: why}
+		}
+		for _, name := range names {
+			p.only[folder].run[name] = true
+		}
+	}
+	ofApp := func(folder string) []string {
+		var names []string
+		for _, a := range r.Apps {
+			if a.Package == folder {
+				names = append(names, a.Run...)
+			}
+		}
+		return names
+	}
+	for _, a := range r.Apps {
+		if _, ok := packages[a.Package]; !ok {
+			return everything("a rule names " + a.Package + ", which is no package")
 		}
 	}
 	for _, file := range files {
@@ -124,6 +196,7 @@ func decide(r rules, packages map[string]pkg, files []string) plan {
 		for folder, k := range packages {
 			if slices.Contains(k.files, file) || (path.Ext(file) == ".go" && path.Dir(file) == folder) {
 				changed[folder], known = file, true
+				goChanged[folder] = goChanged[folder] || path.Ext(file) == ".go"
 			}
 			// Test data belongs to the tests of its package alone.
 			if strings.HasPrefix(file, folder+"/testdata/") {
@@ -140,17 +213,28 @@ func decide(r rules, packages map[string]pkg, files []string) plan {
 			}
 			known = true
 			why := file + " changed: " + rule.Why
+			apart := local && rule.App && matches(r.NotInApp, file)
 			for _, folder := range rule.Tests {
-				if _, ok := packages[folder]; !ok {
+				k, ok := packages[folder]
+				switch {
+				case !ok:
 					return everything("a rule names " + folder + ", which is no package")
+				case apart:
+				case local && rule.App && k.deps[webPackage]:
+					some(folder, ofApp(folder), why)
+				case local && len(rule.Run) > 0:
+					some(folder, rule.Run, why)
+				default:
+					test(folder, why)
 				}
-				test(folder, why)
 			}
 			for _, folder := range rule.Changes {
 				if _, ok := packages[folder]; !ok {
 					return everything("a rule names " + folder + ", which is no package")
 				}
-				changed[folder] = file
+				if !apart {
+					changed[folder] = file
+				}
 			}
 			if rule.Web {
 				p.web, p.webWhy = "all", why
@@ -186,7 +270,16 @@ func decide(r rules, packages map[string]pkg, files []string) plan {
 			if c != folder {
 				why += ": it depends on " + c
 			}
-			test(folder, why)
+			// Only the app: no Go file that the package is or imports changed.
+			embedded := c == webPackage && folder != webPackage && !goChanged[webPackage] &&
+				!slices.ContainsFunc(sorted(changed), func(other string) bool {
+					return other != webPackage && (other == folder || packages[folder].deps[other])
+				})
+			if local && embedded {
+				some(folder, ofApp(folder), why+", which only embeds the app")
+			} else {
+				test(folder, why)
+			}
 		}
 	}
 	for _, s := range r.Starts {
@@ -197,12 +290,35 @@ func decide(r rules, packages map[string]pkg, files []string) plan {
 			return everything("a rule names " + s.Package + ", which is no package")
 		}
 		if c, ok := reaches(s.Runs); ok {
-			test(s.Package, changed[c]+" changed: "+s.Why)
+			why := changed[c] + " changed: " + s.Why
+			if local && s.Checks {
+				some(s.Package, nil, why)
+			} else {
+				test(s.Package, why)
+			}
+		}
+	}
+	// What runs as a whole leaves nothing, and what runs in part is not left.
+	for folder := range p.tests {
+		delete(p.only, folder)
+		delete(p.left, folder)
+	}
+	for folder := range p.only {
+		delete(p.left, folder)
+	}
+	// Whatever else the checks test is named too: what a file that is no part of
+	// the app reaches only in the full selection.
+	if local {
+		for folder, why := range selection(r, packages, files, false).tests {
+			if p.tests[folder] == "" && p.only[folder] == nil && p.left[folder] == "" {
+				p.left[folder] = why + "; the file is no part of the built app"
+			}
 		}
 	}
 	if p.web == "none" {
 		needs := func(folder string) bool { return folder == webPackage || packages[folder].deps[webPackage] }
-		for _, folder := range sorted(p.tests) {
+		runs := slices.Sorted(slices.Values(append(sorted(p.tests), sorted(p.only)...)))
+		for _, folder := range runs {
 			started := slices.ContainsFunc(r.Starts, func(s start) bool { return s.Package == folder && needs(s.Runs) })
 			if needs(folder) || started {
 				p.web, p.webWhy = "build", "the tests of "+folder+" need the app embedded"
@@ -327,7 +443,7 @@ func readRules(file string) (rules, error) {
 	return r, d.Decode(&r)
 }
 
-func run(repo, rulesFile, base string, stdout, stderr io.Writer) {
+func run(repo, rulesFile, base string, local bool, stdout, stderr io.Writer) {
 	everything := func(why error) {
 		fmt.Fprintf(stderr, "select: everything runs: %v\n", why)
 		fmt.Fprintln(stdout, "all=1")
@@ -347,7 +463,7 @@ func run(repo, rulesFile, base string, stdout, stderr io.Writer) {
 		everything(err)
 		return
 	}
-	p := decide(r, packages, files)
+	p := selection(r, packages, files, local)
 	if p.all != "" {
 		everything(errors.New(p.all))
 		return
@@ -374,8 +490,17 @@ func run(repo, rulesFile, base string, stdout, stderr io.Writer) {
 		fmt.Fprintf(stderr, "select: tests ./%s: %s\n", folder, p.tests[folder])
 		fmt.Fprintf(stdout, "package=./%s\n", folder)
 	}
+	for _, folder := range sorted(p.only) {
+		names := sorted(p.only[folder].run)
+		fmt.Fprintf(stderr, "select: tests of ./%s only %s: %s\n", folder, strings.Join(names, ", "), p.only[folder].why)
+		fmt.Fprintf(stderr, "select: leaves to the checks of the pull request every other test of ./%s: %s\n", folder, p.only[folder].why)
+		fmt.Fprintf(stdout, "only=./%s=^(%s)$\n", folder, strings.Join(names, "|"))
+	}
+	for _, folder := range sorted(p.left) {
+		fmt.Fprintf(stderr, "select: leaves to the checks of the pull request ./%s: %s\n", folder, p.left[folder])
+	}
 	for _, folder := range sorted(packages) {
-		if p.tests[folder] == "" {
+		if p.tests[folder] == "" && p.only[folder] == nil && p.left[folder] == "" {
 			fmt.Fprintf(stderr, "select: leaves out ./%s: no changed file reaches it\n", folder)
 		}
 	}
@@ -385,6 +510,7 @@ func main() {
 	repo := flag.String("repo", ".", "the repository")
 	rulesFile := flag.String("rules", "scripts/changed-paths.json", "the rules")
 	base := flag.String("base", "", "the commit to compare with, by default the merge base with origin/release/next")
+	local := flag.Bool("local", false, "select for the gate of a session, and leave the rest to the checks")
 	flag.Parse()
-	run(*repo, *rulesFile, *base, os.Stdout, os.Stderr)
+	run(*repo, *rulesFile, *base, *local, os.Stdout, os.Stderr)
 }

@@ -191,7 +191,7 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--user` | the user who owns the items of the repository; their workers take the jobs. Required; for a repository that is on they need the grant |
 | `--accept-label` | overrides the accept label of the instance for the repository |
 | `--skip-labels` | replaces the skip labels of the instance, separated by commas; empty names none |
-| `--close-issues` | a merge by the dispatcher, or by a person for a pull request with [workflow files](github-app.md#workflow-files), closes the issue as completed, with a comment, and reads the repository at once ([github-app.md](github-app.md)); default `false`. Set it when the base is not the default branch, where GitHub closes no issue |
+| `--close-issues` | the merge of the pull request of an item, by the dispatcher or a person, closes the issue as completed, with a comment, and reads the repository at once ([github-app.md](github-app.md#the-close)); default `false`. Set it when the base is not the default branch, where GitHub closes no issue |
 | `--delete-branches` | after the pull request of an item is merged, by the dispatcher or by a person, the dispatcher [deletes its branch](github-app.md#the-branch-of-a-merged-pull-request); default `true`, `--delete-branches=false` switches it off. |
 | `--flaky-issues` | the dispatcher creates one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comments further cases; default `false`. It needs the `github` section |
 | `--red-base-issues` | a base that turns red starts a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
@@ -638,6 +638,7 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | `refinement` | the [collecting issue](github-app.md#the-collecting-issue) of a refine run was written; `number` is that of the collecting issue and `questions` the number of open questions |
 | `worker_silent` | a worker that was not seen for 10 minutes holds a lease or has a job waiting for it; the item is that of the lease, else of the oldest such job |
 | `worker_back` | that worker is seen again |
+| `idle` | the [instance is idle](running.md#idle-instance): nothing runs although workers have free slots; `number` and `url` are those of the item that holds up the most, and there is no title |
 | `secret_scanning` | a repository with [`secret_scanning`](github-app.md#secret-scanning-alerts) has new secret scanning alerts; there is no `number`, and `url` is the list of the alerts |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
 | `test` | `partition notify test` |

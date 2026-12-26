@@ -1,0 +1,39 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* The page is as high as the window leaves it; the rows scroll within the grid. */
+  height: 100%;
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+/* The list of a period lays itself out. */
+:host.of-period {
+  display: block;
+}
+:host > * {
+  flex: none;
+}
+/* In a very low window the page scrolls, so that some rows stay to be seen. */
+:host > ag-grid-angular {
+  display: block;
+  flex: 1 0 24rem;
+}
+:host > ag-grid-angular.none {
+  flex: none;
+  height: 10rem;
+}
+:host ::ng-deep .ag-header-cell {
+  align-items: flex-start;
+}
+.headings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  align-items: start;
+  gap: var(--h-space-2);
+  margin-bottom: var(--h-space-3);
+}
+.count {
+  margin: 0 0 var(--h-space-2);
+  color: var(--h-text-muted-color);
+}

@@ -289,6 +289,9 @@ type Report struct {
 	ConflictFiles []ConflictFile `json:"conflict_files"`
 	// Findings are those of the reviews of the period.
 	Findings Findings `json:"findings"`
+	// Idle is the time of the period in which the instance was idle. It is of
+	// the instance, so no filter for a repository or a reader changes it.
+	Idle IdleTime `json:"idle"`
 	// Rates are derived from the figures above.
 	Rates Rates `json:"rates"`
 	// CommandTime is that of the sessions of the items that started in the
@@ -319,41 +322,22 @@ func Read(ctx context.Context, s *store.Store, since, until time.Time, repo stri
 // may see only; an empty repo means every repository.
 func ReadTotals(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
 	since, until time.Time, repo string) (Totals, error) {
-	visible, err := s.VisibleItems(ctx, reader, repoUsers)
+	p, err := ReadPeriod(ctx, s, reader, repoUsers, since, until, until, repo)
 	if err != nil {
 		return Totals{}, err
 	}
-	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
-	if err != nil {
-		return Totals{}, err
-	}
-	r, err := build(ofItems(records, visible), since, until, repo)
-	return r.Totals, err
+	return p.Totals()
 }
 
 // ReadFor reads the report of a period as Read does, of what the reader may see
-// only: the figures, items, red bases, flaky checks and bug issues. Who sees
-// all gets the report of Read.
+// only (Period.Report).
 func ReadFor(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
 	since, until time.Time, repo string) (Report, error) {
-	if reader.All {
-		return Read(ctx, s, since, until, repo)
-	}
-	visible, err := s.VisibleItems(ctx, reader, repoUsers)
+	p, err := ReadPeriod(ctx, s, reader, repoUsers, since, until, until, repo)
 	if err != nil {
 		return Report{}, err
 	}
-	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
-	if err != nil {
-		return Report{}, err
-	}
-	records, err = ofReader(records, visible, func(name string) bool { return reader.SeesRepo(repoUsers, name) })
-	if err != nil {
-		return Report{}, err
-	}
-	return build(records, since, until, repo)
+	return p.Report()
 }
 
 // ofReader keeps of the records what ofItems keeps, and also limits the causes
@@ -461,6 +445,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return Report{}, err
 	}
 	if out.grouped, err = groupData(records, period); err != nil {
+		return Report{}, err
+	}
+	if out.Idle, err = buildIdle(records.Idle, period); err != nil {
 		return Report{}, err
 	}
 	out.CommandTime = commandTimes(out.grouped.sessions)

@@ -45,7 +45,7 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/report?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [report of the period](#report-of-a-period): its quality and disturbance figures, their rates and its items.
 - **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
 - **`GET /v1/intake`** answers with the [intake](#intake): the open proposals and the issues with the accept label that are not accepted, each with the reason.
-- **`GET /v1/open-issues?repo=<owner/repo>`** answers with the [open issues partition does not have yet](#open-issues), and **`GET /v1/open-issue?repo=<owner/repo>&number=<n>`** with the text of one of them.
+- **`GET /v1/open-issues?repo=<owner/repo>`** answers with the [open issues partition does not have yet](#open-issues), and **`GET /v1/open-issue?repo=<owner/repo>&number=<n>`** with the text of an open issue.
 
 [`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the report of a period or the flows, and answers the tool calls of the Model Context Protocol. With `--write` it also calls the [web listener](#a-signed-in-person), as the signed-in person, for its writes and what they need to read.
 
@@ -114,11 +114,19 @@ The figures are those of [`partition report`](report.md#report), worked out by t
 - `p85_lead_seconds`, `p85_waited_for_start_seconds` and `p85_start_to_merged_seconds` are the 85th percentiles of the same three times: 85 of 100 such items took at most that long. A percentile lies between the two times around its place in proportion, as the median is the 50th. Each is `null` when its median is. A dispatcher of an older version of partition sends none of the three.
 - `cost` is of the sessions that started in the period and ended in it. `usd` is the sum of the known costs of `sessions_with_cost` of the `sessions`, so a lower bound.
 
-A figure without data is `null`, never 0. The period is at most 90 days, and one hour more, which days of a time zone are longer when the clocks are set back within them. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
+A figure without data is `null`, never 0. The period is at most 90 days, and one hour more, which days of a time zone are longer when the clocks are set back within them. `read_at` says from when an answer is.
+
+**How old an answer can be.** A report reads the whole period, so an answer is kept in memory for the same reader, period and repository:
+
+- Up to 30 s after its read it is given again, without a new read.
+- After that and up to 10 minutes after its read it is given at once, and one new read starts beside the request; requests that come meanwhile start no second one. A read that fails is logged and leaves the kept answer, and the next request tries again.
+- Without a kept answer, or with one older than 10 minutes, which is removed, the request waits for the read. So does the first request of a period that moved on, such as after midnight.
+
+Totals, trends and report of the same reader, period and repository that are worked out at the same time share one read of the log. Nothing after the time of the read is counted. No reader gets what was worked out for another, and a kept answer is not given once the repositories changed. So an answer is at most 10 minutes old.
 
 ## Trends of a period
 
-The trends are the [figures of a period](#figures-of-a-period) cut into days, for a page that shows how they develop. `time_zone` is a name of the time zone database, such as `Europe/Berlin` or `UTC`; `Local` is refused. The period is at most that of the totals: 90 days and an hour. The token, the rights and the keeping of an answer are those of the totals; one is kept for the same reader, period, time zone and repository, and the log is read once for it.
+The trends are the [figures of a period](#figures-of-a-period) cut into days, for a page that shows how they develop. `time_zone` is a name of the time zone database, such as `Europe/Berlin` or `UTC`; `Local` is refused. The period is at most that of the totals: 90 days and an hour. The token, the rights and [how old an answer can be](#figures-of-a-period) are those of the totals; one is kept for the same reader, period, time zone and repository, and the read of the log is that of the totals of the same period.
 
 ```js
 {
@@ -155,7 +163,7 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 
 ## Report of a period
 
-The report has the quality and disturbance figures of [`partition report`](report.md#report), worked out by the same code, so who sees all gets the same numbers from `partition report --format json` for the same period and repository. The period, `repo`, the token and the keeping of an answer are those of the [totals](#figures-of-a-period): at most 90 days and an hour, kept for 30 s for the same reader, period and repository, and the log is read once for requests that come together.
+The report has the quality and disturbance figures of [`partition report`](report.md#report), worked out by the same code, so who sees all gets the same numbers from `partition report --format json` for the same period and repository. The period, `repo`, the token and [how old an answer can be](#figures-of-a-period) are those of the totals: at most 90 days and an hour, and at most 10 minutes old; the read of the log is that of the totals of the same period. A base that is still red counts up to the time of the read when the period ends later, not up to its end.
 
 ```js
 {
@@ -583,6 +591,18 @@ The list is what the last read found, by the reader or a webhook of the issue. A
 
 No event says that the list changed: read the state again.
 
+## Idle instance
+
+While the [instance is idle](running.md#idle-instance) the state has `idle`: `since`, when the quiet time began, and `holders`, the items that hold up released issues, those that hold up the most first. Each has `repo`, `number`, `title` when the dispatcher knows it, `reason` and `holds`, the number of released issues it holds up over any number of steps of blockers.
+
+| `reason` | What holds up |
+| :-- | :-- |
+| `handed_over` | an item that is handed over; `holds` is 0 when nothing else waits for it |
+| `not_released` | an open blocker that was not released |
+| `merged_open` | a blocker whose item is merged, while its issue is still open |
+
+A reader gets the holders of the repositories of its user and, without their title, the direct blockers of the blocked issues it sees; with `--all` every one. `idle` is left out while the instance is not idle, also by a dispatcher of an older version of partition. The events `instance.idle_started` and `instance.idle_ended` say that it changed.
+
 ## Repositories that cannot be read
 
 `unreadable_repos` of the state names each repository whose last read by the reader failed, also a read of a single item. It is left out when there is none, also by a dispatcher of an older version of partition. A reader sees those of the repositories of its user, with `--all` every one. Each has `repo`, `code`, `reason`, a fixed sentence without the text of an error, `since`, the first failure in a row, and, for a missing base, `branch`.
@@ -640,13 +660,15 @@ A reader sees the repositories of its user, with `--all` every one, in `issues` 
 
 `GET /v1/open-issues?repo=<owner/repo>` lists the open issues of one repository that partition does not have yet, so that a person can read one before handing it over. `GET /v1/open-issue?repo=<owner/repo>&number=<n>` gives the text of one of them. The shapes are [`read-open-issues.schema.json`](../schema/protocol/read-open-issues.schema.json) and [`read-open-issue.schema.json`](../schema/protocol/read-open-issue.schema.json).
 
-Left out, in the list and as a text, are the pull requests and every issue partition has:
+Left out of the list are the pull requests and every issue partition has:
 
 - an item, ended or not
 - an open [proposal](flow.md#proposals-from-a-report), by the event log or by its label
 - a collecting issue of a refine run
 - an issue of the [intake](#intake)
 - an issue with the accept label: it is an item or in the intake, at the latest after the next read of the reader
+
+The text is given of more: also of a proposal and of an issue of the intake, so that a person can read them before [handing them over](#hand-an-issue-over). That of an item, of a collecting issue and of a pull request is not.
 
 The list has `repo`, `read_at`, `refinement`, which says whether the refinement is switched on for the repository, and `issues` by number, each with `number`, `title`, `labels`, `created_at` and `refine`, which says that it has the refine label. The text has `repo`, `number`, `title`, `body`, `body_sha256`, the hash of the [ready mark](github-app.md#the-ready-mark), `read_at` and `refinement`.
 

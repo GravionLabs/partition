@@ -93,7 +93,12 @@ func TestTheTrendsAreOfWhatTheReaderMaySeeAndAreKept(t *testing.T) {
 	if got := of(owner, "Europe/Berlin", ""); !got.ReadAt.Equal(e.clock.Now()) || got.TimeZone != "Europe/Berlin" {
 		t.Errorf("another zone: %+v", got)
 	}
+	// Then it is given once more while a new one is worked out.
 	e.clock.Advance(time.Second)
+	if got := of(owner, "UTC", ""); !got.ReadAt.Equal(read) {
+		t.Errorf("at %s: read at %s, want %s", totalsKept, got.ReadAt, read)
+	}
+	idle(t, &e.server.kept)
 	if got := of(owner, "UTC", ""); !got.ReadAt.Equal(e.clock.Now()) {
 		t.Errorf("after %s: read at %s", totalsKept, got.ReadAt)
 	}

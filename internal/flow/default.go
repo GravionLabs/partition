@@ -122,6 +122,8 @@ type MergeOutcome struct {
 	// BaseChecks is the conclusion of the checks of the base: success,
 	// failure or empty while unknown.
 	BaseChecks string `json:"base_checks,omitempty"`
+	// BaseRef is the branch the pull request goes into, as the read found it.
+	BaseRef string `json:"base_ref,omitempty"`
 	// Error says why a call failed or why a gate does not hold.
 	Error string `json:"error,omitempty"`
 }

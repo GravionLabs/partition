@@ -31,7 +31,7 @@ scripts/demo.sh
 
 It needs Docker with Compose, Go and Node.js with npm, and Bash. It builds the web app and the image from the clone ([build the image](#build-the-image)), starts Postgres, Keycloak, the dispatcher and a proxy, brings the data in with [`partition demo load`](commands.md#set-up) and prints the address `https://localhost:8449`, the user `demo` and its password. Passwords and certificates are made at the first start and stay in volumes of the demo. The browser warns once, because the certificate is self-signed.
 
-The demo shows one moment: items that run, wait, are handed over, blocked or merged, a running, a finished and a failed task, two workers, a release that waits for approval, ended releases, an intake with a proposal and an issue without a ready mark, and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
+The demo shows one moment: items that run, wait, are handed over, blocked or merged, a running, a finished and a failed task, two workers, a release that waits for approval, ended releases, an intake with a proposal and an issue without a ready mark, open issues to hand over, and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
 
 **The demo is not for operation.** Do not put real data into it and do not use it as an instance: its certificate is self-signed, its passwords are printed, and its workers and sessions are invented.
 
@@ -53,7 +53,7 @@ scripts/screenshots.sh                   # all pages
 scripts/screenshots.sh board settings    # these pages only
 ```
 
-The pages are `control-room`, `control-room-empty`, `first-steps`, `board`, `items`, `releases`, `intake`, `flow-list`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`; together they cover every route of the web app, which a test checks. Each is taken light and dark, at 1280 and at 400 pixels, at twice the density. Below 48rem an item has no flow diagram, so the narrow pictures of `item-flow` show its timeline. With names, the script takes each named page and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
+The pages are `control-room`, `control-room-empty`, `first-steps`, `board`, `items`, `releases`, `intake`, `intake-open`, `intake-handover`, `flow-list`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`; together they cover every route of the web app, which a test checks. Each is taken light and dark, at 1280 and at 400 pixels, at twice the density. Below 48rem an item has no flow diagram, so the narrow pictures of `item-flow` show its timeline. With names, the script takes each named page and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
 It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages and removes that project again. `control-room-empty` is the control room of an instance that is new: the demo is filled, so the browser empties what that page reads. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
@@ -903,6 +903,7 @@ partition status --dispatcher https://<server name>:8443 --token-file alice.read
 The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher, the [last good backup](#back-up-the-database) and then these sections, in this order:
 
 - **Paused:** the [pauses](#pause), with since when, who asked and the reason. Only while something is paused.
+- **Holding up:** only while the instance is [idle](#idle-instance), below a line that says since when: the items that hold up released issues, those that hold up the most first, each with its reason (`handed over`, `not released` or `merged but still open`) and how many issues it holds up.
 - **Repositories that cannot be read:** those whose [last read failed](read.md#repositories-that-cannot-be-read), with the code, since when, the reason and, for a missing base, the branch. Only while there is one.
 - **Cost:** the known [cost of the day](#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
 - **Releases:** the open [releases](#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
@@ -1030,9 +1031,21 @@ rm ~/.claude/skills/partition
 
 With the [MCP server](#ask-from-a-coding-agent) added too, the agent reads the state through it.
 
+## Idle instance
+
+The workers are healthy and have free slots, and still nothing runs, because all that is released waits for a person or for a blocker. The dispatcher calls the instance idle when for 15 minutes
+
+- no session ran and no job waited for a worker,
+- a worker with a free slot was seen (its last request is at most 5 minutes old, its user is not disabled), and
+- at least one released issue waits for an open blocker, or one item is handed over and neither inactive nor released again to wait for blockers only.
+
+It is not idle while dispatch is [paused](#pause) for the instance, while the cost limit of the day is reached, while the slots are at 0 by hand or by schedule, or when nothing is released at all. What only waits in a paused repository does not count. In the minutes after a start, when the workers were not seen and the repositories not read yet, an idle time neither begins nor ends.
+
+The log has `instance.idle_started` and `instance.idle_ended` ([events](events.md)). [`partition status`](#read-the-state), [`GET /v1/state`](read.md#idle-instance) and the [start page](web-app.md) say since when, and name what holds up released issues, those that hold up the most first, over any number of steps of blockers. A blocker that is in work, for example one that waits for checks, is not named. With [`notify`](#notifications) one message goes out per idle time, and the next one only after a session ran. The [report](report.md) shows the idle time of a period.
+
 ## Notifications
 
-With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person or a secret scanning alert is new, so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
+With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, a secret scanning alert is new or the [instance is idle](#idle-instance), so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
 
 ```sh
 mkdir -p ~/.config/partition
@@ -1045,6 +1058,7 @@ The message leaves the machine: it names the repository and the number of the it
 - A [conflicting release pull request](flow.md#a-conflicting-release-pull-request) that no session takes on, or whose solution partition does not merge, is told once each, with the reason `release_conflict`.
 - A [collecting issue](github-app.md#the-collecting-issue) of a refine run is told once, when it was first written, with the reason `refinement`: the number and link are those of the collecting issue, and the message names the number of open questions.
 - New [secret scanning alerts](github-app.md#secret-scanning-alerts) of a repository are told with the reason `secret_scanning`: one message for those of one read, with the repository and the link to its list of alerts, and nothing of an alert.
+- An [idle instance](#idle-instance) is told once per idle time with the reason `idle`, the number and link those of the item that holds up the most (if all blockers are in work, of the first released issue that waits). The next message needs a session in between, also after a pause ended the idle time.
 - A handover is told once; a second handover of the same item is a new message. Handovers older than an hour, for example from before the section was added, are not told.
 - A worker is silent when it was not seen for 10 minutes while it holds a lease or a job waits for it. It is told once, and once when it is back. A worker you stopped is told too, as soon as a job waits for it. In the first 10 minutes after a start of the dispatcher no worker counts as silent.
 - At most 10 messages go out in 10 minutes. What is beyond that becomes one `many` message with the number of cases; further cases then wait until the 10 minutes are over. `partition status` shows them all.
@@ -1064,7 +1078,14 @@ Its page **Dashboard** (`/dashboard`) has, below the figures of the period, two 
 
 Each figure says what it counts and whether it is better or worse than in the period of the same length before. A figure without data says `No data`, never 0.
 
-Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
+Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub, and the other open issues of a chosen repository, filtered by text and label. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
+
+**Hand over to partition** stands at each of these open issues, and beside the command of an entry. It reads the issue from GitHub and shows title and text, with control and invisible characters written as `\u{…}`, before it asks:
+
+- **Mark as ready** releases the text shown, as [`partition issue ready`](#mark-an-issue-as-ready) does; the dispatcher writes the accept label and the mark with the GitHub App. The page then says whether the mark is written or still to be written, and what holds the issue back: a skip label, an open blocker or a `Requires:` line. When the title or text changed meanwhile, nothing is handed over and the new text is shown.
+- **Refine** adds the refine label and releases nothing. It is there only for a repository with the [refinement](flow.md#refine-runs) switched on, and says when the next run may take the issue: by command, at a time of day or 10 minutes after the last label.
+
+The buttons are there for `partition-admin`, and for `partition-operator` in the repositories of their own user ([who may hand an issue over](read.md#hand-an-issue-over)). The demo has such issues, but no GitHub App, so it hands none over.
 
 ### Open the logs of an item
 
@@ -1413,7 +1434,7 @@ Many open pull requests change the same files, and each merge can bring the othe
 
 ## Start a task
 
-This section is on the page [Tasks](tasks.md#start-a-task).
+This section is on the page [Tasks](tasks.md#start-a-task). The guide [Refinement and project reviews](refinement.md) explains how to have issues refined and a project reviewed.
 
 The dispatcher also starts three kinds by itself, on a rhythm a person set per repository with `partition settings repo set`, within the limits of the kind and of the [day](#daily-cost-limit) and not while [paused](#pause): a [project review](configuration.md#rhythm-of-project-reviews) every few weeks, and an [observation and a `learn` task](configuration.md#rhythms-of-observe-and-learn) every few days or weeks. `partition settings repo show` says when each is due and why none starts.
 
@@ -1422,11 +1443,12 @@ The dispatcher also starts three kinds by itself, on a rhythm a person set per r
 The checks of this repository are one script, for a person, a session and CI:
 
 ```sh
-scripts/verify.sh --changed     # what your change reaches; run it before a commit
-scripts/verify.sh               # everything, with PARTITION_TEST_FULL=1
+scripts/verify.sh --changed --local   # the gate of a session: what your change touches
+scripts/verify.sh --changed           # everything your change reaches, as CI runs it
+scripts/verify.sh                     # everything, with PARTITION_TEST_FULL=1
 ```
 
-Both run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and the job `verify` of CI 45.
+All of them run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and the job `verify` of CI 45.
 
 ### Heavy tests take turns
 
@@ -1439,6 +1461,16 @@ The heavy tests of `deploy` start containers and a browser and load a machine fo
 The others wait and say for whom: the test or script, its process and its directory. A test gives up with that name before the time limit of `go test` would end it (15 minutes before for the demo test, 5 for the image test, at most half of what is left); the script waits until it is its turn. All other tests run beside them. The turn is a lock of the kernel on `/tmp/partition-deploy.lock`, so it is free again when its holder ends or dies; the file stays and need not be removed.
 
 `--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet` and `gofmt` always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
+
+A session runs `--changed --local`, the gate [`.agents/config.json`](../.agents/config.json) names. It takes the same difference and leaves what a change only reaches indirectly to the checks of the pull request:
+
+| A package or test that | With `--local` |
+| :--- | :--- |
+| is reached only through the web app embedded in `internal/web` | runs only its tests that use the app or a browser, listed under `apps` in `changed-paths.json`; a package without such a test does not run |
+| is `deploy` or `scripts`, reached only because its tests start the binary | does not run; it runs when a file of its own, one a rule names for it, or a package it imports changed |
+| is reached only by `*.spec.ts` files or `web/src/testing/` | does not run; lint and tests of `web/` run, and the Go tests a rule names for these files |
+
+A changed Go file still tests its package and every package that depends on it, and in doubt everything runs. The output names what is left to the checks and why. A test of `scripts/select` fails when a test uses the app or a browser and `apps` does not name it. CI does not use `--local`, so nothing is merged without the full selection; what only it finds shows as a red check on the pull request. To go back, name `scripts/verify.sh --changed` as the gate.
 
 In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a pull request into `main`, for a [release](#releases) and for a [candidate](#a-release-candidate). The check is named `verify` in every case.
 

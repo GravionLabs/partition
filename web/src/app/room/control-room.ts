@@ -18,6 +18,7 @@ import { GiveBack } from "../item/give-back";
 import { DismissTask } from "../tasks/dismiss";
 import { DayCost } from "./day-cost";
 import { number } from "./format";
+import { Ago } from "./ago";
 import { injectFolds } from "./folds";
 import { KeepFocus } from "./keep-focus";
 import { needsYou } from "./needs";
@@ -25,7 +26,7 @@ import { injectNow, injectRepoFilter } from "./page";
 import { RepoFilter } from "./repo-filter";
 import { Rows } from "./rows";
 import { Today } from "./today";
-import { room } from "./view";
+import { idleRows, room } from "./view";
 import { Workers } from "./workers";
 
 /**
@@ -35,6 +36,7 @@ import { Workers } from "./workers";
 @Component({
   selector: "app-control-room",
   imports: [
+    Ago,
     Checklist,
     DayCost,
     DismissTask,
@@ -116,8 +118,12 @@ import { Workers } from "./workers";
       transform: rotate(-90deg);
     }
     section:first-child h2,
+    .needs h2,
     aside h2 {
       margin-top: 0;
+    }
+    .idle {
+      margin-bottom: 1.5rem;
     }
     /* The only colored area, in the colors of a warning of Helix, which follow the theme. */
     .needs {
@@ -142,6 +148,23 @@ import { Workers } from "./workers";
       </div>
     </hx-page-header>
     <app-notify-problem />
+    <ng-template #idling>
+      @if (store.state()?.idle; as idle) {
+        <section class="idle" aria-labelledby="idle">
+          <h2 id="idle">Idle <span>since <app-ago [at]="idle.since" [now]="now()" /></span></h2>
+          <p>
+            Nothing runs: released issues wait for a person or for a blocker. These hold them up,
+            the most first.
+          </p>
+          <app-rows
+            [rows]="holders()"
+            empty="No item to name."
+            [now]="now()"
+            [repos]="filter.named()"
+          />
+        </section>
+      }
+    </ng-template>
     <ng-template #needing>
     <section class="needs" aria-labelledby="needs">
       <h2 id="needs">
@@ -172,6 +195,7 @@ import { Workers } from "./workers";
     </ng-template>
     @if (checklist()) {
       <div appKeepFocus>
+        <ng-container [ngTemplateOutlet]="idling" />
         @if (needs().length) {
           <ng-container [ngTemplateOutlet]="needing" />
         }
@@ -182,6 +206,7 @@ import { Workers } from "./workers";
       @if (lists(); as lists) {
         <div class="columns">
           <div class="lists" appKeepFocus>
+            <ng-container [ngTemplateOutlet]="idling" />
             <ng-container [ngTemplateOutlet]="needing" />
             <section aria-labelledby="running">
               <h2 id="running">
@@ -267,6 +292,10 @@ export class ControlRoom {
     // The checklist has no repository filter: it shows what needs a person in any.
     const repo = this.checklist() ? "" : this.filter.repo();
     return state ? needsYou(state, repo, this.now()) : [];
+  });
+  protected readonly holders = computed(() => {
+    const state = this.store.state();
+    return state ? idleRows(state, this.filter.repo()) : [];
   });
   protected readonly lists = computed(() => {
     const state = this.store.state();
