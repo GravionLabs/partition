@@ -79,7 +79,7 @@ func mergeTimes(evs []store.Event, until time.Time) (map[store.ItemRef]time.Time
 	all := span{to: until.AddDate(100, 0, 0)}
 	out := map[store.ItemRef]time.Time{}
 	for ref, evs := range byItem {
-		item, err := buildItem(ref, evs, nil, nil, all)
+		item, err := buildItem(ref, evs, nil, nil, waitLog{}, all)
 		if err != nil {
 			return nil, err
 		}

@@ -214,6 +214,21 @@ func (s *Store) queueTx(ctx context.Context, tx pgx.Tx, work InWork, pauses Paus
 	return judged, nil
 }
 
+// judgeQueueTx judges the queue as of now: the one way to the reasons, for the
+// state and for their record.
+func (s *Store) judgeQueueTx(ctx context.Context, tx pgx.Tx, work InWork, now time.Time) ([]Pause, *CostDay, map[int64]WaitingJob, error) {
+	pauses, err := pausesTx(ctx, tx)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	day, err := s.costDayTx(ctx, tx, now)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	queue, err := s.queueTx(ctx, tx, work, pauses, day != nil && day.Reached(), now)
+	return pauses, day, queue, err
+}
+
 // judge sets on the job what queueTx found of it.
 func (j *WaitingJob) judge(queue map[int64]WaitingJob) {
 	found := queue[j.JobID]

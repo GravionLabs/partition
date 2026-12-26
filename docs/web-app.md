@@ -165,7 +165,7 @@ The three times are medians, with the 85th percentile beside them (`p85_lead_sec
 Below them, two sections have the figures of the [report of the period](read.md#report-of-a-period), worked out as [`partition report`](report.md#report) does, for the period and the one before:
 
 - **Quality:** the share of reviews that passed at the first try, review rounds per item in work, new findings per merged item with a card for each kind, faults after the merge per merged item, reverted merges, and the cost per merged item, with "known for n of m sessions" and a note where that makes it a lower bound.
-- **Disturbances:** the handover rate with its three most frequent reasons, conflicts, repair sessions, stopped sessions, lease losses, the time a base was red, added over the repositories, and flaky checks.
+- **Disturbances:** the median wait for the first session with its three most frequent reasons by time, each as a sentence with its share of that wait (`No data` for a period in which nothing was recorded of why jobs waited), the handover rate with its three most frequent reasons, conflicts, repair sessions, stopped sessions, lease losses, the time a base was red, added over the repositories, and flaky checks.
 
 Each card says what its figure counts and whether it is better or worse than in the period before, or that it reads the same. A figure without data in a period says `No data`, and no comparison is made with it; a red base or a flaky check that none was seen of says `None seen`. A base that is still red counts up to the time the figures were read. When the report cannot be read, the page says so and keeps the other figures.
 

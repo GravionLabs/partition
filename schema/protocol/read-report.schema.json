@@ -26,6 +26,8 @@
     "bases",
     "flaky_checks",
     "rates",
+    "median_waited_for_first_session_seconds",
+    "wait_reasons",
     "items"
   ],
   "properties": {
@@ -169,6 +171,26 @@
             "type": "integer",
             "minimum": 0
           }
+        },
+        "additionalProperties": false
+      }
+    },
+    "median_waited_for_first_session_seconds": {
+      "description": "Null when nothing was recorded of why the items waited.",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "wait_reasons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["part", "reason", "mean_seconds", "median_seconds", "share"],
+        "properties": {
+          "part": { "enum": ["waited_for_first_session", "waited_for_worker"] },
+          "reason": { "type": "string" },
+          "mean_seconds": { "type": "integer", "minimum": 0 },
+          "median_seconds": { "type": "integer", "minimum": 0 },
+          "share": { "type": "number", "minimum": 0, "maximum": 1 }
         },
         "additionalProperties": false
       }

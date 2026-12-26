@@ -68,6 +68,7 @@ type ReviewEvent struct {
 // JobRecord is a job of an item: when it was asked for, when a worker took it
 // and when its lease ended.
 type JobRecord struct {
+	ID        int64
 	Role      string
 	CreatedAt time.Time
 	// LeasedAt is nil when no worker took the job, ReleasedAt while its lease
@@ -111,6 +112,10 @@ type Records struct {
 	// Defects are the reports and withdrawals of bug issues up to now, also
 	// after the period: a fault counts for the period its cause was merged in.
 	Defects []Event
+	// Waits are the reasons recorded for the Jobs, in the order of the log, and
+	// WaitGaps the times in which the queue was not judged.
+	JobWaits []JobWaiting
+	WaitGaps []WaitGap
 	// Idle are the events of the idle times of the instance, from the first
 	// one to the end of the period.
 	Idle []Event
@@ -216,7 +221,7 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	// The first session of an item can have ended before the period.
 	rows, err = tx.Query(ctx, `
 		SELECT j.args->>'repo', (j.args->>'number')::integer, coalesce(j.args->'session'->>'role', ''),
-			j.created_at, l.leased_at, l.released_at, j.finalized_at
+			j.created_at, l.leased_at, l.released_at, j.finalized_at, j.id
 		FROM river_job j LEFT JOIN leases l ON l.job_id = j.id
 		WHERE j.kind = $5 AND `+jobItemKind+` = 'issue' AND coalesce(l.leased_at, j.created_at) < $2
 			AND ($3 = '' OR j.args->>'repo' = $3) AND (j.args->>'repo', (j.args->>'number')::integer) IN (
@@ -230,13 +235,19 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	var item ItemRef
 	var job JobRecord
 	out.Jobs = map[ItemRef][]JobRecord{}
+	var jobIDs []int64
 	if _, err := pgx.ForEachRow(rows,
-		[]any{&item.Repo, &item.Number, &job.Role, &job.CreatedAt, &job.LeasedAt, &job.ReleasedAt, &job.FinalizedAt},
+		[]any{&item.Repo, &item.Number, &job.Role, &job.CreatedAt, &job.LeasedAt, &job.ReleasedAt, &job.FinalizedAt, &job.ID},
 		func() error {
 			out.Jobs[item] = append(out.Jobs[item], job)
+			jobIDs = append(jobIDs, job.ID)
 			return nil
 		}); err != nil {
 		return out, fmt.Errorf("store: records: jobs: %w", err)
+	}
+
+	if out.JobWaits, out.WaitGaps, err = waitRecordsTx(ctx, tx, jobIDs, s.now()); err != nil {
+		return out, fmt.Errorf("store: records: waits: %w", err)
 	}
 
 	rows, err = tx.Query(ctx, `SELECT u.name || '/' || w.name, w.slots, u.name, w.revoked_at IS NOT NULL FROM workers w JOIN users u ON u.id = w.user_id ORDER BY 1`)

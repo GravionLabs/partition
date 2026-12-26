@@ -540,6 +540,10 @@ func (s *Server) leaseContext(ctx context.Context, job int64) *slog.Logger {
 func (s *Server) RunExpiry(ctx context.Context) {
 	ticker := time.NewTicker(s.expireEvery)
 	defer ticker.Stop()
+	// Apart from the loop, so that a slow read of the queue holds up no expiry.
+	var waits sync.WaitGroup
+	waits.Go(func() { s.runWaits(ctx) })
+	defer waits.Wait()
 	s.logCost(ctx)
 	for {
 		select {
@@ -555,6 +559,30 @@ func (s *Server) RunExpiry(ctx context.Context) {
 			s.kept.prune(s.now())
 			if err := s.recordReleaseRepos(ctx); err != nil && ctx.Err() == nil {
 				s.log.Error("recording the release repositories failed", "error", err)
+			}
+		}
+	}
+}
+
+// RecordWaits judges the queue at the server's clock and records why its jobs
+// wait (store.RecordWaits).
+func (s *Server) RecordWaits(ctx context.Context) error {
+	return s.store.RecordWaits(ctx, inWorkOf(s.repositories()), s.now())
+}
+
+// runWaits records why jobs wait until ctx ends, also when nobody reads the
+// state. It looks as often as the expiry does; the store judges at most once a
+// minute.
+func (s *Server) runWaits(ctx context.Context) {
+	ticker := time.NewTicker(s.expireEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := s.RecordWaits(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error("recording why jobs wait failed", "error", err)
 			}
 		}
 	}

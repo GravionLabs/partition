@@ -198,6 +198,15 @@ func (d *loader) claim(ctx context.Context, w worker, item store.ItemRef) (*stor
 	if job == nil || job.Item != item {
 		return nil, fmt.Errorf("demo: %s got no job of %s", w.name, item)
 	}
+	// Why it waited, as a dispatcher that judged the queue since before the job
+	// would have recorded it.
+	reasons := []string{protocol.WaitNoFreeSlot, protocol.WaitNoFreeSlot, protocol.WaitAccountsAtLimit, protocol.WaitQueued}
+	if err := d.store.AppendWait(ctx, store.JobWaiting{
+		Job: job.JobID, Repo: item.Repo, Number: item.Number, Kind: item.Kind,
+		Reason: reasons[item.Number%len(reasons)], At: d.clock.Add(-24 * time.Hour),
+	}); err != nil {
+		return nil, err
+	}
 	return job, nil
 }
 

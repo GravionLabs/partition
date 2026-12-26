@@ -8,6 +8,7 @@ import type { Outcome } from '../items/period';
 import { decimal, dollars, number, percent } from '../room/format';
 import { handoverSentences } from '../room/reason';
 import { span } from '../room/time';
+import { waitReason } from '../room/view';
 import { type Better, judge, type Way } from './figures';
 import type { ItemsLink } from './trend-chart';
 
@@ -239,6 +240,32 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
   });
 }
 
+/** The median wait for the first session, with what took the most of this wait. */
+function firstWait(now: ReadReport, before: ReadReport, days: number): Figure {
+  const spec: Spec = {
+    label: 'Median wait for the first session',
+    pick: (r) => r.median_waited_for_first_session_seconds,
+    text: (seconds) => span(0, seconds * 1000),
+    better: 'lower',
+    counts: () =>
+      'The time from the acceptance of a merged item to its first session. The reasons are ' +
+      'those with the most of this time, each with its share.',
+  };
+  const out = figure(spec, now, before, days);
+  if (out.value === noValue) {
+    return out;
+  }
+  const reasons = now.wait_reasons
+    .filter((w) => w.part === 'waited_for_first_session')
+    .slice(0, topReasons)
+    .map((w) => {
+      const sentence =
+        w.reason === 'unknown' ? 'No reason was recorded.' : waitReason({ reason: w.reason });
+      return `${sentence} (${percent(w.share)})`;
+    });
+  return { ...out, reasons };
+}
+
 export function disturbances(now: ReadReport, before: ReadReport, days: number): Figure[] {
   const handovers: Spec = {
     label: 'Handover rate',
@@ -258,6 +285,7 @@ export function disturbances(now: ReadReport, before: ReadReport, days: number):
     .map((c) => `${reason(c.code)} (${number(c.count)})`);
   const red = (r: ReadReport) => r.bases.reduce((sum, base) => sum + base.red_seconds, 0);
   return [
+    firstWait(now, before, days),
     reasons.length ? { ...rate, reasons } : rate,
     ...[
       {

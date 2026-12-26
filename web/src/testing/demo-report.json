@@ -60,6 +60,8 @@
       "sessions": 12
     }
   },
+  "median_waited_for_first_session_seconds": null,
+  "wait_reasons": [],
   "items": [
     {
       "repo": "acme/mobile",
