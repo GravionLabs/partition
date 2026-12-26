@@ -69,7 +69,8 @@ const keyReleased = "released/"
 const keyWriteDone = "done/"
 
 // writeClose is the kind of the tracker write that closes the issue of an item
-// the dispatcher merged. No flow asks for it: it follows from the merge.
+// whose pull request is merged, whoever merged it. No flow asks for it: it
+// follows from the merge.
 const writeClose = "close"
 
 // The wait before a failed close is tried again without an event of its item,
@@ -1117,8 +1118,8 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 // once, in either order. before is the item as the event found it: a handover
 // ends with whichever pull request of the item a person merges, a step before
 // only with the one its flow follows. Nothing is asked for a merge into another
-// branch than the base, after the issue was taken back, or one that was
-// reverted.
+// branch than the base, before the issue was accepted, after it was taken
+// back, or for one that was reverted.
 func (r *Reactor) closeMerged(ctx context.Context, tx store.Tx, before store.Item, policy flow.Policy, ev *store.Event) error {
 	merged, ok, err := mergeOf(ev)
 	if err != nil || !ok || merged.Pull == 0 {
@@ -1148,7 +1149,9 @@ func (r *Reactor) closeMerged(ctx context.Context, tx store.Tx, before store.Ite
 	if err != nil {
 		return err
 	}
-	withdrawn := false
+	// A merge the log has before the first acceptance waits for it, and closes
+	// nothing then.
+	accepted := false
 	for _, e := range all {
 		switch {
 		case e.Source == store.SourceDispatcher && e.Type == events.ItemReverted:
@@ -1161,9 +1164,9 @@ func (r *Reactor) closeMerged(ctx context.Context, tx store.Tx, before store.Ite
 			}
 		case e.Position >= ev.Position:
 		case e.Source == events.SourceGitHub && e.Type == events.ItemAccepted:
-			withdrawn = false
+			accepted = true
 		case e.Source == events.SourceGitHub && e.Type == events.ItemWithdrawn:
-			withdrawn = true
+			accepted = false
 		default:
 			earlier, ok, err := mergeOf(&e)
 			if err != nil {
@@ -1174,7 +1177,7 @@ func (r *Reactor) closeMerged(ctx context.Context, tx store.Tx, before store.Ite
 			}
 		}
 	}
-	if withdrawn {
+	if !accepted {
 		return nil
 	}
 	w := write{ID: fmt.Sprintf("write/%s/%d/%s", before.Ref, ev.Position, writeClose), Action: flow.Action{Kind: writeClose, Pull: merged.Pull}}

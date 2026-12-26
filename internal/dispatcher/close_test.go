@@ -86,6 +86,25 @@ func TestWithoutTheSettingAMergeClosesNothing(t *testing.T) {
 	}
 }
 
+// A pull request that names the issue is merged before the issue is accepted,
+// as a partial one or before the issue was opened again: the event waits for
+// the acceptance and closes nothing then.
+func TestAMergeFromBeforeTheAcceptanceClosesNothing(t *testing.T) {
+	e, woken := closing(t)
+	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
+		Source: events.SourceGitHub, Key: "merged-before-acceptance", Type: events.PullMerged, Item: new(ref(7)),
+		Payload: []byte(`{"pull":12,"base_ref":"main"}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	e.accept()
+	e.react()
+	if got := e.closes(); len(got) != 0 || len(*woken) != 0 || e.step() != flow.StepImplement {
+		t.Errorf("closes %q, woken %q, step %s", got, *woken, e.step())
+	}
+}
+
 // A person merges while the dispatcher waits for the checks: its read finds
 // the pull request merged and names no commit of its own. Here the log has that
 // outcome only, not the event of GitHub.
