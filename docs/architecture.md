@@ -322,6 +322,7 @@ classDiagram
     CloseRelease(repo, branch, reason)
     Milestones(repo, base)
     Milestone(repo, base, number)
+    CloseMilestone(repo, number)
     Lacking(repo, ref, commits)
   }
   class SyncHost {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/GravionLabs/partition/internal/flow"
 )
@@ -15,6 +16,10 @@ type milestones struct {
 	// ref is the default branch.
 	lacking map[string][]string
 	fail    error
+	// failClose, when set, fails each close; closed holds repo#number of each
+	// call that closed one.
+	failClose error
+	closed    []string
 }
 
 // SetMilestones sets the open milestones of a repository.
@@ -25,6 +30,33 @@ func (h *CodeHost) SetMilestones(repo string, open ...flow.Milestone) {
 		h.milestones.open = map[string][]flow.Milestone{}
 	}
 	h.milestones.open[repo] = open
+}
+
+// CloseMilestone takes the milestone out of the open ones.
+func (h *CodeHost) CloseMilestone(_ context.Context, repo string, number int) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.milestones.failClose != nil {
+		return h.milestones.failClose
+	}
+	h.milestones.closed = append(h.milestones.closed, repo+"#"+strconv.Itoa(number))
+	h.milestones.open[repo] = slices.DeleteFunc(slices.Clone(h.milestones.open[repo]),
+		func(m flow.Milestone) bool { return m.Number == number })
+	return nil
+}
+
+// FailCloseMilestone makes every close of a milestone fail; nil ends that.
+func (h *CodeHost) FailCloseMilestone(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.milestones.failClose = err
+}
+
+// ClosedMilestones returns repo#number of each close, in order.
+func (h *CodeHost) ClosedMilestones() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.milestones.closed)
 }
 
 // SetLacking sets the commits that ref does not hold; an empty ref is the

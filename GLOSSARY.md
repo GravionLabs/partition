@@ -44,9 +44,9 @@ _Avoid_: release candidate for any other build, snapshot
 
 A done milestone is an open milestone that holds at least one Feature and no issue that is open or has an open pull request, also not below its Features ([the rule](docs/flow.md#the-start-by-a-done-milestone)).
 
-Names: command line `settings repo set --release-start milestone`; protocol `milestone` of a release; labels none; web app none. In the log `milestones.judged`.
+Names: command line `settings repo set --release-start milestone`; protocol `milestone` of a release; labels none; web app none. In the log `milestones.judged`, and `milestone.closed` for the close partition makes [after a release brought its work out](docs/flow.md#the-close-of-a-released-milestone).
 
-_Avoid_: finished milestone, closed milestone (which is one a person closed and starts nothing)
+_Avoid_: finished milestone, closed milestone (which is one that a person, or partition after its release, closed, and starts nothing)
 
 ### Claim
 

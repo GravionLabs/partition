@@ -195,7 +195,8 @@ type ReactorOptions struct {
 	// Releases is what a release asks of the code host; nil fails each call.
 	Releases ReleaseHost
 	// ReleaseRepos are the repositories whose milestones are read,
-	// MilestoneRepos those where a done one starts a release.
+	// MilestoneRepos those where a done one starts a release and a released one
+	// is closed.
 	ReleaseRepos   []string
 	MilestoneRepos []string
 	// BlockedOf gives the issues of the repositories that wait only for open
