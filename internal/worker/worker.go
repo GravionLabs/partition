@@ -201,6 +201,9 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		if other = w.from.Helper; other != nil {
 			theirs, drainAsked, drained = w.from.state.Sessions, true, true
 			w.peer.Store(other)
+			// Read from now on: the registration may take long, and the
+			// helper must not wait with what it tells.
+			other.receive()
 		}
 	}
 	// Also on a failure or a stop before the loop.

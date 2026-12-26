@@ -175,8 +175,13 @@ func TestTheHelperEndsWhenTheMainProcessDies(t *testing.T) {
 				t.Errorf("outcomes %v:\n%s", o, w.out)
 			}
 			w.waitFor("the helper to end", func() bool { return syscall.Kill(pid, 0) != nil })
-			// The session of the dead process is left to the next start.
+			// The session of the dead process is left to the next start. Its
+			// script has to see the file before the folder is removed.
 			w.release("job-1")
+			w.waitFor("the scripts to end", func() bool {
+				out, err := exec.Command("ps", "-A", "-ww", "-o", "args=").Output()
+				return err == nil && !strings.Contains(string(out), filepath.Join(w.dir, "claude"))
+			})
 		})
 	}
 }

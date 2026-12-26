@@ -14,7 +14,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition worker` | run the jobs of the dispatcher as sessions on this machine | [worker](worker.md) |
 | `partition worker kept list` | list the worktrees and branches that workers kept on this machine | [kept branches](worker.md#kept-branches) |
 | `partition worker kept remove` | ask, then remove kept worktrees with their branches, one by name or all older than a duration | [kept branches](worker.md#kept-branches) |
-| `partition restart` | have a worker or the dispatcher go on as the installed binary, a worker once its sessions ended | [worker](worker.md#exchange-for-the-installed-binary), [dispatcher](running.md#exchange-the-running-dispatcher) |
+| `partition restart` | have a worker or the dispatcher go on as the installed binary; a worker takes new jobs with it at once and ends its sessions as before | [worker](worker.md#exchange-for-the-installed-binary), [dispatcher](running.md#exchange-the-running-dispatcher) |
 
 ## Set up
 
