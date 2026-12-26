@@ -14,7 +14,12 @@ import (
 )
 
 type job struct {
-	If    string
+	If       string
+	Needs    any
+	Strategy struct {
+		FailFast *bool `yaml:"fail-fast"`
+		Matrix   struct{ Part []string }
+	}
 	Uses  string
 	With  map[string]any
 	Steps []struct {
@@ -39,13 +44,12 @@ func workflow(t *testing.T, name string) map[string]job {
 
 func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 	t.Parallel()
-	verify := workflow(t, "ci.yml")["verify"]
-	// The check partition waits for is always there.
-	if verify.If != "" {
-		t.Errorf("the job verify has a condition: %s", verify.If)
+	parts := workflow(t, "ci.yml")["gate"]
+	if parts.If != "" {
+		t.Errorf("the job gate has a condition: %s", parts.If)
 	}
 	var gate, base string
-	for _, step := range verify.Steps {
+	for _, step := range parts.Steps {
 		if step.Name == "Gate" {
 			gate, base = step.Run, step.Env["BASE"]
 			if step.Shell != "bash" {
@@ -81,15 +85,17 @@ func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 	git(t, dir, "commit", "--quiet", "-m", "without")
 	without := git(t, dir, "rev-parse", "HEAD")
 	write(t, dir, says("its own"))
+
 	for name, c := range map[string]struct{ base, want string }{
-		"a selected run":      {with, "--changed " + with + " base's"},
-		"a base without it":   {without, ""},
-		"a new branch":        {strings.Repeat("0", 40), ""},
-		"everything is asked": {"", ""},
+		"a selected run":      {with, "--part flow --changed " + with + " base's"},
+		"a base without it":   {without, "--part flow"},
+		"a new branch":        {strings.Repeat("0", 40), "--part flow"},
+		"everything is asked": {"", "--part flow"},
 	} {
 		cmd := exec.Command("bash", "-eo", "pipefail", "-c", gate)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "BASE="+c.base, "RUNNER_TEMP="+t.TempDir(), "PARTITION_GATE_SELECTOR=")
+		cmd.Env = append(os.Environ(), "BASE="+c.base, "RUNNER_TEMP="+t.TempDir(), "PARTITION_GATE_SELECTOR=",
+			"PART=flow", "REF=")
 		out, err := cmd.Output()
 		lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
 		if got := strings.TrimSpace(lines[len(lines)-1]); err != nil || got != c.want {
