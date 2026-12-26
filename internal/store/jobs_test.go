@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -165,6 +166,34 @@ func TestClaimRespectsTheSlotsOfAWorker(t *testing.T) {
 	// The worker says it has a free slot, but its one slot holds a lease.
 	if job := e.claim(w, free(1)); job != nil {
 		t.Errorf("claim beyond the slots got job %d", job.JobID)
+	}
+}
+
+// Both processes of a worker during an exchange claim with its token, also at
+// once: together they hold no more leases than the worker has slots.
+func TestClaimsAtOnceKeepTheSlotsOfAWorker(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(3))
+	for n := range 8 {
+		e.enqueue(repo, n+1)
+	}
+	var wg sync.WaitGroup
+	var claimed atomic.Int32
+	for range 8 {
+		wg.Go(func() {
+			// Each believes every slot to be free.
+			job, err := e.store.ClaimJob(e.ctx, w.WorkerID, free(3))
+			if err != nil {
+				t.Error(err)
+			}
+			if job != nil {
+				claimed.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if claimed.Load() != 3 {
+		t.Errorf("%d leases with 3 slots", claimed.Load())
 	}
 }
 

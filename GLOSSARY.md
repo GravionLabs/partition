@@ -104,6 +104,14 @@ Names: command line "Handed over" in `partition status`; protocol the step `hand
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
+### Helper worker
+
+A helper worker is the second process of a worker during its exchange for the installed binary: the new version, which pulls jobs while the old process ends its sessions.
+
+Names: command line "helper" in the log of `partition worker`; protocol none, it registers with the token of its worker; labels none; web app none.
+
+_Avoid_: child worker, second worker
+
 ### Idle instance
 
 The instance is idle when nothing runs although a worker has a free slot, because all that is released waits for a person or for a blocker ([watching.md](docs/watching.md#idle-instance)).
@@ -418,7 +426,7 @@ _Avoid_: project audit, `flow:review` (which reviews an application for an issue
 
 ### Onboarding
 
-Onboarding a repository is giving it what it lacks to be delivered, a gate script and an `AGENTS.md`, in one pull request of an `onboard` task, which a person merges.
+Onboarding a repository is giving it what it lacks to be delivered, a gate script and an `AGENTS.md`, in one pull request of an `onboard` task, which says whether the gate passed or failed in its session and which a person merges.
 
 Names: command line `task start onboard`; protocol `pull_request`; labels none; web app none.
 

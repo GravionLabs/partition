@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/restart"
 )
@@ -47,5 +48,29 @@ func TestPutBackAfterAMigration(t *testing.T) {
 				t.Errorf("binary %q, %v; want %s", got, err, want)
 			}
 		})
+	}
+}
+
+// A worker with a helper is waited for as before, and it is said that new jobs
+// are taken meanwhile.
+func TestAWaitingWorkerSaysThatNewWorkGoesOn(t *testing.T) {
+	for newWork, want := range map[string]string{
+		"1.1.0": "waiting for 2 sessions to end; partition 1.1.0 takes new jobs meanwhile (",
+		"":      "waiting for 2 sessions to end (",
+	} {
+		file := filepath.Join(t.TempDir(), "worker.pid")
+		if err := restart.WritePIDFile(file, "1.0.0"); err != nil {
+			t.Fatal(err)
+		}
+		if err := restart.Report(file, restart.State{Phase: restart.PhaseWaiting, Sessions: 2, NewWork: newWork}); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		r := &Rollout{Target: "1.1.0", Out: &out}
+		if got := r.wait(ctx, &process{pidFile: file, pid: os.Getpid()}, 0); got != interrupted || !strings.Contains(out.String(), want) {
+			t.Errorf("outcome %d, %q", got, out.String())
+		}
+		cancel()
 	}
 }

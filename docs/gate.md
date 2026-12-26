@@ -14,6 +14,8 @@ scripts/verify.sh                     # everything, with PARTITION_TEST_FULL=1
 
 All of them run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and the job `verify` of CI 45.
 
+The packages whose tests start or stop containers, `deploy` and `scripts`, run after all others and one after the other, with and without `--changed`: on Linux each container changes the networks of the machine, and Chrome then gives up every request that is open (`ERR_NETWORK_CHANGED`), which fails a browser test. A test of `scripts/select` fails when a test file names Docker, or runs a script that does, and `verify.sh` does not run its package apart; a file that only names it is listed there with its reason. This holds within one run of the gate. Containers of another run or program on the same machine still change its networks.
+
 ### Heavy tests take turns
 
 The heavy tests of `deploy` start containers and a browser and load a machine for minutes, so on one machine only one of them runs at a time, whatever session or clone started it:
