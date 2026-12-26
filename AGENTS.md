@@ -46,6 +46,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `scripts/demo.sh`      | the demo with invented data, never for operation |
 | `scripts/turn/`        | takes that turn for `screenshots.sh`          |
 | `scripts/leftovers/`   | removes those projects for `verify.sh`        |
+| `scripts/filesize/`    | holds the Go files to 800 lines, with a list that only shrinks |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
 | `scripts/screenshots.sh [<page>…]` | pictures of the web app from the demo, of the named pages or all |
 | `docs/architecture.md` | the design: parts, events, jobs, default flow, seams; tests compare it with the code |
@@ -143,6 +144,7 @@ CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull re
 - Run `scripts/verify.sh --changed --local` before a commit. Never use `--no-verify`. Everything runs before a merge into `main`, for a release and for a candidate.
 - Work in `web/`: follow [docs/STYLEGUIDE.md](docs/STYLEGUIDE.md) and the base guide it names; look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
 - A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with. Commit no picture: push them to the branch `partition/pictures` and link them by that branch ([web-page](.agents/skills/web-page/SKILL.md)).
+- A Go file that is no test has at most 800 lines, one responsibility each. The longer ones are in the list of `scripts/filesize/`, which only shrinks: never add a file or raise a number.
 - Standard library first. A new dependency is named and justified in the pull request.
 - A migration is compatible with the version before unless there is a reason, and what is removed goes one release later; its first line says it, and the pull request of one marked compatible names a run of `scripts/check-previous.sh` ([store.md](docs/store.md#compatible-migrations)).
 - Never log or store a token. Key files are written with mode 0600.
