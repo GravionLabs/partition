@@ -72,7 +72,7 @@ function expectGitHubLink(within: Element, repo: string, number: number): void {
 }
 const lanes = () =>
   [...element.querySelectorAll('app-board .lane-name')].map((name) =>
-    [...name.querySelectorAll('h2, p')].map(clean).join(' '),
+    [...name.querySelectorAll('h2, hx-empty-state')].map(clean).join(' '),
   );
 const link = (label: string) =>
   [...element.querySelectorAll<HTMLAnchorElement>('hx-nav-rail a')].find((a) =>
@@ -265,7 +265,7 @@ describe('Board', () => {
 
   it('names lanes and lists, and keeps the focus on a card that changes its lane', async () => {
     await render(full(), '/board');
-    const list = (name: string) => element.querySelector(`app-board ul[aria-label="${name}"]`)!;
+    const list = (name: string) => element.querySelector(`app-board hx-list[aria-label="${name}"]`)!;
     const card = list('review, Running').querySelector('a')!;
     card.focus();
 
@@ -278,10 +278,31 @@ describe('Board', () => {
     expect(document.activeElement).toBe(moved);
   });
 
+  it('builds its lists and cards from the components of the library', async () => {
+    await render(state(1, { items: [item(1, 'checks')] }), '/board');
+
+    const cards = [...element.querySelectorAll('app-board hx-card.cell')];
+    expect(cards).toHaveLength(1);
+    expect(cards[0].querySelector('hx-list li > a.hx-list-row[data-key]')).not.toBeNull();
+    // A cell without a card keeps its place and is no card.
+    expect(element.querySelector('app-board div.cell.empty')).not.toBeNull();
+    expect(element.querySelector('app-board .lane-name hx-empty-state')).not.toBeNull();
+
+    // The link to GitHub is the action of its row: ArrowRight reaches it, Tab does not.
+    const row = cards[0].querySelector<HTMLAnchorElement>('a.hx-list-row')!;
+    const github = cards[0].querySelector<HTMLAnchorElement>('a.hx-list-row-action')!;
+    expect(github.tabIndex).toBe(-1);
+    row.focus();
+    row.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', keyCode: 39, bubbles: true }),
+    );
+    expect(document.activeElement).toBe(github);
+  });
+
   it('says that there is no open item', async () => {
     await render(state(1, { items: [item(1, 'merged')] }), '/board');
 
-    expect(element.querySelector('app-board')!.textContent).toContain('No open item.');
+    expect(clean(element.querySelector('app-board hx-empty-state')!)).toBe('No open item.');
     expect(element.querySelector('app-board')!.textContent).toContain('Merged items: 1');
   });
 });
@@ -389,7 +410,7 @@ describe('Board, grouped', () => {
     expect(TestBed.inject(Router).url).toBe('/board?group=repo');
     expect(groups()).toEqual(['acme/app 1', 'acme/shop 4']);
     expect(element.querySelector('app-board .repo')).toBeNull();
-    expect(element.querySelector('app-board ul[aria-label="review, acme/app"]')).not.toBeNull();
+    expect(element.querySelector('app-board hx-list[aria-label="review, acme/app"]')).not.toBeNull();
 
     await choose('Running and waiting');
     expect(TestBed.inject(Router).url).toBe('/board');
@@ -463,7 +484,7 @@ describe('Board, narrow', () => {
   });
 
   const lists = () =>
-    [...element.querySelectorAll('app-board ul')].map((ul) => ul.getAttribute('aria-label'));
+    [...element.querySelectorAll('app-board hx-list')].map((list) => list.getAttribute('aria-label'));
 
   it('is one list per step, the running cards first', async () => {
     const s = full();
@@ -474,7 +495,7 @@ describe('Board, narrow', () => {
     expect(element.querySelector('app-board .board')).toBeNull();
     expect(lists()).toEqual(['implement', 'review']);
     expect(headings()).toEqual(['implement 0 running, 1 waiting', 'review 1 running, 1 waiting']);
-    const review = element.querySelector('app-board ul[aria-label="review"]')!;
+    const review = element.querySelector('app-board hx-list[aria-label="review"]')!;
     expect([...review.querySelectorAll('.number')].map(clean)).toEqual(['#2', '#1']);
   });
 
@@ -505,6 +526,12 @@ describe('Board, narrow', () => {
 });
 
 describe('Workers page', () => {
+  it('shows the empty state without a worker', async () => {
+    await render(state(10, { workers: [] }), '/workers');
+
+    expect(clean(element.querySelector('app-worker-cards hx-empty-state')!)).toBe('No worker.');
+  });
+
   const blocks = () => [...element.querySelectorAll('app-workers-page li')].map(clean);
 
   it('shows slots with sessions, tags, heartbeat and accounts at a limit', async () => {
