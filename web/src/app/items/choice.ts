@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import { type CanActivateChildFn, type ParamMap, Router } from '@angular/router';
+import { choiceParams, isFlowPage } from '../flows/choice';
 
 /**
  * What a person chose on `/items`, as its address holds it. The repository is not part of it: it is
@@ -76,13 +77,29 @@ export function readChoice(query: ParamMap): Choice {
   };
 }
 
-/** Links keep the address parameters (app.config.ts): those of `/items` are dropped elsewhere. */
+/**
+ * Links keep the address parameters (app.config.ts): those of `/items` are dropped elsewhere, and
+ * the choice on the page of a flow when it is left. `step` is one of both: it stays on the page of a
+ * flow, unless it comes from `/items`. Back and forward take an address as it was.
+ */
 export const dropItemsChoice: CanActivateChildFn = (_, state) => {
-  if (/^\/items([?#;]|$)/.test(state.url)) {
+  const router = inject(Router);
+  if (router.currentNavigation()?.trigger === 'popstate') {
     return true;
   }
-  const url = inject(Router).parseUrl(state.url);
-  const found = own.filter((name) => name in url.queryParams);
+  const items = /^\/items([?#;]|$)/;
+  const url = router.parseUrl(state.url);
+  let dropped: string[];
+  if (items.test(state.url)) {
+    dropped = isFlowPage(router.url) ? choiceParams : [];
+  } else if (isFlowPage(state.url)) {
+    dropped = items.test(router.url)
+      ? [...own, ...choiceParams]
+      : own.filter((name) => !choiceParams.includes(name));
+  } else {
+    dropped = [...own, ...choiceParams];
+  }
+  const found = dropped.filter((name) => name in url.queryParams);
   if (!found.length) {
     return true;
   }

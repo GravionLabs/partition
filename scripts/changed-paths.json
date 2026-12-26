@@ -87,6 +87,7 @@
      "TestTheDashboardInABrowser",
      "TestTheDiagramFillsTheItemPage",
      "TestTheFrameInABrowser",
+     "TestTheGraphOfAFlowFillsThePage",
      "TestTheItemsInABrowser",
      "TestTheOpenStreamsOfAPersonAreLimited",
      "TestWebHandlerServesTheEmbeddedFiles"]}

@@ -1,55 +1,48 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  Injector,
+  linkedSignal,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { HxFlow } from '@gravionlabs/helix-flow';
-import { HxCard, HxPageHeader, HxPanel, HxSelect, HxSwitch, HxTag } from '@gravionlabs/helix-ui';
+import { ActivatedRoute, Router } from '@angular/router';
+import { HxFlow, type HxFlowNode } from '@gravionlabs/helix-flow';
+import { HxButton, HxPageHeader, HxSelect, HxSwitch } from '@gravionlabs/helix-ui';
 import { injectFlowsPolled } from '../data/flows';
-import type { ReadFlowVersion } from '../data/read';
 import { described } from './catalog';
 import { ChangedIn } from './changed-in';
+import { choiceKey, choiceQuery, readFlowChoice } from './choice';
+import { FlowPanel } from './flow-panel';
 import { graph } from './graph';
+import { RouteList } from './route-list';
 
-type Step = ReadFlowVersion['steps'][number];
-
-const kinds: Record<Step['kind'], string> = {
-  start: 'the start',
-  session: 'a session',
-  wait: 'waits',
-  merge: 'the merge',
-  person: 'waits for a person',
-  end: 'an end',
-};
-
-function kindWords(step: Step): string {
-  const roles = [step.role, ...(step.other_roles ?? [])].filter(Boolean);
-  const kind = kinds[step.kind] ?? step.kind;
-  return roles.length ? `${kind} of the role ${roles.join(' or ')}` : kind;
-}
-
-/** One version of a flow: drawn, as text, and the routes that lead to the flow. */
+/**
+ * One version of a flow: drawn over what is left of the page, with a panel on its right that lists
+ * what it is made of and the routes that lead to the flow.
+ */
 @Component({
   selector: 'app-flow-page',
-  imports: [
-    ChangedIn,
-    HxCard,
-    HxFlow,
-    HxPageHeader,
-    HxPanel,
-    HxSelect,
-    HxSwitch,
-    HxTag,
-    RouterLink,
-  ],
+  imports: [ChangedIn, FlowPanel, HxButton, HxFlow, HxPageHeader, HxSelect, HxSwitch, RouteList],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
+    /* The frame of the pages gives the page the height the window leaves (pause-frame.ts). */
     :host {
-      display: block;
+      display: flex;
+      flex-direction: column;
       min-width: 0;
     }
-    hx-card {
-      display: block;
-      margin-bottom: var(--h-space-4);
-      overflow-wrap: anywhere;
+    :host > * {
+      flex: none;
+    }
+    p {
+      margin: 0 0 var(--h-space-2);
     }
     .controls {
       display: flex;
@@ -58,40 +51,57 @@ function kindWords(step: Step): string {
       gap: var(--h-space-2) var(--h-space-4);
       margin-bottom: var(--h-space-2);
     }
-    .controls > * {
+    .controls > div,
+    .controls > label {
       display: flex;
       align-items: center;
       gap: var(--h-space-2);
     }
-    .frame {
-      margin-bottom: var(--h-space-4);
+    /* What is left of the page, and at least 20rem: in a low window the page scrolls. */
+    .body {
+      flex: 1 0 20rem;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(15rem, 35%, 22rem);
+      grid-template-rows: minmax(0, 1fr);
+      gap: var(--h-space-4);
+    }
+    .body.alone {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .graph {
+      min-width: 0;
       border: 1px solid var(--h-content-border-color);
       border-radius: var(--h-border-radius-md);
     }
-    ul {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    hx-panel {
+    hx-flow {
       display: block;
-      margin-top: var(--h-space-4);
+      height: 100%;
     }
-    li + li {
-      margin-top: var(--h-space-3);
+    /* Its content gives the page no height: it scrolls by itself. */
+    aside {
+      contain: size;
+      overflow: auto;
+      padding: 0 var(--h-space-1) 0 var(--h-space-4);
+      border-left: 1px solid var(--h-content-border-color);
     }
-    p {
-      margin: var(--h-space-1) 0;
+    aside[hidden] {
+      display: none;
     }
-    .muted {
-      color: var(--h-text-muted-color);
-    }
-    a {
-      color: var(--h-primary-color);
-    }
-    a:focus-visible {
-      outline: 2px solid var(--h-primary-color);
-      outline-offset: 2px;
+    @media (width < 640px) {
+      .body {
+        flex: none;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto;
+      }
+      .graph {
+        height: 24rem;
+      }
+      aside {
+        contain: none;
+        overflow: visible;
+        padding: 0;
+        border-left: 0;
+      }
     }
   `,
   template: `
@@ -125,93 +135,45 @@ function kindWords(step: Step): string {
             />
             Draw all disturbances
           </label>
+          <button
+            hx-button
+            type="button"
+            variant="outlined"
+            severity="secondary"
+            aria-controls="flow-panel"
+            [attr.aria-expanded]="open()"
+            (click)="open.set(!open())"
+          >
+            {{ open() ? 'Hide panel' : 'Show panel' }}
+          </button>
         }
       </div>
       @if (version(); as version) {
-        @if (drawn().nodes.length) {
-          <hx-flow
-            class="frame"
-            [label]="'Flow ' + entry.name + ', version ' + version.version"
-            [nodes]="drawn().nodes"
-            [connections]="drawn().connections"
-            [nodeSize]="size"
-          />
-        }
-        <hx-card title="Steps" [headingLevel]="2" data-part="steps">
-          <ul>
-            @for (step of version.steps; track step.name) {
-              <li [attr.data-step]="step.name">
-                <strong>{{ step.name }}</strong>
-                &ngsp;<span class="muted">· {{ words(step) }}</span>
-                @if (step.optional) {
-                  &ngsp;<hx-tag severity="secondary" value="A policy may switch it off" />
-                }
-              </li>
-            } @empty {
-              <li>The dispatcher describes no step of this version.</li>
+        <div class="body" [class.alone]="!open()">
+          <div class="graph">
+            @if (drawn().nodes.length) {
+              <hx-flow
+                [label]="'Flow ' + entry.name + ', version ' + version.version"
+                [nodes]="drawn().nodes"
+                [connections]="drawn().connections"
+                [nodeSize]="size"
+                (nodeChosen)="chooseStep($event)"
+              />
             }
-          </ul>
-        </hx-card>
-        <hx-card title="Transitions" [headingLevel]="2" data-part="transitions">
-          <ul>
-            @for (t of normal(); track $index) {
-              <li>
-                <strong>{{ t.from }} → {{ t.to }}</strong>
-                <p>{{ t.cause }}</p>
-              </li>
-            } @empty {
-              <li>The dispatcher describes no transition of this version.</li>
-            }
-          </ul>
-          @if (disturbances().length) {
-            <hx-panel
-              [header]="'Disturbances (' + disturbances().length + ')'"
-              toggleable
-              [collapsed]="true"
-            >
-              <ul>
-                @for (t of disturbances(); track $index) {
-                  <li>
-                    <strong>{{ t.from === '*' ? 'every step' : t.from }} → {{ t.to }}</strong>
-                    <p>{{ t.cause }}</p>
-                  </li>
-                }
-              </ul>
-            </hx-panel>
-          }
-        </hx-card>
+          </div>
+          <aside id="flow-panel" aria-label="Flow details" [hidden]="!open()">
+            <app-flow-panel
+              [flow]="entry.name"
+              [version]="version"
+              [routes]="routes()"
+              [choice]="choice()"
+            />
+          </aside>
+        </div>
       } @else {
         <p role="alert">There is no version {{ asked() }} of this flow.</p>
+        <app-route-list data-part="routes" [flow]="entry.name" [routes]="routes()" />
       }
-      <hx-card title="Routes to this flow" [headingLevel]="2" data-part="routes">
-        <ul>
-          @for (route of routes(); track $index) {
-            <li class="route">
-              <strong>{{
-                route.repo && route.label
-                  ? route.repo + ', label ' + route.label
-                  : route.repo
-                    ? 'Repository ' + route.repo
-                    : route.label
-                      ? 'Label ' + route.label
-                      : 'Default route: every other issue'
-              }}</strong>
-              <p>
-                Policy {{ route.policy }} · new items start on
-                <a
-                  [routerLink]="['/flows', entry.name, route.version]"
-                  queryParamsHandling="preserve"
-                  >version {{ route.version }}</a
-                >
-              </p>
-              <p>Steps switched off: {{ route.steps_off.join(', ') || 'none' }}</p>
-              <p>Additional gates: {{ route.gates.join(', ') || 'none' }}</p>
-            </li>
-          } @empty {
-            <li class="none">{{ noRoute() }}</li>
-          }
-        </ul>
-      </hx-card>
     } @else if (flows.value()) {
       <p role="alert">There is no flow {{ name() }}.</p>
     } @else if (!flows.failed()) {
@@ -221,17 +183,26 @@ function kindWords(step: Step): string {
 })
 export class FlowPage {
   private readonly router = inject(Router);
-  private readonly params = toSignal(inject(ActivatedRoute).paramMap, {
-    requireSync: true,
-  });
+  private readonly route = inject(ActivatedRoute);
+  private readonly injector = inject(Injector);
+  private readonly params = toSignal(this.route.paramMap, { requireSync: true });
+  private readonly queryParams = toSignal(this.route.queryParamMap, { requireSync: true });
+  private readonly flow = viewChild(HxFlow);
   protected readonly flows = injectFlowsPolled();
   protected readonly size = { width: 160, height: 80 };
   protected readonly all = signal(false);
-  protected readonly words = kindWords;
 
   protected readonly name = computed(() => this.params().get('name') ?? '');
   /** The version of the address; null for the latest. */
   protected readonly asked = computed(() => this.params().get('version'));
+  protected readonly choice = computed(() => readFlowChoice(this.queryParams()), {
+    equal: (a, b) => (a && choiceKey(a)) === (b && choiceKey(b)),
+  });
+  /** Whether the panel is shown; a choice opens it. */
+  protected readonly open = linkedSignal<unknown, boolean>({
+    source: this.choice,
+    computation: (choice, previous) => !!choice || (previous?.value ?? true),
+  });
   protected readonly entry = computed(() =>
     this.flows.value()?.flows.find((f) => f.name === this.name()),
   );
@@ -258,25 +229,32 @@ export class FlowPage {
     const version = this.version();
     return version ? graph(version, this.all()) : { nodes: [], connections: [] };
   });
-  protected readonly normal = computed(() =>
-    (this.version()?.transitions ?? []).filter((t) => !t.disturbance),
-  );
-  protected readonly disturbances = computed(() =>
-    (this.version()?.transitions ?? []).filter((t) => t.disturbance),
-  );
   protected readonly routes = computed(() =>
     (this.flows.value()?.routes ?? []).filter((r) => r.flow === this.name()),
   );
-  protected readonly noRoute = computed(() => {
-    switch (described(this.name()).group) {
-      case 'tasks':
-        return 'No route leads to a task flow: no issue is given to it.';
-      case 'release':
-        return 'No route leads to this flow: a release is requested for a repository.';
-      default:
-        return 'No route you may see leads to this flow.';
-    }
-  });
+
+  constructor() {
+    // hx-flow fits no new size: it is asked to when the panel opens or closes.
+    let shown: boolean | undefined;
+    effect(() => {
+      const open = this.open();
+      if (shown !== undefined && shown !== open) {
+        untracked(() =>
+          afterNextRender(() => this.flow()?.fit(false), { injector: this.injector }),
+        );
+      }
+      shown = open;
+    });
+  }
+
+  protected chooseStep(node: HxFlowNode): void {
+    this.open.set(true);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: choiceQuery({ step: node.id }),
+      queryParamsHandling: 'merge',
+    });
+  }
 
   protected choose(version: number | null): void {
     if (version !== null && version !== this.version()?.version) {

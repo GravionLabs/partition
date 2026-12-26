@@ -68,6 +68,9 @@ var demoPages = []demoPage{
 	{"flows", "/flows", `document.querySelector('app-flows-page a') !== null`, false},
 	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
 	{"flowPage", "/flows/default/1", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
+	// The properties of a step and of a transition, in the panel.
+	{"flowPage", "/flows/default?step=review", `document.querySelector('app-flow-page [data-part="step"] [data-part="out"] a') !== null`, false},
+	{"flowPage", "/flows/default?from=*&to=handover", `document.querySelector('app-flow-page [data-part="transition"]') !== null`, false},
 	{"dashboard", "/dashboard", `document.querySelector('app-dashboard-page canvas') !== null && document.querySelector('app-dashboard-page table') !== null`, false},
 	{"settingsPages", "/settings", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/repositories", `document.querySelector('app-repository-table [data-repo]') !== null`, false},
@@ -264,6 +267,65 @@ func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
 				t.Errorf("%s, %s: %v %v", path, cells, got, err)
 			}
 		}
+	}
+}
+
+// The graph of a flow takes what the header and the controls leave of the
+// window, and the panel on its right scrolls by itself. Narrower than 640 px the
+// panel stands below the graph, and the page scrolls.
+func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	page := demoPage{path: "/flows/default", ready: `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null
+		&& document.querySelector('app-flow-panel [data-part="steps"] li') !== null`}
+	b.open(page, "light")
+	b.Eval(`window.box = (s) => document.querySelector(s).getBoundingClientRect();
+		window.main = () => document.querySelector('.layout-main');
+		window.filled = () => {
+			const main = window.main();
+			const left = main.getBoundingClientRect().bottom - window.box('app-flow-page .graph').bottom;
+			return main.scrollHeight <= main.clientHeight && left >= 0
+				&& left <= parseFloat(getComputedStyle(main).paddingBottom) + 2
+				&& window.box('app-flow-page .graph').height >= 320;
+		};
+		// Every step is drawn within the graph.
+		window.fitted = () => [...document.querySelectorAll('app-flow-page hx-flow [data-node-id]')].every((n) => {
+			const node = n.getBoundingClientRect();
+			const graph = window.box('app-flow-page hx-flow');
+			return node.left >= graph.left - 1 && node.right <= graph.right + 1;
+		})`)
+	b.Until("the graph to the end of the window", `window.filled()`, 5*time.Second)
+	b.Expect("the panel is on the right", `window.box('#flow-panel').left >= window.box('app-flow-page .graph').right
+		&& window.box('#flow-panel').height <= window.box('app-flow-page .graph').height + 1`)
+	b.Expect("the panel scrolls by itself", `(() => {
+		const panel = document.querySelector('#flow-panel');
+		panel.scrollTop = 1e6;
+		return panel.scrollTop > 0 && window.main().scrollTop === 0;
+	})()`)
+	b.Screenshot("flow-page.png")
+
+	// Without the panel the graph has the width, and is fitted to it.
+	b.Eval(`window.before = window.box('app-flow-page .graph').width;
+		document.querySelector('[aria-controls="flow-panel"]').click()`)
+	b.Until("the wider graph", `window.box('app-flow-page .graph').width > window.before + 200 && window.filled() && window.fitted()`, 5*time.Second)
+	b.Eval(`document.querySelector('[aria-controls="flow-panel"]').click()`)
+	b.Until("the graph fitted beside the panel", `window.box('app-flow-page .graph').width === window.before && window.fitted()`, 5*time.Second)
+
+	for _, width := range []int{639, 400} {
+		b.viewport(width)
+		b.open(page, "light")
+		b.Eval(`window.box = (s) => document.querySelector(s).getBoundingClientRect()`)
+		b.Until(fmt.Sprintf("the panel below the graph at %d px", width), `(() => {
+			const main = document.querySelector('.layout-main');
+			const panel = document.querySelector('#flow-panel');
+			return window.box('#flow-panel').top >= window.box('app-flow-page .graph').bottom
+				&& window.box('app-flow-page .graph').height >= 320
+				&& panel.scrollHeight <= panel.clientHeight + 1
+				&& Math.max(main.scrollHeight - main.clientHeight, document.documentElement.scrollHeight - innerHeight) > 100
+				&& document.documentElement.scrollWidth <= innerWidth && main.scrollWidth <= main.clientWidth
+				&& [...document.querySelectorAll('app-flow-panel *')].every((n) => n.getBoundingClientRect().right <= innerWidth + 0.5);
+		})()`, 5*time.Second)
+		b.Screenshot(fmt.Sprintf("flow-page-%d.png", width))
 	}
 }
 

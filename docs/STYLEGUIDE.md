@@ -200,6 +200,15 @@ The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a 
 - A table with pages is at most as high as the window: its rows scroll within it, between its headings and its page buttons. On a narrow page, where a row is a block, the page scrolls.
 - An AG Grid takes the height the window leaves it, and at least 24rem: its rows scroll within it.
 
+## A page with a panel
+
+A drawing with properties, such as the page of a flow, has the drawing on the left and a panel on its right, docked with a border. Helix has no such panel for a page: it is an `aside` of the page.
+
+- The drawing takes the height that is left of the window, at least 20rem; the panel scrolls by itself and gives the page no height.
+- A button beside the controls of the drawing closes and opens the panel (`aria-expanded`), and the drawing is fitted to its new width.
+- The panel shows lists (`hx-list`) or the properties of one row. What is open is in the address. The focus goes to the heading of the properties, and back to the row, which is marked.
+- Below 640 px the panel stands below the drawing, and the page scrolls.
+
 ## A page at 400 px
 
 - Nothing scrolls sideways, the page or a table in it. Below 640 px the board is one list per step instead of its columns.
