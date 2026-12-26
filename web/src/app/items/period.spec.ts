@@ -138,7 +138,7 @@ describe('the items of a period', () => {
     }
   });
 
-  it.each(['Accepted to merged', 'Sessions', 'Known cost', 'Review rounds'])(
+  it.each(['Lead time', 'Sessions', 'Known cost', 'Review rounds'])(
     'sorts by %s, both ways, with what is missing last',
     async (title) => {
       const figures = (number: number, value: number | null) =>
@@ -155,7 +155,7 @@ describe('the items of a period', () => {
       await render(path());
       const numbers = () => shown().map((key) => Number(key.split('#')[1]));
       // Sessions and rounds have no missing value: an item without any has 0.
-      const missing = title === 'Accepted to merged' || title === 'Known cost';
+      const missing = title === 'Lead time' || title === 'Known cost';
 
       header(title).click();
       await settle();
