@@ -210,7 +210,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		const page = document.querySelector('app-board');
 		const main = document.querySelector('.layout-main');
 		return !page.querySelector('.board')
-			&& [...page.querySelectorAll('ul')].map((ul) => ul.getAttribute('aria-label')).join() === 'implement,handover'
+			&& [...page.querySelectorAll('hx-list')].map((list) => list.getAttribute('aria-label')).join() === 'implement,handover'
 			&& document.documentElement.scrollWidth <= innerWidth && main.scrollWidth <= main.clientWidth
 			&& [page, ...page.querySelectorAll('*')].every((n) => !['auto', 'scroll'].includes(getComputedStyle(n).overflowX) || n.scrollWidth <= n.clientWidth)
 			&& [...page.querySelectorAll('li, h2, select')].every((n) => n.getBoundingClientRect().right <= innerWidth + 0.5);
@@ -221,10 +221,12 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		b.Until(fmt.Sprintf("the board at %d px", width), `innerWidth === `+strconv.Itoa(width)+` && document.querySelectorAll('app-board li').length === 200`, 30*time.Second)
 		b.Expect(fmt.Sprintf("one list per step at %d px", width), lists)
 	}
-	// Tab goes from a card to its link to GitHub and on to the next card.
+	// The arrows go from a card to its link to GitHub, back and on to the next card.
 	b.Eval(`document.querySelector('app-board a[data-key="` + repo + `#2"]').focus()`)
-	tab()
-	tab()
+	b.Press("ArrowRight", 39)
+	b.Expect("the keyboard reaches the link to GitHub", `document.activeElement.matches('app-board li > a.github')`)
+	b.Press("ArrowLeft", 37)
+	b.Press("ArrowDown", 40)
 	b.Expect("the keyboard reaches the next card", `document.activeElement.matches('app-board li:nth-child(2) > a')`)
 	widen(640)
 	b.Until("the columns at 640 px", `document.querySelector('app-board .board') !== null`, 5*time.Second)

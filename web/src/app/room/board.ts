@@ -11,10 +11,13 @@ import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import { map } from "rxjs";
 import {
+  HxButton,
   HxCard,
   HxEmptyState,
   HxList,
+  HxListItem,
   HxListRow,
+  HxListRowAction,
   HxPageHeader,
   HxTag,
 } from "@gravionlabs/helix-ui";
@@ -23,12 +26,12 @@ import { StateStore } from "../data/state.store";
 import { number } from "./format";
 import { Ago } from "./ago";
 import { FilterSelect } from "./filter-select";
-import { GitHubLink } from "./github-link";
+import { githubName } from "./github-link";
 import { KeepFocus } from "./keep-focus";
 import { PriorityMark } from "./priority-mark";
 import { injectNow, injectRepoFilter } from "./page";
 import { RepoFilter } from "./repo-filter";
-import { board, type Grouping, lanes, stepLists } from "./view";
+import { board, type Grouping, issue, lanes, stepLists } from "./view";
 
 /** Below this width the board is one list per step. */
 export const narrowBelow = "(width < 640px)";
@@ -43,11 +46,13 @@ export const narrowBelow = "(width < 640px)";
   imports: [
     Ago,
     FilterSelect,
-    GitHubLink,
+    HxButton,
     HxCard,
     HxEmptyState,
     HxList,
+    HxListItem,
     HxListRow,
+    HxListRowAction,
     HxPageHeader,
     HxTag,
     KeepFocus,
@@ -151,15 +156,13 @@ export const narrowBelow = "(width < 640px)";
       border-top: 1px solid var(--h-content-border-color);
     }
     li {
-      display: flex;
       align-items: flex-start;
     }
-    li > a {
-      flex: 1;
+    a.hx-list-row {
       --h-list-row-padding-x: var(--h-space-1);
     }
-    app-github-link {
-      padding-top: var(--h-space-2);
+    .github {
+      margin-top: var(--h-space-2);
     }
     /* A title wraps and is not cut off. */
     .hx-list-row-label {
@@ -308,7 +311,7 @@ export const narrowBelow = "(width < 640px)";
       <hx-list [attr.aria-label]="label">
       <ul>
         @for (card of cell.cards; track card.row.id) {
-          <li>
+          <li hxListItem>
             <a
               hx-list-row
               [routerLink]="card.row.route"
@@ -342,7 +345,21 @@ export const narrowBelow = "(width < 640px)";
                 }
               </span>
             </a>
-            <app-github-link [repo]="card.row.repo" [number]="card.row.number" />
+            <a
+              class="github"
+              hx-button
+              hxListRowAction
+              iconOnly
+              variant="text"
+              size="small"
+              target="_blank"
+              rel="noopener noreferrer"
+              [href]="issue(card.row.repo, card.row.number)"
+              [title]="githubName(card.row.repo, card.row.number)"
+              [attr.aria-label]="githubName(card.row.repo, card.row.number)"
+              [attr.data-key]="card.row.key + ' github'"
+              ><i class="pi pi-external-link" aria-hidden="true"></i
+            ></a>
           </li>
         }
       </ul>
@@ -352,6 +369,8 @@ export const narrowBelow = "(width < 640px)";
 })
 export class Board {
   protected readonly number = number;
+  protected readonly issue = issue;
+  protected readonly githubName = githubName;
   private readonly store = inject(StateStore);
   private readonly router = inject(Router);
   private readonly flows = injectFlows();

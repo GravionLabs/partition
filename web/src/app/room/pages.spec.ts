@@ -287,6 +287,16 @@ describe('Board', () => {
     // A cell without a card keeps its place and is no card.
     expect(element.querySelector('app-board div.cell.empty')).not.toBeNull();
     expect(element.querySelector('app-board .lane-name hx-empty-state')).not.toBeNull();
+
+    // The link to GitHub is the action of its row: ArrowRight reaches it, Tab does not.
+    const row = cards[0].querySelector<HTMLAnchorElement>('a.hx-list-row')!;
+    const github = cards[0].querySelector<HTMLAnchorElement>('a.hx-list-row-action')!;
+    expect(github.tabIndex).toBe(-1);
+    row.focus();
+    row.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', keyCode: 39, bubbles: true }),
+    );
+    expect(document.activeElement).toBe(github);
   });
 
   it('says that there is no open item', async () => {

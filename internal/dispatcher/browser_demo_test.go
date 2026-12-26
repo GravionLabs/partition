@@ -464,6 +464,21 @@ func TestEveryControlIsReachedWithTheKeyboard(t *testing.T) {
 						}
 					}
 				}
+				// The action of a row of a list, such as a link to GitHub, is reached from its row.
+				if _, err := b.Evaluate(fmt.Sprintf(`window.kb.enter(%d)`, group)); err != nil {
+					t.Fatal(err)
+				}
+				for range int(n) {
+					for _, arrow := range []struct {
+						key  string
+						code int
+					}{{"ArrowRight", 39}, {"ArrowLeft", 37}, {"ArrowDown", 40}} {
+						b.Press(arrow.key, arrow.code)
+						if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
 			}
 			value, err := b.Evaluate(`window.kb.result()`)
 			if err != nil {
