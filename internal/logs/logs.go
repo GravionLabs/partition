@@ -1,5 +1,5 @@
 // Package logs sends the log lines of a command to the log viewer (Seq,
-// docs/running.md) beside the terminal. It sends CLEF, one JSON object per
+// docs/logs.md) beside the terminal. It sends CLEF, one JSON object per
 // line, over HTTPS in batches from a bounded buffer. It never blocks a caller:
 // a line the viewer does not take is dropped, and the number of dropped lines
 // is logged in the terminal.

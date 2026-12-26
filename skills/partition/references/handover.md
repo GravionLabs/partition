@@ -28,7 +28,7 @@ The full list of causes is in [the flows](https://github.com/GravionLabs/partiti
 
 ## 3. Give it back
 
-On the machine of the dispatcher ([give an item back](https://github.com/GravionLabs/partition/blob/main/docs/running.md#give-a-handed-over-item-back)):
+On the machine of the dispatcher ([give an item back](https://github.com/GravionLabs/partition/blob/main/docs/items.md#give-a-handed-over-item-back)):
 
 ```sh
 partition item resume <user> <owner/repo#n>
@@ -42,13 +42,13 @@ Nothing has to be given back after a merge by the person or after closing the is
 
 ## Related
 
-To stop the delivery of an item in work and hand it to the person ([take over](https://github.com/GravionLabs/partition/blob/main/docs/running.md#take-an-item-over)); uncommitted changes of a running session are lost:
+To stop the delivery of an item in work and hand it to the person ([take over](https://github.com/GravionLabs/partition/blob/main/docs/items.md#take-an-item-over)); uncommitted changes of a running session are lost:
 
 ```sh
 partition item take <user> <owner/repo#n>
 ```
 
-A merge that turned out wrong is [taken back](https://github.com/GravionLabs/partition/blob/main/docs/running.md#take-a-merge-back):
+A merge that turned out wrong is [taken back](https://github.com/GravionLabs/partition/blob/main/docs/items.md#take-a-merge-back):
 
 ```sh
 partition item revert --reason <text> <owner/repo#n>

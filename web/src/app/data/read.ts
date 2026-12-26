@@ -54,7 +54,7 @@ export interface ReadKept {
   ended?: 'merged' | 'closed';
 }
 
-/** The priority of an issue (docs/running.md). */
+/** The priority of an issue (docs/queue.md). */
 export type Priority = 'high' | 'normal' | 'low';
 
 export interface ReadItem {

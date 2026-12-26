@@ -14,7 +14,7 @@ With the [write tools](../SKILL.md#mcp-tools) a signed-in person's agent can do 
 
 ## Slots of a worker
 
-For now ([limit the slots](https://github.com/GravionLabs/partition/blob/main/docs/running.md#limit-the-slots-of-a-worker)): a number from 0 to the maximum of the worker. Running sessions go on.
+For now ([limit the slots](https://github.com/GravionLabs/partition/blob/main/docs/queue.md#limit-the-slots-of-a-worker)): a number from 0 to the maximum of the worker. Running sessions go on.
 
 ```sh
 partition slots <user> <worker> <n>
@@ -45,7 +45,7 @@ partition settings worker <user> <worker> --clear --by <user>
 
 ## Pause
 
-Nothing new starts and nothing is merged, or with `--new-items` only no new item starts; running sessions end ([pause](https://github.com/GravionLabs/partition/blob/main/docs/running.md#pause)). It holds until its unpause, also over a restart.
+Nothing new starts and nothing is merged, or with `--new-items` only no new item starts; running sessions end ([pause](https://github.com/GravionLabs/partition/blob/main/docs/queue.md#pause)). It holds until its unpause, also over a restart.
 
 ```sh
 partition pause --reason <text>
@@ -59,7 +59,7 @@ Before an unpause, read who paused and why (`state` or `partition status`). The 
 
 ## Priority of an issue
 
-It changes the order of the queue only ([priority of an issue](https://github.com/GravionLabs/partition/blob/main/docs/running.md#priority-of-an-issue)). The list without arguments only reads.
+It changes the order of the queue only ([priority of an issue](https://github.com/GravionLabs/partition/blob/main/docs/queue.md#priority-of-an-issue)). The list without arguments only reads.
 
 ```sh
 partition priority
@@ -70,7 +70,7 @@ partition priority <owner/repo#n> low
 
 ## Daily cost limit
 
-No new session starts once the known cost of the day has reached it ([daily cost limit](https://github.com/GravionLabs/partition/blob/main/docs/running.md#daily-cost-limit)).
+No new session starts once the known cost of the day has reached it ([daily cost limit](https://github.com/GravionLabs/partition/blob/main/docs/queue.md#daily-cost-limit)).
 
 ```sh
 partition settings cost-limit <usd> --time-zone <zone> --by <user>

@@ -106,7 +106,7 @@ _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
 ### Idle instance
 
-The instance is idle when nothing runs although a worker has a free slot, because all that is released waits for a person or for a blocker ([running.md](docs/running.md#idle-instance)).
+The instance is idle when nothing runs although a worker has a free slot, because all that is released waits for a person or for a blocker ([watching.md](docs/watching.md#idle-instance)).
 
 Names: command line "Idle since" in `partition status`; protocol `idle` of the state, the events `instance.idle_started` and `instance.idle_ended`, the reason `idle`; labels none; web app "Idle".
 

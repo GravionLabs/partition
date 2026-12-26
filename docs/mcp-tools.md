@@ -1,6 +1,6 @@
 # MCP tools
 
-The tools of [`partition mcp`](running.md#ask-from-a-coding-agent), the server of the Model Context Protocol for a coding agent. A tool that reads asks the [read side](read.md) with a read token. The tools that write exist only with `--write`: they call the [web listener](endpoints.md#web-listener) as the signed-in person, with that person's rights, and answer what was before and after. A test compares this page with the registered tools.
+The tools of [`partition mcp`](watching.md#ask-from-a-coding-agent), the server of the Model Context Protocol for a coding agent. A tool that reads asks the [read side](read.md) with a read token. The tools that write exist only with `--write`: they call the [web listener](endpoints.md#web-listener) as the signed-in person, with that person's rights, and answer what was before and after. A test compares this page with the registered tools.
 
 The other references: [endpoints](endpoints.md) and [events](events.md).
 

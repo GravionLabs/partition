@@ -23,16 +23,16 @@ Every command: [commands.md](https://github.com/GravionLabs/partition/blob/main/
 
 ## MCP tools
 
-`partition mcp` is the `partition` MCP server ([setup](https://github.com/GravionLabs/partition/blob/main/docs/running.md#ask-from-a-coding-agent)).
+`partition mcp` is the `partition` MCP server ([setup](https://github.com/GravionLabs/partition/blob/main/docs/watching.md#ask-from-a-coding-agent)).
 
 - **Read tools**, they change nothing: `state`, `item`, `workers`, `figures`.
 - **Write tools**, each changes the running operation: `pause`, `unpause`, `set_slots`, `give_back`, `set_cost_limit`, `set_schedule`.
 
-The server has the write tools only when it was started with `--write` and a person is signed in. They act with that person's roles, and the dispatcher refuses what these do not allow ([what each tool takes and needs](https://github.com/GravionLabs/partition/blob/main/docs/running.md#let-the-agent-change-something)).
+The server has the write tools only when it was started with `--write` and a person is signed in. They act with that person's roles, and the dispatcher refuses what these do not allow ([what each tool takes and needs](https://github.com/GravionLabs/partition/blob/main/docs/watching.md#let-the-agent-change-something)).
 
 The person sets this up, not you:
 
-1. Once, they sign in ([what this needs](https://github.com/GravionLabs/partition/blob/main/docs/running.md#sign-in-at-the-command-line)) with `partition login --web <url> --ca-file <file>`, open the address it prints in a browser and enter the code. With `--login-file <file>` the sign-in is kept elsewhere.
+1. Once, they sign in ([what this needs](https://github.com/GravionLabs/partition/blob/main/docs/watching.md#sign-in-at-the-command-line)) with `partition login --web <url> --ca-file <file>`, open the address it prints in a browser and enter the code. With `--login-file <file>` the sign-in is kept elsewhere.
 2. They add the server with `--write` added to its arguments, and with the same `--login-file <file>` if they used one. A server that is running without a sign-in is started again.
 
 `partition logout` ends the sign-in. Never open, print or copy its file. When a tool says the sign-in has ended, ask the person to run `partition login` again.
