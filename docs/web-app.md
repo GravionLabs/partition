@@ -279,13 +279,22 @@ The same [in the dark theme](https://gravionlabs.github.io/partition/pictures/in
 
 A flow opens at `/flows/<name>` in its latest version; `/flows/<name>/<version>` is one version, and both addresses can be linked to. **Version** chooses another. The page shows:
 
-- the diagram of the version: the steps of the normal way and those a policy may switch off, which are marked **optional**, with their ways; **Draw all disturbances** adds every other step and way;
-- the steps as text, with their kind and roles, and **A policy may switch it off** where that is so, and the transitions with their causes, the disturbances folded away under **Disturbances**;
+- the diagram of the version: the steps of the normal way and those a policy may switch off, which are marked **optional**, with their ways; **Draw all disturbances** adds every other step and way. The diagram fills what the header and the controls leave of the window, and the page does not scroll; in a low window it keeps a height of 20rem, and the page scrolls;
+- a panel on its right, which scrolls by itself. **Hide panel** closes it and **Show panel** opens it, and the diagram is fitted to the new width. In a window narrower than 640 px it stands below the diagram, and the page scrolls.
+
+The panel has three lists:
+
+- **Steps**, each with its kind and roles, and **A policy may switch it off** where that is so;
+- **Transitions** with their causes, the disturbances folded away under **Disturbances**;
 - the [routes](configuration.md#repositories-and-labels) that lead to the flow, of the repositories you may see: repository or label, policy, the version new items start on, the steps switched off and the additional gates. No route leads to a task flow or to the flow of a release.
+
+A step of the diagram (click, Enter or space) or a row of **Steps** opens the properties of the step in the panel: its name, kind and roles, whether a policy may switch it off, and its ways in and out with their causes. A row of **Transitions**, or a way of a step, opens the properties of the transition: from, to, each cause and whether it is a disturbance. **Back to the lists** marks the row of what was open and gives it the focus.
+
+What is open is in the address, `?step=<name>` or `?from=<name>&to=<name>` (`from=*` is the way from every step), so a link opens it and the back button of the browser goes back. It stays when you choose another version; a step or transition the version does not have shows the lists. A version that does not exist has no diagram, and the routes stand below the message.
 
 The pages show only. Flows are changed in [`partition.yaml`](configuration.md), and the pages say so and link to its documentation.
 
-![The flow default of the demo: its diagram with the optional steps marked, its steps and transitions as text, and the routes to it.](https://gravionlabs.github.io/partition/pictures/flows-light.png)
+![The flow default of the demo: its diagram with the optional steps marked, and on its right the panel with the lists of steps, transitions and routes.](https://gravionlabs.github.io/partition/pictures/flows-light.png)
 
 ### The page of an item
 
