@@ -164,6 +164,11 @@ type TaskState struct {
 	// Reason says why the task failed.
 	Reason       string
 	SessionsUsed int
+	// OvertakenBy, DismissedBy and Settled are of a failed task only, see
+	// readSettledTx.
+	OvertakenBy int
+	DismissedBy string
+	Settled     string
 	// Budget is that of the policy of the task; zero before it has one.
 	Budget      int
 	FlowName    string
@@ -830,6 +835,9 @@ func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users
 		byNumber[tasks[i].Ref.Number] = &tasks[i]
 	}
 
+	if err := readSettledTx(ctx, tx, byNumber); err != nil {
+		return nil, err
+	}
 	if err := readWrittenTx(ctx, tx, byNumber); err != nil {
 		return nil, err
 	}

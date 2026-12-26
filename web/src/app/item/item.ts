@@ -310,12 +310,11 @@ const address = /^(job|event)-\d+$/;
   `,
   template: `
     @if (history.status() === "none") {
-      <hx-page-header title="No such item" [breadcrumb]="trail()" />
+      <hx-page-header title="No such item" />
       <p>There is no item at this address, or you may not see it.</p>
     } @else {
       <hx-page-header
         [title]="item()?.title || '#' + ref().number"
-        [breadcrumb]="trail()"
       >
         <!--
           The one place for the actions of the item: a later one, such as the approval of #384, is
@@ -496,7 +495,7 @@ const address = /^(job|event)-\d+$/;
           } @else if (!entries().length) {
             <p>Nothing happened yet.</p>
           }
-          @for (group of days(); track group.day) {
+          @for (group of days(); track group.key) {
             <h3>{{ group.day }}</h3>
             <ol class="timeline">
               @for (entry of group.entries; track entry.id) {
@@ -780,13 +779,12 @@ export class ItemPage {
     }
     return this.item()?.pull ? "pull" : "issue";
   });
-  /** The way back to the page the person came from, then the item itself. */
+  /** The breadcrumb: the way back to the page the person came from, then the item itself. */
   protected readonly trail = computed<HxMenuItem[]>(() => {
     const { repo, number } = this.ref();
     return [
       untracked(() => this.back(`/items/${repo}/${number}`)),
-      // Without a title the number names the page, and is not said a second time.
-      ...(this.item()?.title ? [{ label: `#${number}` }] : []),
+      { label: `#${number}` },
     ];
   });
   protected readonly entries = computed(() =>
@@ -794,17 +792,19 @@ export class ItemPage {
   );
   /** The entries under the day they happened on, the newest first. */
   protected readonly days = computed(() => {
-    const days = new Map<string, Entry[]>();
+    const days = new Map<string, { day: string; entries: Entry[] }>();
     for (const entry of this.entries()) {
-      const name = day(Date.parse(entry.time));
-      const entries = days.get(name);
-      if (entries) {
-        entries.push(entry);
+      const time = Date.parse(entry.time);
+      // Not the heading: it changes with the region, and a day drawn anew closes what is open.
+      const key = new Date(time).toDateString();
+      const group = days.get(key);
+      if (group) {
+        group.entries.push(entry);
       } else {
-        days.set(name, [entry]);
+        days.set(key, { day: day(time), entries: [entry] });
       }
     }
-    return [...days].map(([day, entries]) => ({ day, entries }));
+    return [...days].map(([key, group]) => ({ key, ...group }));
   });
   protected readonly bar = computed(() => {
     const item = this.item();
@@ -882,7 +882,11 @@ export class ItemPage {
           : `#${number}${item?.title ? ` ${item.title}` : ""} · ${repo}`,
       );
     });
-    inject(DestroyRef).onDestroy(() => title.named.set(""));
+    effect(() => title.trail.set(this.trail()));
+    inject(DestroyRef).onDestroy(() => {
+      title.named.set("");
+      title.trail.set(null);
+    });
     // Roles may have changed since another page read them.
     this.me.outdate();
     // Also for who is offered no write: the links into the logs come with it.

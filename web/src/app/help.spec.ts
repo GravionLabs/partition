@@ -12,8 +12,11 @@ import { FETCH } from './data/api';
 import { Docs } from './data/docs';
 import { Follower } from './data/follower';
 import { DocLink } from './doc-link';
+import { chooseRegion, region } from './room/region';
 
 const address = 'https://docs.example/p';
+
+afterEach(() => chooseRegion('auto'));
 
 let dispatcher: Dispatcher;
 let session: FakeSession;
@@ -246,7 +249,32 @@ describe('the panel of the name in the top bar', () => {
 
     await open();
 
-    expect(clean(panel())).toBe('Alice Doe Sign out');
+    // No user and no role yet; the choice of the person is there.
+    expect(clean(panel())).toMatch(/^Alice DoeRegional format .* Sign out$/);
+  });
+
+  it('offers each regional format with an example, and applies the choice', async () => {
+    await render('/');
+    await open();
+
+    const radios = () => [...panel()!.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(panel()!.textContent).toContain('Regional format');
+    expect(radios().map((r) => clean(r.closest('label'))!.replace(/\d.*|\$.*/, ''))).toEqual([
+      'Automatic',
+      'Germany',
+      'Switzerland',
+      'France',
+      'United Kingdom',
+      'United States',
+    ]);
+    expect(clean(radios()[1].closest('label'))).toBe('Germany25.12.2026 · 12.345,6 · 3,56 $');
+    expect(radios()[0].checked).toBe(true);
+
+    radios()[1].click();
+    await settle();
+
+    expect(region()).toBe('de-DE');
+    expect(radios()[1].checked).toBe(true);
   });
 
   it('opens with the focus on the name, so that a second Enter does not sign out', async () => {

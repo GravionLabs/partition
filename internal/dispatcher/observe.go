@@ -114,7 +114,8 @@ const (
 // ObserveInput is what the prompt of an observation says at {input}: the report
 // of the period from since to now, the comparison with the period of the same
 // length before it, the handovers with their reasons and the failed sessions,
-// each with the positions of their events, in marked blocks. The session reads
+// each with the positions of their events, and the files with the most
+// conflicts, in marked blocks. The session reads
 // nothing from the database itself.
 func ObserveInput(ctx context.Context, s *store.Store, repo string, since, now time.Time) (string, error) {
 	repo, err := s.CanonicalRepo(ctx, repo)
@@ -170,6 +171,12 @@ func ObserveInput(ctx context.Context, s *store.Store, repo string, since, now t
 			f.Position, f.Item, f.Time.UTC().Format(time.RFC3339), f.Role, what))
 	}
 
+	var conflicting []string
+	for _, f := range current.ConflictFiles {
+		conflicting = append(conflicting, fmt.Sprintf("- %s, %s: sessions %d, items %d",
+			f.Repo, oneLine(f.Path), f.Sessions, f.Items))
+	}
+
 	random := make([]byte, 8)
 	if _, err := rand.Read(random); err != nil {
 		return "", err
@@ -184,6 +191,7 @@ func ObserveInput(ctx context.Context, s *store.Store, repo string, since, now t
 	block("comparison", cut(comparisonText.String(), observeBlock))
 	block("handovers", list(handovers))
 	block("failed-sessions", list(failed))
+	block("conflict-files", list(conflicting))
 	return out.String(), nil
 }
 

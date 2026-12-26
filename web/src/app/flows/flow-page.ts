@@ -95,7 +95,7 @@ function kindWords(step: Step): string {
     }
   `,
   template: `
-    <hx-page-header [title]="name()" [breadcrumb]="trail()" />
+    <hx-page-header [title]="name()" />
     <app-changed-in />
     @if (flows.failed()) {
       <p role="alert">The flows cannot be read.</p>
@@ -232,13 +232,6 @@ export class FlowPage {
   protected readonly name = computed(() => this.params().get('name') ?? '');
   /** The version of the address; null for the latest. */
   protected readonly asked = computed(() => this.params().get('version'));
-  protected readonly trail = computed(() => [
-    {
-      label: 'Flows',
-      routerLink: '/flows',
-      queryParamsHandling: 'preserve' as const,
-    },
-  ]);
   protected readonly entry = computed(() =>
     this.flows.value()?.flows.find((f) => f.name === this.name()),
   );

@@ -208,6 +208,32 @@ describe('SettingsPage', () => {
     expect(text(main())).toContain('Never changed.');
   });
 
+  const breadcrumb = () =>
+    [...element.querySelectorAll('hx-topbar .hx-breadcrumb-link')].slice(1).map((e) => text(e));
+
+  it('names the page at the end of the breadcrumb, and a worker by user and name', async () => {
+    await render(mac);
+    expect(breadcrumb()).toEqual(['Settings', 'alice / mac']);
+
+    for (const [path, name] of [
+      ['all-workers', 'All workers'],
+      ['workers', 'Add a worker'],
+      ['prompts', 'Prompts'],
+      ['repositories', 'Repositories'],
+    ]) {
+      await open(path);
+      expect(breadcrumb(), path).toEqual(['Settings', name]);
+    }
+  });
+
+  it('names no page the person does not have in the breadcrumb', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+
+    await render('workers');
+
+    expect(breadcrumb()).toEqual(['Settings']);
+  });
+
   it('takes who the person is from the one store, and stays when it is forgotten', async () => {
     await render();
 
@@ -2040,11 +2066,11 @@ describe('what applies now and next', () => {
       slots_until: '2026-12-27T21:00:00Z',
     };
     expect(next(starts, [night], 'Europe/Berlin')).toContain(
-      'Next: on 27.12.2026, 21:00:00 in UTC the entry from 22:00 to 06:00 in Europe/Berlin ' +
+      'Next: on 12/27/2026, 09:00:00 PM in UTC the entry from 22:00 to 06:00 in Europe/Berlin ' +
         'applies: 2 slots.',
     );
     expect(next({ ...starts, slots_by: 'by_hand', limit: 1 }, [night], 'Europe/Berlin')).toContain(
-      'the limit ends on 27.12.2026, 21:00:00 in UTC;',
+      'the limit ends on 12/27/2026, 09:00:00 PM in UTC;',
     );
     // One zone under two names needs no name.
     expect(next(starts, [night], 'Etc/UTC')).not.toContain(' in ');
