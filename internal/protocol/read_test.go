@@ -253,6 +253,24 @@ func TestTheDocumentedReachableRepositoriesAreValid(t *testing.T) {
 	}
 }
 
+func TestTheDocumentedRepositoryCheckIsValid(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/read.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(doc), "\n## Check a repository\n")
+	example := regexp.MustCompile("(?ms)^```json\n(.*?)^```$").FindStringSubmatch(section)
+	if !ok || example == nil {
+		t.Fatal("no example of a check")
+	}
+	if err := ValidateRepositoryCheck([]byte(example[1])); err != nil {
+		t.Error(err)
+	}
+	if err := ValidateRepositoryCheck([]byte(strings.Replace(example[1], `"state":"yes"`, `"state":"maybe"`, 1))); err == nil {
+		t.Error("another state is taken")
+	}
+}
+
 func TestTheDocumentedOpenIssuesAreValid(t *testing.T) {
 	doc, err := os.ReadFile("../../docs/read.md")
 	if err != nil {
