@@ -162,6 +162,8 @@ func runsProgram(s setting) bool {
 		return name == "smudge" || name == "clean" || name == "process"
 	case "hook":
 		return name == "command" || name == "event"
+	case "merge":
+		return name == "driver"
 	case "gc":
 		return name == "recentobjectshook"
 	case "include", "includeif":

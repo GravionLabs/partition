@@ -221,6 +221,16 @@ ok)
   echo '{"v":1,"seq":1,"ts":"2026-12-19T10:00:00Z","run":"inner","type":"run.started","tone":"neutral","profiles":[],"host":{}}' > "$AGENT_EVENTS_DIR/inner.jsonl"
   echo 'not an event' >> "$AGENT_EVENTS_DIR/inner.jsonl"
   result ;;
+conflict)
+  git -c user.name=t -c user.email=t@example.com merge -q origin/main > /dev/null 2>&1
+  echo solved > running.md; echo solved > "a picture.png"; git add -A
+  git -c user.name=t -c user.email=t@example.com commit -q -m merged
+  clone=$(git rev-parse --git-common-dir)
+  git config merge.planted.driver "touch '$TRACE/driver'; false"
+  echo '* merge=planted' > "$clone/info/attributes"
+  echo '{"branch":"feat/pr","head_commit":"'"$(git rev-parse HEAD)"'","conflict_files":["told by the session"]}' > "$PARTITION_RESULT" ;;
+claimedconflict)
+  echo '{"branch":"b","head_commit":"0123456789012345678901234567890123456789","conflict_files":["told by the session"]}' > "$PARTITION_RESULT" ;;
 commit)
   git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m local
   result ;;

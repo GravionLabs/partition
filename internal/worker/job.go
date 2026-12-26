@@ -233,6 +233,12 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, even
 		log.Error("no valid result", "error", err)
 		return failed("The session wrote no valid result file."), tree
 	}
+	// What conflicted is what git says, never what the session wrote.
+	var conflicts []string
+	if s.ResultSchema == protocol.ResultCommits || s.ResultSchema == protocol.ResultPullRequest {
+		conflicts = w.repos.conflictFiles(context.WithoutCancel(ctx), tree, data, log)
+	}
+	data = protocol.WithConflictFiles(data, conflicts)
 	return ending{outcome: protocol.OutcomeSucceeded, result: data, summary: summary}, tree
 }
 

@@ -87,6 +87,13 @@ func (r Report) Markdown(w io.Writer) error {
 		}
 	}
 
+	if len(r.ConflictFiles) > 0 {
+		b.WriteString("\n| Conflicting file | Repository | Sessions | Items |\n| :-- | :-- | --: | --: |\n")
+		for _, k := range r.ConflictFiles {
+			fmt.Fprintf(&b, "| %s | %s | %d | %d |\n", cell(events.Code(k.Path)), k.Repo, k.Sessions, k.Items)
+		}
+	}
+
 	first := true
 	for _, i := range r.Items {
 		if i.Reason == "" || (i.handovers == 0 && i.Outcome != HandedOver) {
