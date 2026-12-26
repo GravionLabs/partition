@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -329,6 +331,53 @@ func TestALeaseLostDuringTheGraceKillsTheSession(t *testing.T) {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the session was not killed")
+	}
+}
+
+// TestCommandInAGroupOfItsOwn is no test: the fake harness runs the test
+// binary to start a command in a process group of its own.
+func TestCommandInAGroupOfItsOwn(t *testing.T) {
+	command := os.Getenv("OWN_GROUP_COMMAND")
+	if command == "" {
+		t.Skip("run by the fake harness")
+	}
+	if err := syscall.Setpgid(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Fatal(syscall.Exec("/bin/sh", []string{"sh", "-c", command}, os.Environ()))
+}
+
+// A command the harness runs in a process group of its own, as Claude Code
+// does, ends with the lost lease too: it pushes nothing later.
+func TestALostLeaseKillsTheCommandsOfTheHarness(t *testing.T) {
+	f := newFixture(t)
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.trace, "binary"), []byte(binary), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.run(job("pushaway"))
+	}()
+	waitFor(t, "session", func() bool { return exists(filepath.Join(f.trace, "started")) })
+	command, err := strconv.Atoi(f.traced("away"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = signalGroup(command, syscall.SIGKILL) })
+	f.dispatcher.snapshot(func() { f.dispatcher.lose = true })
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the session was not stopped")
+	}
+	waitFor(t, "end of the command", func() bool { return !alive(command) })
+	if got := git(t, f.origin, "for-each-ref", "refs/heads/feat/new"); got != "" {
+		t.Errorf("pushed after the lease was lost: %s", got)
 	}
 }
 

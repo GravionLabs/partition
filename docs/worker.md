@@ -2,7 +2,7 @@
 
 `partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). You start it by hand on `laptop` and on `server`, or on `server` it [runs as a service](running.md#run-as-services) of your account. Linux and macOS. Terms: [worker](../GLOSSARY.md#worker), [slot](../GLOSSARY.md#slot), [share](../GLOSSARY.md#share), [harness](../GLOSSARY.md#harness), [tier](../GLOSSARY.md#tier).
 
-It needs `git`, `gh` (logged in) and `claude` (logged in) on the machine.
+It needs `git`, `gh` (logged in), `claude` (logged in) and `ps` on the machine.
 
 What the worker needs from a coding agent is an [interface](#what-a-harness-has-to-provide). Claude Code is its only implementation beside a scripted one of the tests, so `harnesses[].harness` accepts `claude` and no other name.
 
@@ -327,7 +327,7 @@ The value of a header and a `Bearer` or `Basic` credential may go on in the next
 
 ## Lease
 
-A heartbeat every 30 s; one that is not answered is sent again after 5 s, so a dispatcher that [exchanges itself](running.md#exchange-the-running-dispatcher) is met again in time. A session is kept for 15 minutes while its heartbeats get no answer, so it survives an outage of the dispatcher ([after a start](protocol.md#leases-and-outages)). On `lease_lost`, or after those 15 minutes, the session's process group gets SIGKILL at once, so that it pushes nothing after that, and nothing more is sent under the lease. What it had pushed stays on the branch, and the session that takes the job over fetches and goes on from there; what it had not pushed is kept on this machine only as [unpushed commits](#kept-branches).
+A heartbeat every 30 s; one that is not answered is sent again after 5 s, so a dispatcher that [exchanges itself](running.md#exchange-the-running-dispatcher) is met again in time. A session is kept for 15 minutes while its heartbeats get no answer, so it survives an outage of the dispatcher ([after a start](protocol.md#leases-and-outages)). On `lease_lost`, or after those 15 minutes, the session's process group gets SIGKILL at once, and so does every process the session started, also one in a process group of its own, as Claude Code runs each command: so it pushes nothing after that. Nothing more is sent under the lease. A process whose parent had ended before, in a group no other process of the session is in, is not found. What it had pushed stays on the branch, and the session that takes the job over fetches and goes on from there; what it had not pushed is kept on this machine only as [unpushed commits](#kept-branches).
 
 When only the network of this machine is gone, the dispatcher goes on and gives the job to another worker after the lease time of 2 minutes: both sessions can then work on the item for up to 15 minutes. The fencing token refuses the result of the older one.
 

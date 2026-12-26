@@ -149,8 +149,9 @@ func (h harnessRun) command() *exec.Cmd {
 	return cmd
 }
 
-// stop ends the process group of a running harness and returns what waiting
-// for it gave.
+// stop ends a running harness and returns what waiting for it gave. Its
+// process group gets SIGTERM; then, or at once when the lease is lost, it and
+// all it started get SIGKILL.
 func (h harnessRun) stop(pid int, done <-chan error) error {
 	select {
 	case <-h.lost:
@@ -163,13 +164,14 @@ func (h harnessRun) stop(pid int, done <-chan error) error {
 		case <-time.After(h.killAfter):
 		}
 	}
-	_ = signalGroup(pid, syscall.SIGKILL)
+	killTree(pid)
 	return <-done
 }
 
 // run runs the harness until it ends or ctx does. Then its process group gets
 // SIGTERM, and SIGKILL after killAfter. Once the lease is lost it gets SIGKILL
-// at once: another session may have the job, and this one must push nothing.
+// at once, as do the commands it runs in groups of their own: another session
+// may have the job, and this one must push nothing.
 func (h harnessRun) run(ctx context.Context) harnessEnd {
 	var end harnessEnd
 	session, cmd := h.start()
