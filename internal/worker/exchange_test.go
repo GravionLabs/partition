@@ -53,7 +53,7 @@ func startExchange(t *testing.T, change ...func(*Config)) *exchangeRun {
 			return "2.0.0", nil
 		},
 		// The real one does not return; the test ends the worker instead.
-		Exec: func(ctx context.Context) error {
+		Exec: func(ctx context.Context, _ []string) error {
 			r.execs.Add(1)
 			stop()
 			return ctx.Err()

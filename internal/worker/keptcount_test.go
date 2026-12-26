@@ -264,7 +264,7 @@ func TestTheExchangeEndsTheCountFirstAndAFailedOneCountsAgain(t *testing.T) {
 		Requests: requests,
 		Check:    func(context.Context) (string, error) { return "2.0.0", nil },
 		// It does not exchange: the worker goes on.
-		Exec: func(context.Context) error {
+		Exec: func(context.Context, []string) error {
 			atExec.Add(counting.Load())
 			execs.Add(1)
 			return errors.New("not exchanged")

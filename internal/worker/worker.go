@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/logs"
@@ -35,6 +37,10 @@ type Options struct {
 	// Exchange lets the worker exchange itself for the installed binary; the
 	// zero value does not.
 	Exchange Exchange
+	// Helps is the worker this one is the helper of, see Inherited.
+	Helps *Peer
+	// From is what the version before handed over, see Inherited.
+	From *Handover
 }
 
 // Exchange is how a worker goes on as the installed binary.
@@ -43,10 +49,15 @@ type Exchange struct {
 	Requests <-chan os.Signal
 	// Check tries the installed binary and returns its version.
 	Check func(context.Context) (string, error)
-	// Exec replaces the process. It returns only when it did not.
-	Exec func(context.Context) error
-	// Waiting, when set, gets the number of sessions the exchange waits for.
-	Waiting func(sessions int)
+	// Start, when set, starts the installed binary as a helper, see
+	// StartHelper, which pulls jobs while this worker ends its sessions.
+	Start func() (*Peer, error)
+	// Exec replaces the process, with env added to its environment. It returns
+	// only when it did not.
+	Exec func(ctx context.Context, env []string) error
+	// Waiting, when set, gets the number of sessions the exchange waits for and
+	// the version that takes new jobs meanwhile, empty when none does.
+	Waiting func(sessions int, newWork string)
 	// Failed, when set, gets why the worker goes on as before.
 	Failed func(error)
 }
@@ -72,6 +83,8 @@ type timing struct {
 	// recount is how often the kept worktrees are counted without a cleanup, so
 	// that one a person removed leaves the report; 0 is never.
 	recount time.Duration
+	// helperStart is how long a helper has to register.
+	helperStart time.Duration
 }
 
 var defaultTiming = timing{
@@ -83,6 +96,7 @@ var defaultTiming = timing{
 	quota:        5 * time.Minute,
 	quotaTimeout: 5 * time.Second,
 	recount:      15 * time.Minute,
+	helperStart:  30 * time.Second,
 }
 
 // Worker pulls and runs jobs.
@@ -111,6 +125,13 @@ type Worker struct {
 	// before it marks the account and reports, so no pull that still calls the
 	// account available can take the job its result frees.
 	pulling sync.Mutex
+	helps   *Peer
+	from    *Handover
+	// peer is the other process of an exchange; shareMu guards sessionCounts,
+	// which it is told.
+	peer          atomic.Pointer[Peer]
+	shareMu       sync.Mutex
+	sessionCounts map[string]int
 	// ignored logs once that the dispatcher does not filter by repository.
 	ignored sync.Once
 	timing  timing
@@ -131,6 +152,7 @@ func New(opts Options) (*Worker, error) {
 	return &Worker{
 		config: opts.Config, version: opts.Version, client: c, log: log, timing: defaultTiming,
 		registered: opts.Registered, exchange: opts.Exchange, settings: newSettings(),
+		helps: opts.Helps, from: opts.From,
 		kept: newKeptReport(), measure: size,
 		agents: codingAgents,
 		runID:  newWorkerRun(), processes: listProcesses, readProcess: readProcess,
@@ -157,16 +179,73 @@ func (w *Worker) harness(name string) (Harness, bool) {
 // It counts its kept worktrees beside all that and registers again when their
 // number or size changed.
 //
-// On a request for the exchange it pulls no more, waits for its sessions, each
-// at most its time limit, tries the installed binary and replaces itself with
-// it. When that fails it pulls jobs again.
+// On a request for the exchange it pulls no more, tries the installed binary,
+// starts it as a helper, which pulls jobs in its place, and waits for its
+// sessions, each at most its time limit. Then the helper pulls no more and the
+// worker replaces itself with the installed binary. Without a helper it only
+// waits; when the installed binary does not pass it pulls jobs again.
+//
+// A helper (Options.Helps) pulls until the worker says so, stops as it says and
+// stops when it is gone.
 func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
+	// other is the helper of this worker, theirs counts the sessions of the
+	// other process.
+	var other *Peer
+	theirs := map[string]int{}
+	// drainAsked and drained are about the helper: it was told to pull no more,
+	// and said that it does not.
+	drainAsked, drained := false, false
+	var fromWorker <-chan note
+	if w.from != nil {
+		w.learn(w.from.state, true)
+		if other = w.from.Helper; other != nil {
+			theirs, drainAsked, drained = w.from.state.Sessions, true, true
+			w.peer.Store(other)
+		}
+	}
+	// Also on a failure or a stop before the loop.
+	defer func() {
+		if other != nil {
+			w.dismiss(other, now)
+		}
+	}()
+	if w.helps != nil {
+		var stop context.CancelFunc
+		ctx, stop = context.WithCancel(ctx)
+		defer stop()
+		// Says the worker that this helper ended.
+		defer w.helps.end()
+		// The first note says what the worker holds, before anything is sent.
+		first, ok := <-w.helps.receive()
+		if !ok || first.State == nil {
+			return errors.New("the worker of this helper is gone")
+		}
+		w.learn(*first.State, true)
+		theirs = first.State.Sessions
+		hurry, both := make(chan struct{}), make(chan struct{})
+		fromWorker = w.follow(ctx, w.helps, stop, hurry)
+		go func(outer <-chan struct{}) {
+			select {
+			case <-outer:
+			case <-hurry:
+			}
+			close(both)
+		}(now)
+		now = both
+	}
 	w.logInherited()
 	if err := w.register(ctx); err != nil {
 		if ctx.Err() != nil {
 			return nil
 		}
+		if w.helps != nil {
+			w.helps.send(note{Kind: noteFailed, Why: err.Error()})
+		}
 		return err
+	}
+	if w.helps != nil {
+		w.peer.Store(w.helps)
+		w.helps.send(note{Kind: noteReady})
 	}
 	if w.registered != nil {
 		if err := w.registered(); err != nil {
@@ -188,16 +267,34 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		w.repos.sweep(sessions, start)
 		w.logLeft(sessions, start, true)
 	})
-	announcing, stopAnnouncing := context.WithCancel(ctx)
-	var announcer sync.WaitGroup
-	announcer.Go(func() { w.announce(announcing, start) })
-	defer func() {
-		stopAnnouncing()
-		announcer.Wait()
-	}()
-	stopCounting := w.startCounting(ctx, swept)
-	defer func() { stopCounting() }()
-
+	// The announcer and the count say what this process knows. They rest while
+	// another one registers in its place.
+	var stopAnnouncing, stopCounting func()
+	speaking := false
+	speak := func() {
+		if speaking {
+			return
+		}
+		speaking = true
+		announcing, stop := context.WithCancel(ctx)
+		var announcer sync.WaitGroup
+		logged := w.inForce().places
+		announcer.Go(func() { w.announce(announcing, logged) })
+		stopAnnouncing = func() {
+			stop()
+			announcer.Wait()
+		}
+		stopCounting = w.startCounting(ctx, swept)
+	}
+	hush := func() {
+		if speaking {
+			speaking = false
+			stopAnnouncing()
+			stopCounting()
+		}
+	}
+	speak()
+	defer hush()
 	// ended takes the sessions that ended. A session never waits there, however
 	// the number of slots changes.
 	ended := &endings{signal: make(chan struct{}, 1)}
@@ -207,32 +304,92 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	// sessions per repository, in lower case, for the shares.
 	perRepo := map[string]int{}
 	var failure error
-	// exchanging is true from the request for the exchange until it failed.
-	exchanging := false
+	// exchanging is true from the request for the exchange until it failed or
+	// the process was replaced; pending is a request that came while the helper
+	// of the exchange before still runs.
+	exchanging, pending := false, false
+	// newWork is the version of the helper that pulls.
+	newWork := ""
 	asked := func() {
-		if !exchanging {
-			exchanging = true
+		switch {
+		case exchanging:
+		case drained && other != nil:
+			if !pending {
+				w.log.Info("exchange asked for, it follows the one that still runs")
+			}
+			pending = true
+			w.waiting(total(theirs), w.version)
+			return
+		default:
+			exchanging, newWork, drainAsked, drained = true, "", false, false
 			w.log.Info("exchange asked for, no more jobs are pulled", "sessions", len(live))
+			if w.exchange.Start == nil {
+				break
+			}
+			version, err := w.exchange.Check(ctx)
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				w.refused(err)
+				exchanging = false
+				return
+			}
+			// Nothing of this version must follow what the helper says.
+			hush()
+			w.publish(perRepo)
+			helper, err := w.startPeer(ctx)
+			if err != nil {
+				if ctx.Err() == nil {
+					w.log.Error("no helper runs, no job is pulled until the sessions ended", "error", err)
+				}
+				speak()
+				// It may have registered.
+				signalOn(w.settings.changed)
+				break
+			}
+			other, newWork = helper, version
+			w.peer.Store(other)
+			w.tell()
+			w.log.Info("the new version takes new jobs", "version", version, "helper", other.PID)
 		}
-		w.waiting(len(live))
+		w.waiting(len(live), newWork)
 	}
 	for failure == nil && ctx.Err() == nil {
 		select {
 		case <-w.exchange.Requests:
 			asked()
+			continue
 		default:
 		}
+		leaving := drainAsked && w.helps != nil
+		if leaving && len(live) == 0 {
+			break
+		}
 		if exchanging && len(live) == 0 && isClosed(swept) {
-			// The binary that follows must not inherit a count that runs.
-			stopCounting()
-			w.replace(ctx)
-			stopCounting = w.startCounting(ctx, swept)
-			exchanging = false
-			continue
+			switch {
+			case other != nil && !drainAsked:
+				// The helper stops pulling before the new main process starts.
+				drainAsked = true
+				other.send(note{Kind: noteDrain})
+				continue
+			case other == nil || drained:
+				// The binary that follows must not inherit a count that runs.
+				hush()
+				w.replace(ctx, Handover{Helper: other, state: w.handedOver(theirs)})
+				speak()
+				signalOn(w.settings.changed)
+				exchanging = false
+				continue
+			}
 		}
 		var wait <-chan time.Time
-		if before := w.inForce(); !exchanging && len(live) < before.slots {
-			job, err := w.pullShared(ctx, before, before.slots-len(live), perRepo)
+		if before := w.inForce(); !exchanging && !leaving && len(live)+total(theirs) < before.slots {
+			counts := maps.Clone(perRepo)
+			for repo, n := range theirs {
+				counts[repo] += n
+			}
+			job, err := w.pullShared(ctx, before, before.slots-len(live)-total(theirs), counts)
 			switch {
 			case hasStatus(err, http.StatusUnauthorized):
 				failure = fmt.Errorf("pull: %w", err)
@@ -249,6 +406,7 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 				id := number
 				one, stop := context.WithCancelCause(sessions)
 				live[id] = session{repo: repo, grace: in.grace, stop: stop}
+				w.publish(perRepo)
 				running.Go(func() {
 					defer ended.add(id)
 					w.runJob(one, *job, in)
@@ -258,8 +416,12 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 			wait = time.After(w.timing.pull)
 		}
 		var cleaned <-chan struct{}
-		if exchanging && len(live) == 0 {
+		if exchanging && len(live) == 0 && !isClosed(swept) {
 			cleaned = swept
+		}
+		var fromHelper <-chan note
+		if other != nil {
+			fromHelper = other.receive()
 		}
 		select {
 		case <-ctx.Done():
@@ -271,8 +433,47 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 				live[id].stop(nil)
 				delete(live, id)
 			}
+			w.publish(perRepo)
 			if exchanging {
-				w.waiting(len(live))
+				w.waiting(len(live), newWork)
+			}
+		case n := <-fromWorker:
+			switch {
+			case n.Kind == noteState && n.State != nil:
+				w.learn(*n.State, false)
+				theirs = n.State.Sessions
+				w.recountKept()
+			case n.Kind == noteDrain:
+				drainAsked = true
+				// The new main process registers from now on.
+				hush()
+				w.log.Info("no more jobs are pulled, the helper ends its sessions", "sessions", len(live))
+				state := w.snapshot()
+				w.helps.send(note{Kind: noteDrained, State: &state})
+			}
+		case n, ok := <-fromHelper:
+			switch {
+			case !ok:
+				w.log.Info("the helper ended", "state", other.end())
+				w.peer.Store(nil)
+				other, theirs, newWork = nil, map[string]int{}, ""
+				w.recountKept()
+				if !speaking {
+					speak()
+					signalOn(w.settings.changed)
+				}
+				if pending {
+					pending, drained = false, false
+					asked()
+				}
+			case n.State != nil:
+				w.learn(*n.State, false)
+				theirs = n.State.Sessions
+				w.recountKept()
+				drained = drained || n.Kind == noteDrained
+				if pending {
+					w.waiting(total(theirs), w.version)
+				}
 			}
 		case <-w.settings.wake:
 		case <-wait:
@@ -280,6 +481,10 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		}
 	}
 
+	if other != nil {
+		// At once, so both stop in the same grace time.
+		other.send(note{Kind: noteStop})
+	}
 	done := make(chan struct{})
 	go func() {
 		running.Wait()
@@ -296,6 +501,17 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	} else {
 		w.log.Info("waiting for the running sessions", "grace", grace)
 	}
+	if other != nil {
+		hurried := make(chan struct{})
+		defer close(hurried)
+		go func(p *Peer) {
+			select {
+			case <-now:
+				p.send(note{Kind: noteNow})
+			case <-hurried:
+			}
+		}(other)
+	}
 	select {
 	case <-done:
 	case <-now:
@@ -304,6 +520,14 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	stopSessions(errShutdown)
 	<-done
 	return failure
+}
+
+// handedOver is what the binary that follows gets; theirs counts the sessions
+// of the helper.
+func (w *Worker) handedOver(theirs map[string]int) shared {
+	state := w.snapshot()
+	state.Sessions = theirs
+	return state
 }
 
 // session is one that runs.
@@ -337,26 +561,36 @@ func (e *endings) take() []int {
 
 // replace exchanges the process for the installed binary. It returns when the
 // worker goes on as it is, or stops.
-func (w *Worker) replace(ctx context.Context) {
+func (w *Worker) replace(ctx context.Context, over Handover) {
 	version, err := w.exchange.Check(ctx)
 	if ctx.Err() != nil {
 		return
 	}
 	if err == nil {
 		w.log.Info("exchanging for the installed binary", "version", version)
-		err = w.exchange.Exec(ctx)
+		var env []string
+		var undo func()
+		env, undo, err = over.environment()
+		if err == nil {
+			err = w.exchange.Exec(ctx, env)
+		}
+		undo()
 	}
 	if err != nil && ctx.Err() == nil {
-		w.log.Error("not exchanged, the worker goes on as before", "version", w.version, "error", err)
-		if w.exchange.Failed != nil {
-			w.exchange.Failed(err)
-		}
+		w.refused(err)
 	}
 }
 
-func (w *Worker) waiting(sessions int) {
+func (w *Worker) refused(err error) {
+	w.log.Error("not exchanged, the worker goes on as before", "version", w.version, "error", err)
+	if w.exchange.Failed != nil {
+		w.exchange.Failed(err)
+	}
+}
+
+func (w *Worker) waiting(sessions int, newWork string) {
 	if w.exchange.Waiting != nil {
-		w.exchange.Waiting(sessions)
+		w.exchange.Waiting(sessions, newWork)
 	}
 }
 

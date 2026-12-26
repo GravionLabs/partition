@@ -268,6 +268,9 @@ func (r *Rollout) wait(ctx context.Context, p *process, asked int64) outcome {
 			if p.state.Sessions == 0 {
 				now = "waiting for the check of the installed binary"
 			}
+			if p.state.NewWork != "" {
+				now += "; partition " + p.state.NewWork + " takes new jobs meanwhile"
+			}
 		case restart.PhaseMigrating:
 			now = "waiting for the backup and the migration"
 		case restart.PhaseExchanging:

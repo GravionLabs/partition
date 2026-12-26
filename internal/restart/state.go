@@ -35,8 +35,11 @@ type State struct {
 	At    int64  `json:"at"`
 	Phase string `json:"phase"`
 	// Sessions are those a worker waits for.
-	Sessions int    `json:"sessions,omitempty"`
-	Why      string `json:"why,omitempty"`
+	Sessions int `json:"sessions,omitempty"`
+	// NewWork is the version that takes new jobs while a worker waits, empty
+	// when none does.
+	NewWork string `json:"new_work,omitempty"`
+	Why     string `json:"why,omitempty"`
 	// Migrations are those an exchange applies or applied; Backup is the
 	// command that ran before and Config the file it is in.
 	Migrations []string `json:"migrations,omitempty"`
