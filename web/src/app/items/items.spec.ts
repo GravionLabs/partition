@@ -312,6 +312,59 @@ describe('the list of items', () => {
     }
   });
 
+  it('keeps widths and order when the window gets narrow and wide again', async () => {
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        // The grid observes elements of its own.
+        observe(target: Element) {
+          if (target.localName === 'app-items-page') {
+            resized = this.callback;
+          }
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      await render('/items');
+      const resize = async (to: number) => {
+        Object.defineProperty(page(), 'clientWidth', { value: to, configurable: true });
+        resized();
+        await settle();
+        await settle();
+      };
+      const header = () => table().querySelector<HTMLElement>('.ag-header-cell[col-id="title"]')!;
+      const columns = () =>
+        [...table().querySelectorAll<HTMLElement>('.ag-header-cell')]
+          .sort((a, b) => parseFloat(a.style.left) - parseFloat(b.style.left))
+          .map((n) => n.getAttribute('col-id'));
+      const button = table().querySelector<HTMLButtonElement>('button[data-sort="title"]')!;
+      for (const [key, more] of [
+        ['ArrowRight', { altKey: true }],
+        ['ArrowRight', { shiftKey: true }],
+      ] as const) {
+        button.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...more }));
+        await settle();
+      }
+      const width = header().style.width;
+      const order = columns();
+      expect(order.slice(0, 3)).toEqual(['number', 'repo', 'title']);
+
+      await resize(800);
+      expect(rowOf('acme/shop#12').querySelector('[col-id="title"]')).toBeNull();
+      await resize(1600);
+
+      expect(rowOf('acme/shop#12').querySelector('[col-id="item"]')).toBeNull();
+      expect(header().style.width).toBe(width);
+      expect(columns()).toEqual(order);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('does not sort when a filter is used', async () => {
     await render('/items');
 

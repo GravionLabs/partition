@@ -121,7 +121,7 @@ function compare(a: unknown, b: unknown): number {
           [theme]="theme"
           [modules]="modules"
           [styleNonce]="nonce"
-          [columnDefs]="columns()"
+          [columnDefs]="columns"
           [defaultColDef]="defaults"
           [rowData]="rows()"
           [getRowId]="rowId"
@@ -234,27 +234,28 @@ export class ItemsPage extends ItemsView {
     // A renderer also shows what is not the value of its column.
     equals: () => false,
   };
-  /** The columns change with the width of the page alone: a new state keeps widths and order. */
-  protected readonly columns = computed<ColDef<ItemEntry>[]>(() => {
-    const columns: ColDef<ItemEntry>[] = sortFields.map((field) => ({
+  /**
+   * The definitions never change, so widths and order stay: new ones would give each column its
+   * `flex` and its place again. The width of the page only shows and hides columns.
+   */
+  protected readonly columns: ColDef<ItemEntry>[] = [
+    ...sortFields.map((field) => ({
       colId: field,
       field,
       comparator: compare,
       ...widths[field],
-      hide: this.narrow(),
-    }));
+    })),
     // Its heading is not shown: the headings stand above the grid.
-    columns.push({
+    {
       colId: blockColumn,
       headerName: 'Item',
       headerComponent: null,
       autoHeaderHeight: false,
       flex: 1,
-      hide: !this.narrow(),
+      initialHide: true,
       sortable: false,
-    });
-    return columns;
-  });
+    },
+  ];
   protected readonly rowId = ({ data }: { data: ItemEntry }) => data.key;
 
   private readonly api = signal<GridApi<ItemEntry> | null>(null);
@@ -271,6 +272,18 @@ export class ItemsPage extends ItemsView {
     effect(() => {
       this.store.state();
       untracked(() => void this.me.read());
+    });
+    // A narrow window shows the block in place of the columns.
+    effect(() => {
+      const api = this.api();
+      const narrow = this.narrow();
+      if (!api || api.isDestroyed()) {
+        return;
+      }
+      untracked(() => {
+        api.setColumnsVisible([...sortFields], !narrow);
+        api.setColumnsVisible([blockColumn], narrow);
+      });
     });
     // The sorting of the address, and other rows are read from the first one on.
     effect(() => {
