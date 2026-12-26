@@ -9,6 +9,10 @@ import { type CanActivateChildFn, type ParamMap, Router } from '@angular/router'
 export interface Choice {
   /** The search. */
   q: string;
+  /** The filters of the columns of numbers: the start of a number, or the count of sessions. */
+  number: string;
+  sessions: string;
+  pull: string;
   step: string;
   user: string;
   priority: '' | 'high' | 'normal' | 'low';
@@ -16,7 +20,7 @@ export interface Choice {
   /** The sorted column; null for the order of the list. */
   sort: SortField | null;
   order: 1 | -1;
-  /** Counted from 1. */
+  /** Counted from 1: the page of 50 rows an old address names; the grid scrolls to it. */
   page: number;
 }
 
@@ -33,7 +37,23 @@ export const sortFields = [
 export type SortField = (typeof sortFields)[number];
 
 /** Every address parameter of this page alone: none is carried to another page. */
-const own = ['q', 'step', 'user', 'priority', 'mine', 'sort', 'dir', 'page', 'since', 'until', 'outcome', 'day'];
+const own = [
+  'q',
+  'number',
+  'sessions',
+  'pull',
+  'step',
+  'user',
+  'priority',
+  'mine',
+  'sort',
+  'dir',
+  'page',
+  'since',
+  'until',
+  'outcome',
+  'day',
+];
 
 export function readChoice(query: ParamMap): Choice {
   // The own items are a choice among the users.
@@ -43,6 +63,9 @@ export function readChoice(query: ParamMap): Choice {
   const page = Number(query.get('page'));
   return {
     q: query.get('q') ?? '',
+    number: query.get('number') ?? '',
+    sessions: query.get('sessions') ?? '',
+    pull: query.get('pull') ?? '',
     step: query.get('step') ?? '',
     user: mine ? '' : (query.get('user') ?? ''),
     priority: priority === 'high' || priority === 'normal' || priority === 'low' ? priority : '',

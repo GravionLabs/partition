@@ -1,7 +1,7 @@
 import type { ReadItem } from '../data/read';
 import type { Choice } from './choice';
 
-/** One item in the table. A column sorts by the property of its name. */
+/** One item in the grid. A column sorts by the property of its name. */
 export interface ItemEntry {
   key: string;
   repo: string;
@@ -69,10 +69,18 @@ export function fitting(
   me: string | undefined,
 ): ItemEntry[] {
   const words = choice.q.toLowerCase().split(/\s+/).filter(Boolean);
+  // `#` and spaces around a number do not count.
+  const digits = (value: string) => value.trim().replace(/^#/, '');
+  const number = digits(choice.number);
+  const pull = digits(choice.pull);
+  const sessions = choice.sessions.trim();
   return entries
     .filter(
       (e) =>
         (!repo || e.repo === repo) &&
+        (!number || String(e.number).startsWith(number)) &&
+        (!pull || (e.pull !== undefined && String(e.pull).startsWith(pull))) &&
+        (!sessions || String(e.sessions) === sessions) &&
         (!choice.step || e.step === choice.step) &&
         (!choice.user || e.user === choice.user) &&
         (!choice.priority || e.priority === choice.priority) &&

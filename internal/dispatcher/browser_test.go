@@ -928,9 +928,11 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 	return e, app, role
 }
 
-// The list of items with 2,000 of them: one page of rows, the time to the first
-// of them in the log, at 400 px without sideways scrolling and under the content
-// security policy of the web listener.
+// The grid of items with 2,000 of them: the rows scroll without pages and only
+// those in sight are built, the time to the first of them is in the log, a new
+// state keeps the place, the focus and the widths, a row opens its item, at 400 px
+// nothing scrolls sideways, and all of it under the content security policy of the
+// web listener.
 func TestTheItemsInABrowser(t *testing.T) {
 	if !web.Built() {
 		t.Skip("the binary holds no web app: npm run build in web/")
@@ -979,39 +981,82 @@ func TestTheItemsInABrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("2,000 items: first row %v ms after the start of the navigation", took)
-	b.Expect("one page of rows", `document.querySelectorAll('app-items-page [data-item]').length === 50`)
-	// The rows scroll within the table, between its headings and its page buttons.
-	b.Eval(`window.inTheTable = () => {
-		const box = (selector) => document.querySelector('app-items-page ' + selector).getBoundingClientRect();
-		const main = document.querySelector('.layout-main');
-		const rows = document.querySelector('app-items-page .hx-data-table-scroll');
-		const panel = main.getBoundingClientRect();
-		return main.scrollHeight <= main.clientHeight && rows.scrollHeight > rows.clientHeight &&
-			rows.scrollWidth <= rows.clientWidth &&
-			Math.abs(box('thead th').top - rows.getBoundingClientRect().top) < 2 &&
-			box('.hx-data-table-paginator').bottom <= panel.bottom;
-	}`)
-	b.Expect("the rows scroll, not the page", `window.inTheTable()`)
-	b.Eval(`document.querySelector('app-items-page .hx-data-table-scroll').scrollTop = 600`)
-	b.Expect("the headings and the page buttons stay", `window.inTheTable() &&
-		document.querySelector('app-items-page .hx-data-table-scroll').scrollTop === 600`)
+	b.Expect("only the rows in sight are built",
+		`document.querySelectorAll('app-items-page [data-item]').length < 100`)
+	// The rows scroll within the grid, below its headings, and there are no pages.
+	b.Eval(`window.scroller = () => [...document.querySelectorAll('app-items-page ag-grid-angular *')]
+		.find((n) => ['auto', 'scroll'].includes(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 1000);
+		window.inTheGrid = () => {
+			const main = document.querySelector('.layout-main');
+			const grid = document.querySelector('app-items-page ag-grid-angular').getBoundingClientRect();
+			return main.scrollHeight <= main.clientHeight && window.scroller() !== undefined &&
+				grid.bottom <= main.getBoundingClientRect().bottom &&
+				document.documentElement.scrollWidth <= innerWidth &&
+				// Every column is in sight as the grid starts.
+				[...document.querySelectorAll('app-items-page ag-grid-angular *')]
+					.every((n) => !['auto', 'scroll'].includes(getComputedStyle(n).overflowX) || n.scrollWidth <= n.clientWidth);
+		}`)
+	b.Expect("the rows scroll, not the page", `window.inTheGrid()`)
+	b.Expect("the grid is styled", `getComputedStyle(document.querySelector('app-items-page .ag-row')).position === 'absolute'`)
 	b.Screenshot("items.png")
-	b.Eval(`[...document.querySelectorAll('app-items-page .hx-paginator button')]
-		.find((n) => n.textContent.trim() === '2').click()`)
-	b.Until("the next page starts at its first row", `location.search.includes('page=2') &&
-		document.querySelector('app-items-page .hx-data-table-scroll').scrollTop === 0`, 5*time.Second)
+	b.Eval(`window.scroller().scrollTop = 1e7`)
+	b.Until("the last row", `[...document.querySelectorAll('app-items-page [data-item]')].some((n) => n.textContent.trim() === '#1')`, 5*time.Second)
+
+	// A new state keeps the place, the focus and the widths.
+	b.Eval(`window.scroller().scrollTop = 600`)
+	b.Until("the rows there", `document.querySelector('app-items-page [data-item="'+`+"`"+repo+"#1980`"+`+'"]') !== null`, 5*time.Second)
+	title := `document.querySelector('app-items-page .ag-header-cell[col-id="title"]')`
+	b.Eval(`window.widened = ` + title + `.getBoundingClientRect().width + 20;
+		document.querySelector('app-items-page button[data-sort="title"]')
+			.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }))`)
+	wide := `Math.abs(` + title + `.getBoundingClientRect().width - window.widened) < 1`
+	b.Until("the wider column", wide, 5*time.Second)
+	row := `document.querySelector('app-items-page [data-item="` + repo + `#1980"]').closest('.ag-row')`
+	b.Eval(row + `.querySelector('a.title').focus({ preventScroll: true }); window.focused = document.activeElement`)
+	changed := store.ItemRef{Repo: repo, Number: 1980}
+	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+		if err := e.store.PutItem(ctx, tx, store.Item{
+			Ref: changed, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "review",
+		}); err != nil {
+			return err
+		}
+		// The app reads the state anew for this event; the row alone tells it nothing.
+		_, _, err := e.store.AppendEventTx(ctx, tx, store.NewEvent{
+			Source: store.SourceDispatcher, Key: "review:" + changed.String(), Type: "item.step_changed",
+			Item: &changed, Payload: json.RawMessage(`{"to":"review"}`),
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b.Until("the new step", row+`.querySelector('[col-id="step"]').textContent.trim() === 'review'`, 15*time.Second)
+	b.Expect("the place stays", `window.scroller().scrollTop === 600`)
+	b.Expect("the focus stays", `document.activeElement === window.focused`)
+	b.Expect("the width stays", wide)
+
+	// By the keyboard: the link of the row opens the item; by click: the row does.
+	for _, kind := range []string{"keyDown", "keyUp"} {
+		b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": "Enter", "windowsVirtualKeyCode": 13, "text": "\r"})
+	}
+	b.Until("the item by the keyboard", `location.pathname === '/items/`+repo+`/1980'`, 5*time.Second)
+	b.Eval(`history.back()`)
+	b.Until("the grid again", `document.querySelector('app-items-page [data-item]') !== null`, 10*time.Second)
+	b.Eval(`document.querySelector('app-items-page .ag-row [col-id="repo"]').click()`)
+	b.Until("the item by a click on its row", `location.pathname.startsWith('/items/`+repo+`/')`, 5*time.Second)
+	b.Eval(`history.back()`)
+	b.Until("the grid once more", `document.querySelector('app-items-page [data-item]') !== null`, 10*time.Second)
+
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	// The frame moves for a moment after the window got narrow.
-	b.Until("no sideways scrolling at 400 px", `document.documentElement.scrollWidth <= 400 &&
-		[...document.querySelectorAll('app-items-page, app-items-page *:not(caption, caption *)')]
+	b.Until("no sideways scrolling at 400 px", `document.querySelector('app-items-page .headings') !== null &&
+		document.querySelector('app-items-page [col-id="item"] [data-item]') !== null &&
+		document.documentElement.scrollWidth <= 400 &&
+		[...document.querySelectorAll('app-items-page *')]
+			.every((n) => !['auto', 'scroll'].includes(getComputedStyle(n).overflowX) || n.scrollWidth <= n.clientWidth) &&
+		[...document.querySelectorAll('app-items-page .headings, app-items-page .headings *, app-items-page .ag-row, app-items-page .ag-row *')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`, 5*time.Second)
-	b.Expect("the page scrolls at 400 px, not the table", `(() => {
-		const main = document.querySelector('.layout-main');
-		const rows = document.querySelector('app-items-page .hx-data-table-scroll');
-		return main.scrollHeight > main.clientHeight && rows.scrollHeight <= rows.clientHeight;
-	})()`)
 	b.Screenshot("items-narrow.png")
 	b.NoPolicyViolation()
 }

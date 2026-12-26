@@ -49,6 +49,13 @@ describe('the pages from docs/', () => {
     );
   });
 
+  it('publishes the guide to the refinement, with a link to GitHub for each diagram', () => {
+    const text = page(read('../../docs/refinement.md'), pages.refinement, source('refinement'));
+    expect(text).toContain('title: "Refinement and project reviews"');
+    expect(text.match(/\[Diagram on GitHub\]\([^)]*\/docs\/refinement\.md\)/g)).toHaveLength(2);
+    expect(target('refinement.md#an-example')).toBe('/refinement#an-example');
+  });
+
   it('leaves no Mermaid block in a published page', () => {
     for (const [name, description] of Object.entries(pages)) {
       expect(page(read(`../../${source(name)}`), description, source(name))).not.toMatch(/^\s*(```|~~~)\s*mermaid/m);
