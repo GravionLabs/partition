@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-22
-- Issues: #103, #216, #397
+- Issues: #103, #216, #397, #867
 - Builds on: [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0006](0006-sessions-that-deliver-no-issue.md)
 
 ## Context
@@ -56,6 +56,15 @@ A repository asks for this start with `start: milestone` under `release` in `par
 - **An issue added late**, before the start, holds the start like every other. After the start it neither stops nor holds the release: it is in it when it is merged before the commit of a candidate, else in the next one. The summary for the approval names the issues of the milestone that are not in the candidate, so the person can stop and start again later. The milestone starts no second release for them.
 - **An issue that is handed over** is open, so its milestone is not done and nothing starts. It counts once a person has given it back and it is merged, has merged it themselves, has closed it as not planned or has moved it out of the milestone. `partition release status` names the issues that hold a milestone. A person may start a release by hand at any time, whatever a milestone lacks.
 - **A repository without milestones**, or with milestones that hold no Feature, gets no start by itself: a person asks, as before.
+
+**Note of 2026-12-26** (#867), decided by the owner: in a repository that asks for the start by milestone, partition also closes a milestone after a release brought its work out. Until then only a person closed one, and an issue with `Requires: <owner>/<repo>@M<nnn> released` waited for that step.
+
+- It closes an open milestone that is done, when `main` holds all of its merges, no release of the repository is open and the last one ended as `released`, whoever started it. After `failed`, `stopped` or `empty` it closes nothing.
+- An issue added late keeps the milestone open until a release brought it out or a person moved it to another milestone.
+- One that a person opened again stays open until another release ended as `released`.
+- The milestone stays the one source for the scope and the start of a release.
+
+*Not taken:* a release issue that others are blocked by, which would be a second list of what belongs to a release beside the milestone; a close in every repository with releases, also in those that did not ask partition to work with their milestones.
 
 ### The commit
 

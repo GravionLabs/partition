@@ -116,6 +116,14 @@ const (
 	agedTaskPriority = 3
 )
 
+// The session that tries a release candidate, a job of a task with the role
+// candidateRole, is ordered by candidatePriority, ahead of every priority of a
+// job: an open release waits for it.
+const (
+	candidateRole     = "candidate"
+	candidatePriority = 0
+)
+
 // jobItemKind is the kind of the item of the job j, as the database names it.
 const jobItemKind = `coalesce(j.args->>'item_kind', 'issue')`
 

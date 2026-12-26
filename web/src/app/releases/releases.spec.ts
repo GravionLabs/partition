@@ -7,7 +7,7 @@ import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
-import type { ReadRelease, ReadSetting } from '../data/read';
+import type { ReadRelease, ReadSetting, ReadTask } from '../data/read';
 import { commands, linked, repoReleases } from './releases';
 
 let dispatcher: Dispatcher;
@@ -20,8 +20,12 @@ async function settle(): Promise<void> {
   }
 }
 
-async function render(releases: ReadRelease[], path = '/releases'): Promise<void> {
-  dispatcher.snapshot = state(10, { releases });
+async function render(
+  releases: ReadRelease[],
+  path = '/releases',
+  tasks: ReadTask[] = [],
+): Promise<void> {
+  dispatcher.snapshot = state(10, { releases, tasks });
   TestBed.configureTestingModule({
     providers: [
       appConfig.providers,
@@ -111,6 +115,55 @@ describe('the page of the releases', () => {
     expect(repos).toEqual(['acme/shop', 'acme/mobile']);
     expect(clean(card('acme/shop'))).toContain('Open release 3');
     expect(clean(card('acme/mobile'))).toContain('Open release: none');
+  });
+
+  const tested = (task: Partial<ReadTask>) => {
+    const release = open({
+      step: 'testing',
+      waiting: 'the test of the candidate by acme/shop#task-7',
+      needs_person: false,
+      commands: ['stop'],
+    });
+    const tasks: ReadTask[] = [
+      {
+        repo: 'acme/shop',
+        number: 7,
+        kind: 'candidate',
+        user: 'alice',
+        step: 'running',
+        sessions_used: 0,
+        flow: { name: 'candidate', version: 1 },
+        ...task,
+      },
+    ];
+    return { release, tasks };
+  };
+  const waiting = () => clean(card('acme/shop').querySelector('.waiting')!);
+
+  it('says that the test waits for a worker, and why, while its session has none', async () => {
+    const { release, tasks } = tested({
+      waiting: {
+        repo: 'acme/shop',
+        number: 7,
+        user: 'alice',
+        job: '1',
+        role: 'candidate',
+        reason: 'no_free_slot',
+        since: '2026-12-23T09:00:00Z',
+      },
+    });
+    await render([release], '/releases', tasks);
+
+    expect(waiting()).toBe(
+      'Waits for a worker for the test of the candidate by acme/shop#task-7. No suitable worker has a free slot.',
+    );
+  });
+
+  it('names the task that tries the candidate once its session runs', async () => {
+    const { release, tasks } = tested({});
+    await render([release], '/releases', tasks);
+
+    expect(waiting()).toBe('Waits for the test of the candidate by acme/shop#task-7');
   });
 
   it('shows the step, what it waits for, the candidate, the run and the items', async () => {

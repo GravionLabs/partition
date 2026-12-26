@@ -16,7 +16,15 @@ import { Ago } from '../room/ago';
 import { injectNow, injectRepoFilter } from '../room/page';
 import { RepoFilter } from '../room/repo-filter';
 import { itemPage } from '../room/view';
-import { commands, linked, outcome, repoReleases, shortCommit, stepWords } from './releases';
+import {
+  commands,
+  linked,
+  outcome,
+  repoReleases,
+  shortCommit,
+  stepWords,
+  waitsFor,
+} from './releases';
 
 /** How often the repositories with a release section are read again. */
 export const settingsEvery = 60_000;
@@ -144,8 +152,8 @@ export class Linked {
                 <hx-tag severity="warn" icon="pi pi-user" value="Needs you" />
               }
             </p>
-            @if (open.waiting) {
-              <p class="waiting">Waits for <app-linked [text]="open.waiting" /></p>
+            @if (waitsFor(open, state.tasks ?? []); as waiting) {
+              <p class="waiting">Waits for <app-linked [text]="waiting" /></p>
             }
             @if (open.candidate; as c) {
               <p class="candidate">
@@ -284,6 +292,7 @@ export class ReleasesPage {
   protected readonly short = shortCommit;
   protected readonly page = itemPage;
   protected readonly commandsOf = commands;
+  protected readonly waitsFor = waitsFor;
 
   protected async copy(line: string): Promise<void> {
     this.copied.set('');
