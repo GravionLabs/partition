@@ -55,8 +55,9 @@ type Exchange struct {
 type timing struct {
 	// heartbeat is the interval between the heartbeats of a lease.
 	heartbeat time.Duration
-	// leaseTimeout is how long a lease holds without an answered heartbeat.
-	// It leaves killAfter before the dispatcher's two minutes end.
+	// leaseTimeout is how long a session is kept without an answered
+	// heartbeat (ADR 0004). It outlasts the dispatcher's two minutes, so that a
+	// session survives an outage of the dispatcher.
 	leaseTimeout time.Duration
 	// killAfter is the time between SIGTERM and SIGKILL.
 	killAfter time.Duration
@@ -75,7 +76,7 @@ type timing struct {
 
 var defaultTiming = timing{
 	heartbeat:    30 * time.Second,
-	leaseTimeout: 90 * time.Second,
+	leaseTimeout: 15 * time.Minute,
 	killAfter:    30 * time.Second,
 	pull:         10 * time.Second,
 	retry:        5 * time.Second,

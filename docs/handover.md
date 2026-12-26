@@ -80,7 +80,7 @@ A reason may go on after a semicolon or colon with what a repair session found o
 Only for items on `default` v12 or later, of the repository of partition itself and of a repository that names `protected_paths` in `partition.yaml` ([protected paths](flow.md#protected-paths), [the setting](configuration.md#protected-paths)).
 
 - The reason says: `changes protected paths a person has to merge`
-- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](running.md#mark-an-issue-as-ready) anew: the item starts again with that line. In the repository of partition you always merge workflow files, `docs/adr/`, the list of protected paths and `scripts/verify.sh` yourself.
+- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](running.md#mark-an-issue-as-ready) anew: the item starts again with that line. In the repository of partition an admin can also [allow the issue all protected paths](web-app.md#allow-protected-paths) on the page of the item: from `default` v14 on the approved head is then merged without another review, on an earlier version give the item back afterwards. There you always merge workflow files, `docs/adr/`, the list of protected paths and `scripts/verify.sh` yourself.
 
 ### `merge_refused`
 

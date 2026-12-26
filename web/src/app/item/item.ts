@@ -16,7 +16,9 @@ import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router } from "@angular/router";
 import {
   HxButton,
+  HxEmptyState,
   HxPageHeader,
+  HxSkeleton,
   HxTab,
   HxTabList,
   HxTabs,
@@ -30,6 +32,7 @@ import { injectNow } from "../room/page";
 import { WaitsFor } from "../room/waits-for";
 import { number } from "../room/format";
 import { poimenLink } from "../room/view";
+import { AllowedPathsOfItem } from "./allowed-paths";
 import { diagram } from "./diagram";
 import { FlowDiagram } from "./flow-diagram";
 import { ItemActions } from "./item-actions";
@@ -53,9 +56,12 @@ const address = /^(job|event)-\d+$/;
 @Component({
   selector: "app-item",
   imports: [
+    AllowedPathsOfItem,
     FlowDiagram,
     HxButton,
+    HxEmptyState,
     HxPageHeader,
+    HxSkeleton,
     HxTab,
     HxTabList,
     HxTabs,
@@ -107,6 +113,10 @@ const address = /^(job|event)-\d+$/;
       h2 {
         font-size: 1.125rem;
       }
+      .reading {
+        display: grid;
+        gap: var(--h-space-3);
+      }
       /* The tab shows the name already; the heading stays for a screen reader. */
       .unseen {
         position: absolute;
@@ -143,6 +153,18 @@ const address = /^(job|event)-\d+$/;
       }
       @for (item of priority(); track item.repo + "#" + item.number) {
         <app-priority [target]="item" tagged />
+      }
+      @for (key of [ref().repo + "#" + ref().number]; track key) {
+        <app-allowed-paths
+          [repo]="ref().repo"
+          [number]="ref().number"
+          [events]="history.events()"
+          [now]="now()"
+          [waiting]="
+            item()?.step === 'handover' &&
+            item()?.handover_code === 'protected_path'
+          "
+        />
       }
       @if (item()?.waits_for_blockers; as blockers) {
         <p><app-waits-for [repo]="ref().repo" [blockers]="blockers" /></p>
@@ -189,9 +211,18 @@ const address = /^(job|event)-\d+$/;
         >
           <h2 id="timeline" [class.unseen]="drawn()">Timeline</h2>
           @if (history.status() === "loading") {
-            <p role="status">Reading what happened …</p>
+            <div class="reading" role="status">
+              <span class="unseen">Reading what happened …</span>
+              @for (entry of [1, 2, 3]; track entry) {
+                <hx-skeleton height="4rem" />
+              }
+            </div>
           } @else if (!entries().length) {
-            <p>Nothing happened yet.</p>
+            <hx-empty-state
+              icon="pi pi-history"
+              [headingLevel]="3"
+              title="Nothing happened yet."
+            />
           }
           <app-timeline-entries
             [entries]="entries()"

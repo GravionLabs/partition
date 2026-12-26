@@ -73,8 +73,10 @@ func (l *lease) heartbeat(note string) error {
 
 // keep sends a heartbeat every interval until stop is closed, then flushes
 // the events with each one. One that is not answered is sent again after
-// retry, so a dispatcher that exchanges itself is met again in time. Without an answer for timeout the lease is taken
-// as lost: the dispatcher gives the job to someone else.
+// retry, so a dispatcher that exchanges itself is met again in time. Without an
+// answer for timeout the lease is taken as lost. A dispatcher that was down
+// spares the lease after its start; one that went on has given the job to
+// someone else, and refuses the result under this lease.
 func (l *lease) keep(stop <-chan struct{}, every, retry, timeout time.Duration, note func() string, flush func()) {
 	expired := time.AfterFunc(timeout, l.lose)
 	defer expired.Stop()

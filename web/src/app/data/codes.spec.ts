@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { handoverRefusals } from "../intake/handover";
 import { intakeSentences } from "../intake/intake";
+import { allowPathsRefusals } from "../item/allowed-paths";
 import { giveBackRefusals } from "../item/give-back";
 import { dismissRefusals } from "../tasks/dismiss";
 import { refusals as takeOverRefusals } from "../item/hand-over";
@@ -205,6 +206,16 @@ const writes: Record<string, Write> = {
     ],
     app: "item/give-back.ts",
     sentences: giveBackRefusals,
+  },
+  "/v1/allowed-paths": {
+    from: [
+      "allowedpaths.go:allowPathsHandler",
+      "allowedpaths.go:allowPaths",
+      "webwrites.go:decodeBody",
+      "take.go:userOn",
+    ],
+    app: "item/allowed-paths.ts",
+    sentences: allowPathsRefusals,
   },
   "/v1/dismiss-task": {
     from: [

@@ -221,6 +221,7 @@ stateDiagram-v2
   handover --> implement: given back, no pull request
   handover --> review: given back with a pull request
   handover --> checks: given back, review is off
+  handover --> merge: an admin allows the protected paths
   handover --> merged: a person merged it
   handover --> closed: the issue was closed
 
