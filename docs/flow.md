@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v14, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v15, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -62,7 +62,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v14; v1 to v13 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7), `item.paths_allowed` (v14) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v15; v1 to v14 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7), `item.paths_allowed` (v14) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 <!-- flow-diagram: default -->
 ```mermaid
@@ -81,7 +81,7 @@ stateDiagram-v2
   implement --> checks: the session opened a pull request and review is off
   review --> merge: the review approved the head
   review --> fix: the review asked for changes or the pull request conflicts with its base
-  fix --> review: the session pushed a commit
+  fix --> review: the session pushed a commit, or for the first time in a row changed nothing
   checks --> handover: the checks ended or timed out, a person decides on the merge
   merge --> merged: the pull request is merged
   merged --> [*]
@@ -119,6 +119,7 @@ stateDiagram-v2
 | `implement` (session) | `implement` (session) | the result names no reproduction of the bug: one more session is told what is missing |
 | `implement` (session) | `merged` (end) | a person merged the pull request |
 | `handover` (person) | `merge` | an admin allows the protected paths that kept the approved head from being merged |
+| `fix` (session) | `handover` (person) | two fix sessions in a row changed nothing after a review asked for changes |
 <!-- /flow-diagram: default -->
 
 | Step | Event | Next |
@@ -131,6 +132,7 @@ stateDiagram-v2
 | `review` | `item.pull_read` without a conflict or without an answer (v2) | the review session |
 | `review` | verdict `changes` | `fix`: a session on the branch of the pull request with the findings, result `commits` |
 | `fix` | result with a head commit | `review` of that commit; a policy can narrow it to the findings and what changed since (v11), see [The review after a fix](#the-review-after-a-fix) |
+| `fix` | the second result in a row that left the head a verdict `changes` was about (v15) | `handover` at once, without a review or a repair session, see [Fixes that change nothing](#fixes-that-change-nothing) |
 | `review` | verdict `approve` of the head, its checks not yet completed | `merge`; v2 asks for the merge at once and learns from its read that they still run or that there is a conflict, v1 waits for them: a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
 | `review` | verdict `approve` of the head, its checks completed | `merge`, with the action `merge` of the approved head, the gates `checks-green`, `approved-commit` and the method of the policy |
 | `review` | verdict `approve` of an older commit | `review` of the head |
@@ -266,6 +268,16 @@ A review after a fix goes through the whole pull request again and is not told w
 - **What it can miss.** Faults the first review overlooked. From 2026-12-22 to 2026-12-25, 206 full reviews followed a verdict `changes`, and 61 of them asked for changes again. 22 of these, 11 % of the 206, had a finding outside the files changed since and the places of earlier findings: 28 of 110 findings. Some of them followed from the fix. Compare cost and findings on one repository before it is used on all.
 
 **Updating.** The prompt of the job holds everything, so workers of any version run such a review. A dispatcher from before v11 refuses a configuration with the key and does not advance items that are on v11.
+
+### Fixes that change nothing
+
+A review can ask for what no session can do, such as a decision of the owner. The fix session then changes nothing and names the head it started from, and the next review of that commit asks for the same. From v15 on the flow counts, by the head commit and not by comparing findings, whose words differ from review to review:
+
+- A fix session that followed a verdict `changes` and ends with the commit that review looked at counts. The first one is fine, as it may have done its work elsewhere, such as a label or the text of the pull request: the head is reviewed again, and an approval goes on to the merge.
+- The second one in a row hands the item over at once, with the code [`nothing_fixed`](handover.md#nothing_fixed). No further review and no repair session starts. The reason carries the summary of that session, on one line, as code and cut to 500 characters.
+- A fix session that ends with a new head starts the count anew, and so does an approval that counts, giving the item back and accepting it again.
+- A cancelled, failed or lost session in between neither counts nor starts the count anew.
+- A fix for a red check, a conflict or missing pictures does not count; one that ends with a new head starts the count anew like every other.
 
 ### Protected paths
 

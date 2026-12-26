@@ -126,6 +126,9 @@ func (f DefaultV13) Describe() Description { return describeDefault(f.Version())
 // Describe implements Describer.
 func (f DefaultV14) Describe() Description { return describeDefault(f.Version()) }
 
+// Describe implements Describer.
+func (f DefaultV15) Describe() Description { return describeDefault(f.Version()) }
+
 // describeDefault describes every version of the default flow, as decideDefault
 // decides for them.
 func describeDefault(version int) Description {
@@ -155,6 +158,10 @@ func describeDefault(version int) Description {
 	if version >= 12 {
 		sentBackAtMerge = "a check failed, the pull request conflicts with its base or lacks pictures its policy needs"
 	}
+	fixed := "the session pushed a commit"
+	if version >= 15 {
+		fixed += ", or for the first time in a row changed nothing"
+	}
 	reviewedAgain := "the pull request has a new head"
 	if version >= 13 {
 		reviewedAgain += ", or its approval does not name every picture"
@@ -165,7 +172,7 @@ func describeDefault(version int) Description {
 		way(StepImplement, StepChecks, "the session opened a pull request and review is off"),
 		way(StepReview, StepMerge, "the review approved the head"),
 		way(StepReview, StepFix, fixAfterReview),
-		way(StepFix, StepReview, "the session pushed a commit"),
+		way(StepFix, StepReview, fixed),
 		way(StepChecks, StepHandover, "the checks ended or timed out; a person decides on the merge"),
 		way(StepMerge, StepMerged, "the pull request is merged"),
 		trouble(StepReview, StepMerged, personMerged),
@@ -229,6 +236,9 @@ func describeDefault(version int) Description {
 	}
 	if version >= 14 {
 		t = append(t, trouble(StepHandover, StepMerge, "an admin allows the protected paths that kept the approved head from being merged"))
+	}
+	if version >= 15 {
+		t = append(t, trouble(StepFix, StepHandover, "two fix sessions in a row changed nothing after a review asked for changes"))
 	}
 	return Description{Steps: steps, Transitions: t}
 }

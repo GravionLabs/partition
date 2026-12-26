@@ -34,7 +34,7 @@ func TestEveryReviewOfV8IsAskedForTheKinds(t *testing.T) {
 			t.Errorf("%s: v7 asks for kinds:\n%s", name, old)
 		}
 	}
-	if latest, ok := flow.Builtin().Latest("default"); !ok || latest.Version() != 14 {
+	if latest, ok := flow.Builtin().Latest("default"); !ok || latest.Version() != 15 {
 		t.Errorf("latest %v", latest)
 	}
 }

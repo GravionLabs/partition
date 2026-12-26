@@ -150,7 +150,7 @@ A handed-over item offers the step that solves it as its main action, chosen by 
 | `merge_refused`, `merge_failed`, `criteria_unproven`, `head_unknown`, `repair_unexpected` | **Open pull request #n** | the pull request |
 | `conflict_budget_used` | **Solve the conflict in #n** | the pull request |
 | `checks_timeout`, `base_red` | **Open the checks of #n** | the checks of the pull request |
-| `budget_used`, `repair_escalated` | **Read the last findings** | the last review in the [timeline](#the-page-of-an-item), the last session when there is no review |
+| `budget_used`, `repair_escalated`, `nothing_fixed` | **Read the last findings** | the last review in the [timeline](#the-page-of-an-item), the last session when there is no review |
 | `session_failed`, `sessions_cancelled`, `result_unusable`, `no_verdict` | **Open the last session** | the last session in the timeline |
 | `withdrawn`, `no_reproduction`, `cost_limit` | **Open issue #n** | the issue |
 | `pull_closed` | **Give back to partition** | the [dialog](#give-back-to-partition) |

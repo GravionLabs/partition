@@ -124,6 +124,11 @@ describe('timeline', () => {
       text: 'Handed over to a person. A person took the item over.',
       reason: undefined,
     });
+    const reason = 'two fix sessions in a row changed nothing; it said: `only the owner can`';
+    expect(handover({ code: 'nothing_fixed', reason })).toMatchObject({
+      text: 'Handed over to a person. Two fix sessions in a row changed nothing.',
+      reason,
+    });
     expect(handover({ code: 'moon_phase', reason: 'because' })).toMatchObject({
       text: 'Handed over to a person: because',
       reason: undefined,
