@@ -111,6 +111,9 @@ type Records struct {
 	// Defects are the reports and withdrawals of bug issues up to now, also
 	// after the period: a fault counts for the period its cause was merged in.
 	Defects []Event
+	// Idle are the events of the idle times of the instance, from the first
+	// one to the end of the period.
+	Idle []Event
 	// CauseEvents are the events of the asked types of every item a bug issue
 	// named as a cause, over all time.
 	CauseEvents []Event
@@ -306,6 +309,17 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	}
 	if out.RepoEvents, err = pgx.CollectRows(rows, scanEvent); err != nil {
 		return out, fmt.Errorf("store: records: repository events: %w", err)
+	}
+	rows, err = tx.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
+		FROM events
+		WHERE source = $2 AND type IN ($3, $4) AND item_repo IS NULL AND created_at < $1
+		ORDER BY position`, until, SourceDispatcher, EventIdleStarted, EventIdleEnded)
+	if err != nil {
+		return out, fmt.Errorf("store: records: idle times: %w", err)
+	}
+	if out.Idle, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: idle times: %w", err)
 	}
 	rows, err = tx.Query(ctx, `
 		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at

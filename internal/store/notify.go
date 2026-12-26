@@ -43,6 +43,8 @@ type NotifyScan struct {
 	// SecretsOpen the type of the event that records them. Its case has the
 	// number 0: it is of no issue.
 	SecretScanning, SecretsOpen string
+	// Idle is that of an idle time (EventIdleStarted).
+	Idle string
 }
 
 // CollectNotifications adds the new cases in one transaction, each once: the
@@ -104,6 +106,19 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 			ORDER BY s.position
 			ON CONFLICT (key) DO NOTHING`,
 			scan.SecretScanning, now, after, end, utc(scan.HandoverSince), SourceDispatcher, scan.SecretsOpen); err != nil {
+			return err
+		}
+		// One message per idle time, and the next one only after a session: the
+		// key names the last session before it.
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO notify_cases (key, reason, repo, number, created_at)
+			SELECT 'idle/' || (e.payload->>'session'), $1, e.payload->>'repo', (e.payload->>'number')::integer, $2
+			FROM event_stream s JOIN events e ON e.position = s.event_position
+			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.source = $6 AND e.type = $7
+				AND e.payload->>'repo' <> ''
+			ORDER BY s.position
+			ON CONFLICT (key) DO NOTHING`,
+			scan.Idle, now, after, end, utc(scan.HandoverSince), SourceDispatcher, EventIdleStarted); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `

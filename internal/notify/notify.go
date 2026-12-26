@@ -37,6 +37,9 @@ const (
 	ReasonRefinement = "refinement"
 	// ReasonSecretScanning is new secret scanning alerts of a repository.
 	ReasonSecretScanning = "secret_scanning"
+	// ReasonIdle is an idle instance; the item is the one that holds up the
+	// most.
+	ReasonIdle = "idle"
 )
 
 // Timeout bounds one delivery.
