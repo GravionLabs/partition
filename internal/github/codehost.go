@@ -254,26 +254,29 @@ func (c *Client) NeedsPerson(ctx context.Context, repo string, number int, facts
 }
 
 // PullFiles returns the paths the pull request touches, a renamed file with its
-// new and its old one, or why no whole list of them can be had: it changes more
-// files than GitHub lists. A list that cannot be read, or that is not that of
+// new and its old one, and of these the ones it takes away: a removed file and
+// the old name of a renamed one. Or it says why no whole list of them can be
+// had: the pull request changes more files than GitHub lists. A list that cannot be read, or that is not that of
 // facts, is an error. It asks for the pages NeedsPerson asked for, which GitHub
 // does not count again while they are unchanged.
-func (c *Client) PullFiles(ctx context.Context, repo string, number int, facts events.PullState) ([]string, string, error) {
+func (c *Client) PullFiles(ctx context.Context, repo string, number int, facts events.PullState) (files, gone []string, why string, err error) {
 	if facts.ChangedFiles > maxFiles {
-		return nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of protected paths cannot be ruled out; a person has to merge it",
+		return nil, nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of protected paths cannot be ruled out; a person has to merge it",
 			number, facts.ChangedFiles, maxFiles), nil
 	}
-	var out []string
-	err := c.changedFiles(ctx, repo, number, facts, func(f changedName) {
-		out = append(out, f.Name)
-		if f.Status == "renamed" {
-			out = append(out, f.Previous)
+	err = c.changedFiles(ctx, repo, number, facts, func(f changedName) {
+		files = append(files, f.Name)
+		switch f.Status {
+		case "removed":
+			gone = append(gone, f.Name)
+		case "renamed":
+			files, gone = append(files, f.Previous), append(gone, f.Previous)
 		}
 	})
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
-	return out, "", nil
+	return files, gone, "", nil
 }
 
 // workflowChanges returns the files below .github/workflows/ the pull request
