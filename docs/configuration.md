@@ -203,6 +203,7 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--secret-scanning-alerts` | the dispatcher reads the [secret scanning alerts](github-app.md#secret-scanning-alerts), sends a [message](#notifications) for new ones and counts the open ones in the [state](read.md#secret-scanning-alerts); it writes no issue; default off. In the store it is the key `secret_scanning`. Switching it on needs `--config` and the permission Secret scanning alerts: read of the app, else it is refused |
 | `--config` | `partition.yaml` with the `github` section; `--code-scanning-issues` and `--secret-scanning-alerts` ask GitHub with its app for the permission |
 | `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow) or of a [project review](flow.md#reviewing-a-project), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
+| `--observe-patterns` | a [pattern of disturbances](#patterns-that-start-an-observation) starts one observation and leads to one proposal; default `false`. It needs the `github` section and a repository of the store, but not `--proposals`. In the store it is the key `observe_patterns` |
 | `--review-proposals-limit` | the most open proposals of [project reviews](flow.md#findings-of-a-project-review), 1 to 50, default 10. They count neither for the 10 open proposals of the other sources nor against the start of an observation |
 | `--open-items-limit` | how many items may be in work before [no new one is started](running.md#limit-the-items-in-work), 0 to 100; `0` starts none; default no limit |
 | `--refine-proposals` | the proposals of project reviews also get the refine label and `pbi`, so that the next [refine run](flow.md#refine-runs) takes them; default `false`. Refused without `--refine-issues`, and when `pbi` is the accept label, or the plan label with `--plan-issues` |
@@ -239,6 +240,19 @@ partition settings labels                                       # print them
 ```
 
 The labels are compared without case. An empty accept label, one that is also a skip label and `partition:refinement`, the label of a [collecting issue](github-app.md#the-collecting-issue), are refused.
+
+### Patterns that start an observation
+
+With `--observe-patterns` the dispatcher [notices patterns](flow.md#patterns) in the event log, without a model. It is off by default. The thresholds are fixed:
+
+| Pattern | Noticed when |
+| :-- | :-- |
+| conflicts of an item | an item gets its third session that solves conflicts |
+| conflicts in a file | one file was in the conflicts of five sessions of the repository within 24 hours |
+| a red base after green checks | the base turned red and every commit since the last green one came from a pull request of an item whose last checks were green |
+| the idle instance | the instance [became idle](running.md#idle-instance) and items of the repository hold up the most released issues |
+
+The limits of a start are those of an observation by rhythm ([`tasks.observe`](#tasks), the daily cost limit, the pause, 10 open proposals). A pattern that is held back stays due. A pattern whose observation gave no proposal is not observed again within 7 days, and then only when it is noticed again. New figures of a pattern with an open proposal are added as a comment, at most once every 24 hours.
 
 ### Rhythm of project reviews
 

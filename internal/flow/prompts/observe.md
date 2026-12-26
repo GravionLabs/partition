@@ -7,6 +7,7 @@ The data of the period is below, in blocks. A block starts with a line `<<<data 
 What to do:
 
 - Judge only from the blocks and, to understand a cause, from the code in your worktree. Do not read the database, the log files of partition or its configuration.
+- With a block `pattern`, the dispatcher noticed a pattern of disturbances and asks for its cause: report exactly one entry about it, with the figures and the cause in `text`. An empty report only when the blocks and the code show no cause.
 - Report at most 3 entries, the ones that matter most. An empty report is a good result: invent nothing to fill it.
 - `kind` is `fault` for something that is broken, such as a check that fails or a criterion that does not hold, and `improvement` for anything else.
 - `subject` names what it is about in a few words, the same way each time: the name of a check, or the kind of a handover and its role.

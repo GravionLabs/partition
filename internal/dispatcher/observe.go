@@ -55,7 +55,7 @@ func ObserveSince(ctx context.Context, s *store.Store, repo string, rhythm confi
 	earliest := now.Add(-max(observeAtMost, length))
 	err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		runs, err := s.TaskRunsTx(ctx, tx, repo, flow.KindObserve, flow.EventTaskRequested, now)
-		if i := slices.IndexFunc(runs, func(r store.TaskRun) bool { return r.Step == flow.StepDone }); i >= 0 {
+		if i := slices.IndexFunc(runs, func(r store.TaskRun) bool { return r.Step == flow.StepDone && !patternStarted(r.Cause) }); i >= 0 {
 			since = runs[i].Started
 			if since.Before(earliest) {
 				since = earliest
@@ -118,6 +118,12 @@ const (
 // conflicts, in marked blocks. The session reads
 // nothing from the database itself.
 func ObserveInput(ctx context.Context, s *store.Store, repo string, since, now time.Time) (string, error) {
+	return observeInput(ctx, s, repo, since, now, nil)
+}
+
+// observeInput is ObserveInput with the lines of the pattern the observation is
+// about, none for one without.
+func observeInput(ctx context.Context, s *store.Store, repo string, since, now time.Time, pattern []string) (string, error) {
 	repo, err := s.CanonicalRepo(ctx, repo)
 	if err != nil {
 		return "", err
@@ -177,6 +183,15 @@ func ObserveInput(ctx context.Context, s *store.Store, repo string, since, now t
 			f.Repo, oneLine(f.Path), f.Sessions, f.Items))
 	}
 
+	idle, err := idleLines(ctx, s, repo, since, now)
+	if err != nil {
+		return "", err
+	}
+	waiting, err := waitingLines(ctx, s, repo, since, now)
+	if err != nil {
+		return "", err
+	}
+
 	random := make([]byte, 8)
 	if _, err := rand.Read(random); err != nil {
 		return "", err
@@ -192,6 +207,11 @@ func ObserveInput(ctx context.Context, s *store.Store, repo string, since, now t
 	block("handovers", list(handovers))
 	block("failed-sessions", list(failed))
 	block("conflict-files", list(conflicting))
+	block("idle-times", list(idle))
+	block("waited-for-blockers", list(waiting))
+	if len(pattern) > 0 {
+		block("pattern", strings.Join(pattern, "\n"))
+	}
 	return out.String(), nil
 }
 

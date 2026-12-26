@@ -6,6 +6,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -17,6 +18,8 @@ type TaskRun struct {
 	Ref     ItemRef
 	Step    string
 	Started time.Time
+	// Cause is that of its request.
+	Cause string
 	// CostUSD is the known cost of all its sessions, RecentUSD that of the
 	// sessions that ended at or after the asked time.
 	CostUSD   float64
@@ -30,7 +33,7 @@ func (s *Store) TaskRunsTx(ctx context.Context, tx Tx, repo, flowName, requested
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := tx.Query(ctx, `
-		SELECT i.repo, i.number, i.step, e.created_at,
+		SELECT i.repo, i.number, i.step, e.created_at, coalesce(e.payload->>'cause', ''),
 			coalesce(sum((r.payload->'usage'->>'cost_usd')::numeric), 0)::float8,
 			coalesce(sum((r.payload->'usage'->>'cost_usd')::numeric) FILTER (WHERE l.released_at >= $6), 0)::float8
 		FROM items i
@@ -40,14 +43,14 @@ func (s *Store) TaskRunsTx(ctx context.Context, tx Tx, repo, flowName, requested
 			WHEN 'expired' THEN 'result_refused/' || l.id || '/' || l.fencing_token || '/' || l.worker_id
 			ELSE 'result/' || l.id END
 		WHERE lower(i.repo) = lower($1) AND i.kind = $2 AND i.flow_name = $3
-		GROUP BY i.repo, i.number, i.step, e.created_at, e.position
+		GROUP BY i.repo, i.number, i.step, e.created_at, e.position, e.payload
 		ORDER BY e.position DESC`, repo, KindTask, flowName, requested, SourceDispatcher, utc(since))
 	if err != nil {
 		return nil, fmt.Errorf("store: task runs: %w", err)
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (TaskRun, error) {
 		t := TaskRun{Ref: ItemRef{Kind: KindTask}}
-		err := row.Scan(&t.Ref.Repo, &t.Ref.Number, &t.Step, &t.Started, &t.CostUSD, &t.RecentUSD)
+		err := row.Scan(&t.Ref.Repo, &t.Ref.Number, &t.Step, &t.Started, &t.Cause, &t.CostUSD, &t.RecentUSD)
 		return t, err
 	})
 	if err != nil {
@@ -93,6 +96,39 @@ func (s *Store) FailedSessions(ctx context.Context, repo string, since time.Time
 	})
 	if err != nil {
 		return nil, fmt.Errorf("store: failed sessions: %w", err)
+	}
+	return out, nil
+}
+
+// ConflictResult is a result of a session that names files that conflicted.
+type ConflictResult struct {
+	Position int64
+	Item     ItemRef
+	Time     time.Time
+	Result   json.RawMessage
+}
+
+// ConflictResults returns those of the issues and tasks of a repository since a
+// time, in order. The repository is compared without case.
+func (s *Store) ConflictResults(ctx context.Context, repo string, since time.Time) ([]ConflictResult, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT position, item_repo, item_number, item_kind, created_at, payload->'result'
+		FROM events
+		WHERE source = $1 AND type = $2 AND lower(item_repo) = lower($3) AND created_at >= $4
+			AND payload->'result' ? 'conflict_files'
+		ORDER BY position`, SourceDispatcher, EventJobResult, repo, utc(since))
+	if err != nil {
+		return nil, fmt.Errorf("store: conflict results: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ConflictResult, error) {
+		var c ConflictResult
+		err := row.Scan(&c.Position, &c.Item.Repo, &c.Item.Number, &c.Item.Kind, &c.Time, &c.Result)
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: conflict results: %w", err)
 	}
 	return out, nil
 }

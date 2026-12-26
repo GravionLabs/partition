@@ -246,7 +246,10 @@ type ReactorOptions struct {
 	// session and the findings of published reports and of project reviews are
 	// written as issues, which Proposals does; nil writes none.
 	ProposalRepos []string
-	Proposals     ProposalTracker
+	// PatternRepos are the repositories in which a pattern of disturbances
+	// starts an observation (observe_patterns).
+	PatternRepos []string
+	Proposals    ProposalTracker
 	// ReviewProposals are the limit and labels of the proposals of project
 	// reviews; nil uses the defaults.
 	ReviewProposals func(repo string) config.ReviewProposals
@@ -354,8 +357,12 @@ type Reactor struct {
 	proposalRepos   []string
 	reviewProposals func(repo string) config.ReviewProposals
 	learnRepos      []string
-	proposer        ProposalTracker
-	refinements     RefinementTracker
+	patternRepos    []string
+	// waits is what the log last said of each released issue that waits for a
+	// blocker, by ref in lower case; nil before it was read.
+	waits       map[string]issueWait
+	proposer    ProposalTracker
+	refinements RefinementTracker
 	// refineRetries holds the wait of each run whose collecting issue could
 	// not be written, refineRead when its issues were last read.
 	refineRetries map[string]retry
@@ -428,7 +435,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
 		milestoneNext: map[string]time.Time{}, onDefault: map[string]bool{},
 		plans: opts.Plans, planRetries: map[string]retry{},
-		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
+		proposalRepos: opts.ProposalRepos, patternRepos: opts.PatternRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 		proposalSeen:    map[string]map[int]SeenProposal{},
 		reviewProposals: opts.ReviewProposals,
@@ -555,7 +562,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

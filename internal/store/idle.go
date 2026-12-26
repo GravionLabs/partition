@@ -29,6 +29,9 @@ type Idle struct {
 	// Repo and Number name what holds up the most.
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
+	// HoldsMost is the repository whose items hold up the most released
+	// issues, empty when no item holds one up.
+	HoldsMost string `json:"holds_most,omitempty"`
 }
 
 // SessionActivity says what runs or waits, of items of every kind.

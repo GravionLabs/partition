@@ -28,11 +28,11 @@ var fields = map[string][]string{
 	// The pull of a worker.
 	"worker.md": {"repos"},
 	// The names of a term in the protocol.
-	"GLOSSARY.md": {"repos", "open_items_limit", "accept_label", "old_labels_ended", "rhythms"},
+	"GLOSSARY.md": {"repos", "open_items_limit", "accept_label", "old_labels_ended", "rhythms", "observe_patterns"},
 	// The reason a job waits and the tool of the MCP server.
 	"running.md": {"daily_cost_limit", "open_items_limit", "workers", "secret_scanning"},
 	// The reason of a message and the key in the store.
-	"configuration.md": {"secret_scanning"},
+	"configuration.md": {"secret_scanning", "observe_patterns"},
 	// A shape of a result.
 	"flow.md": {"proposals"},
 	// A table of the database.

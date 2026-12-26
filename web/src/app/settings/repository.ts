@@ -33,6 +33,7 @@ export interface Repository {
   /** Absent unless secret scanning alerts are notified; the dialog does not set it. */
   secret_scanning?: boolean;
   proposals: boolean;
+  observe_patterns?: boolean;
   /** The most open proposals of project reviews; absent or null is the default. */
   review_proposals_limit?: number | null;
   /** How many items may be in work before no new one is started; absent or null is no limit. */
@@ -79,6 +80,7 @@ export const switches = [
     label: 'Issues for red dependency updates and alerts',
   },
   { key: 'proposals', label: 'Proposals from reports' },
+  { key: 'observe_patterns', label: 'Observe patterns of disturbances' },
   { key: 'plan_issues', label: 'Planning sessions' },
   { key: 'refine_issues', label: 'Refine runs' },
   { key: 'refine_proposals', label: 'Refine proposals of project reviews' },
@@ -126,6 +128,7 @@ export const newRepository = (base: string, user: string): Repository => ({
   red_base_issues: false,
   dependency_issues: false,
   proposals: false,
+  observe_patterns: false,
   plan_issues: false,
   plan_label: null,
   release: null,
@@ -143,6 +146,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   red_base_issues: r.red_base_issues,
   dependency_issues: r.dependency_issues ?? false,
   proposals: r.proposals,
+  observe_patterns: r.observe_patterns ?? false,
   plan_issues: r.plan_issues,
   planLabel: r.plan_label ?? '',
   refine_issues: r.refine_issues ?? false,
@@ -185,6 +189,7 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     red_base_issues: d.red_base_issues,
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
+    observe_patterns: d.observe_patterns,
     review_proposals_limit: d.reviewProposalsLimit.trim() ? Number(d.reviewProposalsLimit) : null,
     open_items_limit: d.openItemsLimit.trim() ? Number(d.openItemsLimit) : null,
     refine_proposals: d.refine_proposals,

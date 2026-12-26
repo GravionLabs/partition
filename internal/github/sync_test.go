@@ -54,3 +54,20 @@ func TestTheCommentOfAReleasePullRequestIsWrittenOnce(t *testing.T) {
 		t.Errorf("written twice: %q", *written)
 	}
 }
+
+func TestTheCommentOfAProposalIsWrittenOncePerMark(t *testing.T) {
+	const mark = "<!-- partition:pattern through=4 -->"
+	f := newFake(t)
+	f.set("/issues/3/comments?per_page=100", []m{})
+	written := f.writes(t, map[string]string{}, nil)
+	if err := newAppClient(t, f).CommentProposal(context.Background(), repo, 3, mark, "figures"); err != nil {
+		t.Fatal(err)
+	}
+	f.set("/issues/3/comments?per_page=100", []m{{"body": mark + "\nfigures"}})
+	if err := newAppClient(t, f).CommentProposal(context.Background(), repo, 3, mark, "figures"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*written) != 1 || !strings.Contains((*written)[0], "figures") {
+		t.Errorf("%q", *written)
+	}
+}

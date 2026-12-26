@@ -290,6 +290,7 @@ classDiagram
     <<interface>>
     Proposals(repo, known)
     CreateProposal(repo, proposal)
+    CommentProposal(repo, number, mark, body)
   }
   class DependencyTracker {
     <<interface>>
