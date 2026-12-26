@@ -48,6 +48,8 @@ type NewTask struct {
 	// looked up, one start of the kind and repository at a time; an error
 	// refuses the start.
 	Check func(ctx context.Context, tx Tx, repo string) error
+	// Lines is the lines of the request, nil for none.
+	Lines []string
 }
 
 // errCauseTaken says that the number of a new task is the cause of another one.
@@ -133,7 +135,8 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			Limit     int             `json:"limit,omitempty"`
 			AllowCost bool            `json:"allow_cost,omitempty"`
 			Answers   json.RawMessage `json:"answers,omitempty"`
-		}{task.Flow, cause, task.Input, task.Needs, task.Ref, task.Given, task.Base, task.Limit, task.AllowCost, task.Answers})
+			Lines     []string        `json:"lines,omitempty"`
+		}{task.Flow, cause, task.Input, task.Needs, task.Ref, task.Given, task.Base, task.Limit, task.AllowCost, task.Answers, task.Lines})
 		if err != nil {
 			return err
 		}
@@ -215,6 +218,38 @@ func (s *Store) CauseTasks(ctx context.Context, repo, flowName, requested, prefi
 		tasks, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (CauseTask, error) {
 			t := CauseTask{Ref: ItemRef{Kind: KindTask}}
 			err := row.Scan(&t.Ref.Repo, &t.Ref.Number, &t.Cause, &t.Step, &t.Sessions, &t.Requested)
+			return t, err
+		})
+		return err
+	})
+	return tasks, err
+}
+
+// UncheckedTask is a task that ended and whose check is not in the log, with
+// the payload of its request.
+type UncheckedTask struct {
+	Ref     ItemRef
+	Request json.RawMessage
+}
+
+// UncheckedTasks returns the tasks of a flow that are in the step and have no
+// event of the dispatcher whose key is keyPrefix and the task, the oldest
+// first. requested is the type of the event that started them.
+func (s *Store) UncheckedTasks(ctx context.Context, flowName, requested, step, keyPrefix string) ([]UncheckedTask, error) {
+	var tasks []UncheckedTask
+	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT i.repo, i.number, e.payload FROM items i
+			JOIN events e ON e.item_repo = i.repo AND e.item_kind = i.kind AND e.item_number = i.number AND e.type = $3
+			WHERE i.kind = $1 AND i.flow_name = $2 AND i.step = $4 AND NOT EXISTS (
+				SELECT 1 FROM events f WHERE f.source = $5 AND f.key = $6::text || i.repo || '#task-' || i.number::text)
+			ORDER BY i.number`, KindTask, flowName, requested, step, SourceDispatcher, keyPrefix)
+		if err != nil {
+			return err
+		}
+		tasks, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (UncheckedTask, error) {
+			t := UncheckedTask{Ref: ItemRef{Kind: KindTask}}
+			err := row.Scan(&t.Ref.Repo, &t.Ref.Number, &t.Request)
 			return t, err
 		})
 		return err

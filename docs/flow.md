@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v13, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v14, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -62,7 +62,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v13; v1 to v12 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v14; v1 to v13 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7), `item.paths_allowed` (v14) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 <!-- flow-diagram: default -->
 ```mermaid
@@ -118,6 +118,7 @@ stateDiagram-v2
 | `merge` | `checks` | accepted again while a merge was in flight, review is off |
 | `implement` (session) | `implement` (session) | the result names no reproduction of the bug: one more session is told what is missing |
 | `implement` (session) | `merged` (end) | a person merged the pull request |
+| `handover` (person) | `merge` | an admin allows the protected paths that kept the approved head from being merged |
 <!-- /flow-diagram: default -->
 
 | Step | Event | Next |
@@ -145,6 +146,7 @@ stateDiagram-v2
 | `merge` | `item.merge_refused`: a red check, and the checks of the base are red too | v4: `merge`, waiting for the base; a `timer` named `base` five minutes later asks for the merge again, see below. v5 repairs first. Before v4 `handover` |
 | `merge` | `item.merge_refused`: it changes files below `.github/workflows/` | `handover` at once in every version, without a session, also none of `repair`; a person merges it, see [the reaction loop](#the-reaction-loop) |
 | `merge` | `item.merge_refused`: it changes a [protected path](#protected-paths) that the accepted text does not cover (v12) | `handover` at once, without a session; a person merges it, see [protected paths](#protected-paths) |
+| `handover` | `item.paths_allowed`, after that refusal, while the head is still the approved one (v14) | `merge`, without another review; see [the permission](#the-permission-for-one-issue) |
 | `merge` | `item.merge_refused`: the checks still run | `merge`, waiting; the `checks` timer starts unless it runs already |
 | `merge` | `timer.fired` of `checks`, the checks not completed | one last `merge`; still running then gives `handover` |
 | `merge` | `item.merge_failed` | a `timer` named `merge_retry` one minute later, which asks for the merge again; the failure numbered `merge_attempts` gives `handover` |
@@ -275,6 +277,17 @@ From v12 on the dispatcher leaves some merges of its own repository to a person,
 - **Never merged**, whatever the line says, in partition's repository: workflow files, `docs/adr/`, the file of the list and `scripts/verify.sh`. A configured path of another repository is merged when the line covers it.
 - **The files** are read right before the merge, after the check for [workflow files](github-app.md#workflow-files) and from the same pages of GitHub. A renamed file counts with both paths. When the list cannot be read, nothing is merged and the merge is asked for again like a failed call; a list GitHub cuts off goes to a person.
 - **The handover** has the code `protected_path` and names up to ten of the paths ([what to do](handover.md#protected_path)). Once a person has merged the pull request, the item ends as `merged`.
+
+#### The permission for one issue
+
+An admin may allow one issue of partition's repository every protected path ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md#protected-paths)), on the [page of its item](web-app.md#allow-protected-paths) and nowhere else: sessions run with the login of the owner, so a label, a comment or a command proves nothing.
+
+- **When.** From the acceptance on until the merge, so before the work is done or after a handover for a protected path. The dispatcher asks for it right before the merge, for items of every version.
+- **What it changes.** Protected paths the `Touches:` line does not name are merged, also configured ones. The gates, the review and the pictures stay as they are.
+- **What stays with a person:** the paths under "Never merged" above.
+- **When it ends.** It holds for the text that was accepted, by its SHA-256. When another text is accepted it is over, also when the first text comes back. An admin can take it back until the merge.
+- **After a handover** for a protected path an item from v14 on goes on with the merge, without another review, when the head is still the approved one. Else, and on an earlier version, [give the item back](handover.md#protected_path): it is reviewed again.
+- **What is recorded.** `item.paths_allowed` and `item.paths_disallowed` say who, when and for which text. `item.merge_done` lists the paths in `allowed_paths`; the page of the item and `partition item show` show them, and the [report](report.md) counts these merges.
 
 The merge of the solution of a [conflicting release pull request](#a-conflicting-release-pull-request) and that of a [release](#releases) are of no item and no accepted text; the rule does not hold for them.
 
@@ -464,6 +477,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
 | [`release-check`](#the-check-after-a-release) | checks what a release published and reports per point of the instructions of the repository whether it holds; only a release starts it | nothing; the dispatcher writes [proposals](#faults-of-the-check-after-a-release) |
 | [`sync`](#a-conflicting-release-pull-request) | merges the default branch into a new branch from the release branch of a release pull request that conflicts; only such a conflict starts it | the merge and its fixes on that branch, and one pull request into the release branch, which another session [reviews](#a-conflicting-release-pull-request) and the dispatcher merges |
+| [`onboard`](#onboarding-a-repository) | reads the repository and the lines of the repository check it lacks, and writes a gate script and an `AGENTS.md`; only a person starts it | the branch of the session and one pull request, which no flow reviews or merges |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
 
 An `acceptance` task runs only when a person [starts it](tasks.md#try-out-the-merged-result). It changes no code and pushes nothing, and what it started is stopped with it.
@@ -489,9 +503,9 @@ stateDiagram-v2
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
-| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base (for `sync` on `partition/sync-<pull>-<head>-<base>` from the release branch), result `verdict`, for `observe` `report`, for `learn` `proposals`, for `refine` `refinement`, for `sync` `pull_request`, for `candidate` `candidate_report` and for `release-check` `release_points`, priority 4; `candidate` starts at the commit of the candidate, `release-check` at the released commit |
+| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base (for `sync` on `partition/sync-<pull>-<head>-<base>` from the release branch), result `verdict`, for `observe` `report`, for `learn` `proposals`, for `refine` `refinement`, for `sync` and `onboard` `pull_request`, for `candidate` `candidate_report` and for `release-check` `release_points`, priority 4; `candidate` starts at the commit of the candidate, `release-check` at the released commit |
 | `new` | `task.requested` of a repository that is not configured | `failed` |
-| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals, for `refine` a refinement, for `refine-answers` answers within what it was given, for `release-check` a report per point, for `sync` the pull request it opened | `done` |
+| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals, for `refine` a refinement, for `refine-answers` answers within what it was given, for `release-check` a report per point, for `sync` and `onboard` the pull request it opened | `done` |
 | `running` | a session that ended `failed`, or gave no result of its shape | `failed`; it is not run again, since it may have written already |
 | `running` | `job.lease_lost` | the same session again, counted; with the budget used (3 by default) `failed` |
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
@@ -511,10 +525,21 @@ A failed task waits for a person, under **Needs you** of the [web app](web-app.m
 
 The dispatcher decides this from the log when the state is read, so every client shows the same. The pull request of an overtaken `sync` task stays open.
 
-- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror`, `close` or `publish_report` is refused, and the dispatcher never calls the tracker or the code host for a task, with one exception: the merge of `sync` v2, the only task that may `merge`; what it reads and comments about a [conflicting release pull request](#a-conflicting-release-pull-request) is work of the reaction loop, not of the task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
+- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror`, `close` or `publish_report` is refused, and the dispatcher never calls the tracker or the code host for a task, with one exception: the merge of `sync` v2, the only task that may `merge`; what it reads and comments about a [conflicting release pull request](#a-conflicting-release-pull-request), and what it reads of the pull request of an [`onboard`](#onboarding-a-repository) task, is work of the reaction loop, not of the task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
 - **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
 - **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](tasks.md#start-a-task).
+
+### Onboarding a repository
+
+A task of the kind `onboard` gives a repository that is not ready to be delivered one pull request with what it lacks. A person [starts it](tasks.md#onboard-a-repository) for a repository the store holds, also one that is switched off. It runs on the strong tier unless [`tasks.onboard`](configuration.md#tasks) says otherwise.
+
+- **Input.** The command makes, with the login of the person, the lines of the [repository check](running.md#check-a-repository) that a pull request can answer: `AGENTS.md is at the root of the base`, `AGENTS.md names a gate` and the two lines about labels. A session is started only when one of the first two is not `yes`, since labels alone make no change to a file; then the command names the labels and ends. A line that could not be read starts nothing.
+- **The pull request.** The session starts on `agent/task-<n>` from the head of the base, writes a gate script for the stack it finds, unless there is one, and a first `AGENTS.md` or what that one lacks, and opens one pull request into the base ([prompt](../internal/flow/prompts/onboard.md)). Its body names each line of the check it was given and lists the labels to create. It has no closing keyword. partition creates no label.
+- **A person merges.** The task ends with the pull request: it has no step for a review or a merge, and no other flow takes the pull request, since one from the branch of a task [delivers no item](github-app.md#events), whatever its body says. The changes are a gate and instructions for agents.
+- **The check.** Once the task is done, the dispatcher reads the pull request: it is from the branch of the session into the base, its body names each line, and neither its title, its body nor a commit message has a closing keyword. What is wrong is a warning in the log and `onboard.checked`, and [`partition task show`](tasks.md#onboard-a-repository) says it. The dispatcher changes nothing. Without the `github` section it checks nothing; a read that fails is tried again, ever more rarely.
+- **Once.** While an `onboard` task of a repository is open, a start without `--cause` returns it. A session that runs again after a lost lease goes on with the pull request of its branch.
+- **Limits.** A start needs `--allow-cost` after a run cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)).
 
 ### Reviewing a project
 

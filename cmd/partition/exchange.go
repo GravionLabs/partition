@@ -29,8 +29,9 @@ const (
 	// backupTimeout bounds backup.command.
 	backupTimeout = time.Minute
 	// outage is the time without service the migration has to end in, below
-	// the 90 s after which a worker gives a session up; minMigrate is left for
-	// it in any case.
+	// the 90 s after which a worker of 0.10.0 or before gives a session up; a
+	// later one keeps it for 15 minutes. minMigrate is left for the migration
+	// in any case.
 	outage     = 75 * time.Second
 	minMigrate = 10 * time.Second
 	// checkTimeout bounds the reading of the missing migrations.

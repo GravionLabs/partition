@@ -124,7 +124,7 @@ type TaskSpec struct {
 	Harness string `yaml:"harness"`
 	// Budget is the number of sessions a task may use.
 	Budget *int `yaml:"budget"`
-	// RunCostUSD and WeekCostUSD are, of the kinds observe and project-review
+	// RunCostUSD and WeekCostUSD are, of the kinds observe, learn, onboard and project-review
 	// only, the known cost
 	// of one task and of those of 7 days past which no further one starts
 	// until a person allows it.
@@ -1050,8 +1050,8 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 		}{{"run_cost_usd", spec.RunCostUSD}, {"week_cost_usd", spec.WeekCostUSD}} {
 			switch v := limit.value; {
 			case v == nil:
-			case kind != flow.KindObserve && kind != flow.KindProjectReview && kind != flow.KindLearn:
-				return fmt.Errorf("%s.%s: only the kinds %s, %s and %s have this limit", key, limit.name, flow.KindObserve, flow.KindLearn, flow.KindProjectReview)
+			case kind != flow.KindObserve && kind != flow.KindProjectReview && kind != flow.KindLearn && kind != flow.KindOnboard:
+				return fmt.Errorf("%s.%s: only the kinds %s, %s, %s and %s have this limit", key, limit.name, flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindOnboard)
 			case !(*v > 0) || math.IsInf(*v, 1):
 				return fmt.Errorf("%s.%s: is a positive amount", key, limit.name)
 			}
@@ -1065,10 +1065,11 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 // user and base of the repository; flow.ErrRepoNotConfigured for one that is
 // not listed, and for one that is switched off unless the kind tries the
 // candidate of a release or checks what it published, which is work of a
-// release that goes on.
+// release that goes on, and unless it onboards it, which a person does before
+// switching it on.
 func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
-	if i < 0 || f.Repos[i].Off && kind != flow.KindCandidate && kind != flow.KindReleaseCheck {
+	if i < 0 || f.Repos[i].Off && kind != flow.KindCandidate && kind != flow.KindReleaseCheck && kind != flow.KindOnboard {
 		return flow.Policy{}, fmt.Errorf("config %s: %s: %w", f.path, repo, flow.ErrRepoNotConfigured)
 	}
 	p, ok := f.tasks[kind]
@@ -1080,12 +1081,14 @@ func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 }
 
 // TaskCostLimits returns the limits of the known cost of one task of a kind and
-// of those of 7 days, of the kind observe, learn or project-review.
+// of those of 7 days, of the kind observe, learn, project-review or onboard.
 func (f *File) TaskCostLimits(kind string) (run, week float64) {
 	run, week = flow.DefaultObserveRunCostUSD, flow.DefaultObserveWeekCostUSD
 	switch kind {
 	case flow.KindLearn:
 		run, week = flow.DefaultLearnRunCostUSD, flow.DefaultLearnWeekCostUSD
+	case flow.KindOnboard:
+		run, week = flow.DefaultOnboardRunCostUSD, flow.DefaultOnboardWeekCostUSD
 	case flow.KindProjectReview:
 		run, week = flow.DefaultProjectReviewRunCostUSD, flow.DefaultProjectReviewWeekCostUSD
 	}

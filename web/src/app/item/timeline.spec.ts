@@ -337,6 +337,25 @@ describe('a withdrawal', () => {
   });
 });
 
+describe('the permission for protected paths', () => {
+  it.each([
+    ['item.paths_allowed', { by: 'owner' }, 'All protected paths allowed by owner.'],
+    [
+      'item.paths_disallowed',
+      { by: 'owner' },
+      'The permission for all protected paths was taken back by owner.',
+    ],
+    [
+      'item.merge_done',
+      { pull: 57, allowed_paths: ['go.mod'], allowed_by: 'owner' },
+      'Merged pull request #57, with protected paths owner allowed.',
+    ],
+    ['item.merge_done', { pull: 57 }, 'Merged pull request #57.'],
+  ])('says who gave it: %s', (type, data, says) => {
+    expect(notes(together([[type, data]])).map((n) => n.text)).toEqual([says]);
+  });
+});
+
 /** The types of docs/events.md that are of no item of an issue. */
 const elsewhere = [
   // Of a repository, not of an item.
@@ -356,7 +375,7 @@ const elsewhere = [
   ...['release.pull_requested', 'release.pull_read', 'release.merge_requested'],
   ...['release.merge_answered', 'release.release_run_requested', 'release.release_run_read'],
   ...['release.sync_stopped', 'release.sync_commented', 'release.sync_checked'],
-  ...['task.requested', 'task.dropped', 'task.dismissed'],
+  ...['task.requested', 'task.dropped', 'task.dismissed', 'onboard.checked'],
   // What the reactions of a repository record.
   ...['proposal.written', 'proposal.skipped', 'proposal.state', 'report.accepted'],
   ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
@@ -368,6 +387,7 @@ const elsewhere = [
     'observe.limits',
     'learn.limits',
     'project_review.limits',
+    'onboard.limits',
     'rhythm.noted',
     'check.flaky_reported',
   ],

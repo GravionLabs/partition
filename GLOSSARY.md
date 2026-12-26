@@ -258,7 +258,7 @@ _Avoid_: anomaly, incident
 
 ### Protected path
 
-A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it, and some of them never, as listed in the binary for the repository of partition and in `partition.yaml` for any repository.
+A protected path is a file or directory that the dispatcher merges a change of only when the accepted text of the issue names it or an admin allowed the issue all of them, and some of them never, as listed in the binary for the repository of partition and in `partition.yaml` for any repository.
 
 Names: configuration `repositories.<owner/repo>.protected_paths`; command line none; protocol the reason `protected_path` and `protected` of the action `merge`; labels none; web app "The pull request changes a protected path, so a person has to merge it."
 
@@ -407,6 +407,14 @@ A project review is a task that reports where a repository stands as a project, 
 Names: command line `task start project-review`; protocol `project_review`; labels none; web app none.
 
 _Avoid_: project audit, `flow:review` (which reviews an application for an issue)
+
+### Onboarding
+
+Onboarding a repository is giving it what it lacks to be delivered, a gate script and an `AGENTS.md`, in one pull request of an `onboard` task, which a person merges.
+
+Names: command line `task start onboard`; protocol `pull_request`; labels none; web app none.
+
+_Avoid_: setup, bootstrap
 
 ### Rhythm
 

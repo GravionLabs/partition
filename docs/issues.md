@@ -62,7 +62,7 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 | `Size:` | `Size: S`, `M` or `L`; a remark may follow | `Size: S` | how large the change is. It decides nothing: `partition issue ready` warns when it is missing |
 | Acceptance criteria | a heading `Acceptance criteria` with a list below it | `## Acceptance criteria` | each entry is one criterion that the [test of a release candidate](flow.md#the-test-of-a-candidate) tries; without the heading the issue is one criterion. `partition issue ready` warns when there is no list, or no `Touches:` line with a path |
 | Title | `[Feature]`, `[PBI]` or `[Bug]` at its start | `[PBI] fix: the export drops a row` | the kind of an issue for a `Requires:` line, as the labels `feature`, `pbi` and `bug` |
-| Closing keyword | in the body of a pull request: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, then `#<n>`, with or without a colon | `Closes #7` | the pull request [delivers](github-app.md#events) the item `#<n>`; the first one counts, also in a code fence |
+| Closing keyword | in the body of a pull request: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, then `#<n>`, with or without a colon | `Closes #7` | the pull request [delivers](github-app.md#events) the item `#<n>`; the first one counts, also in a code fence; none counts from the branch `agent/task-<n>` of a [task](flow.md#tasks) |
 | Branch name | `<type>/<n>-<slug>`, of a pull request without a closing keyword | `feat/7-export` | as the closing keyword |
 
 partition reads no other line. `Tests:` or `Tier:` are text for the session, which reads the whole issue; the parent of an issue is the sub-issue relation of GitHub, not a line.

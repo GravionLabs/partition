@@ -86,6 +86,8 @@ Source `dispatcher`.
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `item.resumed` | `dispatcher` | `resume/<item>/<processed position>`, so once per handover | `by`, `owner`, `via` | [`partition item resume`](running.md#give-a-handed-over-item-back) and `POST /v1/give-back` | flow `default` from v3; take-over |
 | `item.taken_over` | `dispatcher` | `take/<item>/<processed position>` | `by`, `owner`, `via` | [`partition item take`](running.md#take-an-item-over) and `POST /v1/take-over` | flow `default` from v7; the reactor, take-over |
+| `item.paths_allowed` | `dispatcher` | `allowed-paths/<item>/<position of the last event of the item>` | `by`, `via`, `body_sha256` (of the accepted text it holds for), `at` | [`POST /v1/allowed-paths`](read.md#allow-an-issue-protected-paths) | flow `default` from v14; the reactor before a merge, `partition item show`, web app |
+| `item.paths_disallowed` | `dispatcher` | as `item.paths_allowed` | as `item.paths_allowed` | [`POST /v1/allowed-paths`](read.md#allow-an-issue-protected-paths) | the reactor before a merge, `partition item show`, web app |
 | `item.reverted` | `dispatcher` | `reverted/<item>/<revert pull request>` | `pull`, `commit`, `revert_pull`, `reason`, `by` | [`partition item revert`](github-app.md#taking-a-merge-back) | the reactor, releases, revert, acceptance tasks, report, web app |
 | `item.claimed` | `dispatcher` | `claim/<item>/<position>/<index>` | `request`, `name`, `until`, `by` | the reactor, when a flow claims a name | flow `default` from v5; the reactor |
 | `item.claim_refused` | `dispatcher` | `claim/<item>/<position>/<index>` | as `item.claimed`, `by` the item that holds it | the reactor | flow `default` from v5 |
@@ -102,7 +104,7 @@ Source `dispatcher`, written by the reaction loop ([flow](flow.md#the-reaction-l
 | `item.merge_requested` | `dispatcher` | `merge/<item>/<position>`; after a pause `released/<key of the held one>` | `request`, the action of the flow (`kind`, `pull`, `head`, `method`, `gates`, `sync`) | the reactor | the reactor, take-over |
 | `item.merge_held` | `dispatcher` | as `item.merge_requested` | as `item.merge_requested` | the reactor, for a merge during a pause | the reactor, take-over |
 | `item.merge_waits` | `dispatcher` | `waits/<key of the request>/<item it waits for>` | `request`, `pull`, `head`, `behind` | the reactor, when [another item goes first](flow.md#merges-after-a-conflict); the request stays open | nothing, it is only shown |
-| `item.merge_done` | `dispatcher` | `merged/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `base_ref`, `error` | the reactor, after [the merge](github-app.md#the-merge) | flows `default`, `task`; the reactor, take-over, releases, revert, acceptance tasks, report, web app |
+| `item.merge_done` | `dispatcher` | `merged/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `base_ref`, `error`; of a merge by a [permission for protected paths](flow.md#the-permission-for-one-issue) `allowed_paths` and `allowed_by` | the reactor, after [the merge](github-app.md#the-merge) | flows `default`, `task`; the reactor, take-over, releases, revert, acceptance tasks, report, web app |
 | `item.merge_refused` | `dispatcher` | `refused/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `base_ref`, `error` | the reactor: GitHub or a gate refuses the merge | flows `default`, `task`; the reactor, take-over, report |
 | `item.merge_failed` | `dispatcher` | `failed/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `base_ref`, `error` | the reactor: the merge could not be tried | flows `default`, `task`; the reactor, take-over |
 | `item.pull_read_requested` | `dispatcher` | `read/<item>/<position>` | `request`, `pull`, `head` | the reactor, when a flow asks for the state of a pull request | the reactor |
@@ -150,6 +152,7 @@ Source `dispatcher` ([releases](flow.md#releases)). A request is written before 
 | `release.sync_stopped` | `dispatcher` | `sync-stopped/<repo>#<pr>/<position of the last release.clean, 0 without one>` past the budget, `sync-left/<repo>#task-<n>` or `sync-lost/<repo>#task-<n>` | `repo`, `pull`, `reason`, `budget`, `task`, `proposed`, `why` | the reactor: a conflicting release pull request needs a person | the reactor, notifications |
 | `release.sync_commented` | `dispatcher` | `commented/<key of release.sync_stopped>` | none | the reactor, after the comment on the pull request | the reactor |
 | `release.sync_checked` | `dispatcher` | `sync-checked/<task>` | none | the reactor, once it has judged an ended sync task | the reactor |
+| `onboard.checked` | `dispatcher` | `onboard-checked/<task>` | `pull`, `problems` | the reactor, once it has read the pull request of a done onboard task | the reactor, `partition task show` |
 
 ## Tasks
 
@@ -206,6 +209,7 @@ Source `dispatcher`, events of no item unless the key names one.
 | `observe.limits` | `dispatcher` | `observe-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, observe tasks |
 | `project_review.limits` | `dispatcher` | `project-review-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, project reviews |
 | `learn.limits` | `dispatcher` | `learn-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, learn tasks |
+| `onboard.limits` | `dispatcher` | `onboard-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, onboard tasks |
 | `milestones.judged` | `dispatcher` | `milestones/<repo>/<position of the one before>` | `repo`, `milestones` (`number`, `title`, `holding`, `error`) | the reactor, when what holds the [milestones](flow.md#the-start-by-a-done-milestone) changed | the reactor, `partition release status` |
 | `rhythm.noted` | `dispatcher` | `rhythm/<kind>/<repo>/<position of the note before>` | `note` (`set`, `held`, `skipped` or `reviewed`), `kind`, `repo`, `at`, and by note `rhythm`, `due`, `code`, `reason`, `task`, `commit` | the reactor, for a [rhythm](flow.md#reviews-on-a-rhythm), of a [review](flow.md#reviews-on-a-rhythm) or of [`observe` and `learn`](flow.md#observe-and-learn-on-a-rhythm) | the reactor, read side |
 | `check.flaky_reported` | `dispatcher` | `reported/<key of check.flaky>` | `repo`, `check`, `commit`, `issue` | the reactor, after it named the check in an issue | the reactor |

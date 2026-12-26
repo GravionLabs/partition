@@ -760,7 +760,8 @@ func (s *Store) AppendSessionEvents(ctx context.Context, workerID int64, ref Lea
 // appends a job.lease_lost event. It returns the job ids. The job does not go
 // back to the queue: the flow of the item decides whether the session runs
 // again, as a new job that counts against the budget. A lease completed
-// concurrently is left alone: the row lock decides.
+// concurrently is left alone: the row lock decides. The run is recorded for
+// SpareLeases.
 func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error) {
 	now = utc(now)
 	var jobs []int64
@@ -806,12 +807,37 @@ func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error
 			}
 			jobs = append(jobs, e.job)
 		}
-		return nil
+		_, err = tx.Exec(ctx, `
+			INSERT INTO expiry_runs (ran_at) VALUES ($1)
+			ON CONFLICT (one) DO UPDATE SET ran_at = excluded.ran_at`, now)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return jobs, nil
+}
+
+// SpareLeases is for a start of the dispatcher at now: nobody handed out jobs
+// while it was down, so no other worker can have a job whose lease was live
+// when ExpireLeases last ran. Such a lease holds for at least SparingTime from
+// now, and its worker can go on under it. It returns how many were extended;
+// before the first run of ExpireLeases there is none.
+func (s *Store) SpareLeases(ctx context.Context, now time.Time) (int64, error) {
+	now = utc(now)
+	var spared int64
+	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE leases SET expires_at = $1
+			WHERE released_at IS NULL AND expires_at < $1
+			  AND expires_at > (SELECT ran_at FROM expiry_runs)`, now.Add(SparingTime))
+		spared = tag.RowsAffected()
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return spared, nil
 }
 
 // ExpiredLease is a lease that expired.

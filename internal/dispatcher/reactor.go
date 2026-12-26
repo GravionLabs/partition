@@ -262,6 +262,9 @@ type ReactorOptions struct {
 	// Sync is what the sessions that resolve a conflict of a release pull
 	// request ask of the code host; nil fails each call.
 	Sync SyncHost
+	// Onboard reads the pull request of a done onboard task, to hold it to
+	// what it has to say; nil checks none.
+	Onboard OnboardHost
 	// Plans takes the plan label off an issue whose planning task is done; nil
 	// leaves it.
 	Plans PlanTracker
@@ -350,6 +353,7 @@ type Reactor struct {
 	dependencyBase    func(repo string) string
 	redBaseRepos      []string
 	syncHost          SyncHost
+	onboardHost       OnboardHost
 	// syncRetries holds the calls of the sync of releases that failed, by the
 	// key of what is owed.
 	syncRetries     map[string]retry
@@ -425,7 +429,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos,
-		syncHost:     opts.Sync, syncRetries: map[string]retry{},
+		syncHost:     opts.Sync, onboardHost: opts.Onboard, syncRetries: map[string]retry{},
 		dependencyRepos: opts.DependencyRepos, dependencyBase: opts.DependencyBase,
 		dependencies: opts.Dependencies, dependencyRetries: map[dependencyPull]retry{},
 		alertsMissing: map[string]bool{},
@@ -562,7 +566,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -1411,6 +1415,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			})
 		}
 		for _, m := range merges {
+			m.allowed = func(ctx context.Context) (*flow.PathsAllowed, error) { return r.pathsAllowed(ctx, held, ref) }
 			m.withdrawn = func(ctx context.Context) (bool, error) { return r.withdrawnSince(ctx, held, ref, m.Request) }
 			m.paused = func(ctx context.Context) (bool, error) {
 				pauses, err := r.store.Pauses(ctx)
@@ -1645,6 +1650,9 @@ type mergeRequest struct {
 	// listed are the paths the configuration protects in the repository, read
 	// anew for each merge.
 	listed []string
+	// allowed, when set, returns the permission of an admin that holds for the
+	// item; it is asked for a pull request that changes protected paths.
+	allowed func(ctx context.Context) (*flow.PathsAllowed, error)
 	// withdrawn, when set, is asked right before the merge call; a withdrawal
 	// since the request refuses the merge.
 	withdrawn func(ctx context.Context) (bool, error)
@@ -1972,6 +1980,8 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 		o.Reason, o.Error = reason, why
 		return flow.EventMergeRefused, o
 	}
+	var byPermission []string
+	var allowedBy string
 	if own := strings.EqualFold(ref.Repo, ownRepo); m.Protected != nil && (own || len(m.listed) > 0) {
 		files, gone, why, err := r.host.PullFiles(ctx, ref.Repo, m.Pull, state)
 		if err != nil {
@@ -1979,7 +1989,18 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 			return flow.EventMergeFailed, o
 		}
 		if why == "" {
-			why = protectedChanges(m.Pull, files, gone, m.Protected.Touches, own, m.listed)
+			found := protectedFiles(files, gone, m.Protected.Touches, own, m.listed)
+			if own && m.allowed != nil && len(found) > 0 && !slices.ContainsFunc(found, neverMerged) {
+				permission, err := m.allowed(ctx)
+				if err != nil {
+					o.Error = err.Error()
+					return flow.EventMergeFailed, o
+				}
+				if permission != nil {
+					byPermission, allowedBy, found = found, permission.By, nil
+				}
+			}
+			why = protectedChanges(m.Pull, found, own)
 		}
 		if why != "" {
 			o.Reason, o.Error = flow.RefusedProtectedPath, why
@@ -2012,13 +2033,15 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	}
 	commit, err := r.host.Merge(ctx, ref.Repo, m.Pull, m.Head, m.Method)
 	if err == nil {
-		o.Head, o.Commit = m.Head, commit
+		o.Head, o.Commit, o.Allowed, o.AllowedBy = m.Head, commit, byPermission, allowedBy
 		return flow.EventMergeDone, o
 	}
 	failure := err.Error()
 	if again, err := r.host.PullFacts(ctx, ref.Repo, m.Pull); err == nil {
 		if typ, decided := judge(again, m, &o); decided {
-			if typ != flow.EventMergeDone && o.Error == "" {
+			if typ == flow.EventMergeDone {
+				o.Allowed, o.AllowedBy = byPermission, allowedBy
+			} else if o.Error == "" {
 				o.Error = failure
 			}
 			return typ, o

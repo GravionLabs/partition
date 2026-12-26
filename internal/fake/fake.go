@@ -396,14 +396,17 @@ func (t *Tracker) Labels(item store.ItemRef) []string {
 // pull is a pull request of the code host.
 type pull struct {
 	// body is what SetPull set; SetPull and SetFiles set files.
-	body   string
-	files  []string
-	gone   []string
-	item   store.ItemRef
-	head   string
-	branch string
-	closed bool
-	merged bool
+	body  string
+	files []string
+	gone  []string
+	// title and commits are those of OpenPull.
+	title   string
+	commits []string
+	item    store.ItemRef
+	head    string
+	branch  string
+	closed  bool
+	merged  bool
 	// checks is the conclusion of the checks of head, empty while they run.
 	checks      string
 	conflicting bool
@@ -568,6 +571,24 @@ func (h *CodeHost) SetPull(repo string, number int, body string, files ...string
 	}
 	p.body, p.files = body, slices.Clone(files)
 	return nil
+}
+
+// OpenPull opens a pull request of no item, as a session does by hand, from
+// branch into base with what it says.
+func (h *CodeHost) OpenPull(repo string, number int, text events.PullText) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pulls[pullKey(repo, number)] = &pull{branch: text.Branch, base: text.Base, title: text.Title, body: text.Body,
+		commits: slices.Clone(text.Commits), head: strings.Repeat("e", 40)}
+}
+
+// PullText returns what a pull request says.
+func (h *CodeHost) PullText(_ context.Context, repo string, number int) (events.PullText, error) {
+	p, err := h.get(repo, number)
+	if err != nil {
+		return events.PullText{}, err
+	}
+	return events.PullText{Title: p.title, Body: p.body, Branch: p.branch, Base: p.base, Commits: slices.Clone(p.commits)}, nil
 }
 
 // CarryPictures makes CarriesPictures answer why for a pull request; empty

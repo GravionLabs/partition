@@ -35,6 +35,8 @@ partition settings labels
    partition repo check --config <partition.yaml> <owner/repo>
    ```
 
+   For a missing `AGENTS.md` or gate, `partition task start onboard <owner/repo>` opens a pull request with them, which the person merges ([onboard a repository](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#onboard-a-repository)); ask first.
+
 4. Switch it on. From now on its accepted issues are delivered and merged without a person.
 
    ```sh
