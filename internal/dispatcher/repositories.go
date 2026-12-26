@@ -19,6 +19,8 @@ type ReactorRepositories interface {
 	StartsByMilestone(repo string) bool
 	CloseIssues(repo string) bool
 	FlakyIssues(repo string) bool
+	// ProtectedPaths is that of *config.File.
+	ProtectedPaths(repo string) []string
 	// Accepting says whether new tasks start for the repository.
 	Accepting(repo string) bool
 	// Repositories are all of them, also those that accept nothing: what
@@ -58,6 +60,9 @@ type ReactorRepositories interface {
 type ReadRepositories interface {
 	// Users maps every repository to its user.
 	Users() map[string]string
+	// OpenItemsLimits is, by repository in lower case, how many items may be in
+	// work before no new one is started, for those with a limit.
+	OpenItemsLimits() map[string]int
 	// Accepted are the repositories that accept new items.
 	Accepted() []string
 	// ReleaseRepositories are those a release can start for.
@@ -95,6 +100,12 @@ func (f fixedReactor) StartsByMilestone(repo string) bool {
 func (f fixedReactor) CloseIssues(repo string) bool { return f.r.closeIssues(repo) }
 func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
+}
+func (f fixedReactor) ProtectedPaths(repo string) []string {
+	if f.r.protectedPaths == nil {
+		return nil
+	}
+	return f.r.protectedPaths(repo)
 }
 func (f fixedReactor) Accepting(string) bool { return true }
 func (f fixedReactor) Name(repo string) (string, bool) {
@@ -152,9 +163,10 @@ type fixedRead struct {
 	releases []string
 }
 
-func (f *fixedRead) Users() map[string]string      { return f.users }
-func (f *fixedRead) Accepted() []string            { return slices.Sorted(maps.Keys(f.users)) }
-func (f *fixedRead) ReleaseRepositories() []string { return f.releases }
+func (f *fixedRead) Users() map[string]string        { return f.users }
+func (f *fixedRead) OpenItemsLimits() map[string]int { return nil }
+func (f *fixedRead) Accepted() []string              { return slices.Sorted(maps.Keys(f.users)) }
+func (f *fixedRead) ReleaseRepositories() []string   { return f.releases }
 
 // SecretScanningRepositories are none: Options set none.
 func (f *fixedRead) SecretScanningRepositories() []string { return nil }

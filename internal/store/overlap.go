@@ -19,6 +19,10 @@ type InWork struct {
 	Accepted, Withdrawn string
 	// Ended are the steps of an item that is done or with a person.
 	Ended []string
+	// Limits is, by repository in lower case, how many items may be in work
+	// before no session of a new one is given out; 0 starts none. A repository
+	// without an entry has no limit.
+	Limits map[string]int
 }
 
 // candidate is a job a claim may take.

@@ -91,8 +91,11 @@ github:
 
 # What stays in the file per repository. Without an entry, the issues of the
 # faults of a release are only proposed; releasing them is not built yet.
+# protected_paths are folders and files whose change the dispatcher merges only
+# when the Touches: line of the issue names them; a person merges the others.
 # repositories:
 #   acme/shop:
+#     protected_paths: [secret/, Makefile]
 #     release: {faults: propose}
 
 # Project reviews of one or several repositories start with

@@ -30,6 +30,7 @@ describe('room', () => {
       'paused',
       'daily_cost_limit',
       'user_disabled',
+      'open_items_limit',
       'not_granted',
       'no_worker',
       'no_worker_seen',

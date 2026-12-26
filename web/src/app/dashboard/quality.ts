@@ -4,10 +4,12 @@
  */
 
 import type { ReadReport } from '../data/read';
-import { dollars, locales, number } from '../room/format';
+import type { Outcome } from '../items/period';
+import { decimal, dollars, number, percent } from '../room/format';
 import { handoverSentences } from '../room/reason';
 import { span } from '../room/time';
 import { type Better, judge, type Way } from './figures';
+import type { ItemsLink } from './trend-chart';
 
 export interface Figure {
   label: string;
@@ -20,6 +22,10 @@ export interface Figure {
   counts: string;
   /** The most frequent reasons of the handovers. */
   reasons?: string[];
+  /** The items the figure counts, when it has a set of them. */
+  outcome?: Outcome;
+  /** The way to these items. */
+  link?: ItemsLink & { text: string };
 }
 
 export const noValue = 'No data';
@@ -49,11 +55,7 @@ function ran(r: ReadReport): boolean {
 const reviewed = (r: ReadReport) =>
   r.rates.first_round_reviews > 0 || (r.rates.review_rounds_per_item ?? 0) > 0;
 
-const percent = (share: number) =>
-  new Intl.NumberFormat(locales(), { style: 'percent', maximumFractionDigits: 0 }).format(share);
-
-const ratio = (value: number) =>
-  new Intl.NumberFormat(locales(), { maximumFractionDigits: 2 }).format(value);
+const ratio = (value: number) => decimal(value, 2);
 
 const noneSeen = 'None seen';
 
@@ -65,8 +67,7 @@ const redTime = (seconds: number) => {
   if (seconds < 3600) {
     return span(0, seconds * 1000);
   }
-  const hours = new Intl.NumberFormat(locales(), { maximumFractionDigits: 1 });
-  return `${hours.format(seconds / 3600)} h`;
+  return `${decimal(seconds / 3600, 1)} h`;
 };
 
 const seen = (count: number) => (count ? number(count) : noneSeen);
@@ -79,6 +80,7 @@ interface Spec {
   /** Which way is better. */
   better: Better;
   counts: (r: ReadReport) => string;
+  outcome?: Outcome;
 }
 
 const reason = (code: string) => {
@@ -117,6 +119,7 @@ function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): 
     change,
     way,
     counts: spec.counts(now),
+    ...(spec.outcome && { outcome: spec.outcome }),
   };
 }
 
@@ -200,12 +203,15 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
         return `${what}${found}. Later faults still count, so a young period looks better than it is.`;
       },
     },
-    count(
-      'Reverted merges',
-      (r) => r.reverted,
-      active,
-      'Items whose merge a person took back in the period.',
-    ),
+    {
+      ...count(
+        'Reverted merges',
+        (r) => r.reverted,
+        active,
+        'Items whose merge a person took back in the period.',
+      ),
+      outcome: 'reverted',
+    },
     {
       label: 'Cost per merged item',
       pick: (r) => r.rates.cost_usd_per_merged_item,
@@ -236,6 +242,7 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
 export function disturbances(now: ReadReport, before: ReadReport, days: number): Figure[] {
   const handovers: Spec = {
     label: 'Handover rate',
+    outcome: 'handed_over',
     pick: (r) => r.rates.handover_rate,
     text: percent,
     better: 'lower',
@@ -253,12 +260,15 @@ export function disturbances(now: ReadReport, before: ReadReport, days: number):
   return [
     reasons.length ? { ...rate, reasons } : rate,
     ...[
-      count(
-        'Conflicts',
-        (r) => r.conflicts,
-        active,
-        'Conflicts with the base, found before a review or at a merge.',
-      ),
+      {
+        ...count(
+          'Conflicts',
+          (r) => r.conflicts,
+          active,
+          'Conflicts with the base, found before a review or at a merge.',
+        ),
+        outcome: 'conflicts' as const,
+      },
       count('Repair sessions', (r) => r.repair_sessions, ran, 'Sessions that repair a disturbance.'),
       count(
         'Stopped sessions',
@@ -266,12 +276,15 @@ export function disturbances(now: ReadReport, before: ReadReport, days: number):
         ran,
         'Sessions that were cancelled before their result.',
       ),
-      count(
-        'Lease losses',
-        (r) => r.lease_losses,
-        ran,
-        'Sessions whose worker was not heard from until the lease expired.',
-      ),
+      {
+        ...count(
+          'Lease losses',
+          (r) => r.lease_losses,
+          ran,
+          'Sessions whose worker was not heard from until the lease expired.',
+        ),
+        outcome: 'lease_losses' as const,
+      },
       count(
         'Time a base was red',
         red,

@@ -62,6 +62,7 @@ var demoPages = []demoPage{
 	{"taskPages", "/tasks/acme/shop/1", `document.querySelector('app-tasks-page li.opened') !== null`, false},
 	{"intake", "/intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`, false},
 	{"items", "/items", `document.querySelectorAll('app-items-page [data-item]').length > 3`, false},
+	{"items", demoPeriod(time.Now()), `document.querySelectorAll('app-period-items [data-item]').length > 3`, false},
 	{"releases", "/releases", `document.querySelector('app-releases-page .command') !== null`, false},
 	{"flows", "/flows", `document.querySelector('app-flows-page a') !== null`, false},
 	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
@@ -77,6 +78,13 @@ var demoPages = []demoPage{
 	// The diagram is behind a tab, which is opened as soon as it is there.
 	{"items/:owner/:name/:number", "/items/acme/mobile/44", itemReady + ` && (document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null ||
 		(document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`, true},
+}
+
+// demoPeriod is the address of the items of a period that covers the demo: the
+// 30 days up to the end of tomorrow, as a report is of 31 days at most.
+func demoPeriod(now time.Time) string {
+	until := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, 2)
+	return "/items?since=" + until.AddDate(0, 0, -30).Format(time.RFC3339) + "&until=" + until.Format(time.RFC3339)
 }
 
 // Every route of web/src/app/app.routes.ts has a page in demoPages, so that a
@@ -224,6 +232,29 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 					text, _ := json.MarshalIndent(f, "", "  ")
 					t.Errorf("%s at %d px, %s: %s", path, width, theme, text)
 				}
+			}
+		}
+	}
+}
+
+// A linked figure in a table of the dashboard is told from a plain one by more
+// than its color.
+func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	for _, p := range demoPages {
+		if p.route != "dashboard" {
+			continue
+		}
+		path := b.open(p, "light")
+		for _, cells := range []string{"app-trend-chart th", "app-trend-chart td", "app-repo-table td"} {
+			got, err := b.Evaluate(fmt.Sprintf(`(() => {
+				const links = [...document.querySelectorAll('%s a')];
+				const plain = links.filter((a) => getComputedStyle(a).textDecorationLine !== 'underline');
+				return links.length + ' links, ' + plain.length + ' not underlined';
+			})()`, cells))
+			if text, _ := got.(string); err != nil || strings.HasPrefix(text, "0 links") || !strings.HasSuffix(text, " 0 not underlined") {
+				t.Errorf("%s, %s: %v %v", path, cells, got, err)
 			}
 		}
 	}

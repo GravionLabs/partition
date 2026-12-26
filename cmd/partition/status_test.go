@@ -405,9 +405,10 @@ func TestStatusShowsTheLastBackup(t *testing.T) {
 func TestStatusWordsTheReasonsOfARight(t *testing.T) {
 	t.Parallel()
 	for reason, want := range map[string]string{
-		protocol.WaitUserDisabled: "its user is switched off (user_disabled)",
-		protocol.WaitNotGranted:   "the repository is not granted to its user (not_granted)",
-		protocol.WaitNoFreeSlot:   "no_free_slot",
+		protocol.WaitUserDisabled:   "its user is switched off (user_disabled)",
+		protocol.WaitOpenItemsLimit: "its repository has as many items in work as its limit (open_items_limit)",
+		protocol.WaitNotGranted:     "the repository is not granted to its user (not_granted)",
+		protocol.WaitNoFreeSlot:     "no_free_slot",
 	} {
 		if got := waitText(reason); got != want {
 			t.Errorf("%s: %q, want %q", reason, got, want)

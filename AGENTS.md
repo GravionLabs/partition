@@ -27,6 +27,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `internal/report/`     | the figures of a period from the event log   |
 | `internal/restart/`    | exchanges a process for the installed binary |
 | `internal/signin/`     | sign-in of a person at the command line      |
+| `internal/turn/`       | the turn of the heavy tests of `deploy` on a machine |
 | `internal/update/`     | installs a release in place of the binary    |
 | `internal/fake/`       | fake tracker and code host, tests and demo   |
 | `web/`                 | the web app: Angular with Helix (ADR 0007)   |
@@ -40,6 +41,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `scripts/try-candidate.sh`  | a candidate in an instance of its own, by hand |
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `scripts/demo.sh`      | the demo with invented data, never for operation |
+| `scripts/turn/`        | takes that turn for `screenshots.sh`          |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
 | `scripts/screenshots.sh [<page>…]` | pictures of the web app from the demo, of the named pages or all |
 | `docs/architecture.md` | the design: parts, events, jobs, default flow, seams; tests compare it with the code |
@@ -77,7 +79,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 
 ## Commands
 
-Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes (`-timeout` in `verify.sh`) and the job `verify` of CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
+Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes, `deploy`, which waits for [its turn](docs/running.md#heavy-tests-take-turns), 60 (`-timeout` in `verify.sh`) and the job `verify` of CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |

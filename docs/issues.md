@@ -54,7 +54,7 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 
 | Read | Format | Example | What it does |
 | :-- | :-- | :-- | :-- |
-| `Touches:` | `Touches: <path>, <path>`; a remark in brackets after a path is dropped, an entry with a space is no path | `Touches: internal/export/, docs/export.md` | the files the issue plans to change; they keep issues that change the same files from [starting together](flow.md#the-default-flow); in the repository of partition they also allow the merge of [protected paths](flow.md#protected-paths) |
+| `Touches:` | `Touches: <path>, <path>`; a remark in brackets after a path is dropped, an entry with a space is no path | `Touches: internal/export/, docs/export.md` | the files the issue plans to change; they keep issues that change the same files from [starting together](flow.md#the-default-flow); in the repository of partition and in one with [protected paths](configuration.md#protected-paths) they also allow the merge of [protected paths](flow.md#protected-paths) |
 | `Requires:` | `Requires: <owner>/<repo>@M<nnn> released` or `Requires: <owner>/<repo>#<n>` | `Requires: acme/tables@M2 released` | the issue [waits](github-app.md#requires) for a closed milestone or a released Feature; the lines of its Feature count too |
 | `Caused by:` | `Caused by: #<n>`, one issue a line | `Caused by: #41` | in a bug issue: the delivered issue that brought the fault in, counted by the [report](github-app.md#bug-issues) |
 | `Cost limit:` | `Cost limit: <amount> USD`, an amount above zero; lines that name different amounts do not parse | `Cost limit: 5 USD` | in a research or review issue: once the known cost of its sessions reaches it, [no further session starts](flow.md#the-report-flow) |

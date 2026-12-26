@@ -23,13 +23,15 @@ import {
 } from '@gravionlabs/helix-ui';
 import { Me } from '../data/me';
 import { StateStore } from '../data/state.store';
-import { number } from '../room/format';
+import { number, pageRange } from '../room/format';
 import { injectRepoFilter } from '../room/page';
 import { PriorityMark } from '../room/priority-mark';
 import { RepoFilter } from '../room/repo-filter';
 import { itemPage } from '../room/view';
 import { readChoice } from './choice';
 import { entry, fitting, type ItemEntry } from './list';
+import { readPeriod } from './period';
+import { PeriodItems } from './period-items';
 
 /** The rows of one page of the table. */
 export const pageSize = 50;
@@ -40,7 +42,8 @@ const own = '\0mine';
 /**
  * Every item the person may see in one table, the merged and closed ones too, searched, filtered
  * and sorted as the address says. A row opens the page of its item. In a narrow window a row is a
- * block and the column headings, which sort, wrap above the rows.
+ * block and the column headings, which sort, wrap above the rows. With a period in the address the
+ * page lists the items of it instead (period-items.ts).
  */
 @Component({
   selector: 'app-items-page',
@@ -53,136 +56,17 @@ const own = '\0mine';
     HxPageHeader,
     HxSelect,
     HxTableEmpty,
+    PeriodItems,
     PriorityMark,
     RepoFilter,
     RouterLink,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      container-type: inline-size;
-      min-width: 0;
-      /* The page is as high as the window leaves it; the rows scroll within the table. */
-      height: 100%;
-      min-height: 0;
-      overflow-wrap: anywhere;
-    }
-    :host > * {
-      flex: none;
-    }
-    /* In a very low window the page scrolls, so that some rows stay to be seen. */
-    :host > hx-data-table {
-      display: flex;
-      flex: 0 1 auto;
-      flex-direction: column;
-      min-height: 20rem;
-    }
-    :host ::ng-deep .hx-data-table-frame {
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
-    }
-    :host ::ng-deep .hx-data-table-scroll {
-      min-height: 0;
-      /* A row that gets the focus is not left behind the headings. */
-      scroll-padding-top: 5rem;
-    }
-    :host ::ng-deep .hx-data-table-paginator {
-      flex: none;
-    }
-    /* A heading breaks between words only; the cells may break a long name. */
-    :host ::ng-deep th {
-      overflow-wrap: normal;
-      vertical-align: top;
-    }
-    /* The filter of a column stands below its heading. */
-    :host ::ng-deep .hx-data-table-header-content {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: var(--h-space-1);
-    }
-    input[type='search'] {
-      width: 100%;
-      min-width: 0;
-      max-width: 20rem;
-      font-weight: normal;
-    }
-    hx-select {
-      min-width: 0;
-      max-width: 100%;
-      font-weight: normal;
-    }
-    .count {
-      margin: 0 0 var(--h-space-2);
-      color: var(--h-text-muted-color);
-    }
-    .number {
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-    a {
-      color: var(--h-primary-color);
-    }
-    a.title {
-      color: inherit;
-      text-decoration: none;
-    }
-    a.title:hover {
-      text-decoration: underline;
-    }
-    .note {
-      display: block;
-      color: var(--h-text-muted-color);
-      font-size: var(--h-font-size-sm);
-    }
-    .label {
-      display: none;
-      color: var(--h-text-muted-color);
-    }
-    @container (width < 56rem) {
-      /* The headings take much of a narrow window: there the page scrolls, not the table. */
-      :host > hx-data-table {
-        flex: none;
-      }
-      :host ::ng-deep .hx-table-sticky thead th {
-        position: static;
-      }
-      :host ::ng-deep :is(table, thead, tbody, tr, td, th) {
-        display: block;
-        box-sizing: border-box;
-        width: auto !important;
-      }
-      /* The headings stay as the buttons that sort. */
-      :host ::ng-deep thead tr {
-        display: flex;
-        flex-wrap: wrap;
-      }
-      /* Many pages have more buttons than one line holds. */
-      :host ::ng-deep :is(.hx-paginator, .hx-paginator-pages) {
-        flex-wrap: wrap;
-      }
-      :host ::ng-deep tbody tr {
-        padding: var(--h-space-2) 0;
-        border-bottom: 1px solid var(--h-content-border-color);
-      }
-      :host ::ng-deep tbody td {
-        padding-block: 0;
-        border: 0;
-        text-align: start;
-      }
-      .label {
-        display: inline;
-        margin-inline-end: var(--h-space-2);
-      }
-      .note {
-        display: inline;
-        margin-inline-start: var(--h-space-2);
-      }
-    }
-  `,
+  styleUrl: './items-table.css',
   template: `
+    @if (period(); as period) {
+      <app-period-items [period]="period" />
+    } @else {
     <hx-page-header title="Items" subtitle="What was delivered, and what is on its way?">
       <div hxPageActions class="page-actions">
         <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" [reset]="{ page: null }" />
@@ -210,6 +94,7 @@ const own = '\0mine';
       (sortFieldChange)="change({ sort: $event })"
       (sortOrderChange)="change({ dir: $event === -1 ? 'desc' : null })"
       paginator
+      [showCurrentPageReport]="false"
       [rows]="size"
       [first]="first()"
       (firstChange)="turn($event)"
@@ -293,6 +178,8 @@ const own = '\0mine';
         }
       </ng-template>
     </hx-data-table>
+    <p class="range" aria-live="polite">{{ pageRange(first(), size, rows().length) }}</p>
+    }
     }
   `,
 })
@@ -304,12 +191,15 @@ export class ItemsPage {
   private readonly route = inject(ActivatedRoute);
   protected readonly filter = injectRepoFilter();
   protected readonly number = number;
+  protected readonly pageRange = pageRange;
   protected readonly size = pageSize;
 
   private readonly query = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
   protected readonly choice = computed(() => readChoice(this.query()));
+  /** With a period in the address, the items of it are listed instead of all. */
+  protected readonly period = computed(() => readPeriod(this.query()));
   protected readonly entries = computed(() => (this.store.state()?.items ?? []).map(entry));
   protected readonly rows = computed(() =>
     fitting(this.entries(), this.filter.repo(), this.choice(), this.me.me()?.user),

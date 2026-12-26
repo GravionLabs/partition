@@ -52,9 +52,11 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | `PARTITION_DEMO_IMAGE` | `demo.sh`, `screenshots.sh` and `compose.demo.yaml`: [`demo.sh`](../scripts/demo.sh), [`screenshots.sh`](../scripts/screenshots.sh), [`compose.demo.yaml`](../deploy/compose.demo.yaml) | an image to run instead of building one |
 | `PARTITION_DEMO_BUILD_TAG` | `demo.sh`: [`demo.sh`](../scripts/demo.sh) | the name of the image that is built, default `partition-demo:local` |
 | `PARTITION_DEMO_SINCE_MIDNIGHT` | `compose.demo.yaml`: [`compose.demo.yaml`](../deploy/compose.demo.yaml) | how long ago the day of the demo began; `demo.sh` sets it |
+| `PARTITION_DEMO_CLOCK` | `demo load`, the dispatcher of a demo and `compose.demo.yaml`: [`clock.go`](../internal/demo/clock.go), [`compose.demo.yaml`](../deploy/compose.demo.yaml) | an RFC 3339 time the clock of a demo stands at; empty, the clock of the machine; `screenshots.sh` sets it |
 | `PARTITION_SCREENSHOTS_DIR` | `screenshots.sh`: [`screenshots.sh`](../scripts/screenshots.sh) | where the pictures go, default `docs/images` |
 | `PARTITION_SCREENSHOTS_PROJECT` | `screenshots.sh`: [`screenshots.sh`](../scripts/screenshots.sh) | the Compose project, which must not exist |
 | `PARTITION_CHROME` | `screenshots.sh` and the browser tests: [`screenshots.sh`](../scripts/screenshots.sh), [`browser.go`](../internal/browsertest/browser.go) | the Chrome to drive, else one on the `PATH` |
+| `PARTITION_PICTURES_CLOCK` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the time the clock of the pages starts at; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_ADDRESS` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the address of the demo; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_USER` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the user of the demo; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_PASSWORD` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the password of the demo, made for one run; `screenshots.sh` sets it |
@@ -69,6 +71,8 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | `PARTITION_TEST_DATABASE_URL` | the database tests: [`storetest.go`](../internal/store/storetest/storetest.go) | a Postgres 18 for the tests; `verify.sh` sets it |
 | `PARTITION_TEST_FULL` | the tests of the flows: [`flow_test.go`](../internal/flow/flow_test.go) | `1` runs the random runs of older versions too |
 | `PARTITION_STORETEST_CHILD` | the tests of `storetest`: [`storetest_test.go`](../internal/store/storetest/storetest_test.go) | set by a test for the process it starts |
+| `PARTITION_TURN_FILE` | the [heavy tests of `deploy`](running.md#heavy-tests-take-turns): [`turn.go`](../internal/turn/turn.go), [`screenshots.sh`](../scripts/screenshots.sh) | the file the turn is a lock on, default `/tmp/partition-deploy.lock`; for tests |
+| `PARTITION_TURN_HELD` | `screenshots.sh`: [`screenshots.sh`](../scripts/screenshots.sh) | set by a caller that holds the turn, so the script takes none; the demo test sets it |
 | `PARTITION_STANDIN` | the sign-in test of `deploy`: [`keycloak_standin_test.go`](../deploy/keycloak_standin_test.go) | `1` runs it against a stand-in provider |
 | `PARTITION_SCREENSHOTS` | the browser tests: [`browser.go`](../internal/browsertest/browser.go) | a folder that gets a picture of each page |
 | `PARTITION_GATE_SELECTOR` | `verify.sh`: [`verify.sh`](../scripts/verify.sh) | a folder whose selection replaces that of `scripts/`; CI sets it |

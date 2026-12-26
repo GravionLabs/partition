@@ -262,6 +262,21 @@ import { type Refusal, SettingSave } from './setting-save';
             />
           </hx-field>
           <hx-field
+            label="Items in work"
+            hint="0 to 100; with this many in work no new one is started, 0 starts none; empty is no limit"
+            [error]="labels.errors()['open_items_limit']"
+          >
+            <input
+              hx-input
+              type="number"
+              min="0"
+              max="100"
+              name="open_items_limit"
+              [value]="labels.draft().openItemsLimit"
+              (input)="labels.edit({ openItemsLimit: $any($event.target).value })"
+            />
+          </hx-field>
+          <hx-field
             label="Refine at"
             hint="A time and a time zone, such as 07:00 Europe/Berlin; empty is none"
             [error]="labels.errors()['refine_at']"

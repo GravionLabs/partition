@@ -106,6 +106,21 @@ What Helix does not bring for this is in `web/src/app/accessibility.css`.
 
 Secondary text (repository, times, hints, counts beside a heading) has the color `--h-text-muted-color`, never an `opacity`. An opacity also fades links, tags and focus rings in it, and its contrast depends on what lies behind.
 
+## Dates, numbers and amounts
+
+The app has one format for every browser, the one of US English texts with dates as `dd.mm.yyyy`. Take it from `web/src/app/room/format.ts` and `time.ts`; nothing else formats, and `room/formats.spec.ts` fails on a call of `Intl` or `toLocale…` elsewhere. A component of the library that takes a language, such as `hx-chart`, gets `locale` of `format.ts`.
+
+| What | Written | Function |
+| :-- | :-- | :-- |
+| Heading of a day | Friday, 25.12.2026 | `day` |
+| Date and time | 25.12.2026, 17:17:44 | `exact` |
+| Time of day | 17:17, midnight 00:00 | `timeOfDay` |
+| Day in a chart | 25.12. | `shortDay` |
+| Amount | $3.56 | `dollars` |
+| Number | 12,345.6 | `number`, `decimal`, `percent`, `bytes` |
+
+Times are in the time zone of the browser.
+
 ## Spacing
 
 | Between                                   | Step          |

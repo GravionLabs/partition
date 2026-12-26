@@ -582,6 +582,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `kept_worktrees` and `kept_bytes` of a worker: what it keeps of stopped sessions, see [read.md](read.md#kept-worktrees). Both are left out for a worker that did not report.
 - `kept` of a worker: its kept worktrees, each with `job`, `lease`, the item (`repo`, `number`, `kind`, `title`) and `ended`, see [read.md](read.md#kept-worktrees).
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
+- The `reason` `open_items_limit` of a waiting job, see [read.md](read.md#why-a-job-waits).
 - The event `setting.changed` with `repo`, `user`, `worker`, `name`, `old`, `new` and `by` in `data`, see [read.md](read.md#settings).
 - `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. An open one names in `commands` what applies now (`approve`, `continue`, `stop`), an ended one has `ended_at`, a released one `released_version` where it is known; all three are optional. In the stream, an event of a release has `item` `null` and names it in `release`.
 

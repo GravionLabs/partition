@@ -194,6 +194,9 @@ type Repo struct {
 	// ReviewProposalsLimit is the most open proposals of project reviews,
 	// which Proposals writes too; nil is DefaultReviewProposalsLimit.
 	ReviewProposalsLimit *int `yaml:"review_proposals_limit" json:"review_proposals_limit,omitempty"`
+	// OpenItemsLimit is how many items may be in work before no new one is
+	// started; 0 starts none and nil is no limit.
+	OpenItemsLimit *int `yaml:"open_items_limit" json:"open_items_limit,omitempty"`
 	// RefineProposals gives the proposals of project reviews the refine label
 	// and pbi, so that the next refine run takes them.
 	RefineProposals bool `yaml:"refine_proposals" json:"refine_proposals,omitempty"`
@@ -331,6 +334,9 @@ const (
 
 	DefaultReviewProposalsLimit = 10
 	MaxReviewProposalsLimit     = 50
+
+	// MaxOpenItemsLimit is the highest OpenItemsLimit.
+	MaxOpenItemsLimit = 100
 )
 
 // FlowSpec is one named policy of flows.
@@ -694,11 +700,14 @@ func (f *File) RefineLabels(repo string) (label string, clears []string) {
 // refine run takes a proposal.
 const refinedProposalLabel = "pbi"
 
-// checkReviewProposals checks the settings of the proposals of project reviews;
-// labels are the accept and skip labels of the repository.
+// checkReviewProposals checks the settings of the proposals of project reviews
+// and the limit of open items; labels are the accept and skip labels of the repository.
 func (r Repo) checkReviewProposals(key string, labels Labels) error {
 	if l := r.ReviewProposalsLimit; l != nil && (*l < 1 || *l > MaxReviewProposalsLimit) {
 		return fmt.Errorf("%s.review_proposals_limit: %d is not between 1 and %d", key, *l, MaxReviewProposalsLimit)
+	}
+	if l := r.OpenItemsLimit; l != nil && (*l < 0 || *l > MaxOpenItemsLimit) {
+		return fmt.Errorf("%s.open_items_limit: %d is not between 0 and %d", key, *l, MaxOpenItemsLimit)
 	}
 	if !r.RefineProposals {
 		return nil
@@ -835,6 +844,24 @@ func (f *File) labels(r Repo) Labels {
 	return l.WithAccept(l.Accept, r.OldLabelsEnded)
 }
 
+// checkPaths refuses a list of folders and files of a repository that names
+// none, or an entry that can match no file and would switch its rule off
+// unseen. A nil list is a key that is left out, which without says the effect
+// of.
+func checkPaths(key string, paths []string, without string) error {
+	if paths != nil && len(paths) == 0 {
+		return fmt.Errorf("%s: names no path; leave the key out to %s", key, without)
+	}
+	for i, pattern := range paths {
+		clean := strings.TrimSuffix(pattern, "/")
+		if clean == "" || clean != path.Clean(clean) || clean == "." || clean == ".." || strings.HasPrefix(clean, "/") ||
+			strings.HasPrefix(clean, "../") || strings.ContainsAny(clean, "*?[\\") {
+			return fmt.Errorf("%s[%d]: %q is not a folder or file of the repository, such as web/; patterns are not read", key, i, pattern)
+		}
+	}
+	return nil
+}
+
 // resolve checks a flows entry and builds its policy from the defaults of the
 // flow.
 func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolved, error) {
@@ -898,16 +925,8 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 		if _, ok := fl.(flow.PolicyPictures); !ok {
 			return none, fmt.Errorf("%s.pictures: flow %s does not know it", key, named)
 		}
-		if len(spec.Pictures) == 0 {
-			return none, fmt.Errorf("%s.pictures: names no path; leave the key out to ask for no pictures", key)
-		}
-		for i, pattern := range spec.Pictures {
-			// A pattern that can match no file would switch the rule off unseen.
-			clean := strings.TrimSuffix(pattern, "/")
-			if clean == "" || clean != path.Clean(clean) || clean == "." || clean == ".." || strings.HasPrefix(clean, "/") ||
-				strings.HasPrefix(clean, "../") || strings.ContainsAny(clean, "*?[\\") {
-				return none, fmt.Errorf("%s.pictures[%d]: %q is not a folder or file of the repository, such as web/; patterns are not read", key, i, pattern)
-			}
+		if err := checkPaths(key+".pictures", spec.Pictures, "ask for no pictures"); err != nil {
+			return none, err
 		}
 		p.Pictures = slices.Clone(spec.Pictures)
 	}

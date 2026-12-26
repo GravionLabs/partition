@@ -53,9 +53,11 @@ scripts/screenshots.sh                   # all pages
 scripts/screenshots.sh board settings    # these pages only
 ```
 
-The pages are `control-room`, `control-room-empty`, `board`, `items`, `releases`, `intake`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
+The pages are `control-room`, `control-room-empty`, `first-steps`, `board`, `items`, `releases`, `intake`, `flow-list`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`; together they cover every route of the web app, which a test checks. Each is taken light and dark, at 1280 and at 400 pixels, at twice the density. Below 48rem an item has no flow diagram, so the narrow pictures of `item-flow` show its timeline. With names, the script takes each named page and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the control room of an empty instance (the demo is filled, so the browser empties what that page reads), the board, the list of items, the releases, the intake, a flow, the workers, the tasks, the dashboard, the settings of the repositories, of the workers and of one worker, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, filled and empty, the board, the list of items, the releases, the intake, the flow, the workers, the tasks, the dashboard, the settings of the workers and of one worker and the handed-over item also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages and removes that project again. `control-room-empty` is the control room of an instance that is new: the demo is filled, so the browser empties what that page reads. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+
+The locale is `en-US`, the time zone UTC and the clock of the demo and of its pages is fixed (`PARTITION_DEMO_CLOCK`, [variables](environment.md)), so two runs show the same times. No gate compares pictures.
 
 After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered, look at their pictures and show them in the pull request, but commit none: push them to the branch `partition/pictures` of the repository and link them by the name of that branch, as `https://github.com/GravionLabs/partition/blob/partition/pictures/<issue>/<file>.png?raw=true` ([steps](../.agents/skills/web-page/SKILL.md)).
 
@@ -1363,6 +1365,25 @@ A number set by hand comes before the schedule until it ends or is cleared; then
 
 [`partition status`](#read-the-state) and the [read side](read.md#slot-limits) show use, what holds now, why (maximum, schedule or by hand), until when, and the maximum. A job that waits only because of a limit names [`slot_limit`](read.md#why-a-job-waits) as its reason.
 
+## Limit the items in work
+
+A pause also stops merges. To let the work on a repository drain without starting more, give it a limit:
+
+```sh
+partition settings repo set acme/website --open-items-limit 5 --by alice
+partition settings repo set acme/website --open-items-limit 0 --by alice         # start nothing new
+partition settings repo set acme/website --inherit open-items-limit --by alice   # no limit again
+```
+
+The web app has it on the page of the repository, under Labels, as "Items in work".
+
+- With as many items in work as the limit, no new issue is started. Reviews, fixes, conflicts, merges and tasks go on.
+- An item is in work from its first session until it is merged, handed over or taken back. One that was started goes on, also above a limit that was lowered, and one a person gives back.
+- It holds from the next pull of a worker, without a restart.
+- A job that waits for it names [`open_items_limit`](read.md#why-a-job-waits) as its reason.
+
+Many open pull requests change the same files, and each merge can bring the others into conflict; fewer at a time mean fewer sessions that only solve conflicts.
+
 ## Start a task
 
 This section is on the page [Tasks](tasks.md#start-a-task).
@@ -1378,7 +1399,17 @@ scripts/verify.sh --changed     # what your change reaches; run it before a comm
 scripts/verify.sh               # everything, with PARTITION_TEST_FULL=1
 ```
 
-Both run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, and the job `verify` of CI 45.
+Both run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and the job `verify` of CI 45.
+
+### Heavy tests take turns
+
+The heavy tests of `deploy` start containers and a browser and load a machine for minutes, so on one machine only one of them runs at a time, whatever session or clone started it:
+
+- the demo test, `TestDemoStartsAndSignsIn`, with the pictures it has `screenshots.sh` take,
+- the image test, `TestTheImageRunsTheDispatcherWithCompose`,
+- [`scripts/screenshots.sh`](#pictures-of-the-web-app), also when a person runs it.
+
+The others wait and say for whom: the test or script, its process and its directory. A test gives up with that name before the time limit of `go test` would end it (15 minutes before for the demo test, 5 for the image test, at most half of what is left); the script waits until it is its turn. All other tests run beside them. The turn is a lock of the kernel on `/tmp/partition-deploy.lock`, so it is free again when its holder ends or dies; the file stays and need not be removed.
 
 `--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet` and `gofmt` always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
 
@@ -1402,7 +1433,7 @@ partition release stop acme/website
 - **A done milestone** starts a release in a repository set with `partition settings repo set <owner/repo> --release-start milestone --by <user>`; `--release-start person`, the default, switches that off. The rule is in [flow.md](flow.md#the-start-by-a-done-milestone). It needs your approval like every other.
 - **`status`** also names, with or without that setting, each open milestone that holds a Feature and the issues that hold it (open, handed over, with an open pull request, or with one merged into another branch than the base), and one that could not be read. It shows what the dispatcher read last; it reads every 5 minutes. A release a milestone started shows it as `cause`, and before the approval the issues of it that are not in the candidate.
 - **`status`** shows the step, the commit, the items, the candidate (its version, or the commit without `--candidate-workflow`), the link (the run while it builds, then the pre-release or the run that holds the artifact) and what the release waits for, or why the last one ended. A release in `building` that waits for a start names what failed, such as the missing right Actions: write. A run that fails, takes longer than 60 minutes or succeeds without a candidate ends the release as `failed`, with the link. A release in `testing` names the task that tries the candidate; the summary then says what was tried. A release in `asking` says why it asks. A release in `fixing` waits for the fault issues it names: read each, then mark it as ready (`partition issue ready`), merge a fix yourself, or close it without a merge to set the fault aside for this release; a handed-over one is marked. When all are merged or closed the next candidate is built by itself. A release in `preparing` makes the branch and the pull request into the default branch and waits for its checks; `status` shows the link. One in `approval` waits for you, with the items, what was tried, what could not be and the faults set aside. One in `merging` has asked for the merge. One in `releasing` is merged and follows the run of the workflow of `--release-workflow`; `status` shows that run, and after a success the version and link. When the run fails, does not appear within 10 minutes or does not finish within 60, the release asks you, with the failed job and its link: run it again on GitHub (partition follows by itself), or end the release with `stop`. partition starts and cancels no run.
-- **After a release**, with [`--release-check`](configuration.md#releases) set, one task of the kind `release-check` [checks what was published](flow.md#the-check-after-a-release). The release is over and does not wait for it; read what holds with `partition task show`.
+- **After a release**, with [`--release-check`](configuration.md#releases) set, one task of the kind `release-check` [checks what was published](flow.md#the-check-after-a-release). The release is over and does not wait for it; read what holds with `partition task show`. Each point that does not hold is also [proposed as an issue](flow.md#faults-of-the-check-after-a-release), which a person marks as ready or closes.
 - **`approve <user> <owner/repo> <candidate>`** is the one step that lets a release reach the default branch. `<user>` is the user of the repository, `<candidate>` the version `status` shows, or the commit without `--candidate-workflow`. It is refused for any other user or candidate and while no candidate waits. partition then merges with a merge commit, only when the pull request still has the commit of the candidate and the default branch holds nothing the candidate has not; else the approval lapses and the release asks you. Merging the pull request on GitHub approves too; closing it stops the release.
 - **`continue`** lets a release in `asking` go on: after a failed test it tests the candidate again; after the 3rd candidate with faults it allows 3 more and waits for their issues (or `approve` it with its faults); after changes of the default branch, once you brought them into the base, it closes the old pull request and takes a newer commit; after a refused merge it checks again and merges with the approval you gave; after red checks or a refused branch it reads again. It is refused in every other step.
 - **`stop`** ends the running release as `stopped`, closes its pull request and deletes its branch. It is refused while partition merges; one that was accepted just before wins over the approval, and nothing is merged. After the merge it works only while a failed release run waits for you, and ends the release as `failed`, for good. Until then no other release of the repository starts. The commit of a stopped release can be taken again by the next one. A run that was started goes on; cancel it on GitHub if it should not.
