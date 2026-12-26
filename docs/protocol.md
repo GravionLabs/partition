@@ -442,9 +442,9 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 | Shape | Fields |
 | :-- | :-- |
-| `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) |
+| `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) and [`conflict_files`](#files-that-conflicted) |
 | `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence` |
-| `commits` | `branch`, `head_commit` |
+| `commits` | `branch`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
 | `refinement` | `verdict` (`fine`, `changed` or `questions`), `text_sha256`, `title` (256 characters, one line), `body` (60,000), `blockers` (at most 20, each `#<n>` or `<owner>/<repo>#<n>`), `size` (`S`, `M` or `L`), `same_files` (at most 50 issues), optional `parts` (2 to 10; each `title`, `body`, `blockers`, also `part <n>` for an earlier one) and `questions` (at most 10; each `question` (500), `options` (2 to 6, 500 each), `recommendation` (the number of an option) and `reason` (500)) |
@@ -491,6 +491,10 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | `no_test` | why the bug cannot be shown by a test |
 
 The field is additive, and the protocol version stays 1: a dispatcher and a worker of the version before take a result with and without it. The shape is in `$defs/reproduction` of [`result-pull_request.schema.json`](../schema/protocol/result-pull_request.schema.json) and is **not enforced**, since a refused result would be lost; the flow takes another shape as missing.
+
+### Files that conflicted
+
+`conflict_files`, in the shapes `commits` and `pull_request`, names the files that conflicted in the merges a session made. The worker fills it from git and drops what the session wrote there: it does each merge commit on the first parents between the commit the session started at and the head of its result (the latest 20) again with `git merge-tree`, which needs Git 2.38 or newer, and takes the files git names. It names at most 50 files, each once, sorted, and none without a conflict, after a rebase or with an older Git. The dispatcher cuts the list to 50 names of at most 1024 bytes before the log keeps it in `job.result`, and drops it from a result of another shape. The field is additive, and the protocol version stays 1: a result of a worker of the version before names no file and is taken. The shape is **not enforced**, as that of `reproduction`.
 
 ### Evidence
 
