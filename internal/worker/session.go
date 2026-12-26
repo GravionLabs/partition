@@ -103,6 +103,8 @@ type harnessRun struct {
 	resultFile string
 	eventsDir  string
 	killAfter  time.Duration
+	// lost is closed once the lease is lost.
+	lost <-chan struct{}
 	// deadline is when the session is stopped for its time limit.
 	deadline time.Time
 	// onTool is called for each tool the session uses.
@@ -147,8 +149,27 @@ func (h harnessRun) command() *exec.Cmd {
 	return cmd
 }
 
+// stop ends the process group of a running harness and returns what waiting
+// for it gave.
+func (h harnessRun) stop(pid int, done <-chan error) error {
+	select {
+	case <-h.lost:
+	default:
+		_ = signalGroup(pid, syscall.SIGTERM)
+		select {
+		case err := <-done:
+			return err
+		case <-h.lost:
+		case <-time.After(h.killAfter):
+		}
+	}
+	_ = signalGroup(pid, syscall.SIGKILL)
+	return <-done
+}
+
 // run runs the harness until it ends or ctx does. Then its process group gets
-// SIGTERM, and SIGKILL after killAfter.
+// SIGTERM, and SIGKILL after killAfter. Once the lease is lost it gets SIGKILL
+// at once: another session may have the job, and this one must push nothing.
 func (h harnessRun) run(ctx context.Context) harnessEnd {
 	var end harnessEnd
 	session, cmd := h.start()
@@ -173,13 +194,7 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 	select {
 	case err = <-done:
 	case <-ctx.Done():
-		_ = signalGroup(pid, syscall.SIGTERM)
-		select {
-		case err = <-done:
-		case <-time.After(h.killAfter):
-			_ = signalGroup(pid, syscall.SIGKILL)
-			err = <-done
-		}
+		err = h.stop(pid, done)
 		if cause := context.Cause(ctx); cause != nil {
 			err = cause
 		}

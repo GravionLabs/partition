@@ -2,11 +2,13 @@ package worker
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -48,4 +50,37 @@ func TestUnansweredHeartbeatIsSentAgainSoon(t *testing.T) {
 	}
 	close(stop)
 	<-done
+}
+
+type unreachable struct{}
+
+func (unreachable) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("no dispatcher")
+}
+
+// A session is kept for 15 minutes while its heartbeats get no answer
+// (ADR 0004).
+func TestAnUnansweredLeaseIsKeptFor15Minutes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var lost atomic.Bool
+		l := &lease{client: &client{base: "https://dispatcher.invalid", http: &http.Client{Transport: unreachable{}}},
+			ref: protocol.Lease{LeaseID: "lease-1", FencingToken: 1}, onLost: func() { lost.Store(true) }}
+		stop, done := make(chan struct{}), make(chan struct{})
+		go func() {
+			defer close(done)
+			l.keep(stop, defaultTiming.heartbeat, defaultTiming.retry, defaultTiming.leaseTimeout,
+				func() string { return "" }, func() {})
+		}()
+		time.Sleep(15*time.Minute - time.Second)
+		if lost.Load() {
+			t.Error("the lease was given up before 15 minutes")
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if !lost.Load() {
+			t.Error("the lease was kept for more than 15 minutes")
+		}
+		close(stop)
+		<-done
+	})
 }

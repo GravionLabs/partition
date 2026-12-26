@@ -326,7 +326,9 @@ The value of a header and a `Bearer` or `Basic` credential may go on in the next
 
 ## Lease
 
-A heartbeat every 30 s; one that is not answered is sent again after 5 s, so a dispatcher that [exchanges itself](running.md#exchange-the-running-dispatcher) is met again in time. On `lease_lost`, or after 90 s without an answered heartbeat, the session's process group gets SIGTERM and after 30 s SIGKILL, and nothing more is sent under the lease.
+A heartbeat every 30 s; one that is not answered is sent again after 5 s, so a dispatcher that [exchanges itself](running.md#exchange-the-running-dispatcher) is met again in time. A session is kept for 15 minutes while its heartbeats get no answer, so it survives an outage of the dispatcher ([after a start](protocol.md#leases-and-outages)). On `lease_lost`, or after those 15 minutes, the session's process group gets SIGKILL at once, so that it pushes nothing after that, and nothing more is sent under the lease. What it had pushed stays on the branch, and the session that takes the job over fetches and goes on from there; what it had not pushed is kept on this machine only as [unpushed commits](#kept-branches).
+
+When only the network of this machine is gone, the dispatcher goes on and gives the job to another worker after the lease time of 2 minutes: both sessions can then work on the item for up to 15 minutes. The fencing token refuses the result of the older one.
 
 ## Account limits
 

@@ -265,6 +265,13 @@ limittogether)
   while [ ! -e "$TRACE/go" ]; do sleep 0.02; done
   echo '{"type":"result","is_error":true,"result":"Claude AI usage limit reached|4102444800"}'
   exit 1 ;;
+pushlost)
+  git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m first
+  git push -q origin HEAD:feat/new
+  trap 'git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m late; git push -q origin HEAD:feat/new' TERM
+  git rev-parse HEAD > "$TRACE/commit"
+  echo started > "$TRACE/started"
+  while true; do sleep 0.05; done ;;
 hang)
   trap 'echo term > "$TRACE/term"' TERM
   echo started > "$TRACE/started"
