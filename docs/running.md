@@ -836,7 +836,7 @@ The dispatcher takes an issue only with the accept label of its repository and a
 partition issue ready <owner/repo#n>
 ```
 
-With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not. Both also [warn](github-app.md#the-ready-mark) of what the text lacks for a session that delivers code, such as acceptance criteria; a warning refuses nothing. Neither needs the dispatcher.
+With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not, and names the open blockers with repository and number. Both also [warn](github-app.md#the-ready-mark) of what the text lacks for a session that delivers code, such as acceptance criteria; a warning refuses nothing. Neither needs the dispatcher.
 
 ## The old names of the labels
 
@@ -901,10 +901,10 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Repositories that cannot be read:** those whose [last read failed](read.md#repositories-that-cannot-be-read), with the code, since when, the reason and, for a missing base, the branch. Only while there is one.
 - **Cost:** the known [cost of the day](#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
 - **Releases:** the open [releases](#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
-- **Handed over:** the items that need a person, with the reason.
+- **Handed over:** the items that need a person, with the reason. One that is released again and waits only for blockers is not among them.
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
-- **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet.
+- **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with what each waits for (`waits for #796`), the time of the read and the title. Most are no items yet; one can be a handed-over item [released again](handover.md#when-the-item-only-waits-for-a-blocker).
 - **Blockers unknown, repository not read yet:** those repositories. Only while there is one.
 - **Tasks:** the [tasks](tasks.md#start-a-task) that are not done or dropped, with what they do; the done and dropped ones are only counted. Only when there is a task.
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat; when a worker keeps [worktrees of stopped sessions](worker.md#kept-branches), how many and the size of their files (`kept worktrees: 2, 1.4 GB`). A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
@@ -1105,7 +1105,7 @@ A signed-in person can do the same through the web listener, with the role `part
 
 ## Give a handed-over item back
 
-An item with the label `agent:handover` waits for a person ([handover](../GLOSSARY.md#handover); the web app says **Needs you**). [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. The web app shows a handover as one short sentence, with the recorded reason behind **more** ([a handover in the web app](web-app.md#a-handover-in-the-web-app)); `partition status` and the comment on the issue show the recorded reason.
+An item with the label `agent:handover` waits for a person ([handover](../GLOSSARY.md#handover); the web app says **Needs you**). One that only [waits for a blocker](handover.md#when-the-item-only-waits-for-a-blocker) has no label and waits for nobody. [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. The web app shows a handover as one short sentence, with the recorded reason behind **more** ([a handover in the web app](web-app.md#a-handover-in-the-web-app)); `partition status` and the comment on the issue show the recorded reason.
 
 To [give it back](../GLOSSARY.md#give-back) to partition, on `server`, with `PARTITION_DATABASE_URL` set:
 

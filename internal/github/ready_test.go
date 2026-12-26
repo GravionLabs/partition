@@ -213,6 +213,21 @@ func TestReadinessNamesEveryReason(t *testing.T) {
 	}
 }
 
+func TestReadinessNamesTheOpenBlockers(t *testing.T) {
+	f := readyFake(t, body7, "ready")
+	f.writable("owner", markJSON(body7, "OWNER", "owner"))
+	other := issueJSON(2, "open", "")
+	other["repository_url"] = "https://api.github.com/repos/acme/lib"
+	f.set("/issues/7/dependencies/blocked_by?per_page=100",
+		[]m{issueJSON(3, "open", ""), issueJSON(4, "closed", ""), other})
+
+	reasons, _, err := newPerson(t, f).Readiness(context.Background(), item7, config.DefaultLabels())
+	if err != nil {
+		t.Fatal(err)
+	}
+	equal(t, reasons, "blocker: open issues block it: "+repo+"#3, acme/lib#2")
+}
+
 func TestTheTextOfAnIssueIsItsTitleAndBody(t *testing.T) {
 	f := readyFake(t, body7)
 	title, body, err := newAppClient(t, f).IssueText(context.Background(), repo, 7)

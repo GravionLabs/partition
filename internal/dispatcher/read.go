@@ -208,6 +208,21 @@ func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader, set Re
 	default:
 		unread = slices.Sorted(slices.Values(set.Accepted()))
 	}
+	// An item is shown with what it waits for, also to a reader who owns the
+	// item and not its repository.
+	listed := map[string]bool{}
+	blockers := map[string][]string{}
+	for _, i := range issues {
+		blockers[strings.ToLower(i.Ref.String())] = i.Blockers
+	}
+	for n, item := range out.Items {
+		ref := strings.ToLower(store.ItemRef{Repo: item.Repo, Number: item.Number}.String())
+		if item.Step == flow.StepHandover && item.Inactive == "" && len(blockers[ref]) > 0 &&
+			startsAnew(s.flows, item.Flow.Name, item.Flow.Version) {
+			out.Items[n].WaitsForBlockers = blockers[ref]
+			listed[ref] = true
+		}
+	}
 	userOf := func(repo string) string {
 		for name, user := range users {
 			if strings.EqualFold(name, repo) {
@@ -219,7 +234,7 @@ func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader, set Re
 	visible := func(repo string) bool { return reader.All || userOf(repo) == reader.User }
 	out.BlockedIssues, out.UnreadRepos = []protocol.ReadBlockedIssue{}, []string{}
 	for _, i := range issues {
-		if visible(i.Ref.Repo) {
+		if visible(i.Ref.Repo) || listed[strings.ToLower(i.Ref.String())] {
 			out.BlockedIssues = append(out.BlockedIssues, protocol.ReadBlockedIssue{
 				Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: userOf(i.Ref.Repo),
 				Blockers: i.Blockers, ReadAt: i.ReadAt.UTC(),

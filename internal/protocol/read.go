@@ -986,6 +986,11 @@ type ReadItem struct {
 	// its repository; absent for every other item. A dispatcher of an older
 	// release does not send it.
 	WaitsForRedBase bool `json:"waits_for_red_base,omitempty"`
+	// WaitsForBlockers are the open blockers, each as owner/repo#n, of a
+	// handed-over item whose issue is released again and waits only for them:
+	// nobody has to do anything, and blocked_issues lists it too. Absent for
+	// every other item, and not sent by a dispatcher of an older release.
+	WaitsForBlockers []string `json:"waits_for_blockers,omitempty"`
 }
 
 // ReadFlow is the flow an item runs on.

@@ -386,6 +386,32 @@ describe('ItemPage', () => {
     expect(age.querySelector('.read')!.textContent).toContain('22.12.2026');
   });
 
+  it('says for a released item what it waits for, with a link, instead of that it needs you', async () => {
+    dispatcher.snapshot = state(16, {
+      items: [
+        {
+          ...merged(),
+          step: 'handover',
+          handover_reason: 'red',
+          can_give_back: true,
+          waits_for_blockers: ['acme/shop#796', 'other/lib#7'],
+        },
+      ],
+    });
+    await render();
+
+    expect(element.querySelector('app-item .needs')).toBeNull();
+    expect(page()).not.toContain('Needs you');
+    expect(page()).toContain('Waits for #796, other/lib#7.');
+    expect(
+      [...element.querySelectorAll('app-waits-for a')].map((a) => a.getAttribute('href')),
+    ).toEqual([
+      'https://github.com/acme/shop/issues/796',
+      'https://github.com/other/lib/issues/7',
+    ]);
+    expect(element.querySelector('app-item')!.textContent).not.toContain('Give back to partition');
+  });
+
   it('shows the sentence of the code of a handover, with the recorded reason behind "more"', async () => {
     dispatcher.snapshot = state(16, {
       items: [

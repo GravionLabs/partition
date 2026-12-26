@@ -236,7 +236,7 @@ func (c *Client) Readiness(ctx context.Context, item store.ItemRef, labels confi
 		return nil, nil, err
 	}
 	if len(blockers) > 0 {
-		reasons = append(reasons, "blocker: an issue that blocks it is open")
+		reasons = append(reasons, "blocker: open issues block it: "+strings.Join(blockerRefs(item.Repo, blockers), ", "))
 	}
 	met, err := c.requiresMet(ctx, item.Repo, i)
 	if err != nil {
