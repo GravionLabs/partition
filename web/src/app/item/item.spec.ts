@@ -835,6 +835,42 @@ describe('ItemPage', () => {
     expect([...element.querySelectorAll('.target')]).toEqual([entry(id)]);
   });
 
+  it.each([
+    ['last-review', 'job-3'],
+    ['last-session', 'job-4'],
+  ])('shows the entry that the address %s of a row names', async (fragment, id) => {
+    await render(`/items/acme/shop/42#${fragment}`);
+
+    expect([...element.querySelectorAll('.target')]).toEqual([entry(id)]);
+    expect(document.activeElement === entry(id) || entry(id).classList.contains('target')).toBe(true);
+  });
+
+  it('shows the last session for the last findings of an item without a review', async () => {
+    // The events up to the end of the first session, an implementation.
+    dispatcher.itemParts = { 0: part(recorded.slice(0, 4), 16) };
+    dispatcher.snapshot = state(16, { items: [solving('budget_used')] });
+    await render('/items/acme/shop/42#last-review');
+
+    expect(actions()).toContain('*Read the last findings');
+    expect([...element.querySelectorAll('.target')]).toEqual([entry('job-1')]);
+  });
+
+  it.each(['budget_used', 'session_failed'])(
+    'keeps the actions for %s of an item without a session',
+    async (code) => {
+      dispatcher.itemParts = { 0: part([], 16) };
+      dispatcher.snapshot = state(16, { items: [solving(code)] });
+      await render();
+
+      expect(actions()).toEqual([
+        '*Open in poimen',
+        'Give back to partition',
+        'Open pull request #57',
+        'Open issue',
+      ]);
+    },
+  );
+
   // The first link of the breadcrumb is home, the second the way back.
   const wayBack = () => element.querySelectorAll<HTMLAnchorElement>('hx-breadcrumb a')[1];
 
