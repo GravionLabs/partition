@@ -4,10 +4,10 @@ For work on partition itself: the checks a change has to pass.
 
 ## The gate
 
-The checks of this repository are one script, for a person, a session and CI:
+The checks of this repository are one script, for a person, a session and CI ([who runs it](#who-runs-it)):
 
 ```sh
-scripts/verify.sh --changed --local   # the gate of a session: what your change touches
+scripts/verify.sh --changed --local   # the gate of a session, and before a commit: what your change touches
 scripts/verify.sh --changed           # everything your change reaches, as CI runs it
 scripts/verify.sh                     # everything, with PARTITION_TEST_FULL=1
 ```
@@ -15,6 +15,16 @@ scripts/verify.sh                     # everything, with PARTITION_TEST_FULL=1
 All of them run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and the job `verify` of CI 45.
 
 The packages whose tests start or stop containers, `deploy` and `scripts`, run after all others and one after the other, with and without `--changed`: on Linux each container changes the networks of the machine, and Chrome then gives up every request that is open (`ERR_NETWORK_CHANGED`), which fails a browser test. A test of `scripts/select` fails when a test file names Docker, or runs a script that does, and `verify.sh` does not run its package apart; a file that only names it is listed there with its reason. This holds within one run of the gate. Containers of another run or program on the same machine still change its networks.
+
+### Who runs it
+
+| Who | What it runs |
+| :--- | :--- |
+| a person, before a commit | `scripts/verify.sh --changed --local` |
+| an `implement` or `fix` session | the tests of what it changes and the quick checks of the changed files; a fix for a failed check also that test or step. Not the gate, unless the issue is about the gate or these tests ([flow.md](flow.md#the-default-flow)) |
+| the checks of a pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below |
+
+The checks of the pull request are the one run of the gate for a change that a session delivers, beside its review, and nothing is merged before they are green.
 
 ### Heavy tests take turns
 
@@ -28,7 +38,7 @@ The others wait and say for whom: the test or script, its process and its direct
 
 `--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet` and `gofmt` always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
 
-A session runs `--changed --local`, the gate [`.agents/config.json`](../.agents/config.json) names. It takes the same difference and leaves what a change only reaches indirectly to the checks of the pull request:
+The gate of a session is `--changed --local`, as [`.agents/config.json`](../.agents/config.json) names it. It takes the same difference and leaves what a change only reaches indirectly to the checks of the pull request:
 
 | A package or test that | With `--local` |
 | :--- | :--- |
