@@ -296,3 +296,46 @@ func (s *Server) giveBackHandler(verifier *webauth.Verifier) http.HandlerFunc {
 		}
 	}
 }
+
+// dismissTaskHandler serves POST /v1/dismiss-task, with the rights of the
+// give-back.
+func (s *Server) dismissTaskHandler(verifier *webauth.Verifier) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q, ok := s.write(w, r, verifier)
+		if !ok {
+			return
+		}
+		if !q.operator() {
+			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
+			return
+		}
+		request, ok := decodeBody(q, protocol.DecodeDismissTask)
+		if !ok {
+			return
+		}
+		ref := store.ItemRef{Repo: request.Repo, Number: request.Number, Kind: store.KindTask}
+		changed := false
+		err := s.store.ItemVisible(r.Context(), q.reader, s.repositories().Users(), ref)
+		if err == nil {
+			changed, err = dismissTask(r.Context(), s.store, ref,
+				taker{by: q.reader.User, every: q.reader.All, web: true})
+		}
+		var refusal *takeRefusal
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			q.refuse(http.StatusNotFound, protocol.RefusedNoTask)
+		case errors.As(err, &refusal):
+			status := http.StatusConflict
+			if refusal.code == protocol.RefusedNoRight {
+				status = http.StatusForbidden
+			}
+			q.refuse(status, refusal.code)
+		case err != nil:
+			s.internal(w, r, err)
+		default:
+			q.done(ref.String(), protocol.DismissTaskResponse{
+				Version: protocol.ReadVersion, Repo: ref.Repo, Number: ref.Number, Changed: changed,
+			})
+		}
+	}
+}

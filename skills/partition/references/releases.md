@@ -27,6 +27,7 @@ A task is a session that delivers no issue; it costs money like any session ([st
 | :-- | :-- |
 | `partition task start <kind> <owner/repo>` | the person wants one of the kinds below; the running dispatcher takes it from there |
 | `partition task show <owner/repo#task-n>` | a task has ended and its report or findings are wanted; it only reads |
+| `partition task dismiss <owner/repo#task-n> --by <user>` | the person has seen a failed task and it asks nothing more of them; it leaves "Needs you" and cannot be taken back |
 
 | Kind | When to use it |
 | :-- | :-- |
@@ -54,4 +55,4 @@ The file of the address can hold a secret: the person writes it, with mode 0600.
 
 ## Only after a yes
 
-`partition release start`, `approve`, `continue`, `stop` and `withdraw`, `partition task start`, and `partition notify test`, which sends a message off the machine. Ask for each on its own; an `approve` covers only the candidate you showed.
+`partition release start`, `approve`, `continue`, `stop` and `withdraw`, `partition task start` and `task dismiss`, and `partition notify test`, which sends a message off the machine. Ask for each on its own; an `approve` covers only the candidate you showed.

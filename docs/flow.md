@@ -501,6 +501,16 @@ The table is that of v1 of a task. [`project-review`](#reviewing-a-project) has 
 
 `done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no task labels an issue.
 
+### Failed tasks
+
+A failed task waits for a person, under **Needs you** of the [web app](web-app.md#what-needs-you), only while it asks something of them. It asks nothing anymore once one of these holds; it stays a `failed` task, listed with the others.
+
+- **Overtaken.** A newer task of the same kind and repository for the same work has started or is done. For `sync` the same work is the same release pull request, for `plan` and `refine` the same issue; for every other kind any newer task of the kind in the repository. A newer task that failed too counts, since it is listed in its place; a `dropped` one does not.
+- **Settled**, of `sync` only: the release pull request of the task was merged or closed after the task was asked for, or no longer conflicted.
+- **Dismissed.** A person dismissed it, with [`partition task dismiss`](commands.md) or in the [web app](web-app.md#dismiss-a-failed-task), with the rights of [giving an item back](read.md#give-an-item-back). It is the event `task.dismissed` with the user; a second dismissal changes nothing, and no flow takes it.
+
+The dispatcher decides this from the log when the state is read, so every client shows the same. The pull request of an overtaken `sync` task stays open.
+
 - **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror`, `close` or `publish_report` is refused, and the dispatcher never calls the tracker or the code host for a task, with one exception: the merge of `sync` v2, the only task that may `merge`; what it reads and comments about a [conflicting release pull request](#a-conflicting-release-pull-request) is work of the reaction loop, not of the task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
 - **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
