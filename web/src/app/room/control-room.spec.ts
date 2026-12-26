@@ -312,10 +312,13 @@ describe('ControlRoom', () => {
     );
     expect(headings).toEqual(['Needs you 1', 'Running 1', 'Waiting 2', 'Workers 2', 'Today']);
     expect(section('needs')).toContain('<b>Checks</b> red');
-    expect(section('running')).toContain('review on mac');
+    expect(section('running')).toContain('Review');
+    expect(section('running')).toContain('on mac');
+    expect(section('running')).not.toContain('review on mac');
     expect(section('running')).toContain('4 min ago');
-    expect(section('waiting')).toContain('implement: No suitable worker has a free slot.');
-    expect(section('waiting')).toContain('implement: moon_phase');
+    expect(section('waiting')).toContain('No suitable worker has a free slot.');
+    expect(section('waiting')).toContain('moon_phase');
+    expect(section('waiting')).not.toContain('implement:');
     expect(row(2).getAttribute('href')).toBe('/items/acme/shop/2');
   });
 
@@ -331,12 +334,42 @@ describe('ControlRoom', () => {
     expect(rule).toContain('--h-text-muted-color: var(--h-text-color)');
   });
 
+  it('tags every row under Running and Waiting with its step, before the priority', async () => {
+    const s = full();
+    s.items[2] = { ...s.items[2], priority: 'high' } as never;
+    s.items.push({ ...item(5, 'merge'), title: 'Merges' });
+    await render(s);
+
+    const rows = [
+      ...element.querySelectorAll(
+        'section[aria-labelledby="running"] li, section[aria-labelledby="waiting"] li',
+      ),
+    ];
+    expect(rows.map((li) => li.querySelectorAll('hx-tag.step').length)).toEqual([1, 1, 1, 1]);
+    const tag = (number: number) => row(number).querySelector('hx-tag.step')!;
+    expect(tag(2).textContent!.trim()).toBe('Review');
+    expect(tag(2).querySelector('.hx-tag-icon')!.className).toContain('pi-eye');
+    expect(tag(2).className).toContain('secondary');
+    expect(tag(5).textContent!.trim()).toBe('Merge');
+    // Alone below the muted line; with a mark of the priority in one line, before it.
+    const tags = row(3).querySelector('.tags')!;
+    expect(tags.previousElementSibling!.className).toBe('line');
+    expect([...tags.children].map((c) => c.localName)).toEqual(['hx-tag', 'app-priority-mark']);
+    expect([...row(2).querySelector('.tags')!.children].map((c) => c.localName)).toEqual([
+      'hx-tag',
+    ]);
+    expect(section('waiting')).toContain('Waits for the merge.');
+    expect(section('waiting')).toContain('Waiting 3');
+    // What needs a person has no tag of the step.
+    expect(element.querySelector('section[aria-labelledby="needs"] hx-tag.step')).toBeNull();
+  });
+
   it('shows the place of a waiting job that has one', async () => {
     const s = full();
     s.waiting_jobs[0].place = 2;
     await render(s);
 
-    expect(row(3).textContent!.replace(/\s+/g, ' ')).toContain('Place 2 · acme/shop · implement:');
+    expect(row(3).textContent!.replace(/\s+/g, ' ')).toContain('Place 2 · acme/shop · No suitable');
     expect(section('waiting')).not.toContain('Place 1');
   });
 
@@ -425,7 +458,7 @@ describe('ControlRoom', () => {
   });
 
   it('says with the empty state that a list is empty', async () => {
-    await render(state(1, { items: [item(1)] }));
+    await render(state(1, { items: [item(1, 'merged')] }));
 
     expect(section('needs')).toContain('Nothing needs you.');
     expect(section('running')).toContain('Nothing is running.');
@@ -510,6 +543,7 @@ describe('ControlRoom', () => {
     dispatcher.snapshot = {
       ...many,
       position: 11,
+      items: many.items.slice(1),
       waiting_jobs: many.waiting_jobs.slice(1),
     };
     await settle(1);

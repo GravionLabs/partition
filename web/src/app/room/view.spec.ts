@@ -5,6 +5,7 @@ import type { ReadFlows } from '../data/read';
 import { blockerLinks } from './waits-for';
 import {
   board,
+  idleRows,
   poimenLink,
   repositories,
   room,
@@ -81,12 +82,13 @@ describe('room', () => {
     );
 
     expect(lists.running.map((r) => [r.number, r.line])).toEqual([
-      [2, 'implement on mac'],
-      [3, 'implement on mac'],
+      [2, 'on mac'],
+      [3, 'on mac'],
     ]);
     expect(lists.waiting.map((r) => [r.title, r.line])).toEqual([
       ['Four', ''],
     ]);
+    expect(lists.waiting[0].step).toEqual({ value: 'Not started', icon: 'pi pi-circle' });
   });
 
   it('shows a released handover that waits for blockers as waiting, not as needing a person', () => {
@@ -437,9 +439,10 @@ describe('an item that waits for a red base', () => {
       items: [{ ...item(1, 'merge'), waits_for_red_base: true }, item(2, 'merge')],
     });
 
-  it('says so in Waiting, with the repository; another item in the step does not', () => {
+  it('says so in Waiting, with the repository; another item in the step says its wait', () => {
     expect(room(waits(), '').waiting.map((r) => [r.number, r.line])).toEqual([
       [1, 'Waits for the red base of acme/shop.'],
+      [2, 'Waits for the merge.'],
     ]);
     expect(board(waits(), '').columns[0].waiting.map((c) => [c.number, c.line])).toEqual([
       [1, 'Waits for the red base of acme/shop.'],
@@ -459,7 +462,208 @@ describe('an item that waits for a red base', () => {
 
     expect(room({ ...waits(), waiting_jobs: [job] }, '').waiting.map((r) => r.id)).toEqual([
       'job-1',
+      'item-acme/shop#2',
     ]);
     expect(room(waits(), 'acme/other').waiting).toEqual([]);
+  });
+});
+
+describe('the tag of the step', () => {
+  const session = (number: number, role: string) => ({
+    ...lease(number, '2026-12-22T09:00:00Z'),
+    role,
+  });
+  const job = (number: number, role: string) => ({
+    job: `job-${number}`,
+    repo: 'acme/shop',
+    number,
+    user: 'alice',
+    role,
+    since: '2026-12-22T09:00:00Z',
+    reason: 'no_free_slot',
+  });
+  const blocked = (number: number) => ({
+    repo: 'acme/shop',
+    number,
+    title: 'Blocked',
+    user: 'alice',
+    blockers: ['acme/shop#1'],
+    read_at: '2026-12-22T09:00:00Z',
+  });
+
+  it.each([
+    ['new', 'New', 'pi pi-plus-circle'],
+    ['implement', 'Implement', 'pi pi-code'],
+    ['checks', 'Checks', 'pi pi-list-check'],
+    ['review', 'Review', 'pi pi-eye'],
+    ['fix', 'Fix', 'pi pi-wrench'],
+    ['repair', 'Repair', 'pi pi-hammer'],
+    ['merge', 'Merge', 'pi pi-code-branch'],
+    ['triage', 'Triage', 'pi pi-circle'],
+    ['constructor', 'Constructor', 'pi pi-circle'],
+  ])('names the step %s with its icon', (step, value, icon) => {
+    const [row] = room(state(1, { items: [item(1, step)] }), '').waiting;
+
+    expect(row.step).toEqual({ value, icon });
+  });
+
+  it('says Handover for a released handover that waits for blockers', () => {
+    const items = [{ ...item(1, 'handover'), waits_for_blockers: ['acme/shop#3'] }];
+    const handover = { value: 'Handover', icon: 'pi pi-user' };
+
+    const listed = room(state(1, { items, blocked_issues: [blocked(1)] }), '').waiting;
+    expect(listed.map((r) => r.step)).toEqual([handover]);
+    const unlisted = room(state(1, { items }), '').waiting;
+    expect(unlisted.map((r) => [r.step, r.line])).toEqual([[handover, 'Waits for #3.']]);
+  });
+
+  it('takes the step of the item, and keeps a role that differs in the line', () => {
+    const lists = room(
+      state(1, {
+        items: [item(1, 'repair'), item(2, 'checks'), item(3, 'review'), item(4, 'checks')],
+        leases: [session(1, 'repair'), session(2, 'fix')],
+        waiting_jobs: [job(3, 'review'), job(4, 'repair')],
+      }),
+      '',
+    );
+
+    expect(lists.running.map((r) => [r.step?.value, r.line])).toEqual([
+      ['Repair', 'on mac'],
+      ['Checks', 'fix on mac'],
+    ]);
+    expect(lists.waiting.map((r) => [r.step?.value, r.line])).toEqual([
+      ['Review', 'No suitable worker has a free slot.'],
+      ['Checks', 'repair: No suitable worker has a free slot.'],
+    ]);
+  });
+
+  it('takes the role of a session or job whose item the state does not have', () => {
+    const lists = room(
+      state(1, { leases: [session(1, 'fix')], waiting_jobs: [job(2, 'onboard')] }),
+      '',
+    );
+
+    expect([...lists.running, ...lists.waiting].map((r) => [r.step, r.line])).toEqual([
+      [{ value: 'Fix', icon: 'pi pi-wrench' }, 'on mac'],
+      [{ value: 'Onboard', icon: 'pi pi-circle' }, 'No suitable worker has a free slot.'],
+    ]);
+  });
+
+  it('is not set on the rows under Needs you and Idle and on the cards of the board', () => {
+    const s = state(1, {
+      items: [item(1, 'handover'), item(2, 'merge')],
+      idle: {
+        since: '2026-12-22T09:00:00Z',
+        holders: [
+          { repo: 'acme/shop', number: 1, title: 'One', reason: 'handed_over', holds: 0 },
+        ],
+      },
+    });
+    const rows = [
+      ...needsYou(s, '', 0),
+      ...idleRows(s, ''),
+      ...board(s, '').columns.flatMap((c) => [...c.running, ...c.waiting]),
+    ];
+
+    expect(rows.length).toBe(4);
+    expect(rows.filter((r) => r.step)).toEqual([]);
+  });
+});
+
+describe('the items without a job', () => {
+  it('lists every open one with the sentence of the board', () => {
+    const steps = ['new', 'implement', 'checks', 'review', 'fix', 'repair', 'merge', 'triage'];
+    const s = state(1, { items: steps.map((step, i) => item(i + 1, step)) });
+    const lines = (rows: { number: number; line: string }[]) =>
+      rows.map((r) => [r.number, r.line]).sort(([a], [b]) => Number(a) - Number(b));
+
+    const listed = room(s, '').waiting;
+    expect(lines(listed)).toEqual(lines(board(s, '').columns.flatMap((c) => c.waiting)));
+    expect(listed.length).toBe(steps.length);
+    expect(listed[2]).toMatchObject({
+      line: 'Waits for the checks.',
+      route: ['/items', 'acme', 'shop', '3'],
+    });
+    expect(listed[6].line).toBe('Waits for the merge.');
+    expect(listed.filter((r) => r.since)).toEqual([]);
+  });
+
+  it('leaves out what is not open, needs a person or is listed already', () => {
+    const s = state(1, {
+      items: [
+        item(1, 'merged'),
+        item(2, 'closed'),
+        item(3, 'done'),
+        { ...item(4, 'checks'), inactive: 'withdrawn' },
+        item(5, 'handover'),
+        item(6, 'implement'),
+        item(7, 'implement'),
+        { ...item(8, 'handover'), waits_for_blockers: ['acme/shop#1'] },
+      ],
+      leases: [lease(6, '2026-12-22T09:00:00Z')],
+      blocked_issues: [7, 8].map((number) => ({
+        repo: 'acme/shop',
+        number,
+        title: 'Blocked',
+        user: 'alice',
+        blockers: ['acme/shop#1'],
+        read_at: '2026-12-22T09:00:00Z',
+      })),
+    });
+
+    expect(room(s, '').waiting.map((r) => r.id)).toEqual([
+      'blocked-acme/shop#7',
+      'blocked-acme/shop#8',
+    ]);
+  });
+
+  it('orders places, then high and low, and jobs, items and blocked issues within a level', () => {
+    const job = (number: number, since: string, place?: number) => ({
+      job: `job-${number}`,
+      repo: 'acme/shop',
+      number,
+      user: 'alice',
+      role: 'implement',
+      since,
+      place,
+    });
+    const s = state(1, {
+      items: [
+        item(1),
+        item(2),
+        item(3),
+        { ...item(4, 'merge'), repo: 'acme/shop' },
+        { ...item(9, 'checks'), repo: 'acme/app' },
+        { ...item(5, 'checks'), priority: 'low' as const },
+        { ...item(6, 'merge'), priority: 'high' as const },
+      ],
+      waiting_jobs: [
+        job(1, '2026-12-22T03:00:00Z'),
+        job(2, '2026-12-22T02:00:00Z'),
+        job(3, '2026-12-22T04:00:00Z', 1),
+      ],
+      blocked_issues: [
+        {
+          repo: 'acme/app',
+          number: 1,
+          title: 'Blocked',
+          user: 'alice',
+          blockers: ['acme/shop#1'],
+          read_at: '2026-12-22T09:00:00Z',
+        },
+      ],
+    });
+
+    expect(room(s, '').waiting.map((r) => r.key)).toEqual([
+      'acme/shop#3',
+      'acme/shop#6',
+      'acme/shop#2',
+      'acme/shop#1',
+      'acme/app#9',
+      'acme/shop#4',
+      'acme/app#1',
+      'acme/shop#5',
+    ]);
+    expect(room(s, 'acme/app').waiting.map((r) => r.key)).toEqual(['acme/app#9', 'acme/app#1']);
   });
 });

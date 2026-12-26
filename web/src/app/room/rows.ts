@@ -75,6 +75,13 @@ import type { Row } from './view';
     .paused {
       margin-right: 0.5rem;
     }
+    /* The step and the priority in one line; the mark wraps below the tag when both do not fit. */
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--h-space-1) var(--h-space-2);
+    }
     .line {
       display: block;
       font-size: 0.875rem;
@@ -151,8 +158,15 @@ import type { Row } from './view';
           }
           <app-prose [text]="row.line" />
         </span>
-        @if (row.priority) {
-          <app-priority-mark [priority]="row.priority" [raisedBy]="row.raisedBy" />
+        @if (row.step || row.priority) {
+          <span class="tags">
+            @if (row.step; as step) {
+              <hx-tag class="step" severity="secondary" [icon]="step.icon" [value]="step.value" />
+            }
+            @if (row.priority) {
+              <app-priority-mark [priority]="row.priority" [raisedBy]="row.raisedBy" />
+            }
+          </span>
         }
       </span>
       @if (row.since) {

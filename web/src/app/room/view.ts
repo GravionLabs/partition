@@ -24,6 +24,8 @@ export interface Row {
   paused?: boolean;
   /** The kind of a row that waits for a person. */
   tag?: string;
+  /** The tag of the step, of a row under Running or Waiting. */
+  step?: StepTag;
   since?: string;
   /** The place of its waiting job in the order jobs start. */
   place?: number;
@@ -46,6 +48,36 @@ export interface Row {
   /** The open blockers, each as owner/repo#n, shown below the row with their links. */
   blockers?: string[];
 }
+
+/** The tag of a step, of the table of states in docs/STYLEGUIDE.md; its color is `secondary`. */
+export interface StepTag {
+  value: string;
+  icon: string;
+}
+
+const stepIcons: Record<string, string> = {
+  new: 'pi pi-plus-circle',
+  implement: 'pi pi-code',
+  checks: 'pi pi-list-check',
+  review: 'pi pi-eye',
+  fix: 'pi pi-wrench',
+  repair: 'pi pi-hammer',
+  merge: 'pi pi-code-branch',
+  handover: 'pi pi-user',
+};
+
+const otherStepIcon = 'pi pi-circle';
+
+/** The tag of a step, or of the role of a session or job whose item the state does not have. */
+function stepTag(step: string): StepTag {
+  return {
+    value: step.charAt(0).toUpperCase() + step.slice(1),
+    icon: Object.hasOwn(stepIcons, step) ? stepIcons[step] : otherStepIcon,
+  };
+}
+
+/** Of a blocked issue that is no item: it is in no step. */
+const notStarted: StepTag = { value: 'Not started', icon: otherStepIcon };
 
 export interface Room {
   running: Row[];
@@ -208,49 +240,69 @@ export function room(state: ReadState, repo: string): Room {
   const row = (
     e: { repo: string; number: number },
     id: string,
+    step: StepTag,
     line: string,
     since?: string,
     title?: string,
-  ) => itemRow(e, items.get(`${e.repo}#${e.number}`), id, line, since, title);
+  ): Row => ({
+    ...itemRow(e, items.get(`${e.repo}#${e.number}`), id, line, since, title),
+    step,
+  });
+  /** The tag of a session or job, and its role where the tag does not say it. */
+  const roleOf = (e: { repo: string; number: number; role: string }) => {
+    const step = items.get(`${e.repo}#${e.number}`)?.step ?? e.role;
+    return { tag: stepTag(step), role: e.role === step ? '' : e.role };
+  };
   // The oldest first: what is new is added at the end of its list.
   const bySince = <T extends { since: string }>(list: T[]) =>
     [...list].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
 
   const jobs = bySince(state.waiting_jobs.filter(shown));
-  const jobRow = (j: ReadWaitingJob): Row => ({
-    ...row(j, j.job, `${j.role}: ${waitReason(j)}`, j.since),
-    place: j.place,
-    ...pausedMark(j),
-  });
+  const jobRow = (j: ReadWaitingJob): Row => {
+    const { tag, role } = roleOf(j);
+    return {
+      ...row(j, j.job, tag, role ? `${role}: ${waitReason(j)}` : waitReason(j), j.since),
+      place: j.place,
+      ...pausedMark(j),
+    };
+  };
   // The jobs with a place, in the order they start in; the places of several
   // users are alike, and then the oldest is first.
   const placed = jobs.filter((j) => j.place).sort((a, b) => a.place! - b.place!);
-  // An item that waits for a red base has no job; one with a job or a session is listed by that.
-  const busy = new Set([...state.leases, ...state.waiting_jobs].map((e) => `${e.repo}#${e.number}`));
-  const blockedByBase = state.items
-    .filter((i) => i.waits_for_red_base && shown(i) && !busy.has(`${i.repo}#${i.number}`))
+  const blocked = (state.blocked_issues ?? []).filter(shown);
+  // An item with a session, a job or a blocked issue is listed by that.
+  const listed = new Set(
+    [...state.leases, ...state.waiting_jobs, ...blocked].map((e) => `${e.repo}#${e.number}`),
+  );
+  const withoutJob = state.items
+    .filter(
+      (i) => shown(i) && isOpen(i) && !needsPerson(i) && !listed.has(`${i.repo}#${i.number}`),
+    )
     .sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number)
-    .map((i) => row(i, `red-base-${i.repo}#${i.number}`, redBaseWait(i.repo)));
+    .map((i) => row(i, `item-${i.repo}#${i.number}`, stepTag(i.step), itemWaits(i)));
   // Everything else keeps the order by priority and age.
   const rest = byPriority([
     ...jobs.filter((j) => !j.place).map(jobRow),
-    ...blockedByBase,
-    ...(state.blocked_issues ?? []).filter(shown).map((b) => ({
-      ...row(b, `blocked-${b.repo}#${b.number}`, '', undefined, b.title),
-      blockers: b.blockers,
-      ...priorityOf(b),
-      change: b,
-      // A handed-over one has its page; any other is no item.
-      ...(items.get(`${b.repo}#${b.number}`)?.waits_for_blockers
-        ? {}
-        : { route: undefined, href: issue(b.repo, b.number) }),
-    })),
+    ...withoutJob,
+    ...blocked.map((b) => {
+      const item = items.get(`${b.repo}#${b.number}`);
+      const tag = item ? stepTag(item.step) : notStarted;
+      return {
+        ...row(b, `blocked-${b.repo}#${b.number}`, tag, '', undefined, b.title),
+        blockers: b.blockers,
+        ...priorityOf(b),
+        change: b,
+        // A handed-over one has its page; any other is no item.
+        ...(item?.waits_for_blockers ? {} : { route: undefined, href: issue(b.repo, b.number) }),
+      };
+    }),
   ]);
 
   return {
-    running: bySince(state.leases.filter(shown)).map((l) =>
-      row(l, l.lease, `${l.role} on ${l.worker}`, l.since),
-    ),
+    running: bySince(state.leases.filter(shown)).map((l) => {
+      const { tag, role } = roleOf(l);
+      return row(l, l.lease, tag, role ? `${role} on ${l.worker}` : `on ${l.worker}`, l.since);
+    }),
     waiting: [...placed.map(jobRow), ...rest],
   };
 }
@@ -351,6 +403,25 @@ const stepWaits: Record<string, string> = {
 /** What an item whose merge waits for a red base says. */
 export const redBaseWait = (repo: string) => `Waits for the red base of ${repo}.`;
 
+/** Merged items, those whose issue was closed or taken back and answered reports are not open. */
+function isOpen(item: ReadItem): boolean {
+  return !item.inactive && !['merged', 'closed', 'done'].includes(item.step);
+}
+
+/** What an item with neither a session nor a waiting job waits for. */
+function itemWaits(item: ReadItem): string {
+  if (item.waits_for_blockers) {
+    const blockers = blockerLinks(item.repo, item.waits_for_blockers).map((l) => l.text);
+    return `Waits for ${blockers.join(', ')}.`;
+  }
+  if (item.waits_for_red_base) {
+    return redBaseWait(item.repo);
+  }
+  return Object.hasOwn(stepWaits, item.step)
+    ? stepWaits[item.step]
+    : `Waits in the step ${item.step}.`;
+}
+
 /** The entries of each item, the oldest first. */
 function byItem<T extends { repo: string; number: number; since: string }>(list: T[]) {
   const found = new Map<string, T[]>();
@@ -389,7 +460,7 @@ export function board(state: ReadState, repo: string, flows: ReadFlows | null = 
       merged++;
       continue;
     }
-    if (i.inactive || i.step === 'closed' || i.step === 'done') {
+    if (!isOpen(i)) {
       inactive++;
       continue;
     }
@@ -420,17 +491,8 @@ export function board(state: ReadState, repo: string, flows: ReadFlows | null = 
       continue;
     }
     const job = jobs.get(key)?.[0];
-    const words = i.waits_for_blockers
-      ? `Waits for ${blockerLinks(i.repo, i.waits_for_blockers)
-          .map((l) => l.text)
-          .join(', ')}.`
-      : i.waits_for_red_base
-      ? redBaseWait(i.repo)
-      : Object.hasOwn(stepWaits, i.step)
-        ? stepWaits[i.step]
-        : `Waits in the step ${i.step}.`;
     column.waiting.push(
-      job ? { ...card(waitReason(job), job.since), ...pausedMark(job) } : card(words),
+      job ? { ...card(waitReason(job), job.since), ...pausedMark(job) } : card(itemWaits(i)),
     );
   }
   return {
