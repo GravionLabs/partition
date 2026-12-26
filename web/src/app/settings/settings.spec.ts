@@ -208,6 +208,32 @@ describe('SettingsPage', () => {
     expect(text(main())).toContain('Never changed.');
   });
 
+  const breadcrumb = () =>
+    [...element.querySelectorAll('hx-topbar .hx-breadcrumb-link')].slice(1).map((e) => text(e));
+
+  it('names the page at the end of the breadcrumb, and a worker by user and name', async () => {
+    await render(mac);
+    expect(breadcrumb()).toEqual(['Settings', 'alice / mac']);
+
+    for (const [path, name] of [
+      ['all-workers', 'All workers'],
+      ['workers', 'Add a worker'],
+      ['prompts', 'Prompts'],
+      ['repositories', 'Repositories'],
+    ]) {
+      await open(path);
+      expect(breadcrumb(), path).toEqual(['Settings', name]);
+    }
+  });
+
+  it('names no page the person does not have in the breadcrumb', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+
+    await render('workers');
+
+    expect(breadcrumb()).toEqual(['Settings']);
+  });
+
   it('takes who the person is from the one store, and stays when it is forgotten', async () => {
     await render();
 
@@ -696,7 +722,7 @@ describe('the repositories on the page', () => {
       'Basemain',
       'Userbob',
       'LabelsAccept goSkip none',
-      'Switched on for itnothing',
+      'Switched on for itDelete the branch of a merged item',
     ]);
     // The labels of the instance are not named.
     expect(cells('acme/shop')).toEqual([
@@ -705,7 +731,7 @@ describe('the repositories on the page', () => {
       'Basemain',
       'Useralice',
       '',
-      'Switched on for itClose the issue of a merged item',
+      'Switched on for itClose the issue of a merged itemDelete the branch of a merged item',
     ]);
     expect(text()).toContain('docs/configuration.md');
     expect(page().querySelector('[name="faults"], [name="routes"]')).toBeNull();
@@ -944,6 +970,19 @@ describe('the repositories on the page', () => {
 
     expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { dependency_issues: true } }]);
     expect(text(row('acme/shop'))).toContain('Issues for red dependency updates and alerts');
+  });
+
+  it('has the deletion of merged branches on until a person switches it off', async () => {
+    await openShop();
+
+    expect(box('delete_branches').checked).toBe(true);
+    box('delete_branches').click();
+    await press('Save switches', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { delete_branches: false } }]);
+    expect(box('delete_branches').checked).toBe(false);
+    expect(text(row('acme/shop'))).not.toContain('Delete the branch of a merged item');
   });
 
   it('switches refine runs on and saves their label and limit', async () => {

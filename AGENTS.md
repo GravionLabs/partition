@@ -23,6 +23,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `internal/pinned/`     | HTTPS to the dispatcher with a pinned cert   |
 | `internal/config/`     | `partition.yaml` and the files it names      |
 | `internal/worker/`     | the headless worker                          |
+| `internal/leftovers/`  | removes the Compose projects of test runs that stopped |
 | `internal/flow/`       | the flow interface, gates and the flows      |
 | `internal/report/`     | the figures of a period from the event log   |
 | `internal/restart/`    | exchanges a process for the installed binary |
@@ -42,6 +43,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `scripts/demo.sh`      | the demo with invented data, never for operation |
 | `scripts/turn/`        | takes that turn for `screenshots.sh`          |
+| `scripts/leftovers/`   | removes those projects for `verify.sh`        |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
 | `scripts/screenshots.sh [<page>…]` | pictures of the web app from the demo, of the named pages or all |
 | `docs/architecture.md` | the design: parts, events, jobs, default flow, seams; tests compare it with the code |

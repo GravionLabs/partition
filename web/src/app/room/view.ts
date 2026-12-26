@@ -1,4 +1,4 @@
-import type { ReadFlows, ReadItem, ReadState, ReadWaitingJob, ReadWorker } from '../data/read';
+import type { ReadFlows, ReadItem, ReadState, ReadTask, ReadWaitingJob, ReadWorker } from '../data/read';
 import type { PriorityTarget } from '../item/priority';
 import { blockerLinks } from './waits-for';
 
@@ -35,6 +35,8 @@ export interface Row {
   poimen?: string;
   /** The handed-over item, to give it back from its row. */
   handedOver?: ReadItem;
+  /** The failed task of the row, which a person may dismiss. */
+  failedTask?: ReadTask;
   /** Absent for a normal one. */
   priority?: 'high' | 'low';
   /** The high issue that raises it. */

@@ -950,7 +950,7 @@ Give the token file as an absolute path and keep it at mode 0600. The command ho
 
 | Tool | Answers |
 | :-- | :-- |
-| `state` | what needs a person, what runs and what waits, with the reason; blocked issues, pauses and the cost limit; `repo` limits it |
+| `state` | what needs a person, what runs and what waits, with the reason; a failed task only while it [asks something of a person](flow.md#failed-tasks); blocked issues, pauses and the cost limit; `repo` limits it |
 | `workers` | the workers with slots, limits, accounts at their limit, kept worktrees, version and last heartbeat |
 | `item` | one item (`repo`, `number`) with its step, the findings and evidence of its reviews and its events |
 | `figures` | the [figures of a period](read.md#figures-of-a-period) (`since`, optionally `until` and `repo`) |
@@ -1160,7 +1160,12 @@ It finds the merged pull request of the item in the event log and shows its titl
 
 With a conflict, files changed on the base since the merge, it names them and changes nothing: take the change back by hand then. It writes with `GH_TOKEN` or else `gh auth token`, never with the GitHub App, and refuses a login without write access and an item with a session that still runs. A second call finds the pull request that is open and says so; after a call that stopped half way, it finishes what is left.
 
-The issue is built again only after you marked it as ready again (`partition issue ready`). The item then starts anew, with new budgets. Its branch is `agent/<n>-delivery` again: when GitHub did not delete that branch with the merge, delete it before you mark the issue as ready, else the session starts from the old commits.
+The issue is built again only after you marked it as ready again (`partition issue ready`). The item then starts anew, with new budgets. Its branch is `agent/<n>-delivery` again. partition [deletes it after the merge](github-app.md#the-branch-of-a-merged-pull-request), so as a rule there is nothing to do. When the branch is still there, delete it by hand before you mark the issue as ready, else the session starts from the old commits. It stays when:
+
+- `--delete-branches=false` is set for the repository;
+- partition kept it: it moved on after the merge, is protected, or is the base or head of another open pull request (the log of the dispatcher says `branch kept` and why);
+- the deletion still fails (the log says `tracker write failed` with the kind `delete_branch`);
+- the pull request was merged before partition deleted branches, or the item did not end as `merged`, as one handed over on `default` v1 or v2.
 
 The report counts such an item as taken back, not as merged.
 
@@ -1445,6 +1450,15 @@ A session runs `--changed --local`, the gate [`.agents/config.json`](../.agents/
 A changed Go file still tests its package and every package that depends on it, and in doubt everything runs. The output names what is left to the checks and why. A test of `scripts/select` fails when a test uses the app or a browser and `apps` does not name it. CI does not use `--local`, so nothing is merged without the full selection; what only it finds shows as a red check on the pull request. To go back, name `scripts/verify.sh --changed` as the gate.
 
 In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a pull request into `main`, for a [release](#releases) and for a [candidate](#a-release-candidate). The check is named `verify` in every case.
+
+### What stopped test runs left behind
+
+A test run that is killed, or that `go test` stops for its time limit, does not run its cleanup, and the containers of its Compose projects stay running. Before a test of `deploy` starts its stack, and before `scripts/verify.sh` starts its database, the containers, volumes and networks of those projects are removed:
+
+- only Compose projects named `partition-*test-<pid>`, also with more after the process id, such as `partition-test-4711` of the gate or `partition-demo-test-4711-<number>` of the demo test,
+- and only when no process with that id runs.
+
+Every other project stays, `partition-demo`, `partition-keycloak` and the projects of `screenshots.sh`, `try-candidate.sh` and `check-previous.sh` among them. The process is looked for where the cleanup runs: do not let test runs of several machines, or of containers with process ids of their own, share one Docker daemon, or one removes what another is using. Each project that is removed is named on standard error, and so is a removal that fails; neither fails the tests.
 
 ## Releases
 

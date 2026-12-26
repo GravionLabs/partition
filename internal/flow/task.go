@@ -98,12 +98,15 @@ const (
 	StepDropped = "dropped"
 )
 
-// Event types of a task, both written by the dispatcher.
+// Event types of a task, all written by the dispatcher.
 const (
 	// EventTaskRequested starts a task; its payload is a TaskRequest.
 	EventTaskRequested = "task.requested"
 	// EventTaskDropped takes back a task no worker has taken yet.
 	EventTaskDropped = "task.dropped"
+	// EventTaskDismissed says that a person dismissed a failed task: it asks
+	// nothing of anyone anymore. Its payload is a Dismissed. No flow takes it.
+	EventTaskDismissed = "task.dismissed"
 )
 
 const (
@@ -140,6 +143,12 @@ type TaskRequest struct {
 	Given []GivenItem `json:"given,omitempty"`
 	// Answers is, of KindRefineAnswers, what the result is held to.
 	Answers *protocol.AnswerScope `json:"answers,omitempty"`
+}
+
+// Dismissed is the payload of EventTaskDismissed.
+type Dismissed struct {
+	By  string `json:"by"`
+	Via string `json:"via,omitempty"`
 }
 
 // TaskFlow marks a flow of a task. No route gives it to an issue.

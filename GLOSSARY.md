@@ -196,7 +196,7 @@ _Avoid_: lock, claim, reservation
 
 The palette is the search of the web app that Ctrl K opens and that jumps to an item, a page, a worker, the settings of a repository or a control of the current page, and writes nothing.
 
-Names: command line none; protocol none; labels none; web app "Search" in the top bar.
+Names: command line none; protocol none; labels none; web app "Search" at the top of the navigation.
 
 _Avoid_: command palette, quick search
 
@@ -351,6 +351,22 @@ To take over is for a person to stop the delivery of an item in work and have it
 Names: command line `item take`; protocol `/v1/take-over` and the event `item.taken_over`; labels `agent:handover` afterwards; web app "Hand over to poimen".
 
 _Avoid_: cancel, assign, claim
+
+### Dismiss
+
+To dismiss is to say that a failed task asks nothing of a person anymore.
+
+Names: command line `task dismiss`; protocol `/v1/dismiss-task`, the event `task.dismissed` and `dismissed_by`; labels none; web app the button "Dismiss".
+
+_Avoid_: delete, close, acknowledge
+
+### Overtaken
+
+A failed task is overtaken once a newer task for the same work has started or is done.
+
+Names: command line none; protocol `overtaken_by`; labels none; web app "Overtaken by task".
+
+_Avoid_: superseded, replaced
 
 ### Task
 

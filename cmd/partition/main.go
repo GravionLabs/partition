@@ -174,6 +174,7 @@ Commands:
   settings repo set <owner/repo> [keys] --by <user>
                                  change keys of a repository: --base, --user,
                                  --accept-label, --skip-labels, --close-issues,
+                                 --delete-branches,
                                  --flaky-issues, --red-base-issues,
                                  --dependency-issues, --proposals,
                                  --code-scanning-issues, --code-scanning-severity,
@@ -238,6 +239,9 @@ Commands:
                                  refine, which returns a new text of the issue
                                  --issue names
   task show <owner/repo#task-n>  print the report of an ended task
+  task dismiss <owner/repo#task-n> --by <user>
+                                 dismiss a failed task: it no longer waits
+                                 for a person
   refine start <owner/repo> [--issue <n>]
                                  refine the open PBIs and bugs with the refine
                                  label, or the named issues, in one run

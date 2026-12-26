@@ -70,6 +70,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	accept := flags.String("accept-label", "", "the accept label")
 	skip := flags.String("skip-labels", "", "the skip labels, separated by commas; empty for none")
 	closeIssues := flags.Bool("close-issues", false, "close the issue after a merge")
+	deleteBranches := flags.Bool("delete-branches", true, "delete the branch of a merged pull request of an item")
 	flaky := flags.Bool("flaky-issues", false, "create an issue for a flaky check")
 	redBase := flags.Bool("red-base-issues", false, "look into a base that turns red")
 	dependencies := flags.Bool("dependency-issues", false, "write issues for red dependency updates and open dependency alerts")
@@ -196,6 +197,9 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 			r.SkipLabels = labelList(*skip)
 		}
 		boolean("close-issues", &r.CloseIssues, *closeIssues)
+		if given["delete-branches"] {
+			r.DeleteBranches = deleteBranches
+		}
 		boolean("flaky-issues", &r.FlakyIssues, *flaky)
 		boolean("red-base-issues", &r.RedBaseIssues, *redBase)
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
