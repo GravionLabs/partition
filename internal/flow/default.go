@@ -493,6 +493,12 @@ type defaultState struct {
 	// Protected is the approved head whose merge a protected path left to a
 	// person. Only v14 sets it.
 	Protected string `json:"protected,omitempty"`
+	// FixFrom is the head the fix session in flight started from, FixAsked
+	// says that a verdict changes asked for it, and Unchanged that the latest
+	// such session in a row left that head. Only v15 sets them.
+	FixFrom   string `json:"fix_from,omitempty"`
+	FixAsked  bool   `json:"fix_asked,omitempty"`
+	Unchanged bool   `json:"unchanged,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -897,6 +903,7 @@ func (d *decider) solveConflict() Decision {
 		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+RoleFix+" session")
 	}
 	job.Counted = false
+	d.beginFix(d.st.Head, false)
 	d.st.Conflicts++
 	d.st.Solving = true
 	dec := d.session(StepFix, job)
@@ -910,6 +917,18 @@ func (d *decider) solveConflict() Decision {
 
 func (d *decider) fix(findings string) Decision {
 	d.leaveMerge()
+	d.beginFix(d.st.Head, false)
+	return d.start(StepFix, RoleFix, d.st.Branch, resultCommits, findings)
+}
+
+// fixFindings starts the fix a verdict changes asks for; reviewed is the commit
+// it looked at.
+func (d *decider) fixFindings(reviewed, findings string) Decision {
+	d.leaveMerge()
+	if reviewed == "" {
+		reviewed = d.st.Head
+	}
+	d.beginFix(reviewed, true)
 	return d.start(StepFix, RoleFix, d.st.Branch, resultCommits, findings)
 }
 
@@ -1044,6 +1063,9 @@ func (d *decider) result() Decision {
 			return d.handover(CodeResultUnusable, "the fix session named no head commit")
 		}
 		d.moveHead(r.HeadCommit)
+		if d.changedNothing(r.HeadCommit) {
+			return d.nothingFixed(p.Summary)
+		}
 		return d.review()
 	case RoleReview:
 		return d.verdict(r)
@@ -1066,7 +1088,7 @@ func (d *decider) verdict(r sessionResult) Decision {
 		if findings == "" {
 			findings = "- the review asked for changes and named none\n"
 		}
-		return d.fix(findings)
+		return d.fixFindings(r.Commit, findings)
 	case "approve":
 		if d.version >= 6 {
 			if why := lacksEvidence(r.Evidence); why != "" {
@@ -1074,7 +1096,7 @@ func (d *decider) verdict(r sessionResult) Decision {
 			}
 			d.st.Unproven = ""
 		}
-		d.st.Approved, d.st.SentBack = r.Commit, nil
+		d.st.Approved, d.st.SentBack, d.st.Unchanged = r.Commit, nil, false
 		if d.needsPictures() {
 			d.st.Looked = NamedPictures(r.Evidence)
 		}
@@ -1747,6 +1769,7 @@ func (d *decider) resumed() Decision {
 	d.st.Looked, d.st.Unseen = nil, ""
 	d.st.Approved, d.st.Settled, d.st.SentBack, d.st.Protected = "", "", nil, ""
 	d.st.Repair, d.st.Repaired, d.st.RepairSessions, d.st.RepairNote = nil, nil, 0, ""
+	d.st.FixFrom, d.st.FixAsked, d.st.Unchanged = "", false, false
 	d.leaveMerge()
 	d.adoptOpened()
 	var dec Decision
