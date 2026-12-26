@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ import (
 // pageNames are the names screenshots.sh takes as arguments.
 func pageNames() []string {
 	var names []string
-	for _, p := range picturePages {
+	for _, p := range picturePages() {
 		names = append(names, p.name)
 	}
 	return names
@@ -46,13 +47,47 @@ func TestPicturesOfNamedPages(t *testing.T) {
 		t.Errorf("settings and board: %v", got)
 	}
 	// Without a name all of them.
-	if got := files(t); len(got) != 4*len(picturePages) || !slices.Equal(got, files(t, pageNames()...)) {
+	if got := files(t); len(got) != 4*len(picturePages()) || !slices.Equal(got, files(t, pageNames()...)) {
 		t.Errorf("%d pictures of all pages: %v", len(got), got)
 	}
 	if _, err := picturesOf([]string{"board", "board-narrow"}); err == nil {
 		t.Error("board-narrow is no page")
 	}
 }
+
+// pageFiles are the files of the pages of the web app.
+func pageFiles(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob("page_*_test.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no file of a page: %v", err)
+	}
+	return files
+}
+
+// A new page is a file of its own: screenshots.sh takes it without a change of
+// a list, and no page is declared anywhere else.
+func TestANewPageIsAFileOfItsOwn(t *testing.T) {
+	declared := 0
+	for _, file := range pageFiles(t) {
+		declared += len(pictureLine.FindAllString(readFile(t, file), -1))
+	}
+	if declared != len(picturePages()) {
+		t.Errorf("%d pictures in the files page_*_test.go, %d pictures in all", declared, len(picturePages()))
+	}
+
+	s := newScreenshotsScript(t)
+	s.write("deploy/page_new_test.go", "\t\t\t{\"new-page\", \"/new\", newData},\n")
+	if out, err := s.run("0", "new-page", "board"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := s.contents()["new-page-light.png"]; got != "new\n" {
+		t.Errorf("new-page-light.png = %q", got)
+	}
+}
+
+// pictureLine is the line screenshots.sh reads the name of a picture from.
+var pictureLine = regexp.MustCompile(`(?m)^\t+\{"[a-z-]+", "/`)
 
 // stubGo starts the go of a screenshotsScript: the turn is taken by the real
 // program of the repository.
@@ -74,6 +109,10 @@ func newScreenshotsScript(t *testing.T) *screenshotsScript {
 	}
 	s := &screenshotsScript{t: t, root: t.TempDir(), target: t.TempDir()}
 	s.write("scripts/screenshots.sh", readFile(t, "../scripts/screenshots.sh"))
+	// The script reads the names of the pages from their files.
+	for _, file := range pageFiles(t) {
+		s.write("deploy/"+file, readFile(t, file))
+	}
 	s.write("scripts/demo.sh", "touch \"$STUB/called\" \"$STUB/demo\"\nprintf 'Address: https://localhost:1\\nUser: u\\nPassword: p\\n'\n")
 	s.write("bin/docker", "#!/bin/sh\ntouch \"$STUB/called\"\n")
 	// The test of the pictures: one file a page, then the answer of STUB_EXIT.

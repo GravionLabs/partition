@@ -50,12 +50,12 @@ func routesWithoutPicture(source string, paths []string) []string {
 
 func TestEveryRouteHasAPicture(t *testing.T) {
 	var paths []string
-	for _, p := range picturePages {
+	for _, p := range picturePages() {
 		paths = append(paths, p.path)
 	}
 	source := readFile(t, "../web/src/app/app.routes.ts")
 	if missing := routesWithoutPicture(source, paths); len(missing) > 0 {
-		t.Errorf("routes without a picture: %v; add them to picturePages and scripts/screenshots.sh", missing)
+		t.Errorf("routes without a picture: %v; add them to a deploy/page_<name>_test.go", missing)
 	}
 	// The test sees a new route, also one with a matcher it does not know.
 	more := source + "{ path: 'new-page' }, { matcher: newPages }, { path: 'items/:owner' }"

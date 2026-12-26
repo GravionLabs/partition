@@ -131,62 +131,6 @@ func viewport(b *browsertest.Browser, width, height int) {
 		"width": width, "height": height, "deviceScaleFactor": pictureScale, "mobile": false})
 }
 
-// What says that a page shows its data.
-const (
-	roomData = `document.querySelectorAll('app-rows li > a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
-	// The marks are done once the person and the settings are read.
-	emptyData      = `document.querySelectorAll('app-checklist li').length === 6 && document.querySelector('app-checklist [data-mark="reading"]') === null`
-	boardData      = `document.querySelectorAll('app-board a').length > 0`
-	itemsData      = `document.querySelectorAll('app-items-page [data-item]').length > 3`
-	itemData       = `document.querySelectorAll('app-item [data-entry]').length > 3`
-	intakeData     = `document.querySelectorAll('app-intake-page [data-repo]').length === 2 && document.querySelector('app-intake-page .command') !== null`
-	openIssuesData = `document.querySelector('app-open-issues [data-open]') !== null`
-	// The dialog is opened as soon as its button is there, once.
-	handoverData = `(document.querySelector('[role="dialog"]') ? document.querySelector('[role="dialog"] pre') !== null : (document.querySelector('app-open-issues button.hand-over')?.click(), false))`
-	// The diagram is behind a tab, which is opened as soon as it is there. A
-	// narrow page has neither: the app draws the diagram from 48rem on.
-	flowData = `(!matchMedia('(min-width: 48rem)').matches || document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null || (document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`
-	// The commands come with the state, the repository without an open release with the settings.
-	releasesData = `document.querySelectorAll('app-releases-page [data-repo]').length === 2 && document.querySelector('app-releases-page .command') !== null`
-	// The diagram is drawn and a route is named once the flows are read.
-	flowsData = `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null && document.querySelector('app-flow-page .route') !== null`
-	// The link to the settings comes with the answer of who is signed in.
-	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
-	tasksData   = `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`
-	// The sections of the report and the charts are read apart.
-	dashboardData       = `document.querySelectorAll('app-dashboard-page hx-stat-card').length > 3 && document.querySelectorAll('app-dashboard-page app-figure-section').length === 2 && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
-	flowListData        = `document.querySelectorAll('app-flows-page li[data-flow]').length > 0`
-	settingsWorkersData = `document.querySelector('app-settings-page app-worker-table tbody tr') !== null`
-)
-
-// picturePages are the pages scripts/screenshots.sh takes; it names them too.
-// Every route of the web app has one of them.
-var picturePages = []struct {
-	name, path, data string
-}{
-	{"control-room", "/", roomData},
-	{"control-room-empty", "/?empty=1", emptyData},
-	{"first-steps", "/first-steps", emptyData},
-	{"board", "/board", boardData},
-	{"items", "/items", itemsData},
-	{"releases", "/releases", releasesData},
-	{"intake", "/intake", intakeData},
-	{"intake-open", "/intake?repo=acme%2Fshop", openIssuesData},
-	{"intake-handover", "/intake?repo=acme%2Fshop", handoverData},
-	{"flow-list", "/flows", flowListData},
-	{"flows", "/flows/default", flowsData},
-	{"workers", "/workers", workersData},
-	{"tasks", "/tasks", tasksData},
-	{"dashboard", "/dashboard", dashboardData},
-	{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`},
-	{"settings-workers", "/settings/all-workers", settingsWorkersData},
-	{"settings-worker", "/settings/workers/demo/atlas/schedule", `document.querySelector('app-worker-slots .heartbeat app-ago') !== null`},
-	{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`},
-	{"item-flow", "/items/acme/mobile/44", itemData + " && " + flowData},
-	{"item-merged-by-person", "/items/acme/shop/103",
-		itemData + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`},
-}
-
 // picture is one file to take.
 type picture struct {
 	file, path, data, theme string
@@ -197,7 +141,7 @@ type picture struct {
 // each theme and width, a theme after the other.
 func picturesOf(names []string) ([]picture, error) {
 	known := map[string]bool{}
-	for _, p := range picturePages {
+	for _, p := range picturePages() {
 		known[p.name] = true
 	}
 	for _, name := range names {
@@ -207,7 +151,7 @@ func picturesOf(names []string) ([]picture, error) {
 	}
 	var pictures []picture
 	for _, theme := range []string{"light", "dark"} {
-		for _, p := range picturePages {
+		for _, p := range picturePages() {
 			if len(names) > 0 && !slices.Contains(names, p.name) {
 				continue
 			}
