@@ -130,7 +130,10 @@ func onboardProblems(p events.PullText, branch, base string, lines []string) []s
 }
 
 type onboardChecked struct {
-	Pull     int      `json:"pull"`
+	Pull int `json:"pull"`
+	// Gate is what the body says of the gate: gatePassed, gateFailed or
+	// nothing.
+	Gate     string   `json:"gate,omitempty"`
 	Problems []string `json:"problems,omitempty"`
 }
 
@@ -200,7 +203,9 @@ func (r *Reactor) checkOnboard(ctx context.Context, task store.UncheckedTask, ke
 	case err != nil:
 		return err
 	default:
-		checked.Problems = onboardProblems(text, "agent/"+ref.Name(), policy.Base, request.Lines)
+		var gate []string
+		checked.Gate, gate = gateReport(text.Body)
+		checked.Problems = append(onboardProblems(text, "agent/"+ref.Name(), policy.Base, request.Lines), gate...)
 	}
 	if len(checked.Problems) > 0 {
 		r.log.Warn("the pull request of an onboard task is not as asked", "item", ref.String(), "pull", number,
@@ -226,11 +231,19 @@ func showOnboard(b io.Writer, step string, result json.RawMessage, checked *onbo
 		return
 	}
 	fmt.Fprintf(b, "Pull request: #%s\n", strconv.Itoa(r.Number))
+	if checked != nil {
+		switch checked.Gate {
+		case gatePassed:
+			fmt.Fprintln(b, "Its body says that the gate passed in the session.")
+		case gateFailed:
+			fmt.Fprintln(b, "Its body says that the gate failed in the session.")
+		}
+	}
 	switch {
 	case checked == nil:
 		fmt.Fprintln(b, "The dispatcher has not checked it yet.")
 	case len(checked.Problems) == 0:
-		fmt.Fprintln(b, "It names each line and has no closing keyword.")
+		fmt.Fprintln(b, "It names each line, reports the gate and has no closing keyword.")
 	default:
 		fmt.Fprintln(b, "Look at this before you merge:")
 		for _, p := range checked.Problems {

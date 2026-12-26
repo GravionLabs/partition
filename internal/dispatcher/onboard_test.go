@@ -23,7 +23,8 @@ var onboardLines = []string{lineFile, lineGate, lineLabel}
 const (
 	onboarded   = `{"number":31,"head_commit":"` + headA + `"}`
 	onboardBody = "## Lines of the repository check\n- " + lineFile + ": added\n- " + lineGate + ": added\n- " +
-		"The accept label  ready exists: a person creates it\n## Labels to create\n- ready\n"
+		"The accept label  ready exists: a person creates it\n## Labels to create\n- ready\n" + gatePassedSection
+	gatePassedSection = "## Result of the gate\n`scripts/verify.sh`: passed\n"
 )
 
 func (e *reactEnv) startOnboard(cause string, allow bool) (store.ItemRef, error) {
@@ -69,7 +70,7 @@ func TestAnOnboardTaskOpensOnePullRequestThatNoFlowReviewsOrMerges(t *testing.T)
 	if got := e.task(ref); got.Step != flow.StepDone {
 		t.Fatalf("step %s: %s", got.Step, e.reason(ref))
 	}
-	for _, want := range []string{"Pull request: #31", "names each line and has no closing keyword"} {
+	for _, want := range []string{"Pull request: #31", "the gate passed in the session", "names each line, reports the gate and has no closing keyword"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in: %s", want, out)
 		}
@@ -110,6 +111,8 @@ func TestAPullRequestOfAnOnboardTaskThatIsNotAsAsked(t *testing.T) {
 	}{
 		"a line is left out": {events.PullText{Base: "main", Body: strings.ReplaceAll(onboardBody, lineGate, "the gate")},
 			"does not name the line: " + lineGate},
+		"no result of the gate": {events.PullText{Base: "main", Body: strings.ReplaceAll(onboardBody, gatePassedSection, "")},
+			`no heading "Result of the gate"`},
 		"keyword in the body":  {events.PullText{Base: "main", Body: onboardBody + "Closes #4"}, "closing keyword"},
 		"keyword in the title": {events.PullText{Base: "main", Body: onboardBody, Title: "fix: o/r#4"}, "closing keyword"},
 		"keyword in a commit":  {events.PullText{Base: "main", Body: onboardBody, Commits: []string{"resolves https://github.com/o/r/issues/4"}}, "closing keyword"},
@@ -122,6 +125,26 @@ func TestAPullRequestOfAnOnboardTaskThatIsNotAsAsked(t *testing.T) {
 				t.Errorf("no %q in: %s", c.want, out)
 			}
 		})
+	}
+}
+
+// A gate that fails does not keep the task from its pull request: the body
+// names it as failed and shows the end of its output.
+func TestAnOnboardPullRequestWithAGateThatFails(t *testing.T) {
+	body := strings.ReplaceAll(onboardBody, gatePassedSection,
+		"## Result of the gate\n`scripts/verify.sh`: failed (exit status 1)\n```\n--- FAIL: TestX\n```\n")
+	e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
+	ref, out := e.onboard(events.PullText{Base: "main", Body: body})
+	if got := e.task(ref); got.Step != flow.StepDone {
+		t.Fatalf("step %s: %s", got.Step, e.reason(ref))
+	}
+	for _, want := range []string{"Pull request: #31", "the gate failed in the session", "has no closing keyword"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in: %s", want, out)
+		}
+	}
+	if strings.Contains(out, "Look at this") {
+		t.Errorf("a gate that fails is not a fault of the pull request: %s", out)
 	}
 }
 
