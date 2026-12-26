@@ -337,7 +337,7 @@ func TestPrintStatusNamesBlockedIssuesAndUnreadRepositories(t *testing.T) {
 	if err := printStatus(&out, state); err != nil {
 		t.Fatal(err)
 	}
-	inOrder(t, out.String(), "Waiting for a blocker (2)", "o/r#6", "blocked by o/r#3, o/lib#2", "(1m0s ago)",
+	inOrder(t, out.String(), "Waiting for a blocker (2)", "o/r#6", "waits for #3, o/lib#2", "(1m0s ago)",
 		"Wait[2J here", "o/other#1", "Blockers unknown, repository not read yet (1)", "o/new")
 
 	one := onlyRepo(state, "O/R")
@@ -376,6 +376,25 @@ func TestPrintStatusNamesOpenReleases(t *testing.T) {
 	}
 	if got := onlyRepo(state, "O/S").Releases; len(got) != 1 || got[0].Number != 3 {
 		t.Errorf("of one repository: %+v", got)
+	}
+}
+
+func TestStatusListsAReleasedHandoverWithTheBlockedIssuesOnly(t *testing.T) {
+	state := protocol.ReadState{
+		Items: []protocol.ReadItem{
+			{Repo: "o/r", Number: 6, Step: "handover", HandoverReason: "taken back",
+				WaitsForBlockers: []string{"o/r#796", "o/lib#2"}},
+			{Repo: "o/r", Number: 8, Step: "handover", HandoverReason: "checks are red"},
+		},
+		BlockedIssues: []protocol.ReadBlockedIssue{{Repo: "o/r", Number: 6, Blockers: []string{"o/r#796", "o/lib#2"}}},
+	}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, out.String(), "Handed over (1)", "o/r#8", "Waiting (0)", "Waiting for a blocker (1)", "o/r#6", "waits for #796, o/lib#2")
+	if strings.Contains(out.String(), "taken back") {
+		t.Errorf("the old reason is shown:\n%s", out.String())
 	}
 }
 

@@ -158,7 +158,7 @@ The items in work limit is how many items of a repository may be in work before 
 
 Names: command line `settings repo set --open-items-limit`; protocol `open_items_limit`, also the reason a job waits; labels none; web app "Items in work".
 
-_Avoid_: slot limit (which is that of a worker), pause (which also stops merges)
+_Avoid_: slot limit (which is that of a worker), pause of new items (which starts none for a while, whatever the limit)
 
 ### Job
 

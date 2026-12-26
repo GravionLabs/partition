@@ -65,7 +65,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition item resume` | give a handed-over item back to its flow | [give an item back](running.md#give-a-handed-over-item-back) |
 | `partition item revert` | open the pull request that takes the merge of an item back and put its issue back to a person | [take a merge back](running.md#take-a-merge-back) |
 | `partition item show` | print the step of an item and the findings of its reviews | [findings of an item](running.md#see-the-findings-of-an-item) |
-| `partition pause` | start nothing new and merge nothing, in the instance or one repository; running sessions end | [pause](running.md#pause) |
+| `partition pause` | start nothing new and merge nothing, or with `--new-items` only start no new item, in the instance or one repository; running sessions end | [pause](running.md#pause) |
 | `partition unpause` | end that pause | [pause](running.md#pause) |
 | `partition priority` | set the priority of an issue to high, normal or low, or list those that are not normal | [priority of an issue](running.md#priority-of-an-issue) |
 | `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](running.md#limit-the-slots-of-a-worker) |
@@ -354,6 +354,7 @@ With and without `--check` the command also warns of what the text of the issue 
 | Flag | Meaning |
 | :-- | :-- |
 | `--repo <owner/repo>` | only this repository, else the instance |
+| `--new-items` | only start no new item; items in work go on until they are merged |
 | `--reason <text>` | why, shown by `partition status` |
 
 ### `partition unpause`
