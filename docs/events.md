@@ -160,6 +160,7 @@ Source `dispatcher` ([tasks](flow.md#tasks)). Tasks are items of the kind task.
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `task.requested` | `dispatcher` | `task/<repo>/<kind>/<cause>` | `kind`, `cause`, `input`, `needs`, `ref`, `given`, `base`, `limit`, `allow_cost`, `answers` | the store, when a task starts ([`partition task start`](commands.md) or the dispatcher) | flow `task`; the reactor, observe, learn and acceptance tasks, report |
 | `task.dropped` | `dispatcher` | `task-drop/<task>` | none | the reactor, for the test of a stopped release and for a red-base task once the base is green | flow `task`; the reactor |
+| `task.dismissed` | `dispatcher` | `task-dismiss/<task>`, so once per task | `by`, `via` | [`partition task dismiss`](commands.md) and `POST /v1/dismiss-task` | the state of the [read side](read.md#tasks) |
 
 ## What the reactions of a repository record
 

@@ -239,6 +239,9 @@ Commands:
                                  --issue names, and onboard, which opens a pull
                                  request with what a repository lacks
   task show <owner/repo#task-n>  print the report of an ended task
+  task dismiss <owner/repo#task-n> --by <user>
+                                 dismiss a failed task: it no longer waits
+                                 for a person
   refine start <owner/repo> [--issue <n>]
                                  refine the open PBIs and bugs with the refine
                                  label, or the named issues, in one run

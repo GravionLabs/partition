@@ -20,7 +20,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const taskUsage = "partition task start <kind> <owner/repo> (project-review: <owner/repo>...) [--cause <text>] [--needs <tag>] [--issue <n>] [--since <commit or time>] [--allow-cost]; partition task start onboard <owner/repo> [--allow-cost]; partition task show <owner/repo#task-n>"
+const taskUsage = "partition task start <kind> <owner/repo> (project-review: <owner/repo>...) [--cause <text>] [--needs <tag>] [--issue <n>] [--since <commit or time>] [--allow-cost]; partition task start onboard <owner/repo> [--allow-cost]; partition task show <owner/repo#task-n>; partition task dismiss <owner/repo#task-n> --by <user>"
 
 // commitForm is what --since takes for a commit; no time has this form.
 var commitForm = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
@@ -34,6 +34,9 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) > 0 && args[0] == "show" {
 		return taskShowCommand(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "dismiss" {
+		return taskDismissCommand(args[1:], stdout, stderr)
 	}
 	if len(args) == 0 || args[0] != "start" {
 		return usageError()
@@ -295,6 +298,65 @@ func taskShowCommand(args []string, stdout, stderr io.Writer) int {
 	if err := dispatcher.ShowTask(ctx, s, ref, stdout); err != nil {
 		return fail(err)
 	}
+	return 0
+}
+
+// taskDismissCommand runs partition task dismiss: a failed task leaves what
+// waits for a person.
+func taskDismissCommand(args []string, stdout, stderr io.Writer) int {
+	usageError := func() int {
+		fmt.Fprintln(stderr, "partition: usage: "+taskUsage)
+		return 2
+	}
+	flags := flag.NewFlagSet("task dismiss", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	by := flags.String("by", "", "the user who dismisses it (required)")
+	// Flags may stand before and after the argument.
+	var names []string
+	for rest := args; ; rest = flags.Args()[1:] {
+		if err := flags.Parse(rest); err != nil {
+			return 2
+		}
+		if flags.NArg() == 0 {
+			break
+		}
+		names = append(names, flags.Arg(0))
+	}
+	if len(names) != 1 || *by == "" {
+		return usageError()
+	}
+	ref, err := store.ParseItemRef(names[0])
+	if err != nil || ref.Kind != store.KindTask {
+		return usageError()
+	}
+	url := os.Getenv(envDatabaseURL)
+	if url == "" {
+		fmt.Fprintf(stderr, "partition: %s is not set\n", envDatabaseURL)
+		return 1
+	}
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		return fail(err)
+	}
+	defer pool.Close()
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		return fail(err)
+	}
+	changed, err := dispatcher.DismissTask(ctx, s, ref, *by)
+	if err != nil {
+		return fail(err)
+	}
+	if !changed {
+		fmt.Fprintf(stdout, "Nothing changed: %s was dismissed already.\n", clean(ref.String()))
+		return 0
+	}
+	fmt.Fprintf(stdout, "%s is dismissed.\n", clean(ref.String()))
 	return 0
 }
 

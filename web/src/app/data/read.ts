@@ -247,6 +247,14 @@ export interface ReadTask {
   ended_at?: string;
   /** Issues and pull requests of its repository that the log names as written by it. */
   wrote?: ReadWritten[];
+  /**
+   * Of a failed task only; with any of these it asks nothing of a person anymore: the newer task for
+   * the same work, the person who dismissed it, and of a sync task what became of its release pull
+   * request.
+   */
+  overtaken_by?: number;
+  dismissed_by?: string;
+  settled?: 'pull_merged' | 'pull_closed' | 'pull_clean';
 }
 
 export interface ReadWritten {

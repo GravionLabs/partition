@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/leftovers"
 	"github.com/GravionLabs/partition/internal/turn"
 )
 
@@ -40,6 +41,14 @@ func heavyTurn(t *testing.T, rest time.Duration) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { file.Close() })
+}
+
+// heavyStack is heavyTurn for a test that starts a stack: within its turn it
+// first removes what test runs that stopped left behind.
+func heavyStack(t *testing.T, rest time.Duration) {
+	t.Helper()
+	heavyTurn(t, rest)
+	leftovers.Remove(context.Background(), os.Stderr)
 }
 
 // TestHoldsTheTurn is the other test process of the tests below; go test alone

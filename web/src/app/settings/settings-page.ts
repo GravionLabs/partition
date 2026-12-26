@@ -29,6 +29,7 @@ import { Additions } from './additions';
 import { Api } from '../data/api';
 import { changes, isAdmin, isOperator, Me, operates } from '../data/me';
 import { StateStore } from '../data/state.store';
+import { PageTitle } from '../page-title';
 import type { ReadMe, ReadSetting, ReadWorker } from '../data/read';
 import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
@@ -55,6 +56,16 @@ import { Workers, type WorkerName } from './workers';
 
 /** Below this width the view shows one column: first the list, then the page. */
 export const narrowBelow = '(max-width: 640px)';
+
+/** The titles of the pages of the view that are not of one worker. */
+const titles = {
+  'cost-limit': 'Cost limit',
+  repositories: 'Repositories',
+  labels: 'Labels',
+  prompts: 'Prompts',
+  'all-workers': 'All workers',
+  workers: 'Add a worker',
+} as const;
 
 const workersGroup = 'workers';
 const addWorkerPage = 'workers';
@@ -692,6 +703,7 @@ export class SettingsPage {
     this.media.addEventListener('change', resize);
     inject(DestroyRef).onDestroy(() => this.media.removeEventListener('change', resize));
     this.registerPages();
+    this.nameInBreadcrumb();
 
     // The dialog follows the address, also with the back button; what is typed is not lost.
     effect(() => {
@@ -714,6 +726,30 @@ export class SettingsPage {
     });
   }
 
+  /**
+   * Names what the address shows at the end of the breadcrumb: the repository of an open dialog,
+   * else the page. An address that names no page the person has adds nothing to "Settings".
+   */
+  private nameInBreadcrumb(): void {
+    const title = inject(PageTitle);
+    effect(() => {
+      const shown = this.shown();
+      const pages = this.pages();
+      const has =
+        shown !== addWorkerPage && shown !== allWorkersPage
+          ? true
+          : shown === addWorkerPage
+            ? pages?.admin
+            : pages?.all;
+      title.thing.set(
+        this.named() ||
+          (has && Object.hasOwn(titles, shown) ? titles[shown as keyof typeof titles] : '') ||
+          (pages?.workers.find((w) => w.id === shown)?.title ?? ''),
+      );
+    });
+    inject(DestroyRef).onDestroy(() => title.thing.set(''));
+  }
+
   /** Puts the pages into the registry of the view, and takes them out again with this page. */
   private registerPages(): void {
     effect((onCleanup) => {
@@ -730,7 +766,7 @@ export class SettingsPage {
             order: 1100,
           }),
           this.registry.registerPage(
-            page({ id: costPage, group: general, title: 'Cost limit', order: 1 }, [
+            page({ id: costPage, group: general, title: titles[costPage], order: 1 }, [
               'Cost limit of the day',
               'cost',
               'Limit in USD a day',
@@ -741,7 +777,7 @@ export class SettingsPage {
               {
                 id: repositoriesPage,
                 group: general,
-                title: 'Repositories',
+                title: titles[repositoriesPage],
                 order: 2,
                 wide: true,
               },
@@ -749,7 +785,7 @@ export class SettingsPage {
             ),
           ),
           this.registry.registerPage(
-            page({ id: labelsPage, group: general, title: 'Labels', order: 3 }, [
+            page({ id: labelsPage, group: general, title: titles[labelsPage], order: 3 }, [
               'Labels of the instance',
               'labels',
               'Accept label and skip labels',
@@ -760,7 +796,7 @@ export class SettingsPage {
               {
                 id: promptsPage,
                 group: general,
-                title: 'Prompts',
+                title: titles[promptsPage],
                 order: 4,
                 wide: true,
               },
@@ -774,7 +810,7 @@ export class SettingsPage {
                     {
                       id: allWorkersPage,
                       group: workersGroup,
-                      title: 'All workers',
+                      title: titles[allWorkersPage],
                       order: -1,
                       wide: true,
                     },
@@ -792,7 +828,7 @@ export class SettingsPage {
                     {
                       id: addWorkerPage,
                       group: workersGroup,
-                      title: 'Add a worker',
+                      title: titles[addWorkerPage],
                       order: 0,
                     },
                     ['New worker', 'add-worker', 'Add a worker'],

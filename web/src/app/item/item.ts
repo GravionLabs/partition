@@ -310,12 +310,11 @@ const address = /^(job|event)-\d+$/;
   `,
   template: `
     @if (history.status() === "none") {
-      <hx-page-header title="No such item" [breadcrumb]="trail()" />
+      <hx-page-header title="No such item" />
       <p>There is no item at this address, or you may not see it.</p>
     } @else {
       <hx-page-header
         [title]="item()?.title || '#' + ref().number"
-        [breadcrumb]="trail()"
       >
         <!--
           The one place for the actions of the item: a later one, such as the approval of #384, is
@@ -780,13 +779,12 @@ export class ItemPage {
     }
     return this.item()?.pull ? "pull" : "issue";
   });
-  /** The way back to the page the person came from, then the item itself. */
+  /** The breadcrumb: the way back to the page the person came from, then the item itself. */
   protected readonly trail = computed<HxMenuItem[]>(() => {
     const { repo, number } = this.ref();
     return [
       untracked(() => this.back(`/items/${repo}/${number}`)),
-      // Without a title the number names the page, and is not said a second time.
-      ...(this.item()?.title ? [{ label: `#${number}` }] : []),
+      { label: `#${number}` },
     ];
   });
   protected readonly entries = computed(() =>
@@ -884,7 +882,11 @@ export class ItemPage {
           : `#${number}${item?.title ? ` ${item.title}` : ""} · ${repo}`,
       );
     });
-    inject(DestroyRef).onDestroy(() => title.named.set(""));
+    effect(() => title.trail.set(this.trail()));
+    inject(DestroyRef).onDestroy(() => {
+      title.named.set("");
+      title.trail.set(null);
+    });
     // Roles may have changed since another page read them.
     this.me.outdate();
     // Also for who is offered no write: the links into the logs come with it.

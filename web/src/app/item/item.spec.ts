@@ -734,7 +734,8 @@ describe('ItemPage', () => {
     expect(element.querySelectorAll('app-item a[href^="poimen:"]').length).toBeLessThan(2);
   });
 
-  const wayBack = () => element.querySelector<HTMLAnchorElement>('hx-breadcrumb a')!;
+  // The first link of the breadcrumb is home, the second the way back.
+  const wayBack = () => element.querySelectorAll<HTMLAnchorElement>('hx-breadcrumb a')[1];
 
   it.each([
     ['/', 'Control room', '/'],

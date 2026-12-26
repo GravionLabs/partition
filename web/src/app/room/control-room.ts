@@ -15,6 +15,7 @@ import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
 import { Checklist } from "./checklist";
 import { GiveBack } from "../item/give-back";
+import { DismissTask } from "../tasks/dismiss";
 import { DayCost } from "./day-cost";
 import { number } from "./format";
 import { injectFolds } from "./folds";
@@ -36,6 +37,7 @@ import { Workers } from "./workers";
   imports: [
     Checklist,
     DayCost,
+    DismissTask,
     GiveBack,
     HxPageHeader,
     KeepFocus,
@@ -161,6 +163,8 @@ import { Workers } from "./workers";
           [repos]="filter.named()"
           [sending]="giving.sending()"
           (giveBack)="giving.ask($event)"
+          [dismissing]="dismissing.sending('row')"
+          (dismiss)="dismissing.ask($event)"
         />
       </div>
       <app-give-back #giving />
@@ -247,6 +251,7 @@ import { Workers } from "./workers";
         </div>
       }
     }
+    <app-dismiss-task #dismissing />
   `,
 })
 export class ControlRoom {
