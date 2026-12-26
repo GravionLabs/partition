@@ -1,0 +1,118 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/github"
+	"github.com/GravionLabs/partition/internal/protocol"
+)
+
+// openIssues is how the dispatcher reads the open issues, the same with either
+// reader; nil without a GitHub App.
+func openIssues(gh *githubSettings) dispatcher.OpenIssueReader {
+	if gh == nil {
+		return nil
+	}
+	return gh.client
+}
+
+// repositoryCheckSource is what the dispatcher checks a repository with, as
+// partition repo check does; nil without a GitHub App.
+func repositoryCheckSource(gh *githubSettings, settings *config.File) *dispatcher.RepositoryCheckSource {
+	if gh == nil {
+		return nil
+	}
+	return &dispatcher.RepositoryCheckSource{Settings: settings.WithStored, GitHub: gh.client}
+}
+
+// installations reads installations of the app; nil without one.
+func installations(gh *githubSettings) func(context.Context, string) (github.Installation, error) {
+	if gh == nil {
+		return nil
+	}
+	return gh.client.Installation
+}
+
+// reachableRepositories is how the dispatcher lists the repositories of the
+// GitHub App; nil without one.
+func reachableRepositories(gh *githubSettings) func(context.Context) (protocol.ReachableRepositories, error) {
+	if gh == nil {
+		return nil
+	}
+	return gh.client.ReachableRepositories
+}
+
+// githubSettings is what the files of the GitHub section give.
+type githubSettings struct {
+	client *github.Client
+	// secret is nil in reader-only operation.
+	secret   []byte
+	interval time.Duration
+	// pinaxDir is the directory of the pinax of github.reader: pinax; empty
+	// with the REST reader.
+	pinaxDir string
+}
+
+// loadSettings runs the checks of partition.yaml that need no database: the
+// file itself and, with a github section, the files it names.
+func loadSettings(path string, logger *slog.Logger) (*config.File, *githubSettings, error) {
+	settings, err := config.Load(path, flow.Builtin())
+	if err != nil {
+		return nil, nil, err
+	}
+	if settings.GitHub == nil {
+		return settings, nil, nil
+	}
+	gh, err := loadGitHub(*settings.GitHub, logger)
+	if err != nil {
+		return nil, nil, fmt.Errorf("config %s: %w", path, err)
+	}
+	return settings, gh, nil
+}
+
+// loadGitHub reads the app, its key and the webhook secret. An error names the
+// key of the github section or the variable. No message repeats the content of
+// a key or secret.
+func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	app, err := config.LoadApp(os.Getenv, home, c)
+	if err != nil {
+		return nil, err
+	}
+	key, err := app.ReadKey()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
+	}
+	client, err := github.NewClient(github.ClientOptions{AppID: app.ID, Key: key, APIURL: githubAPIURL, Logger: logger})
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
+	}
+	g := &githubSettings{client: client, interval: time.Duration(c.Reconcile)}
+	if g.interval == 0 {
+		g.interval = config.DefaultReconcile
+	}
+	if c.Reader == config.ReaderPinax {
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			return nil, fmt.Errorf("github.reader: %w", err)
+		}
+		g.pinaxDir = filepath.Join(cache, "partition", "pinax")
+	}
+	if c.WebhookSecretFile != "" {
+		if g.secret, err = config.ReadSecret(c.WebhookSecretFile); err != nil {
+			return nil, fmt.Errorf("github.webhook_secret_file: %w", err)
+		}
+	}
+	return g, nil
+}
