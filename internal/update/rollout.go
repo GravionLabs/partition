@@ -452,7 +452,7 @@ func (r *Rollout) putBack(ctx context.Context, p *process) error {
 	if m := r.migrated; m != nil && !r.runsOnSchema(p) {
 		return fmt.Errorf("the database was migrated (%s), so partition %s is not put back. The backup is what backup.command of %s "+
 			"wrote: %s\nTo go back: 1. stop the dispatcher and the workers; 2. restore that backup with pg_restore "+
-			"(docs/running.md, \"The way back\"); 3. partition update --back; 4. start the dispatcher, then the workers",
+			"(docs/updating.md, \"The way back\"); 3. partition update --back; 4. start the dispatcher, then the workers",
 			strings.Join(m.Migrations, ", "), r.Target, m.Config, m.Backup)
 	}
 	path, err := resolve(r.Updater.Path)

@@ -1,6 +1,6 @@
 # Update, restart, stop and the way back
 
-The full steps and exceptions are under [update](https://github.com/GravionLabs/partition/blob/main/docs/running.md#update). Read them and the release notes of the new version first. **The dispatcher goes first, then the workers.**
+The full steps and exceptions are under [update](https://github.com/GravionLabs/partition/blob/main/docs/updating.md#update). Read them and the release notes of the new version first. **The dispatcher goes first, then the workers.**
 
 ## Look
 
@@ -14,7 +14,7 @@ partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:..
 
 ## Update
 
-With processes started with `--pid-file` ([one command](https://github.com/GravionLabs/partition/blob/main/docs/running.md#update-with-one-command)); a release with migrations needs `backup.command` in the configuration:
+With processes started with `--pid-file` ([one command](https://github.com/GravionLabs/partition/blob/main/docs/updating.md#update-with-one-command)); a release with migrations needs `backup.command` in the configuration:
 
 ```sh
 partition update --restart <pid file> <pid file>
@@ -26,7 +26,7 @@ Name the pid file of the dispatcher first. On a second machine, after the dispat
 partition update --version <version> --restart <pid file>
 ```
 
-The command waits for running sessions; a worker takes new jobs with the new version meanwhile. A process that does not come up is put back, and one started by hand then runs in the terminal of the command: run it in a terminal the person keeps, not in a session of yours that ends. Without pid files, the person follows the [steps by hand](https://github.com/GravionLabs/partition/blob/main/docs/running.md#update).
+The command waits for running sessions; a worker takes new jobs with the new version meanwhile. A process that does not come up is put back, and one started by hand then runs in the terminal of the command: run it in a terminal the person keeps, not in a session of yours that ends. Without pid files, the person follows the [steps by hand](https://github.com/GravionLabs/partition/blob/main/docs/updating.md#update).
 
 ## Restart
 
@@ -42,7 +42,7 @@ Ctrl-C in the terminal of each worker, then of the dispatcher, or the manager of
 
 ## The way back
 
-Read [the way back](https://github.com/GravionLabs/partition/blob/main/docs/running.md#the-way-back) before anything else: it depends on the migrations since the old version.
+Read [the way back](https://github.com/GravionLabs/partition/blob/main/docs/updating.md#the-way-back) before anything else: it depends on the migrations since the old version.
 
 ```sh
 partition update --back

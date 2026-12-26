@@ -43,7 +43,7 @@ export const refusals: Record<string, string> = {
   flow_without_take_over: 'The flow of this item does not know a take-over.',
 };
 
-/** Takes the item in work over, after a question (docs/running.md). */
+/** Takes the item in work over, after a question (docs/items.md). */
 @Component({
   selector: 'app-hand-over',
   imports: [HxButton, HxDialog],

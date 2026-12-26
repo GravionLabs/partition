@@ -239,6 +239,66 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
   });
 }
 
+/** How many releases ended well and how long one took; only of a report that has them. */
+export function releaseCards(now: ReadReport, before: ReadReport, days: number): Figure[] {
+  const figures = now.release_figures;
+  if (!figures) {
+    return [];
+  }
+  const past = `the ${number(days)} days before`;
+  const counted = (r: ReadReport) => {
+    const f = r.release_figures;
+    return f ? f.released + f.failed + f.stopped : 0;
+  };
+  // A period in which nothing happened at all is not one with 0 releases.
+  const then =
+    before.release_figures && (active(before) || (before.releases?.length ?? 0) > 0)
+      ? before.release_figures.released
+      : null;
+  let change: string;
+  let way: Way | undefined;
+  if (then === null) {
+    change = `No comparison: no data for ${past}.`;
+  } else if (figures.released === then) {
+    change = `No change: the same as in ${past}.`;
+  } else {
+    // More releases are not better, so the number says only that it changed.
+    way = figures.released > then ? 'up' : 'down';
+    change = `Changed: ${way} from ${number(then)} in ${past}.`;
+  }
+  const released: Figure = {
+    label: 'Releases released',
+    value: number(figures.released),
+    change,
+    way,
+    counts: 'Releases that ended in the period as released.',
+  };
+  const rate: Spec = {
+    label: 'Release success rate',
+    pick: (r) => r.release_figures?.success_rate ?? null,
+    text: percent,
+    better: 'higher',
+    counts: (r) => {
+      const what = 'Released, divided by released, failed and stopped';
+      const f = r.release_figures!;
+      const all = counted(r);
+      return all
+        ? `${what}: ${number(f.released)} of ${number(all)} (${number(f.failed)} failed, ` +
+            `${number(f.stopped)} stopped). Releases with nothing new are not counted: ` +
+            `${number(f.empty)}.`
+        : `${what}.`;
+    },
+  };
+  const lead: Spec = {
+    label: 'Median time to release',
+    pick: (r) => r.release_figures?.median_lead_seconds ?? null,
+    text: (seconds) => span(0, seconds * 1000),
+    better: 'lower',
+    counts: () => 'From the request to the release, of the released ones.',
+  };
+  return [released, ...[rate, lead].map((spec) => figure(spec, now, before, days))];
+}
+
 export function disturbances(now: ReadReport, before: ReadReport, days: number): Figure[] {
   const handovers: Spec = {
     label: 'Handover rate',
