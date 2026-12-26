@@ -58,7 +58,7 @@ const kinds: { value: Kind; label: string; says: string }[] = [
 /** A scope as a sentence names it; without a repository it is the instance. */
 const named = (repo?: string) => repo || 'the instance';
 
-/** The pauses that hold, on every page, and the writes that set and lift one (docs/running.md). */
+/** The pauses that hold, on every page, and the writes that set and lift one (docs/queue.md). */
 @Component({
   selector: 'app-pause',
   imports: [HxButton, HxDialog, HxField, HxInput, HxMessage, HxRadio, HxSelect],

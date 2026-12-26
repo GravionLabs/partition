@@ -27,7 +27,7 @@ const waiting = (state: ReadState) => needsYou(state, '', Date.parse(state.read_
 
 /**
  * Tells a person through the browser when "Needs you" gets a new row while the
- * page is hidden (docs/running.md, "Web app").
+ * page is hidden (docs/web-app.md, "Web app").
  */
 @Injectable({ providedIn: 'root' })
 export class Notifications {

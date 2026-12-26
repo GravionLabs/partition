@@ -106,7 +106,7 @@ _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
 ### Idle instance
 
-The instance is idle when nothing runs although a worker has a free slot, because all that is released waits for a person or for a blocker ([running.md](docs/running.md#idle-instance)).
+The instance is idle when nothing runs although a worker has a free slot, because all that is released waits for a person or for a blocker ([watching.md](docs/watching.md#idle-instance)).
 
 Names: command line "Idle since" in `partition status`; protocol `idle` of the state, the events `instance.idle_started` and `instance.idle_ended`, the reason `idle`; labels none; web app "Idle".
 
@@ -311,6 +311,14 @@ A release is the publishing of the software of a repository, from a chosen commi
 Names: command line `partition release`; protocol `releases`; labels none; web app "Releases".
 
 _Avoid_: release for the ready mark or for a version of partition, deployment
+
+### Release success rate
+
+The release success rate is the share of the releases that ended in a period as released, among those that ended as released, failed or stopped.
+
+Names: command line `report`; protocol `release_figures.success_rate`; labels none; web app "Release success rate".
+
+_Avoid_: deployment frequency, change failure rate
 
 ### Route
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs a candidate binary of partition in an instance of its own, beside the
 # one in operation, has it deliver three issues of the test repository and says
-# whether that worked. docs/running.md, "Try a candidate", describes what it
+# whether that worked. docs/releases.md, "Try a candidate", describes what it
 # writes to the test repository and with whose login.
 #
 #   scripts/try-candidate.sh [options] <binary>

@@ -42,16 +42,16 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
 - **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
 - **`GET /v1/trends?since=<time>&until=<time>&time_zone=<name>`**, with an optional `repo=<owner/repo>`, answers with the [trends of the period](#trends-of-a-period): its figures per day, per repository and per worker.
-- **`GET /v1/report?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [report of the period](#report-of-a-period): its quality and disturbance figures, their rates and its items.
+- **`GET /v1/report?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [report of the period](#report-of-a-period): its quality and disturbance figures, their rates, its items and the releases that ended in it.
 - **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
 - **`GET /v1/intake`** answers with the [intake](#intake): the open proposals and the issues with the accept label that are not accepted, each with the reason.
 - **`GET /v1/open-issues?repo=<owner/repo>`** answers with the [open issues partition does not have yet](#open-issues), and **`GET /v1/open-issue?repo=<owner/repo>&number=<n>`** with the text of an open issue.
 
-[`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the report of a period or the flows, and answers the tool calls of the Model Context Protocol. With `--write` it also calls the [web listener](#a-signed-in-person), as the signed-in person, for its writes and what they need to read.
+[`partition mcp`](watching.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the report of a period or the flows, and answers the tool calls of the Model Context Protocol. With `--write` it also calls the [web listener](#a-signed-in-person), as the signed-in person, for its writes and what they need to read.
 
 ## Backups
 
-`backup` of the state says how old the last good [backup](running.md#back-up-the-database) is: `at` is when the last run of `backup.command` that succeeded ended, and `too_old` is true when that is longer ago than [`backup.warn_after`](configuration.md#backup). A failed run and one without an end change nothing. Without a good backup `at` is absent; `too_old` is false then, and without `warn_after`. Every reader gets it. A dispatcher of an older release sends no `backup`.
+`backup` of the state says how old the last good [backup](updating.md#back-up-the-database) is: `at` is when the last run of `backup.command` that succeeded ended, and `too_old` is true when that is longer ago than [`backup.warn_after`](configuration.md#backup). A failed run and one without an end change nothing. Without a good backup `at` is absent; `too_old` is false then, and without `warn_after`. Every reader gets it. A dispatcher of an older release sends no `backup`.
 
 The events `backup.started` and `backup.finished` belong to no item, so the stream sends them to a reader with `--all` only; others see the new time with their next read of the state.
 
@@ -71,11 +71,11 @@ The status is 200 when every part is `ok`, else 503.
 | `reactor` | the reaction loop ended no pass without an error within three sweeps (90 s); an item that fails in every pass makes it so |
 | `reader` | the reader of GitHub ended no read of all repositories without an error within three of its intervals (`github.reconcile`), also when only one repository cannot be read or a rate limit lasts that long; a read at once after a webhook does not count. Without GitHub in the configuration there is no such part |
 
-After a start the `reactor` and the `reader` are `ok` until their time is over. An answer is given again for 5 s, so many requests cost one read of the store; a request never starts a pass of a loop or waits for one. A failed read of the store is logged. [`partition health`](running.md#health) asks this route.
+After a start the `reactor` and the `reader` are `ok` until their time is over. An answer is given again for 5 s, so many requests cost one read of the store; a request never starts a pass of a loop or waits for one. A failed read of the store is logged. [`partition health`](watching.md#health) asks this route.
 
 ## Versions
 
-The state names the version of the dispatcher (`dispatcher_version`) and of each worker (`version`), as each worker sent it at its last registration. A worker that sent none, one of an older version of partition, has no `version`: it is unknown. `version_differs` is true for a worker whose version is known and is not that of the dispatcher; an unknown one is not marked. Nothing is refused because of a version. `partition status` shows the same ([running.md](running.md#read-the-state)).
+The state names the version of the dispatcher (`dispatcher_version`) and of each worker (`version`), as each worker sent it at its last registration. A worker that sent none, one of an older version of partition, has no `version`: it is unknown. `version_differs` is true for a worker whose version is known and is not that of the dispatcher; an unknown one is not marked. Nothing is refused because of a version. `partition status` shows the same ([watching.md](watching.md#read-the-state)).
 
 The event log has them too, so figures can be read against versions: `dispatcher.started` with the `version` at a start of a dispatcher, and again when the repositories a release can start for change ([store.md](store.md#guarantees)), and `worker.version` with `user`, `worker` and `version` whenever a worker registers with another version than before, empty when it no longer names one. Both are events without an item, so the stream sends them to a reader with `--all` only.
 
@@ -189,6 +189,14 @@ The report has the quality and disturbance figures of [`partition report`](repor
     "repo": "owner/name", "number": 7, "outcome": "merged", "lead_seconds": 5400,
     "sessions": {"implement": 1, "review": 1}, "cost_usd": 0.5, "sessions_without_cost": 1, "review_rounds": 1,
     "merged_at": "2030-03-05T10:30:00Z", "handed_over_at": [], "reverted": false, "conflicts": 0, "lease_losses": 0
+  }],
+  "release_figures": {
+    "released": 1, "failed": 0, "stopped": 0, "empty": 0, "success_rate": 1, "median_lead_seconds": 7200
+  },
+  "releases": [{
+    "repo": "owner/name", "number": 4, "step": "released", "version": "v1.4.0",
+    "requested_at": "2030-03-05T11:00:00Z", "ended_at": "2030-03-05T13:00:00Z", "duration_seconds": 7200,
+    "url": "https://github.com/owner/name/releases/tag/v1.4.0"
   }]
 }
 ```
@@ -199,6 +207,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
 - **`items`** are those of the period, with the outcome, the time from accepted to merged (`null` without a merge), the sessions by role, the known cost, the sessions without a known cost and the review rounds. So that a page can list the items behind a count, each also has `merged_at`, when it was merged by partition or by hand, for a merge the period counts (else `null`, also after the merge was taken back); `handed_over_at`, the times of its handovers in the period; `reverted`, whether a merge of it was taken back in the period; and its `conflicts` and `lease_losses` of the period. So `merged` is the number of items with the outcome `merged` and a `merged_at`, `handovers` the number of all `handed_over_at`, `reverted` that of the `reverted` items, and `conflicts` and `lease_losses` the sums.
 - **Why jobs waited.** `wait_reasons` splits, for the merged items the reader sees that have [parts](report.md#report), the wait for the first session (`part` `waited_for_first_session`) and the later waits for a worker (`waited_for_worker`) by the [reason](#why-a-job-waits) recorded then, per part the reason with the most time first: `mean_seconds` and `median_seconds` over these items and `share` of the reason in the waiting time of its part. Time without a record has the reason `unknown`. `median_waited_for_first_session_seconds` is the median wait for the first session, `null` without such an item and when nothing was recorded of why they waited. A dispatcher of an older version of partition sends neither field.
 - The answer has no text of a finding and no reason of a handover: handovers are counted by their [code](handover.md#reasons-by-code), and one from before there were codes counts as `unknown`.
+- **Releases.** `release_figures` are those of the [report](report.md#report) for the releases that ended in the period, and `releases` lists these, the newest first: `repo`, `number`, `step` (`released`, `failed`, `stopped` or `empty`), `version` where the release run published one, `requested_at`, `ended_at`, `duration_seconds` and, for a release with a version, `url`, its release on GitHub. A reader gets those of the repositories whose [releases](#releases) they see in the state, and `repo` narrows them. A dispatcher of an older version of partition sends neither field.
 
 ## Flows and routes
 
@@ -233,7 +242,7 @@ The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1
 
 The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 
-Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id`, when one is configured, `cli_client_id`, and `docs_url`, the address of the documentation the app links into ([`web.docs_url`](configuration.md#web-app)); it is not there when the links are off. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token, and, when [`web.log_viewer_url`](configuration.md#web-app) is set, `log_viewer_url`, the address of the log viewer without a slash at its end. Only a signed-in person gets it: `GET /config.json` does not have it. A dispatcher without the key, or of an older version, does not send the field. With it the app [links into the viewer](running.md#open-the-logs-of-an-item), which asks for its own login.
+Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id`, when one is configured, `cli_client_id`, and `docs_url`, the address of the documentation the app links into ([`web.docs_url`](configuration.md#web-app)); it is not there when the links are off. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token, and, when [`web.log_viewer_url`](configuration.md#web-app) is set, `log_viewer_url`, the address of the log viewer without a slash at its end. Only a signed-in person gets it: `GET /config.json` does not have it. A dispatcher without the key, or of an older version, does not send the field. With it the app [links into the viewer](web-app.md#open-the-logs-of-an-item), which asks for its own login.
 
 On this page `partition-admin`, `partition-operator` and `partition-prompt-editor` stand for the roles that [`web.admin_role`, `web.operator_role` and `web.prompt_editor_role`](configuration.md#web-app) name; those are the names of the example, and the last one is also the name without the key. `partition-prompt-editor` is given to a person, not for a repository, and only [changes prompts](#read-and-change-prompts).
 
@@ -319,7 +328,7 @@ A request that waits longer than `request_timeout` gets 503 `request timeout`. A
 
 ## Take an item over
 
-`POST /v1/take-over` on the [web listener](web-app.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
+`POST /v1/take-over` on the [web listener](web-app.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](items.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
@@ -361,7 +370,7 @@ A refusal changes nothing and is `{"error":"<code>"}`. All have 400 `invalid` (n
 
 ### Pause and unpause
 
-`POST /v1/pause` with `{"repo":"owner/name","kind":"new_items","reason":"text"}` and `POST /v1/unpause` with `{"repo":"owner/name"}` are [`partition pause` and `unpause`](running.md#pause). Without `repo` they are those of the instance; `kind` is `all`, also when it is absent, or [`new_items`](running.md#pause-new-items-only); `reason` is optional, at most 1000 characters.
+`POST /v1/pause` with `{"repo":"owner/name","kind":"new_items","reason":"text"}` and `POST /v1/unpause` with `{"repo":"owner/name"}` are [`partition pause` and `unpause`](queue.md#pause). Without `repo` they are those of the instance; `kind` is `all`, also when it is absent, or [`new_items`](queue.md#pause-new-items-only); `reason` is optional, at most 1000 characters.
 
 | Roles of the person | May pause and unpause |
 | :-- | :-- |
@@ -373,7 +382,7 @@ The answer is `{"version":1,"repo":"owner/name","changed":true,"pauses":[...]}`:
 
 ### Priority of an issue
 
-`POST /v1/priority` with `{"repo":"owner/name","number":12,"priority":"high"}` is [`partition priority`](running.md#priority-of-an-issue); `priority` is `high`, `normal` or `low`. The rights are those of the pause of a repository:
+`POST /v1/priority` with `{"repo":"owner/name","number":12,"priority":"high"}` is [`partition priority`](queue.md#priority-of-an-issue); `priority` is `high`, `normal` or `low`. The rights are those of the pause of a repository:
 
 | Roles of the person | May set the priority of an issue |
 | :-- | :-- |
@@ -385,7 +394,7 @@ The answer is `{"version":1,"repo":"owner/name","number":12,"old":"normal","prio
 
 ### Limit the slots of a worker
 
-`POST /v1/slots` with `{"user":"alice","worker":"laptop","slots":1,"until":"2026-12-24T06:00:00Z"}` is [`partition slots`](running.md#limit-the-slots-of-a-worker). `until` is optional, in RFC 3339. `"slots":null`, without `until`, removes the limit.
+`POST /v1/slots` with `{"user":"alice","worker":"laptop","slots":1,"until":"2026-12-24T06:00:00Z"}` is [`partition slots`](queue.md#limit-the-slots-of-a-worker). `until` is optional, in RFC 3339. `"slots":null`, without `until`, removes the limit.
 
 | Roles of the person | May limit |
 | :-- | :-- |
@@ -406,7 +415,7 @@ The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"l
 
 ### Give an item back
 
-`POST /v1/give-back` with `{"repo":"owner/name","number":7}` is [`partition item resume`](running.md#give-a-handed-over-item-back). It has the rights of the [take-over](#take-an-item-over): `partition-operator` gives back their own items of repositories granted to their user, with `partition-admin` too every item. The answer is `{"version":1,"repo":"owner/name","number":7}`; the item goes on when the dispatcher has followed. The event `item.resumed` names, for the item of another user, that one in `owner`.
+`POST /v1/give-back` with `{"repo":"owner/name","number":7}` is [`partition item resume`](items.md#give-a-handed-over-item-back). It has the rights of the [take-over](#take-an-item-over): `partition-operator` gives back their own items of repositories granted to their user, with `partition-admin` too every item. The answer is `{"version":1,"repo":"owner/name","number":7}`; the item goes on when the dispatcher has followed. The event `item.resumed` names, for the item of another user, that one in `owner`.
 
 | Status | `error` | Means |
 | :-- | :-- | :-- |
@@ -512,7 +521,7 @@ A refusal changes nothing:
 
 ## Read and change prompts
 
-`GET /v1/prompts` and `POST /v1/prompts` on the [web listener](web-app.md#web-app) read and change the prompts of the roles of the sessions. Every signed-in person with a linked account reads them. A change needs the role `partition-prompt-editor`; `partition-admin` alone, `partition-operator` alone or both do not change a prompt. A worker token and a read token are refused with 401, the listener of the workers has neither exchange, and no [tool of the MCP server](running.md#let-the-agent-change-something) calls them. A change is also refused, with 403 `no_right`, with a token that names another client than [`web.client_id`](configuration.md#web-app) in `azp`, `client_id` or `appid`: the sign-in that `partition login` keeps on a machine could otherwise be read by a session there and change what later sessions are told. A token that names no client is not refused for that.
+`GET /v1/prompts` and `POST /v1/prompts` on the [web listener](web-app.md#web-app) read and change the prompts of the roles of the sessions. Every signed-in person with a linked account reads them. A change needs the role `partition-prompt-editor`; `partition-admin` alone, `partition-operator` alone or both do not change a prompt. A worker token and a read token are refused with 401, the listener of the workers has neither exchange, and no [tool of the MCP server](watching.md#let-the-agent-change-something) calls them. A change is also refused, with 403 `no_right`, with a token that names another client than [`web.client_id`](configuration.md#web-app) in `azp`, `client_id` or `appid`: the sign-in that `partition login` keeps on a machine could otherwise be read by a session there and change what later sessions are told. A token that names no client is not refused for that.
 
 `GET` answers `may_change`, `required_role` (the name of the role in the configuration) and `prompts`, one for each role that has a prompt. Each has `role`, `placeholders` (those a stored text must hold), `source` (`default`, `file` or `stored`), `texts` (what is in force: the stored text alone, else the files of the configuration with the entries that name them in `where`, and the default when an entry names no file), `otherwise` (what a removal brings back, only while a text is stored), `revision`, `by` and `at`. With `?role=<role>` the answer has that role only, with `versions`, the newest first: `version`, `text` (`null` for a removal), `by` and `at`. A role without a prompt is 404.
 
@@ -560,7 +569,7 @@ Each change is an event of no item, written with it in one transaction: `worker.
 
 ## What an item is
 
-`can_take_over` says that the flow version of the item knows the take-over, `can_give_back` that it goes on when a handed-over item is [given back](running.md#give-a-handed-over-item-back). A display needs to know no flow version for them. They say nothing about the step of the item or the rights of the reader, so a take-over of an item with `can_take_over` can still be refused. An item of a dispatcher of an older version of partition has neither: take both as false.
+`can_take_over` says that the flow version of the item knows the take-over, `can_give_back` that it goes on when a handed-over item is [given back](items.md#give-a-handed-over-item-back). A display needs to know no flow version for them. They say nothing about the step of the item or the rights of the reader, so a take-over of an item with `can_take_over` can still be refused. An item of a dispatcher of an older version of partition has neither: take both as false.
 
 `handover_reason` is why an item was handed over, a sentence of the dispatcher. `handover_code` names the kind of that reason, [one of a closed list](handover.md#reasons-by-code), and is that of the same handover; the event `tracker.write` of a handover has it as `code`. Both are left out for a handover recorded before there were codes and by a dispatcher of an older version of partition, and a later version may send a code a display does not know: show the reason then. `handover_since` is when: the time of the event that handed over an item in the step `handover`, the later one after a give-back and a second handover. An item in another step has no `handover_since`, nor has an item of a dispatcher of an older version of partition.
 
@@ -579,7 +588,7 @@ A handed-over item whose issue is closed moves to the step `closed` ([flow.md](f
 
 ## Priorities
 
-An item and an entry of `blocked_issues` whose [priority](running.md#priority-of-an-issue) is not normal have `priority`, `high` or `low`; one that counts as high because it blocks a high issue also has `raised_by`, that issue as `owner/repo#n`. Both fields are absent else, also from a dispatcher of an older version of partition, and a client that does not know them goes on. A reader is named only priorities and raising issues of the repositories of its user. A change is the event `priority.changed` of no item, whose `data` has `repo`, `number`, `old`, `new`, `by` and, for an end without a person, `reason`; as with [pauses](#pauses) only a token with `--all` gets it on the stream; the others read the state again.
+An item and an entry of `blocked_issues` whose [priority](queue.md#priority-of-an-issue) is not normal have `priority`, `high` or `low`; one that counts as high because it blocks a high issue also has `raised_by`, that issue as `owner/repo#n`. Both fields are absent else, also from a dispatcher of an older version of partition, and a client that does not know them goes on. A reader is named only priorities and raising issues of the repositories of its user. A change is the event `priority.changed` of no item, whose `data` has `repo`, `number`, `old`, `new`, `by` and, for an end without a person, `reason`; as with [pauses](#pauses) only a token with `--all` gets it on the stream; the others read the state again.
 
 ## Red bases
 
@@ -609,7 +618,7 @@ No event says that the list changed: read the state again.
 
 ## Idle instance
 
-While the [instance is idle](running.md#idle-instance) the state has `idle`: `since`, when the quiet time began, and `holders`, the items that hold up released issues, those that hold up the most first. Each has `repo`, `number`, `title` when the dispatcher knows it, `reason` and `holds`, the number of released issues it holds up over any number of steps of blockers.
+While the [instance is idle](watching.md#idle-instance) the state has `idle`: `since`, when the quiet time began, and `holders`, the items that hold up released issues, those that hold up the most first. Each has `repo`, `number`, `title` when the dispatcher knows it, `reason` and `holds`, the number of released issues it holds up over any number of steps of blockers.
 
 | `reason` | What holds up |
 | :-- | :-- |
@@ -750,7 +759,7 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `daily_cost_limit` | the known [cost of the day](#cost-of-the-day) has reached its limit |
 | `user_disabled` | its user is [switched off](running.md#take-a-right-away) |
 | `not_granted` | its repository is not granted to its user |
-| `open_items_limit` | its repository has as many items in work as [its limit](running.md#limit-the-items-in-work), and no session of the item was started yet |
+| `open_items_limit` | its repository has as many items in work as [its limit](queue.md#limit-the-items-in-work), and no session of the item was started yet |
 | `no_worker` | no worker of its user, not revoked, may work in its repository |
 | `no_worker_seen` | none of them was seen in the last two minutes |
 | `no_worker_with_tags` | none of those has every tag the job needs |
@@ -763,7 +772,7 @@ The reason is judged by the rules of the claim on what each worker last reported
 
 ## Places of the waiting jobs
 
-A waiting job has a `place`, from 1, when all it waits for is a free slot: its turn among such jobs of its user. It is the order in which successive claims of a worker that can take every one of them would take them, by the rules of [the order of the jobs](running.md#priority-of-an-issue) and of overlapping `Touches:`, as long as nothing else starts, ends or arrives. So it is no promise: a worker without the tags of place 1 takes a later one, and so does one whose pulls are restricted to some repositories.
+A waiting job has a `place`, from 1, when all it waits for is a free slot: its turn among such jobs of its user. It is the order in which successive claims of a worker that can take every one of them would take them, by the rules of [the order of the jobs](queue.md#priority-of-an-issue) and of overlapping `Touches:`, as long as nothing else starts, ends or arrives. So it is no promise: a worker without the tags of place 1 takes a later one, and so does one whose pulls are restricted to some repositories.
 
 A job has no `place` when it waits for more than a slot: with the `reason` `paused`, `daily_cost_limit`, `user_disabled`, `not_granted`, `open_items_limit`, `no_worker`, `no_worker_seen`, `no_worker_with_tags` or `accounts_at_limit`, also with `no_free_slot` when no worker with the tags could run it with a free one, and while a session of its own item runs. Places are counted over all jobs of a user, those of [tasks](#tasks) included, so the places of `waiting_jobs` alone can have gaps.
 
@@ -777,11 +786,11 @@ With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost
 
 `rhythms` of the state lists the rhythms of [project reviews](configuration.md#rhythm-of-project-reviews) and of [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn) of the reader's repositories that are switched on; a token made with `--all` sees every one. It is left out when there is none, and by a dispatcher of an older version of partition. Each has `repo`, `kind` (`project-review`, `observe` or `learn`), `every_days` or `every_weeks`, `at`, `time_zone` and `next_due`, which is in the past while a due start is held back. Where none starts it has a `code` (`paused`, `task_open`, `daily_cost_limit`, `cost_limit`, `waiting`, `github_unread`, `refused` or `open_proposals`) and a `reason` in words; `skipped` says why the last due start was left out.
 
-`pauses` in the state lists the [pauses](running.md#pause) that hold: `repo` (absent for the instance), `kind`, `reason`, `by` and `since`. `kind` is `new_items` for a pause that only starts no new item, and absent for one of everything; a display that does not know it takes every pause for one of everything. Every reader sees the pause of the instance; that of a repository only its user, and a token made with `--all`. A change is the event `dispatch.paused` or `dispatch.unpaused` of no item, so only a token with `--all` gets it on the stream; the others read the state again. A dispatcher of an older version of partition sends no `pauses`.
+`pauses` in the state lists the [pauses](queue.md#pause) that hold: `repo` (absent for the instance), `kind`, `reason`, `by` and `since`. `kind` is `new_items` for a pause that only starts no new item, and absent for one of everything; a display that does not know it takes every pause for one of everything. Every reader sees the pause of the instance; that of a repository only its user, and a token made with `--all`. A change is the event `dispatch.paused` or `dispatch.unpaused` of no item, so only a token with `--all` gets it on the stream; the others read the state again. A dispatcher of an older version of partition sends no `pauses`.
 
 ## Slot limits
 
-A worker of the state has `slots`, its maximum, `used`, its live leases, and `free`, what it may still take. `slots_by` says why that number holds: `maximum`, `schedule` for an entry of the [schedule](configuration.md#schedule-of-the-slots) of the worker, or `by_hand` for a [number set by hand](running.md#limit-the-slots-of-a-worker). `slots_until` is when that changes by itself, left out when it does not; with `maximum` it is the start of the next entry. While a number by hand or of the schedule holds, the worker also has `limit`, and `limit_until` equal to `slots_until`; `free` then counts against the limit. A change is the event `worker.slots_limited` or `worker.slots_unlimited` of no item, so only a token with `--all` gets it on the stream. Its [data](#data-of-an-event) has `user`, `worker` and `by`, and `worker.slots_limited` also `limit`, a number with the slots the limit allows, and `until` when it ends by itself. A limit that ends by itself appends no event; a change of the schedule is the event `setting.changed`. A dispatcher of an older version of partition sends no `slots_by` and `slots_until`, and may send neither `limit` nor `limit_until`.
+A worker of the state has `slots`, its maximum, `used`, its live leases, and `free`, what it may still take. `slots_by` says why that number holds: `maximum`, `schedule` for an entry of the [schedule](configuration.md#schedule-of-the-slots) of the worker, or `by_hand` for a [number set by hand](queue.md#limit-the-slots-of-a-worker). `slots_until` is when that changes by itself, left out when it does not; with `maximum` it is the start of the next entry. While a number by hand or of the schedule holds, the worker also has `limit`, and `limit_until` equal to `slots_until`; `free` then counts against the limit. A change is the event `worker.slots_limited` or `worker.slots_unlimited` of no item, so only a token with `--all` gets it on the stream. Its [data](#data-of-an-event) has `user`, `worker` and `by`, and `worker.slots_limited` also `limit`, a number with the slots the limit allows, and `until` when it ends by itself. A limit that ends by itself appends no event; a change of the schedule is the event `setting.changed`. A dispatcher of an older version of partition sends no `slots_by` and `slots_until`, and may send neither `limit` nor `limit_until`.
 
 ## Settings
 

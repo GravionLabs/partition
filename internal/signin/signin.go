@@ -225,7 +225,7 @@ func Login(ctx context.Context, opts LoginOptions) error {
 	}
 	if config.ClientID == "" {
 		return errors.New("the dispatcher names no client for the command line: set web.cli_client_id " +
-			"in partition.yaml on server and start the dispatcher again (docs/running.md)")
+			"in partition.yaml on server and start the dispatcher again (docs/watching.md)")
 	}
 	if !isHTTPS(config.Issuer) {
 		return errors.New("the issuer the dispatcher names is not an https address")
@@ -256,7 +256,7 @@ func Login(ctx context.Context, opts LoginOptions) error {
 		switch code := r.errorCode(); code {
 		case "invalid_client", "unauthorized_client":
 			return fmt.Errorf("the identity provider has no client %q that may use the device flow (%s): "+
-				"add it as docs/running.md says; the web app is not affected", printable(config.ClientID), code)
+				"add it as docs/watching.md says; the web app is not affected", printable(config.ClientID), code)
 		default:
 			return fmt.Errorf("the identity provider refused to start the sign-in (%d %s)", r.status, code)
 		}

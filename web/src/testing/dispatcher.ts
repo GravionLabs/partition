@@ -172,6 +172,15 @@ export const report = (
   median_waited_for_first_session_seconds: null,
   wait_reasons: [],
   items: [],
+  release_figures: {
+    released: 0,
+    failed: 0,
+    stopped: 0,
+    empty: 0,
+    success_rate: null,
+    median_lead_seconds: null,
+  },
+  releases: [],
   ...more,
   rates: {
     first_round_reviews: 0,

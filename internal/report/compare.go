@@ -58,6 +58,13 @@ type Figures struct {
 	// CommandTime is that of the sessions of the period by role, nil when the
 	// period is not known.
 	CommandTime []CommandTime `json:"command_time"`
+	// The releases that ended in the period, as ReleaseFigures.
+	ReleasesReleased   *int     `json:"released_releases"`
+	ReleasesFailed     *int     `json:"failed_releases"`
+	ReleasesStopped    *int     `json:"stopped_releases"`
+	ReleasesEmpty      *int     `json:"empty_releases"`
+	ReleaseSuccessRate *float64 `json:"release_success_rate"`
+	MedianReleaseLead  *Seconds `json:"median_release_lead_seconds"`
 }
 
 // Coverage is the number of ended sessions a cost is known for, of all of them.
@@ -153,6 +160,12 @@ func Compare(ctx context.Context, s *store.Store, since, until, otherSince, othe
 		CostUSD:             less(a.CostUSD, b.CostUSD),
 		CostPerItemUSD:      less(a.CostPerItemUSD, b.CostPerItemUSD),
 	}
+	c.Difference.ReleasesReleased = less(a.ReleasesReleased, b.ReleasesReleased)
+	c.Difference.ReleasesFailed = less(a.ReleasesFailed, b.ReleasesFailed)
+	c.Difference.ReleasesStopped = less(a.ReleasesStopped, b.ReleasesStopped)
+	c.Difference.ReleasesEmpty = less(a.ReleasesEmpty, b.ReleasesEmpty)
+	c.Difference.ReleaseSuccessRate = less(a.ReleaseSuccessRate, b.ReleaseSuccessRate)
+	c.Difference.MedianReleaseLead = less(a.MedianReleaseLead, b.MedianReleaseLead)
 	c.Difference.SessionMinutes = less(a.SessionMinutes, b.SessionMinutes)
 	c.compareParts()
 	c.compareReasons()
@@ -174,6 +187,11 @@ func less[T int | int64 | float64 | Seconds](a, b *T) *T {
 func side(r Report) Side {
 	out := Side{Since: r.Since, Until: r.Until, SaysLittle: true, report: r}
 	if r.Events == nil && len(r.Items) == 0 && len(r.Workers) == 0 {
+		// The events counted are those of items; a release may have ended
+		// without one.
+		if r.ReleaseFigures.ended() > 0 {
+			out.releaseFigures(r.ReleaseFigures)
+		}
 		return out
 	}
 	t := r.Totals
@@ -217,6 +235,7 @@ func side(r Report) Side {
 		WaitReasons: reasonValues(t.WaitReasons),
 		CommandTime: r.CommandTime,
 	}
+	out.releaseFigures(r.ReleaseFigures)
 	for role, minutes := range t.SessionMinutesByRole {
 		if out.SessionMinutesByRole == nil {
 			out.SessionMinutesByRole = map[string]*float64{}
@@ -233,6 +252,12 @@ func side(r Report) Side {
 		out.HandoverReasons = append(out.HandoverReasons, ReasonCount{Reason: reason, Count: reasons[reason]})
 	}
 	return out
+}
+
+func (f *Figures) releaseFigures(releases ReleaseFigures) {
+	f.ReleasesReleased, f.ReleasesFailed = &releases.Released, &releases.Failed
+	f.ReleasesStopped, f.ReleasesEmpty = &releases.Stopped, &releases.Empty
+	f.ReleaseSuccessRate, f.MedianReleaseLead = releases.SuccessRate, releases.MedianLead
 }
 
 // Markdown writes the comparison as tables.
@@ -301,6 +326,15 @@ func (c Comparison) Markdown(w io.Writer) error {
 	money("Cost", x.CostUSD, y.CostUSD, d.CostUSD, x.CostSessions, y.CostSessions)
 	money("Cost per merged item", x.CostPerItemUSD, y.CostPerItemUSD, d.CostPerItemUSD,
 		x.CostPerItemSessions, y.CostPerItemSessions)
+	count("Releases released", x.ReleasesReleased, y.ReleasesReleased, d.ReleasesReleased)
+	count("Releases failed", x.ReleasesFailed, y.ReleasesFailed, d.ReleasesFailed)
+	count("Releases stopped", x.ReleasesStopped, y.ReleasesStopped, d.ReleasesStopped)
+	count("Releases empty", x.ReleasesEmpty, y.ReleasesEmpty, d.ReleasesEmpty)
+	points := func(f *float64) string { return fmt.Sprintf("%.0f points", *f*100) }
+	row("Release success rate", known(x.ReleaseSuccessRate, percentText), known(y.ReleaseSuccessRate, percentText),
+		signed(d.ReleaseSuccessRate, points))
+	row("Median time from request to release", known(x.MedianReleaseLead, duration),
+		known(y.MedianReleaseLead, duration), signed(d.MedianReleaseLead, duration))
 	b.WriteString("\n" + youngPeriod + "\n")
 	c.partsMarkdown(&b)
 	c.reasonsMarkdown(&b)

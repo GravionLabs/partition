@@ -112,7 +112,7 @@ A ready mark of the app counts only when the log holds the record of the release
 | :-- | :-- |
 | one open run per repository | a start while a run is open starts no second one |
 | at most 10 issues per run and repository, can be changed | the rest waits for the next run |
-| [pause](../running.md#pause) | no run starts and no session is given out; a release is written after the pause **(proposed)** |
+| [pause](../queue.md#pause) | no run starts and no session is given out; a release is written after the pause **(proposed)** |
 | [cost limit of the day](../configuration.md#daily-cost-limit) | no session is given out; a release needs none and is still written |
 
 | Option for the issues per run | For | Against |

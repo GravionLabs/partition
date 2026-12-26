@@ -54,7 +54,7 @@ export interface ReadKept {
   ended?: 'merged' | 'closed';
 }
 
-/** The priority of an issue (docs/running.md). */
+/** The priority of an issue (docs/queue.md). */
 export type Priority = 'high' | 'normal' | 'low';
 
 export interface ReadItem {
@@ -459,6 +459,34 @@ export interface ReadReportWait {
   share: number;
 }
 
+/** The releases that ended in the period of a report. */
+export interface ReadReleaseFigures {
+  released: number;
+  failed: number;
+  stopped: number;
+  /** Those with nothing to ship; the success rate leaves them out. */
+  empty: number;
+  /** Null without a released, failed or stopped one. */
+  success_rate: number | null;
+  /** From the request to the release, of the released ones. */
+  median_lead_seconds: number | null;
+}
+
+/** A release that ended in the period of a report. */
+export interface ReadReportRelease {
+  repo: string;
+  number: number;
+  /** How it ended. */
+  step: string;
+  /** The one the release run published, where known. */
+  version?: string;
+  requested_at: string;
+  ended_at: string;
+  duration_seconds: number;
+  /** The release on GitHub, where there is one. */
+  url?: string;
+}
+
 /** The answer of GET /v1/report. */
 export interface ReadReport {
   version: number;
@@ -499,6 +527,9 @@ export interface ReadReport {
   /** The two waits of the merged items by reason, per wait the longest first. */
   wait_reasons: ReadReportWait[];
   items: ReadReportItem[];
+  /** Both absent from an older dispatcher. The releases are the newest first. */
+  release_figures?: ReadReleaseFigures;
+  releases?: ReadReportRelease[];
 }
 
 /** The figures of a day or a repository; a figure without data is null. */

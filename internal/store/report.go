@@ -141,6 +141,8 @@ type Records struct {
 // ReleaseRecord is a release with its log as far as a report reads it.
 type ReleaseRecord struct {
 	Ref ItemRef
+	// Owner is the user the release belongs to, empty when it names none.
+	Owner string
 	// State is that of now, also after the period.
 	State json.RawMessage
 	// Events are its requests and step changes to the end of the period.
@@ -445,8 +447,9 @@ func releaseRecords(ctx context.Context, tx pgx.Tx, until time.Time, repo string
 	}
 	for i, r := range out {
 		var state []byte
-		err := tx.QueryRow(ctx, `SELECT state FROM items WHERE repo = $1 AND number = $2 AND kind = $3`,
-			r.Ref.Repo, r.Ref.Number, KindRelease).Scan(&state)
+		err := tx.QueryRow(ctx, `SELECT i.state, coalesce(u.name, '') FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
+			WHERE i.repo = $1 AND i.number = $2 AND i.kind = $3`,
+			r.Ref.Repo, r.Ref.Number, KindRelease).Scan(&state, &out[i].Owner)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}

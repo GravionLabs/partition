@@ -21,6 +21,7 @@ import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
+import type { ReadReleaseFigures } from '../data/read';
 import { dayRange } from '../items/period';
 import { courseText, judge, ranges, shares } from './figures';
 
@@ -1143,6 +1144,135 @@ describe('the dashboard', () => {
     await settle(60_000);
     await settle(1);
     expect(clean(page())).not.toContain('could not be read');
+    expect(page().querySelectorAll('app-figure-section')).toHaveLength(2);
+  });
+
+  const ended = (number: number, step: string, more = {}) => ({
+    repo: 'acme/shop',
+    number,
+    step,
+    requested_at: '2026-12-21T08:00:00Z',
+    ended_at: '2026-12-21T09:00:00Z',
+    duration_seconds: 3600,
+    ...more,
+  });
+
+  const releaseFigures = (more: Partial<ReadReleaseFigures> = {}): ReadReleaseFigures => ({
+    released: 0,
+    failed: 0,
+    stopped: 0,
+    empty: 0,
+    success_rate: null,
+    median_lead_seconds: null,
+    ...more,
+  });
+
+  const releases = () => page().querySelector('app-release-section')!;
+
+  it('shows the releases with their rate and time against the period before', async () => {
+    dispatcher.report = report({
+      release_figures: releaseFigures({
+        released: 2,
+        failed: 2,
+        stopped: 1,
+        empty: 1,
+        success_rate: 0.4,
+        median_lead_seconds: 7200,
+      }),
+      releases: [ended(9, 'released')],
+    });
+    dispatcher.earlierReport = report({
+      release_figures: releaseFigures({
+        released: 1,
+        failed: 3,
+        success_rate: 0.25,
+        median_lead_seconds: 3600,
+      }),
+      releases: [ended(1, 'failed')],
+    });
+    await render();
+    const found = section('Releases');
+    const before = 'in the 7 days before.';
+    expect(Object.entries(found).map(([label, f]) => [label, f.value, f.change])).toEqual([
+      // More releases are not called better.
+      ['Releases released', '2', `Changed: up from 1 ${before}`],
+      ['Release success rate', '40%', `Better: up from 25% ${before}`],
+      ['Median time to release', '2 h', `Worse: up from 1 h ${before}`],
+    ]);
+    expect(found['Release success rate'].counts).toContain(
+      '2 of 5 (2 failed, 1 stopped). Releases with nothing new are not counted: 1.',
+    );
+  });
+
+  it('says of the released ones when they are as many, or nothing is known of before', async () => {
+    dispatcher.report = report({
+      release_figures: releaseFigures({ released: 1, success_rate: 1 }),
+      releases: [ended(9, 'released')],
+    });
+    dispatcher.earlierReport = report();
+    await render();
+    expect(section('Releases')['Releases released'].change).toBe(
+      'No comparison: no data for the 7 days before.',
+    );
+
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    dispatcher.earlierReport = dispatcher.report;
+    await render();
+    expect(section('Releases')['Releases released'].change).toBe(
+      'No change: the same as in the 7 days before.',
+    );
+  });
+
+  it('lists the ended releases as sent, each with a link to GitHub or to the releases', async () => {
+    dispatcher.report = report({
+      release_figures: releaseFigures({ released: 1, failed: 1, success_rate: 0.5 }),
+      releases: [
+        ended(9, 'released', { version: 'v1.4.0', url: 'https://github.com/acme/shop/v1.4.0' }),
+        ended(8, 'failed'),
+      ],
+    });
+    await render();
+    const rows = [...releases().querySelectorAll('li')];
+    expect(rows.map((row) => clean(row.querySelector('a')!))).toEqual([
+      'acme/shop release 9 · v1.4.0',
+      'acme/shop release 8',
+    ]);
+    expect(rows.map((row) => row.querySelector('a')!.getAttribute('href'))).toEqual([
+      'https://github.com/acme/shop/v1.4.0',
+      '/releases?repo=acme%2Fshop',
+    ]);
+    expect(clean(rows[0])).toContain('Released');
+    expect(clean(rows[0])).toContain('after 1 h, ended');
+    expect(clean(rows[1])).toContain('Failed');
+  });
+
+  it('says that no release ended instead of showing a rate', async () => {
+    await render();
+    expect(clean(releases().querySelector('h2')!)).toBe('Releases');
+    expect(clean(releases().querySelector('p')!)).toBe('No release ended in these 7 days.');
+    expect(releases().querySelector('hx-stat-card')).toBeNull();
+  });
+
+  it('shows no rate for releases that had nothing to ship', async () => {
+    dispatcher.report = report({
+      release_figures: releaseFigures({ empty: 1 }),
+      releases: [ended(3, 'empty')],
+    });
+    await render();
+    const found = section('Releases');
+    expect(found['Release success rate'].value).toBe('No data');
+    expect(found['Median time to release'].value).toBe('No data');
+    expect(clean(releases())).not.toContain('0%');
+  });
+
+  it('shows no releases with a dispatcher that sends none', async () => {
+    const old = report();
+    delete old.release_figures;
+    delete old.releases;
+    dispatcher.report = old;
+    await render();
+    expect(page().querySelector('app-release-section')).toBeNull();
     expect(page().querySelectorAll('app-figure-section')).toHaveLength(2);
   });
 });

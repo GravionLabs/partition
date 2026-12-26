@@ -1242,7 +1242,8 @@ type ReadTotals struct {
 
 // ReadReport is the answer of GET /v1/report: the quality and disturbance
 // figures of the period since until, without until, the rates derived from
-// them and its items, of what the reader may see. It has no text of a finding
+// them, its items and the releases that ended in it, of what the reader may
+// see. It has no text of a finding
 // and no reason of a handover.
 type ReadReport struct {
 	Version int       `json:"version"`
@@ -1276,6 +1277,11 @@ type ReadReport struct {
 	// WaitReasons split the two waits of these items by reason.
 	WaitReasons []ReadReportWait `json:"wait_reasons"`
 	Items       []ReadReportItem `json:"items"`
+	// ReleaseFigures are of the releases that ended in the period, Releases
+	// those releases, the newest first. A dispatcher of an older version sends
+	// neither.
+	ReleaseFigures ReadReleaseFigures  `json:"release_figures"`
+	Releases       []ReadReportRelease `json:"releases"`
 }
 
 // ReadReportWait is the time the merged items with parts waited for one reason.
@@ -1288,6 +1294,35 @@ type ReadReportWait struct {
 	MedianSeconds int64  `json:"median_seconds"`
 	// Share is that of the reason in the waiting time of its part.
 	Share float64 `json:"share"`
+}
+
+// ReadReleaseFigures count the releases that ended in the period.
+type ReadReleaseFigures struct {
+	Released int `json:"released"`
+	Failed   int `json:"failed"`
+	Stopped  int `json:"stopped"`
+	Empty    int `json:"empty"`
+	// SuccessRate is Released by Released, Failed and Stopped; null without
+	// one of these.
+	SuccessRate *float64 `json:"success_rate"`
+	// MedianLeadSeconds is from the request to the release of the released
+	// ones; null without one.
+	MedianLeadSeconds *int64 `json:"median_lead_seconds"`
+}
+
+// ReadReportRelease is a release that ended in the period.
+type ReadReportRelease struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	// Step is how it ended.
+	Step string `json:"step"`
+	// Version is the one the release run published, empty where none is known.
+	Version         string    `json:"version,omitempty"`
+	RequestedAt     time.Time `json:"requested_at"`
+	EndedAt         time.Time `json:"ended_at"`
+	DurationSeconds int64     `json:"duration_seconds"`
+	// URL is that of the release on GitHub, absent without one.
+	URL string `json:"url,omitempty"`
 }
 
 // ReadReportBug is a bug issue that counts, with the issue it names as its
