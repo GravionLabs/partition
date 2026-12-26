@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/allow-paths.schema.json",
+  "title": "allow paths request",
+  "type": "object",
+  "required": [
+    "repo",
+    "number",
+    "allow"
+  ],
+  "properties": {
+    "repo": {
+      "$ref": "setting.schema.json#/$defs/repo"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "allow": {
+      "type": "boolean"
+    },
+    "body_sha256": {
+      "description": "That of the accepted text the person saw.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "if": {
+    "properties": {
+      "allow": {
+        "const": true
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "body_sha256"
+    ]
+  },
+  "additionalProperties": false
+}

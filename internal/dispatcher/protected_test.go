@@ -38,7 +38,7 @@ func TestTheTouchesLineCoversProtectedPaths(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			why := protectedChanges(12, c.files, nil, c.touches, true, nil)
+			why := protectedChanges(12, protectedFiles(c.files, nil, c.touches, true, nil), true)
 			if (why == "") != (len(c.refused) == 0) {
 				t.Fatalf("reason %q, want %q refused", why, c.refused)
 			}
@@ -56,7 +56,7 @@ func TestAReasonNamesTheFirstProtectedPaths(t *testing.T) {
 	for i := range maxProtectedNamed + 2 {
 		files = append(files, fmt.Sprintf("internal/%02d.go", i))
 	}
-	why := protectedChanges(12, append(files, files[0]), nil, nil, true, nil)
+	why := protectedChanges(12, protectedFiles(append(files, files[0]), nil, nil, true, nil), true)
 	if !strings.Contains(why, events.Code(files[maxProtectedNamed-1])+" and 2 more;") || strings.Contains(why, files[maxProtectedNamed]) {
 		t.Errorf("reason %q", why)
 	}
@@ -123,7 +123,7 @@ func (e *reactEnv) approveChangingAndRemoving(touches, gone []string, files ...s
 func TestAProtectedPathTheAcceptedTextDoesNotNameIsLeftToAPerson(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{CloseIssues: func(string) bool { return true }})
 	e.approveChanging([]string{"internal/flow/"}, "internal/flow/a.go", "internal/store/a.go", "docs/flow.md")
-	want := "the merge was refused: protected_path: " + protectedChanges(12, []string{"internal/store/a.go"}, nil, nil, true, nil)
+	want := "the merge was refused: protected_path: " + protectedChanges(12, protectedFiles([]string{"internal/store/a.go"}, nil, nil, true, nil), true)
 	if got := e.handovers(); e.step() != flow.StepHandover || len(e.host.Merges()) != 0 || !slices.Equal(got, []string{want}) {
 		t.Fatalf("step %s, merges %+v, handovers %q", e.step(), e.host.Merges(), got)
 	}
@@ -253,7 +253,7 @@ func TestAListedPathMergesNothingItCannotRead(t *testing.T) {
 func TestTheReactionLoopReadsTheConfiguredPaths(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{ProtectedPaths: func(string) []string { return []string{"docs/security.md"} }})
 	e.approveChanging(nil, "docs/security.md")
-	want := "the merge was refused: protected_path: " + protectedChanges(12, []string{"docs/security.md"}, nil, nil, true, []string{"docs/security.md"})
+	want := "the merge was refused: protected_path: " + protectedChanges(12, protectedFiles([]string{"docs/security.md"}, nil, nil, true, []string{"docs/security.md"}), true)
 	if got := e.handovers(); e.step() != flow.StepHandover || len(e.host.Merges()) != 0 || !slices.Equal(got, []string{want}) {
 		t.Errorf("step %s, merges %+v, handovers %q", e.step(), e.host.Merges(), got)
 	}

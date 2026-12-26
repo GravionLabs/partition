@@ -393,7 +393,7 @@ With processes started with `--pid-file`, [one command](#update-with-one-command
 5. Start the [dispatcher](#5-start-the-dispatcher-on-server).
 6. On each worker machine, install the same version and start the [worker](#6-start-the-workers) in the directory that holds its `worker.yaml` and token file. If you take the files of `deploy/` there too, copy these two into the new directory first.
 
-A worker started with `--pid-file` need not be stopped in step 1 when the new version replaces its binary in place and it stays in its directory, and the update needs no other order (see the exceptions): after the dispatcher runs again, install on its machine and run `partition restart --pid-file worker.pid`. It lets its sessions end and goes on in the same terminal ([what you see](worker.md#exchange-for-the-installed-binary)). Such a worker goes on running during step 2, and a session whose heartbeat is not answered for 90 s is stopped: before step 2, [`pause`](#pause) and wait until [`partition status`](#read-the-state) shows no running session, and `unpause` after step 5.
+A worker started with `--pid-file` need not be stopped in step 1 when the new version replaces its binary in place and it stays in its directory, and the update needs no other order (see the exceptions): after the dispatcher runs again, install on its machine and run `partition restart --pid-file worker.pid`. It lets its sessions end and goes on in the same terminal ([what you see](worker.md#exchange-for-the-installed-binary)). Such a worker goes on running during step 2, and a session whose heartbeat is not answered for 15 minutes, for a worker of 0.10.0 or before 90 s, is stopped: before step 2, [`pause`](#pause) and wait until [`partition status`](#read-the-state) shows no running session, and `unpause` after step 5.
 
 Exceptions:
 
@@ -493,7 +493,7 @@ The pid file is written once the listeners are open. The new version must replac
 3. **Only with missing migrations:** it runs `backup.command`, at most 60 s, [recorded](#back-up-the-database) as a backup by hand is, and then `db migrate` of the installed binary, which has to end within 75 s after the stop, and has 10 s in any case. When the command or the migration fails, or the backup cannot be recorded, nothing is migrated, and it serves again as the old version on the old schema.
 4. **It replaces itself** with the installed binary (`exec`); process id and terminal stay. The log says `serving again` with the time `without_service`, also when it goes on as the old version.
 
-A worker gives a session up after 90 s without an answered heartbeat, and it sends one every 30 s, one that is not answered again after 5 s. A time without service below a minute costs no session; a backup that comes near its 60 s can. The dispatcher does not take its time limits from your database, so try how long the command takes. Workers of a version before this one send the next heartbeat only after 30 s and may give a session up after 30 s without service.
+A worker gives a session up after 15 minutes without an answered heartbeat, and it sends one every 30 s, one that is not answered again after 5 s; after the start the dispatcher [spares the leases](protocol.md#leases-and-outages), so an exchange costs no session. A worker of 0.10.0 or before gives a session up after 90 s: for it a time without service below a minute costs no session, a backup that comes near its 60 s can. The dispatcher does not take its time limits from your database, so try how long the command takes. Workers of a version before this one send the next heartbeat only after 30 s and may give a session up after 30 s without service.
 
 The command has to fail when the backup fails, and it writes the file itself: its output is dropped. In a pipe, `/bin/sh` takes the status of the last command only. Each exchange with migrations runs it again, so write a new file or keep the one before (`partition-$(date +%F-%H%M).dump`).
 
@@ -529,14 +529,16 @@ An admin does the same in the [web app](web-app.md#add-and-remove-workers).
 
 ### A machine that slept or was restarted
 
-- **A laptop slept** for more than two minutes: its leases ended, and the dispatcher queued those sessions again; a session that counts against a budget counts again. When the machine wakes, the worker learns that its lease is lost, stops the session, sends nothing and goes on pulling. It needs no restart. See [the lease](worker.md#lease).
+A lease ends 2 minutes after the last heartbeat, but only while the dispatcher runs: after a start it spares the leases that were live when it last ran for 5 minutes, and a worker keeps a session for 15 minutes while its heartbeats get no answer ([leases and outages](protocol.md#leases-and-outages)). So an outage of the dispatcher, of at most 15 minutes, ends no session of a worker that runs on.
+
+- **A laptop slept** for more than two minutes while the dispatcher ran: its leases ended, and the dispatcher queued those sessions again; a session that counts against a budget counts again. When the machine wakes, the worker learns that its lease is lost, stops the session, sends nothing and goes on pulling. It needs no restart. See [the lease](worker.md#lease).
 - **A worker machine was restarted:** nothing of partition runs. Start the worker again ([step 6](#6-start-the-workers)); it cleans up the worktrees left over.
-- **`server` was restarted,** without [services](#run-as-services): start the database, the dispatcher and its worker again (steps [1](#1-database-on-server), [5](#5-start-the-dispatcher-on-server) and [6](#6-start-the-workers)), with `PARTITION_DATABASE_URL` set as before, and Keycloak and Seq if you use them. The event log lets the dispatcher resume where it stopped. Workers elsewhere keep trying and need no restart.
+- **`server` was restarted,** without [services](#run-as-services): start the database, the dispatcher and its worker again (steps [1](#1-database-on-server), [5](#5-start-the-dispatcher-on-server) and [6](#6-start-the-workers)), with `PARTITION_DATABASE_URL` set as before, and Keycloak and Seq if you use them. The event log lets the dispatcher resume where it stopped. Workers elsewhere keep trying and need no restart; their sessions go on when the dispatcher is back within 15 minutes. A session of the worker on `server` ended with the machine: its lease expires 5 minutes after the start.
 
 ### A closed terminal
 
 - **Of a worker:** the worker gets SIGHUP and takes no new job, but closing the terminal can end the running sessions at once. With any shell, the signal can arrive twice, and the worker takes the second one like a second Ctrl-C, without the `grace` time. What is stopped is reported as `cancelled`. To let running sessions finish, press Ctrl-C and wait for `Stopped.` before you close the terminal.
-- **Of the dispatcher:** it ends at once, without finishing open requests. Workers keep trying; a session whose heartbeat is not answered for 90 s is stopped. Start the dispatcher again.
+- **Of the dispatcher:** it ends at once, without finishing open requests. Workers keep trying; a session whose heartbeat is not answered for 15 minutes is stopped. Start the dispatcher again.
 
 ### tmux and poimen
 

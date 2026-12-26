@@ -225,6 +225,14 @@ After `lease_lost` the worker stops the session. The same holds for `lease_lost`
 { "protocol_version": 1, "status": "lease_lost" }
 ```
 
+### Leases and outages
+
+A lease holds for 2 minutes after its claim and after each heartbeat. Then the dispatcher releases it and discards its job, and the flow of the item decides what comes next. An outage of the dispatcher does not end a session ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)):
+
+- A worker keeps a session for 15 minutes while its heartbeats get no answer. `lease_lost` stops it at once, and it then pushes and sends nothing.
+- The dispatcher stores when its expiry last ran. After a start, before it answers, it spares the leases that were live then: each holds for at least 5 minutes from the start. Nobody handed out jobs while it was down, so no other worker has one of them. A worker that sends a heartbeat or its result within that time goes on under the lease; the lease of one that does not expires, and its job goes on as above.
+- A worker that alone cannot reach a running dispatcher loses its lease after 2 minutes, but goes on for up to 15: the fencing token refuses its result.
+
 ## events
 
 A batch of session events in the [agent-events](https://github.com/GravionLabs/agent-events) format, a specification of JSON lines for the progress of an agent run. Each entry has an `id`, unique within the lease, and the `event`. The id is beside the event, not in it: agent-events uses `id` inside an event for its own purpose. A resent batch is stored once; an id twice in one batch is refused. The dispatcher stores each event in the log with the source `worker:<user>/<worker>` of the token and the key `<lease>/<id>`, `<lease>` being the number of the lease id.
@@ -726,6 +734,6 @@ partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dis
 - **Identity.** User and worker come from the token, never from a body; the `name` of `register` is informational.
 - **Timeouts.** Every request, also of a mounted handler, is bounded by `request_timeout` and answered 503 past it, but for the [event stream](read.md#the-stream-stays-open), which stays open.
 - **Expiry.** A background loop runs `ExpireLeases` every 10 s; an error is logged and the loop keeps running.
-- **Stop.** `SIGINT` or `SIGTERM` stops it: `pull` hands out no job, the listener closes, open requests finish. Leases stay as they are; if the dispatcher stays down, they expire when it runs again.
+- **Stop.** `SIGINT` or `SIGTERM` stops it: `pull` hands out no job, the listener closes, open requests finish. Leases stay as they are; [after a start](#leases-and-outages) the dispatcher spares them.
 - **Log.** One line per request on stderr with user, worker, exchange, job, outcome, status and duration. A token is never logged.
 - **Mounted handlers.** Other endpoints, such as the GitHub webhook under `/webhooks/github`, are mounted with `Server.Mount` and bring their own authentication; they get the timeout and the log line, but no token check.

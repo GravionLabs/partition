@@ -43,6 +43,7 @@ import { diagram } from "./diagram";
 import { FlowDiagram } from "./flow-diagram";
 import type { ReadItem } from "../data/read";
 import { HandoverHelp } from "../handover-help";
+import { AllowedPathsOfItem } from "./allowed-paths";
 import { GiveBack } from "./give-back";
 import { HandOver } from "./hand-over";
 import { ItemEvents } from "./item-events";
@@ -125,6 +126,7 @@ const address = /^(job|event)-\d+$/;
   imports: [
     Ago,
     FlowDiagram,
+    AllowedPathsOfItem,
     GiveBack,
     HandOver,
     HandoverHelp,
@@ -414,6 +416,18 @@ const address = /^(job|event)-\d+$/;
       }
       @for (item of priority(); track item.repo + "#" + item.number) {
         <app-priority [target]="item" tagged />
+      }
+      @for (key of [ref().repo + "#" + ref().number]; track key) {
+        <app-allowed-paths
+          [repo]="ref().repo"
+          [number]="ref().number"
+          [events]="history.events()"
+          [now]="now()"
+          [waiting]="
+            item()?.step === 'handover' &&
+            item()?.handover_code === 'protected_path'
+          "
+        />
       }
       @if (item()?.waits_for_blockers; as blockers) {
         <p><app-waits-for [repo]="ref().repo" [blockers]="blockers" /></p>

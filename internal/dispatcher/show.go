@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -198,8 +199,25 @@ func ShowItem(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	if err != nil {
 		return err
 	}
+	all, err := s.EventsAfter(ctx, ref, 0)
+	if err != nil {
+		return err
+	}
+	p, err := permissionOf(all)
+	if err != nil {
+		return err
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s of kind %s: %s\n", ref, item.FlowName, item.Step)
+	if p.allowed != nil {
+		fmt.Fprintf(&b, "Protected paths: allowed by %s since %s\n", oneLine(p.allowed.By), p.allowed.At.UTC().Format(time.RFC3339))
+	}
+	if len(p.merged) > 0 {
+		fmt.Fprintf(&b, "Protected paths merged by the permission of %s, not named in `Touches:`:\n", oneLine(p.mergedBy))
+		for _, name := range p.merged {
+			fmt.Fprintf(&b, "- %s\n", oneLine(name))
+		}
+	}
 	if len(reviews) == 0 {
 		b.WriteString("\nThe item has no review.\n")
 	}

@@ -1408,6 +1408,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			})
 		}
 		for _, m := range merges {
+			m.allowed = func(ctx context.Context) (*flow.PathsAllowed, error) { return r.pathsAllowed(ctx, held, ref) }
 			m.withdrawn = func(ctx context.Context) (bool, error) { return r.withdrawnSince(ctx, held, ref, m.Request) }
 			m.paused = func(ctx context.Context) (bool, error) {
 				pauses, err := r.store.Pauses(ctx)
@@ -1642,6 +1643,9 @@ type mergeRequest struct {
 	// listed are the paths the configuration protects in the repository, read
 	// anew for each merge.
 	listed []string
+	// allowed, when set, returns the permission of an admin that holds for the
+	// item; it is asked for a pull request that changes protected paths.
+	allowed func(ctx context.Context) (*flow.PathsAllowed, error)
 	// withdrawn, when set, is asked right before the merge call; a withdrawal
 	// since the request refuses the merge.
 	withdrawn func(ctx context.Context) (bool, error)
@@ -1969,6 +1973,8 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 		o.Reason, o.Error = reason, why
 		return flow.EventMergeRefused, o
 	}
+	var byPermission []string
+	var allowedBy string
 	if own := strings.EqualFold(ref.Repo, ownRepo); m.Protected != nil && (own || len(m.listed) > 0) {
 		files, gone, why, err := r.host.PullFiles(ctx, ref.Repo, m.Pull, state)
 		if err != nil {
@@ -1976,7 +1982,18 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 			return flow.EventMergeFailed, o
 		}
 		if why == "" {
-			why = protectedChanges(m.Pull, files, gone, m.Protected.Touches, own, m.listed)
+			found := protectedFiles(files, gone, m.Protected.Touches, own, m.listed)
+			if own && m.allowed != nil && len(found) > 0 && !slices.ContainsFunc(found, neverMerged) {
+				permission, err := m.allowed(ctx)
+				if err != nil {
+					o.Error = err.Error()
+					return flow.EventMergeFailed, o
+				}
+				if permission != nil {
+					byPermission, allowedBy, found = found, permission.By, nil
+				}
+			}
+			why = protectedChanges(m.Pull, found, own)
 		}
 		if why != "" {
 			o.Reason, o.Error = flow.RefusedProtectedPath, why
@@ -2009,13 +2026,15 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	}
 	commit, err := r.host.Merge(ctx, ref.Repo, m.Pull, m.Head, m.Method)
 	if err == nil {
-		o.Head, o.Commit = m.Head, commit
+		o.Head, o.Commit, o.Allowed, o.AllowedBy = m.Head, commit, byPermission, allowedBy
 		return flow.EventMergeDone, o
 	}
 	failure := err.Error()
 	if again, err := r.host.PullFacts(ctx, ref.Repo, m.Pull); err == nil {
 		if typ, decided := judge(again, m, &o); decided {
-			if typ != flow.EventMergeDone && o.Error == "" {
+			if typ == flow.EventMergeDone {
+				o.Allowed, o.AllowedBy = byPermission, allowedBy
+			} else if o.Error == "" {
 				o.Error = failure
 			}
 			return typ, o

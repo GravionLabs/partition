@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -304,8 +306,118 @@ func TestLeaseLostStopsTheSessionAndSendsNothingMore(t *testing.T) {
 			t.Errorf("sent after lease_lost: %d requests, results %v", f.dispatcher.afterLoss, f.dispatcher.results)
 		}
 	})
-	if f.traced("term") != "term" {
-		t.Error("no SIGTERM")
+	// Killed at once: it could push during a grace.
+	if exists(filepath.Join(f.trace, "term")) {
+		t.Error("the session got SIGTERM and time to go on")
+	}
+}
+
+// A lease lost while a session gets its grace for another reason ends it too.
+func TestALeaseLostDuringTheGraceKillsTheSession(t *testing.T) {
+	f := newFixture(t)
+	f.worker.timing.killAfter = time.Minute
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.worker.runJob(ctx, job("hang"), f.worker.inForce())
+	}()
+	waitFor(t, "session", func() bool { return exists(filepath.Join(f.trace, "started")) })
+	cancel(errShutdown)
+	waitFor(t, "SIGTERM", func() bool { return exists(filepath.Join(f.trace, "term")) })
+	f.dispatcher.snapshot(func() { f.dispatcher.lose = true })
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the session was not killed")
+	}
+}
+
+// TestCommandInAGroupOfItsOwn is no test: the fake harness runs the test
+// binary to start a command in a process group of its own.
+func TestCommandInAGroupOfItsOwn(t *testing.T) {
+	command := os.Getenv("OWN_GROUP_COMMAND")
+	if command == "" {
+		t.Skip("run by the fake harness")
+	}
+	if err := syscall.Setpgid(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Fatal(syscall.Exec("/bin/sh", []string{"sh", "-c", command}, os.Environ()))
+}
+
+// A command the harness runs in a process group of its own, as Claude Code
+// does, ends with the lost lease too: it pushes nothing later.
+func TestALostLeaseKillsTheCommandsOfTheHarness(t *testing.T) {
+	f := newFixture(t)
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.trace, "binary"), []byte(binary), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.run(job("pushaway"))
+	}()
+	waitFor(t, "session", func() bool { return exists(filepath.Join(f.trace, "started")) })
+	command, err := strconv.Atoi(f.traced("away"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = signalGroup(command, syscall.SIGKILL) })
+	f.dispatcher.snapshot(func() { f.dispatcher.lose = true })
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the session was not stopped")
+	}
+	waitFor(t, "end of the command", func() bool { return !alive(command) })
+	if got := git(t, f.origin, "for-each-ref", "refs/heads/feat/new"); got != "" {
+		t.Errorf("pushed after the lease was lost: %s", got)
+	}
+}
+
+// The worker that lost its lease pushes nothing after it learns of it. What it
+// pushed before does not break the session that takes over: that one fetches
+// first and goes on from the branch.
+func TestTheSessionThatTakesOverGoesOnFromWhatWasPushed(t *testing.T) {
+	other := newFixture(t)
+	f := newFixture(t)
+	// The other worker has its clone from before the push.
+	git(t, f.trace, "clone", "-q", f.origin, other.clone)
+	f.worker.timing.killAfter = time.Minute
+
+	lost := job("pushlost")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.run(lost)
+	}()
+	waitFor(t, "session", func() bool { return exists(filepath.Join(f.trace, "started")) })
+	pushed := f.traced("commit")
+	f.dispatcher.snapshot(func() { f.dispatcher.lose = true })
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the session was not stopped")
+	}
+	if got := git(t, f.origin, "rev-parse", "feat/new"); got != pushed {
+		t.Fatalf("feat/new is at %s, want %s: pushed after the lease was lost", got, pushed)
+	}
+
+	t.Setenv("TRACE", other.trace)
+	next := job("ok")
+	next.JobID, next.LeaseID, next.FencingToken = "job-18", "lease-32", 32
+	other.run(next)
+	if got := other.traced("head"); got != pushed {
+		t.Errorf("the session that took over started at %s, want %s", got, pushed)
+	}
+	if r := other.result(); r.Outcome != protocol.OutcomeSucceeded {
+		t.Errorf("result: %+v", r)
 	}
 }
 
