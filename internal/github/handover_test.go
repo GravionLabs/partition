@@ -149,3 +149,15 @@ func TestResumeRemovesTheLabelAndToleratesThatItIsGone(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkAddsTheLabelWithoutAComment(t *testing.T) {
+	f := newFake(t)
+	got := posts(f)
+	if err := newAppClient(t, f).Mark(context.Background(), store.ItemRef{Repo: repo, Number: 7}); err != nil {
+		t.Fatal(err)
+	}
+	want := "/repos/" + repo + `/issues/7/labels {"labels":["agent:handover"]}`
+	if len(*got) != 1 || !strings.HasSuffix((*got)[0], want) {
+		t.Errorf("posts %v", *got)
+	}
+}

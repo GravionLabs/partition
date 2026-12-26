@@ -398,7 +398,7 @@ Once an hour, and when it stops, it also appends the calls since the last such r
 
 ## The handover
 
-`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Resume(item)` removes the label when a person gives the item back or the item ends because its issue is closed; one that is gone already is no error. `Mirror` writes nothing: an issue has no status.
+`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Mark(item)` adds the label alone, without a comment. `Resume(item)` removes the label when a person gives the item back, the item ends because its issue is closed or it [waits only for blockers](handover.md#when-the-item-only-waits-for-a-blocker) after its release; one that is gone already is no error. `Mirror` writes nothing: an issue has no status.
 
 ## The close
 

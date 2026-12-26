@@ -16,6 +16,7 @@ import { StateStore } from '../data/state.store';
 import { Follower } from '../data/follower';
 import { Me } from '../data/me';
 import type { ReadItem } from '../data/read';
+import { needsPerson } from '../room/view';
 
 /** A give-back without an answer after this long is taken as lost. */
 export const giveBackWithin = 30_000;
@@ -43,7 +44,7 @@ export const giveBackRefusals: Record<string, string> = {
 /** Whether the item can be given back and the person may do it. */
 export function mayGiveBack(item: ReadItem, me: Me): boolean {
   return (
-    !!item.can_give_back && item.step === 'handover' && !item.inactive && me.operates(item.user)
+    !!item.can_give_back && needsPerson(item) && me.operates(item.user)
   );
 }
 
@@ -143,7 +144,7 @@ export class GiveBack {
       const state = this.store.state();
       const item = this.item();
       const items = item ? [item] : (state?.items ?? []);
-      if (items.some((i) => i.can_give_back && i.step === 'handover' && !i.inactive)) {
+      if (items.some((i) => i.can_give_back && needsPerson(i))) {
         untracked(() => void this.me.read());
       }
     });

@@ -45,11 +45,12 @@ partition settings worker <user> <worker> --clear --by <user>
 
 ## Pause
 
-Nothing new starts and nothing is merged; running sessions end ([pause](https://github.com/GravionLabs/partition/blob/main/docs/running.md#pause)). It holds until its unpause, also over a restart.
+Nothing new starts and nothing is merged, or with `--new-items` only no new item starts; running sessions end ([pause](https://github.com/GravionLabs/partition/blob/main/docs/running.md#pause)). It holds until its unpause, also over a restart.
 
 ```sh
 partition pause --reason <text>
 partition pause --repo <owner/repo> --reason <text>
+partition pause --new-items --reason <text>   # started items go on until they are merged
 partition unpause
 partition unpause --repo <owner/repo>
 ```

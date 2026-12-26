@@ -7,7 +7,7 @@ import type {
 import { dollars, fullDay, number } from "./format";
 import { handover } from "./reason";
 import { unreadableKey, unreadableWords } from "./unreadable";
-import { itemRow, poimenLink, type Row, silent } from "./view";
+import { itemRow, needsPerson, poimenLink, type Row, silent } from "./view";
 
 /** What the kinds are built from. */
 interface Source {
@@ -87,7 +87,7 @@ const kinds: Kind[] = [
     tag: "Handover",
     rows: ({ state }) =>
       state.items
-        .filter((i) => i.step === "handover" && !i.inactive)
+        .filter(needsPerson)
         .map((i) => {
           const { line, detail } = handover(i.handover_code, i.handover_reason);
           return {
