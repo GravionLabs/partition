@@ -45,7 +45,12 @@ func TestACollectingIssueShowsEachPartOfASplit(t *testing.T) {
 	contains(t, got, "Proposed split of #1 into 3 parts, which are released together",
 		"Part 1 of 3, version 1 of #1:", "Part 2 of 3, version 1 of #1:", "Part 3 of 3, version 1 of #1:",
 		"[PBI] two\nBlockers: part 1, #8", "[PBI] one\nBlockers: #7", "[PBI] three\nBlockers: #9, #7",
-		"The complete text of part 3", "Three.")
+		"The complete text of part 3", "Three.",
+		// The difference is that to part 1, which a release writes into the issue.
+		"```diff\n-t1\n+[PBI] one\n")
+	if strings.Contains(got, "<summary>The complete text</summary>") {
+		t.Errorf("a text that no release writes:\n%s", got)
+	}
 }
 
 func TestAReleaseOfASplitCreatesLinksBlocksAndThenReleases(t *testing.T) {
