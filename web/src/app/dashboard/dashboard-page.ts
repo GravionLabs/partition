@@ -48,6 +48,8 @@ import { disturbances, type Figure, quality, releaseCards } from "./quality";
 import { ReleaseSection } from "./release-section";
 import { RepoTable } from "./repo-table";
 import { Spark } from "./spark";
+import { TargetSection } from "./target-section";
+import { targetCards } from "./targets";
 import { type ItemsLink, TrendChart } from "./trend-chart";
 
 interface Figures {
@@ -95,6 +97,7 @@ const cents = (usd: number | null) =>
     RepoTable,
     RouterLink,
     Spark,
+    TargetSection,
     TimesExplained,
     TrendChart,
   ],
@@ -188,6 +191,9 @@ const cents = (usd: number | null) =>
             ran. What is shown happened without it.
           }
         </p>
+      }
+      @if (targets().length) {
+        <app-target-section [targets]="targets()" />
       }
       <div class="cards">
         @for (card of cards(); track card.label) {
@@ -373,6 +379,11 @@ export class DashboardPage {
   protected readonly items = computed(() =>
     this.reportFailed() ? null : (this.report.value()?.now.items ?? null),
   );
+  /** The targets come with the report, so they are those of its period and repository. */
+  protected readonly targets = computed(() => {
+    const report = this.report.value();
+    return report ? targetCards(report.now) : [];
+  });
   protected readonly sections = computed(() => {
     const report = this.report.value();
     if (!report) {

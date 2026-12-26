@@ -41,6 +41,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition config import` | write the settings of a `partition.yaml` that moved into the store, all or none, without changing the file | [take the settings over](updating.md#take-the-settings-over-into-the-store) |
 | `partition settings show` | print the settings of the store, with who changed each and when | [settings in the store](configuration.md#settings-in-the-store) |
 | `partition settings cost-limit` | set or end the cost limit of a day, without a restart | [daily cost limit](configuration.md#daily-cost-limit) |
+| `partition settings targets` | show, set or clear the targets of four figures of the report | [targets](report.md#targets) |
 | `partition settings schedule` | show, set from a file or clear the schedule of the slots of a worker, without a restart | [schedule of the slots](configuration.md#schedule-of-the-slots) |
 | `partition settings worker` | show, set from a file or clear the settings of one worker | [settings of the workers](configuration.md#settings-of-the-workers) |
 | `partition settings worker-defaults` | show, set from a file or clear the defaults of all workers | [settings of the workers](configuration.md#settings-of-the-workers) |
@@ -217,6 +218,13 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--time-zone <zone>` | the IANA time zone of the day, default `UTC` |
 | `--clear` | remove the limit |
 | `--by <user>` | the user who makes the change; required |
+
+### `partition settings targets`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--clear` | remove the target of the figure |
+| `--by <user>` | the user who makes the change; required for one |
 
 ### `partition settings schedule`
 

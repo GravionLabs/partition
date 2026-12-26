@@ -300,6 +300,8 @@ type Report struct {
 	// Idle is the time of the period in which the instance was idle. It is of
 	// the instance, so no filter for a repository or a reader changes it.
 	Idle IdleTime `json:"idle"`
+	// Targets are the figures that have a target, after Judge only.
+	Targets []Target `json:"targets,omitempty"`
 	// Rates are derived from the figures above.
 	Rates Rates `json:"rates"`
 	// CommandTime is that of the sessions of the items that started in the

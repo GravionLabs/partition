@@ -169,6 +169,8 @@ The settings of workers are the setting `worker_defaults` of the instance and th
 
 A [stored prompt](read.md#read-and-change-prompts) is the setting `prompt:<role>` of the instance, its value the text or `null` after a removal. The events of its changes are its versions, and the version of a prompt is the position of its event. `PromptVersionsTx` reads those in force for a decision. A job made from one has `prompt_version` in its arguments and in its `job.leased` event. It needs no migration; a version before ignores these rows.
 
+The [targets](configuration.md#targets) are four settings of the instance, `target_lead_p85_seconds`, `target_handover_rate`, `target_conflicts_per_merged_item` and `target_release_success_rate`, each a number or `null`. `Targets` reads them; a value it cannot use is an error. It needs no migration; a version before ignores these rows.
+
 The [last good backup](read.md#backups) of the state is the newest `backup.finished` with the result `done`, found by the partial index `events_backups` (migration `0017`, compatible from release 0.4.0).
 
 ## Issues and tasks

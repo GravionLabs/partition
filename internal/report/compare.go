@@ -95,6 +95,9 @@ type Side struct {
 	// Groups are those of the period, after GroupBy only; absent when the
 	// period is not known.
 	Groups *Groups `json:"groups,omitzero"`
+	// Targets are the figures of the period that have a target, after Judge
+	// only.
+	Targets []Target `json:"targets,omitempty"`
 
 	found  []Finding
 	report Report
@@ -274,6 +277,8 @@ func (c Comparison) Markdown(w io.Writer) error {
 		fmt.Fprintf(&b, "\n**Fewer than %d items were merged in the period %s: the figures say little.**\n",
 			fewMerged, strings.Join(little, " and in the period "))
 	}
+
+	c.comparedTargets(&b)
 
 	b.WriteString("\n| Figure | Before | After | Difference |\n| :-- | --: | --: | --: |\n")
 	x, y, d := c.Before, c.After, c.Difference

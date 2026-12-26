@@ -1,0 +1,46 @@
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { HxStatCard, HxTag } from '@gravionlabs/helix-ui';
+import type { TargetCard } from './targets';
+
+/** A card per target: the value, the target and in words whether it is met. */
+@Component({
+  selector: 'app-target-section',
+  imports: [HxStatCard, HxTag],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    :host {
+      display: block;
+      min-width: 0;
+      margin-bottom: var(--h-space-6);
+    }
+    h2 {
+      font-size: var(--h-font-size-lg);
+    }
+    .cards {
+      display: grid;
+      gap: var(--h-space-4);
+      grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    }
+    p {
+      margin: var(--h-space-3) 0 0;
+      font-size: var(--h-font-size-sm);
+    }
+  `,
+  template: `
+    <h2>Targets</h2>
+    <div class="cards">
+      @for (card of targets(); track card.label) {
+        <hx-stat-card [label]="card.label" [value]="card.value">
+          <p><hx-tag [severity]="card.severity" [icon]="card.icon" [value]="card.result" /></p>
+          <p class="bound">{{ card.target }}</p>
+          @if (card.releases) {
+            <p class="releases">{{ card.releases }}</p>
+          }
+        </hx-stat-card>
+      }
+    </div>
+  `,
+})
+export class TargetSection {
+  readonly targets = input.required<TargetCard[]>();
+}

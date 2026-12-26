@@ -328,6 +328,14 @@ Names: command line `report`; protocol `release_figures.success_rate`; labels no
 
 _Avoid_: deployment frequency, change failure rate
 
+### Target
+
+A target is what a person wants one of four figures of the [report](docs/report.md#targets) to be at most or, for the release success rate, at least; it is met or missed, and nothing acts on it.
+
+Names: command line `settings targets`; protocol `targets`; labels none; web app "Targets".
+
+_Avoid_: goal, threshold, objective (which is an issue level)
+
 ### Route
 
 A route is the rule that chooses the policy of an item by its repository or a label.

@@ -250,6 +250,26 @@ func Repositories(ctx context.Context, s *store.Store) error {
 	return nil
 }
 
+// targets are those of the demo, so that its dashboard shows some met and
+// some missed.
+var targets = []store.Setting{
+	{Name: store.SettingTargetLead, Value: json.RawMessage("14400")},
+	{Name: store.SettingTargetHandoverRate, Value: json.RawMessage("0.2")},
+	{Name: store.SettingTargetConflicts, Value: json.RawMessage("0.1")},
+	{Name: store.SettingTargetReleaseSuccess, Value: json.RawMessage("0.9")},
+}
+
+// Targets puts those of the demo into the store. What a person set or cleared
+// stays.
+func Targets(ctx context.Context, s *store.Store) error {
+	for _, set := range targets {
+		if err := s.ImportSettings(ctx, []store.Setting{set}, User); err != nil && !errors.Is(err, store.ErrExists) {
+			return err
+		}
+	}
+	return nil
+}
+
 // Load fills an empty, migrated database; anything else is ErrNotEmpty.
 // settings is the configuration the dispatcher of the demo runs with.
 func Load(ctx context.Context, pool *pgxpool.Pool, settings *config.File, opts Options) error {

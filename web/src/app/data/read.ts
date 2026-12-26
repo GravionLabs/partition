@@ -477,6 +477,16 @@ export interface ReadReportRelease {
   url?: string;
 }
 
+/** A figure with its target; the value is null without data. */
+export interface ReadReportTarget {
+  figure: 'lead_p85' | 'handover_rate' | 'conflicts_per_merged_item' | 'release_success_rate';
+  target: number;
+  value: number | null;
+  result: 'met' | 'missed' | 'no_data' | 'too_few_items';
+  /** The releases behind the success rate. */
+  releases?: number;
+}
+
 /** The answer of GET /v1/report. */
 export interface ReadReport {
   version: number;
@@ -516,6 +526,8 @@ export interface ReadReport {
   /** Both absent from an older dispatcher. The releases are the newest first. */
   release_figures?: ReadReleaseFigures;
   releases?: ReadReportRelease[];
+  /** The figures that have a target; absent without one and from an older dispatcher. */
+  targets?: ReadReportTarget[];
 }
 
 /** The figures of a day or a repository; a figure without data is null. */

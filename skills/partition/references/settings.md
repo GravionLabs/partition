@@ -79,6 +79,18 @@ partition settings cost-limit --clear --by <user>
 
 Without `--time-zone` the day is that of UTC, also when the limit before had another zone: read it in `partition settings show` and pass it again. The tool `set_cost_limit` without `time_zone` keeps the zone of the limit before, and takes UTC when there is none.
 
+## Targets of the report
+
+A person sets when a figure is good enough ([targets](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#targets)). Without arguments the command only reads. A missed target starts and stops nothing; `partition report` and the dashboard show the result.
+
+```sh
+partition settings targets
+partition settings targets <lead-p85|handover-rate|conflicts-per-item|release-success-rate> <value> --by <user>
+partition settings targets <figure> --clear --by <user>
+```
+
+The person chooses the values; do not propose a change as a way to make a missed target met.
+
 ## Only after a yes
 
 Unpause, and every other change here, by command or by write tool: it starts or stops work, or spends money. Say what will start or stop with it.

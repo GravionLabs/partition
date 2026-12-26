@@ -55,6 +55,25 @@ In JSON the report has `rates`, which [`GET /v1/report`](read.md#report-of-a-per
 | `faults_per_merged_item` | As under *Faults that got through* |
 | `cost_usd_per_merged_item`, with `cost_per_merged_item_coverage` (`known_sessions`, `sessions`) | As in a [comparison](#compare-two-periods) |
 
+### Targets
+
+A person can set a target for four figures, with [`partition settings targets`](configuration.md#targets). They are those that say whether the deliveries are good enough; throughput and cost are context without a target.
+
+| Figure | `figure` in JSON | Target is | Value |
+| :-- | :-- | :-- | :-- |
+| 85th percentile of the time from accepted to merged | `lead_p85` | at most | seconds, of the items partition merged in the period |
+| Handover rate | `handover_rate` | at most | `rates.handover_rate`, from 0 to 1 |
+| Conflicts per merged item | `conflicts_per_merged_item` | at most | as in the report |
+| Success rate of the releases | `release_success_rate` | at least | `release_figures.success_rate`, from 0 to 1 |
+
+With at least one target the report begins with a table of the targets, and in JSON it has `targets`: per figure with a target `figure`, `target`, `value` (`null` without data), `result` and, for the success rate, `releases`, the number of releases behind it. Without a target the report has neither. The `result` is:
+
+- `met` or `missed`: the value itself, not the rounded one that is shown, against the target. A value equal to the target meets it.
+- `too_few_items`: for the three figures of items, when fewer than 10 items were merged in the period, by partition or by hand, the limit of a [comparison](#compare-two-periods).
+- `no_data`: the figure has no value; it is neither met nor missed.
+
+The targets are of the instance. With `--repo` the figure of that repository is held against them; with `--compare` each period has its own `targets`, shown beside each other. [`GET /v1/report`](read.md#report-of-a-period) sends the same, which the [dashboard](web-app.md#the-dashboard) shows. A missed target starts, stops and changes nothing.
+
 ### By flow version or model
 
 `--by flow` and `--by model` add the figures of groups to the report; all other figures stay. A group counts no task.

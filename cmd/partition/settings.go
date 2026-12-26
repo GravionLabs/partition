@@ -23,6 +23,7 @@ import (
 const (
 	settingsShowUsage   = "partition settings show"
 	settingsLimitUsage  = "partition settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>"
+	settingsTargetUsage = "partition settings targets [lead-p85|handover-rate|conflicts-per-item|release-success-rate (<value> | --clear) --by <user>]"
 	settingsSchedUsage  = "partition settings schedule <user> <worker> [(<file> | --clear) --by <user>]"
 	settingsWorkerUsage = "partition settings worker <user> <worker> [(<file> | --clear) --by <user>]"
 	settingsDfltUsage   = "partition settings worker-defaults [(<file> | --clear) --by <user>]"
@@ -91,13 +92,15 @@ func settingsCommand(args []string, stdout, stderr io.Writer) int {
 		return scheduleSettingCommand(args[1:], stdout, stderr)
 	case len(args) > 0 && (args[0] == "worker" || args[0] == "worker-defaults"):
 		return workerSettingsCommand(args[0] == "worker-defaults", args[1:], stdout, stderr)
+	case len(args) > 0 && args[0] == "targets":
+		return targetsCommand(args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "cost-limit":
 	case len(args) > 0 && args[0] == "repo":
 		return repoCommand(args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "labels":
 		return labelsCommand(args[1:], stdout, stderr)
 	default:
-		return usageError(strings.Join([]string{settingsShowUsage, settingsLimitUsage, settingsSchedUsage, settingsWorkerUsage, settingsDfltUsage, settingsRepoUsage, settingsLabelsUsage}, "\n       "))
+		return usageError(strings.Join([]string{settingsShowUsage, settingsLimitUsage, settingsTargetUsage, settingsSchedUsage, settingsWorkerUsage, settingsDfltUsage, settingsRepoUsage, settingsLabelsUsage}, "\n       "))
 	}
 
 	flags := flag.NewFlagSet("settings cost-limit", flag.ContinueOnError)
