@@ -14,7 +14,7 @@ partition settings repo set acme/website --refine-issues --by alice
 
 | Flag | What you get | Default |
 | :-- | :-- | :-- |
-| `--refine-issues` | refine runs; required for all that follows | off |
+| `--refine-issues` | refine runs; the other `--refine-*` flags need it | off |
 | `--refine-label <label>` | another name of the refine label | `partition:refine` |
 | `--refine-limit <n>` | the most issues of one run, 1 to 50 | 10 |
 | `--refine-at "07:00 Europe/Berlin"` | a run starts by itself once a day | off |
@@ -214,7 +214,7 @@ With `--proposals`, each confirmed finding of a review that ended `done` becomes
 
 ### From proposal to refinement
 
-With `--refine-proposals` a proposal also gets the refine label and `pbi`, so the next refine run takes it; with `--refine-on-label` that run starts by itself. Without the flag, set the refine label and `pbi` or `bug` on the proposals you want. Close the others, as not planned to decline them. Either way only your release line in the collecting issue turns a proposal into work.
+With `--refine-proposals` a proposal also gets the refine label and `pbi`, so the next refine run takes it; with `--refine-on-label` that run starts by itself. Without the flag, set the refine label and `pbi` or `bug` on the proposals you want. Close the others, as not planned to decline them. Either way a proposal turns into work only by your decision: your release line in the collecting issue, or, without a refinement, your own ready mark with [`partition issue ready`](running.md#mark-an-issue-as-ready) or [`POST /v1/ready`](read.md#hand-an-issue-over).
 
 A hexagon is where you decide:
 
@@ -253,8 +253,8 @@ A repository can name its [accept label](configuration.md#repositories-and-label
 - **A refine session fails.** The collecting issue names the issue and the reason; the other issues go on. The session is not run again by itself; the next run takes the issue again. When every task of a run fails, no collecting issue is written and `partition refine show` has no open run.
 - **A session on your answers fails.** The versions stay and a comment says so. Your next answer starts a session with the earlier answers too. After 10 such sessions the run takes no more answers; you can still release.
 - **A review session fails.** The task is `failed`, and `task show` prints a report given before the failure as not checked. No proposal is written.
-- **You close the collecting issue.** What is not released is discarded within 5 minutes: the refine labels come off and no text is changed. Set the label again to refine such an issue later.
-- **You discard the run** with `partition refine discard acme/website`: the run ends, a written collecting issue stays open and says so, and the labels stay.
+- **You close the collecting issue.** What is not released is discarded within 5 minutes: the refine labels come off and no text is changed. Setting the label again is not enough to refine such an issue later: a run without `--issue` leaves out an issue whose title and text are those of its last refinement. Change the issue and set the label, or name it with `partition refine start acme/website --issue 12`.
+- **You discard the run** with `partition refine discard acme/website`: the run ends, a written collecting issue stays open and says so, and the labels stay. A new run without `--issue` still leaves out an issue that has a result and did not change: change it, or name it with `--issue`.
 - **The repository is paused or switched off.** A [pause](running.md#pause) holds the sessions. A repository that is switched off also releases nothing until it is switched on; your comments wait.
 
 ## What partition never does without you
