@@ -408,6 +408,24 @@ With `--close-issues` on for a repository ([configuration.md](configuration.md))
 
 After the close the reader reads this repository once, items and pull requests, so an issue that waited only for this one is accepted without waiting for the interval. The reaction loop does not wait for that read. Closes before the read begins share it, and the interval goes on as before. During a rate limit nothing is read; the read after the reset covers it. Each such read is logged as `reading at once`, and its calls are in the counts.
 
+### The workflow of partition's own repository
+
+The repository of partition has a second path, a net below this one: [`release-branch.yml`](../.github/workflows/release-branch.yml). `partition dispatch` neither installs nor needs it. On every push to `release/next` it runs the shared action `close-merged-issues` with the `GITHUB_TOKEN` of the run, which may read contents and pull requests and write issues. It creates and changes no pull request.
+
+| | The dispatcher closes | The workflow closes |
+| :--- | :--- | :--- |
+| Which issues | the issue of the item | every open issue that `Closes`, `Fixes` or `Resolves #<n>` names, in a pull request merged into `release/next` since it left `main` or in a line below the subject of its commits |
+| After whose merge | its own, and a person's of a pull request it left to them for its [workflow files](#workflow-files) | any, also while the dispatcher is stopped |
+| Parents | none | a parent labeled `pbi` or `feature` once all its sub-issues are closed, repeating upwards, never an `epic`; the criteria of the parent are not read |
+| Comment | the one above | `` Merged into `release/next` in #<pr>, ships with <milestone>. ``, once, also on an issue that is closed as completed already |
+| Milestone | none | a PBI or Bug gets the open milestone with the lowest `M<nnn>` number, in place of another open one; a closed one is kept |
+
+An issue the dispatcher closed stays closed and gets no second comment of the dispatcher, and at most one of the workflow. The workflow also removes the label `merged`. It leaves alone pull requests and issues closed as not planned.
+
+An issue that is reopened while the pull request that names it is merged into `release/next` and not into `main` is closed again by the next push. Take the line out of the body of that pull request; a line in a commit message stays until the branch is merged into `main`.
+
+Runs go one after the other and none is canceled (`queue: max`, at most 100 waiting). It can be started by hand, by default with `dry-run`, which only prints what it would close: `gh workflow run release-branch.yml --ref release/next`. GitHub offers that once the file is on `main`.
+
 ## The code host
 
 `CarriesPictures(repo, pr)` keeps the branch of the [pictures](flow.md#pictures-of-a-change) out of a merge. It reads `GET /repos/{repo}/git/ref/heads/partition/pictures` and ends there without the branch. Else it compares the branch with the head (`GET /repos/{repo}/compare/{sha}...{head}`); a common commit that `compare` of the base does not hold refuses the merge. It then reads the files of the pull request and, when one adds or changes a picture, the tree of the branch.
