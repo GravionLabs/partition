@@ -6,34 +6,46 @@
 #        verify.sh --changed [<base>]   what the difference to <base> reaches,
 #                                       uncommitted files included; <base> is by
 #                                       default the merge base with origin/release/next
+#        verify.sh --changed --local [<base>]
+#                                       the narrower selection of a session: what a
+#                                       change only reaches through the embedded app
+#                                       or a started binary is left to the checks of
+#                                       the pull request; CI does not use it
 # The selection is scripts/select with the rules of scripts/changed-paths.json.
 # PARTITION_GATE_SELECTOR is a folder that holds other ones in place of scripts/:
 # CI passes those of the base commit.
 set -euo pipefail
 
 usage() {
-	echo "usage: verify.sh [--changed [<base>]]" >&2
+	echo "usage: verify.sh [--changed [--local] [<base>]]" >&2
 	exit 2
 }
-changed=0 base=''
+changed=0 base='' local_only=()
 if [[ $# -gt 0 ]]; then
-	[[ "$1" == --changed && $# -le 2 ]] || usage
-	changed=1 base=${2:-}
+	[[ "$1" == --changed ]] || usage
+	shift
+	if [[ "${1:-}" == --local ]]; then
+		local_only=(--local)
+		shift
+	fi
+	[[ $# -le 1 && "${1:-}" != --* ]] || usage
+	changed=1 base=${1:-}
 fi
 cd "$(dirname "$0")/.."
 
-all=1 web=all site=1 packages=(./...)
+all=1 web=all site=1 packages=(./...) only=()
 if ((changed)); then
 	selector=${PARTITION_GATE_SELECTOR:-scripts}
 	# Anything but a clear "all=0" means everything.
-	if plan=$(go run "$selector/select/main.go" --rules "$selector/changed-paths.json" --base "$base") &&
+	if plan=$(go run "$selector/select/main.go" --rules "$selector/changed-paths.json" --base "$base" ${local_only[@]+"${local_only[@]}"}) &&
 		[[ $'\n'"$plan"$'\n' == *$'\nall=0\n'* ]]; then
-		all=0 web=none packages=()
+		all=0 web=none packages=() only=()
 		while IFS='=' read -r key value; do
 			case $key in
 			web) web=$value ;;
 			site) site=$value ;;
 			package) packages+=("$value") ;;
+			only) only+=("$value") ;;
 			esac
 		done <<<"$plan"
 	else
@@ -76,8 +88,8 @@ if [[ -n "$unformatted" ]]; then
 fi
 go vet ./...
 
-if [[ ${#packages[@]} -eq 0 ]]; then
-	echo "verify: no test is reached by this change"
+if [[ ${#packages[@]} -eq 0 && ${#only[@]} -eq 0 ]]; then
+	echo "verify: no Go test runs for this change"
 	exit 0
 fi
 
@@ -103,10 +115,14 @@ fi
 #
 # Its heavy tests take turns with those of other runs on the machine
 # (docs/running.md), and the wait counts against its time limit.
-listed=$(go list "${packages[@]}")
+listed=''
+if [[ ${#packages[@]} -gt 0 ]]; then
+	listed=$(go list "${packages[@]}")
+fi
 beside=() alone=()
 while IFS= read -r package; do
 	case $package in
+	'') ;;
 	*/partition/deploy) alone+=("$package") ;;
 	*) beside+=("$package") ;;
 	esac
@@ -115,6 +131,13 @@ failed=0
 if [[ ${#beside[@]} -gt 0 ]]; then
 	go test -race -timeout 30m "${beside[@]}" || failed=1
 fi
+# The packages of which only some tests run, one after the other, so that deploy
+# is alone here too.
+for entry in ${only[@]+"${only[@]}"}; do
+	package=${entry%%=*} limit=30m
+	[[ "$package" != ./deploy ]] || limit=60m
+	go test -race -timeout "$limit" -run "${entry#*=}" "$package" || failed=1
+done
 if [[ ${#alone[@]} -gt 0 ]]; then
 	go test -race -timeout 60m "${alone[@]}" || failed=1
 fi
