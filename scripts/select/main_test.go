@@ -443,6 +443,7 @@ func fake(t *testing.T) (dir string, env []string) {
 	}
 	files["bin/go"] = "#!/bin/sh\nif [ \"$1\" = list ]; then shift; [ \"$*\" = ./... ] && set -- ./a ./deploy ./b; " +
 		"for p; do echo \"example.com/partition/${p#./}\"; done; exit; fi\n" + strings.TrimPrefix(script, "#!/bin/sh\n") +
+		"[ \"$1 $2\" != \"run ./scripts/leftovers\" ] || exit \"${LEFTOVERS_STATUS:-0}\"\n" +
 		"if [ \"$1\" = run ]; then printf '%s' \"$PLAN\"; exit \"${PLAN_STATUS:-0}\"; fi\n" +
 		"[ \"$1\" != test ] || exit \"${TEST_STATUS:-0}\"\n"
 	// Without Docker: no database is started.
@@ -521,6 +522,26 @@ func TestVerify(t *testing.T) {
 		}
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	// With Docker it removes what stopped runs left before it starts its
+	// database, and goes on when that fails.
+	for _, status := range []string{"0", "1"} {
+		dir, env := fake(t)
+		write(t, dir, map[string]string{"scripts/verify.sh": string(script),
+			"bin/docker": "#!/bin/sh\necho \"docker $*\" >>\"$LOG\"\n"})
+		git(t, dir, "init", "--quiet")
+		cmd := exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"), "--changed")
+		cmd.Env = append(env, "PLAN=all=0\nweb=none\nsite=0\npackage=./a\n", "PLAN_STATUS=0", "LEFTOVERS_STATUS="+status)
+		out, err := cmd.CombinedOutput()
+		log, _ := os.ReadFile(filepath.Join(dir, "log"))
+		removal := strings.Index(string(log), "go run ./scripts/leftovers")
+		start := strings.Index(string(log), " up --detach")
+		if err != nil || removal < 0 || start < removal || !strings.Contains(string(log), tested("a")) {
+			t.Errorf("leftovers with status %s: %v, %s\n%s", status, err, out, log)
+		}
+		if said := strings.Contains(string(out), "could not remove what stopped test runs left"); said != (status == "1") {
+			t.Errorf("leftovers with status %s: %s", status, out)
 		}
 	}
 	// A failure of the first tests does not hide those of deploy, and is kept.

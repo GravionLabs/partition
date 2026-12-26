@@ -1435,6 +1435,15 @@ The others wait and say for whom: the test or script, its process and its direct
 
 In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a pull request into `main`, for a [release](#releases) and for a [candidate](#a-release-candidate). The check is named `verify` in every case.
 
+### What stopped test runs left behind
+
+A test run that is killed, or that `go test` stops for its time limit, does not run its cleanup, and the containers of its Compose projects stay running. Before a test of `deploy` starts its stack, and before `scripts/verify.sh` starts its database, the containers, volumes and networks of those projects are removed:
+
+- only Compose projects named `partition-*test-<pid>`, also with more after the process id, such as `partition-test-4711` of the gate or `partition-demo-test-4711-<number>` of the demo test,
+- and only when no process with that id runs.
+
+Every other project stays, `partition-demo`, `partition-keycloak` and the projects of `screenshots.sh`, `try-candidate.sh` and `check-previous.sh` among them. The process is looked for where the cleanup runs: do not let test runs of several machines, or of containers with process ids of their own, share one Docker daemon, or one removes what another is using. Each project that is removed is named on standard error, and so is a removal that fails; neither fails the tests.
+
 ## Releases
 
 A [release](flow.md#releases) takes one commit of the base of a repository with a [`release` section](configuration.md#releases). Built so far: it takes the commit, names its items, has the [candidate workflow](configuration.md#the-candidate-workflow) build it, has a session [try it](flow.md#the-test-of-a-candidate), writes its faults as [issues](flow.md#faults-and-the-loop), opens the [release pull request](flow.md#the-release-pull-request-and-the-approval) and, once you approved it, merges it into the default branch and [follows the release run](flow.md#the-release-run).
