@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -73,26 +72,11 @@ type Trends struct {
 // location, cut to the period. No day that begins after now is in them.
 func ReadTrends(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
 	since, until, now time.Time, location *time.Location, repo string) (Trends, error) {
-	// What happens at now is in the period; the store keeps microseconds.
-	end := now.Add(time.Microsecond)
-	if until.Before(end) {
-		end = until
-	}
-	visible, err := s.VisibleItems(ctx, reader, repoUsers)
+	p, err := ReadPeriod(ctx, s, reader, repoUsers, since, until, now, repo)
 	if err != nil {
 		return Trends{}, err
 	}
-	// A period that has not begun has no day and no figure; the workers are
-	// still named.
-	if end.Before(since) {
-		end = since
-	}
-	records, err := s.Records(ctx, since, end, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
-	if err != nil {
-		return Trends{}, err
-	}
-	return buildTrends(records, reader, visible, since, end, location, repo)
+	return p.Trends(location)
 }
 
 // trendDay is a day of the period: its date and the part of it in the period.

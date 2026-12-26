@@ -114,7 +114,12 @@ func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
 	if got := of(owner, ""); !got.ReadAt.Equal(read) {
 		t.Errorf("within %s: read at %s, want %s", totalsKept, got.ReadAt, read)
 	}
+	// Then it is given once more while a new one is worked out.
 	e.clock.Advance(time.Second)
+	if got := of(owner, ""); !got.ReadAt.Equal(read) {
+		t.Errorf("at %s: read at %s, want %s", totalsKept, got.ReadAt, read)
+	}
+	idle(t, &e.server.kept)
 	if got := of(owner, ""); !got.ReadAt.Equal(e.clock.Now()) {
 		t.Errorf("after %s: read at %s", totalsKept, got.ReadAt)
 	}
@@ -167,10 +172,10 @@ func TestManyRequestsStartTheWorkOnce(t *testing.T) {
 	var works atomic.Int32
 	now := func() time.Time { return start }
 	release := make(chan struct{})
-	work := func() ([]byte, error) {
+	work := func() ([]byte, time.Time, error) {
 		works.Add(1)
 		<-release
-		return []byte("figures"), nil
+		return []byte("figures"), start, nil
 	}
 	var wg sync.WaitGroup
 	for range 20 {
@@ -189,11 +194,16 @@ func TestManyRequestsStartTheWorkOnce(t *testing.T) {
 		t.Errorf("worked %d times, want 1", n)
 	}
 
-	// A failure is not kept.
+	// A failure is not kept, also not a panic.
 	failed := errors.New("no database")
 	key := totalsKey{repo: "b"}
-	if _, err := cache.get(context.Background(), key, now, func() ([]byte, error) { return nil, failed }); !errors.Is(err, failed) {
+	if _, err := cache.get(context.Background(), key, now,
+		func() ([]byte, time.Time, error) { return nil, time.Time{}, failed }); !errors.Is(err, failed) {
 		t.Errorf("error %v", err)
+	}
+	if _, err := cache.get(context.Background(), key, now,
+		func() ([]byte, time.Time, error) { panic("broken") }); err == nil {
+		t.Error("a panic gave no error")
 	}
 	if data, err := cache.get(context.Background(), key, now, work); err != nil || string(data) != "figures" {
 		t.Errorf("after a failure: %q %v", data, err)
