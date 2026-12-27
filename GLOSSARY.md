@@ -406,7 +406,23 @@ A release is the publishing of the software of a repository, from a chosen commi
 
 Names: command line `partition release`; protocol `releases`; labels none; web app "Releases".
 
-_Avoid_: release for the ready mark or for a version of partition, deployment
+_Avoid_: release for the ready mark or for a version of partition, deployment (which brings a published release into an [environment](#environment))
+
+### Deployment
+
+A deployment is the bringing of a published [release](#release) into an [environment](#environment).
+
+Names: command line none; protocol none; labels none; web app none; not built yet ([#541](https://github.com/GravionLabs/partition/issues/541)), and the folder `deploy/` of partition and the flow timer `deploy` are other things.
+
+_Avoid_: release, installation, rollout
+
+### Environment
+
+An environment is a named place where a release of a repository runs.
+
+Names: command line none; protocol none; labels none; web app none; not built yet ([#541](https://github.com/GravionLabs/partition/issues/541)), and its name is to be that of the GitHub environment a workflow names.
+
+_Avoid_: stage, [target](#target) (a term of the report), server (a role of a machine), environment alone for [environment variables](docs/environment.md) or the [environment of a session](docs/worker.md#environment-of-a-session)
 
 ### Release success rate
 
