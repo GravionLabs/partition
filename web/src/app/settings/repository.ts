@@ -1,5 +1,6 @@
 /** A repository of the settings (docs/read.md): its value, what a person types, and both as text. */
 import type { ReadRhythm } from '../data/read';
+import { browserZone } from '../room/format';
 import { exact } from '../room/time';
 import { inForce } from './labels';
 
@@ -163,7 +164,9 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   refineClears: string;
   reviewProposalsLimit: string;
   openItemsLimit: string;
-  refineAt: string;
+  /** "HH:MM"; empty is none. */
+  refineTime: string;
+  refineZone: string;
   releases: boolean;
   candidateWorkflow: string;
   releaseWorkflow: string;
@@ -221,7 +224,8 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   refine_proposals: r.refine_proposals ?? false,
   reviewProposalsLimit: r.review_proposals_limit?.toString() ?? '',
   openItemsLimit: r.open_items_limit?.toString() ?? '',
-  refineAt: r.refine_at ?? '',
+  refineTime: r.refine_at?.split(' ')[0] ?? '',
+  refineZone: r.refine_at?.split(' ')[1] ?? browserZone(),
   refine_on_label: r.refine_on_label ?? false,
   sandbox: r.sandbox ?? false,
   refineClears: r.refine_clears?.join(', ') ?? '',
@@ -234,7 +238,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   testNeeds: r.release?.test_needs?.join(', ') ?? '',
   reviewEvery: r.rhythms?.[reviewKind]?.every_weeks?.toString() ?? '',
   reviewAt: r.rhythms?.[reviewKind]?.at ?? '',
-  reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? '',
+  reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? browserZone(),
 });
 
 const list = (text: string) =>
@@ -272,7 +276,7 @@ function draftValue(d: RepositoryDraft): Repository {
     refine_issues: d.refine_issues,
     refine_label: (d.refine_issues && d.refineLabel.trim()) || null,
     refine_limit: d.refine_issues && d.refineLimit.trim() ? Number(d.refineLimit) : null,
-    refine_at: d.refineAt.trim() || null,
+    refine_at: d.refineTime ? `${d.refineTime} ${d.refineZone}` : null,
     refine_on_label: d.refine_on_label,
     sandbox: d.sandbox,
     refine_clears: d.refine_issues ? list(d.refineClears) : [],
@@ -332,7 +336,11 @@ export function withChanges(current: Repository, changes: Partial<Repository>): 
     next.plan_label = null;
   }
   if (changes.refine_issues === false) {
-    Object.assign(next, { refine_label: null, refine_limit: null, refine_clears: [] });
+    Object.assign(next, {
+      refine_label: null,
+      refine_limit: null,
+      refine_clears: [],
+    });
     next.refine_proposals = false;
   }
   if ('rhythms' in changes) {

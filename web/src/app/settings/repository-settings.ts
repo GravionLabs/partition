@@ -7,7 +7,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { HxButton, HxTab, HxTabList, HxTabs } from '@gravionlabs/helix-ui';
+import { HxButton, HxForm, HxTab, HxTabList, HxTabs } from '@gravionlabs/helix-ui';
 import type { ReadRhythm, ReadSetting } from '../data/read';
 import { Ago } from '../room/ago';
 import {
@@ -30,6 +30,7 @@ import {
   sectionField,
 } from './repository-groups';
 import { consequences, removal } from './repository-texts';
+import type { InstanceLabels } from './labels';
 import { formStyles, injectForm } from './setting-form';
 import { type Refusal, SettingSave } from './setting-save';
 
@@ -42,6 +43,7 @@ import { type Refusal, SettingSave } from './setting-save';
   imports: [
     Ago,
     HxButton,
+    HxForm,
     HxTab,
     HxTabList,
     HxTabs,
@@ -66,9 +68,6 @@ import { type Refusal, SettingSave } from './setting-save';
         margin: 0 0 var(--h-space-2);
         padding: 0;
         list-style: none;
-      }
-      form {
-        align-items: flex-start;
       }
       /* The groups wrap, so that each is seen at 400 px; scroll buttons would cover one. */
       :host ::ng-deep .hx-tab-tabs {
@@ -108,6 +107,7 @@ import { type Refusal, SettingSave } from './setting-save';
           }
           @if (section(); as section) {
             <form
+              hxForm
               [attr.aria-label]="title() + ' of ' + repo()"
               novalidate
               (submit)="$event.preventDefault(); submit(section)"
@@ -138,12 +138,17 @@ import { type Refusal, SettingSave } from './setting-save';
                   />
                 }
                 @case ('release') {
-                  <app-repository-delivery group="release" [form]="forms.release" />
+                  <app-repository-delivery
+                    group="release"
+                    [form]="forms.release"
+                    [value]="value()"
+                  />
                 }
                 @case ('review') {
                   <app-repository-delivery
                     group="review"
                     [form]="forms.review"
+                    [value]="value()"
                     [rhythm]="rhythm()"
                   />
                 }
@@ -154,7 +159,8 @@ import { type Refusal, SettingSave } from './setting-save';
                     [repo]="repo()"
                     [value]="value()"
                     [admin]="admin()"
-                    [instanceAccept]="instanceAccept()"
+                    [instanceAccept]="instance()?.accept ?? null"
+                    [instanceSkip]="instance()?.skip ?? null"
                   />
                 }
               }
@@ -171,8 +177,10 @@ import { type Refusal, SettingSave } from './setting-save';
               <p class="error" role="alert">{{ message }}</p>
             }
             <button
-              hx-button type="button"
-              variant="outlined" severity="danger"
+              hx-button
+              type="button"
+              variant="outlined"
+              severity="danger"
               name="remove"
               [loading]="removalSending()"
               (click)="remove()"
@@ -185,7 +193,8 @@ import { type Refusal, SettingSave } from './setting-save';
       @if (admin()) {
         <app-setting-save
           #removal
-          [removing]="true" removes="repository"
+          [removing]="true"
+          removes="repository"
           [subject]="repo()"
           [key]="'remove ' + repo()"
           [setting]="setting()"
@@ -223,8 +232,8 @@ export class RepositorySettings {
   readonly group = input.required<Group>();
   readonly admin = input.required<boolean>();
   readonly mayChange = input.required<boolean>();
-  /** The accept label of the instance; null when the person is not shown it. */
-  readonly instanceAccept = input.required<string | null>();
+  /** The labels of the instance; null when the person is not shown them. */
+  readonly instance = input.required<InstanceLabels | null>();
   readonly now = input.required<number>();
   /** When the dispatcher starts the next review; none without a rhythm that holds. */
   readonly rhythm = input<ReadRhythm>();
@@ -259,7 +268,10 @@ export class RepositorySettings {
   /** What is being sent. */
   private readonly sent = signal<Section>('general');
   /** A refusal that came after the person went to another group. */
-  private readonly refusedElsewhere = signal<{ section: Section; message: string } | null>(null);
+  private readonly refusedElsewhere = signal<{
+    section: Section;
+    message: string;
+  } | null>(null);
   protected readonly elsewhere = computed(() => {
     const refused = this.refusedElsewhere();
     return refused && refused.section !== this.section()
@@ -291,7 +303,12 @@ export class RepositorySettings {
   });
 
   protected readonly notes = (current: unknown, next: unknown) =>
-    consequences(this.repo(), this.instanceAccept(), current as Repository, next as Repository);
+    consequences(
+      this.repo(),
+      this.instance()?.accept ?? null,
+      current as Repository,
+      next as Repository,
+    );
 
   /** What the group says, and what it says again before it asks. */
   protected readonly removalText = () => removal(this.repo());
@@ -350,7 +367,10 @@ export class RepositorySettings {
 
   protected refused(refusal: Refusal): void {
     const sent = this.sent();
-    this.forms[sent].refuse({ ...refusal, field: sectionField(sent, refusal.field) });
+    this.forms[sent].refuse({
+      ...refusal,
+      field: sectionField(sent, refusal.field),
+    });
     this.refusedElsewhere.set({ section: sent, message: refusal.message });
   }
 

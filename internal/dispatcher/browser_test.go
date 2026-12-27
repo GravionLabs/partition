@@ -465,8 +465,12 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`[...` + form + `.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Add entry').click()`)
 	b.Until("the entry", form+`.querySelector('tr.entry') !== null`, 5*time.Second)
 	b.Expect("every control has a name", named)
+	// A number input and a time picker have the name on their element, around the field.
+	input := func(field string) string {
+		return form + `.querySelector('input[name="` + field + `"], [name="` + field + `"] input')`
+	}
 	typeIn := func(field, text string) {
-		b.Eval(form + `.querySelector('input[name="` + field + `"]').select()`)
+		b.Eval(input(field) + `.select()`)
 		b.Call("Input.insertText", map[string]any{"text": text})
 	}
 	submit := func() {
@@ -477,7 +481,13 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		b.Expect("the keyboard reaches Change", `document.activeElement.textContent.trim() === 'Change'`)
 		b.Eval(`document.activeElement.click()`)
 	}
-	typeIn("timeZone", "UTC")
+	// The time zone starts at that of the browser and is picked from a list with a filter.
+	b.Eval(form + `.querySelector('[role="combobox"]').click()`)
+	b.Until("the filter of the zones", `document.querySelector('.hx-select-overlay input') !== null`, 5*time.Second)
+	b.Call("Input.insertText", map[string]any{"text": "UTC"})
+	utc := `[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim() === 'UTC')`
+	b.Until("the zone", utc+` !== undefined`, 5*time.Second)
+	b.Eval(utc + `.click()`)
 	// Space checks a day.
 	b.Eval(form + `.querySelector('[data-day="mon"]').focus()`)
 	for _, kind := range []string{"keyDown", "keyUp"} {
@@ -485,11 +495,12 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	}
 	b.Expect("Space checks the day", form+`.querySelector('[data-day="mon"]').checked`)
 	typeIn("from", "22:00")
-	typeIn("to", "25:00")
+	// The dispatcher refuses an entry that ends where it begins.
+	typeIn("to", "22:00")
 	typeIn("slots", "1")
 	submit()
-	b.Until("the refusal at the field", form+`.querySelector('input[name="to"]').getAttribute('aria-invalid') === 'true'`, 10*time.Second)
-	b.Expect("the input stays", form+`.querySelector('input[name="to"]').value === '25:00'`)
+	b.Until("the refusal at the entry", form+`.textContent.includes('from and to are the same')`, 10*time.Second)
+	b.Expect("the input stays", input("to")+`.value === '22:00'`)
 	still()
 	b.Screenshot("settings-refused.png")
 	typeIn("to", "06:00")
@@ -502,10 +513,10 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 
 	// The same page limits the slots by hand.
 	limit := `document.querySelector('form[aria-label="Limit of owner / mac"]')`
-	for _, field := range []string{"slots", "until"} {
-		b.Expect("the field "+field, limit+`.querySelector('input[name="`+field+`"]') !== null`)
+	for _, field := range []string{`[name="slots"] input`, `input[name="until"]`} {
+		b.Expect("the field "+field, limit+`.querySelector('`+field+`') !== null`)
 	}
-	b.Eval(limit + `.querySelector('input[name="slots"]').select()`)
+	b.Eval(limit + `.querySelector('[name="slots"] input').select()`)
 	b.Call("Input.insertText", map[string]any{"text": "1"})
 	b.Eval(limit + `.querySelector('button[type="submit"]').click()`)
 	b.Until("the question of the limit", `document.querySelector('[role="dialog"]') !== null`, 5*time.Second)
@@ -890,7 +901,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("what happens to clones and worktrees is said",
 		`document.querySelector('[role="dialog"] .follows').textContent.includes('Nothing at the old one is moved or deleted')`)
 	b.Eval(dialogButton("Change") + `.click()`)
-	b.Until("the own value", dialogs(0)+` && `+form+`.textContent.includes('Own value')`, 10*time.Second)
+	b.Until("the own value", dialogs(0)+` && `+form+`.textContent.includes('own value of the worker')`, 10*time.Second)
 	// What is shown of this page and of all workers, without a violation of the
 	// policy and without sideways scrolling.
 	for _, page := range []struct{ name, path, shown string }{
