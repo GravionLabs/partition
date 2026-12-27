@@ -3,6 +3,7 @@
  * sends, what a person types, and both as text.
  */
 import type { ReadWorker } from '../data/read';
+import { slotCount } from './slots';
 import { type TierField, tierLines, type Tiers } from './tier-values';
 
 export interface Share {
@@ -174,6 +175,26 @@ export function hiddenDefaultHint(
     return 'Not set here, and the worker has not applied the default for all workers';
   }
   return worker && applied === undefined ? 'Not set here' : 'In force: the default for all workers';
+}
+
+/**
+ * The same for the maximum of the slots, the one value the worker reports: the number it applies.
+ * `hidden` is for a person who is not shown the defaults, so that the source may be either.
+ */
+export function unsetSlotsHint(worker: ReadWorker, hidden: boolean): string {
+  const now = `In force: ${slotCount(worker.slots)}`;
+  if (!worker.follows_settings) {
+    return `${now}, from worker.yaml`;
+  }
+  if (worker.settings_current === false) {
+    return `${now}, until the worker applies the latest settings`;
+  }
+  if (!applies(worker, 'slots')) {
+    return `${now}, as before the value the worker refused`;
+  }
+  return hidden
+    ? `${now}, from the defaults for all workers or worker.yaml`
+    : `${now}, from worker.yaml`;
 }
 
 /** The keys to set, and with `undefined` those to put back to the default. */

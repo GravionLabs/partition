@@ -33,6 +33,7 @@ import {
   readable,
   refusedKey,
   unsetHint,
+  unsetSlotsHint,
   type WorkerDraft,
   workerDraft,
   type WorkerKey,
@@ -323,6 +324,9 @@ export class WorkerSettings {
       return heldHint(readable(key, this.own()), 'own value of the worker', applied);
     }
     const defaults = this.defaults();
+    if (worker && key === 'slots' && defaults?.slots === undefined) {
+      return unsetSlotsHint(worker, defaults === undefined);
+    }
     if (defaults === undefined) {
       return hiddenDefaultHint(worker, applies(worker, key));
     }
@@ -335,8 +339,15 @@ export class WorkerSettings {
 
   private applied(key: WorkerKey): string[] {
     const worker = this.worker();
-    if (!worker?.follows_settings) {
+    if (!worker) {
       return [];
+    }
+    const set = this.own()[key] ?? this.defaults()?.[key];
+    if (!worker.follows_settings) {
+      // Beside a number that is set and does not count.
+      return key === 'slots' && set !== undefined
+        ? [`In force: ${slotCount(worker.slots)}, from worker.yaml`]
+        : [];
     }
     const refused = worker.refused_settings?.find((r) => r.key === key);
     // A refusal is of the revision the worker registered, which may no longer be the one that holds.
@@ -349,7 +360,6 @@ export class WorkerSettings {
           : `The worker refused it: ${refused.reason}. It keeps the value before.`,
       );
     }
-    const set = this.own()[key] ?? this.defaults()?.[key];
     // The state says the slots a worker applies; of the other keys only whether it is current.
     if (key === 'slots') {
       if (set !== undefined && set !== worker.slots) {

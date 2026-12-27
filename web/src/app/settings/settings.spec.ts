@@ -2990,11 +2990,50 @@ describe('the settings of the workers', () => {
     await start(mac, { follows_settings: false });
 
     expect(text(row('Maximum of the slots'))).toContain('Set, but not in force: 3');
+    expect(text(row('Maximum of the slots'))).toContain('In force: 2 slots, from worker.yaml');
     expect(text(row('Time limit'))).toContain(
       'Set, but not in force: 1h, from the defaults for all workers',
     );
     expect(text(row('Grace time'))).toContain('In force: what its worker.yaml says');
     expect(text(main())).not.toMatch(/In force: (3|1h)/);
+  });
+
+  it.each<[string, string[], Partial<ReadWorker>, string]>([
+    ['from its file', ['admin'], {}, 'In force: 2 slots, from worker.yaml'],
+    [
+      'of a worker that does not follow settings',
+      ['operator'],
+      { follows_settings: false },
+      'In force: 2 slots, from worker.yaml',
+    ],
+    [
+      'of earlier settings',
+      ['admin'],
+      { settings_current: false },
+      'In force: 2 slots, until the worker applies the latest settings',
+    ],
+    [
+      'to an operator, who is not shown the defaults',
+      ['operator'],
+      {},
+      'In force: 2 slots, from the defaults for all workers or worker.yaml',
+    ],
+    [
+      'to an operator, after a refused default',
+      ['operator'],
+      { refused_settings: [{ key: 'slots', reason: 'above max_slots of worker.yaml' }] },
+      'In force: 2 slots, as before the value the worker refused',
+    ],
+  ])('names the slots in force where none are set: %s', async (_, roles, more, hint) => {
+    dispatcher.me = { user: 'alice', roles };
+    dispatcher.settings = [
+      ...(roles.includes('admin') ? [setting('worker_defaults', { time_limit: '1h' })] : []),
+      setting('worker', { grace: '5m' }),
+    ];
+    await start(mac, { slots: 2, ...more });
+
+    expect(input('slots').value).toBe('');
+    expect(text(row('Maximum of the slots'))).toContain(`${hint}.`);
   });
 
   it('bounds the number of slots by that of the machine', async () => {
