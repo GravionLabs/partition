@@ -452,6 +452,8 @@ export interface ReadReportRates {
   faults_per_merged_item: number | null;
   cost_usd_per_merged_item: number | null;
   cost_per_merged_item_coverage: { known_sessions: number; sessions: number };
+  /** Null without a merged item. A dispatcher of an older version does not send it. */
+  conflicts_per_merged_item?: number | null;
 }
 
 /** The time merged items waited for one reason (docs/report.md). */

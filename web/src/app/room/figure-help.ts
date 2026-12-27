@@ -90,7 +90,8 @@ export const figureHelp = {
     section: 'median-wait-for-the-first-session',
   },
   'Handover rate': {
-    sentence: 'The share of the items in work that were handed over to a person.',
+    sentence:
+      'The share of the items in work that were handed over to a person, by rule or not.',
     section: 'handover-rate',
   },
   'Conflicts': {
@@ -110,7 +111,7 @@ export const figureHelp = {
     section: 'lease-losses',
   },
   'Time a base was red': {
-    sentence: 'How long the base branches of the repositories were seen red, added up.',
+    sentence: 'The longest time the base branch of one repository was seen red.',
     section: 'time-a-base-was-red',
   },
   'Flaky checks': {
