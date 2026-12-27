@@ -299,7 +299,7 @@ func TestAPullRequestRedAloneOnARedBaseWaitsForTheBase(t *testing.T) {
 	e.host.TrainRunning(true)
 	e.boarded(7, 12, headA)
 	e.settle()
-	e.host.BaseChecks(events.ConclusionFailure, "verify")
+	e.host.BaseChecks(events.ConclusionFailure, "go")
 	e.host.TrainRunning(false)
 	e.settle()
 	e.wantMerged()
@@ -307,7 +307,7 @@ func TestAPullRequestRedAloneOnARedBaseWaitsForTheBase(t *testing.T) {
 		t.Errorf("item 7 in %s for the failure of the base", step)
 	}
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'base_checks' = 'failure'
-		AND payload->'base_failed_checks' ? 'verify'`, flow.EventMergeRefused); n != 1 {
+		AND payload->'base_failed_checks' ? 'go'`, flow.EventMergeRefused); n != 1 {
 		t.Errorf("%d refusals that name the red base, want 1", n)
 	}
 }
