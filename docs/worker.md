@@ -17,7 +17,7 @@ partition worker --dispatcher https://server.lan:8443 --token-file worker.token 
 
 An admin can also add the worker in the [web app](web-app.md#add-and-remove-workers), which shows the token once with a `worker.yaml` to begin with.
 
-The token file must have mode 0600, or the worker refuses to start. The token is the only credential the worker sends to the dispatcher. The session pushes and opens the pull request with the machine's own `gh` login, which stays on the machine.
+The token file must have mode 0600, or the worker refuses to start. The token is the only credential the worker sends to the dispatcher. With a [session app](github-app.md#the-session-app), the worker and the session act on GitHub with [the token of the job](#the-token-of-the-job); without one, with the machine's own `gh` login, which stays on the machine.
 
 With `--logs-url`, `--logs-key-file` and `--logs-fingerprint` the worker also sends its log lines to the log viewer ([logs.md](logs.md#send-the-log-lines)). The lines of a job carry `repo`, `item`, `job`, `lease` and `role`, and every line `service` and `worker`, the name of the token. In the viewer, `item = '<owner/repo>#<n>'` finds everything about one item, the lines of the dispatcher too.
 
@@ -171,6 +171,20 @@ The session provides:
 
 The agent itself has to follow the instructions and write its result as JSON to the file in `PARTITION_RESULT`; without it the session counts as failed.
 
+## The token of the job
+
+A job of a dispatcher with a [session app](github-app.md#the-session-app) carries a GitHub token for its one repository ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)). A job without a token runs with the logins of the machine, as everything else on this page says. For a job with one:
+
+- **Its own commands.** The `git` and `gh` commands of the worker for the job, such as the clone, the fetch and the [quota](#quota-of-the-login), log in with the token. The quota is then that of the session app.
+- **The files.** The token is in a directory of mode 0700 in the temporary directory of the worker (`$TMPDIR`), outside every clone and worktree, in files of mode 0600: `hosts.yml` for `gh`, and `token`, which the credential helper of `git` reads with every command. The session gets the directory as `GH_CONFIG_DIR`, so it does not have your `gh` settings and aliases. The directory goes when the session ends, also when it is stopped or its lease is lost. What a worker that died or crashed left goes when a worker of the same user starts.
+- **No other login.** `GH_TOKEN`, `GITHUB_TOKEN`, their `GH_ENTERPRISE_` forms, `SSH_AUTH_SOCK` and the askpass variables are not passed on, also when `inherit` names them. Credential helpers, extra HTTP headers and SSH keys that your git config names for GitHub are not used. Every HTTP, HTTPS and SSH URL of the host, not only of the repository of the job, is rewritten to HTTPS with the user of the token, so that neither `~/.netrc` nor a `url.<…>.insteadOf` of yours to a URL with a login applies. So is a URL that names a login your `~/.netrc` has for the host when the job starts. The host is matched in lower case, as `GH_HOST` spells it and as `GitHub.com`; a URL with another spelling, such as `GITHUB.COM`, is not rewritten, and your `~/.netrc` applies to it. Two entries there still apply: one for the login `x-access-token`, the user of the token, and one with a password but no login, which git uses for a URL that names any other user. A rewrite under an `includeIf` that holds only inside a clone and names more of the path than the host is not seen. The rewrites are in a file that stands for the system config of git and includes it. SSH is off for the job, for every host. A token that GitHub refuses fails the command: nothing else is tried. A job whose clone has a user or password in the URL of `origin` fails before the fetch.
+- **A new token.** From 15 minutes before the token ends, the worker asks the dispatcher for a [new one](protocol.md#token) every few seconds until it has it, for as long as it has the lease, and replaces the files. The running session reads the new one with its next command.
+- **Outage of the dispatcher.** The session goes on. Once the token has ended, a `git` command that needs a login, such as a push, waits for the next token; `gh` fails until then.
+- **The pull request** has the session app as its author, so its description names the user of partition its item belongs to, as ``Partition user: `<name>` ``. The session is told to write the line, and the worker adds it when it is missing after a session that succeeded. A failure to add it is logged.
+- **Nothing sent or logged.** The worker replaces the tokens of the job with `[redacted]` in the result, the events and the course of the session.
+
+The session runs under the account of the worker, so a session that sets out to can still find the logins of that account: the token replaces the logins, and the [worker account](adr/0015-sessions-run-under-an-account-of-their-own.md#on-the-machine) is what fences them.
+
 ## Environment of a session
 
 A session takes over a named list of variables from the environment of the worker. Every other one is held back. The default:
@@ -192,7 +206,7 @@ inherit: [CARGO_HOME, JAVA_HOME, DOCKER_HOST]
 ```
 
 - Variables of a toolchain that is not at its usual place, such as `CARGO_HOME`, `JAVA_HOME` or `DOCKER_HOST`, are not in the default. Name them, else a build in a session does not find the toolchain.
-- A login of `gh` or of `claude` that exists only as a variable (`GH_TOKEN`, `GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`) is held back too. A session then needs a login stored on the machine, or the name in `inherit`. The worker's own calls of `git` and `gh` keep the whole environment, so the clone works and only the session fails.
+- A login of `gh` or of `claude` that exists only as a variable (`GH_TOKEN`, `GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`) is held back too. A session then needs a login stored on the machine, or the name in `inherit`. The worker's own calls of `git` and `gh` keep the whole environment, so the clone works and only the session fails. A job with [a token](#the-token-of-the-job) needs none of these logins of `gh`.
 - A list may not name `PARTITION_DATABASE_URL` or `PARTITION_SERVICE`: no session gets them. An entry is the name of a variable, without a value or a pattern.
 - `inherit: all` hands a session the whole environment except those two, as before this key, and the worker warns at its start. It is kept for one release.
 
