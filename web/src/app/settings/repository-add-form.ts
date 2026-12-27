@@ -6,13 +6,14 @@ import {
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
-import { HxButton, HxDialog, HxField, HxInput, HxListbox } from '@gravionlabs/helix-ui';
+import { HxButton, HxDialog, HxField, HxForm, HxInput, HxListbox } from '@gravionlabs/helix-ui';
 import { Api } from '../data/api';
 import type { ReadReachable } from '../data/read';
 import { Additions, type Chosen } from './additions';
 import { validName } from './repository';
-import { formStyles, injectInvalidFocus } from './setting-form';
+import { formStyles, injectInvalidFocus, recheck } from './setting-form';
 import { saveWithin } from './setting-save';
 import type { FieldErrors } from './values';
 
@@ -32,7 +33,7 @@ export const notListed: Record<string, string> = {
  */
 @Component({
   selector: 'app-repository-add-form',
-  imports: [HxButton, HxDialog, HxField, HxInput, HxListbox],
+  imports: [HxButton, HxDialog, HxField, HxForm, HxInput, HxListbox],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     formStyles,
@@ -124,7 +125,13 @@ export const notListed: Record<string, string> = {
     } @else {
       <p role="status">Reading the repositories the GitHub App can reach …</p>
     }
-    <form aria-label="Add repositories" novalidate (submit)="$event.preventDefault(); submit()">
+    <form
+      hxForm
+      aria-label="Add repositories"
+      novalidate
+      (focusout)="leave()"
+      (submit)="$event.preventDefault(); submit()"
+    >
       <hx-field
         label="Name"
         hint="owner/name, for one that is not listed"
@@ -202,7 +209,15 @@ export const notListed: Record<string, string> = {
         </ul>
       }
       <div hxDialogFooter>
-        <button hx-button variant="text" severity="secondary" type="button" (click)="question.set(null)">Cancel</button>
+        <button
+          hx-button
+          variant="text"
+          severity="secondary"
+          type="button"
+          (click)="question.set(null)"
+        >
+          Cancel
+        </button>
         <button hx-button type="button" (click)="confirm()">Add</button>
       </div>
     </hx-dialog>
@@ -229,6 +244,8 @@ export class RepositoryAddForm {
   private readonly focusInvalid = injectInvalidFocus();
   private gone = false;
   private reading = 0;
+
+  private readonly hxForm = viewChild.required(HxForm);
 
   /** Whether something is typed that was not sent. */
   readonly dirty = computed(
@@ -376,6 +393,18 @@ export class RepositoryAddForm {
     if (this.additions.running() || (this.typed().trim() && !this.chooseTyped())) {
       return;
     }
+    const { chosen, user, errors } = this.check();
+    this.show(errors);
+    if (!Object.keys(errors).length) {
+      this.question.set({ chosen, user });
+    }
+  }
+
+  protected leave(): void {
+    recheck(this.hxForm().submitted(), this.check().errors, this.errors);
+  }
+
+  private check() {
     // One that partition got meanwhile is not sent.
     const chosen = this.picked()
       .filter((c) => !this.has(c.repo))
@@ -393,10 +422,7 @@ export class RepositoryAddForm {
     if (!user) {
       errors['user'] = 'Write the user whose workers take the jobs.';
     }
-    this.show(errors);
-    if (!Object.keys(errors).length) {
-      this.question.set({ chosen, user });
-    }
+    return { chosen, user, errors };
   }
 
   protected async confirm(): Promise<void> {
@@ -407,6 +433,7 @@ export class RepositoryAddForm {
     this.question.set(null);
     this.picked.set([]);
     this.touched.set(false);
+    this.hxForm().reset();
     await this.additions.add(question.chosen, question.user);
     // Those that were refused stay chosen, to be sent again.
     const left = this.additions.outcomes().filter((a) => a.state !== 'added');

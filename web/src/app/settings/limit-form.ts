@@ -11,12 +11,13 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { HxButton, HxDialog, HxField, HxInput } from '@gravionlabs/helix-ui';
+import { HxButton, HxDialog, HxField, HxForm, HxInput, HxInputNumber } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadWorker } from '../data/read';
 import { exact } from '../room/time';
-import { injectInvalidFocus, rowStyles } from './setting-form';
+import { numberOf, textOf } from './controls';
+import { injectInvalidFocus, recheck, rowStyles } from './setting-form';
 import { Sends, saveWithin } from './setting-save';
 import { slotCount } from './slots';
 import type { FieldErrors } from './values';
@@ -42,7 +43,7 @@ const describeLimit = (slots: number, until?: string) =>
 /** Sets and removes the limit by hand of one worker. */
 @Component({
   selector: 'app-limit-form',
-  imports: [HxButton, HxDialog, HxField, HxInput],
+  imports: [HxButton, HxDialog, HxField, HxForm, HxInput, HxInputNumber],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
@@ -64,6 +65,8 @@ const describeLimit = (slots: number, until?: string) =>
   ],
   template: `
     <form
+      hxForm
+      (focusout)="leave()"
       [attr.aria-label]="'Limit of ' + title()"
       novalidate
       (submit)="$event.preventDefault(); submit()"
@@ -73,18 +76,19 @@ const describeLimit = (slots: number, until?: string) =>
         [hint]="'A whole number from 0 to ' + worker().slots"
         [error]="errors()['slots']"
       >
-        <input
-          hx-input
+        <hx-input-number
           name="slots"
-          inputmode="numeric"
-          autocomplete="off"
-          [value]="slots()"
-          (input)="slots.set($any($event.target).value); errors.set({})"
+          [min]="0"
+          [max]="worker().slots"
+          [maxFractionDigits]="0"
+          [useGrouping]="false"
+          [value]="number(slots())"
+          (valueChange)="slots.set(text($event)); errors.set({})"
         />
       </hx-field>
       <hx-field
         label="Until"
-        hint="In the time of your browser; empty for a limit without an end"
+        [hint]="untilInForce() + '. In the time of your browser; empty for a limit without an end'"
         [error]="errors()['until']"
       >
         <input
@@ -126,7 +130,15 @@ const describeLimit = (slots: number, until?: string) =>
         </dl>
       }
       <div hxDialogFooter>
-        <button hx-button variant="text" severity="secondary" type="button" (click)="question.set(null)">Cancel</button>
+        <button
+          hx-button
+          variant="text"
+          severity="secondary"
+          type="button"
+          (click)="question.set(null)"
+        >
+          Cancel
+        </button>
         <button
           hx-button
           type="button"
@@ -184,7 +196,18 @@ export class LimitForm {
       : describeLimit(question.slots, question.until);
   }
 
-  protected submit(): void {
+  private readonly hxForm = viewChild.required(HxForm);
+  protected readonly number = numberOf;
+  protected readonly text = textOf;
+  protected readonly untilInForce = computed(() => {
+    if (!this.limited()) {
+      return 'In force: no limit by hand, the default';
+    }
+    const until = this.worker().limit_until;
+    return `In force: ${until ? `until ${exact(Date.parse(until))}` : 'without an end'}, set by hand`;
+  });
+
+  private check() {
     const errors: FieldErrors = {};
     const slots = this.slots().trim();
     if (!/^\d{1,6}$/.test(slots)) {
@@ -196,6 +219,15 @@ export class LimitForm {
     if (this.untilInput().nativeElement.validity.badInput || Number.isNaN(end)) {
       errors['until'] = 'Write a whole date and time, or leave it empty.';
     }
+    return { errors, slots, end };
+  }
+
+  protected leave(): void {
+    recheck(this.hxForm().submitted(), this.check().errors, this.errors);
+  }
+
+  protected submit(): void {
+    const { errors, slots, end } = this.check();
     this.errors.set(errors);
     if (Object.keys(errors).length) {
       this.focusInvalid();
@@ -241,6 +273,7 @@ export class LimitForm {
         if (!this.gone) {
           this.slots.set('');
           this.until.set('');
+          this.hxForm().reset();
         }
         this.say(
           key,

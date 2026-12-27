@@ -8,7 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { HxButton, HxField, HxSelect } from '@gravionlabs/helix-ui';
+import { HxButton, HxField, HxForm, HxSelect } from '@gravionlabs/helix-ui';
 import type { ReadSetting, ReadWorker } from '../data/read';
 import { StateStore } from '../data/state.store';
 import { DocLink } from '../doc-link';
@@ -36,7 +36,7 @@ const fields: { field: TierField; label: string }[] = [
  */
 @Component({
   selector: 'app-worker-tiers',
-  imports: [DocLink, HxButton, HxField, HxSelect, SettingSave],
+  imports: [DocLink, HxButton, HxField, HxForm, HxSelect, SettingSave],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
@@ -48,7 +48,7 @@ const fields: { field: TierField; label: string }[] = [
       .choices {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--h-space-3);
+        gap: var(--h-space-4);
       }
       hx-field {
         max-width: 100%;
@@ -69,7 +69,12 @@ const fields: { field: TierField; label: string }[] = [
       <p class="applied">{{ line }}</p>
     }
     @if (rows().length) {
-      <form [attr.aria-label]="formName()" novalidate (submit)="$event.preventDefault(); submit()">
+      <form
+        hxForm
+        [attr.aria-label]="formName()"
+        novalidate
+        (submit)="$event.preventDefault(); submit()"
+      >
         @for (row of rows(); track row.harness + ' ' + row.tier) {
           <div class="choices">
             @for (f of fields; track f.field) {
@@ -89,7 +94,9 @@ const fields: { field: TierField; label: string }[] = [
                     (valueChange)="choose(row, f.field, $any($event) ?? '')"
                   />
                 } @else {
-                  <p>{{ own()?.[row.harness]?.[row.tier]?.[f.field] ?? 'Not set here' }}</p>
+                  <p>
+                    {{ own()?.[row.harness]?.[row.tier]?.[f.field] ?? 'Not set here' }}
+                  </p>
                 }
               </hx-field>
             }
@@ -108,7 +115,11 @@ const fields: { field: TierField; label: string }[] = [
       <p>
         {{ name() ? 'The worker names' : 'No worker names' }} no models, so the settings change
         neither model nor effort. See the
-        <app-doc-link name="docs/worker.md" section="model-and-effort" label="documentation of models" />.
+        <app-doc-link
+          name="docs/worker.md"
+          section="model-and-effort"
+          label="documentation of models"
+        />.
       </p>
     }
     <app-setting-save
@@ -174,30 +185,29 @@ export class WorkerTiers {
   /** Only what the worker offers; a value set before that it does not offer can only be left. */
   protected options(row: TierRow, field: TierField): { label: string; value: string }[] {
     const offered = field === 'model' ? row.models : row.efforts;
-    return [
-      { label: 'Default', value: '' },
-      ...offered.map((value) => ({ label: value, value })),
-    ];
+    return [{ label: 'Default', value: '' }, ...offered.map((value) => ({ label: value, value }))];
   }
 
   protected hint(row: TierRow, field: TierField): string {
     const own = this.own()?.[row.harness]?.[row.tier]?.[field];
     if (own) {
       const offered = (field === 'model' ? row.models : row.efforts).includes(own);
-      const set = this.name() ? `Own value: ${own}` : `Set for all workers: ${own}`;
+      const set = this.name()
+        ? `In force: ${own}, own value of the worker`
+        : `In force: ${own}, set for all workers`;
       return offered ? set : `${set}, which is not offered`;
     }
     if (!this.name()) {
-      return 'Not set: each worker takes its worker.yaml';
+      return 'In force: what each worker.yaml says, from worker.yaml';
     }
     const defaults = this.defaults();
     if (defaults === undefined) {
-      return 'Default';
+      return 'In force: the default for all workers';
     }
     const held = defaults?.tiers?.[row.harness]?.[row.tier]?.[field];
     return held
-      ? `Default: ${tierText({ [field]: held })}`
-      : 'Default: not set, so worker.yaml counts';
+      ? `In force: ${tierText({ [field]: held })}, from the defaults for all workers`
+      : 'In force: what its worker.yaml says, from worker.yaml';
   }
 
   protected choose(row: TierRow, field: TierField, value: string): void {

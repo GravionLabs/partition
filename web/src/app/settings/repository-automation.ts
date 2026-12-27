@@ -1,13 +1,24 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { HxField, HxInput } from '@gravionlabs/helix-ui';
+import { HxField, HxInput, HxInputNumber, HxSelect, HxTimePicker } from '@gravionlabs/helix-ui';
+import { TimePickerRole } from './time-picker-role';
+import { clockOf, numberOf, textOf, timeOf, zonesFor } from './controls';
 import { inForce } from './labels';
 import type { Repository } from './repository';
 import { groupStyles, type RepositoryForm, RepositorySwitch } from './repository-fields';
+import { inForceHint } from './repository-texts';
 
 /** The fields of Disturbances and of Planning and refinement. */
 @Component({
   selector: 'app-repository-automation',
-  imports: [HxField, HxInput, RepositorySwitch],
+  imports: [
+    HxField,
+    HxInput,
+    HxInputNumber,
+    HxSelect,
+    HxTimePicker,
+    TimePickerRole,
+    RepositorySwitch,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: groupStyles,
   template: `
@@ -25,7 +36,7 @@ import { groupStyles, type RepositoryForm, RepositorySwitch } from './repository
       @if (form().draft().plan_issues) {
         <hx-field
           label="Plan label"
-          hint="Empty is partition:plan"
+          [hint]="hints().planLabel + '. Empty is partition:plan'"
           [error]="form().errors()['plan_label']"
         >
           <input
@@ -41,7 +52,7 @@ import { groupStyles, type RepositoryForm, RepositorySwitch } from './repository
       @if (form().draft().refine_issues) {
         <hx-field
           label="Refine label"
-          hint="Empty is partition:refine"
+          [hint]="hints().refineLabel + '. Empty is partition:refine'"
           [error]="form().errors()['refine_label']"
         >
           <input
@@ -54,35 +65,44 @@ import { groupStyles, type RepositoryForm, RepositorySwitch } from './repository
         </hx-field>
         <hx-field
           label="Issues of a refine run"
-          hint="1 to 50; empty is 10"
+          [hint]="hints().limit + '. 1 to 50; empty is 10'"
           [error]="form().errors()['refine_limit']"
         >
-          <input
-            hx-input
-            type="number"
-            min="1"
-            max="50"
+          <hx-input-number
             name="refine_limit"
-            [value]="form().draft().refineLimit"
-            (input)="form().edit({ refineLimit: $any($event.target).value })"
+            [min]="1"
+            [max]="50"
+            [maxFractionDigits]="0"
+            [value]="number(form().draft().refineLimit)"
+            (valueChange)="form().edit({ refineLimit: text($event) })"
           />
         </hx-field>
         <hx-field
           label="Refine at"
-          hint="A time and a time zone, such as 07:00 Europe/Berlin; empty is none"
+          [hint]="hints().at + '. Empty is none'"
           [error]="form().errors()['refine_at']"
         >
-          <input
-            hx-input
+          <hx-time-picker
+            appTimePickerRole
             name="refine_at"
-            autocomplete="off"
-            [value]="form().draft().refineAt"
-            (input)="form().edit({ refineAt: $any($event.target).value })"
+            [value]="time(form().draft().refineTime)"
+            (valueChange)="form().edit({ refineTime: clock($event) })"
+          />
+        </hx-field>
+        <hx-field label="Time zone of the refine runs" hint="Counts with a time under Refine at">
+          <hx-select
+            filter
+            inputId="refine-zone"
+            optionLabel="label"
+            optionValue="value"
+            [options]="zones()"
+            [value]="form().draft().refineZone"
+            (valueChange)="form().edit({ refineZone: $any($event) })"
           />
         </hx-field>
         <hx-field
           label="Labels a refine release takes off"
-          hint="Separated by commas, such as needs-refinement; empty is none"
+          [hint]="hints().clears + '. Separated by commas, such as needs-refinement; empty is none'"
           [error]="form().errors()['refine_clears']"
         >
           <input
@@ -96,9 +116,6 @@ import { groupStyles, type RepositoryForm, RepositorySwitch } from './repository
         <app-repository-switch [form]="form()" name="refine_on_label" />
         <app-repository-switch [form]="form()" name="refine_proposals" />
       }
-      @if (labelsInForce(); as line) {
-        <p class="why">{{ line }}</p>
-      }
     }
   `,
 })
@@ -107,15 +124,22 @@ export class RepositoryAutomation {
   readonly form = input.required<RepositoryForm>();
   readonly value = input.required<Repository>();
 
-  protected readonly labelsInForce = computed(() => {
-    const { plan_issues, plan_label, refine_issues, refine_label, old_labels_ended } = this.value();
-    const lines: string[] = [];
-    if (plan_issues) {
-      lines.push(`Plan label: ${inForce(plan_label ?? 'partition:plan', old_labels_ended)}.`);
-    }
-    if (refine_issues) {
-      lines.push(`Refine label: ${refine_label ?? 'partition:refine'}.`);
-    }
-    return lines.length ? `In force: ${lines.join(' ')}` : '';
+  protected readonly number = numberOf;
+  protected readonly text = textOf;
+  protected readonly time = timeOf;
+  protected readonly clock = clockOf;
+  protected readonly zones = zonesFor(() => this.form().draft().refineZone);
+  protected readonly hints = computed(() => {
+    const v = this.value();
+    return {
+      planLabel: inForceHint(
+        v.plan_label && inForce(v.plan_label, v.old_labels_ended),
+        inForce('partition:plan', v.old_labels_ended),
+      ),
+      refineLabel: inForceHint(v.refine_label, 'partition:refine'),
+      limit: inForceHint(v.refine_limit, '10'),
+      at: inForceHint(v.refine_at, 'none'),
+      clears: inForceHint(v.refine_clears?.join(', '), 'none'),
+    };
   });
 }
