@@ -2,7 +2,8 @@ package worker
 
 // The variables a session takes over from the environment of the worker
 // (docs/worker.md). The git and gh calls of the worker itself keep the whole
-// environment (exec.go).
+// environment (exec.go). For a job with a token, both lose the logins in it
+// (sessiontoken.go).
 
 import (
 	"errors"

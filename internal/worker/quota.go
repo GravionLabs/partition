@@ -16,12 +16,12 @@ type quotaUse struct {
 	Reset int64 `json:"reset"`
 }
 
-// watchQuota reads the quota of the login now and then every interval, never
-// two readings at a time, and adds each to the events of the session. The
-// returned function ends the readings; with last it reads once more. The call
-// uses no quota.
-func (w *Worker) watchQuota(log *slog.Logger, events *eventLog) (stop func(last bool)) {
-	ctx, cancel := context.WithCancel(context.Background())
+// watchQuota reads the quota of the login of a job, that of its token when
+// under has one, now and then every interval, never two readings at a time, and
+// adds each to the events of the session. The returned function ends the
+// readings; with last it reads once more. The call uses no quota.
+func (w *Worker) watchQuota(under context.Context, log *slog.Logger, events *eventLog) (stop func(last bool)) {
+	ctx, cancel := context.WithCancel(under)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -40,7 +40,7 @@ func (w *Worker) watchQuota(log *slog.Logger, events *eventLog) (stop func(last 
 		cancel()
 		<-done
 		if last {
-			w.readQuota(context.Background(), log, events)
+			w.readQuota(under, log, events)
 		}
 	}
 }
