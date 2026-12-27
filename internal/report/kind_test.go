@@ -44,7 +44,7 @@ func TestTheReportCountsTasksByKindAndOutcome(t *testing.T) {
 	}
 	var out bytes.Buffer
 	w.must(r.Markdown(&out))
-	if !strings.Contains(out.String(), "| answer | 4 | $3.00 and 1 unknown | 1 | 0 | 1 | 1 | 1 | 1 |") {
+	if !strings.Contains(out.String(), "| acceptance | 4 | $3.00 and 1 unknown | 1 | 0 | 1 | 1 | 1 | 1 |") {
 		t.Errorf("markdown:\n%s", out.String())
 	}
 }
