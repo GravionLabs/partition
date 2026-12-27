@@ -367,6 +367,7 @@ const elsewhere = [
   ...['plan.requested', 'refine.labeled', 'refine.commented', 'check.flaky'],
   ...['base.red', 'base.green', 'base.repair'],
   ...['red_repair.released', 'red_repair.withdrawn', 'red_repair.stopped'],
+  ...['train.created', 'train.passed', 'train.failed', 'train.merged'],
   ...['release.conflicting', 'release.clean', 'defect.reported', 'defect.withdrawn'],
   ...['issue.released', 'issue.release_marked', 'issue.release_ended'],
   // Of a release or a task, which are items of their own.
