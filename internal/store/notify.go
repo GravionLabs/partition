@@ -179,8 +179,7 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 						WHERE j.kind = $4 AND j.state = 'available' AND j.args->>'user' = wu.name
 							AND `+jobItemKind+` = 'issue'
 							AND `+repoGranted("w.user_id")+` AND `+needsMet("w.tags")+`
-							AND j.args->'session'->>'harness' IN
-								(SELECT h->>'harness' FROM jsonb_array_elements(w.harnesses) h)
+							AND `+harnessRegistered("w.harnesses")+`
 					) c ORDER BY rank, id LIMIT 1
 				) i
 				WHERE w.revoked_at IS NULL AND w.last_seen < $3

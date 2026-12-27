@@ -160,6 +160,14 @@ func (r *Reactor) withStoredPrompts(ctx context.Context, tx store.Tx, policy flo
 	return policy, nil
 }
 
+// sessionOf is the session a job of a flow asks a worker for.
+func sessionOf(job flow.Job) protocol.Session {
+	return protocol.Session{
+		Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
+		Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema, NoTools: job.NoTools,
+	}
+}
+
 // decide calls the flow, checks its decision and stores it in tx: the item's
 // step, state and sessions, the jobs, the flow's events and the actions.
 func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy flow.Policy, item *store.Item, ev *store.Event) error {
@@ -247,10 +255,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			Paths:         accepted.Paths,
 			Cause:         ev.Position,
 			PromptVersion: job.PromptVersion,
-			Session: protocol.Session{
-				Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
-				Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema,
-			},
+			Session:       sessionOf(job),
 		})
 		if err != nil {
 			return err

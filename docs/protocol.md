@@ -50,6 +50,8 @@ The worker announces its name, its tags, its harnesses with their accounts, its 
 }
 ```
 
+A harness may say `"no_tools": true`: the worker runs a [session without tools](worker.md#a-session-without-tools) with it. A job that asks for one is given only to a harness that says so. A worker that does not know the field sends none, so it gets no such job; a dispatcher that does not know it ignores it.
+
 `version` is optional: the version of the worker's binary, 1 to 64 characters without control characters; another one is an invalid message. A worker that sends none is shown as unknown. A dispatcher that does not know the field ignores it ([order of an update](updating.md#update)).
 
 The answer names the user and the worker the token belongs to:
@@ -223,6 +225,9 @@ or one job with its lease:
 | `base` | the branch the work is meant for |
 | `tier`, `harness`, `model` | which agent runs the session; `model` is optional |
 | `result_schema` | the name of the expected result shape |
+| `no_tools` | optional: asks for a [session without tools](worker.md#a-session-without-tools), with `max_cost_usd`, the most it may spend (above 0, at most 1000), and `time_limit_seconds`, the longest it may run (1 to 86400); both are required in it |
+
+A job with `no_tools` carries no `github_token`, and [`token`](#token) answers the holder of its lease with status 404. Its `ref` and `base` name nothing the worker checks out. Its result is sent as that of any other job, with a fixed `summary` of the worker when it succeeded.
 
 `job.github_token` is there when the dispatcher has a [session app](github-app.md#the-session-app): a GitHub token of that app for `session.repo` alone, with what `session.role` needs, and `expires_at`, when it ends. A worker that does not know the field ignores it. When GitHub gives no token, the job is not handed out and stays in the queue.
 
@@ -272,7 +277,7 @@ Without the lease, with a lost one or for another job than that of the lease the
 { "protocol_version": 1, "status": "lease_lost" }
 ```
 
-A dispatcher without a session app answers a holder of the lease with status 404, and one that got no token from GitHub with status 503; both are `{"error":"<message>"}`. A dispatcher of an earlier version does not have the route.
+A dispatcher without a session app answers a holder of the lease with status 404, as does any dispatcher for a job with `no_tools`, and one that got no token from GitHub with status 503; both are `{"error":"<message>"}`. A dispatcher of an earlier version does not have the route.
 
 ## events
 

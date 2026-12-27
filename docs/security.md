@@ -85,7 +85,7 @@ A worker takes its jobs from the dispatcher and runs them on the machine of a pe
 
 ## Session
 
-A session is a coding agent that reads the text of issues, code and logs, and runs commands.
+A session is a coding agent that reads the text of issues, code and logs, and runs commands. A [session without tools](#session-without-tools) runs none.
 
 ### Enforced
 
@@ -105,6 +105,25 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 - **The shared clone**: hooks of a repository do not run in a session, nor the programs its config names, but a session can switch them on for itself, and a session that runs at the same time can still write a program into the config, and in a push into a repository on this machine, the clone included (`git push .`), every program the config of the receiving repository names can run, those an earlier session left there included, such as a hook of its `core.hooksPath` or `hook.<name>.command`, `core.alternateRefsCommand`, `core.fsmonitor` or a filter ([what a session runs of the clone](worker.md#what-a-session-runs-of-the-clone)). Files, such as those of another worktree, stay writable.
 - A process that drops the [session mark](worker.md#what-a-session-leaves-behind) from its environment and leaves the process group of its session is not stopped with it. Neither is a container the session started outside Compose or with a working directory outside its worktree, nor a process whose environment macOS does not show.
 - Text of others can instruct an agent. Some prompts, such as those of [planning](../internal/flow/prompts/plan.md) and [repair](../internal/flow/prompts/repair.md), tell the session that such text is data and no instruction; those of implement, review and fix do not. In either case it is a request to a model that nothing checks.
+
+## Session without tools
+
+A job can ask for a session into which the text of a stranger goes ([what it is](worker.md#a-session-without-tools)). The items above about sessions with tools do not describe it.
+
+### Enforced
+
+- It has no tool and no MCP server; the worker stops and fails one whose harness lists another. So it can run nothing, read no file and reach no host.
+- Nothing of the machine is in its context: no settings, `CLAUDE.md`, memory, skill, plugin or hook, no `args` of the worker, and no file a `@/path` of the prompt names. It runs in an empty directory.
+- It gets no GitHub token, and the dispatcher gives none for its lease.
+- It is given only to a worker that says it can run one.
+- The most it may spend and the longest it may run are given to the harness and the worker.
+
+### Not enforced
+
+- **Managed settings** that a machine enforces for all users stay on, their hooks and those of managed plugins included.
+- **The login of the harness** is that of the person, and Claude Code puts the e-mail address of that account into the context, with the platform, the shell, the directory and the date. The session can write them into its result.
+- **The text of the result** is that of a model that read the text of a stranger. The worker checks its shape only; who publishes a field of it has to check its value.
+- **The harness** is trusted to do what its options say. The variable that switches the `@/path` expansion off is not documented by Claude Code, which is why the prompt loses its `@` as well.
 
 ## Display
 
