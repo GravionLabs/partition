@@ -1,16 +1,28 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { HxField, HxInput, HxInputNumber, HxSelect, HxTimePicker } from '@gravionlabs/helix-ui';
+import { FormsModule } from '@angular/forms';
+import { alone, FieldError } from './field-error';
+import {
+  HxChipsInput,
+  HxField,
+  HxInput,
+  HxInputNumber,
+  HxSelect,
+  HxTimePicker,
+} from '@gravionlabs/helix-ui';
 import { TimePickerRole } from './time-picker-role';
 import { clockOf, numberOf, textOf, timeOf, zonesFor } from './controls';
 import { inForce } from './labels';
 import type { Repository } from './repository';
 import { groupStyles, type RepositoryForm, RepositorySwitch } from './repository-fields';
-import { inForceHint } from './repository-texts';
+import { inherited } from './repository-texts';
 
 /** The fields of Disturbances and of Planning and refinement. */
 @Component({
   selector: 'app-repository-automation',
   imports: [
+    FormsModule,
+    FieldError,
+    HxChipsInput,
     HxField,
     HxInput,
     HxInputNumber,
@@ -36,15 +48,18 @@ import { inForceHint } from './repository-texts';
       @if (form().draft().plan_issues) {
         <hx-field
           label="Plan label"
-          [hint]="hints().planLabel + '. Empty is partition:plan'"
+          [hint]="planHint()"
+          [inherited]="defaults().planLabel"
           [error]="form().errors()['plan_label']"
         >
           <input
             hx-input
             name="plan_label"
             autocomplete="off"
-            [value]="form().draft().planLabel"
-            (input)="form().edit({ planLabel: $any($event.target).value })"
+            [ngModel]="form().draft().planLabel"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['plan_label']"
+            (ngModelChange)="form().edit({ planLabel: $event })"
           />
         </hx-field>
       }
@@ -53,20 +68,23 @@ import { inForceHint } from './repository-texts';
       @if (form().draft().refine_issues) {
         <hx-field
           label="Refine label"
-          [hint]="hints().refineLabel + '. Empty is partition:refine'"
+          [inherited]="defaults().refineLabel"
           [error]="form().errors()['refine_label']"
         >
           <input
             hx-input
             name="refine_label"
             autocomplete="off"
-            [value]="form().draft().refineLabel"
-            (input)="form().edit({ refineLabel: $any($event.target).value })"
+            [ngModel]="form().draft().refineLabel"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['refine_label']"
+            (ngModelChange)="form().edit({ refineLabel: $event })"
           />
         </hx-field>
         <hx-field
           label="Issues of a refine run"
-          [hint]="hints().limit + '. 1 to 50; empty is 10'"
+          hint="1 to 50"
+          [inherited]="defaults().limit"
           [error]="form().errors()['refine_limit']"
         >
           <hx-input-number
@@ -74,20 +92,24 @@ import { inForceHint } from './repository-texts';
             [min]="1"
             [max]="50"
             [maxFractionDigits]="0"
-            [value]="number(form().draft().refineLimit)"
-            (valueChange)="form().edit({ refineLimit: text($event) })"
+            [ngModel]="number(form().draft().refineLimit)"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['refine_limit']"
+            (ngModelChange)="form().edit({ refineLimit: text($event) })"
           />
         </hx-field>
         <hx-field
           label="Refine at"
-          [hint]="hints().at + '. Empty is none'"
+          [inherited]="defaults().at"
           [error]="form().errors()['refine_at']"
         >
           <hx-time-picker
             appTimePickerRole
             name="refine_at"
-            [value]="time(form().draft().refineTime)"
-            (valueChange)="form().edit({ refineTime: clock($event) })"
+            [ngModel]="time(form().draft().refineTime)"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['refine_at']"
+            (ngModelChange)="form().edit({ refineTime: clock($event) })"
           />
         </hx-field>
         <hx-field label="Time zone of the refine runs" hint="Counts with a time under Refine at">
@@ -103,15 +125,17 @@ import { inForceHint } from './repository-texts';
         </hx-field>
         <hx-field
           label="Labels a refine release takes off"
-          [hint]="hints().clears + '. Separated by commas, such as needs-refinement; empty is none'"
+          hint="Such as needs-refinement"
+          [inherited]="defaults().clears"
           [error]="form().errors()['refine_clears']"
         >
-          <input
-            hx-input
-            name="refine_clears"
-            autocomplete="off"
-            [value]="form().draft().refineClears"
-            (input)="form().edit({ refineClears: $any($event.target).value })"
+          <hx-chips-input
+            fluid
+            inputId="refine_clears"
+            [ngModel]="form().draft().refineClears"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['refine_clears']"
+            (ngModelChange)="form().edit({ refineClears: $event })"
           />
         </hx-field>
         <app-repository-switch [form]="form()" name="refine_on_label" />
@@ -130,17 +154,18 @@ export class RepositoryAutomation {
   protected readonly time = timeOf;
   protected readonly clock = clockOf;
   protected readonly zones = zonesFor(() => this.form().draft().refineZone);
-  protected readonly hints = computed(() => {
-    const v = this.value();
-    return {
-      planLabel: inForceHint(
-        v.plan_label && inForce(v.plan_label, v.old_labels_ended),
-        inForce('partition:plan', v.old_labels_ended),
-      ),
-      refineLabel: inForceHint(v.refine_label, 'partition:refine'),
-      limit: inForceHint(v.refine_limit, '10'),
-      at: inForceHint(v.refine_at, 'none'),
-      clears: inForceHint(v.refine_clears?.join(', '), 'none'),
-    };
+  protected readonly alone = alone;
+  /** An own plan label that also counts under an older name is said so. */
+  protected readonly planHint = computed(() => {
+    const { plan_label: own, old_labels_ended } = this.value();
+    const named = own && inForce(own, old_labels_ended);
+    return named && named !== own ? `Counts as ${named}` : undefined;
   });
+  protected readonly defaults = computed(() => ({
+    planLabel: inherited(inForce('partition:plan', this.value().old_labels_ended)),
+    refineLabel: inherited('partition:refine'),
+    limit: inherited(10),
+    at: inherited('none'),
+    clears: inherited('none'),
+  }));
 }
