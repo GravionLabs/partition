@@ -324,7 +324,7 @@ export class WorkerSettings {
     }
     const defaults = this.defaults();
     if (defaults === undefined) {
-      return hiddenDefaultHint(worker, key);
+      return hiddenDefaultHint(worker, applies(worker, key));
     }
     if (defaults?.[key] === undefined) {
       return unsetHint(worker);

@@ -3431,13 +3431,39 @@ describe('the models of the workers', () => {
     ]);
   });
 
-  it('does not call a model in force that the worker refused', async () => {
-    await start({ refused_settings: [{ key: 'tiers', reason: 'not in models' }] });
+  const refusal = (reason: string) => ({ key: 'tiers', reason });
+  const inForce = 'In force: effort high, from the defaults for all workers';
+
+  it('does not call an effort in force that the worker refused', async () => {
+    await start({
+      refused_settings: [refusal('claude, tier strong: args of worker.yaml name the effort')],
+    });
 
     expect(text(models())).toContain(
       'Set, but not in force: effort high, from the defaults for all workers',
     );
-    expect(text(models())).not.toContain('In force: effort high');
+    expect(text(models())).not.toContain(inForce);
+  });
+
+  it('calls a value in force beside a refusal of another tier, harness or field', async () => {
+    await start({
+      refused_settings: [
+        refusal('codex, tier strong: worker.yaml has no such harness'),
+        refusal('claude, tier standard: args of worker.yaml name the effort'),
+        refusal('claude, tier strong: the model is not in models of worker.yaml'),
+      ],
+    });
+
+    expect(text(models())).toContain(inForce);
+    expect(text(models())).not.toContain('Set, but not in force');
+  });
+
+  it('says only that it is set when the worker may have left a refusal out', async () => {
+    const other = refusal('codex, tier strong: worker.yaml has no such harness');
+    await start({ refused_settings: Array.from({ length: 16 }, () => other) });
+
+    expect(text(models())).toContain('Set: effort high, from the defaults for all workers');
+    expect(text(models())).not.toContain(inForce);
   });
 
   it('says why the worker refused one', async () => {

@@ -24,7 +24,7 @@ import {
   tierText,
 } from './tier-values';
 import {
-  applies,
+  appliesTier,
   changed,
   heldHint,
   hiddenDefaultHint,
@@ -206,14 +206,14 @@ export class WorkerTiers {
         : 'In force: what each worker.yaml says, from worker.yaml';
     }
     const worker = this.worker();
-    const applied = (value: string) =>
-      offered.includes(value) || !worker ? applies(worker, 'tiers') : false;
+    const tier = appliesTier(worker, row.harness, row.tier, field);
+    const applied = (value: string) => (offered.includes(value) || !worker ? tier : false);
     if (own) {
       return `${heldHint(own, 'own value of the worker', applied(own))}${left(own)}`;
     }
     const defaults = this.defaults();
     if (defaults === undefined) {
-      return hiddenDefaultHint(worker, 'tiers');
+      return hiddenDefaultHint(worker, tier);
     }
     const held = defaults?.tiers?.[row.harness]?.[row.tier]?.[field];
     return held
