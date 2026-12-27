@@ -283,17 +283,17 @@ export class WorkerSettings {
 
   protected readonly rows = computed<Row[]>(() =>
     workerKeys.map(({ key, label, help }) => {
-        const set = this.own()[key] !== undefined;
-        return {
-          key,
-          label,
-          help,
-          set,
-          hint: this.hint(key, set),
-          inherited: inheritedOf(key, this.name(), this.defaults()),
-          applied: this.applied(key),
-        };
-      }),
+      const set = this.own()[key] !== undefined;
+      return {
+        key,
+        label,
+        help,
+        set,
+        hint: this.hint(key, set),
+        inherited: inheritedOf(key, this.name(), this.defaults()),
+        applied: this.applied(key),
+      };
+    }),
   );
 
   /** What is set or else in force, and where it comes from. */
