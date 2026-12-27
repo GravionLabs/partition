@@ -13,7 +13,7 @@ This guide takes you from nothing to a running dispatcher on `server` with one w
 
 Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher; [pinax](https://github.com/GravionLabs/pinax) keeps a local read copy of GitHub issues ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
 
-Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26 or newer; a binary built without the web app says on its start page that the app is missing):
+Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26.12 or newer, which an older Go downloads; a binary built without the web app says on its start page that the app is missing):
 
 ```sh
 go build -o partition ./cmd/partition

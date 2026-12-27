@@ -1,6 +1,7 @@
 {
   "everything": [
     {"paths": ["go.mod", "go.sum"], "why": "the Go version and the dependencies of every package"},
+    {"paths": ["tools/go.mod", "tools/go.sum"], "why": "the version of govulncheck of the gate"},
     {"paths": ["web/.nvmrc"], "why": "the Node.js version the web app is built with"},
     {"paths": [".github/workflows/"], "why": "what CI runs and when"},
     {"paths": ["scripts/verify.sh", ".agents/config.json"], "why": "the gate and its name"},
