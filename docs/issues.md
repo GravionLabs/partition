@@ -66,7 +66,7 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 | Closing keyword | in the body of a pull request: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, then `#<n>`, with or without a colon | `Closes #7` | the pull request [delivers](github-app.md#events) the item `#<n>`; the first one counts, also in a code fence; none counts from the branch `agent/task-<n>` of a [task](flow.md#tasks) |
 | Branch name | `<type>/<n>-<slug>`, of a pull request without a closing keyword | `feat/7-export` | as the closing keyword |
 
-partition reads no other line. `Tier:` is text for the session, which reads the whole issue; the parent of an issue is the sub-issue relation of GitHub, not a line.
+partition reads no other line. `Tier:` is text for the session, which reads the whole issue, and so is `Design:`, which says where the new code belongs and which boundary holds: the prompts of [planning](flow.md#planning-an-issue) and [refining](flow.md#refining-an-issue) ask for it in an issue that adds more than a few lines, and a review judges the [design of the change](flow.md#design-of-a-change); the parent of an issue is the sub-issue relation of GitHub, not a line.
 
 ### Why the tests belong into `Touches:`
 
