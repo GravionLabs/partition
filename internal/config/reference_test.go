@@ -97,20 +97,19 @@ func keyDefaults() map[string]string {
 		return "`" + v.(string) + "`"
 	}
 	policy := flow.DefaultPolicy("", "")
-	task := flow.DefaultTaskPolicy("", "", flow.KindAnswer)
+	task := flow.DefaultTaskPolicy("", "", flow.KindAcceptance)
 	defaults := map[string]string{
-		"request_timeout":  code(DefaultRequestTimeout),
-		"github.reconcile": code(DefaultReconcile),
-		"github.reader":    code(ReaderREST),
-		"repositories.<owner/repo>.release.faults": code(FaultsPropose),
-		"flows.<name>.version":                     "latest",
-		"flows.<name>.roles.<role>.prompt":         "of the flow",
-		"flows.<name>.roles.<role>.harness":        code(policy.Harness),
-		"flows.<name>.roles.<role>.model":          "of the tier",
-		"flows.<name>.merge_method":                code(policy.MergeMethod),
-		"flows.<name>.steps.<step>":                code("on"),
-		"tasks.<kind>.prompt":                      "built-in",
-		"tasks.<kind>.harness":                     code(task.Harness),
+		"request_timeout":                   code(DefaultRequestTimeout),
+		"github.reconcile":                  code(DefaultReconcile),
+		"github.reader":                     code(ReaderREST),
+		"flows.<name>.version":              "latest",
+		"flows.<name>.roles.<role>.prompt":  "of the flow",
+		"flows.<name>.roles.<role>.harness": code(policy.Harness),
+		"flows.<name>.roles.<role>.model":   "of the tier",
+		"flows.<name>.merge_method":         code(policy.MergeMethod),
+		"flows.<name>.steps.<step>":         code("on"),
+		"tasks.<kind>.prompt":               "built-in",
+		"tasks.<kind>.harness":              code(task.Harness),
 	}
 	defaults["web.prompt_editor_role"] = code(DefaultPromptEditorRole)
 	defaults["web.docs_url"] = code(DefaultDocsURL)

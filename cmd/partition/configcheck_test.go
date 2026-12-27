@@ -37,8 +37,8 @@ func TestDispatcherWarnsOfThePromptKeys(t *testing.T) {
 	if err := os.WriteFile(prompt, []byte("Own."), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d := startDispatcher(t, "tasks: {answer: {prompt: "+prompt+"}}\n")
+	d := startDispatcher(t, "tasks: {acceptance: {prompt: "+prompt+"}}\n")
 	d.serves(1)
-	d.says("level=WARN", "tasks.answer.prompt still works", "in the web app")
+	d.says("level=WARN", "tasks.acceptance.prompt still works", "in the web app")
 	d.stop()
 }

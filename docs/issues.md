@@ -72,7 +72,7 @@ partition reads no other line. `Design:` is text for the session, which reads th
 
 ### Why the tests belong into `Touches:`
 
-`Touches:` names the files the issue changes, and these include its tests, their data and the lists that change with the code, such as `scripts/changed-paths.json`; name their folders. In the repository of partition every test file of Go (`_test.go`), `web/src/testing/` and most lists are [protected paths](flow.md#protected-paths): a pull request that changes one the line does not cover is [handed over](handover.md#protected_path) to a person although the review approved it. A repository with [protected paths of its own](configuration.md#protected-paths) has the same for those. The line also keeps issues that change the same tests from starting together.
+`Touches:` names the files the issue changes, and these include its tests, their data and the lists that change with the code, such as `scripts/changed-paths.json`; name their folders. In a repository with [protected paths of its own](configuration.md#protected-paths), a pull request that changes one the line does not cover is [handed over](handover.md#protected_path) to a person although the review approved it, also when it is a test. In the repository of partition that holds for its [protected paths](flow.md#protected-paths) and for a test file that is removed or renamed. The line also keeps issues that change the same tests from starting together.
 
 `partition issue ready`, also with `--check`, hints at each path in backticks of a `Tests:` line that `Touches:` does not cover. A path there is a relative name without a space. It has a slash, such as `internal/export/`, or it is the name of a folder: the first folder of a path of `Touches:`, or one of `cmd`, `deploy`, `docs`, `internal`, `schema`, `scripts`, `site`, `test`, `testdata`, `tests` and `web`. A command, the name of a test, any other name without a slash or a sentence such as "the runs themselves" gives no hint. It is a hint and refuses nothing.
 
@@ -95,7 +95,8 @@ partition recognizes what it wrote, and what a person accepted, by HTML comments
 | `<!-- partition:breakdown feature=<owner>/<repo>#<n> fingerprint=<hash> -->` | body of an issue, by partition's app | a [sub-issue of a breakdown](flow.md#the-sub-issues-of-a-breakdown), so that none is written twice |
 | `<!-- partition:pattern through=<position> -->` | comment on a proposal | new figures of its [pattern](flow.md#patterns), written once |
 | `<!-- partition:measured -->` | comment on a proposal | its [figure before and after](flow.md#the-figure-after-the-change), written once |
-| `<!-- partition:fault release=<n> fault=<candidate>/<number> -->` | body of an issue or comment | a [fault of a release](github-app.md#faults-of-releases) |
+| `<!-- partition:fault release=<n> fault=<candidate>/<number> -->` | body of an issue or comment | a [fault of a release](github-app.md#faults-of-releases-and-repairs) |
+| `<!-- partition:fault item=<n> fault=<position>/<number> -->` | body of an issue or comment | a [fault a repair session reported](github-app.md#faults-of-releases-and-repairs) |
 | `<!-- partition:red-repair <phase> -->` | body of an issue, by partition's app | the issue of the [repair of a red base](flow.md#the-dispatcher-releases-the-repair), found again after a stop. A line of its code block starts with `>`, so none of the [lines](#lines) is read there |
 | `<!-- partition:flaky-check sha256=<hash> -->` | body of an issue and its comments | the one issue of a [flaky check](github-app.md#flaky-checks) |
 | `<!-- partition:dependency pull=<n> head=<commit> -->` | body of an issue and its comments | the issue of a red [dependency update](github-app.md#dependency-updates) and the news of a head |

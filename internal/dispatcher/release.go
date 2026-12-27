@@ -92,9 +92,9 @@ type ReleaseHost interface {
 	CloseMilestone(ctx context.Context, repo string, number int) error
 	// IssueText returns the title and body of an issue.
 	IssueText(ctx context.Context, repo string, number int) (title, body string, err error)
-	// FaultIssues returns the issues with the mark of a fault of the release
-	// that were updated since, and those of known that still exist.
-	FaultIssues(ctx context.Context, repo string, release int, since time.Time, known []int) ([]events.FaultIssue, error)
+	// FaultIssues returns the issues with the mark of a fault of the release or
+	// item of that were updated since, and those of known that still exist.
+	FaultIssues(ctx context.Context, repo string, of events.FaultMark, since time.Time, known []int) ([]events.FaultIssue, error)
 	// CreateFault creates the issue of a fault and returns its number.
 	CreateFault(ctx context.Context, repo string, issue events.NewProposal) (int, error)
 	// CommentFault comments on an issue, once per mark.

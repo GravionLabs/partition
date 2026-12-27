@@ -120,27 +120,12 @@ describe.each([
     expect(!!offer()).toBe(offered);
   });
 
-  const permission = (allowed: boolean) => ({
-    version: 1,
-    repo: 'acme/shop',
-    number: 42,
-    may_change: false,
-    body_sha256: 'abc',
-    allowed,
-    never: [],
-    merged: [],
-  });
-
   it.each([
-    ['workflow_files', undefined, true],
-    ['protected_path', undefined, true],
-    ['protected_path', permission(false), true],
-    ['protected_path', permission(true), false],
-    ['workflow_files', permission(true), false],
-    ['merge_failed', undefined, false],
-  ])('says for %s whether the item will be handed over again', async (code, allowed, said) => {
+    ['workflow_files', true],
+    ['protected_path', true],
+    ['merge_failed', false],
+  ])('says for %s whether the item will be handed over again', async (code, said) => {
     dispatcher.me = { user: 'alice', roles: ['operator'] };
-    dispatcher.allowed = allowed;
     dispatcher.snapshot = state(16, { items: [{ ...handedOver(), handover_code: code }] });
     await render(path);
 

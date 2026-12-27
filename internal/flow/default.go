@@ -510,10 +510,10 @@ type (
 		Verdict    string             `json:"verdict"`
 		Commit     string             `json:"commit"`
 		Findings   []protocol.Finding `json:"findings"`
-		// Evidence is raw, so no shape of it makes the result unreadable.
-		Evidence json.RawMessage `json:"evidence"`
-		// Reproduction is raw for the same reason.
+		// These are raw, so no shape of them makes the result unreadable.
+		Evidence     json.RawMessage `json:"evidence"`
 		Reproduction json.RawMessage `json:"reproduction"`
+		Faults       json.RawMessage `json:"faults"`
 	}
 )
 

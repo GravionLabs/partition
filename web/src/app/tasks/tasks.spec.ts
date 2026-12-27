@@ -78,7 +78,7 @@ const row = (number: number) =>
 
 const running = task(1, {
   step: "running",
-  kind: "answer",
+  kind: "plan",
   ended_at: undefined,
   requested_at: ago(40),
   lease: {
@@ -88,7 +88,7 @@ const running = task(1, {
     number: 1,
     user: "alice",
     worker: "mac",
-    role: "answer",
+    role: "plan",
     since: ago(40),
     expires_at: ago(-1),
   },
@@ -122,7 +122,7 @@ describe("Tasks", () => {
     await render(state(1, { tasks: [running, waiting] }));
 
     expect(numbers("Running and waiting")).toEqual([1, 2]);
-    expect(clean(row(1))).toContain("Task 1: answer");
+    expect(clean(row(1))).toContain("Task 1: plan");
     expect(clean(row(1))).toContain("Running");
     expect(clean(row(1))).toContain(
       "acme/shop · Worker alice / mac · Requested 40 d ago",

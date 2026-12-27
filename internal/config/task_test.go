@@ -9,7 +9,7 @@ import (
 )
 
 func TestFlowsCannotNameAFlowOfATask(t *testing.T) {
-	path := writeFile(t, strings.Replace(validFile, "flow: default", "flow: answer", 1))
+	path := writeFile(t, strings.Replace(validFile, "flow: default", "flow: acceptance", 1))
 	if _, err := LoadMoved(path, flow.Builtin()); err == nil || !strings.Contains(err.Error(), "is the flow of a task") {
 		t.Errorf("err = %v", err)
 	}
@@ -20,31 +20,31 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := f.TaskPolicy("gravionlabs/other", flow.KindAnswer)
+	p, err := f.TaskPolicy("gravionlabs/other", flow.KindAcceptance)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.User != "second" || p.Base != "main" || p.Budget != flow.DefaultTaskBudget || p.Tier != flow.DefaultTier ||
-		p.Harness != flow.DefaultHarness || p.Prompt(flow.KindAnswer) == "" {
+		p.Harness != flow.DefaultHarness || p.Prompt(flow.KindAcceptance) == "" {
 		t.Errorf("policy %+v", p)
 	}
-	if _, err := f.TaskPolicy("a/b", flow.KindAnswer); !errors.Is(err, flow.ErrRepoNotConfigured) {
+	if _, err := f.TaskPolicy("a/b", flow.KindAcceptance); !errors.Is(err, flow.ErrRepoNotConfigured) {
 		t.Errorf("unlisted: %v", err)
 	}
 
-	set := validFile + "tasks:\n  answer: {prompt: prompts/implement.md, tier: strong, harness: copilot, budget: 1}\n"
+	set := validFile + "tasks:\n  acceptance: {prompt: prompts/implement.md, tier: strong, harness: copilot, budget: 1}\n"
 	if f, err = LoadMoved(writeFile(t, set), flow.Builtin()); err != nil {
 		t.Fatal(err)
 	}
-	p, err = imported(t, f).TaskPolicy("GravionLabs/other", flow.KindAnswer)
-	if err != nil || p.Tier != "strong" || p.Harness != "copilot" || p.Budget != 1 || p.Prompt(flow.KindAnswer) != "Do {repo}#{item}." {
+	p, err = imported(t, f).TaskPolicy("GravionLabs/other", flow.KindAcceptance)
+	if err != nil || p.Tier != "strong" || p.Harness != "copilot" || p.Budget != 1 || p.Prompt(flow.KindAcceptance) != "Do {repo}#{item}." {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	for entry, want := range map[string]string{
-		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [acceptance answer breakdown candidate learn observe onboard plan project-review red-base refine refine-answers release-check sync]`,
-		"answer: {budget: 0}":                "tasks.answer.budget: 0 is not from 1",
-		"answer: {prompt: prompts/no.md}":    "tasks.answer.prompt: open",
-		"answer: {prompt: prompts/empty.md}": "tasks.answer.prompt:",
+		"nothing: {}":                            `tasks.nothing: there is no kind of task "nothing"; the kinds are [acceptance breakdown candidate learn observe onboard plan project-review red-base refine refine-answers release-check sync]`,
+		"acceptance: {budget: 0}":                "tasks.acceptance.budget: 0 is not from 1",
+		"acceptance: {prompt: prompts/no.md}":    "tasks.acceptance.prompt: open",
+		"acceptance: {prompt: prompts/empty.md}": "tasks.acceptance.prompt:",
 	} {
 		_, err := LoadMoved(writeFile(t, validFile+"tasks:\n  "+entry+"\n"), flow.Builtin())
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -106,7 +106,7 @@ func TestTheCostLimitsOfAnObservation(t *testing.T) {
 	for entry, want := range map[string]string{
 		"observe: {run_cost_usd: 0}":     "tasks.observe.run_cost_usd: is a positive amount",
 		"observe: {week_cost_usd: .inf}": "tasks.observe.week_cost_usd: is a positive amount",
-		"answer: {run_cost_usd: 1}":      "only the kinds observe, learn, project-review, breakdown and onboard",
+		"acceptance: {run_cost_usd: 1}":  "only the kinds observe, learn, project-review, breakdown and onboard",
 	} {
 		if _, err := load("tasks:\n  " + entry + "\n"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", entry, err, want)
@@ -198,8 +198,8 @@ func TestAnOnboardTaskOfARepositoryThatIsOffAndItsCostLimits(t *testing.T) {
 	if _, err := f.TaskPolicy(f.Repos[0].Repo, flow.KindOnboard); err != nil {
 		t.Errorf("onboard: %v", err)
 	}
-	if _, err := f.TaskPolicy(f.Repos[0].Repo, flow.KindAnswer); !errors.Is(err, flow.ErrRepoNotConfigured) {
-		t.Errorf("answer: %v", err)
+	if _, err := f.TaskPolicy(f.Repos[0].Repo, flow.KindAcceptance); !errors.Is(err, flow.ErrRepoNotConfigured) {
+		t.Errorf("acceptance: %v", err)
 	}
 }
 

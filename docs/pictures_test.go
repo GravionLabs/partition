@@ -103,7 +103,7 @@ func TestThePicturesOfTheDocumentsAreThoseOfTheWebsite(t *testing.T) {
 	taken := takenPictures(t)
 	paths := []string{"../README.md", "../site/src/components/ControlRoom.astro"}
 	for _, path := range filesBelow(t, ".") {
-		if strings.HasSuffix(path, ".md") && !strings.HasPrefix(path, "study-1") {
+		if strings.HasSuffix(path, ".md") {
 			paths = append(paths, path)
 		}
 	}
