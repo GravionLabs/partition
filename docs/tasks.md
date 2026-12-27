@@ -70,6 +70,17 @@ partition refine discard acme/website
 
 `refine start` begins a [refine run](flow.md#refine-runs) with the open PBIs and bugs that have the label `partition:refine`, or with the named issues, and prints what it took and what it left out, with the reason. It needs `PARTITION_DATABASE_URL` and your GitHub login (`GH_TOKEN` or `gh auth login`); the running dispatcher starts the tasks. `refine show` prints the open run with the state of each issue, and when the next run [starts by itself](flow.md#runs-that-start-by-themselves) or why none does; `partition task show` prints the result of one task. When all tasks have ended, the dispatcher writes the results and questions into one [collecting issue](github-app.md#the-collecting-issue), and `refine show` names it. Answer its questions in a comment there, in your own words; a session [works the answers in](flow.md#answers-in-the-collecting-issue) about 2 minutes after your last one. [Release](flow.md#releasing-the-issues-of-a-run) the issues there with a line `/release all` or `/release #12 #14`: the dispatcher writes each text into its issue and marks it as ready. Closing the collecting issue discards what is left. `refine discard` ends the run, so that a new one can start.
 
+### Break a Feature down
+
+```bash
+partition task start breakdown acme/website --issue 42
+partition task show 'acme/website#task-7'
+```
+
+A [`breakdown`](flow.md#breaking-a-feature-down) task reads an open Feature, its sub-issues and the code and proposes at most 10 issues, each with acceptance criteria, `Touches:`, `Tests:`, `Level:`, `Size:` (`S` or `M`) and blockers. A second session checks them; a fault goes back once, a fault after that fails the task. It writes nothing to GitHub: you read the proposals with `task show` and create the issues yourself.
+
+The command reads the Feature with your login, as `partition issue ready` does, and refuses an issue that is closed, a pull request or not a Feature. One breakdown runs per repository at a time. After a run that cost more than 25 USD, or while the runs of 7 days cost more than 100 USD in a repository, a start there needs `--allow-cost` ([settings](configuration.md#tasks)).
+
 ### Review a project
 
 ```sh

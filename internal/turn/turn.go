@@ -1,6 +1,7 @@
 // Package turn lets the heavy tests of deploy (the demo, the image, the
-// pictures) run one at a time on a machine. The turn is a lock of the kernel on
-// one file, so it is free again when its holder ends, also when it dies.
+// pictures) and the runs of the gate, scripts/verify.sh, run one at a time on a
+// machine, each in a turn of its own. A turn is a lock of the kernel on one
+// file, so it is free again when its holder ends, also when it dies.
 package turn
 
 import (
@@ -15,9 +16,16 @@ import (
 	"time"
 )
 
-// Path is the file the turn is a lock on: one for the machine, whatever user or
+// The two turns, as the messages of Take name them.
+const (
+	HeavyTest = "a heavy test of deploy"
+	Gate      = "the gate"
+)
+
+// Path is the file the turn of the heavy tests is a lock on: one for the machine, whatever user or
 // temporary directory a session has. PARTITION_TURN_FILE names another one, for
-// tests. screenshots.sh has the same default.
+// tests. screenshots.sh has the same default. The file of the turn of the gate
+// is another one, which verify.sh names.
 func Path() string {
 	if path := os.Getenv("PARTITION_TURN_FILE"); path != "" {
 		return path
@@ -54,11 +62,12 @@ const (
 	remind = 5 * time.Minute
 )
 
-// Take waits until file, opened from path, has the turn, and writes holder into
-// it for those who wait. While it waits it says on say for whom. When ctx ends
+// Take waits until file, opened from path, has the turn of of (HeavyTest or
+// Gate), and writes holder into it for those who wait. While it waits it says on
+// say which turn it waits for and who holds it. When ctx ends
 // first, the error names the holder. The turn lasts until file and every
 // descriptor that shares it are closed.
-func Take(ctx context.Context, file *os.File, path, holder string, say io.Writer) error {
+func Take(ctx context.Context, file *os.File, of, path, holder string, say io.Writer) error {
 	var said time.Time
 	for {
 		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
@@ -70,11 +79,11 @@ func Take(ctx context.Context, file *os.File, path, holder string, say io.Writer
 		}
 		if time.Since(said) >= remind {
 			said = time.Now()
-			fmt.Fprintf(say, "waiting for the turn of a heavy test of deploy (%s), held by %s\n", path, holderOf(path))
+			fmt.Fprintf(say, "waiting for the turn of %s (%s), held by %s\n", of, path, holderOf(path))
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("gave up waiting for the turn of a heavy test of deploy (%s), held by %s", path, holderOf(path))
+			return fmt.Errorf("gave up waiting for the turn of %s (%s), held by %s", of, path, holderOf(path))
 		case <-time.After(look):
 		}
 	}

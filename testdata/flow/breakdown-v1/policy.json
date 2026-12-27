@@ -1,0 +1,13 @@
+{
+ "base": "main",
+ "budget": 5,
+ "harness": "claude",
+ "prompts": {
+  "breakdown": "Break down {repo} as {item} on {base}. {input} {findings}",
+  "breakdown-check": "Check {repo} as {item}. {input} {findings}"
+ },
+ "strong_from": 4,
+ "strong_tier": "strong",
+ "tier": "standard",
+ "user": "owner"
+}
