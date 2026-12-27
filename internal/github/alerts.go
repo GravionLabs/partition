@@ -119,7 +119,7 @@ func alertsNamed(body string) []int {
 	return numbers
 }
 
-// ReportAlerts creates one issue for the alerts of r that no issue of an app
+// ReportAlerts creates one issue for the alerts of r that no issue of the app
 // names, unless such an issue is open. It returns what the issues it read name,
 // the new one among them. What GitHub holds is read before the write, so a
 // repeated call repeats nothing.
@@ -146,12 +146,19 @@ func (c *Client) ReportAlerts(ctx context.Context, repo string, r events.AlertRe
 	var named []events.NamedAlerts
 	told, seen, open := map[int]bool{}, map[int]bool{}, false
 	for _, i := range append(issues, later...) {
-		if seen[i.Number] || i.PullRequest != nil || i.User == nil || i.User.Type != events.AuthorBot {
+		if seen[i.Number] || i.PullRequest != nil {
 			continue
 		}
 		seen[i.Number] = true
 		numbers := alertsNamed(i.Body)
 		if numbers == nil {
+			continue
+		}
+		own, err := c.own(ctx, i.User, i.App)
+		if err != nil {
+			return nil, err
+		}
+		if !own {
 			continue
 		}
 		open = open || i.State == "open"

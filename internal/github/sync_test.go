@@ -46,7 +46,7 @@ func TestTheCommentOfAReleasePullRequestIsWrittenOnce(t *testing.T) {
 	if len(*written) != 1 || !strings.HasPrefix((*written)[0], "POST /issues/3/comments ") || !strings.Contains((*written)[0], "text") {
 		t.Errorf("%q", *written)
 	}
-	f.set("/issues/3/comments?per_page=100", []m{{"body": mark + "\ntext"}})
+	f.set("/issues/3/comments?per_page=100", []m{byApp(m{"body": mark + "\ntext", "user": m{"type": "Bot"}})})
 	if err := newAppClient(t, f).CommentRelease(context.Background(), repo, 3, mark, "text"); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestTheCommentOfAProposalIsWrittenOncePerMark(t *testing.T) {
 	if err := newAppClient(t, f).CommentProposal(context.Background(), repo, 3, mark, "figures"); err != nil {
 		t.Fatal(err)
 	}
-	f.set("/issues/3/comments?per_page=100", []m{{"body": mark + "\nfigures"}})
+	f.set("/issues/3/comments?per_page=100", []m{byApp(m{"body": mark + "\nfigures", "user": m{"type": "Bot"}})})
 	if err := newAppClient(t, f).CommentProposal(context.Background(), repo, 3, mark, "figures"); err != nil {
 		t.Fatal(err)
 	}

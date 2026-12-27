@@ -186,7 +186,7 @@ func TestWithoutTheVisibilityNoCodeScanningIssueIsWritten(t *testing.T) {
 func TestTheIssuesOfCodeScanningAlertsAreThoseOfAnApp(t *testing.T) {
 	f := newFake(t)
 	issue := func(number int, state, user, body string) m {
-		return m{"number": number, "state": state, "user": m{"type": user}, "body": body}
+		return byApp(m{"number": number, "state": state, "user": m{"type": user}, "body": body})
 	}
 	mark := "<!-- partition:code-scanning batch=b1 -->\r\ntext"
 	f.set(openIssues, []m{issue(1, "open", "Bot", mark), issue(2, "open", "User", mark), issue(3, "open", "Bot", "text\n"+mark)})

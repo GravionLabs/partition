@@ -16,9 +16,8 @@ import (
 // only when it is an app.
 type linkedIssue struct {
 	issue
-	User *struct {
-		Type string `json:"type"`
-	} `json:"user"`
+	User *author `json:"user"`
+	App  *viaApp `json:"performed_via_github_app"`
 }
 
 // refName names an issue as <owner>/<repo>#<n>; one that names no repository is
@@ -56,8 +55,12 @@ func (c *Client) SplitContext(ctx context.Context, repo string, number int) (eve
 			return events.SplitContext{}, err
 		}
 		for _, i := range found {
-			part := i.User != nil && i.User.Type == "Bot" &&
-				strings.HasPrefix(i.Body, events.SplitPartPrefix(repo, number))
+			part := false
+			if strings.HasPrefix(i.Body, events.SplitPartPrefix(repo, number)) {
+				if part, err = c.own(ctx, i.User, i.App); err != nil {
+					return events.SplitContext{}, err
+				}
+			}
 			if i.State == "open" && !part {
 				*into = append(*into, refName(repo, i.issue))
 			}
