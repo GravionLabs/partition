@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,6 +92,30 @@ func (s *claudeSession) command() *exec.Cmd {
 	// The prompt goes to stdin: it may be long and stays out of the process list.
 	cmd.Stdin = strings.NewReader(s.prompt)
 	return cmd
+}
+
+// claudeNoToolsArgs are the arguments of a session without tools. They are built
+// here from nothing of the configuration: neither args of the harness nor of a
+// tier reach such a session. Each option takes something away, except the
+// schema, the model, the effort and the limit of the cost.
+func claudeNoToolsArgs(model, effort, system, schema string, maxCostUSD float64) []string {
+	args := []string{
+		"-p", "--output-format", "stream-json", "--verbose",
+		// No built-in tool and no MCP server.
+		"--tools", "", "--strict-mcp-config",
+		// No settings of the user or a project, no CLAUDE.md, skill, plugin,
+		// hook or command, and no transcript left on the machine.
+		"--setting-sources", "", "--safe-mode", "--disable-slash-commands", "--no-session-persistence",
+		"--system-prompt", system, "--json-schema", schema,
+		"--max-budget-usd", strconv.FormatFloat(maxCostUSD, 'f', -1, 64),
+	}
+	if model != "" {
+		args = append(args, modelFlag, model)
+	}
+	if effort != "" {
+		args = append(args, effortFlag, effort)
+	}
+	return args
 }
 
 // claudeLine is what the worker reads of a line of stream-json.

@@ -135,7 +135,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `repositories` | string | required | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory |
 | `worktree_dir` | string | `.worktrees` | worktree directory inside a clone |
 | `dispatcher_fingerprint` | string | required | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted |
-| `time_limit` | duration | `1h` | a longer session is stopped and reported `failed`; the session is told the time ([a job](#a-job)); the protocol carries no limit per job |
+| `time_limit` | duration | `1h` | a longer session is stopped and reported `failed`; the session is told the time ([a job](#a-job)); only a [session without tools](#a-session-without-tools) has a limit of its own in its job |
 | `grace` | duration | `10m` | time running sessions get after SIGINT |
 | `harnesses` | list | required | the coding agents of the machine |
 | `harnesses[].harness` | string | required | a [registered kind](#what-a-harness-has-to-provide): `claude`; another is refused with the list of the known ones |
@@ -169,7 +169,7 @@ The session provides:
 - **The usage** of the session, as the [result](protocol.md#result) reports it.
 - **The account limit**: whether the account is at its limit and until when, from the output, the end of the standard error and whether the process failed.
 
-The agent itself has to follow the instructions and write its result as JSON to the file in `PARTITION_RESULT`; without it the session counts as failed.
+The agent itself has to follow the instructions and write its result as JSON to the file in `PARTITION_RESULT`; without it the session counts as failed. A [session without tools](#a-session-without-tools) writes no file: a kind that can run one also implements `toollessAgent`, and only such a kind announces it.
 
 ## The token of the job
 
@@ -368,6 +368,20 @@ Beside what the table names, a session also gets yours, else a harmless value, f
 - When the clone has hooks that are switched off, the worker logs their names once per job, never their content (`hooks of the clone are switched off for the session`).
 
 **`git lfs` in the clone.** The hooks `git lfs` installs into a clone do not run, so a push of a session would send no LFS objects, and filters set with `git lfs install --local` are not applied. Set both up for yourself: the filters with `git lfs install`, and a hook directory of yours that holds a `pre-push` with `exec git lfs pre-push "$@"`, executable, named by its absolute path in `git config --global core.hooksPath`. That directory then stands for the hooks of all your repositories.
+
+## A session without tools
+
+A job with [`no_tools`](protocol.md#pull) is for a text of a stranger ([ADR 0021](adr/0021-triage-of-outside-issues-signals-and-dependency-updates.md)). Only Claude Code runs one. Nothing of [a job](#a-job) above applies to it:
+
+- **No clone and no worktree.** It runs in a new, empty directory in the temporary directory of the worker, which goes with the session.
+- **No tool and nothing of the machine.** `claude -p` runs with `--tools ""`, `--strict-mcp-config`, `--setting-sources ""`, `--safe-mode`, `--disable-slash-commands`, `--no-session-persistence` and a system prompt of the worker in place of that of Claude Code. The `args` of `worker.yaml`, of the harness and of the tier, are not added; only `command`, and the model and effort of the tier, hold. A model that only `args` name does not: set `model` of the tier.
+- **No file through the prompt.** Claude Code puts the file a `@/path` of a prompt names into the context, also without any tool. The worker sets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`, which switches that off, and replaces every `@` of the prompt with the full-width `＠`. It also sets `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
+- **No GitHub token**, and of the [environment](#environment-of-a-session) not `GH_` and `GITHUB_` variables, `SSH_AUTH_SOCK` or `CLAUDE_CODE_` variables, apart from `CLAUDE_CODE_OAUTH_TOKEN` and `CLAUDE_CODE_USE_BEDROCK`, `_VERTEX` and `_FOUNDRY`, also with `inherit: all`. No `PARTITION_RESULT`.
+- **Limits.** `max_cost_usd` goes to `--max-budget-usd`. The session is stopped after `time_limit_seconds` or the `time_limit` of the worker, whichever is shorter, and its system prompt names that time.
+- **The result** is the `structured_output` of the result line, held to the shape of `result_schema` by `--json-schema` and checked by the worker against it. The session fails without one, when it does not match, and when the session ended with an error. It also fails, and is stopped at once, when the first line of its output lists a tool other than `StructuredOutput`, which takes that answer, or an MCP server.
+- **Nothing it words is sent** beside the result: its `summary` is replaced, and there is no [course](#the-course-of-a-session).
+
+What a `claude` leaves on can change with its version. `PARTITION_LIVE=1 go test ./internal/worker -run TestLiveASessionWithoutTools` checks the installed one.
 
 ## Kept branches
 

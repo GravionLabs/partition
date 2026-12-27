@@ -66,7 +66,15 @@
         "tier": { "$ref": "common.schema.json#/$defs/name" },
         "harness": { "$ref": "common.schema.json#/$defs/name" },
         "model": { "$ref": "common.schema.json#/$defs/name" },
-        "result_schema": { "$ref": "common.schema.json#/$defs/name" }
+        "result_schema": { "$ref": "common.schema.json#/$defs/name" },
+        "no_tools": {
+          "type": "object",
+          "required": ["max_cost_usd", "time_limit_seconds"],
+          "properties": {
+            "max_cost_usd": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+            "time_limit_seconds": { "type": "integer", "minimum": 1, "maximum": 86400 }
+          }
+        }
       }
     }
   }

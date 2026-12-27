@@ -42,7 +42,7 @@ var goFiles = kind{
 		"internal/github/tracker.go":      814,
 		"internal/protocol/read.go":       1542,
 		"internal/report/report.go":       885,
-		"internal/store/jobs.go":          881,
+		"internal/store/jobs.go":          856,
 		"internal/store/read.go":          1030,
 	},
 }

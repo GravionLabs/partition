@@ -480,6 +480,14 @@ Names: command line none; protocol none; labels none; web app none. The environm
 
 _Avoid_: tag, marker (that is the `.cleanup` file of a worktree)
 
+### Session without tools
+
+A session without tools is a session that has no tool, no MCP server, nothing of the machine in its context and no GitHub token, which a job asks for where the text of a stranger goes into it.
+
+Names: command line none; protocol `no_tools`; labels none; web app none.
+
+_Avoid_: bare session, sandboxed session
+
 ### Share
 
 A share is the number of slots of a worker that are kept for one repository.
