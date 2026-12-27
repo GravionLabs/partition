@@ -13,7 +13,17 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
-import { HxButton, HxDialog, HxField, HxInput, HxMessage, HxRadio, HxSelect, HxTooltip } from '@gravionlabs/helix-ui';
+import {
+  HxButton,
+  HxDialog,
+  HxField,
+  HxForm,
+  HxInput,
+  HxMessage,
+  HxRadio,
+  HxSelect,
+  HxTooltip,
+} from '@gravionlabs/helix-ui';
 import { filter } from 'rxjs';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import { Follower } from '../data/follower';
@@ -22,6 +32,7 @@ import type { ReadPause, ReadSetting } from '../data/read';
 import { StateStore } from '../data/state.store';
 import { exact } from '../room/time';
 import { PauseAction } from './pause-action';
+import { pauseStyles } from './pause-styles';
 import { Kind, kinds, refusal, unknownOutcome } from './pause-rules';
 
 /** A pause or unpause without an answer after this long is taken as lost. */
@@ -33,6 +44,9 @@ const instance = 'instance';
 /** Below this width the button of the top bar has its icon alone. */
 const narrowQuery = '(width < 640px)';
 
+const missingScope = 'Choose what to pause.';
+const missingReason = 'Give a reason.';
+
 /** A scope as a sentence names it; without a repository it is the instance. */
 const named = (repo?: string) => repo || 'the instance';
 
@@ -42,61 +56,9 @@ const named = (repo?: string) => repo || 'the instance';
  */
 @Component({
   selector: 'app-pause',
-  imports: [HxButton, HxDialog, HxField, HxInput, HxMessage, HxRadio, HxSelect, HxTooltip],
+  imports: [HxButton, HxDialog, HxField, HxForm, HxInput, HxMessage, HxRadio, HxSelect, HxTooltip],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: `
-    :host {
-      display: block;
-      overflow-wrap: anywhere;
-    }
-    hx-field {
-      display: block;
-      margin-bottom: 0.75rem;
-    }
-    hx-message {
-      display: block;
-      margin-bottom: 0.5rem;
-    }
-    .pause {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-    }
-    .pause p {
-      margin: 0;
-    }
-    [role='status']:empty {
-      margin: 0;
-    }
-    fieldset {
-      margin: 0 0 var(--h-space-3);
-      padding: 0;
-      border: 0;
-    }
-    legend {
-      margin-bottom: var(--h-space-1);
-      padding: 0;
-    }
-    .kind {
-      display: flex;
-      align-items: flex-start;
-      gap: var(--h-space-2);
-      padding: var(--h-space-1) 0;
-    }
-    .kind input {
-      flex: none;
-    }
-    .kind small {
-      display: block;
-      color: var(--h-text-muted-color);
-    }
-    input:not([type='radio']) {
-      box-sizing: border-box;
-      width: 100%;
-    }
-  `,
+  styles: pauseStyles,
   template: `
     <!-- Rendered in the top bar. -->
     <ng-template #action>
@@ -153,16 +115,16 @@ const named = (repo?: string) => repo || 'the instance';
     </div>
     <p #answer role="status" tabindex="-1">{{ message() }}</p>
 
-    <hx-dialog
-      [(visible)]="pausing"
-      header="Pause new work"
-      [closable]="false"
-      size="sm"
-    >
+    <hx-dialog [(visible)]="pausing" header="Pause new work" [closable]="false" size="sm">
       @if (pausing()) {
-        <form novalidate (submit)="$event.preventDefault(); confirmPause()">
-          <fieldset>
-            <legend>What stops</legend>
+        <form
+          hxForm
+          id="pause-form"
+          novalidate
+          (focusout)="leave()"
+          (submit)="$event.preventDefault(); confirmPause()"
+        >
+          <hx-field label="What stops" group>
             @for (option of kinds; track option.value) {
               <label class="kind">
                 <input
@@ -179,7 +141,7 @@ const named = (repo?: string) => repo || 'the instance';
                 </span>
               </label>
             }
-          </fieldset>
+          </hx-field>
           <hx-field label="Scope" [error]="scopeError()">
             <hx-select
               fluid
@@ -209,8 +171,16 @@ const named = (repo?: string) => repo || 'the instance';
         </form>
       }
       <div hxDialogFooter>
-        <button hx-button variant="text" severity="secondary" type="button" (click)="pausing.set(false)">Cancel</button>
-        <button hx-button type="button" severity="danger" (click)="confirmPause()">Pause</button>
+        <button
+          hx-button
+          variant="text"
+          severity="secondary"
+          type="button"
+          (click)="pausing.set(false)"
+        >
+          Cancel
+        </button>
+        <button hx-button type="submit" severity="danger" form="pause-form">Pause</button>
       </div>
     </hx-dialog>
 
@@ -233,7 +203,15 @@ const named = (repo?: string) => repo || 'the instance';
         }
       }
       <div hxDialogFooter>
-        <button hx-button variant="text" severity="secondary" type="button" (click)="unpausing.set(null)">Cancel</button>
+        <button
+          hx-button
+          variant="text"
+          severity="secondary"
+          type="button"
+          (click)="unpausing.set(null)"
+        >
+          Cancel
+        </button>
         <button hx-button type="button" (click)="confirmUnpause()">Unpause</button>
       </div>
     </hx-dialog>
@@ -246,6 +224,7 @@ export class Pause {
   private readonly me = inject(Me);
   private readonly router = inject(Router);
   private readonly answer = viewChild.required<ElementRef<HTMLElement>>('answer');
+  private readonly hxForm = viewChild(HxForm);
   private readonly action = viewChild.required<TemplateRef<unknown>>('action');
   protected readonly narrow = signal(false);
 
@@ -372,13 +351,26 @@ export class Pause {
     }
     const scope = this.scopes().find((o) => o.value === this.scope())?.value;
     const reason = this.reason().trim();
-    this.scopeError.set(scope ? '' : 'Choose what to pause.');
-    this.reasonError.set(reason ? '' : 'Give a reason.');
+    this.scopeError.set(scope ? '' : missingScope);
+    this.reasonError.set(reason ? '' : missingReason);
     if (!scope || !reason) {
       return;
     }
     this.pausing.set(false);
     await this.send('pause', scope === instance ? undefined : scope, reason, this.kind());
+  }
+
+  /** After the first submit, leaving a field says again what is missing (forms.md of Helix). */
+  protected leave(): void {
+    if (!this.hxForm()?.submitted()) {
+      return;
+    }
+    if (!this.scopes().some((o) => o.value === this.scope())) {
+      this.scopeError.set(missingScope);
+    }
+    if (!this.reason().trim()) {
+      this.reasonError.set(missingReason);
+    }
   }
 
   protected async confirmUnpause(): Promise<void> {

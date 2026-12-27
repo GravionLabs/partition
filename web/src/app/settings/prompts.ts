@@ -7,7 +7,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { HxButton, HxDialog, HxField, HxInput } from '@gravionlabs/helix-ui';
+import { HxButton, HxDialog, HxField, HxForm, HxInput } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import type { ReadPrompt, ReadPrompts, ReadPromptText, ReadPromptVersion } from '../data/read';
 import { StateStore } from '../data/state.store';
@@ -48,7 +48,7 @@ const sources: Record<ReadPrompt['source'], string> = {
  */
 @Component({
   selector: 'app-prompts',
-  imports: [Ago, HxButton, HxDialog, HxField, HxInput, PromptDiff],
+  imports: [HxForm, Ago, HxButton, HxDialog, HxField, HxInput, PromptDiff],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -145,6 +145,7 @@ const sources: Record<ReadPrompt['source'], string> = {
           }
           @if (list.may_change) {
             <form
+              hxForm
               [attr.aria-label]="'Change the prompt of ' + p.role"
               novalidate
               (submit)="$event.preventDefault(); askSave(p)"
@@ -165,7 +166,13 @@ const sources: Record<ReadPrompt['source'], string> = {
               <div class="actions">
                 <button hx-button type="submit" [loading]="sending()">Save prompt</button>
                 @if (p.source === 'stored') {
-                  <button hx-button variant="outlined" severity="danger" type="button" (click)="askRemove(p)">
+                  <button
+                    hx-button
+                    variant="outlined"
+                    severity="danger"
+                    type="button"
+                    (click)="askRemove(p)"
+                  >
                     Remove stored prompt
                   </button>
                 }
@@ -186,7 +193,13 @@ const sources: Record<ReadPrompt['source'], string> = {
                   <app-prompt-diff [before]="before(p, i)" [after]="v.text ?? unstored(p)" />
                 </details>
                 @if (list.may_change && v.text !== null && v.text !== current(p)) {
-                  <button hx-button severity="secondary" size="small" type="button" (click)="askRestore(p, v)">
+                  <button
+                    hx-button
+                    severity="secondary"
+                    size="small"
+                    type="button"
+                    (click)="askRestore(p, v)"
+                  >
                     Bring back version {{ v.version }}
                   </button>
                 }
@@ -211,7 +224,13 @@ const sources: Record<ReadPrompt['source'], string> = {
           <app-prompt-diff [before]="q.before" [after]="q.after" />
         }
         <div hxDialogFooter>
-          <button hx-button variant="text" severity="secondary" type="button" (click)="question.set(null)">
+          <button
+            hx-button
+            variant="text"
+            severity="secondary"
+            type="button"
+            (click)="question.set(null)"
+          >
             Cancel
           </button>
           <button

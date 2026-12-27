@@ -534,3 +534,26 @@ func TestPrintStatusSaysSinceWhenTheInstanceIsIdle(t *testing.T) {
 		t.Errorf("not idle:\n%s", out.String())
 	}
 }
+
+func TestPrintStatusNamesTheMergeTrains(t *testing.T) {
+	state := protocol.ReadState{Trains: []protocol.ReadTrain{
+		{Repo: "o/r", Base: "main", Number: 3, State: protocol.TrainTesting, Pulls: []int{12, 13}},
+		{Repo: "o/r", Base: "main", State: protocol.TrainWaiting, Pulls: []int{14}},
+		{Repo: "o/other", Base: "main", Number: 1, State: protocol.TrainBuilding, Pulls: []int{15}},
+	}}
+	var out bytes.Buffer
+	if err := printStatus(&out, onlyRepo(state, "o/r")); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(strings.Fields(out.String()), " ")
+	if !strings.Contains(got, "Trains (2) o/r main train 3 testing #12, #13 o/r main next train waiting #14") {
+		t.Errorf("status:\n%s", out.String())
+	}
+	out.Reset()
+	if err := printStatus(&out, protocol.ReadState{}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "Trains") {
+		t.Errorf("status without a train:\n%s", out.String())
+	}
+}

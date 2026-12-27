@@ -158,6 +158,7 @@ func (c *Client) TrainChecks(ctx context.Context, repo, branch, sha string, atte
 			Status     string `json:"status"`
 			Conclusion string `json:"conclusion"`
 			Attempt    int    `json:"run_attempt"`
+			URL        string `json:"html_url"`
 		} `json:"workflow_runs"`
 	}
 	query := url.Values{"head_sha": {sha}, "branch": {branch}, "event": {"push"}, "per_page": {"100"}}
@@ -169,7 +170,13 @@ func (c *Client) TrainChecks(ctx context.Context, repo, branch, sha string, atte
 	}
 	done := len(out.Runs) > 0
 	var failed []string
+	// link is that of the first run, or of the first that failed.
+	link, linkFailed := "", false
 	for _, run := range out.Runs {
+		isFailed := run.Status == "completed" && failedRuns[run.Conclusion]
+		if link == "" || isFailed && !linkFailed {
+			link, linkFailed = run.URL, isFailed
+		}
 		switch {
 		case run.Status != "completed":
 			done = false
@@ -185,9 +192,9 @@ func (c *Client) TrainChecks(ctx context.Context, repo, branch, sha string, atte
 		}
 	}
 	if !done {
-		return none, nil
+		return events.TrainChecks{URL: link}, nil
 	}
-	return events.TrainChecks{Done: true, Green: len(failed) == 0, Failed: failed}, nil
+	return events.TrainChecks{Done: true, Green: len(failed) == 0, Failed: failed, URL: link}, nil
 }
 
 // TrainCI reports whether a workflow at the ref runs on a push to the branch of

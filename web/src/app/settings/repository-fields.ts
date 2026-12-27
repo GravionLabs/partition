@@ -13,7 +13,7 @@ export const groupStyles = [
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: var(--h-space-3);
+      gap: var(--h-space-4);
       width: 100%;
     }
     .why {
