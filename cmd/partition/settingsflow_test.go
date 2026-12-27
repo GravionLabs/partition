@@ -78,7 +78,8 @@ func TestConfigImportOfFlowLimits(t *testing.T) {
 	ran(t, 1, []string{"config", "check", path}, "flows.standard.budget", "partition config import")
 	// One key the store holds already: nothing is imported.
 	ran(t, 0, []string{"settings", "flow", "standard", "--budget", "9", "--by", "alice"})
-	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "nothing is imported", "flow:standard", "flows.bug.reproduction")
+	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "nothing is imported", "flow:standard",
+		"delete only these keys from "+path+": flows.standard.budget, flows.standard.roles.review.tier; then run the import again")
 	ran(t, 0, []string{"settings", "flow", "bug"}, "flows.bug.reproduction: not asked for, default")
 
 	database(t)

@@ -140,7 +140,7 @@ func TestTheCostLimitsOfABreakdownHoldAndASettingChangesThem(t *testing.T) {
 		t.Errorf("after a costly run: %v", err)
 	}
 	e.noJob()
-	if err := RecordCostLimits(e.ctx, e.store, flow.KindBreakdown, CostLimits{RunCostUSD: 40, WeekCostUSD: 20}); err != nil {
+	if err := setCostLimits(e.ctx, e.store, flow.KindBreakdown, CostLimits{RunCostUSD: 40, WeekCostUSD: 20}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.breakdown(false, start); !refusedForCost(err, "the last 7 days") {

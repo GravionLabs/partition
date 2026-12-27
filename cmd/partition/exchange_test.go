@@ -81,7 +81,8 @@ routes: [{policy: standard}]
 
 // startDispatcher builds version 1.0.0, sets up a migrated database and starts it
 // with the further sections of partition.yaml.
-func startDispatcher(t *testing.T, sections string) *startedDispatcher {
+// before are commands that run on the database before the dispatcher starts.
+func startDispatcher(t *testing.T, sections string, before ...[]string) *startedDispatcher {
 	t.Helper()
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
@@ -96,6 +97,9 @@ func startDispatcher(t *testing.T, sections string) *startedDispatcher {
 	command(t, dir, d.binary, "user", "grant", "owner", "owner/repo")
 	command(t, dir, d.binary, "settings", "repo", "add", "owner/repo", "--base", "main", "--user", "owner", "--by", "owner")
 	command(t, dir, d.binary, "settings", "repo", "on", "owner/repo", "--by", "owner")
+	for _, args := range before {
+		command(t, dir, d.binary, args...)
+	}
 	var out, errOut bytes.Buffer
 	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
 	if code := run([]string{"cert", "init", "--host", "127.0.0.1", "--cert", crt, "--key", key}, &out, &errOut); code != 0 {

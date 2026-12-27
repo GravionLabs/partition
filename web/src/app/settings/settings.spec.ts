@@ -114,12 +114,21 @@ const form = (label: string) =>
 const costForm = () => form('Cost limit of the day');
 // A number input and a time picker have the name on their element, around the field.
 const field = (name: string, of: Element = costForm()) =>
-  of.querySelector<HTMLInputElement>(`input[name="${name}"], [name="${name}"] input`)!;
+  of.querySelector<HTMLInputElement>(
+    `input[name="${name}"], [name="${name}"] input, input[id="${name}"]`,
+  )!;
+/** The entries of a list field. */
+const entries = (input: HTMLInputElement) =>
+  [...input.closest('hx-chips-input')!.querySelectorAll('hx-chip')].map((e) => text(e));
 const type = async (input: HTMLInputElement, value: string) => {
   input.value = value;
   input.dispatchEvent(new Event('input', { bubbles: true }));
   // A number input shows the number it holds once the field is left.
   if (input.closest('hx-input-number')) {
+    input.dispatchEvent(new FocusEvent('blur'));
+  }
+  // A list field takes the last text as an entry when it is left.
+  if (input.closest('hx-chips-input')) {
     input.dispatchEvent(new FocusEvent('blur'));
   }
   // A time picker takes what is typed at Enter or when the field is left.
@@ -927,7 +936,7 @@ describe('the repositories on the page', () => {
       }
     }
     expect(said.sort()).toEqual(
-      [...switches.map((s) => s.key), 'on', 'instanceSkip', 'releases', 'test'].sort(),
+      [...switches.map((s) => s.key), 'on', 'noSkip', 'releases', 'test'].sort(),
     );
   });
 
@@ -977,12 +986,12 @@ describe('the repositories on the page', () => {
     ];
     await openShop('release');
 
-    expect(box('test_needs').value).toBe('browser');
+    expect(entries(box('test_needs'))).toEqual(['browser']);
     await type(box('release_check'), '');
     expect(box('test_needs')).toBeNull();
     box('test').click();
     await settle();
-    expect(box('test_needs').value).toBe('browser');
+    expect(entries(box('test_needs'))).toEqual(['browser']);
   });
 
   it('does not send a refine time whose field is not shown', async () => {
@@ -1158,7 +1167,7 @@ describe('the repositories on the page', () => {
     expect(posts()[0]).toMatchObject({
       value: { refine_issues: true, refine_label: 'refine-me', refine_limit: 25 },
     });
-    expect(text(sheet())).toContain('In force: refine-me, of this repository.');
+    expect(text(sheet())).toContain('Overridden, instead of partition:refine (default)');
   });
 
   it('keeps the minutes before a merge is taken back within their bounds', async () => {
@@ -1167,7 +1176,7 @@ describe('the repositories on the page', () => {
     const minutes = () => box('red_base_revert_after');
 
     expect(minutes().closest('hx-input-number')).not.toBeNull();
-    expect(described(minutes())).toContain('In force: 60, the default');
+    expect(described(minutes())).toContain('In force: 60 (default)');
     await type(minutes(), '0');
     expect(minutes().value).toBe('1');
     await type(minutes(), '20000');
@@ -1175,7 +1184,7 @@ describe('the repositories on the page', () => {
     await change();
 
     expect(posts()[0]).toMatchObject({ value: { red_base_revert_after: 10080 } });
-    expect(described(minutes())).toContain('In force: 10080, of this repository');
+    expect(described(minutes())).toContain('Overridden, instead of 60 (default)');
   });
 
   it('saves the limit and the refinement of the proposals of project reviews', async () => {
@@ -1251,7 +1260,7 @@ describe('the repositories on the page', () => {
     expect(posts()[0]).toMatchObject({
       value: { refine_clears: ['needs-refinement', 'needs-decision'] },
     });
-    expect(box('refine_clears').value).toBe('needs-refinement, needs-decision');
+    expect(entries(box('refine_clears'))).toEqual(['needs-refinement', 'needs-decision']);
     expect(
       describeRepository({ ...newRepository('main', 'alice'), refine_clears: ['a', 'b'] }),
     ).toContain('A refine release takes off a, b');
@@ -1744,20 +1753,75 @@ describe('the repositories on the page', () => {
 
   it('says at an empty field what is in force and where it comes from', async () => {
     await openShop('intake');
-    expect(described(box('open_items_limit'))).toContain('In force: no limit, the default');
-    expect(described(box('accept_label'))).toContain('In force: ready, from the instance');
-    if (box('instanceSkip').checked) {
-      box('instanceSkip').click();
-      await settle();
-    }
+    expect(described(box('open_items_limit'))).toContain('In force: no limit (default)');
+    expect(described(box('accept_label'))).toContain('In force: ready (instance)');
     expect(described(box('skip_labels'))).toContain(
-      'In force: interactive, needs-decision, from the instance',
+      'In force: interactive, needs-decision (instance)',
     );
-    // Taken back, so that nothing is asked before the group is left.
-    box('instanceSkip').click();
-    await settle();
     await go('Project review');
-    expect(described(box('review_proposals_limit'))).toContain('In force: 10, the default');
+    expect(described(box('review_proposals_limit'))).toContain('In force: 10 (default)');
+  });
+
+  it.each<[string, string, Partial<Repository>, string, string]>([
+    ['intake', 'accept_label', { accept_label: 'go' }, 'Accept label', 'ready (instance)'],
+    ['intake', 'open_items_limit', { open_items_limit: 3 }, 'Items in work', 'no limit (default)'],
+    [
+      'intake',
+      'skip_labels',
+      { skip_labels: ['a'] },
+      'Skip labels',
+      'interactive, needs-decision (instance)',
+    ],
+    [
+      'planning',
+      'refine_clears',
+      { refine_issues: true, refine_clears: ['a'] },
+      'Labels a refine release takes off',
+      'none (default)',
+    ],
+  ])(
+    'marks in %s an own value of %s and sets it back',
+    async (group, key, own, label, inherited) => {
+      dispatcher.settings = [shop(own)];
+      await openShop(group);
+      expect(described(box(key))).toContain(`Overridden, instead of ${inherited}`);
+
+      await press('Reset', box(key).closest('hx-field')!);
+      expect(described(box(key))).toContain(`In force: ${inherited}`);
+      await change();
+
+      expect(posts()[0].value[key]).toEqual(key === 'refine_clears' ? [] : null);
+    },
+  );
+
+  it('sets the tags of the worker entry by entry, and back with Reset', async () => {
+    const release = {
+      candidate_workflow: '',
+      release_workflow: '',
+      test: true,
+      test_needs: ['browser'],
+    };
+    dispatcher.settings = [shop({ release })];
+    await openShop('release');
+
+    await type(box('test_needs'), 'docker');
+    expect(entries(box('test_needs'))).toEqual(['browser', 'docker']);
+    await press('Reset', box('test_needs').closest('hx-field')!);
+    expect(entries(box('test_needs'))).toEqual([]);
+    await change();
+
+    expect(posts()[0].value.release.test_needs).toBeNull();
+  });
+
+  it('tells no skip label of a repository from those of the instance', async () => {
+    await openShop('intake');
+
+    box('noSkip').click();
+    await settle();
+    expect(box('skip_labels')).toBeNull();
+    await change();
+
+    expect(posts()[0].value.skip_labels).toEqual([]);
   });
 
   it('has a number input with its bounds, a time picker and a zone of the browser', async () => {
@@ -1802,12 +1866,10 @@ describe('the repositories on the page', () => {
       ...dispatcher.settings.filter((s) => s.repo !== 'acme/shop'),
     ];
     await openShop('intake');
-    expect(text(groupForm('Intake'))).toContain(
-      'In force: partition:auto or agent:auto, of this repository.',
-    );
+    expect(text(groupForm('Intake'))).toContain('Counts as partition:auto or agent:auto');
     await go('Planning and refinement');
     expect(text(groupForm('Planning and refinement'))).toContain(
-      'In force: partition:plan or agent:plan, the default.',
+      'In force: partition:plan or agent:plan (default)',
     );
   });
 
@@ -2038,7 +2100,7 @@ describe('the values of a repository', () => {
       rhythms: null,
     });
     expect(describeRepository(set)).toContain('Project review every 4 weeks at 02:00 (UTC)');
-    expect(repositoryChanges(from, { ...repositoryDraft(from), instanceSkip: true })).toEqual({
+    expect(repositoryChanges(from, { ...repositoryDraft(from), noSkip: false })).toEqual({
       skip_labels: null,
     });
   });
@@ -2510,12 +2572,16 @@ describe('SettingsPage, the labels', () => {
   const skipForm = () => form('Skip labels of the instance');
   const input = (name: 'accept_label' | 'skip_labels') =>
     field(name, name === 'accept_label' ? acceptForm() : skipForm());
-  const choose = async (of: HTMLFormElement, choice: 'default' | 'none' | 'own') => {
-    of.querySelector<HTMLInputElement>(`input[type="radio"][value="${choice}"]`)!.click();
+  const none = () => skipForm().querySelector<HTMLInputElement>('input[name="no-skip"]')!;
+  const toggleNone = async () => {
+    none().click();
     await settle();
   };
-  const chosen = (of: HTMLFormElement) =>
-    of.querySelector<HTMLInputElement>('input[type="radio"]:checked')!.value;
+  /** The button of `hx-field` that sets a value back. */
+  const reset = async (input: HTMLInputElement) => {
+    button('Reset', input.closest('hx-field')!).click();
+    await settle();
+  };
   const submitAccept = () => press('Change accept label');
   const submitSkip = () => press('Change skip labels');
   const notes = () => [...dialog()!.querySelectorAll('.follows')].map((e) => text(e));
@@ -2541,10 +2607,10 @@ describe('SettingsPage, the labels', () => {
     await render('labels');
     expect(text(main())).toContain('The default: ready');
     expect(text(main())).toContain('Never changed.');
-    expect(chosen(acceptForm())).toBe('default');
+    expect(described(input('accept_label'))).toContain('In force: ready (default)');
 
     await type(input('accept_label'), ' go ');
-    expect(chosen(acceptForm())).toBe('own');
+    expect(described(input('accept_label'))).toContain('Overridden, instead of ready (default)');
     await submitAccept();
     expect(values('old')).toEqual(['The default: ready']);
     expect(values('new')).toEqual(['go']);
@@ -2553,7 +2619,7 @@ describe('SettingsPage, the labels', () => {
     expect(text(main())).toContain('Saved. It holds at once.');
     expect(input('accept_label').value).toBe('go');
 
-    await choose(acceptForm(), 'default');
+    await reset(input('accept_label'));
     await submitAccept();
     await press('Change', dialog()!);
     expect(posts()[1]).toEqual({
@@ -2567,37 +2633,44 @@ describe('SettingsPage, the labels', () => {
     dispatcher.settings = [skip([])];
     await render('labels');
     expect(text(main())).toContain('No skip label');
-    expect(chosen(skipForm())).toBe('none');
+    expect(none().checked).toBe(true);
 
-    await choose(skipForm(), 'default');
+    await toggleNone();
+    expect(described(input('skip_labels'))).toContain(
+      'In force: interactive, needs-decision (default)',
+    );
     await submitSkip();
     expect(values('old')).toEqual(['No skip label']);
     expect(values('new')).toEqual(['The default: interactive, needs-decision']);
     await press('Change', dialog()!);
-    expect(chosen(skipForm())).toBe('default');
+    expect(none().checked).toBe(false);
 
-    await choose(skipForm(), 'none');
+    await toggleNone();
     await submitSkip();
     await press('Change', dialog()!);
+    await toggleNone();
     await type(input('skip_labels'), ' a, ,b ');
+    expect(entries(input('skip_labels'))).toEqual(['a', 'b']);
     await submitSkip();
     await press('Change', dialog()!);
-    expect(posts().map((p) => p.value)).toEqual([null, [], ['a', 'b']]);
+    await reset(input('skip_labels'));
+    await submitSkip();
+    await press('Change', dialog()!);
+    expect(posts().map((p) => p.value)).toEqual([null, [], ['a', 'b'], null]);
   });
 
-  it('asks nothing for an empty label and for what is already set', async () => {
+  it('asks nothing for what is already set, and takes a blank label as the default', async () => {
     dispatcher.settings = [accept('go')];
     await render('labels');
 
     await submitAccept();
     expect(described(input('accept_label'))).toContain('Nothing is changed yet.');
+    await submitSkip();
+    expect(described(input('skip_labels'))).toContain('Nothing is changed yet.');
+    expect(dialog()).toBeNull();
     await type(input('accept_label'), '  ');
     await submitAccept();
-    expect(described(input('accept_label'))).toContain('Write the label, or choose the default.');
-    await choose(skipForm(), 'own');
-    await submitSkip();
-    expect(described(input('skip_labels'))).toContain('Write a label, or choose no skip label');
-    expect(dialog()).toBeNull();
+    expect(values('new')).toEqual(['The default: ready']);
   });
 
   it('says what a new accept label does, and names the repositories that keep their own', async () => {
@@ -2621,7 +2694,7 @@ describe('SettingsPage, the labels', () => {
   it('warns about the default too, and not when the label stays the same', async () => {
     dispatcher.settings = [accept('go')];
     await render('labels');
-    await choose(acceptForm(), 'default');
+    await reset(input('accept_label'));
     await submitAccept();
     expect(notes()).toEqual(['Open issues without the label ready are not accepted any more.']);
     await press('Cancel', dialog()!);
@@ -2670,7 +2743,7 @@ describe('SettingsPage, the labels', () => {
 
     expect(input('skip_labels').getAttribute('aria-invalid')).toBe('true');
     expect(described(input('skip_labels'))).toContain('is also a skip label');
-    expect(input('skip_labels').value).toBe('ready');
+    expect(entries(input('skip_labels'))).toEqual(['ready']);
     expect(input('accept_label').getAttribute('aria-invalid')).not.toBe('true');
   });
 
@@ -2984,7 +3057,7 @@ describe('the settings of the workers', () => {
     expect(text(row('Time limit'))).toContain('In force: 1h, from the defaults for all workers');
     expect(text(row('Grace time'))).toContain('from worker.yaml');
     expect(text(row('Bound of the machine'))).toContain('8 slots');
-    expect(button('Use the default', row('Time limit'))).toBeUndefined();
+    expect(button('Reset', row('Time limit'))).toBeUndefined();
   });
 
   it('does not call a refused value in force', async () => {
@@ -3052,7 +3125,7 @@ describe('the settings of the workers', () => {
     await start(mac, { slots: 2, ...more });
 
     expect(input('slots').value).toBe('');
-    expect(text(row('Maximum of the slots'))).toContain(`${hint}.`);
+    expect(text(row('Maximum of the slots'))).toContain(hint);
   });
 
   it('bounds the number of slots by that of the machine', async () => {
@@ -3062,11 +3135,12 @@ describe('the settings of the workers', () => {
     expect(input('slots').value).toBe('8');
   });
 
-  it('puts one value back to the default and keeps the others and what is typed', async () => {
+  it('sets a value back with Reset, which is sent as not set', async () => {
     await start();
     await type(input('grace'), '5m');
-    await press('Use the default', row('Maximum of the slots'));
-    expect(values('new')).toEqual(['Path of the clones: src/{owner}/{repo}']);
+    await press('Reset', row('Maximum of the slots'));
+    await press('Change settings');
+    expect(values('new')).toEqual(['Path of the clones: src/{owner}/{repo}', 'Grace time: 5m']);
     await press('Change', dialog()!);
 
     expect(posts()).toEqual([
@@ -3075,16 +3149,30 @@ describe('the settings of the workers', () => {
         user: 'alice',
         worker: 'mac',
         revision: 4,
-        value: { repositories: 'src/{owner}/{repo}' },
+        value: { repositories: 'src/{owner}/{repo}', grace: '5m' },
       },
     ]);
     expect(input('slots').value).toBe('');
     expect(input('grace').value).toBe('5m');
-    // The person's own save does not make what else they typed stale.
+    // The person's own save does not make the form stale.
     expect(text(settingsForm())).not.toContain('changed while you were typing');
-    await press('Use the default', row('Path of the clones'));
+    await press('Reset', row('Path of the clones'));
+    await press('Reset', row('Grace time'));
+    await press('Change settings');
     await press('Change', dialog()!);
     expect(posts()[1].value).toBeNull();
+  });
+
+  it('sets the lending back with Reset', async () => {
+    dispatcher.settings = [setting('worker', { lend: false })];
+    await start();
+
+    await press('Reset', row('Lending'));
+    expect(text(row('Lending'))).toContain('Without a value of its own');
+    await press('Change settings', settingsForm());
+    await press('Change', dialog()!);
+
+    expect(posts()[0].value).toBeNull();
   });
 
   it('sends what was typed with their types, and nothing when nothing changed', async () => {
@@ -3468,11 +3556,11 @@ describe('the models of the workers', () => {
 
   afterEach(tearDown);
 
-  it('offers only the models and efforts the worker named, with the default', async () => {
+  it('offers only the models and efforts the worker named', async () => {
     await start();
 
-    expect(await options('model-claude-standard')).toEqual(['Default', 'opus', 'sonnet']);
-    expect(await options('effort-claude-standard')).toEqual(['Default', 'low', 'high']);
+    expect(await options('model-claude-standard')).toEqual(['opus', 'sonnet']);
+    expect(await options('effort-claude-standard')).toEqual(['low', 'high']);
     expect(text(models())).toContain('In force: effort high, from the defaults for all workers');
   });
 
@@ -3538,16 +3626,37 @@ describe('the models of the workers', () => {
     expect(document.getElementById('model-claude-strong')).toBeNull();
   });
 
-  it('offers only the default for a value set that the worker offers no model for', async () => {
+  it('marks an own model, and sets it back with Reset', async () => {
+    dispatcher.settings = [
+      {
+        name: 'worker',
+        user: 'alice',
+        worker: 'mac',
+        revision: 4,
+        value: { slots: 3, tiers: { claude: { standard: { model: 'opus' } } } },
+      },
+    ];
+    await start();
+    const field = () => document.getElementById('model-claude-standard')!.closest('hx-field')!;
+    expect(text(field())).toContain('Overridden, instead of what worker.yaml says (worker.yaml)');
+
+    await press('Reset', field());
+    await press('Change models', models());
+    await press('Change', dialog()!);
+
+    expect(posts()[0].value).toEqual({ slots: 3 });
+  });
+
+  it('offers nothing for a value set that the worker offers no model for', async () => {
     await start({ harnesses: undefined });
 
-    expect(await options('effort-claude-strong')).toEqual(['Default']);
+    expect(await options('effort-claude-strong')).toEqual([]);
   });
 
   it('offers the models of every worker for the defaults', async () => {
     await start({}, 'all-workers');
 
-    expect(await options('model-claude-standard')).toEqual(['Default', 'opus', 'sonnet']);
+    expect(await options('model-claude-standard')).toEqual(['opus', 'sonnet']);
     expect(text(form('Models of all workers'))).toContain('Default for all workers: high');
   });
 });

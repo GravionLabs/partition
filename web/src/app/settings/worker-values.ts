@@ -197,8 +197,34 @@ export function unsetSlotsHint(worker: ReadWorker, hidden: boolean): string {
     : `${now}, from worker.yaml`;
 }
 
+/**
+ * What holds for a key without a value of its own, for the worker `name` or, with `''`, for the
+ * defaults. `defaults` is undefined for a person who is not shown them.
+ */
+export function inheritedOf(
+  key: WorkerKey,
+  name: string,
+  defaults: WorkerValues | null | undefined,
+): { value: string; source: string } {
+  if (name && defaults === undefined) {
+    return {
+      value: 'the default for all workers, else worker.yaml',
+      source: 'not shown',
+    };
+  }
+  if (name && defaults?.[key] !== undefined) {
+    return {
+      value: readable(key, defaults),
+      source: 'defaults for all workers',
+    };
+  }
+  return { value: 'what worker.yaml says', source: 'worker.yaml' };
+}
+
 /** The keys to set, and with `undefined` those to put back to the default. */
-export type Changes = { [K in keyof WorkerValues]?: WorkerValues[K] | undefined };
+export type Changes = {
+  [K in keyof WorkerValues]?: WorkerValues[K] | undefined;
+};
 
 /** What was typed as values, or what is wrong with it, by key. */
 export function changesOf(

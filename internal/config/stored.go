@@ -11,13 +11,16 @@ import (
 
 // Stored is what the store holds of the settings of partition.yaml that moved
 // there (ADR 0010, ADR 0018): the labels of the instance, the repositories and
-// the limits of the policies of flows. A nil label is the default.
+// the limits of the policies of flows and of the kinds of task. A nil label is
+// the default.
 type Stored struct {
 	AcceptLabel *string
 	SkipLabels  []string
 	Repos       []Repo
 	// Limits are by policy.
 	Limits map[string]protocol.FlowLimits
+	// Tasks are by kind.
+	Tasks map[string]protocol.TaskLimits
 }
 
 // RepoFile is one entry of the section repositories of partition.yaml: what
@@ -88,6 +91,7 @@ func (f *File) WithStored(stored Stored) (*File, error) {
 	next := *f
 	next.stored = true
 	next.limits = maps.Clone(stored.Limits)
+	next.taskLimits = maps.Clone(stored.Tasks)
 	next.accept, next.skip = clonePointer(stored.AcceptLabel), slices.Clone(stored.SkipLabels)
 	next.Repos = make([]Repo, len(stored.Repos))
 	for i, r := range stored.Repos {

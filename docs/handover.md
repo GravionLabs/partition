@@ -162,6 +162,11 @@ Only for items on `default` v15 or later ([fixes that change nothing](flow.md#fi
 - The reason says: `the checks of <commit> did not finish within <n> minutes`
 - What to do: find out why the checks do not end, run them again, then give back or merge.
 
+### `checks_not_started`
+
+- The reason says: `GitHub did not start these checks of`, the names of the checks, and what GitHub said, such as a failed payment or a spending limit that is reached.
+- What to do: read the message of GitHub, fix the billing or the limit, run the failed jobs again, then give the item back. The approval of the head still counts: the merge is asked for again with a new read of the checks, without another review. Given back before the jobs ran again, the item is handed over again.
+
 ### `base_red`
 
 - The reason says: `are red too`, `were red too and have not turned green`

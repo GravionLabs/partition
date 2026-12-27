@@ -35,9 +35,9 @@ export const groupStyles = [
 
 /** The switches that are no key of their own. */
 const others = {
-  instanceSkip: {
-    label: 'Skip labels of the instance',
-    says: 'partition leaves issues with a skip label of the instance alone.',
+  noSkip: {
+    label: 'No skip label',
+    says: 'partition leaves no issue alone because of a label.',
   },
   releases: {
     label: 'Releases',

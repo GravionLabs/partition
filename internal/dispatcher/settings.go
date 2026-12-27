@@ -3,7 +3,7 @@
 // settings of the workers, the labels of the instance and the repositories. A change is that of partition
 // settings, with the rights of the roles instead of those of the machine: admin
 // every one of these settings and the defaults of the workers, operator only
-// reads the limits of the flows, and changes the schedules and settings of their own workers
+// reads the limits of the flows and kinds of task and the times of the backup, and changes the schedules and settings of their own workers
 // and, of their own repositories, what is not the base or the user.
 
 package dispatcher
@@ -41,7 +41,7 @@ var (
 func maySee(account webauth.Account, user, owner string, scope store.SettingScope, name string) bool {
 	admin := isAdmin(account)
 	switch {
-	case scope == (store.SettingScope{}) && strings.HasPrefix(name, protocol.SettingFlowPrefix):
+	case scope == (store.SettingScope{}) && ofInstanceLimits(name):
 		// An operator reads them; only an admin changes them.
 		return mayWrite(account)
 	case scope == (store.SettingScope{}):
@@ -54,11 +54,18 @@ func maySee(account webauth.Account, user, owner string, scope store.SettingScop
 	return false
 }
 
+// ofInstanceLimits reports whether a setting of the instance holds limits of a
+// policy of flows or of a kind of task, or the times of the backup.
+func ofInstanceLimits(name string) bool {
+	return strings.HasPrefix(name, protocol.SettingFlowPrefix) || strings.HasPrefix(name, protocol.SettingTaskPrefix) ||
+		name == protocol.SettingBackup
+}
+
 // mayChangeNamed reports whether the role of a person allows a change of the
 // setting, as far as its name and scope say. Of a repository only the store
 // says whose it is.
 func mayChangeNamed(account webauth.Account, user string, scope store.SettingScope, name string) bool {
-	if _, ofFlow := protocol.FlowSettingPolicy(name); ofFlow && !isAdmin(account) {
+	if ofInstanceLimits(name) && !isAdmin(account) {
 		return false
 	}
 	return name == protocol.SettingRepository || maySee(account, user, scope.User, scope, name)
@@ -232,27 +239,15 @@ func (s *Server) changeSettingHandler(verifier *webauth.Verifier) http.HandlerFu
 			refuse(status, code)
 			return
 		}
-		var err error
 		scope := store.SettingScope{Repo: change.Repo, User: change.User, Worker: change.Worker}
 		// Before anything is read, so that the answer says nothing about what
 		// belongs to others. Whose a repository is, only the store says: that
 		// is checked where it is changed.
-		policy, _ := protocol.FlowSettingPolicy(change.Name)
 		if !mayChangeNamed(account, reader.User, scope, change.Name) {
 			refuse(http.StatusForbidden, protocol.RefusedNoRight)
 			return
 		}
-		switch change.Name {
-		case protocol.FlowSetting(policy):
-			err = s.changeFlowSetting(r.Context(), reader.User, policy, change)
-		case protocol.SettingRepository:
-			err = s.changeRepositorySetting(r.Context(), account, reader.User, change)
-		case protocol.SettingAcceptLabel, protocol.SettingSkipLabels:
-			_, err = changeLabel(r.Context(), s.store, change.Name, change.Value, reader.User,
-				func(ctx context.Context, tx store.Tx) error { return s.fromRevision(ctx, tx, scope, change) })
-		default:
-			err = s.changeValueSetting(r.Context(), reader.User, scope, change)
-		}
+		err := s.makeSettingChange(r.Context(), account, reader.User, scope, change)
 		var refused refusedValue
 		conflict := errors.Is(err, errSettingChanged)
 		switch {
@@ -303,6 +298,28 @@ func (s *Server) changeSettingHandler(verifier *webauth.Verifier) http.HandlerFu
 		rec.set(func(r *record) { r.outcome = "ok" })
 		writeJSON(w, http.StatusOK, protocol.SettingChangeResponse{Version: protocol.ReadVersion, Setting: current})
 	}
+}
+
+// makeSettingChange makes the change of the setting it names.
+func (s *Server) makeSettingChange(ctx context.Context, account webauth.Account, user string, scope store.SettingScope,
+	change protocol.SettingChange) error {
+	policy, _ := protocol.FlowSettingPolicy(change.Name)
+	kind, _ := protocol.TaskSettingKind(change.Name)
+	switch change.Name {
+	case protocol.FlowSetting(policy):
+		return s.changeFlowSetting(ctx, user, policy, change)
+	case protocol.TaskSetting(kind):
+		return s.changeTaskSetting(ctx, user, kind, change)
+	case protocol.SettingBackup:
+		return s.changeBackupSetting(ctx, user, change)
+	case protocol.SettingRepository:
+		return s.changeRepositorySetting(ctx, account, user, change)
+	case protocol.SettingAcceptLabel, protocol.SettingSkipLabels:
+		_, err := changeLabel(ctx, s.store, change.Name, change.Value, user,
+			func(ctx context.Context, tx store.Tx) error { return s.fromRevision(ctx, tx, scope, change) })
+		return err
+	}
+	return s.changeValueSetting(ctx, user, scope, change)
 }
 
 // fromRevision refuses a change that was not made from the state the setting
@@ -361,24 +378,65 @@ func (s *Server) changeFlowSetting(ctx context.Context, by, policy string, chang
 	if err != nil {
 		return errShape
 	}
-	value := json.RawMessage("null")
-	if limits != nil {
-		if err := s.repositories().CheckFlowLimits(policy, *limits); err != nil {
-			return refusedValue{err}
-		}
-		if value, err = json.Marshal(limits); err != nil {
+	if limits == nil {
+		return s.replaceLimits(ctx, by, change, nil, true)
+	}
+	if err := s.repositories().CheckFlowLimits(policy, *limits); err != nil {
+		return refusedValue{err}
+	}
+	return s.replaceLimits(ctx, by, change, limits, len(config.LimitValues(*limits)) == 0)
+}
+
+// changeTaskSetting replaces the limits of a kind of task as changeFlowSetting
+// does those of a policy.
+func (s *Server) changeTaskSetting(ctx context.Context, by, kind string, change protocol.SettingChange) error {
+	limits, err := config.ParseTaskLimits(change.Value)
+	if err != nil {
+		return errShape
+	}
+	if limits == nil {
+		return s.replaceLimits(ctx, by, change, nil, true)
+	}
+	if err := config.CheckTaskLimits(kind, *limits); err != nil {
+		return refusedValue{err}
+	}
+	return s.replaceLimits(ctx, by, change, limits, len(config.TaskLimitValues(*limits)) == 0)
+}
+
+// changeBackupSetting replaces the times of the backup; null takes all out.
+func (s *Server) changeBackupSetting(ctx context.Context, by string, change protocol.SettingChange) error {
+	times, err := config.ParseBackupTimes(change.Value)
+	if err != nil {
+		return errShape
+	}
+	if times == nil {
+		return s.replaceLimits(ctx, by, change, nil, true)
+	}
+	if err := config.CheckBackupTimes(*times); err != nil {
+		return refusedValue{err}
+	}
+	return s.replaceLimits(ctx, by, change, times, len(config.BackupTimeValues(*times)) == 0)
+}
+
+// replaceLimits writes value, nil for null, as the setting of the instance that
+// change names. empty says that it sets no key.
+func (s *Server) replaceLimits(ctx context.Context, by string, change protocol.SettingChange, value any, empty bool) error {
+	data := json.RawMessage("null")
+	if value != nil {
+		var err error
+		if data, err = json.Marshal(value); err != nil {
 			return err
 		}
 	}
 	scope := store.SettingScope{}
-	_, err = s.store.SetSetting(ctx, scope, change.Name, value, by,
+	_, err := s.store.SetSetting(ctx, scope, change.Name, data, by,
 		func(ctx context.Context, tx store.Tx, old json.RawMessage) error {
 			if err := s.fromRevision(ctx, tx, scope, change); err != nil {
 				return err
 			}
 			// A store without the setting stays without it, so that an import
 			// is still possible.
-			if old == nil && (limits == nil || len(config.LimitValues(*limits)) == 0) {
+			if old == nil && empty {
 				return errNothingToClear
 			}
 			return nil

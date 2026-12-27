@@ -110,8 +110,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v17 (flows.trial).
-New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v17).
+New items of acme/shop: flow default v18 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v18).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` of the [limits](#limits-of-a-flow) have no effect on a version from before them. A binary from before `version` refuses the key.
@@ -276,9 +276,6 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `request_timeout` | duration | `30s` | bounds every request |
 | `backup` | section | none | how the database is backed up, see [Backup](#backup) |
 | `backup.command` | string | required | the command that backs up the database, run by [`partition db backup`](updating.md#back-up-the-database) and by the dispatcher before it migrates the database itself, see [Backup](#backup); without it an [exchange](updating.md#exchange-the-running-dispatcher) that needs migrations does not happen |
-| `backup.warn_after` | duration | none | the age of the last good backup above which the [state](read.md#backups) and `partition status` warn; without it nothing warns |
-| `backup.at` | string | none | the time of day, `HH:MM`, at which the dispatcher runs the command once a [day](#backup); without it it starts none |
-| `backup.time_zone` | string | none | the IANA name of the zone of `backup.at`, such as `Europe/Berlin`, required with it; `Local` is refused |
 | `github` | section | none | makes GitHub an event source of the [repositories](#repositories-and-labels), and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
 | `github.app_id` | string | none | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first |
 | `github.app_key_file` | string | none | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
@@ -326,13 +323,9 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.steps` | map | none | switches optional steps of the flow |
 | `flows.<name>.steps.<step>` | string | `on` | `on` or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
-| `tasks.<kind>` | section | none | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
+| `tasks.<kind>` | section | none | the prompt and harness of a kind of [task](#tasks), only to change the built-in defaults; its tier, budget and cost limits are [in the store](#tasks); an unknown kind is refused |
 | `tasks.<kind>.prompt` | string | built-in | a prompt file, with `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one, that of `project-review` the prompt of the session that reviews, its check keeps the built-in one, and that of `breakdown` the prompt of the session that proposes, its check keeps the built-in one |
-| `tasks.<kind>.tier` | string | `standard`; `strong` for `breakdown`, `learn`, `observe`, `onboard`, `plan`, `project-review`, `red-base`, `refine-answers`, `refine`, `sync` | the tier; the review of `sync` always has the strong tier |
 | `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind |
-| `tasks.<kind>.budget` | integer | `3` | the sessions of a task that count; `project-review` and `breakdown` have `5` |
-| `tasks.<kind>.run_cost_usd` | number | `5`; `25` for `project-review` and `breakdown` | of `observe`, `learn`, `onboard`, `project-review` and `breakdown` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
-| `tasks.<kind>.week_cost_usd` | number | `20`; `100` for `project-review` and `breakdown` | of `observe`, `learn`, `onboard`, `project-review` and `breakdown` only: the same for the runs of 7 days |
 | `routes` | list | required | which policy applies; the first match wins |
 | `routes[].repo` | string | none | `owner/repo`; a route without it and without `label` is the default, which is required |
 | `routes[].policy` | string | required | the entry of `flows` that applies |
@@ -358,17 +351,30 @@ backup:
     docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > "$file.part"
     mv "$file.part" "$file"
     ls partition-????-??-??-??????.dump | sort -r | tail -n +8 | while read -r old; do rm -- "$old"; done
-  warn_after: 26h
-  at: "03:00"
-  time_zone: Europe/Berlin
 ```
+
+The file holds only the command. When the backup runs by itself and when the last one is too old are the setting `backup` of the [store](#settings-in-the-store), changed without a restart:
+
+```sh
+partition settings backup
+partition settings backup --at 03:00 --time-zone Europe/Berlin --warn-after 26h --by alice
+partition settings backup --default at,time_zone --by alice
+```
+
+| Key of the setting | Flag | Default | What it does |
+| :-- | :-- | :-- | :-- |
+| `at` | `--at` | none | the time of day, `HH:MM`, at which the dispatcher runs the command once a day; without it it starts none |
+| `time_zone` | `--time-zone` | none | the IANA name of the zone of `at`, such as `Europe/Berlin`, required with it; `Local` is refused |
+| `warn_after` | `--warn-after` | none | a duration such as `26h`: the age of the last good backup above which the [state](read.md#backups) and `partition status` warn |
+
+A change holds for the next backup. Without `backup.command` in the file of the dispatcher no backup runs, and `partition settings backup` says so. A file that still has one of these three keys below `backup` is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
 
 **Keeping and removing old dumps is the business of the command;** partition removes none. The command above writes a dated file with mode 0600, gives it its name only when the dump is whole, and keeps the newest 7.
 
 `/bin/sh -c` runs the command in the directory of `partition.yaml`. It runs at three times only, and only one run at a time on a database:
 
 - [`partition db backup`](updating.md#back-up-the-database) runs it by hand, with the environment of that call and its output, for at most 1 hour. While another run goes on it says so and fails.
-- With `backup.at`, the dispatcher runs it once a day at that time of `backup.time_zone`, while it goes on serving, for at most 1 hour.
+- With the setting `at`, the dispatcher runs it once a day at that time of `time_zone`, while it goes on serving, for at most 1 hour.
 - The dispatcher runs it in an [exchange](updating.md#exchange-the-running-dispatcher) with missing migrations, after it stopped serving, for at most 60 s.
 
 The dispatcher runs it with its own environment. Its output is dropped, and the end of what it writes to stderr is logged when it fails. After its time, and when it is interrupted, its processes are killed; so is what it left running in the background when it ended. It has to end with a status other than 0 when the backup fails. Put no password in the file. The dispatcher reads the file at start, `db backup` at each call. Each run is recorded as [events](events.md#the-instance-its-users-and-workers), without the command and its output, and the [state](read.md#backups) names the last good one.
@@ -377,18 +383,18 @@ The dispatcher runs it with its own environment. Its output is dropped, and the 
 
 The dispatcher goes by its own clock; no timer of the system is involved.
 
-- **It was down at that time:** it runs the backup after its start, once, unless a good one ended since that time, also one by hand. So the first start with `backup.at` backs up at once when no good backup ended since the last such time.
-- **It failed:** the reason is in the log of the dispatcher, and the next run is at the next time of day, also after a restart. `partition status` warns by `backup.warn_after`.
-- **The dispatcher stops or exchanges itself while it runs:** the command is killed, the run is recorded as `interrupted`, and the dispatcher runs it again after its start. With `backup.at` a closed terminal (SIGHUP) stops the dispatcher as Ctrl-C does.
+- **It was down at that time:** it runs the backup after its start, once, unless a good one ended since that time, also one by hand. So the first start with `at`, and a change of `at` to a time that passed today, backs up at once when no good backup ended since that time.
+- **It failed:** the reason is in the log of the dispatcher, and the next run is at the next time of day, also after a restart. `partition status` warns by `warn_after`.
+- **The dispatcher stops or exchanges itself while it runs:** the command is killed, the run is recorded as `interrupted`, and the dispatcher runs it again after its start. With `backup.command` a closed terminal (SIGHUP) stops the dispatcher as Ctrl-C does.
 - **It could not start,** because another run goes on or its start cannot be recorded: the dispatcher tries again until the next time of day.
 - A [pause](queue.md#pause) does not hold it back.
 - A time the change to summer time skips is the one an hour later.
 
-To stop it, remove `backup.at` and restart the dispatcher. A version before `backup.at` refuses the file with it: remove `at` and `time_zone` before you [go back](updating.md#the-way-back) to one.
+To stop it, run `partition settings backup --default at --by <user>`; no restart is needed.
 
 ## Settings in the store
 
-A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit), the [targets](#targets), the [schedule of the slots](#schedule-of-the-slots) of each worker, the [settings of the workers](#settings-of-the-workers) and the [limits of the policies of flows](#limits-of-a-flow). The old keys of the repositories and labels, the cost limit and the schedule, `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`, and the [limits of a flow](#limits-of-a-flow) below `flows`, are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](updating.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](updating.md#take-the-settings-over-into-the-store) with `partition config import`.
+A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit), the [targets](#targets), the [schedule of the slots](#schedule-of-the-slots) of each worker, the [settings of the workers](#settings-of-the-workers), the [limits of the policies of flows](#limits-of-a-flow), the [tier, budget and cost limits of the kinds of task](#tasks) and the [times of the backup](#backup). The old keys of the repositories and labels, the cost limit and the schedule, `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`, the [limits of a flow](#limits-of-a-flow) below `flows`, those of a [kind of task](#tasks) below `tasks` and the three keys of the [backup](#backup) but `command`, are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](updating.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](updating.md#take-the-settings-over-into-the-store) with `partition config import`.
 
 Every change is an event with the user, the time, the old and the new value. `partition settings show` prints the settings with who changed each and when. Only an admin changes a setting of the instance; a schedule and the settings of one worker are settings of that worker, the defaults of the workers one of the instance: on `server` whoever can write the database counts as one, and `--by` names the user of the event. A change applies without a restart.
 
@@ -517,41 +523,39 @@ A key that is left out is not set. For each key the value of the worker counts b
 
 ## Tasks
 
-A [task](flow.md#tasks) takes its user and base from its [repository](#repositories-and-labels), and the rest from the built-in defaults of its kind. An entry of `tasks` changes them:
+A [task](flow.md#tasks) takes its user and base from its [repository](#repositories-and-labels), and the rest from the built-in defaults of its kind. The file changes only the prompt and the harness of a kind:
 
 ```yaml
 tasks:
   answer:
-    tier: strong
-    budget: 2
+    harness: copilot
 ```
+
+The tier, the budget and the cost limits of a kind are settings of the [store](#settings-in-the-store), `task:<kind>`, changed without a restart:
+
+```sh
+partition settings task observe
+partition settings task answer --tier strong --budget 2 --by alice
+partition settings task observe --run-cost-usd 10 --by alice
+partition settings task observe --default run_cost_usd --by alice
+```
+
+| Key of the setting | Flag | Default | What it does |
+| :-- | :-- | :-- | :-- |
+| `tier` | `--tier` | `standard`, or `strong` (below) | the tier; the review of `sync` always has the strong tier |
+| `budget` | `--budget` | `3`; `5` for `project-review` and `breakdown` | the sessions of a task that count, 1 to 1000 |
+| `run_cost_usd` | `--run-cost-usd` | `5`; `25` for `project-review` and `breakdown` | the known cost of one run in a repository past which a start needs `--allow-cost` |
+| `week_cost_usd` | `--week-cost-usd` | `20`; `100` for `project-review` and `breakdown` | the same for the runs of 7 days |
+
+A change of `tier` and `budget` holds for the tasks started after it, a change of a cost limit for the next start. A file that still has one of these keys is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
 
 The kinds `red-base`, `plan`, `breakdown`, `observe`, `learn`, `onboard`, `project-review`, `refine`, `refine-answers` and `sync` have the strong tier by default. The kinds [`project-review`](flow.md#reviewing-a-project) and [`breakdown`](flow.md#breaking-a-feature-down) have a budget of 5, as their result may go back once.
 
 The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository, with or without `--proposals`, when the `github` section is there.
 
-The kinds [`observe`](flow.md#observing-a-period), [`learn`](flow.md#learning-from-findings), [`onboard`](flow.md#onboarding-a-repository), [`project-review`](flow.md#reviewing-a-project) and [`breakdown`](flow.md#breaking-a-feature-down) each have two limits of their known cost in one repository, past which a start needs `--allow-cost`:
+The kinds [`observe`](flow.md#observing-a-period), [`learn`](flow.md#learning-from-findings), [`onboard`](flow.md#onboarding-a-repository), [`project-review`](flow.md#reviewing-a-project) and [`breakdown`](flow.md#breaking-a-feature-down) each have two limits of their known cost in one repository, past which a start needs `--allow-cost`, the keys `run_cost_usd` and `week_cost_usd` above.
 
-```yaml
-tasks:
-  observe:
-    run_cost_usd: 5     # one run, the default
-    week_cost_usd: 20   # the runs of 7 days, the default
-  learn:
-    run_cost_usd: 5     # one run, the default
-    week_cost_usd: 20   # the runs of 7 days, the default
-  onboard:
-    run_cost_usd: 5     # one run, the default
-    week_cost_usd: 20   # the runs of 7 days, the default
-  breakdown:
-    run_cost_usd: 25    # one run, the default
-    week_cost_usd: 100  # the runs of 7 days, the default
-  project-review:
-    run_cost_usd: 25    # one run, the default
-    week_cost_usd: 100  # the runs of 7 days, the default
-```
-
-The dispatcher records them in the log when it starts, so a changed value holds after a restart; no other kind takes them. The limit of one run is about the last run, that of 7 days about the cost of the sessions of these days. A dropped task is no run, but what its sessions cost before it was dropped counts for the 7 days.
+The limit of one run is about the last run, that of 7 days about the cost of the sessions of these days. A dropped task is no run, but what its sessions cost before it was dropped counts for the 7 days. No other kind takes these limits.
 
 Routes are for issues and never choose a task flow.
 

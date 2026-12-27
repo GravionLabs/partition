@@ -1,4 +1,5 @@
-// The backup the dispatcher starts once a day by its own clock (backup.at).
+// The backup the dispatcher starts once a day by its own clock, at the time of
+// the setting backup.
 // What was run is in the event log, so that it holds after a stop.
 
 package dispatcher
@@ -26,8 +27,9 @@ var ErrBackupNotRun = errors.New("it did not run")
 // DailyBackup runs the backup once a day.
 type DailyBackup struct {
 	Store *store.Store
-	// LastDue is the last time of day of the backup that is not after now.
-	LastDue func(now time.Time) time.Time
+	// LastDue is the last time of day of the backup that is not after now, zero
+	// while none is to be made.
+	LastDue func(ctx context.Context, now time.Time) (time.Time, error)
 	// Backup runs backup.command and records the run with events whose keys
 	// start with keyPrefix. It ends with ctx.
 	Backup func(ctx context.Context, keyPrefix string) error
@@ -55,7 +57,11 @@ func (b DailyBackup) Run(ctx context.Context) {
 	// done is the last due time that needs no run any more.
 	var done time.Time
 	for ctx.Err() == nil {
-		if due := b.LastDue(b.Now()); !due.Equal(done) {
+		due, err := b.LastDue(ctx, b.Now())
+		switch {
+		case err != nil && ctx.Err() == nil:
+			b.Logger.Warn("the time of the backup of the day is not read", "error", err)
+		case err == nil && !due.IsZero() && !due.Equal(done):
 			settled, err := b.runDue(ctx, due)
 			switch {
 			case settled:

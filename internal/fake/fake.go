@@ -446,6 +446,7 @@ type CodeHost struct {
 	pulls      map[string]*pull
 	baseChecks string
 	baseFailed []string
+	jobs       jobStub
 	merges     []Merge
 	reads      int
 	unknown    int
@@ -785,13 +786,6 @@ func (h *CodeHost) Merges() []Merge {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return slices.Clone(h.merges)
-}
-
-// Reads returns the number of PullFacts calls so far.
-func (h *CodeHost) Reads() int {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.reads
 }
 
 // SetReleaseCommits sets the commits of the base of a repository that the

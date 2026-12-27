@@ -6,7 +6,16 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import { HxButton, HxField, HxForm, HxInput, HxRadio } from '@gravionlabs/helix-ui';
+import { FormsModule } from '@angular/forms';
+import { alone, FieldError } from './field-error';
+import {
+  HxButton,
+  HxCheckbox,
+  HxChipsInput,
+  HxField,
+  HxForm,
+  HxInput,
+} from '@gravionlabs/helix-ui';
 import type { ReadSetting } from '../data/read';
 import { Ago } from '../room/ago';
 import {
@@ -18,14 +27,25 @@ import {
   labelValue,
 } from './labels';
 import type { Repository } from './repository';
-import { injectForm, recheck, rowStyles } from './setting-form';
+import { injectForm, rowStyles } from './setting-form';
 import { SettingSave } from './setting-save';
 import { describe } from './values';
 
 /** One label setting of the instance: what holds, and the form that changes it. */
 @Component({
   selector: 'app-label-form',
-  imports: [Ago, HxButton, HxField, HxForm, HxInput, HxRadio, SettingSave],
+  imports: [
+    FormsModule,
+    FieldError,
+    Ago,
+    HxButton,
+    HxCheckbox,
+    HxChipsInput,
+    HxField,
+    HxForm,
+    HxInput,
+    SettingSave,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
@@ -66,7 +86,6 @@ import { describe } from './values';
     </hx-field>
     <form
       hxForm
-      (focusout)="leave()"
       [attr.aria-label]="title() + ' of the instance'"
       novalidate
       (submit)="$event.preventDefault(); submit()"
@@ -76,34 +95,52 @@ import { describe } from './values';
           The setting changed while you were typing. The current value is shown above.
         </p>
       }
-      <hx-field label="New setting" group>
-        @for (choice of choices(); track choice.value) {
-          <label>
-            <input
-              hx-radio
-              type="radio"
-              [name]="name() + '-choice'"
-              [value]="choice.value"
-              [checked]="form.draft().choice === choice.value"
-              (change)="form.edit({ choice: choice.value })"
+      @if (name() === 'accept_label') {
+        <hx-field
+          label="Label"
+          hint="An open issue is accepted only with it"
+          [inherited]="inherited()"
+          [error]="form.errors()['text']"
+        >
+          <input
+            hx-input
+            [attr.name]="name()"
+            autocomplete="off"
+            [ngModel]="form.draft().text"
+            [ngModelOptions]="alone"
+            [appFieldError]="form.errors()['text']"
+            (ngModelChange)="form.edit({ text: $event })"
+          />
+        </hx-field>
+      } @else {
+        <label>
+          <input
+            hx-checkbox
+            type="checkbox"
+            name="no-skip"
+            [checked]="form.draft().none"
+            (change)="form.edit({ none: $any($event.target).checked })"
+          />
+          No skip label
+        </label>
+        @if (!form.draft().none) {
+          <hx-field
+            label="Labels"
+            hint="An issue with one is not accepted"
+            [inherited]="inherited()"
+            [error]="form.errors()['text']"
+          >
+            <hx-chips-input
+              fluid
+              [inputId]="name()"
+              [ngModel]="form.draft().list"
+              [ngModelOptions]="alone"
+              [appFieldError]="form.errors()['text']"
+              (ngModelChange)="form.edit({ list: $event })"
             />
-            {{ choice.label }}
-          </label>
+          </hx-field>
         }
-      </hx-field>
-      <hx-field
-        [label]="field().label"
-        [hint]="inForce() + '. ' + field().hint"
-        [error]="form.errors()['text']"
-      >
-        <input
-          hx-input
-          [name]="name()"
-          autocomplete="off"
-          [value]="form.draft().text"
-          (input)="form.edit({ choice: 'own', text: $any($event.target).value })"
-        />
-      </hx-field>
+      }
       <div class="actions">
         <button hx-button type="submit" [loading]="save().sending()">
           Change {{ title().toLowerCase() }}
@@ -134,32 +171,11 @@ export class LabelForm {
   private readonly accept = computed(() => this.name() === 'accept_label');
   protected readonly title = computed(() => (this.accept() ? 'Accept label' : 'Skip labels'));
   protected readonly lines = computed(() => describe(this.name(), this.setting().value));
-  protected readonly field = computed(() =>
-    this.accept()
-      ? { label: 'Label', hint: 'An open issue is accepted only with it' }
-      : {
-          label: 'Labels',
-          hint: 'Separated by commas; an issue with one is not accepted',
-        },
-  );
-  protected readonly choices = computed(() =>
-    this.accept()
-      ? [
-          {
-            value: 'default' as const,
-            label: `The default: ${defaultAcceptLabel}`,
-          },
-          { value: 'own' as const, label: 'This label' },
-        ]
-      : [
-          {
-            value: 'default' as const,
-            label: `The default: ${defaultSkipLabels.join(', ')}`,
-          },
-          { value: 'none' as const, label: 'No skip label' },
-          { value: 'own' as const, label: 'These labels' },
-        ],
-  );
+  protected readonly alone = alone;
+  protected readonly inherited = computed(() => ({
+    value: this.accept() ? defaultAcceptLabel : defaultSkipLabels.join(', '),
+    source: 'default',
+  }));
   protected readonly form = injectForm(
     () => this.setting(),
     (value) => labelDraft(value),
@@ -171,19 +187,6 @@ export class LabelForm {
     this.accept() ? acceptNotes(this.repositories(), current, next) : [];
 
   private readonly hxForm = viewChild.required(HxForm);
-  /** The value in force and where it comes from, said at the field that may be empty. */
-  protected readonly inForce = computed(() => {
-    const value = this.setting().value;
-    const lines = describe(this.name(), value).join(', ');
-    return value === null || value === undefined
-      ? `In force: ${lines.replace('The default: ', '')}, the default`
-      : `In force: ${lines}, of the instance`;
-  });
-
-  protected leave(): void {
-    const result = labelValue(this.name(), this.form.draft());
-    recheck(this.hxForm().submitted(), 'errors' in result ? result.errors : {}, this.form.errors);
-  }
 
   protected saved(): void {
     this.form.reset();
@@ -191,13 +194,11 @@ export class LabelForm {
   }
 
   protected submit(): void {
-    const result = labelValue(this.name(), this.form.draft());
-    if ('errors' in result) {
-      this.form.show(result.errors);
-    } else if (JSON.stringify(result.value) === JSON.stringify(this.setting().value)) {
+    const value = labelValue(this.name(), this.form.draft());
+    if (JSON.stringify(value) === JSON.stringify(this.setting().value)) {
       this.form.show({ text: 'Nothing is changed yet.' });
     } else {
-      this.save().ask(result.value);
+      this.save().ask(value);
     }
   }
 }

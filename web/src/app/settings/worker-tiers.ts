@@ -8,6 +8,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { alone } from './field-error';
 import { HxButton, HxField, HxForm, HxSelect } from '@gravionlabs/helix-ui';
 import type { ReadSetting, ReadWorker } from '../data/read';
 import { StateStore } from '../data/state.store';
@@ -44,7 +46,7 @@ const fields: { field: TierField; label: string }[] = [
  */
 @Component({
   selector: 'app-worker-tiers',
-  imports: [DocLink, HxButton, HxField, HxForm, HxSelect, SettingSave],
+  imports: [FormsModule, DocLink, HxButton, HxField, HxForm, HxSelect, SettingSave],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
@@ -88,7 +90,11 @@ const fields: { field: TierField; label: string }[] = [
             @for (f of fields; track f.field) {
               <hx-field
                 [label]="f.label + ' of ' + row.harness + ', tier ' + row.tier"
-                [hint]="hint(row, f.field)"
+                [hint]="mayChange() && !isOwn(row, f.field) ? undefined : hint(row, f.field)"
+                [inherited]="inherited(row, f.field)"
+                [inheritedMessage]="
+                  isOwn(row, f.field) ? 'Without a value of its own: {0} ({1})' : hint(row, f.field)
+                "
                 [group]="!mayChange()"
               >
                 @if (mayChange()) {
@@ -98,8 +104,9 @@ const fields: { field: TierField; label: string }[] = [
                     optionLabel="label"
                     optionValue="value"
                     [options]="options(row, f.field)"
-                    [value]="value(row, f.field)"
-                    (valueChange)="choose(row, f.field, $any($event) ?? '')"
+                    [ngModel]="value(row, f.field)"
+                    [ngModelOptions]="alone"
+                    (ngModelChange)="choose(row, f.field, $event ?? '')"
                   />
                 } @else {
                   <p>
@@ -156,6 +163,7 @@ export class WorkerTiers {
 
   private readonly save = viewChild.required(SettingSave);
   protected readonly fields = fields;
+  protected readonly alone = alone;
   /** What was chosen and is not saved. */
   protected readonly choices = signal<Choice[]>([]);
   protected readonly error = signal('');
@@ -193,7 +201,25 @@ export class WorkerTiers {
   /** Only what the worker offers; a value set before that it does not offer can only be left. */
   protected options(row: TierRow, field: TierField): { label: string; value: string }[] {
     const offered = field === 'model' ? row.models : row.efforts;
-    return [{ label: 'Default', value: '' }, ...offered.map((value) => ({ label: value, value }))];
+    return offered.map((value) => ({ label: value, value }));
+  }
+
+  protected isOwn(row: TierRow, field: TierField): boolean {
+    return !!this.own()?.[row.harness]?.[row.tier]?.[field];
+  }
+
+  protected inherited(row: TierRow, field: TierField): { value: string; source: string } {
+    const defaults = this.defaults();
+    if (this.name() && defaults === undefined) {
+      return {
+        value: 'the default for all workers, else worker.yaml',
+        source: 'not shown',
+      };
+    }
+    const held = this.name() && defaults?.tiers?.[row.harness]?.[row.tier]?.[field];
+    return held
+      ? { value: held, source: 'defaults for all workers' }
+      : { value: 'what worker.yaml says', source: 'worker.yaml' };
   }
 
   protected hint(row: TierRow, field: TierField): string {

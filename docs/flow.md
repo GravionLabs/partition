@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v17, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v18, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -62,7 +62,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v17; v1 to v16 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7), `item.paths_allowed` (v14), `item.base_moved` (v16) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v18; v1 to v17 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7), `item.paths_allowed` (v14), `item.base_moved` (v16) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 <!-- flow-diagram: default -->
 ```mermaid
@@ -118,8 +118,9 @@ stateDiagram-v2
 | `merge` | `checks` | accepted again while a merge was in flight, review is off |
 | `implement` (session) | `implement` (session) | the result names no reproduction of the bug: one more session is told what is missing |
 | `implement` (session) | `merged` (end) | a person merged the pull request |
-| `handover` (person) | `merge` | an admin allows the protected paths that kept the approved head from being merged |
+| `handover` (person) | `merge` | an admin allows the protected paths that kept the approved head from being merged, or the item is given back after GitHub did not start a check: the approval still counts |
 | `fix` (session) | `handover` (person) | two fix sessions in a row changed nothing after a review asked for changes |
+| `merge` | `handover` (person) | GitHub did not start a check of the head |
 <!-- /flow-diagram: default -->
 
 | Step | Event | Next |
@@ -146,7 +147,8 @@ stateDiagram-v2
 | `merge` | `item.merge_refused`: the approval does not name every picture (v13) | `review` of the head once more; the second one gives `handover` |
 | `merge` | `item.merge_refused`: it carries the branch of the pictures | `handover` at once in every version, see [Pictures of a change](#pictures-of-a-change) |
 | `merge` | `item.merge_refused`: another head | `review` of that head |
-| `merge` | `item.merge_refused`: a red check | `fix`; it counts against the budget. From v17 on its findings name the failed checks of the head |
+| `merge` | `item.merge_refused`: a red check | `fix`; it counts against the budget. From v17 on its findings name the failed checks of the head. From v18 on not when GitHub did not start one of them |
+| `merge` | `item.merge_refused`: a red check, and GitHub did not start the job of one (v18) | `handover` at once with the code [`checks_not_started`](handover.md#checks_not_started), without a fix, repair or review session, see below |
 | `merge` | `item.merge_refused`: a conflict with the base | `fix`; it counts against the conflict budget, in v1 against the budget |
 | `merge` | `item.merge_refused`: a red check, and the checks of the base are red too | v4: `merge`, waiting for the base; a `timer` named `base` five minutes later asks for the merge again, see below. v5 repairs first. Before v4 `handover` |
 | `merge` | `item.merge_refused`: the checks of the base are red, and a check failed on the head that is not failed on the base (v17) | `fix` at once, without a wait; it counts against the budget and its findings name those checks |
@@ -161,6 +163,7 @@ stateDiagram-v2
 | `implement`, `review`, `fix` | a session that ended `cancelled`, because its worker was stopped or its account was at its limit | the same session again, for any worker; the third in a row gives `handover`. In v1 the first gives `handover` |
 | `implement`, `review`, `fix` | a session that ended `failed` (v4) | the same session once more; the second failure since a session succeeded gives `handover` with both reasons. Before v4 the first gives `handover` |
 | any but `new`, `merged`, `closed` | `item.taken_over` (v7) | `handover` with the reason `taken over by <user>`, see below |
+| `handover` | `item.resumed` after checks GitHub did not start, while the head is still the approved one (v18) | `merge`, without another review |
 | `handover` | `item.resumed` with an open pull request (v3) | `review` of its head, in full |
 | `handover` | `item.resumed` without one (v3) | `implement` |
 | `handover` | `pull_request.merged` of a pull request of the item (v3) | `merged`: a person merged it |
@@ -187,6 +190,7 @@ An outcome of a merge names the position of the event whose decision asked for i
   - Checks of the head that run again during the wait get `checks_timeout_minutes` of their own. The merge is still asked for every 5 minutes, since the log holds each conclusion of a head once and a second failure is no new event. So the item leaves `merge` at the latest after both times.
   - Failed merge calls are counted anew after each read that worked during the wait.
   - The `base` timer is in the log like every other, so a restart does not lose it; one the state no longer holds is skipped, and it is never taken for `merge_retry`.
+- **Checks GitHub did not start** (v18). When a payment failed or the spending limit of the account is reached, GitHub ends the check run with `failure` and never runs its job. No session can change that. The refusal of the merge names such checks in [`not_started_checks`](events.md), each with what GitHub said ([how they are told apart](github-app.md#jobs-github-did-not-start)). With at least one the item is handed over, also while the base is red or waited for. The reason names the checks and carries the message of the first that has one, on one line, as code and cut to 500 characters. Given back with the same head, the merge is asked for again with a new read of the checks, and the approval still counts; with another head, or an issue that was accepted anew, it is reviewed. A [merge train](#merge-train) that fails is judged as before: the jobs of its runs are not read.
 - **A repair** (v5) comes before the wait for a red base and before the handover for four other causes, see [Repair sessions](#repair-sessions).
 - **An issue that is taken back** (v4) stops its delivery. `item.withdrawn` comes when the issue is closed, loses its accept label, gets a skip label or its text changes ([github-app.md](github-app.md)). The event does not say which, so the reason of the handover names all of them.
   - Nothing further is started. A session no worker has taken yet is dropped (`drop_job`, answered by `job.dropped`). One that runs may finish, and its result starts nothing; what it pushed stays, with the branch and the pull request.
