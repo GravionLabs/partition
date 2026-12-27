@@ -13,7 +13,6 @@ import (
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/demo"
 	"github.com/GravionLabs/partition/internal/dispatcher"
-	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/notify"
 	"github.com/GravionLabs/partition/internal/store"
@@ -113,8 +112,8 @@ func openDispatchStore(ctx context.Context, pool *pgxpool.Pool, gh *githubSettin
 }
 
 // openRepositories returns the repositories and their settings: whoever needs
-// them while the dispatcher runs asks there (ADR 0010). It records the cost
-// limits of the tasks.
+// them while the dispatcher runs asks there (ADR 0010). It records whether
+// there is a backup.command.
 func openRepositories(ctx context.Context, s *store.Store, settings *config.File, path string, logger *slog.Logger) (*dispatcher.StoredRepositories, error) {
 	repos, err := dispatcher.NewStoredRepositories(ctx, s, settings, logger)
 	if err != nil {
@@ -126,11 +125,8 @@ func openRepositories(ctx context.Context, s *store.Store, settings *config.File
 	for _, warning := range repos.Current().UnknownNames() {
 		logger.Warn("config " + path + ": " + warning)
 	}
-	for _, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindBreakdown, flow.KindOnboard} {
-		run, week := settings.TaskCostLimits(kind)
-		if err := dispatcher.RecordCostLimits(ctx, s, kind, dispatcher.CostLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
-			return nil, err
-		}
+	if err := dispatcher.RecordBackupCommand(ctx, s, settings.Backup != nil); err != nil {
+		return nil, err
 	}
 	return repos, nil
 }

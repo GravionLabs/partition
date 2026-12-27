@@ -237,7 +237,8 @@ func TestAnImportWritesAllSettingsOrNone(t *testing.T) {
 	}
 	var refused *HeldError
 	err := e.store.ImportSettings(e.ctx, []Setting{free, held}, "alice")
-	if !errors.As(err, &refused) || !errors.Is(err, ErrExists) || !slices.Equal(refused.Names, []string{"held"}) {
+	if !errors.As(err, &refused) || !errors.Is(err, ErrExists) || !slices.Equal(refused.Names, []string{"held"}) ||
+		len(refused.Settings) != 1 || refused.Settings[0].Name != "held" {
 		t.Fatalf("import of a held setting: %v", err)
 	}
 	if err := e.store.ImportSettings(e.ctx, []Setting{free}, "nobody"); !errors.Is(err, ErrNotFound) {

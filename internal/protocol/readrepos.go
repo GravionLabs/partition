@@ -27,7 +27,7 @@ type ReadSecretAlerts struct {
 type ReadBackup struct {
 	// At is when it ended; absent when none is recorded.
 	At *time.Time `json:"at,omitempty"`
-	// TooOld says that it is older than backup.warn_after; false without that
+	// TooOld says that it is older than warn_after of the setting backup; false without that
 	// key and without a backup.
 	TooOld bool `json:"too_old"`
 }

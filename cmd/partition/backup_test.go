@@ -259,9 +259,10 @@ func TestDBBackupFailsWhenItCannotRecord(t *testing.T) {
 	}
 }
 
-// The dispatcher takes backup.warn_after from partition.yaml.
+// The dispatcher takes warn_after from the setting backup.
 func TestStatusWarnsOfAnOldBackupOfABuiltDispatcher(t *testing.T) {
-	d := startDispatcher(t, "backup: {command: 'true', warn_after: 1ns}\n")
+	d := startDispatcher(t, "backup: {command: 'true'}\n",
+		[]string{"settings", "backup", "--warn-after", "1ns", "--by", "owner"})
 	d.serves(1)
 	if code, _, stderr := runDBBackup(d.config); code != 0 {
 		t.Fatalf("db backup: %d %s", code, stderr)
@@ -271,7 +272,7 @@ func TestStatusWarnsOfAnOldBackupOfABuiltDispatcher(t *testing.T) {
 		t.Fatalf("token: %d %s", code, stderr.String())
 	}
 	code, stdout, errOut := runStatus(t, "https://"+d.addr, tokenFileWith(t, strings.TrimSpace(token.String())), d.print)
-	if code != 0 || !strings.Contains(stdout, "WARNING: older than backup.warn_after") {
+	if code != 0 || !strings.Contains(stdout, "WARNING: older than warn_after of settings backup") {
 		t.Errorf("%d %q %q", code, stdout, errOut)
 	}
 	d.stop()

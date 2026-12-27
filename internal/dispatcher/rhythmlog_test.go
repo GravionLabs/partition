@@ -395,7 +395,7 @@ func TestALearnTaskHasCostLimits(t *testing.T) {
 	if err := start(false); err == nil || !strings.Contains(err.Error(), "--allow-cost") {
 		t.Fatalf("after an expensive run: %v", err)
 	}
-	if err := RecordCostLimits(e.ctx, e.store, flow.KindLearn, CostLimits{RunCostUSD: 10, WeekCostUSD: 4}); err != nil {
+	if err := setCostLimits(e.ctx, e.store, flow.KindLearn, CostLimits{RunCostUSD: 10, WeekCostUSD: 4}); err != nil {
 		t.Fatal(err)
 	}
 	if err := start(false); err == nil || !strings.Contains(err.Error(), "the last 7 days") {

@@ -49,6 +49,8 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition settings worker` | show, set from a file or clear the settings of one worker | [settings of the workers](configuration.md#settings-of-the-workers) |
 | `partition settings worker-defaults` | show, set from a file or clear the defaults of all workers | [settings of the workers](configuration.md#settings-of-the-workers) |
 | `partition settings flow` | show or change the limits of a policy of flows, without a restart | [limits of a flow](configuration.md#limits-of-a-flow) |
+| `partition settings task` | show or change the tier, budget and cost limits of a kind of task, without a restart | [tasks](configuration.md#tasks) |
+| `partition settings backup` | show or change the time of the backup of the day and when the last one is too old, without a restart | [backup](configuration.md#backup) |
 | `partition settings labels` | print or set the accept and skip labels of the instance | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo add` | add a repository, switched off | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo set` | change the keys of a repository, such as `--dependency-issues` for [issues of red dependency updates](github-app.md#dependency-updates) and [of dependency alerts](github-app.md#dependency-alerts) | [repositories and labels](configuration.md#repositories-and-labels) |
@@ -271,6 +273,31 @@ Without a flag that changes something it prints every key of the policy with its
 | `--tier <role>=<tier>` | the tier of a role; may be given several times |
 | `--default <key,...>` | set keys back to their default, such as `budget,roles.review.tier` |
 | `--config <file>` | `partition.yaml`, to refuse also what the flow of the policy does not know |
+| `--by <user>` | the user who makes the change; required for one |
+
+### `partition settings task`
+
+Without a flag that changes something it prints every key of the kind with its value and `default` or who set it.
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--tier <tier>` | the tier of the sessions |
+| `--budget <n>` | the sessions of a task that count, 1 to 1000 |
+| `--run-cost-usd <usd>` | the known cost of one run past which a start needs `--allow-cost` |
+| `--week-cost-usd <usd>` | the same for the runs of 7 days |
+| `--default <key,...>` | set keys back to their default, such as `tier,budget` |
+| `--by <user>` | the user who makes the change; required for one |
+
+### `partition settings backup`
+
+Without a flag that changes something it prints every key with its value and `default` or who set it, and says when no backup runs.
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--at <HH:MM>` | the time of day of the backup |
+| `--time-zone <zone>` | the IANA time zone of `--at` |
+| `--warn-after <duration>` | the age of the last good backup above which the state warns, such as `26h` |
+| `--default <key,...>` | take keys out, such as `at,time_zone` |
 | `--by <user>` | the user who makes the change; required for one |
 
 ### `partition settings labels`
