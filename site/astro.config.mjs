@@ -3,10 +3,8 @@ import starlight from '@astrojs/starlight';
 import helixStarlight from '@gravionlabs/helix-starlight';
 import { defineConfig } from 'astro/config';
 import starlightLinksValidator from 'starlight-links-validator';
-import { pages, references } from './pages.mjs';
+import { groups } from './pages.mjs';
 import { remarkBaseLinks } from './src/lib/base-links.mts';
-
-const guides = Object.keys(pages).filter((name) => !references.includes(name));
 
 // `/<repository>/` on GitHub Pages; the workflow sets SITE_BASE.
 const base = process.env['SITE_BASE'] ?? '/';
@@ -33,7 +31,7 @@ export default defineConfig({
         { tag: 'meta', attrs: { name: 'twitter:image', content: preview } },
       ],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/GravionLabs/partition' }],
-      sidebar: ['software-factory', 'overview', ...guides, { label: 'Reference', items: references }],
+      sidebar: groups,
       // The hero of the theme has no place for a picture.
       components: { Hero: './src/components/Hero.astro' },
       plugins: [

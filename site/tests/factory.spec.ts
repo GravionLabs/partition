@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { linkTagline } from '../src/lib/tagline';
+import { groups } from '../pages.mjs';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const component = read('../src/lib/stations.ts') + read('../src/components/Factory.astro');
@@ -60,7 +61,7 @@ describe('the page about the software factory', () => {
       'The idea', 'Where the word comes from', 'The stations', 'People and agents', 'Where partition stands',
     ]);
     expect(section(factory, 'The stations')).toContain('<Factory />');
-    expect(read('../astro.config.mjs')).toContain("sidebar: ['software-factory', 'overview',");
+    expect(groups[0]!.items.slice(0, 2)).toEqual(['software-factory', 'overview']);
   });
 
   it('keeps its wide table from widening the page', () => {
