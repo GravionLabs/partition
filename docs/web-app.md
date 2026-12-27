@@ -159,11 +159,24 @@ The dashboard shows beside each median the 85th percentile: 85 of 100 such items
 
 ### The dashboard
 
-It answers **How do deliveries develop?**
+It answers **How do deliveries develop?** It begins with the [status](../GLOSSARY.md#status), which says whether something is wrong.
 
 **Dashboard** in the navigation shows how deliveries develop over the last 7, 30 or 90 days of your browser, today included and counted up to when the figures were read, for all repositories or one. Period and repository are part of the address (`/dashboard?days=90&repo=<owner/repo>`), so a link and a reload show the same; without `days` it is 7.
 
-With at least one [target](configuration.md#targets) the page begins with the section **Targets**, for the period and repository shown: a card per figure with a target, with its value, the target (**At most** or **At least**) and in words **Met**, **Missed**, **No data** or **Too few items to tell**, each with its own icon, so color alone says nothing. The success rate names the number of releases behind it. The result is that of [`partition report`](report.md#targets). Without a target there is no section. The targets are set with `partition settings targets`, not in the web app.
+The first section below the header is **Status**. It is of now, whatever the period: the period changes only the targets. One [tag](STYLEGUIDE.md#status-of-the-dashboard) judges:
+
+| Status | When |
+| :-- | :-- |
+| **Disturbed** | at least one row of [**Needs you**](#what-needs-you) of the kinds **Red base**, **Unreadable repository**, **Silent worker** or **Cost limit** |
+| **Needs attention** | none of these, but a row of another kind, also one a later version adds, a missed target, a pause of the whole instance, or an [idle instance](#the-idle-instance) |
+| **Runs well** | none of these, and everything was read |
+| **Unknown** | none of these, and the state or the report could not be read or is not there yet, a repository is not read yet or could not be read, or the connection to the dispatcher is lost |
+
+A known reason is shown also when the rest could not be read, together with what could not be read. Below the tag stands one line per kind with a row, the disturbances first: how many, and since when the oldest waits where the state has a time, such as "2 red bases, the oldest for 2 days". The line of a kind with one row opens what that row opens in the control room; with several it opens the control room, with the repository filter kept. Each missed target has a line with its value and target, which leads to its card under **Targets**; a pause and an idle instance lead to the control room. Without a reason one line says why there is none; without a [target](configuration.md#targets) the section says that no target is set and that only what waits now is judged.
+
+The last line says how many sessions run and how many jobs wait, since when the oldest does, and how many slots are free: those of the workers that are not silent, within their limit. It has no color, as no value is judged without a target. The repository filter narrows the status as it narrows **Needs you**; the slots stay those of the instance. The status follows the state like the control room, without a reload, and a screen reader is told of a change of the judgment only.
+
+With at least one [target](configuration.md#targets) the page then has the section **Targets**, for the period and repository shown: a card per figure with a target, with its value, the target (**At most** or **At least**) and in words **Met**, **Missed**, **No data** or **Too few items to tell**, each with its own icon, so color alone says nothing. The success rate names the number of releases behind it. The result is that of [`partition report`](report.md#targets). Without a target there is no section. The targets are set with `partition settings targets`, not in the web app.
 
 Then stand items merged by partition, handovers, the three [times](#the-times-of-a-delivery) and the known cost ([figures of a period](read.md#figures-of-a-period)), each with the change against the 7, 30 or 90 days before: an arrow for the direction and, in words, **Better** or **Worse** (more items merged is better; fewer handovers, shorter times and less cost are better), or that it reads the same. A change of less than 10 % of the value before says **Little change** with both values, without an arrow; a change from 0 is never little. This holds for the cards of all sections. Arrow and word are [green for Better and red for Worse](STYLEGUIDE.md#figures); the value is not. Where one of the two periods has no data for a figure, the page says so instead of a change. A period of which nothing is known, no merge, handover or session, shows `No data`.
 

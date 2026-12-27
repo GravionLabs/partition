@@ -22,6 +22,10 @@ import type { TargetCard } from './targets';
       gap: var(--h-space-4);
       grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
     }
+    hx-stat-card:focus {
+      outline: 2px solid var(--h-primary-color);
+      outline-offset: 2px;
+    }
     p {
       margin: var(--h-space-3) 0 0;
       font-size: var(--h-font-size-sm);
@@ -31,7 +35,7 @@ import type { TargetCard } from './targets';
     <h2>Targets</h2>
     <div class="cards">
       @for (card of targets(); track card.label) {
-        <hx-stat-card [label]="card.label" [value]="card.value">
+        <hx-stat-card [id]="card.id" tabindex="-1" [label]="card.label" [value]="card.value">
           <app-figure-help inCard [name]="card.label" />
           <p><hx-tag [severity]="card.severity" [icon]="card.icon" [value]="card.result" /></p>
           <p class="bound">{{ card.target }}</p>

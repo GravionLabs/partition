@@ -102,6 +102,17 @@ A worker has one tag; the first that applies counts: silent, at its limit, other
 | Not met  | `danger`           | `pi pi-times`  | Not met  |
 | Repeated | `warn`             | `pi pi-replay` | Repeated |
 
+### Status of the dashboard
+
+| State           | Color (`severity`) | Icon                         | Text            |
+| :-------------- | :----------------- | :--------------------------- | :-------------- |
+| Disturbed       | `danger`           | `pi pi-times-circle`         | Disturbed       |
+| Needs attention | `warn`             | `pi pi-exclamation-triangle` | Needs attention |
+| Runs well       | `success`          | `pi pi-check-circle`         | Runs well       |
+| Unknown         | `secondary`        | `pi pi-question-circle`      | Unknown         |
+
+The line on what runs has no color: no value is judged without a target.
+
 ### Step of an item
 
 The rows under **Running** and **Waiting** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad.
