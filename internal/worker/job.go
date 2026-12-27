@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -176,6 +177,17 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	events.mu.Lock()
 	events.dir = run.eventsDir
 	events.mu.Unlock()
+	environ, _ := w.config.Inherit.split(os.Environ())
+	git, off, err := w.repos.sessionGit(ctx, tree, temp, environ)
+	if err != nil {
+		log.Error("git settings of the session not made", "error", err)
+		return failed("The worker could not prepare the git settings of the session. " + causeOf(err)), tree
+	}
+	run.git = git
+	if len(off) > 0 {
+		log.Warn("hooks of the clone are switched off for the session",
+			"lease", job.LeaseID, "clone", tree.Clone, "hooks", strings.Join(off, ", "))
+	}
 	// The last events are read before the directory goes.
 	defer func() {
 		events.collect()

@@ -69,11 +69,17 @@ The first three wait for a person: they are also rows under [Needs you](#what-ne
 
 ### The control room
 
+It answers **What needs a person?**
+
 While there is no item, the start page is the [checklist of the first steps](#first-steps) below [what needs you](#what-needs-you). Otherwise it shows, in this order: [what needs you](#what-needs-you), what runs (worker, since when), what waits and why ([in the order it starts](#the-order-under-waiting)), each row with [the tag of its step](#the-step-and-the-items-without-a-job), and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the three [times](#the-times-of-a-delivery), **Lead time**, **Wait time** and **Delivery time**, and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. Where the cost limit counts its day in another time zone than that of your browser, a line under **Today** names both. They are read every minute while the page is visible, and the line below them says from when they are. With a [limit for the cost of a day](configuration.md#daily-cost-limit), **Cost of the day** stands above **Today**: what the day cost so far against the limit, with a bar, **Below the limit**, **Near the limit** or **Limit reached**, and how many sessions of the day have no known cost. It counts all repositories and the day of the time zone of the limit, so the repository filter does not narrow it, and it can differ from the cost under **Today**. Without a limit there is no bar: the cost of the day is the known cost under **Today**. Each worker has the one [tag of its health](#the-workers), as **Silent** when it was not seen for two minutes. A row or card of work that waits because new work is [paused](#pause-and-unpause-in-the-web-app) is tagged **Paused**. A row of what runs or waits opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab. The heading of each of the three lists closes and opens it; its number stays, and the browser keeps the choice. In a list, Tab reaches one row and the arrow keys, **Home** and **End** move between its rows; the same holds for the lists of the [board](#the-board), where **ArrowRight** goes from a card to its icon for GitHub and **ArrowLeft** back. A list without a row shows an empty state, and figures that are read for the first time show a placeholder. On a wide window the workers and the figures stay in view while the lists scroll.
 
 Every page says its name once, in its header; the repository filter and the other choices of a page, such as the period, stand at the right of that header, below it in a narrow window. The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers and not the rows of the instance under **Needs you**. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible or [notifications](#notifications-of-the-browser) are on.
 
 An item whose merge waits for a red base says **Waits for the red base of owner/repo.**, in **Waiting** here and on the [board](#the-board). Once the base is green, the reason and the text in the status bar go by themselves, and the row says what the item waits for then: at once for a token of everything, which gets the event, else with the next read of the state.
+
+![The control room of the demo: the rows under Needs you with their actions, the lists of what runs and what waits, and beside them the workers with their slots and the figures of today.](https://gravionlabs.github.io/partition/pictures/control-room-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/control-room-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/control-room-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/control-room-narrow-dark.png).
 
 #### The step and the items without a job
 
@@ -153,6 +159,8 @@ The dashboard shows beside each median the 85th percentile: 85 of 100 such items
 
 ### The dashboard
 
+It answers **How do deliveries develop?**
+
 **Dashboard** in the navigation shows how deliveries develop over the last 7, 30 or 90 days of your browser, today included and counted up to when the figures were read, for all repositories or one. Period and repository are part of the address (`/dashboard?days=90&repo=<owner/repo>`), so a link and a reload show the same; without `days` it is 7.
 
 With at least one [target](configuration.md#targets) the page begins with the section **Targets**, for the period and repository shown: a card per figure with a target, with its value, the target (**At most** or **At least**) and in words **Met**, **Missed**, **No data** or **Too few items to tell**, each with its own icon, so color alone says nothing. The success rate names the number of releases behind it. The result is that of [`partition report`](report.md#targets). Without a target there is no section. The targets are set with `partition settings targets`, not in the web app.
@@ -163,8 +171,8 @@ The three times are medians, with the 85th percentile beside them (`p85_lead_sec
 
 Below them, two sections have the figures of the [report of the period](read.md#report-of-a-period), worked out as [`partition report`](report.md#report) does, for the period and the one before:
 
-- **Quality:** **First-pass rate**, the share of first reviews that approved; **Review rounds** per item in work; **Findings per item**, the new findings of all kinds per merged item, with the figure of each kind below, the most frequent first and `unknown` last, and `0` when items were merged without one; **Escaped faults**, the faults after the merge per merged item; reverted merges; and **Cost per item**, per merged item, with "known for n of m sessions" and a note where that makes it a lower bound.
-- **Disturbances:** the median wait for the first session with its three most frequent reasons by time, each as a sentence with its share of that wait (`No data` for a period in which nothing was recorded of why jobs waited), the handover rate with its three most frequent reasons, conflicts, repair sessions, stopped sessions, lease losses, the time a base was red, added over the repositories, and flaky checks.
+- **Quality**: **First-pass rate**, the share of first reviews that approved; **Review rounds** per item in work; **Findings per item**, the new findings of all kinds per merged item, with the figure of each kind below, the most frequent first and `unknown` last, and `0` when items were merged without one; **Escaped faults**, the faults after the merge per merged item; reverted merges; and **Cost per item**, per merged item, with "known for n of m sessions" and a note where that makes it a lower bound.
+- **Disturbances**: the median wait for the first session with its three most frequent reasons by time, each as a sentence with its share of that wait (`No data` for a period in which nothing was recorded of why jobs waited), the handover rate with its three most frequent reasons, conflicts, repair sessions, stopped sessions, lease losses, the time a base was red, added over the repositories, and flaky checks.
 
 Each card says what its figure counts and whether it is better or worse than in the period before, or that it reads the same. A figure without data in a period says `No data`, and no comparison is made with it; a red base or a flaky check that none was seen of says `None seen`. A base that is still red counts up to the time the figures were read. When the report cannot be read, the page says so and keeps the other figures.
 
@@ -176,7 +184,7 @@ The same page [in the dark theme](https://gravionlabs.github.io/partition/pictur
 
 The charts show per day of your time zone ([trends](read.md#trends-of-a-period)): items merged and handed over, the known cost in USD, working against waiting time in hours, and per worker the share of its slots in use in percent. Below each chart, **Values of …** opens the same numbers as a table. The table **Per repository** names the figures of each repository, the three times among them; a column heading sorts by it, and a row sets the repository filter. **All repositories** in the filter goes back.
 
-A count opens the [items behind it](#the-items-of-a-period): below **Merged** and **Handed over**, and below **Reverted merges**, **Handover rate**, **Conflicts** and **Lease losses**, stands **Show … items**; in **Per repository** the figures under **Merged**, **Merged by hand** and **Handed over** are links, which leave the filter of the dashboard as it is; and in the table below **Merged and handed over per day**, as at a point of that chart, a count of a day opens the items of that count. An item handed over twice counts twice in the figure and once in the list, so the name of the link says how many items it opens. The day in the table below every chart, and a point of a chart without such a count, opens all items of that day. The links of a table are reached with the keyboard once **Values of …** is open. **Items of the period** opens all items of the period. A figure of 0, a median, the cost and a count without a set of items, such as **Repair sessions**, have no link.
+A count opens the [items behind it](#the-items-of-a-period): below **Merged** and **Handed over**, and below **Reverted merges**, **Handover rate**, **Conflicts** and **Lease losses**, stands **Show … items**; in **Per repository** the figures under **Merged**, **Merged by hand** and **Handed over** are links, which leave the filter of the dashboard as it is; and in the table below **Merged and handed over per day (items)**, as at a point of that chart, a count of a day opens the items of that count. An item handed over twice counts twice in the figure and once in the list, so the name of the link says how many items it opens. The day in the table below every chart, and a point of a chart without such a count, opens all items of that day. The links of a table are reached with the keyboard once **Values of …** is open. **Items of the period** opens all items of the period. A figure of 0, a median, the cost and a count without a set of items, such as **Repair sessions**, have no link.
 
 The cost is a lower bound, and the page says for how many sessions it is known. The share of slots in use is an estimate: it is worked out with the slots of each worker's last registration, not those of the day. With a repository selected it counts the sessions of that repository only.
 
@@ -192,6 +200,8 @@ With a period in its address (`/items?since=<time>&until=<time>`) the page `/ite
 
 ### All items
 
+It answers **What was delivered, and what is on its way?**
+
 **Items** in the navigation (`/items`) is, without a [period](#the-items-of-a-period) in the address, a grid ([AG Grid](STYLEGUIDE.md#ag-grid-or-hx-data-table)) of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used and pull request. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A click on a row, or the link of its title, opens the [page of the item](#the-page-of-an-item), and going back shows the same choice. The pull request opens on GitHub in a new tab. The rows scroll without pages, also with some thousand items.
 
 The search and the filters are in the headings of their columns; the repository filter is at the right of the page's header, as on the other pages, and filters the column **Repository**. The search below **Title** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. **Number** and **Pull request** are filtered by the first digits of a number, **Sessions** by the exact count. The choices below **Step**, **User** and **Priority** filter the list, and **Mine** below **User** leaves the items of your user. The headings stay when nothing fits. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. A column is made wider by dragging the edge of its heading and moved by dragging the heading; with the keyboard, on the button that sorts it, **Alt** and an arrow widen it and **Shift** and an arrow move it. Widths and order hold while the page is open and are not part of the address.
@@ -203,6 +213,8 @@ Search, filters and sorting are part of the address (`/items?q=login&step=merged
 The same list [in the dark theme](https://gravionlabs.github.io/partition/pictures/items-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/items-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/items-narrow-dark.png).
 
 ### The releases
+
+It answers **What waits to be released?**
 
 **Releases** in the navigation (`/releases`) shows the [releases](releases.md#releases) of every repository that has a [`release` section](configuration.md#repositories-and-labels), and of every repository the state has a release of. Those whose release needs you come first. You see the repositories whose releases you may see; the repository filter narrows the page to one. The page follows the stream, and reads which repositories have the section every minute.
 
@@ -221,6 +233,8 @@ Below it, **Last ended release** has when it ended and how: **Released**, **Stop
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/releases-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/releases-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/releases-narrow-dark.png).
 
 ### The intake
+
+It answers **What waits to be accepted?**
 
 **Intake** in the navigation (`/intake`) lists, per repository, what waits before it can be an [item](../GLOSSARY.md#item): the open [proposals](flow.md#proposals-from-a-report) and the open issues with the accept label that are not accepted, from [`GET /v1/intake`](read.md#intake), and below them the other open issues of one repository. The repository filter narrows the page to one. No event of the stream says that the list changed, so the page reads it every 30 s while it is visible.
 
@@ -247,6 +261,8 @@ The same [in the dark theme](https://gravionlabs.github.io/partition/pictures/in
 
 ### The flows
 
+It answers **What happens to an item?**
+
 **Flows** in the navigation (`/flows`) lists the [flows](flow.md) the dispatcher has, from [`GET /v1/flows`](read.md#flows-and-routes), in three groups: the flows that deliver issues, the task flows and the flow of a release, each with what it is for. A dispatcher that is newer than the app may have a flow the app has no description of; it is listed under **Other flows**.
 
 A flow opens at `/flows/<name>` in its latest version; `/flows/<name>/<version>` is one version, and both addresses can be linked to. **Version** chooses another. The page shows:
@@ -268,15 +284,25 @@ What is open is in the address, `?step=<name>` or `?from=<name>&to=<name>` (`fro
 
 The pages show only. Flows are changed in [`partition.yaml`](configuration.md), and the pages say so and link to its documentation.
 
+![The list of flows of the demo in three groups, the flows that deliver issues, the task flows and the flow of a release, each flow with what it is for.](https://gravionlabs.github.io/partition/pictures/flow-list-light.png)
+
+The same list [in the dark theme](https://gravionlabs.github.io/partition/pictures/flow-list-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/flow-list-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/flow-list-narrow-dark.png).
+
 ![The flow default of the demo: its diagram with the optional steps marked, and on its right the panel with the lists of steps, transitions and routes.](https://gravionlabs.github.io/partition/pictures/flows-light.png)
+
+The same flow [in the dark theme](https://gravionlabs.github.io/partition/pictures/flows-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/flows-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/flows-narrow-dark.png).
 
 ### The page of an item
 
 `https://<server name>:8446/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
 
+![The page of the handed-over item acme/mobile #44 of the demo: its title and actions, the figures, the choice of the priority, why it needs a person, and the timeline of its sessions and events.](https://gravionlabs.github.io/partition/pictures/item-handed-over-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/item-handed-over-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/item-handed-over-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/item-handed-over-narrow-dark.png).
+
 The header of the page has the title and the actions of the item. The way back is in the [breadcrumb](#navigation-and-breadcrumb): it leads to the page of the app you came from, with the parameters of its address, such as the repository filter, and to the control room when you opened the item directly. The title of the browser tab is `#<number> <title> · <owner/repo>`, after the number of what needs you.
 
-The actions are those that apply, each once: **Hand over to poimen**, **Open in poimen**, **Give back to partition**, **Open pull request** and **Open issue**. One of them is the main one: [Hand over to poimen](#hand-over-to-poimen) where you may take the item over; else, for a handed-over item, [the step of its code](#the-action-of-a-handover); else [Open in poimen](#open-in-poimen) for a handed-over item that has that link; else the pull request, or the issue when there is none. A step that leads to the pull request or the issue stands in place of **Open pull request** or **Open issue**. What a write answers stands below the actions.
+The actions are those that apply, each once: **Hand over to poimen**, **Open in poimen**, **Give back to partition**, **Open pull request #n** and **Open issue**. One of them is the main one: [Hand over to poimen](#hand-over-to-poimen) where you may take the item over; else, for a handed-over item, [the step of its code](#the-action-of-a-handover); else [Open in poimen](#open-in-poimen) for a handed-over item that has that link; else the pull request, or the issue when there is none. A step that leads to the pull request or the issue stands in place of **Open pull request #n** or **Open issue**. What a write answers stands below the actions.
 
 Where a log viewer is configured, **Open logs** is one more action, never the main one, and each session of the timeline has it too ([open the logs](#open-the-logs-of-an-item)).
 
@@ -405,11 +431,15 @@ The limit is an amount in USD written with a point, such as `12.50`, and the tim
 
 Before anything is sent the app shows the current and the new value and asks, for a limit too. A value the dispatcher refuses is said at its field, and your input stays. What you typed and did not send is gone when you go to another page; the dialogs of the repositories ask first. When you leave a page while a change is on its way, the page says what became of it when you come back to it, as long as you stayed in the settings. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. A limit by hand has no such check: the last one counts. When no answer comes within 30 s, the app sends nothing again by itself and reads anew.
 
+![The settings of the demo at the page Repositories: the search and the tree of pages on the left, and on the right the table of the repositories with state, base, user and what is switched on.](https://gravionlabs.github.io/partition/pictures/settings-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/settings-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/settings-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/settings-narrow-dark.png).
+
 #### Prompts
 
 The page **Prompts** lists the roles of the sessions with what is in force (**Default**, **File of the configuration** or **Stored text**) and who changed it last. A role opens below the table with the text in force, and its versions with **What changed** (lines added and removed).
 
-Only the role [`partition-prompt-editor`](read.md#read-and-change-prompts) changes a prompt; without it the page is read-only and names the role. With it you write a text and **Save prompt**, **Remove stored prompt** (back to the file or default) or **Bring back** a former version. The app shows what changes and asks before it sends. A text that is empty or lacks a placeholder of its role is refused with the reason, and what you typed stays. When someone else changed the prompt meanwhile, nothing is changed; check and save again. What you typed and did not send is gone when you go to another page.
+Only the role [`partition-prompt-editor`](read.md#read-and-change-prompts) changes a prompt; without it the page is read-only and names the role. With it you write a text and **Save prompt**, **Remove stored prompt** (back to the file or default) or **Bring back version …** a former version. The app shows what changes and asks before it sends. A text that is empty or lacks a placeholder of its role is refused with the reason, and what you typed stays. When someone else changed the prompt meanwhile, nothing is changed; check and save again. What you typed and did not send is gone when you go to another page.
 
 A prompt steers sessions that can push: whoever changes one can make them do anything their login allows. Give the role to as few persons as possible.
 
@@ -423,11 +453,19 @@ As long as they differ, what the worker applies stands beside what is set: the n
 
 Before anything is saved the app shows the current and the new value and asks. Before a path changes it says that new sessions use the new one and that clones, worktrees and kept branches at the old one are neither moved nor deleted. Before a default changes it names, key by key, the workers it holds for. A value the dispatcher refuses is said at its field, and a change by someone else is shown before you confirm again, as in the other forms. Both pages name the keys that stay in [`worker.yaml`](worker.md#configuration).
 
+![The page All workers of the demo: a table of the workers with version, slots, state and last heartbeat, and below it what is said about the defaults and the keys that stay in worker.yaml.](https://gravionlabs.github.io/partition/pictures/settings-workers-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/settings-workers-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/settings-workers-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/settings-workers-narrow-dark.png).
+
+![The page of the worker atlas in the settings of the demo: its slots and heartbeat, the form of a limit by hand, its settings and its schedule.](https://gravionlabs.github.io/partition/pictures/settings-worker-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/settings-worker-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/settings-worker-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/settings-worker-narrow-dark.png).
+
 #### Add and remove workers
 
 Only `partition-admin` sees and does this, for the workers of every user ([read.md](read.md#add-and-remove-workers)). It does what [`token create` and `token revoke`](store.md) do on `server`, and more for a removal. partition starts and stops no process: you start the worker on its machine.
 
-- **Add worker**, on the page **Add a worker**, asks for the user, who has to exist, and the name. The app shows the token **once**, with the command that puts it into a file at mode 0600, a `worker.yaml` to begin with that has the fingerprint of the dispatcher, and the command that starts the worker. **Done** closes it; the token is kept nowhere in the browser.
+- **Add worker**, on the page **Add a worker**, asks for the user, who has to exist, and the name. The app shows the token once, with the command that puts it into a file at mode 0600, a `worker.yaml` to begin with that has the fingerprint of the dispatcher, and the command that starts the worker. **Done** closes it; the token is kept nowhere in the browser.
 - **New token**, on the page of a worker, asks first: the running worker ends at its next request and does not report its sessions. Use it also when the answer with a token was lost.
 - **Remove worker**, on the same page, asks first. It revokes the token and takes the worker out of the lists, with its schedule and limit; history and figures stay. A worker with a running session is not removed, and the app names the sessions.
 
@@ -455,6 +493,8 @@ The page **Labels** has the two [labels of the instance](configuration.md#settin
 
 ### The board
 
+It answers **Where is every item?**
+
 **Board** in the navigation shows the open items by step, in two swimlanes across all columns: **Running** above, the items of which a session holds a lease, and **Waiting** below, every other open item, also one in `checks`, `merge` or `handover`. A lane has its name and the number of its cards, which stay in view while the board scrolls sideways; a lane without a card says so. A cell without a card is a thin line.
 
 There is one column per step that has an item, whose header has the name of the step and both numbers, such as `implement`, `4 running, 13 waiting`. The order comes from the [flows](read.md#flows-and-routes) and versions the items on the board follow; steps of kind `person`, such as `handover`, come last. Several flows are merged: they are taken by name, the latest version first, and a step the earlier ones do not name stands after the step before it in its own flow, before the first step they share if there is none, and at the end if they share none. A step no flow names gets a column before those for a person. As long as the app has no answer of `GET /v1/flows`, the order is `new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`, then every other step by name, and `handover`.
@@ -467,11 +507,17 @@ A card has number and title, and the repository when more than one is shown and 
 
 In **Running** the first started card is on top, in **Waiting** the one that waits longest, with [high priorities above and low ones below](#priority-in-the-web-app) in each column. The state does not say since when an item without a job waits, so such cards follow those with a job, by repository and number. Merged items get no card, only their count, which as **Merged items** links to the [list of them](#all-items), and so do answered [reports](flow.md#the-report-flow), items whose issue was [closed or taken back](read.md#what-an-item-is) or whose repository is no longer configured. The repository filter narrows cards and all numbers. From 640 px on, many columns scroll sideways inside the board.
 
+![The board of the demo: a column per step with the running cards above the waiting ones, the handed-over items in the last column, and above them the repository filter and the choice Group by.](https://gravionlabs.github.io/partition/pictures/board-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/board-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/board-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/board-narrow-dark.png).
+
 ### The workers
+
+It answers **Who does the work?**
 
 **Workers** in the navigation shows one card per worker, side by side across the page, one below the other in a narrow window. A card has:
 
-- **one tag** for the health of the worker. The first that applies counts: **Silent** (not heard for two minutes), **At its limit** (an account of it is), **Other version** ([than the dispatcher](read.md#versions)), else **Live**.
+- one tag for the health of the worker. The first that applies counts: **Silent** (not heard for two minutes), **At its limit** (an account of it is), **Other version** ([than the dispatcher](read.md#versions)), else **Live**.
 - its user, tags, last heartbeat and version; a worker that names no version has **Version unknown**, and a version that differs from that of the dispatcher is said to, whatever the tag is.
 - its slots as a bar, filled when in use, outlined when free and dashed when held back, with the three numbers. A [limit](queue.md#limit-the-slots-of-a-worker) is named with who decides it, the schedule or a limit set by hand, and until when.
 - how many [worktrees of stopped sessions](worker.md#kept-branches) it keeps and the size of their files, as **2 kept worktrees, 1.4 GB on disk**; only while it keeps any. Below it each of them with its item, which opens the [page of the item](#the-page-of-an-item), and its `<job>-<lease>`; the item of a task or release is named without a link, and one you may not see or the dispatcher does not know as **Item unknown**. One whose item is merged, or ended with its issue closed, has the tag **Safe to remove: merged** or **Safe to remove: issue closed** ([read.md](read.md#kept-worktrees)). The list is not narrowed by the repository filter.
@@ -482,7 +528,13 @@ In **Running** the first started card is on top, in **Waiting** the one that wai
 
 The repository filter narrows the sessions and tasks only; slots stay whole, and the card says how many of them are used outside the filter.
 
+![The page of the workers of the demo: a card for each of two workers with its health, slots, kept worktrees, sessions and task, and the link to its settings.](https://gravionlabs.github.io/partition/pictures/workers-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/workers-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/workers-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/workers-narrow-dark.png).
+
 ### The tasks
+
+It answers **What runs beside the deliveries?**
 
 **Tasks** in the navigation (`/tasks`) lists the [tasks](flow.md#tasks), the sessions that deliver no issue. Each has its number, kind, one sentence that says what the kind is for, and its repository; a kind the app does not know has its name only.
 
@@ -490,6 +542,39 @@ The repository filter narrows the sessions and tasks only; slots stay whole, and
 - **Ended** are the failed, finished (**Done**) and dropped tasks of the last 7 days, or of 30 days, the newest first; a task without a time comes last. A failed one shows its reason and, once it [asks nothing anymore](flow.md#failed-tasks), why: **Overtaken by task 5.**, **Dismissed by** the user, or what became of its release pull request; else it has the button [**Dismiss**](#dismiss-a-failed-task). What a task wrote is linked to GitHub where the log [names it](read.md#tasks), else a finished one says that nothing is recorded. Each shows `partition task show` with its reference, and **Copy** takes the command to the clipboard; run it where `PARTITION_DATABASE_URL` is set to read the report.
 
 The period (`?days=30`) and the repository filter are part of the address. `/tasks/<owner>/<repo>/<number>`, where **Failed task** under [what needs you](#what-needs-you) leads, opens one task: it is marked and listed even when it ended before the period. The page shows the state as last read, which for tasks no event of the stream renews: it is read again every 15 s while the page is visible. A task cannot be started in the app; see [Start a task](tasks.md#start-a-task).
+
+![The page of the tasks of the demo: a running project review, and below Ended a failed task with the buttons Dismiss and Copy and a finished one with the issue it wrote.](https://gravionlabs.github.io/partition/pictures/tasks-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/tasks-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/tasks-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/tasks-narrow-dark.png).
+
+### Actions and their commands
+
+What the app writes, and the [command](commands.md) that does the same. A command runs where [commands.md](commands.md) says, mostly on `server` with the database, and checks no role of the web app.
+
+| In the app | Command |
+| :-- | :-- |
+| **Pause** | `partition pause` |
+| **Unpause** | `partition unpause` |
+| **High**, **Normal**, **Low** as the priority | `partition priority` |
+| **Give back to partition** | `partition item resume` |
+| **Hand over to poimen** | `partition item take` |
+| **Mark as ready** | `partition issue ready`, with your own `gh` login |
+| **Refine** | none adds the refine label; `partition refine start` starts a run at once, for named issues too |
+| **Allow all protected paths**, **Take the permission back** | none |
+| **Dismiss** a failed task | `partition task dismiss` |
+| Set a limit by hand, **Remove limit** of a worker | `partition slots` |
+| Set or remove the cost limit | `partition settings cost-limit` |
+| Change or remove a schedule | `partition settings schedule` |
+| Change the settings of a worker | `partition settings worker` |
+| Change the defaults of all workers | `partition settings worker-defaults` |
+| **Add worker**, **New token** | `partition token create` |
+| **Remove worker** | `partition token revoke` stops the token only; none takes the worker out of the lists |
+| **Add repositories** | `partition settings repo add` |
+| Change a repository, its labels or its release | `partition settings repo set` |
+| Switch a repository on or off | `partition settings repo on`, `partition settings repo off` |
+| **Remove** a repository | `partition settings repo remove` |
+| The labels of the instance | `partition settings labels` |
+| **Save prompt**, **Remove stored prompt**, **Bring back version …** | none |
 
 ### What the views mean
 
@@ -520,6 +605,8 @@ The documentation is the public site. [`web.docs_url`](configuration.md#web-app)
 
 ### First steps
 
+It leads **From a new instance to the first delivery.**
+
 While the instance shows you no item, the control room is a checklist of the steps to the first delivery; [what needs you](#what-needs-you) stands above it when there is a row. It goes with the first item, without a reload, and **First steps** under **Help** in the navigation (`/first-steps`) opens it again. Each step is **Done**, **Not done** or **The app cannot see this**, each with an icon, and the first one that is not done is highlighted; a step the app cannot see is never done and does not hold the highlight. Each links to the page of the settings or the section of the documentation that completes it, and says who can do it when your role does not.
 
 | Step | Done when |
@@ -532,3 +619,7 @@ While the instance shows you no item, the control room is a checklist of the ste
 | An issue is ready | there is an item, or an issue that waits for a blocker |
 
 The list of the GitHub App is asked for once, when the checklist opens.
+
+![The checklist of the first steps in the demo: six steps, each Done or marked as one the app cannot see, with a text and links to the settings or the guide.](https://gravionlabs.github.io/partition/pictures/first-steps-light.png)
+
+The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/first-steps-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/first-steps-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/first-steps-narrow-dark.png).
