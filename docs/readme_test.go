@@ -45,7 +45,7 @@ func TestTheReadmeOpensAsTheStartPageDoes(t *testing.T) {
 		"\n# partition\n",
 		"\n" + strings.Replace(tagline, "software factory", "[software factory]("+siteURL+"/software-factory)", 1) + "\n",
 		"[How it works](" + siteURL + "/overview)",
-		"[Run it](" + siteURL + "/running)",
+		"[Run it](" + siteURL + "/quick-start)",
 		"](site/src/assets/hero.svg)",
 		"\n" + body + "\n",
 		"](" + siteURL + "/software-factory#the-stations)",
@@ -71,6 +71,23 @@ func TestTheReadmeOpensAsTheStartPageDoes(t *testing.T) {
 	}
 	if strings.Contains(opening, "```") {
 		t.Error("the opening of README.md has a diagram or code of its own")
+	}
+}
+
+// TestTheQuickStartIsTheWayToRunPartition: the start page and the README
+// lead to it, and the site publishes it.
+func TestTheQuickStartIsTheWayToRunPartition(t *testing.T) {
+	t.Parallel()
+	for path, want := range map[string]string{
+		startPage:      "    - text: Run it\n      link: /quick-start\n",
+		"../README.md": "To run partition, follow the [quick start](docs/quick-start.md)",
+	} {
+		if !strings.Contains(read(t, path), want) {
+			t.Errorf("%s does not say %q", path, want)
+		}
+	}
+	if !slices.Contains(publishedPages(t), "quick-start.md") {
+		t.Error("site/pages.mjs does not publish docs/quick-start.md")
 	}
 }
 
