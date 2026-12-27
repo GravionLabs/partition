@@ -416,3 +416,46 @@ func (c Comparison) partsMarkdown(b *strings.Builder) {
 			known(before.Share, share), known(after.Share, share), signed(p.Share, points))
 	}
 }
+
+// split cuts the lead time at the start of the first session of the item after
+// its acceptance; without one before the merge there is nothing to cut at.
+// starts are the oldest first.
+func split(accepted, merged time.Time, starts []time.Time) (wait, delivery *Seconds) {
+	for _, at := range starts {
+		if at.Before(accepted) {
+			continue
+		}
+		if at.After(merged) {
+			break
+		}
+		// Whole seconds, so that the two still add up to the lead time when
+		// all three are written rounded to seconds.
+		w := Seconds(at.Sub(accepted).Truncate(time.Second))
+		d := Seconds(merged.Sub(accepted)) - w
+		return &w, &d
+	}
+	return nil, nil
+}
+
+// average fills the figures that need every item of the period.
+func (t *Totals) average(items []Item, leads, firstWaits, deliveries []time.Duration, mergedConflicts int) {
+	t.MedianLead = median(leads)
+	t.MedianWait, t.MedianDelivery = median(firstWaits), median(deliveries)
+	t.P85Lead, t.P85Wait, t.P85Delivery = p85(leads), p85(firstWaits), p85(deliveries)
+	t.addParts(items)
+	if n := t.Merged + t.MergedByHand; n > 0 {
+		per := float64(mergedConflicts) / float64(n)
+		t.ConflictsPerMerged = &per
+	}
+}
+
+// spend splits the open time of the item into working and waiting.
+func (i *Item) spend(open, working []span) {
+	var total time.Duration
+	for _, o := range open {
+		total += o.length()
+	}
+	i.Working = Seconds(union(working))
+	i.Waiting = Seconds(total) - i.Working
+	i.open, i.working = open, working
+}

@@ -39,6 +39,11 @@ type FlowSpec struct {
 	MergeMethod string `yaml:"merge_method"`
 	// ChecksTimeoutMinutes bounds the wait for the checks of an approved head.
 	ChecksTimeoutMinutes *int `yaml:"checks_timeout_minutes"`
+	// Merge is direct, the default, or train (docs/flow.md#merge-train);
+	// TrainSize and TrainWaitMinutes are only with train.
+	Merge            string `yaml:"merge"`
+	TrainSize        *int   `yaml:"train_size"`
+	TrainWaitMinutes *int   `yaml:"train_wait_minutes"`
 	// BaseTimeoutMinutes bounds the wait for a red base to turn green.
 	BaseTimeoutMinutes *int `yaml:"base_timeout_minutes"`
 	// Steps switches optional steps of the flow on or off; the order of the
@@ -55,6 +60,53 @@ type FlowSpec struct {
 	// Pictures are the paths whose change needs pictures linked in the pull
 	// request, for a flow that knows it; nil asks for none.
 	Pictures []string `yaml:"pictures"`
+}
+
+// train reads merge, train_size and train_wait_minutes into the policy. With
+// direct the policy is as without the keys.
+func (s FlowSpec) train(key string, p *flow.Policy) error {
+	switch s.Merge {
+	case "", flow.MergeDirect:
+		if s.TrainSize != nil || s.TrainWaitMinutes != nil {
+			return fmt.Errorf("%s: train_size and train_wait_minutes are only with merge: %s", key, flow.MergeTrain)
+		}
+		return nil
+	case flow.MergeTrain:
+	default:
+		return fmt.Errorf("%s.merge: %q is not %s or %s", key, s.Merge, flow.MergeDirect, flow.MergeTrain)
+	}
+	p.Merge, p.TrainSize, p.TrainWaitMinutes = flow.MergeTrain, flow.DefaultTrainSize, flow.DefaultTrainWaitMinutes
+	if n := s.TrainSize; n != nil {
+		if *n < 1 || *n > maxBudget {
+			return fmt.Errorf("%s.train_size: %d is not from 1 to %d", key, *n, maxBudget)
+		}
+		p.TrainSize = *n
+	}
+	if m := s.TrainWaitMinutes; m != nil {
+		if *m < 1 || *m > maxTimeout {
+			return fmt.Errorf("%s.train_wait_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
+		}
+		p.TrainWaitMinutes = *m
+	}
+	return nil
+}
+
+// timeouts reads checks_timeout_minutes and base_timeout_minutes into the
+// policy.
+func (s FlowSpec) timeouts(key string, p *flow.Policy) error {
+	if m := s.ChecksTimeoutMinutes; m != nil {
+		if *m < 1 || *m > maxTimeout {
+			return fmt.Errorf("%s.checks_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
+		}
+		p.ChecksTimeoutMinutes = *m
+	}
+	if m := s.BaseTimeoutMinutes; m != nil {
+		if *m < 1 || *m > maxTimeout {
+			return fmt.Errorf("%s.base_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
+		}
+		p.BaseTimeoutMinutes = *m
+	}
+	return nil
 }
 
 // Role is one role of a flows entry; what it leaves out stays as the flow has
@@ -193,17 +245,11 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 		}
 		p.MergeMethod = spec.MergeMethod
 	}
-	if m := spec.ChecksTimeoutMinutes; m != nil {
-		if *m < 1 || *m > maxTimeout {
-			return none, fmt.Errorf("%s.checks_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
-		}
-		p.ChecksTimeoutMinutes = *m
+	if err := spec.train(key, &p); err != nil {
+		return none, err
 	}
-	if m := spec.BaseTimeoutMinutes; m != nil {
-		if *m < 1 || *m > maxTimeout {
-			return none, fmt.Errorf("%s.base_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
-		}
-		p.BaseTimeoutMinutes = *m
+	if err := spec.timeouts(key, &p); err != nil {
+		return none, err
 	}
 	var policyGates []string
 	if g, ok := fl.(flow.PolicyGates); ok {
@@ -273,6 +319,14 @@ func (f *File) Route(repo string, labels []string) (string, int, flow.Policy, er
 		return r.flow, r.version, p, nil
 	}
 	return "", 0, flow.Policy{}, fmt.Errorf("config %s: no route for %s", f.path, repo)
+}
+
+// MergesByTrain reports whether a route of the repository gives a policy with
+// merge: train.
+func (f *File) MergesByTrain(repo string) bool {
+	return slices.ContainsFunc(f.Routes, func(r Route) bool {
+		return (r.Repo == "" || strings.EqualFold(r.Repo, repo)) && f.policies[r.Policy].policy.Merge == flow.MergeTrain
+	})
 }
 
 // routeOf returns the first route that matches an issue of a repository with

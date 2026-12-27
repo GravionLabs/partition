@@ -228,7 +228,7 @@ _Avoid_: lock, claim, reservation
 
 A merge train is the approved pull requests of one base that are tested together, on top of its head, and merged in the order in which they got on only when that run is green.
 
-Names: command line none; protocol none, `internal/train` holds its rules and nothing drives them yet; labels none; web app none.
+Names: command line none; configuration `merge: train`; protocol the events `train.*`; labels none; web app none. `internal/train` holds its rules, the dispatcher drives it ([merge train](docs/flow.md#merge-train)).
 
 _Avoid_: merge queue, batch, stack
 

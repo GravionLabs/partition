@@ -1293,7 +1293,7 @@ func (d *decider) requestMerge() Decision {
 	}
 	return d.to(StepMerge, nil, Action{
 		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: gates, Method: method,
-		Protected: d.protectedMerge(), Pictures: d.pictures(), Looked: d.looked(),
+		Protected: d.protectedMerge(), Pictures: d.pictures(), Looked: d.looked(), Train: d.policy.train(),
 	})
 }
 

@@ -60,6 +60,15 @@ In JSON the report has `rates`, which [`GET /v1/report`](read.md#report-of-a-per
 | `faults_per_merged_item` | As under *Faults that got through* |
 | `cost_usd_per_merged_item`, with `cost_per_merged_item_coverage` (`known_sessions`, `sessions`) | As in a [comparison](#compare-two-periods) |
 
+### Direct merges and merge trains
+
+`partition report` gives, for the items partition merged in the period, one row per way they were merged, `direct` and `train` ([merge train](flow.md#merge-train)), so that before and after the switch stand beside each other; a report of the time before has `direct` alone, and the text shows the table once an item went by a train. The JSON has them as `merges`.
+
+| Figure | What it is |
+| :-- | :-- |
+| Median time to merge | from the first request of the merge to the merge |
+| CI runs per item | one per head of the pull requests of the item, one for the push of the merge, and of a train its share of each run of checks of the trains it was on: a run of three pull requests counts a third for each, checks that were repeated count twice |
+
 ### Targets
 
 A person can set a target for four figures, with [`partition settings targets`](configuration.md#targets). They are those that say whether the deliveries are good enough; throughput and cost are context without a target.

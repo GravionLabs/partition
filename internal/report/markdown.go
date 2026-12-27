@@ -59,12 +59,8 @@ func (r Report) Markdown(w io.Writer) error {
 		fmt.Fprintf(&b, "| %s | %s |\n", row[0], row[1])
 	}
 
-	b.WriteString("\n| Worker | Sessions | Busy | Active | Parallel on average | Peak | Slots |\n| :-- | --: | --: | --: | --: | --: | --: |\n")
-	for _, k := range r.Workers {
-		fmt.Fprintf(&b, "| %s | %d | %s | %s | %.1f | %d | %d |\n",
-			cell(k.Worker), k.Sessions, length(k.Busy), length(k.Active), k.Average, k.Peak, k.Slots)
-	}
-
+	r.workersMarkdown(&b)
+	r.mergesMarkdown(&b)
 	t.partsMarkdown(&b)
 	r.commandMarkdown(&b)
 
@@ -203,4 +199,13 @@ func sessions(byRole map[string]int) string {
 		return "0"
 	}
 	return strings.Join(parts, ", ")
+}
+
+// workersMarkdown writes the table of the workers.
+func (r Report) workersMarkdown(b *strings.Builder) {
+	b.WriteString("\n| Worker | Sessions | Busy | Active | Parallel on average | Peak | Slots |\n| :-- | --: | --: | --: | --: | --: | --: |\n")
+	for _, k := range r.Workers {
+		fmt.Fprintf(b, "| %s | %d | %s | %s | %.1f | %d | %d |\n",
+			cell(k.Worker), k.Sessions, length(k.Busy), length(k.Active), k.Average, k.Peak, k.Slots)
+	}
 }

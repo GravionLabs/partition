@@ -99,6 +99,8 @@ type ReactorOptions struct {
 	// CodeHost merges; nil fails each merge, and the failure is recorded as
 	// an event.
 	CodeHost CodeHost
+	// Trains builds the branches of merge trains; nil refuses every train.
+	Trains TrainHost
 	// CloseIssues says whether the merge of the pull request of an item, by the
 	// dispatcher or a person, closes its issue in this repository; nil closes
 	// none.
@@ -195,6 +197,11 @@ type ReactorOptions struct {
 // to the item's flow and stores each decision with its jobs in one
 // transaction.
 type Reactor struct {
+	// trainMu guards the stored merge trains, trainCI when the answer that a
+	// base runs CI for trains is asked for again, under mu.
+	trainMu sync.Mutex
+	trainCI map[string]time.Time
+	trains  TrainHost
 	// repositories gives the current repositories, see state.
 	repositories func() ReactorRepositories
 
@@ -319,7 +326,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	}
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
-		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
+		trains: opts.Trains, trainCI: map[string]time.Time{}, now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, requiredChecksOnly: opts.RequiredChecksOnly, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos, redRepairRepos: opts.RedRepairRepos, redRepairs: opts.RedRepairs,
@@ -440,7 +447,7 @@ func (r *Reactor) Run(ctx context.Context) {
 // issues that are due. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	err := r.processAll(ctx)
+	err := errors.Join(r.processAll(ctx), r.runTrains(ctx))
 	if err == nil {
 		now := r.now()
 		r.passed.Store(&now)

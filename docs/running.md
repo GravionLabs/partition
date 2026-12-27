@@ -272,6 +272,10 @@ Two workers on one machine need `repositories` folders of their own, since each 
 
 The file holds no secret; it is checked with `partition worker` on start, and an unknown field is refused. See [worker.md](worker.md) for each field.
 
+### Merge through a train
+
+Where approved pull requests that are green alone turn the base red together, a policy can set `merge: train`; the repository needs CI on a push to `partition/train/**` first and the app Actions: write ([merge train](flow.md#merge-train)). The way back is `merge: direct`.
+
 ### Check a repository
 
 Before the first issue of a repository fails, ask what it lacks. On `server`, with `PARTITION_DATABASE_URL` set:
@@ -289,6 +293,7 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 | each permission the switched-on features need | [settings of the app](github-app.md#settings-of-the-app); the line names the features |
 | the base branch exists | |
 | the user of the repository exists and has the grant | |
+| with a policy of [`merge: train`](flow.md#merge-train): a workflow of the base runs on a push to `partition/train/**` | without a filter of paths; the permissions then include Actions: write |
 | with a `release` section: each workflow it names is on the default branch, and the candidate workflow takes what partition sends | of [the candidate workflow](configuration.md#the-candidate-workflow) only what the file shows is read: the trigger `workflow_dispatch`, the inputs `commit` and `request`, no further required input, and `run-name` with `inputs.request` |
 
 | Advice | |
