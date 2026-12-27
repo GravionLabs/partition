@@ -286,12 +286,18 @@ function draftValue(d: RepositoryDraft): Repository {
  */
 export function repositoryChanges(from: Repository, draft: RepositoryDraft): Partial<Repository> {
   const before = draftValue(repositoryDraft(from));
-  return Object.fromEntries(
+  const changes: Partial<Repository> = Object.fromEntries(
     Object.entries(draftValue(draft)).filter(
       ([key, value]) =>
         JSON.stringify(value) !== JSON.stringify(before[key as keyof typeof before]),
     ),
   );
+  // The time stays while refine runs are off, but its field is not shown: what was typed there
+  // is not sent, as a refusal of it could be said nowhere.
+  if (!draft.refine_issues) {
+    delete changes.refine_at;
+  }
+  return changes;
 }
 
 /**

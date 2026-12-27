@@ -54,10 +54,10 @@ import { groupStyles, type RepositoryForm, RepositorySwitch } from './repository
           />
         </hx-field>
         <app-repository-switch [form]="form()" name="test" />
-        @if (form().draft().test) {
+        @if (form().draft().test || form().draft().releaseCheck.trim()) {
           <hx-field
-            label="Tags of the worker that tries"
-            hint="Separated by commas"
+            label="Tags of the worker that tries and checks"
+            hint="For the try of the candidate and the check after the release; separated by commas"
             [error]="form().errors()['test_needs']"
           >
             <input

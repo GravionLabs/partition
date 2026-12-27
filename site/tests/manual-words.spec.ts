@@ -16,7 +16,6 @@ const noText: Record<string, string> = {
   'Ctrl K': 'keys of the keyboard',
   End: 'a key of the keyboard',
   Fit: 'the button of the diagram of Helix',
-  General: 'the title of a group of the settings view of Helix',
   Home: 'a key of the keyboard',
   Implement: 'the tag of a step, which the app writes from the name of the step',
   Merge: 'the tag of a step, which the app writes from the name of the step',

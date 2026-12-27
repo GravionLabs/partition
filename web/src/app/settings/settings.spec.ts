@@ -908,6 +908,39 @@ describe('the repositories on the page', () => {
     expect(shown()).toEqual([]);
   });
 
+  it('shows the tags of the worker while it tries or checks after a release', async () => {
+    dispatcher.settings = [
+      shop({
+        release: {
+          candidate_workflow: '',
+          release_workflow: '',
+          release_check: 'docs/release-check.md',
+          test: false,
+          test_needs: ['browser'],
+        },
+      }),
+    ];
+    await openShop('release');
+
+    expect(box('test_needs').value).toBe('browser');
+    await type(box('release_check'), '');
+    expect(box('test_needs')).toBeNull();
+    box('test').click();
+    await settle();
+    expect(box('test_needs').value).toBe('browser');
+  });
+
+  it('does not send a refine time whose field is not shown', async () => {
+    dispatcher.settings = [shop({ refine_issues: true, refine_at: '07:00 UTC' })];
+    await openShop('planning');
+
+    await type(box('refine_at'), 'soon');
+    box('refine_issues').click();
+    await change();
+
+    expect(posts()[0].value).toMatchObject({ refine_issues: false, refine_at: '07:00 UTC' });
+  });
+
   it('takes with a switch that is turned off what depends on it', async () => {
     dispatcher.settings = [
       shop({

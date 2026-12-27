@@ -490,9 +490,9 @@ Only `partition-admin` sees and does this, for the workers of every user ([read.
 
 The page **Repositories** lists those you may see in one table: name, switched on or off, base, user, the labels that are not those of the instance, and what is switched on. The name sorts the table, and the field below it filters by name. In a window of 640 px or less each repository is a block of its own. [Rights](read.md#read-and-change-settings) are those above, and only `partition-admin` adds a repository and changes its base and user. Settings that stay in the file, such as routes, flows and who marks the issues of faults as ready, are not offered ([configuration](configuration.md#settings-in-the-store)).
 
-A row opens the page of its repository, by a click, Enter or Space. The breadcrumb of the top bar leads back: **Settings › Repositories › owner/name**; back on the list, the focus is on the row. The page has an address for each group, so a link and a reload open it: `/settings/repositories/alice/shop/settings` for **General**, and the same with `intake`, `merge`, `disturbances`, `planning`, `release`, `review` or `remove` in place of `settings`.
+A row opens the page of its repository, by a click, Enter or Space. The breadcrumb of the top bar leads back: **Settings** › **Repositories** › `owner/name`; back on the list, the focus is on the row. The page has an address for each group, so a link and a reload open it: `/settings/repositories/alice/shop/settings` for **General**, and the same with `intake`, `merge`, `disturbances`, `planning`, `release`, `review` or `remove` in place of `settings`.
 
-One group is seen at a time. Each has one **Save**, which sends only what the group changed, and each switch has a sentence that says what partition then does. What depends on a switch is shown only while the switch is on; turning a switch off and saving also removes the plan label, the refine label, the size of a refine run, the labels a release takes off and the refinement of proposals that belong to it, or the release of the repair of a red base.
+One group is seen at a time. Each has one **Save**, which sends only what the group changed, and each switch has a sentence that says what partition then does. What depends on a switch is shown only while the switch is on; turning a switch off and saving also removes the plan label, the refine label, the size of a refine run, the labels a release takes off and the refinement of proposals that belong to it, or the release of the repair of a red base. The time of refine runs stays as it is stored. The tags of the worker are shown while a session tries the candidate or a check after the release is set.
 
 | Group | Settings |
 | :--- | :--- |
@@ -501,7 +501,7 @@ One group is seen at a time. Each has one **Save**, which sends only what the gr
 | **After the merge** | close the issue, delete the branch |
 | **Disturbances** | flaky checks, red base, its repair, dependencies, patterns, proposals from reports |
 | **Planning and refinement** | planning sessions and their label; refine runs with label, size, time, labels taken off, start after the label and proposals of project reviews |
-| **Release** | releases, their workflows, the check after a release, the try of the candidate |
+| **Release** | releases, their workflows, the check after a release, the try of the candidate, the tags of the worker for both |
 | **Project review** | rhythm, open proposals |
 | **Remove** | for an admin: removes the repository |
 
