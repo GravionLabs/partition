@@ -91,7 +91,7 @@ The gate of a session is `--changed --local`, as [`.agents/config.json`](../.age
 | is `deploy` or `scripts`, reached only because its tests start the binary | does not run; it runs when a file of its own, one a rule names for it, or a package it imports changed |
 | is reached only by `*.spec.ts` files or `web/src/testing/` | does not run; lint and tests of `web/` run, and the Go tests a rule names for these files |
 
-A changed Go file still tests its package and every package that depends on it, and in doubt everything runs. The output names what is left to the checks and why. A test of `scripts/select` fails when a test uses the app or a browser and `apps` does not name it. CI does not use `--local`, so nothing is merged without the full selection; what only it finds shows as a red check on the pull request. To go back, name `scripts/verify.sh --changed` as the gate.
+A changed Go file still tests its package and every package that depends on it, and in doubt everything runs. The output names what is left to the checks and why. A test of `scripts/select` fails when a test uses the app or a browser and `apps` does not name it. CI does not use `--local`; what only its selection finds shows as a red check on the pull request, or, for the [containers](#the-containers-of-a-pull-request), on the base after the merge. To go back, name `scripts/verify.sh --changed` as the gate.
 
 In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a push to the branch of a merge train (`partition/train/**`), for a pull request into `main`, for a [release](releases.md#releases) and for a [candidate](releases.md#a-release-candidate).
 
@@ -121,6 +121,19 @@ scripts/verify.sh --part rest --changed    # what your change reaches of the par
 `scripts/verify.sh --parts <file> --changed` runs nothing: it prints the parts your change starts and writes the selection to `<file>`, which `--part <part> --plan <file>` then runs.
 
 Without `--part` the gate runs everything it selects on one machine, as before. A test of `scripts/select` holds that the parts of `ci.yml` together run what the gate without one runs, each package in exactly one of them, and others that the parts a change starts run what the gate without parts runs for it.
+
+### The containers of a pull request
+
+The part `containers` builds images and starts containers, about 10 minutes on a runner, and nearly every change reaches it, as its tests run the binary. A pull request into `release/next` therefore starts it only when it changes what the containers are made of (`--pull`):
+
+- a file of `deploy/`, a Go file of the folder `scripts/` itself, the `Dockerfile` or a script their tests run,
+- a migration, or the files with the flags and the start of `dispatch` and `worker`.
+
+A changed route of the web app starts it for the one test that looks for its picture. The list is in [`scripts/changed-paths.json`](../scripts/changed-paths.json), each entry with its reason: `after_merge` names the two packages with what they need, `rules` the files their tests read. A package they only import, or a change of the web app, is no reason.
+
+The rest is tested after the merge: the push to `release/next` selects without `--pull`, and the output of its job `select` names what was left out of the pull request. A push to `partition/train/**`, a pull request into `main`, a candidate and a release run everything, so nothing is released without the containers. A fault that only a container shows makes the base red, not the pull request.
+
+**To run them on a pull request**, set the label `build:containers`. The workflow [`containers.yml`](../.github/workflows/containers.yml) then runs the whole part once, for the head the pull request has at that moment. A later push does not repeat it; to run it again, remove the label and set it again. Its check `requested-containers` is not required, but one that fails is a failed check of the head like any other. Another label starts no job, cancels nothing and does not touch the check `verify`; GitHub only shows a skipped run of the workflow.
 
 ### What stopped test runs left behind
 

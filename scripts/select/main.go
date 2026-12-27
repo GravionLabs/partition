@@ -13,6 +13,10 @@
 // named by an "only=./<folder>=<pattern of go test -run>", and what is reached
 // only by starting the binary does not run.
 //
+// With --pull, for a pull request into the base, it leaves the packages of
+// "after_merge", which build images and start containers, to the run after the
+// merge, unless the change is about what these are made of.
+//
 // It uses the standard library only and is one file: on a pull request CI runs
 // the one of the base commit, outside the module.
 package main
@@ -51,7 +55,31 @@ type rules struct {
 	// NotInApp are the files of web/ that are no part of the built app: with
 	// --local, a rule about the app names no test for them.
 	NotInApp []string `json:"not_in_app"`
+	// AfterMerge are the packages a pull request leaves to the run after the
+	// merge, unless a file of their own, one a rule names for them or one of
+	// Needs changed: what they only import or start does not run them.
+	AfterMerge []afterMerge `json:"after_merge"`
 }
+
+type afterMerge struct {
+	Package string `json:"package"`
+	Why     string `json:"why"`
+	Needs   []struct {
+		Paths []string `json:"paths"`
+		Why   string   `json:"why"`
+	} `json:"needs"`
+}
+
+// mode says for whom the selection is.
+type mode int
+
+const (
+	// full is what the change reaches: the runs of CI but those of pull requests.
+	full mode = iota
+	// session is --local, pull is --pull.
+	session
+	pull
+)
 
 type appTests struct {
 	Package string   `json:"package"`
@@ -148,7 +176,7 @@ func selection(r rules, packages map[string]pkg, files []string, local bool) pla
 		}
 		return p
 	}
-	p := plan{web: "none", webWhy: "no file of web/ changed and no test to run needs the app", tests: map[string]string{}}
+	p := plan{web: "none", webWhy: noApp, tests: map[string]string{}}
 	p.only, p.left = map[string]*selected{}, map[string]string{}
 	changed := map[string]string{} // package folder, the file that changed it
 	goChanged := map[string]bool{} // packages with a changed Go file
@@ -315,18 +343,88 @@ func selection(r rules, packages map[string]pkg, files []string, local bool) pla
 			}
 		}
 	}
-	if p.web == "none" {
-		needs := func(folder string) bool { return folder == webPackage || packages[folder].deps[webPackage] }
-		runs := slices.Sorted(slices.Values(append(sorted(p.tests), sorted(p.only)...)))
-		for _, folder := range runs {
-			started := slices.ContainsFunc(r.Starts, func(s start) bool { return s.Package == folder && needs(s.Runs) })
-			if needs(folder) || started {
-				p.web, p.webWhy = "build", "the tests of "+folder+" need the app embedded"
-				break
+	p.buildApp(r, packages)
+	return p
+}
+
+const noApp = "no file of web/ changed and no test to run needs the app"
+
+// buildApp has the app built when a test to run needs it.
+func (p *plan) buildApp(r rules, packages map[string]pkg) {
+	if p.web != "none" {
+		return
+	}
+	needs := func(folder string) bool { return folder == webPackage || packages[folder].deps[webPackage] }
+	for _, folder := range slices.Sorted(slices.Values(append(sorted(p.tests), sorted(p.only)...))) {
+		started := slices.ContainsFunc(r.Starts, func(s start) bool { return s.Package == folder && needs(s.Runs) })
+		if needs(folder) || started {
+			p.web, p.webWhy = "build", "the tests of "+folder+" need the app embedded"
+			return
+		}
+	}
+}
+
+// ofPull is decide for a pull request: without the packages of after_merge.
+func ofPull(r rules, packages map[string]pkg, files []string) plan {
+	p := decide(r, packages, files)
+	if p.all != "" {
+		return p
+	}
+	for _, a := range r.AfterMerge {
+		if _, ok := packages[a.Package]; !ok {
+			return plan{all: "a rule names " + a.Package + ", which is no package"}
+		}
+		reached, ok := p.tests[a.Package]
+		if !ok {
+			continue
+		}
+		why, names := a.asked(r, packages[a.Package], files)
+		switch {
+		case why == "":
+			p.left[a.Package] = reached
+		case len(names) > 0:
+			p.only[a.Package] = &selected{run: names, why: why}
+		default:
+			p.tests[a.Package] = why
+			continue
+		}
+		delete(p.tests, a.Package)
+	}
+	if p.web == "build" {
+		p.web, p.webWhy = "none", noApp
+		p.buildApp(r, packages)
+	}
+	return p
+}
+
+// asked says why a pull request runs the tests of the package, empty when it does
+// not. names are the ones that are enough, none for all of them.
+func (a afterMerge) asked(r rules, k pkg, files []string) (why string, names map[string]bool) {
+	names = map[string]bool{}
+	for _, file := range files {
+		own := path.Ext(file) == ".go" && path.Dir(file) == a.Package
+		if own || slices.Contains(k.files, file) || strings.HasPrefix(file, a.Package+"/testdata/") {
+			return file + " changed", nil
+		}
+		for _, n := range a.Needs {
+			if matches(n.Paths, file) {
+				return file + " changed: " + n.Why, nil
+			}
+		}
+		for _, rule := range r.Rules {
+			if !matches(rule.Paths, file) || !slices.Contains(slices.Concat(rule.Tests, rule.Changes), a.Package) {
+				continue
+			}
+			why = file + " changed: " + rule.Why
+			if len(rule.Run) == 0 {
+				return why, nil
+			}
+			for _, name := range rule.Run {
+				names[name] = true
 			}
 		}
 	}
-	return p
+	return why, names
 }
 
 // lines is the selection as verify.sh reads it.
@@ -463,7 +561,7 @@ func readRules(file string) (rules, error) {
 	return r, d.Decode(&r)
 }
 
-func run(repo, rulesFile, base string, local bool, stdout, stderr io.Writer) {
+func run(repo, rulesFile, base string, m mode, stdout, stderr io.Writer) {
 	everything := func(why error) {
 		fmt.Fprintf(stderr, "select: everything runs: %v\n", why)
 		fmt.Fprintln(stdout, "all=1")
@@ -483,7 +581,13 @@ func run(repo, rulesFile, base string, local bool, stdout, stderr io.Writer) {
 		everything(err)
 		return
 	}
-	p := selection(r, packages, files, local)
+	var p plan
+	to := "the checks of the pull request"
+	if m == pull {
+		p, to = ofPull(r, packages, files), "the run after the merge"
+	} else {
+		p = selection(r, packages, files, m == session)
+	}
 	if p.all != "" {
 		everything(errors.New(p.all))
 		return
@@ -510,10 +614,17 @@ func run(repo, rulesFile, base string, local bool, stdout, stderr io.Writer) {
 	for _, folder := range sorted(p.only) {
 		names := sorted(p.only[folder].run)
 		fmt.Fprintf(stderr, "select: tests of ./%s only %s: %s\n", folder, strings.Join(names, ", "), p.only[folder].why)
-		fmt.Fprintf(stderr, "select: leaves to the checks of the pull request every other test of ./%s: %s\n", folder, p.only[folder].why)
+		fmt.Fprintf(stderr, "select: leaves to %s every other test of ./%s: %s\n", to, folder, p.only[folder].why)
 	}
 	for _, folder := range sorted(p.left) {
-		fmt.Fprintf(stderr, "select: leaves to the checks of the pull request ./%s: %s\n", folder, p.left[folder])
+		fmt.Fprintf(stderr, "select: leaves to %s ./%s: %s\n", to, folder, p.left[folder])
+	}
+	if m == full {
+		// What this run tests for the first time.
+		of := ofPull(r, packages, files)
+		for _, folder := range slices.Sorted(slices.Values(append(sorted(of.left), sorted(of.only)...))) {
+			fmt.Fprintf(stderr, "select: ./%s was left out of the pull request, in whole or in part\n", folder)
+		}
 	}
 	for _, folder := range sorted(packages) {
 		if p.tests[folder] == "" && p.only[folder] == nil && p.left[folder] == "" {
@@ -526,7 +637,9 @@ func main() {
 	repo := flag.String("repo", ".", "the repository")
 	rulesFile := flag.String("rules", "scripts/changed-paths.json", "the rules")
 	base := flag.String("base", "", "the commit to compare with, by default the merge base with origin/release/next")
-	local := flag.Bool("local", false, "select for the gate of a session, and leave the rest to the checks")
+	m := full
+	flag.BoolFunc("local", "select for the gate of a session, and leave the rest to the checks", func(string) error { m = session; return nil })
+	flag.BoolFunc("pull", "select for a pull request, and leave the containers to the run after the merge", func(string) error { m = pull; return nil })
 	flag.Parse()
-	run(*repo, *rulesFile, *base, *local, os.Stdout, os.Stderr)
+	run(*repo, *rulesFile, *base, m, os.Stdout, os.Stderr)
 }
