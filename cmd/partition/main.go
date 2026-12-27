@@ -167,10 +167,14 @@ Commands:
                                  list what a repository lacks to be delivered;
                                  reads and changes nothing
   replay check [--config <file>] <set>
-  replay start <set> --config <file> --name <run> --cost-limit <usd> --by <user>
                                  say whether the set of issues of a sandbox
                                  repository in the file <set> can be delivered
                                  again; reads and changes nothing
+  replay start <set> --config <file> --name <run> --cost-limit <usd> --by <user>
+                                 deliver the set again under the configuration,
+                                 up to the cost limit; the dispatcher writes
+                                 branches and issues and merges into these
+                                 branches
   settings show                  print the settings of the store, with who
                                  changed each and when
   settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
