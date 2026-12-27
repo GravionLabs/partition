@@ -34,6 +34,9 @@ type Repo struct {
 	// RedBaseIssues makes a base that turns red start a task whose session
 	// looks for the cause and writes a bug issue.
 	RedBaseIssues bool `yaml:"red_base_issues" json:"red_base_issues"`
+	// RedBaseRepairs makes the dispatcher write and release the repair of a
+	// red base itself (ADR 0017). It needs RedBaseIssues.
+	RedBaseRepairs bool `yaml:"red_base_repairs" json:"red_base_repairs,omitempty"`
 	// DependencyIssues makes the dispatcher write an issue for a dependency
 	// update pull request of a bot whose checks are red, and one for the
 	// dependency alerts that stayed open.
@@ -138,6 +141,8 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, fmt.Errorf("%s: the accept label %q is also a skip label", key, labels.Accept)
 		}
 		switch {
+		case r.RedBaseRepairs && !r.RedBaseIssues:
+			return nil, fmt.Errorf("%s.red_base_repairs: has no effect without red_base_issues: true", key)
 		case emptyLabel(r.PlanLabel):
 			return nil, fmt.Errorf("%s.plan_label: is empty", key)
 		case r.PlanLabel != nil && !r.PlanIssues:
@@ -284,6 +289,13 @@ func (f *File) DependencyRepositories() []string {
 		}
 	}
 	return names
+}
+
+// RedBaseRepairs reports whether the dispatcher releases the repair of a red
+// base of the repository itself.
+func (f *File) RedBaseRepairs(repo string) bool {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	return i >= 0 && f.Repos[i].RedBaseIssues && f.Repos[i].RedBaseRepairs
 }
 
 // RedBaseRepositories returns the names of the repositories with

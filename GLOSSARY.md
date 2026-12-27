@@ -274,9 +274,9 @@ _Avoid_: profile, configuration (the whole file), flow
 
 ### Repair of a red base
 
-The repair of a red base is the issue that the event log names as the fix of the red phase a base is in; its sessions come ahead of all other work but the test of a release candidate ([queue.md](docs/queue.md#the-repair-of-a-red-base)).
+The repair of a red base is the issue that the event log names as the fix of the red phase a base is in; its sessions come ahead of all other work but the test of a release candidate, and a repository may let the dispatcher write and release it ([queue.md](docs/queue.md#the-repair-of-a-red-base)).
 
-Names: command line `redbase`; protocol `repair_issue`, `repairs_red_base`, the event `base.repair`; labels none; web app "Ahead, as it repairs a red base".
+Names: command line `redbase`, `--red-base-repairs`; protocol `repair_issue`, `repairs_red_base`, the events `base.repair`, `red_repair.released`; labels none; web app "Ahead, as it repairs a red base".
 
 _Avoid_: hotfix, urgent issue
 

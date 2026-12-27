@@ -326,6 +326,8 @@ A comment of a bot counts only when all of this holds, else it counts for nothin
 - the GitHub App of the dispatcher wrote it (`performed_via_github_app` names its App ID or client ID), so a mark of any other app counts for nothing, whatever its text;
 - the log holds a [release record](../GLOSSARY.md#release-record) for this repository, this issue and the hash in the comment.
 
+The repair of a red base is the one release no person makes ([ADR 0017](adr/0017-what-partition-starts-and-merges-without-a-person.md)): with `--red-base-repairs` the dispatcher [writes the issue and releases it](flow.md#the-dispatcher-releases-the-repair), with a release record of its own kind (`kind: red_repair`, `by: partition`). Such a mark counts by the same two rules.
+
 The last mark that counts decides, whether a person's or the app's, and a changed text ends it as for a mark of a person. A record that cannot be read is an error, not a missing one.
 
 The dispatcher first records the release, `issue.released` with the issue, the hash of the body, the person and the reason ([events](events.md#releases-of-issues)), and then writes the accept label, except for an issue with the label `interactive`, and after it the comment, which names the record. So a comment that is there says that both are written. A write that fails or is cut off is done again by the reaction loop, after a wait that doubles from one minute to an hour and starts again with the process. Once a release is written, nothing writes it again: a label a person removes stays off, unless it is removed before the comment is written. An issue that is closed, gone or moved, or whose text changed before the write, gets nothing, and `issue.release_ended` says why.

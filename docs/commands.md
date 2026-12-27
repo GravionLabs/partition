@@ -262,6 +262,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--delete-branches` | delete the branch of a merged pull request of an item; default `true`, `--delete-branches=false` switches it off |
 | `--flaky-issues` | create an issue for a flaky check; default `false` |
 | `--red-base-issues` | look into a base that turns red; default `false` |
+| `--red-base-repairs` | release the repair of a red base without a person; needs `--red-base-issues`; default `false` |
 | `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
 | `--code-scanning-issues` | write an issue for code scanning alerts that stayed open; `false` removes it; default off; needs `--config` to switch on |
 | `--code-scanning-severity` | the lowest severity that counts; default `high` |

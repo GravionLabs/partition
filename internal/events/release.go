@@ -7,8 +7,9 @@ import (
 )
 
 // The release of an issue with the app (ADR 0009): a person released a text,
-// and the dispatcher writes the ready mark for them. All three are events of
-// the dispatcher and of no item, so they wake no flow.
+// and the dispatcher writes the ready mark for them, or the dispatcher releases
+// the repair of a red base (ADR 0017). All three are events of the dispatcher
+// and of no item, so they wake no flow.
 const (
 	// IssueReleased is the record of a release. The reader counts a mark of
 	// partition's app only when it holds one for the issue and the hash.
@@ -23,9 +24,12 @@ const (
 type Release struct {
 	Repo  string `json:"repo"`
 	Issue int    `json:"issue"`
+	// Kind is empty for a release by a person and ReleaseKindRedRepair for one
+	// of the dispatcher (ADR 0017).
+	Kind string `json:"kind,omitempty"`
 	// BodySHA256 is the hash of the released text, as the ready mark has it.
 	BodySHA256 string `json:"body_sha256"`
-	// By is the person who released the text, Reason why the dispatcher marks
+	// By is who released the text, a person or with Kind the dispatcher, Reason why the dispatcher marks
 	// it.
 	By     string `json:"by"`
 	Reason string `json:"reason"`

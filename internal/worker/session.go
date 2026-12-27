@@ -32,7 +32,8 @@ var shapes = map[string]string{
 		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional), "kind": "optional, only when the task asks for it"}], ` +
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional", "pictures": ["optional"]}] ` +
 		`(only when the task asks for evidence), ` +
-		`"repair_issue": "#<number>" (only when the task asks for it)}`,
+		`"repair_issue": "#<number>" (only when the task asks for it), ` +
+		`"red_cause": "merge", "flaky" or "runner" (only when the task asks for it)}`,
 	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>"}`,
 	protocol.ResultReport: `{"entries": [{"kind": "fault" or "improvement", "subject": "at most 200 characters", ` +
 		`"events": [<positions of events, at least one>], "figure": "at most 100 characters", "direction": "up" or "down", ` +

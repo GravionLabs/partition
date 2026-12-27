@@ -31,7 +31,8 @@ type MarkTracker interface {
 // instead. When the write fails, the record stays and the reaction loop writes
 // it later; events.ErrReleaseEnded says that nothing will be written.
 //
-// Calling it releases a text: the caller must know that a person did.
+// Calling it releases a text: the caller must know that a person did, or be
+// the release of the repair of a red base (ADR 0017).
 func (r *Reactor) ReleaseIssue(ctx context.Context, release events.Release) error {
 	if r.marks == nil {
 		return errors.New("dispatcher: no tracker writes ready marks")
