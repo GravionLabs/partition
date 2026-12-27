@@ -375,6 +375,19 @@ func TestALineOfAFlowIsChosenWithThePointer(t *testing.T) {
 		mouse("mouseReleased", x, y, 0)
 	}
 
+	// The connection is in the page before its path is drawn, and the graph is
+	// fitted after that: wait until the line has a length and keeps its place.
+	b.Until("the line drawn and at rest", `(() => {
+		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label^="new to implement,"] .f-connection-path');
+		if (!path || !(path.getTotalLength() > 0)) return false;
+		const at = `+line+`;
+		if (window.lineAt !== at) {
+			window.lineAt = at;
+			window.lineSince = performance.now();
+		}
+		return performance.now() - window.lineSince >= 500;
+	})()`, 30*time.Second)
+
 	click(point(line))
 	b.Until("the transition of the line", `location.search === '?from=new&to=implement'
 		&& document.querySelector('app-flow-page [data-part="transition"]') !== null
