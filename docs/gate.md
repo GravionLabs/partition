@@ -68,7 +68,7 @@ The gate of a session is `--changed --local`, as [`.agents/config.json`](../.age
 
 A changed Go file still tests its package and every package that depends on it, and in doubt everything runs. The output names what is left to the checks and why. A test of `scripts/select` fails when a test uses the app or a browser and `apps` does not name it. CI does not use `--local`, so nothing is merged without the full selection; what only it finds shows as a red check on the pull request. To go back, name `scripts/verify.sh --changed` as the gate.
 
-In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a pull request into `main`, for a [release](releases.md#releases) and for a [candidate](releases.md#a-release-candidate).
+In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a push to the branch of a merge train (`partition/train/**`), for a pull request into `main`, for a [release](releases.md#releases) and for a [candidate](releases.md#a-release-candidate).
 
 ### The parts
 
