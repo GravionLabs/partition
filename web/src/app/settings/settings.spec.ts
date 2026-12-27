@@ -521,6 +521,25 @@ describe('SettingsPage', () => {
     }
   });
 
+  it('shows no other amount than the typed one where it refuses it', async () => {
+    await render();
+    for (const amount of ['1,000.50', '12,5', '12,5', '1e3']) {
+      // A browser renders between the typing and leaving the field.
+      const usd = field('usd');
+      usd.value = amount;
+      usd.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+      usd.dispatchEvent(new FocusEvent('blur'));
+      await settle();
+      expect(usd.value, amount).toBe('');
+      await press('Change limit');
+      expect(dialog()).toBeNull();
+      expect(field('usd').getAttribute('aria-invalid')).toBe('true');
+    }
+    await type(field('usd'), '12.50');
+    expect(field('usd').value).toBe('12.50');
+  });
+
   it('says what is wrong after the first submit, then on leaving a field', async () => {
     await render();
     const leave = async () => {
@@ -898,7 +917,9 @@ describe('the repositories on the page', () => {
     ];
     await openShop();
     const said: string[] = [];
-    for (const group of tabs().slice(0, -1).map((t) => text(t))) {
+    for (const group of tabs()
+      .slice(0, -1)
+      .map((t) => text(t))) {
       await go(group);
       for (const input of sheet().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
         expect(described(input).trim(), input.name).toMatch(/^partition .+\.$/);
@@ -1486,6 +1507,26 @@ describe('the repositories on the page', () => {
     expect(option('acme/new').getAttribute('aria-selected')).toBe('false');
   });
 
+  it('counts a typed name when a field is left after the first send', async () => {
+    dispatcher.reachable = reachable(['acme/new']);
+    await render('repositories');
+    await openAdd();
+    await press('Add the chosen', addForm());
+    const leave = async () => {
+      field('repo', addForm()).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await settle();
+    };
+
+    await type(field('repo', addForm()), 'acme/other');
+    await leave();
+    expect(text(addForm())).not.toContain('Choose a repository or type a name.');
+
+    await type(field('repo', addForm()), 'other');
+    await leave();
+    expect(text(addForm())).toContain('as owner/name');
+    expect(text(addForm())).not.toContain('Choose a repository or type a name.');
+  });
+
   /** Asks for two additions and holds the answer of the first until the function is called. */
   async function addUnanswered(): Promise<(response: Response) => void> {
     dispatcher.settings = [];
@@ -1864,7 +1905,9 @@ describe('the repositories on the page', () => {
     expect(box('user')).toBeNull();
     expect(flip()).not.toBeNull();
     expect(text(sheet())).toContain('Base main');
-    expect(text(sheet())).toContain('Only an admin changes the base, the user and the sandbox mark.');
+    expect(text(sheet())).toContain(
+      'Only an admin changes the base, the user and the sandbox mark.',
+    );
     await go('Intake');
     await type(box('accept_label'), 'go');
     await change();
@@ -1888,7 +1931,9 @@ describe('the repositories on the page', () => {
     await openShop();
     for (const group of tabs().map((t) => text(t))) {
       await go(group);
-      const controls = [...sheet().querySelectorAll<HTMLElement>('input, button:not([role="tab"])')];
+      const controls = [
+        ...sheet().querySelectorAll<HTMLElement>('input, button:not([role="tab"])'),
+      ];
       expect(controls.length).toBeGreaterThan(0);
       for (const control of controls) {
         const name =
@@ -2884,7 +2929,7 @@ describe('the settings of the workers', () => {
     expect(cells[0][4]).toContain('30 s ago');
     expect(cells[1][4]).toBe('Last heartbeat never');
     expect(input('time_limit', form(all)).value).toBe('1h');
-    expect(text(row('Time limit'))).toContain('In force: 1h, set for all workers');
+    expect(text(row('Time limit'))).toContain('Default for all workers: 1h');
     expect(text(row('Grace time'))).toContain('from worker.yaml');
     // Shares are a setting of one worker.
     expect(row('Shares')).toBeUndefined();
@@ -2910,6 +2955,42 @@ describe('the settings of the workers', () => {
     expect(text(row('Grace time'))).toContain('from worker.yaml');
     expect(text(row('Bound of the machine'))).toContain('8 slots');
     expect(button('Use the default', row('Time limit'))).toBeUndefined();
+  });
+
+  it('does not call a refused value in force', async () => {
+    await start(mac, {
+      slots: 2,
+      refused_settings: [
+        { key: 'slots', reason: 'above max_slots of worker.yaml' },
+        { key: 'repositories', reason: 'the path does not lie below root' },
+      ],
+    });
+
+    expect(text(row('Maximum of the slots'))).toContain(
+      'Set, but not in force: 3, own value of the worker',
+    );
+    expect(text(row('Path of the clones'))).toContain(
+      'Set, but not in force: src/{owner}/{repo}, own value of the worker',
+    );
+    expect(text(row('Time limit'))).toContain('In force: 1h, from the defaults for all workers');
+  });
+
+  it('calls nothing of the dispatcher in force for a worker that does not follow it', async () => {
+    await start(mac, { follows_settings: false });
+
+    expect(text(row('Maximum of the slots'))).toContain('Set, but not in force: 3');
+    expect(text(row('Time limit'))).toContain(
+      'Set, but not in force: 1h, from the defaults for all workers',
+    );
+    expect(text(row('Grace time'))).toContain('In force: what its worker.yaml says');
+    expect(text(main())).not.toMatch(/In force: (3|1h)/);
+  });
+
+  it('bounds the number of slots by that of the machine', async () => {
+    await start();
+
+    await type(input('slots'), '9');
+    expect(input('slots').value).toBe('8');
   });
 
   it('puts one value back to the default and keeps the others and what is typed', async () => {
@@ -3275,9 +3356,7 @@ describe('the page of the prompts', () => {
 });
 
 describe('the models of the workers', () => {
-  const harnesses = [
-    { harness: 'claude', models: ['opus', 'sonnet'], efforts: ['low', 'high'] },
-  ];
+  const harnesses = [{ harness: 'claude', models: ['opus', 'sonnet'], efforts: ['low', 'high'] }];
   const models = () => form('Models of alice / mac');
   const start = async (more: Partial<ReadWorker> = {}, path = mac) => {
     dispatcher.snapshot = state(10, {
@@ -3309,7 +3388,11 @@ describe('the models of the workers', () => {
     dispatcher = new Dispatcher();
     dispatcher.me = { user: 'alice', roles: ['admin'] };
     dispatcher.settings = [
-      { name: 'worker_defaults', revision: 4, value: { tiers: { claude: { strong: { effort: 'high' } } } } },
+      {
+        name: 'worker_defaults',
+        revision: 4,
+        value: { tiers: { claude: { strong: { effort: 'high' } } } },
+      },
       { name: 'worker', user: 'alice', worker: 'mac', revision: 4, value: { slots: 3 } },
     ];
   });
@@ -3337,6 +3420,15 @@ describe('the models of the workers', () => {
     ]);
   });
 
+  it('does not call a model in force that the worker refused', async () => {
+    await start({ refused_settings: [{ key: 'tiers', reason: 'not in models' }] });
+
+    expect(text(models())).toContain(
+      'Set, but not in force: effort high, from the defaults for all workers',
+    );
+    expect(text(models())).not.toContain('In force: effort high');
+  });
+
   it('says why the worker refused one', async () => {
     await start({ refused_settings: [{ key: 'tiers', reason: 'not in models' }] });
 
@@ -3361,6 +3453,6 @@ describe('the models of the workers', () => {
     await start({}, 'all-workers');
 
     expect(await options('model-claude-standard')).toEqual(['Default', 'opus', 'sonnet']);
-    expect(text(form('Models of all workers'))).toContain('In force: high, set for all workers');
+    expect(text(form('Models of all workers'))).toContain('Default for all workers: high');
   });
 });

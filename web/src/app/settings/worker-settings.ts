@@ -23,12 +23,16 @@ import { type Refusal, SettingSave } from './setting-save';
 import { slotCount } from './slots';
 import type { FieldErrors } from './values';
 import {
+  applies,
   changed,
   type Changes,
   changesOf,
+  heldHint,
+  hiddenDefaultHint,
   type OwnValues,
   readable,
   refusedKey,
+  unsetHint,
   type WorkerDraft,
   workerDraft,
   type WorkerKey,
@@ -142,6 +146,7 @@ interface Row {
               name="slots"
               [ariaLabel]="row.label"
               [min]="1"
+              [max]="worker()?.max_slots || undefined"
               [maxFractionDigits]="0"
               [useGrouping]="false"
               [value]="number(draft().slots)"
@@ -305,23 +310,27 @@ export class WorkerSettings {
       }),
   );
 
-  /** The value in force and where it comes from. */
+  /** What is set or else in force, and where it comes from. */
   private hint(key: WorkerKey, set: boolean): string {
     if (!this.name()) {
       return set
-        ? `In force: ${readable(key, this.own())}, set for all workers`
+        ? `Default for all workers: ${readable(key, this.own())}`
         : 'In force: what each worker.yaml says, from worker.yaml';
     }
+    const worker = this.worker();
     if (set) {
-      return `In force: ${readable(key, this.own())}, own value of the worker`;
+      const applied = applies(worker, key, this.own()[key]);
+      return heldHint(readable(key, this.own()), 'own value of the worker', applied);
     }
     const defaults = this.defaults();
     if (defaults === undefined) {
-      return 'In force: the default for all workers';
+      return hiddenDefaultHint(worker, key);
     }
-    return defaults?.[key] === undefined
-      ? 'In force: what its worker.yaml says, from worker.yaml'
-      : `In force: ${readable(key, defaults)}, from the defaults for all workers`;
+    if (defaults?.[key] === undefined) {
+      return unsetHint(worker);
+    }
+    const applied = applies(worker, key, defaults[key]);
+    return heldHint(readable(key, defaults), 'from the defaults for all workers', applied);
   }
 
   private applied(key: WorkerKey): string[] {

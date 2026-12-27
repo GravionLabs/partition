@@ -2,6 +2,7 @@
  * The settings of workers (docs/configuration.md, "Settings of the workers"): what the dispatcher
  * sends, what a person types, and both as text.
  */
+import type { ReadWorker } from '../data/read';
 import { tierLines, type Tiers } from './tier-values';
 
 export interface Share {
@@ -97,6 +98,51 @@ export function readable(key: WorkerKey, values: WorkerValues): string {
   return valueText(key, values);
 }
 
+/**
+ * Whether the worker applies what is set for a key, as far as the state tells; undefined without a
+ * worker of the state. Of the slots it says the number, of the other keys only whether it has the
+ * latest settings and what it refused.
+ */
+export function applies(
+  worker: ReadWorker | undefined,
+  key: keyof WorkerValues,
+  value?: unknown,
+): boolean | undefined {
+  if (!worker) {
+    return undefined;
+  }
+  if (!worker.follows_settings) {
+    return false;
+  }
+  if (key === 'slots' && value !== undefined) {
+    return value === worker.slots;
+  }
+  return worker.settings_current !== false && !worker.refused_settings?.some((r) => r.key === key);
+}
+
+/** A value that is set and where it comes from: in force only when the worker applies it. */
+export function heldHint(value: string, origin: string, applied: boolean | undefined): string {
+  const state = applied ? 'In force' : applied === false ? 'Set, but not in force' : 'Set';
+  return `${state}: ${value}, ${origin}`;
+}
+
+/** What holds for a worker where neither it nor, as far as known, the defaults set a value. */
+export function unsetHint(worker: ReadWorker | undefined): string {
+  return worker?.follows_settings && worker.settings_current === false
+    ? 'Not set: what its worker.yaml says holds once the worker applies the latest settings'
+    : 'In force: what its worker.yaml says, from worker.yaml';
+}
+
+/** The same for a person who is not shown the defaults. */
+export function hiddenDefaultHint(worker: ReadWorker | undefined, key: keyof WorkerValues): string {
+  if (worker && !worker.follows_settings) {
+    return unsetHint(worker);
+  }
+  return applies(worker, key) === false
+    ? 'Not set here, and the worker has not applied the default for all workers'
+    : 'In force: the default for all workers';
+}
+
 /** The keys to set, and with `undefined` those to put back to the default. */
 export type Changes = { [K in keyof WorkerValues]?: WorkerValues[K] | undefined };
 
@@ -158,7 +204,8 @@ export function describeWorkerValues(value: WorkerValues | null): string[] {
 
 export function refusedKey(message: string): string {
   return (
-    /^(slots|shares|lend|time_limit|grace|repositories|worktree_dir|tiers)\b/.exec(message)?.[1] ?? ''
+    /^(slots|shares|lend|time_limit|grace|repositories|worktree_dir|tiers)\b/.exec(message)?.[1] ??
+    ''
   );
 }
 

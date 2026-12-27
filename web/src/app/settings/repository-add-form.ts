@@ -356,8 +356,8 @@ export class RepositoryAddForm {
     this.change();
   }
 
-  /** Puts the typed name to the chosen ones; false when it cannot be. */
-  protected chooseTyped(): boolean {
+  /** The typed name, as the list has it where it does, and what is wrong with it. */
+  private typedName() {
     const name = this.typed().trim();
     const found = this.reachable().find((r) => r.repo.toLowerCase() === name.toLowerCase());
     const repo = found?.repo ?? name;
@@ -367,6 +367,12 @@ export class RepositoryAddForm {
     } else if (this.has(repo, found?.stored)) {
       error = `${repo} is added already.`;
     }
+    return { repo, found, error };
+  }
+
+  /** Puts the typed name to the chosen ones; false when it cannot be. */
+  protected chooseTyped(): boolean {
+    const { repo, found, error } = this.typedName();
     if (error) {
       this.show({ repo: error });
       return false;
@@ -411,7 +417,11 @@ export class RepositoryAddForm {
       .map((c) => ({ repo: c.repo, base: c.base.trim() }));
     const user = this.user().trim();
     const errors: FieldErrors = {};
-    if (!chosen.length) {
+    // A name that is typed counts: sending takes it first.
+    const typed = this.typed().trim() ? this.typedName() : undefined;
+    if (typed?.error) {
+      errors['repo'] = typed.error;
+    } else if (!typed && !chosen.length) {
       errors[''] = 'Choose a repository or type a name.';
     }
     for (const c of chosen) {

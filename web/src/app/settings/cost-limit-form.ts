@@ -100,6 +100,7 @@ export class CostLimitForm {
   );
 
   private readonly hxForm = viewChild.required(HxForm);
+  private readonly amount = viewChild.required(HxInputNumber);
   protected readonly zones = zonesFor(() => this.form.draft().timeZone);
   protected readonly number = numberOf;
   /**
@@ -121,7 +122,15 @@ export class CostLimitForm {
   });
 
   protected typed(raw: string): void {
-    this.odd = !/^\s*\d*(\.\d*)?\s*$/.test(raw);
+    const odd = !/^\s*\d*(\.\d*)?\s*$/.test(raw);
+    if (odd) {
+      // The input has made another number of it. Without one the field is empty once it is left,
+      // and does not show an amount that was not typed.
+      this.amount().value.set(null);
+      this.form.edit({ usd: '' });
+    }
+    // Last: taking the number away counts as a number the input made.
+    this.odd = odd;
   }
 
   /** A number the input made; what was typed for it is judged after it. */

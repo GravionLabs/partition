@@ -23,7 +23,15 @@ import {
   type Tiers,
   tierText,
 } from './tier-values';
-import { changed, type WorkerValues, workerNotes } from './worker-values';
+import {
+  applies,
+  changed,
+  heldHint,
+  hiddenDefaultHint,
+  unsetHint,
+  type WorkerValues,
+  workerNotes,
+} from './worker-values';
 
 const fields: { field: TierField; label: string }[] = [
   { field: 'model', label: 'Model' },
@@ -190,24 +198,27 @@ export class WorkerTiers {
 
   protected hint(row: TierRow, field: TierField): string {
     const own = this.own()?.[row.harness]?.[row.tier]?.[field];
-    if (own) {
-      const offered = (field === 'model' ? row.models : row.efforts).includes(own);
-      const set = this.name()
-        ? `In force: ${own}, own value of the worker`
-        : `In force: ${own}, set for all workers`;
-      return offered ? set : `${set}, which is not offered`;
-    }
+    const offered = field === 'model' ? row.models : row.efforts;
+    const left = (value: string) => (offered.includes(value) ? '' : ', which is not offered');
     if (!this.name()) {
-      return 'In force: what each worker.yaml says, from worker.yaml';
+      return own
+        ? `Default for all workers: ${own}${left(own)}`
+        : 'In force: what each worker.yaml says, from worker.yaml';
+    }
+    const worker = this.worker();
+    const applied = (value: string) =>
+      offered.includes(value) || !worker ? applies(worker, 'tiers') : false;
+    if (own) {
+      return `${heldHint(own, 'own value of the worker', applied(own))}${left(own)}`;
     }
     const defaults = this.defaults();
     if (defaults === undefined) {
-      return 'In force: the default for all workers';
+      return hiddenDefaultHint(worker, 'tiers');
     }
     const held = defaults?.tiers?.[row.harness]?.[row.tier]?.[field];
     return held
-      ? `In force: ${tierText({ [field]: held })}, from the defaults for all workers`
-      : 'In force: what its worker.yaml says, from worker.yaml';
+      ? heldHint(tierText({ [field]: held }), 'from the defaults for all workers', applied(held))
+      : unsetHint(worker);
   }
 
   protected choose(row: TierRow, field: TierField, value: string): void {
