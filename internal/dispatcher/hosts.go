@@ -19,6 +19,10 @@ type CodeHost interface {
 	// PullFacts, but one that is not required by the base and still runs does
 	// not count. It is empty when head is no longer the head.
 	RequiredChecks(ctx context.Context, repo string, number int, head string) (string, error)
+	// NotStartedChecks returns the failed checks of the commit whose job the
+	// code host did not start. What it found is returned also with an error,
+	// which says what could not be read.
+	NotStartedChecks(ctx context.Context, repo, head string) ([]flow.NotStartedCheck, error)
 	// NeedsPerson says why only a person may merge the pull request with these
 	// facts, empty when the dispatcher may.
 	NeedsPerson(ctx context.Context, repo string, number int, facts events.PullState) (string, error)

@@ -1,0 +1,6 @@
+{"total_count":4,"check_runs":[
+ {"id":101,"name":"test","status":"completed","conclusion":"failure","app":{"id":15368,"slug":"github-actions"}},
+ {"id":102,"name":"lint","status":"completed","conclusion":"failure","app":{"id":15368,"slug":"github-actions"}},
+ {"id":103,"name":"docs","status":"completed","conclusion":"cancelled","app":{"id":15368,"slug":"github-actions"}},
+ {"id":104,"name":"ci/external","status":"completed","conclusion":"failure","app":{"id":999,"slug":"other-ci"}}
+]}

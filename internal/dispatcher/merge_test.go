@@ -29,6 +29,11 @@ type stubHost struct {
 	looked      []string
 	carries     string
 	carriesErr  error
+	// notStarted and notStartedErr answer NotStartedChecks, jobsAsked counts
+	// its calls.
+	notStarted    []flow.NotStartedCheck
+	notStartedErr error
+	jobsAsked     int
 	// files, gone, filesCut and filesErr answer PullFiles.
 	files    []string
 	gone     []string
@@ -69,6 +74,11 @@ func (h *stubHost) MissingPictures(_ context.Context, _ string, _ int, _ events.
 
 func (h *stubHost) CarriesPictures(context.Context, string, int, events.PullState) (string, error) {
 	return h.carries, h.carriesErr
+}
+
+func (h *stubHost) NotStartedChecks(context.Context, string, string) ([]flow.NotStartedCheck, error) {
+	h.jobsAsked++
+	return h.notStarted, h.notStartedErr
 }
 
 func (h *stubHost) PullFacts(context.Context, string, int) (events.PullState, error) {
