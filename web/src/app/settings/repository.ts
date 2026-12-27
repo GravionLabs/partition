@@ -27,6 +27,8 @@ export interface Repository {
   flaky_issues: boolean;
   red_base_issues: boolean;
   red_base_repairs?: boolean;
+  red_base_revert?: boolean;
+  red_base_revert_after?: number | null;
   /** Absent in a setting stored before the key, which is off. */
   dependency_issues?: boolean;
   /** Absent or null without issues of code scanning alerts; the dialog does not set it. */
@@ -77,6 +79,7 @@ export const switches = [
   { key: 'flaky_issues', label: 'Issues for flaky checks' },
   { key: 'red_base_issues', label: 'Bug issues for a red base' },
   { key: 'red_base_repairs', label: 'Release the repair of a red base without a person' },
+  { key: 'red_base_revert', label: 'Take back the merge that turned the base red' },
   {
     key: 'dependency_issues',
     label: 'Issues for red dependency updates and alerts',
@@ -104,6 +107,8 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   refineClears: string;
   reviewProposalsLimit: string;
   openItemsLimit: string;
+  /** Minutes, set on the command line; empty is 60. */
+  revertAfter: string;
   refineAt: string;
   releases: boolean;
   candidateWorkflow: string;
@@ -129,6 +134,7 @@ export const newRepository = (base: string, user: string): Repository => ({
   flaky_issues: false,
   red_base_issues: false,
   red_base_repairs: false,
+  red_base_revert: false,
   dependency_issues: false,
   proposals: false,
   observe_patterns: false,
@@ -148,6 +154,8 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   flaky_issues: r.flaky_issues,
   red_base_issues: r.red_base_issues,
   red_base_repairs: r.red_base_repairs ?? false,
+  red_base_revert: r.red_base_revert ?? false,
+  revertAfter: r.red_base_revert_after?.toString() ?? '',
   dependency_issues: r.dependency_issues ?? false,
   proposals: r.proposals,
   observe_patterns: r.observe_patterns ?? false,
@@ -192,6 +200,9 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     flaky_issues: d.flaky_issues,
     red_base_issues: d.red_base_issues,
     red_base_repairs: d.red_base_repairs,
+    red_base_revert: d.red_base_revert,
+    red_base_revert_after:
+      d.red_base_revert && d.revertAfter.trim() ? Number(d.revertAfter) : null,
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
     observe_patterns: d.observe_patterns,
@@ -295,6 +306,9 @@ export function describeRepository(r: Repository | null): string[] {
         : `No new item is started with ${r.open_items_limit} in work`,
     );
   }
+  if (r.red_base_revert_after != null) {
+    lines.push(`A merge is taken back ${r.red_base_revert_after} minutes after the base turned red`);
+  }
   if (r.refine_at != null) {
     lines.push(`Refine runs start at ${r.refine_at}`);
   }
@@ -356,7 +370,8 @@ export const sections = {
     'review_proposals_limit',
     'open_items_limit',
   ],
-  switched: switches.map((s) => s.key),
+  // Switching the revert off takes its minutes along.
+  switched: [...switches.map((s) => s.key), 'red_base_revert_after'],
   release: ['release'],
   rhythm: ['rhythms'],
 } as const satisfies Record<string, readonly (keyof Repository)[]>;

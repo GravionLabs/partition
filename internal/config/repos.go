@@ -7,6 +7,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Repo is one entry of repos.
@@ -37,6 +38,11 @@ type Repo struct {
 	// RedBaseRepairs makes the dispatcher write and release the repair of a
 	// red base itself (ADR 0017). It needs RedBaseIssues.
 	RedBaseRepairs bool `yaml:"red_base_repairs" json:"red_base_repairs,omitempty"`
+	// RedBaseRevert makes the dispatcher take back the one merge that turned
+	// the base red when its repair takes too long.
+	RedBaseRevert bool `yaml:"red_base_revert" json:"red_base_revert,omitempty"`
+	// RedBaseRevertAfter is how many minutes the repair has; nil is 60.
+	RedBaseRevertAfter *int `yaml:"red_base_revert_after" json:"red_base_revert_after,omitempty"`
 	// DependencyIssues makes the dispatcher write an issue for a dependency
 	// update pull request of a bot whose checks are red, and one for the
 	// dependency alerts that stayed open.
@@ -143,6 +149,10 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		switch {
 		case r.RedBaseRepairs && !r.RedBaseIssues:
 			return nil, fmt.Errorf("%s.red_base_repairs: has no effect without red_base_issues: true", key)
+		case r.RedBaseRevertAfter != nil && !r.RedBaseRevert:
+			return nil, fmt.Errorf("%s.red_base_revert_after: has no effect without red_base_revert: true", key)
+		case r.RedBaseRevertAfter != nil && (*r.RedBaseRevertAfter < 1 || *r.RedBaseRevertAfter > maxRevertAfter):
+			return nil, fmt.Errorf("%s.red_base_revert_after: must be 1 to %d minutes", key, maxRevertAfter)
 		case emptyLabel(r.PlanLabel):
 			return nil, fmt.Errorf("%s.plan_label: is empty", key)
 		case r.PlanLabel != nil && !r.PlanIssues:
@@ -296,6 +306,38 @@ func (f *File) DependencyRepositories() []string {
 func (f *File) RedBaseRepairs(repo string) bool {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	return i >= 0 && f.Repos[i].RedBaseIssues && f.Repos[i].RedBaseRepairs
+}
+
+// maxRevertAfter is the most minutes of red_base_revert_after, one week.
+const maxRevertAfter = 7 * 24 * 60
+
+// defaultRevertAfter is red_base_revert_after when it is left out.
+const defaultRevertAfter = 60 * time.Minute
+
+// RedBaseRevert returns how long the repair of a red base has before the merge
+// that caused it is taken back, and false when it is not taken back.
+func (f *File) RedBaseRevert(repo string) (time.Duration, bool) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 || !f.Repos[i].RedBaseRevert {
+		return 0, false
+	}
+	after := defaultRevertAfter
+	if m := f.Repos[i].RedBaseRevertAfter; m != nil {
+		after = time.Duration(*m) * time.Minute
+	}
+	return after, true
+}
+
+// RedBaseRevertRepositories returns the names of the repositories with
+// red_base_revert.
+func (f *File) RedBaseRevertRepositories() []string {
+	var names []string
+	for _, r := range f.Repos {
+		if r.RedBaseRevert {
+			names = append(names, r.Repo)
+		}
+	}
+	return names
 }
 
 // RedBaseRepositories returns the names of the repositories with

@@ -107,7 +107,8 @@ func revertMark(pull int) string { return fmt.Sprintf("<!-- partition: revert of
 
 type restPull struct {
 	pull
-	HTMLURL string `json:"html_url"`
+	HTMLURL  string `json:"html_url"`
+	MergeSHA string `json:"merge_commit_sha"`
 }
 
 func (p restPull) revert() RevertPull {
@@ -187,7 +188,7 @@ func (c *Client) Revert(ctx context.Context, m MergedPull, item store.ItemRef, r
 			} `json:"revertPullRequest"`
 		} `json:"revertPullRequest"`
 	}
-	err := c.graphql(ctx, m.repo, "revertPullRequest", revertMutation,
+	err := c.graphqlAs(ctx, scopeMerge, m.repo, "revertPullRequest", revertMutation,
 		map[string]any{"id": m.nodeID, "title": fmt.Sprintf("revert: take back pull request %d", m.Number), "body": body}, &data)
 	if err == nil && data.Revert.Pull == nil {
 		err = errors.New("github: revertPullRequest answered without a pull request")

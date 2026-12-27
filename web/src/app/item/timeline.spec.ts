@@ -367,6 +367,7 @@ const elsewhere = [
   ...['plan.requested', 'refine.labeled', 'refine.commented', 'check.flaky'],
   ...['base.red', 'base.green', 'base.repair'],
   ...['red_repair.released', 'red_repair.withdrawn', 'red_repair.stopped'],
+  ...['red_revert.opened', 'red_revert.merged', 'red_revert.done', 'red_revert.asked'],
   ...['train.created', 'train.passed', 'train.failed', 'train.merged'],
   ...['release.conflicting', 'release.clean', 'defect.reported', 'defect.withdrawn'],
   ...['issue.released', 'issue.release_marked', 'issue.release_ended'],

@@ -21,6 +21,7 @@ import {
   type Repository,
   describeRepository,
   ownLabels,
+  sectionChanges,
 } from './repository';
 import { pick } from '../../testing/select';
 import { acceptNotes, describeLabels, inForce } from './labels';
@@ -3120,5 +3121,22 @@ describe('the models of the workers', () => {
 
     expect(await options('model-claude-standard')).toEqual(['Default', 'opus', 'sonnet']);
     expect(text(form('Models of all workers'))).toContain('Set for all workers: high');
+  });
+});
+
+describe('the revert of a red base in the repository dialog', () => {
+  it('keeps its minutes, and switching it off takes them along', () => {
+    const stored = {
+      ...newRepository('main', 'alice'),
+      red_base_revert: true,
+      red_base_revert_after: 90,
+    };
+    const draft = repositoryDraft(stored);
+
+    expect(sectionChanges('switched', stored, draft)).toEqual({});
+    expect(sectionChanges('switched', stored, { ...draft, red_base_revert: false })).toEqual({
+      red_base_revert: false,
+      red_base_revert_after: null,
+    });
   });
 });

@@ -457,13 +457,18 @@ func (e *graphqlError) refused() bool {
 
 // graphql runs one query with the token of the repository.
 func (c *Client) graphql(ctx context.Context, repo, name, query string, variables map[string]any, data any) error {
+	return c.graphqlAs(ctx, scopeRead, repo, name, query, variables, data)
+}
+
+// graphqlAs is graphql with the token of a scope, for a mutation.
+func (c *Client) graphqlAs(ctx context.Context, s scope, repo, name, query string, variables map[string]any, data any) error {
 	body, err := json.Marshal(map[string]any{"query": query, "variables": variables})
 	if err != nil {
 		return err
 	}
 	owner, _, _ := strings.Cut(strings.ToLower(repo), "/")
 	a, err := c.installation(ctx, repo, "graphql", request{
-		method: http.MethodPost, route: "/graphql:" + name, url: c.apiURL + "/graphql", body: body,
+		method: http.MethodPost, route: "/graphql:" + name, url: c.apiURL + "/graphql", body: body, scope: s,
 	})
 	if err != nil {
 		return err
