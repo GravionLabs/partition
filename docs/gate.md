@@ -7,7 +7,7 @@ For work on partition itself: the checks a change has to pass.
 The checks of this repository are one script, for a person, a session and CI ([who runs it](#who-runs-it)):
 
 ```sh
-scripts/verify.sh --changed --local   # the gate of a session, and before a commit: what your change touches
+scripts/verify.sh --changed --local   # on a machine: what your change touches
 scripts/verify.sh --changed           # everything your change reaches, as CI runs it
 scripts/verify.sh                     # everything, with PARTITION_TEST_FULL=1
 ```
@@ -40,8 +40,8 @@ A new vulnerability fails the gate without any change of the repository. Raise t
 
 | Who | What it runs |
 | :--- | :--- |
-| a person, before a commit | `scripts/verify.sh --changed --local` |
-| an `implement` or `fix` session | the tests of what it changes and the quick checks of the changed files; a fix for a failed check also that test or step. Not the gate, unless the issue is about the gate or these tests ([flow.md](flow.md#the-default-flow)) |
+| a person who wants to know before the push | `scripts/verify.sh --changed --local` |
+| a session of a coding agent: `implement`, `fix`, or one a person leads | the tests of what it changes and the quick checks of the changed files; a fix for a failed check also that test or step. Not the gate, unless the change is about the gate or these tests, or the person asks for it; then once, and never two at the same time ([flow.md](flow.md#the-default-flow)) |
 | the checks of a pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below |
 
 The checks of the pull request are the one run of the gate for a change that a session delivers, beside its review, and nothing is merged before they are green.
