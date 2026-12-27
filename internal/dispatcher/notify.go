@@ -21,6 +21,8 @@ const (
 	DefaultNotifyEvery = 10 * time.Second
 	// workerGone is how long a worker is not seen before the owner is told.
 	workerGone = 10 * time.Minute
+	// redLasts is how long a base is red before the owner is told.
+	redLasts = 10 * time.Minute
 	// At most notifyLimit messages of single cases go out in notifyWindow.
 	notifyWindow = 10 * time.Minute
 	notifyLimit  = 10
@@ -50,7 +52,7 @@ type NotifierOptions struct {
 }
 
 // Notifier tells the owner of handovers, silent workers, release conflicts,
-// collecting issues, new secret scanning alerts and an idle instance.
+// collecting issues, new secret scanning alerts, an idle instance and red bases.
 type Notifier struct {
 	store  *store.Store
 	sender Sender
@@ -111,7 +113,8 @@ func (n *Notifier) Once(ctx context.Context) error {
 		ReleaseConflict: notify.ReasonReleaseConflict, SyncStopped: events.SyncStopped,
 		Refinement: notify.ReasonRefinement, RefineShown: EventRefineShown,
 		SecretScanning: notify.ReasonSecretScanning, SecretsOpen: events.SecretScanningOpen,
-		Idle: notify.ReasonIdle,
+		Idle:    notify.ReasonIdle,
+		BaseRed: notify.ReasonBaseRed, BaseGreen: notify.ReasonBaseGreen, RedBefore: now.Add(-redLasts),
 	}
 	if now.Sub(n.started) >= workerGone {
 		scan.SilentBefore = now.Add(-workerGone)
@@ -138,6 +141,9 @@ func (n *Notifier) Once(ctx context.Context) error {
 			}
 			if c.Reason == notify.ReasonSecretScanning {
 				m = notify.SecretScanning(c.Item.Repo)
+			}
+			if c.Reason == notify.ReasonBaseRed || c.Reason == notify.ReasonBaseGreen {
+				m = notify.Base(c.Reason, c.Item.Repo, c.Branch)
 			}
 			if done, err := n.deliver(ctx, m, []string{c.Key}, c.Key, false); !done {
 				return err

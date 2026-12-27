@@ -85,7 +85,14 @@ export interface Room {
 }
 
 /** Why a job waits, for the codes of the read side; another code is shown as it is. */
-export function waitReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): string {
+export function waitReason(
+  job: Pick<ReadWaitingJob, 'reason' | 'needs' | 'repairs_red_base'>,
+): string {
+  const reason = codeReason(job);
+  return job.repairs_red_base ? `Ahead, as it repairs a red base. ${reason}` : reason;
+}
+
+function codeReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): string {
   const tags = job.needs?.length ? job.needs.join(', ') : '';
   switch (job.reason) {
     case 'paused':

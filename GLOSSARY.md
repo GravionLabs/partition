@@ -272,6 +272,14 @@ Names: command line `flows.<name>` in `partition.yaml`; protocol `policy` of a r
 
 _Avoid_: profile, configuration (the whole file), flow
 
+### Repair of a red base
+
+The repair of a red base is the issue that the event log names as the fix of the red phase a base is in; its sessions come ahead of all other work but the test of a release candidate ([queue.md](docs/queue.md#the-repair-of-a-red-base)).
+
+Names: command line `redbase`; protocol `repair_issue`, `repairs_red_base`, the event `base.repair`; labels none; web app "Ahead, as it repairs a red base".
+
+_Avoid_: hotfix, urgent issue
+
 ### Pattern
 
 A pattern is a disturbance that comes back or stops the work, noticed by a fixed threshold in the event log, without a model: conflicts of an item or in a file, a red base after green checks, or an idle instance ([flow.md](docs/flow.md#patterns)).
@@ -311,6 +319,14 @@ A ready mark is the comment by which a person accepts the current text of an iss
 Names: command line `issue ready`; protocol none; labels none, it goes with the accept label; web app "ready mark".
 
 _Avoid_: release (of an issue), approval
+
+### Red base
+
+A red base is a base of a repository on whose head a check has failed, and the red phase is the time from then until it is green again.
+
+Names: command line none; protocol `red_bases` and the events `base.red` and `base.green`; labels none; web app "Red base".
+
+_Avoid_: broken build, red main
 
 ### Release check
 

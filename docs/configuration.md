@@ -158,8 +158,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v16 (flows.trial).
-New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v16).
+New items of acme/shop: flow default v17 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v17).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
@@ -365,7 +365,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.gates` | list of strings | none | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | string | `squash` | `merge`, `squash` or `rebase`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
 | `flows.<name>.checks_timeout_minutes` | integer | `60` | the wait for the checks of an approved head, with review off of the head of the pull request |
-| `flows.<name>.base_timeout_minutes` | integer | `120` | how long an approved head with red checks waits while the checks of the base are red too, at most 10080; then it is handed over. `default` from v4 on; from v5 on also how long no other item repairs a base a repair session has looked at |
+| `flows.<name>.base_timeout_minutes` | integer | `120` | how long an approved head with red checks waits while the checks of the base are red too, at most 10080; then it is handed over. `default` from v4 on, from v17 on only when no check failed on the head alone ([flow.md](flow.md#the-default-flow)); from v5 on also how long no other item repairs a base a repair session has looked at |
 | `flows.<name>.steps` | map | none | switches optional steps of the flow |
 | `flows.<name>.steps.<step>` | string | `on` | `on` or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
@@ -697,6 +697,8 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | `worker_back` | that worker is seen again |
 | `idle` | the [instance is idle](watching.md#idle-instance): nothing runs although workers have free slots; `number` and `url` are those of the item that holds up the most, and there is no title |
 | `secret_scanning` | a repository with [`secret_scanning`](github-app.md#secret-scanning-alerts) has new secret scanning alerts; there is no `number`, and `url` is the list of the alerts |
+| `base_red` | a base has been red for 10 minutes; there is no `number`, and `url` is the branch |
+| `base_green` | a base told with `base_red` is green again; there is no `number`, and `url` is the branch |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
 | `test` | `partition notify test` |
 

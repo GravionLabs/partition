@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -40,6 +41,10 @@ const (
 	// ReasonIdle is an idle instance; the item is the one that holds up the
 	// most.
 	ReasonIdle = "idle"
+	// ReasonBaseRed is a base that has been red for a while, ReasonBaseGreen
+	// that it is green again. Neither has a number.
+	ReasonBaseRed   = "base_red"
+	ReasonBaseGreen = "base_green"
 )
 
 // Timeout bounds one delivery.
@@ -85,6 +90,20 @@ func SecretScanning(repo string) Message {
 	return Message{
 		Text:   fmt.Sprintf("partition: %s %s %s", ReasonSecretScanning, repo, link),
 		Reason: ReasonSecretScanning, Repo: repo, URL: link,
+	}
+}
+
+// Base is the message about the base branch of a repository that turned red or
+// green again. It names no check, only the link to the branch.
+func Base(reason, repo, branch string) Message {
+	parts := strings.Split(branch, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	link := "https://github.com/" + repo + "/tree/" + strings.Join(parts, "/")
+	return Message{
+		Text:   fmt.Sprintf("partition: %s %s %s", reason, repo, link),
+		Reason: reason, Repo: repo, URL: link,
 	}
 }
 

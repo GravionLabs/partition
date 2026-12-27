@@ -31,6 +31,9 @@ const (
 	// check of its base branch failed, and the base is green again.
 	BaseRed   = "base.red"
 	BaseGreen = "base.green"
+	// BaseRepair is an event of a repository too, written by the dispatcher: an
+	// issue was named as the repair of a red phase (BaseRepaired).
+	BaseRepair = store.EventBaseRepair
 	// ReleaseConflicting and ReleaseClean are events of a repository, not of
 	// an item, so they wake no flow: a pull request from a release/* branch
 	// into the default branch conflicts, and no longer does.
@@ -358,6 +361,19 @@ type GreenBase struct {
 	Commit string `json:"commit"`
 }
 
+// BaseRepaired is the payload of BaseRepair.
+type BaseRepaired struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	// Phase is the key of the base.red event that began the red phase.
+	Phase string `json:"phase"`
+	// Via says who knows it: the answer of a session of the role flow.KindRedBase
+	// or flow.RoleRepair, or a person (store.RepairByPerson). By is the person or
+	// the item of the session.
+	Via string `json:"via"`
+	By  string `json:"by"`
+}
+
 // ReleasePull is the payload of ReleaseConflicting and ReleaseClean: the pull
 // request and the pair of heads GitHub answered for.
 type ReleasePull struct {
@@ -414,6 +430,10 @@ type PullState struct {
 	Checks string
 	// BaseChecks is the same for the head commit of the base branch.
 	BaseChecks string
+	// FailedChecks names the checks of Head that failed, each name once, and
+	// BaseFailedChecks those of the base. A cancelled one did not fail. They
+	// are empty when there are none or they cannot be read.
+	FailedChecks, BaseFailedChecks []string
 	// BaseRef is the name of the base branch.
 	BaseRef string
 	// ChangedFiles is the number of files the pull request changes.

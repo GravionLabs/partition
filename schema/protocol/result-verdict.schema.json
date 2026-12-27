@@ -22,6 +22,9 @@
         }
       }
     },
+    "repair_issue": {
+      "description": "The issue that repairs a red base, as a session of red-base or of repair names it: \"#12\", \"owner/repo#12\" or 12. The shape is not enforced, so a result is never refused for it: the dispatcher records only an issue of the repository of the session."
+    },
     "evidence": {
       "description": "What a review shows for each acceptance criterion, in the shape of $defs/evidence. That shape is not enforced: a worker drops a result that is refused, so a result is never refused for its evidence. The flow takes evidence of another shape as missing."
     }

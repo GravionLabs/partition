@@ -68,6 +68,14 @@ partition priority <owner/repo#n> normal
 partition priority <owner/repo#n> low
 ```
 
+## The repair of a red base
+
+The sessions of the issue named here come ahead until the base is green ([repair of a red base](https://github.com/GravionLabs/partition/blob/main/docs/queue.md#the-repair-of-a-red-base)). It is refused when the base is not red.
+
+```sh
+partition redbase <owner/repo#n>
+```
+
 ## Daily cost limit
 
 No new session starts once the known cost of the day has reached it ([daily cost limit](https://github.com/GravionLabs/partition/blob/main/docs/queue.md#daily-cost-limit)).

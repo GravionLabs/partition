@@ -280,6 +280,9 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		if j.Reason != "" {
 			text += ": " + waitText(clean(j.Reason))
 		}
+		if j.RepairsRedBase {
+			text += ", ahead: it repairs a red base"
+		}
 		return text
 	}
 	for _, i := range state.Items {

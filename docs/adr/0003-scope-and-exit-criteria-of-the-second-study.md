@@ -74,6 +74,8 @@ In both cases the owner accepts the go or stop ADR.
 - Amendment of 2026-12-22 (owner decision): GravionLabs/partition itself is delivered too. A merge reaches only `release/next`; what `server` and `mac` run is built and installed by hand, so a wrong delivery does not change the dispatcher that made it. Its issues carry `needs:linux`, so `server` takes them. (Note of 2026-12-22, owner decision: they carry `needs:linux` only when an issue needs Linux, so that any worker takes them.) No deliver loop works on this repository while partition delivers it. An issue that changes what is merged without a person is built outside partition. The Go criterion stays with the two repositories it names.
 - The dispatcher runs on `server`, listens only in the home LAN and is started by hand: no service, no autostart, no timer, no restart policy. `mac` takes part only while it is at home.
 
+**Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): the sentence above, that an issue which changes what is merged without a person is built outside partition, no longer holds for #240, #252, #942, #943 and #944: partition builds them.
+
 **Out of scope.** Operation with more than one user, a web interface, access to the dispatcher from outside the home LAN (only the webhook ingress is treated in ADR 0004), a declarative workflow language (ADR 0002), changes to GravionLabs/skills. The caching proxy is parked (#51) and comes back only if the measurement asks for it.
 
 ## Consequences

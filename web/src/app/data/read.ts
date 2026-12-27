@@ -113,6 +113,8 @@ export interface ReadWaitingJob {
   place?: number;
   /** The item whose overlap put a later job before this one, `owner/repo#n`. */
   overlaps?: string;
+  /** Its item repairs a red base, which puts it ahead of the other work. */
+  repairs_red_base?: boolean;
 }
 
 export interface ReadLease {

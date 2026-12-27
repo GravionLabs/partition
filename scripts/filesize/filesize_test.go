@@ -23,13 +23,13 @@ var longer = map[string]int{
 	"internal/dispatcher/proposal.go": 1079,
 	"internal/dispatcher/read.go":     877,
 	"internal/dispatcher/server.go":   1070,
-	"internal/fake/fake.go":           1360,
-	"internal/flow/default.go":        1789,
+	"internal/fake/fake.go":           1357,
+	"internal/flow/default.go":        1782,
 	"internal/github/tracker.go":      829,
-	"internal/protocol/read.go":       1688,
+	"internal/protocol/read.go":       1668,
 	"internal/report/report.go":       935,
 	"internal/store/jobs.go":          915,
-	"internal/store/read.go":          1173,
+	"internal/store/read.go":          1153,
 	"internal/worker/worker.go":       820,
 }
 

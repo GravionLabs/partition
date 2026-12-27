@@ -293,8 +293,8 @@ type ClaimedJob struct {
 // River job state and a job.leased event. A job matches when it runs
 // for the worker's user, its repository is granted to that user, its needs are a subset of the worker's
 // tags, its repository is among caps.Repos when they are given, the worker has a free slot under its slots and their limit or schedule, one account of the job's harness is not
-// at its limit, and no other job of its item is leased. Of the jobs that
-// match, those of the first priority come first. Among them the ones that wait
+// at its limit, and no other job of its item is leased. Of the jobs that match, those of the repair of a
+// red base come first (redrepair.go), then those of the first priority. Among them the ones that wait
 // for six hours or longer are taken by age, then the others by the least overlap
 // of their paths with those of the items in work; with equal overlap the ones
 // that wait for an hour or longer by age, then the others by the number of

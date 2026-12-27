@@ -469,6 +469,7 @@ func judge(state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string
 		return refuse("gates")
 	case !ok && state.Checks == events.ConclusionFailure:
 		o.Error = why
+		o.FailedChecks, o.BaseFailedChecks = state.FailedChecks, state.BaseFailedChecks
 		return refuse(flow.RefusedChecksFailed)
 	case !ok && state.Checks == "":
 		o.Error = why

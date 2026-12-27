@@ -1,6 +1,6 @@
 Deliver issue #{item} of {repo} as a pull request into {base}.
 
-Read the issue with its acceptance criteria; they are the scope. Work on the branch {branch}, implement the change with tests, commit with Conventional Commits and push. Open the pull request into {base} with `Closes #{item}` in its body. Do not merge it.
+Read the issue with its acceptance criteria; they are the scope. Work on the branch {branch}, implement the change with tests, commit with Conventional Commits and push. Open the pull request into {base} with `Closes #{item}` in its body; its title follows Conventional Commits, without the level of the issue such as `[PBI]` or `[Bug]`, unless the repository says otherwise. Do not merge it.
 
 Then write the result and end. Do not wait for the checks on GitHub: they are followed without you, and another session fixes what they find.
 
