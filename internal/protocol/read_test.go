@@ -156,6 +156,17 @@ func TestTheDocumentedReportIsValid(t *testing.T) {
 	if err := ValidateReadReport([]byte(strings.Replace(found[1], `"number": 7,`, `"number": 7, "handover_reason": "x",`, 1))); err == nil {
 		t.Error("a reason of a handover is taken")
 	}
+	// The conflicts per merged item are optional, and null without a merged item.
+	for _, value := range []string{``, `, "conflicts_per_merged_item": null`} {
+		body := strings.Replace(found[1], `,
+    "conflicts_per_merged_item": 0`, value, 1)
+		if body == found[1] {
+			t.Fatal("the example has no conflicts per merged item")
+		}
+		if err := ValidateReadReport([]byte(body)); err != nil {
+			t.Errorf("%q: %v", value, err)
+		}
+	}
 }
 
 func TestInvalidReadMessagesAreRefused(t *testing.T) {
