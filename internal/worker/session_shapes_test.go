@@ -67,3 +67,10 @@ func TestShapesNameTheLimitOfASplit(t *testing.T) {
 		}
 	}
 }
+
+func TestASessionOfAProjectReviewIsToldOfTheStructure(t *testing.T) {
+	s := protocol.Session{Role: "project-review", ResultSchema: protocol.ResultProjectReview}
+	if got := instructions(s, "/r.json", time.Now()); !strings.Contains(got, `"structure" (at most 5 of "structure")`) {
+		t.Errorf("instructions: %s", got)
+	}
+}
