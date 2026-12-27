@@ -45,6 +45,11 @@ const (
 	// that it is green again. Neither has a number.
 	ReasonBaseRed   = "base_red"
 	ReasonBaseGreen = "base_green"
+	// ReasonMergeTakenBack is a merge the dispatcher took back, the number is
+	// that of its issue; ReasonRevertAsks a red base whose merge a person has
+	// to take back or look at, the number is that of the pull request.
+	ReasonMergeTakenBack = "merge_taken_back"
+	ReasonRevertAsks     = "revert_asks"
 )
 
 // Timeout bounds one delivery.
@@ -105,6 +110,13 @@ func Base(reason, repo, branch string) Message {
 		Text:   fmt.Sprintf("partition: %s %s %s", reason, repo, link),
 		Reason: reason, Repo: repo, URL: link,
 	}
+}
+
+// Commits is the message about the commits of a repository, for a case that
+// names no issue and no pull request.
+func Commits(reason, repo string) Message {
+	link := "https://github.com/" + repo + "/commits"
+	return Message{Text: fmt.Sprintf("partition: %s %s %s", reason, repo, link), Reason: reason, Repo: repo, URL: link}
 }
 
 // Many is the message that stands for count cases.

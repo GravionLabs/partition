@@ -225,7 +225,7 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
         'Reverted merges',
         (r) => r.reverted,
         active,
-        'Items whose merge a person took back in the period.',
+        'Items whose merge was taken back in the period.',
       ),
       outcome: 'reverted',
     },

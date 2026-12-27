@@ -82,9 +82,9 @@ func PlanKey(repo string, issue int, textSHA256 string, labelEvent, after int64)
 	return key
 }
 
-// ItemReverted is the event of a merge a person took back. The dispatcher's
-// command writes it, with the source of the dispatcher; the item starts anew
-// with its next acceptance.
+// ItemReverted is the event of a merge that was taken back. The command of a
+// person or the reactor writes it, with the source of the dispatcher; the item
+// starts anew with its next acceptance.
 const ItemReverted = "item.reverted"
 
 // Reverted is the payload of ItemReverted.
@@ -96,7 +96,7 @@ type Reverted struct {
 	// Revert is the pull request that takes it back.
 	Revert int    `json:"revert_pull"`
 	Reason string `json:"reason"`
-	// By is the login of the person.
+	// By is the login of the person, or partition.
 	By string `json:"by"`
 }
 

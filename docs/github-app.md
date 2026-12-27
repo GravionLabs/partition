@@ -153,7 +153,7 @@ The types, their keys, payloads and when each is written are in the [reference o
 
 partition finds again what it wrote by a mark: its issues and comments, and the removal of [the plan label](#the-plan-label). Anybody can write a mark, another GitHub App too, so a text counts only when the app of the dispatcher wrote it: GitHub names that app in `performed_via_github_app`, by its App ID or client ID. Where GitHub names no app, the login of the app's bot, `<slug>[bot]`, decides; the dispatcher reads the slug with `GET /app`, once per start and only then. A failed read is an error, so nothing is written a second time. A text of another app or bot counts like that of a person without rights, and texts partition wrote with its app before this rule count as before.
 
-Three things are a person's and not the app's, since `partition` writes them with their login: the [ready mark of `partition issue ready`](#the-ready-mark), the [revert and the comment on its issue](#taking-a-merge-back), and the withdrawal of a release.
+Three things are a person's and not the app's (but for the [merge the dispatcher takes back itself](#a-merge-that-is-taken-back)), since `partition` writes them with their login: the [ready mark of `partition issue ready`](#the-ready-mark), the [revert and the comment on its issue](#taking-a-merge-back), and the withdrawal of a release.
 
 ## The plan label
 
@@ -378,6 +378,10 @@ The dispatcher first records the release, `issue.released` with the issue, the h
 `partition item revert <owner/repo#n>` ([when and how](items.md#take-a-merge-back)) writes with the login of a person, never with the GitHub App, which therefore needs no new permission. It opens the revert with the GraphQL mutation `revertPullRequest`, whose branch GitHub names `revert-<n>-<branch>`. No such branch and no body of such a pull request delivers an item: the body has no closing keyword, and the references in the reason are broken up. So partition neither reviews nor merges it, and what is merged without a person does not change. When the mutation fails and the base changed files of the pull request since the merge (GitHub compares at most 300), the command names them.
 
 Repair what is small with a new issue; take back a change that is wrong as a whole, or when the base has to be good again at once.
+
+### A merge that is taken back
+
+With [`--red-base-revert`](flow.md#the-revert-of-a-red-base) the dispatcher takes a merge back itself, with the GitHub App. The app needs **Contents: write** and **Pull requests: write**, which it has for the merges, and no new permission: it opens the revert with `revertPullRequest` and merges it with the same token, as it merges every pull request, so rulesets and required checks hold for it. It reads the checks of the commits of the base as it reads those of its head. A revert it finds again must have been opened by the app: a pull request of anybody else that carries its mark is never merged.
 
 ## The base
 

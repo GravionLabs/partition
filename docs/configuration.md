@@ -149,6 +149,8 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | `--flaky-issues` | the dispatcher creates one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comments further cases; default `false`. It needs the `github` section |
 | `--red-base-issues` | a base that turns red starts a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
 | `--red-base-repairs` | the dispatcher writes the issue of a red base itself and [releases it](flow.md#the-dispatcher-releases-the-repair) without a person; default `false`. It needs `--red-base-issues`, else it is refused, and the `github` section. It is one setting of the repository; two repairs taken back within 30 days switch it off |
+| `--red-base-revert` | the dispatcher [takes back the merge](flow.md#the-revert-of-a-red-base) that turned the base red when its repair takes too long, and merges that revert without a review; default `false`. It needs the `github` section. |
+| `--red-base-revert-after` | how many minutes after the base turned red the repair has, 1 to 10080; default 60. It needs `--red-base-revert`, and switching that off removes it. |
 | `--dependency-issues` | the dispatcher writes one issue, with the label `dependencies` and nothing that marks it as ready, for a [dependency update](github-app.md#dependency-updates) pull request of a bot whose checks are red, and one for the [Dependabot alerts](github-app.md#dependency-alerts) that stayed open for 7 days and have a fixed version; default `false`. It needs the `github` section, and for the alerts the permission Dependabot alerts: read of the app |
 | `--code-scanning-issues` | the dispatcher writes one issue for the [code scanning alerts](github-app.md#code-scanning-alerts) that stayed open; default off, and `--code-scanning-issues=false` ends it. Switching it on needs `--config` and the permission Code scanning alerts: read of the app, else it is refused |
 | `--code-scanning-severity` | the lowest severity that counts: `low`, `medium`, `high` (default) or `critical` |
@@ -366,7 +368,7 @@ partition settings backup --default at,time_zone --by alice
 | `time_zone` | `--time-zone` | none | the IANA name of the zone of `at`, such as `Europe/Berlin`, required with it; `Local` is refused |
 | `warn_after` | `--warn-after` | none | a duration such as `26h`: the age of the last good backup above which the [state](read.md#backups) and `partition status` warn |
 
-A change holds for the next backup. Without `backup.command` in the file of the dispatcher no backup runs, and `partition settings backup` says so. A file that still has one of these three keys below `backup` is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
+A change holds for the next backup. Without `backup.command` in the file of the dispatcher no backup runs, and `partition settings backup` says so. An admin changes them in the [web app](web-app.md#flows-tasks-and-backup) too. A file that still has one of these three keys below `backup` is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
 
 **Keeping and removing old dumps is the business of the command;** partition removes none. The command above writes a dated file with mode 0600, gives it its name only when the dump is whole, and keeps the newest 7.
 
@@ -408,7 +410,7 @@ partition settings flow bug --reproduction required --by alice
 partition settings flow standard --default budget,roles.review.tier --by alice
 ```
 
-Without a flag the command prints every key with its value and `default` or who set it; `partition settings show` does that for every policy the store holds a limit of.
+Without a flag the command prints every key with its value and `default` or who set it; `partition settings show` does that for every policy the store holds a limit of. An admin changes them in the [web app](web-app.md#flows-tasks-and-backup) too.
 
 | Key of the setting | Flag | Default | What it does |
 | :-- | :-- | :-- | :-- |
@@ -546,7 +548,7 @@ partition settings task observe --default run_cost_usd --by alice
 | `run_cost_usd` | `--run-cost-usd` | `5`; `25` for `project-review` and `breakdown` | the known cost of one run in a repository past which a start needs `--allow-cost` |
 | `week_cost_usd` | `--week-cost-usd` | `20`; `100` for `project-review` and `breakdown` | the same for the runs of 7 days |
 
-A change of `tier` and `budget` holds for the tasks started after it, a change of a cost limit for the next start. A file that still has one of these keys is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
+An admin changes them in the [web app](web-app.md#flows-tasks-and-backup) too. A change of `tier` and `budget` holds for the tasks started after it, a change of a cost limit for the next start. A file that still has one of these keys is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
 
 The kinds `red-base`, `plan`, `breakdown`, `observe`, `learn`, `onboard`, `project-review`, `refine`, `refine-answers` and `sync` have the strong tier by default. The kinds [`project-review`](flow.md#reviewing-a-project) and [`breakdown`](flow.md#breaking-a-feature-down) have a budget of 5, as their result may go back once.
 
@@ -719,6 +721,8 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | `secret_scanning` | a repository with [`secret_scanning`](github-app.md#secret-scanning-alerts) has new secret scanning alerts; there is no `number`, and `url` is the list of the alerts |
 | `base_red` | a base has been red for 10 minutes; there is no `number`, and `url` is the branch |
 | `base_green` | a base told with `base_red` is green again; there is no `number`, and `url` is the branch |
+| `merge_taken_back` | the dispatcher [took back a merge](flow.md#the-revert-of-a-red-base) that turned the base red; `number` is the issue, which is open again |
+| `revert_asks` | a red base whose cause a person has to take back or look at; `number` is the pull request of the revert, or of the merge that is the cause; a cause pushed without a pull request has no `number`, and `url` is the list of commits |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
 | `test` | `partition notify test` |
 

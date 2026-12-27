@@ -3,6 +3,7 @@ import type { ReadRhythm } from '../data/read';
 import { browserZone } from '../room/format';
 import { exact } from '../room/time';
 import { inForce } from './labels';
+import { type Switch, switches } from './repository-switches';
 
 export interface Release {
   candidate_workflow: string;
@@ -30,6 +31,8 @@ export interface Repository {
   flaky_issues: boolean;
   red_base_issues: boolean;
   red_base_repairs?: boolean;
+  red_base_revert?: boolean;
+  red_base_revert_after?: number | null;
   /** Absent in a setting stored before the key, which is off. */
   dependency_issues?: boolean;
   /** Absent or null without issues of code scanning alerts; the web app does not set it. */
@@ -77,81 +80,6 @@ export interface Rhythm {
 /** The kind of task whose rhythm the page sets. */
 export const reviewKind = 'project-review';
 
-export const switches = [
-  {
-    key: 'close_issues',
-    label: 'Close the issue of a merged item',
-    says: 'partition closes the issue when its item is merged.',
-  },
-  {
-    key: 'delete_branches',
-    label: 'Delete the branch of a merged item',
-    says: 'partition deletes the branch of an item after its merge.',
-  },
-  {
-    key: 'flaky_issues',
-    label: 'Issues for flaky checks',
-    says: 'partition writes an issue for a check that fails and passes on the same commit.',
-  },
-  {
-    key: 'red_base_issues',
-    label: 'Bug issues for a red base',
-    says: 'partition writes a bug issue when a check of the base branch fails.',
-  },
-  {
-    key: 'red_base_repairs',
-    label: 'Release the repair of a red base without a person',
-    says: 'partition releases the issue that repairs a red base itself, and nobody has to accept it.',
-  },
-  {
-    key: 'dependency_issues',
-    label: 'Issues for red dependency updates and alerts',
-    says: 'partition writes an issue for a dependency update with a red check and for an alert.',
-  },
-  {
-    key: 'proposals',
-    label: 'Proposals from reports',
-    says: 'partition writes proposals for improvements from the reports of its sessions.',
-  },
-  {
-    key: 'breakdown_issues',
-    label: 'Sub-issues from breakdowns',
-    says: 'partition writes the issues of a done breakdown as proposed sub-issues of its Feature.',
-  },
-  {
-    key: 'observe_patterns',
-    label: 'Observe patterns of disturbances',
-    says: 'partition looks for disturbances that come back and reports the pattern.',
-  },
-  {
-    key: 'plan_issues',
-    label: 'Planning sessions',
-    says: 'partition plans an issue with the plan label and writes its sub-issues.',
-  },
-  {
-    key: 'refine_issues',
-    label: 'Refine runs',
-    says: 'partition starts a session that refines the issues with the refine label.',
-  },
-  {
-    key: 'refine_proposals',
-    label: 'Refine proposals of project reviews',
-    says: 'partition gives the proposals of a project review the refine label, so a refine run takes them.',
-  },
-  {
-    key: 'refine_on_label',
-    label: 'Refine runs shortly after the label',
-    says: 'partition starts a refine run shortly after an issue gets the refine label.',
-  },
-  {
-    key: 'sandbox',
-    label: 'Sandbox of replays',
-    says: 'partition takes the repository as one in which closed issues may be delivered again.',
-  },
-] as const;
-
-export type Switch = (typeof switches)[number]['key'];
-
 export type RepositoryDraft = Record<Switch, boolean> & {
   on: boolean;
   base: string;
@@ -168,6 +96,8 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   refineClears: string[];
   reviewProposalsLimit: string;
   openItemsLimit: string;
+  /** Minutes; empty is 60. */
+  revertAfter: string;
   /** "HH:MM"; empty is none. */
   refineTime: string;
   refineZone: string;
@@ -195,6 +125,7 @@ export const newRepository = (base: string, user: string): Repository => ({
   flaky_issues: false,
   red_base_issues: false,
   red_base_repairs: false,
+  red_base_revert: false,
   dependency_issues: false,
   proposals: false,
   observe_patterns: false,
@@ -217,6 +148,8 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   flaky_issues: r.flaky_issues,
   red_base_issues: r.red_base_issues,
   red_base_repairs: r.red_base_repairs ?? false,
+  red_base_revert: r.red_base_revert ?? false,
+  revertAfter: r.red_base_revert_after?.toString() ?? '',
   dependency_issues: r.dependency_issues ?? false,
   proposals: r.proposals,
   breakdown_issues: r.breakdown_issues ?? false,
@@ -263,6 +196,9 @@ function draftValue(d: RepositoryDraft): Repository {
     flaky_issues: d.flaky_issues,
     red_base_issues: d.red_base_issues,
     red_base_repairs: d.red_base_issues && d.red_base_repairs,
+    red_base_revert: d.red_base_revert,
+    red_base_revert_after:
+      d.red_base_revert && d.revertAfter.trim() ? Number(d.revertAfter) : null,
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
     breakdown_issues: d.breakdown_issues,
@@ -391,6 +327,9 @@ export function describeRepository(r: Repository | null): string[] {
         ? 'No new item is started'
         : `No new item is started with ${r.open_items_limit} in work`,
     );
+  }
+  if (r.red_base_revert_after != null) {
+    lines.push(`A merge is taken back ${r.red_base_revert_after} minutes after the base turned red`);
   }
   if (r.refine_at != null) {
     lines.push(`Refine runs start at ${r.refine_at}`);
