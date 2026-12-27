@@ -25,10 +25,10 @@ import { HxButton, HxDialog, HxField } from '@gravionlabs/helix-ui';
 import { map } from 'rxjs';
 import { Additions } from './additions';
 import { Api } from '../data/api';
-import { changes, isAdmin, isOperator, Me, operates } from '../data/me';
+import { changes, isAdmin, isOperator, Me } from '../data/me';
 import { StateStore } from '../data/state.store';
 import { PageTitle } from '../page-title';
-import type { ReadMe, ReadSetting, ReadWorker } from '../data/read';
+import type { ReadMe, ReadSetting } from '../data/read';
 import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
@@ -40,6 +40,8 @@ import { RepositoryAddForm } from './repository-add-form';
 import { type Group, type Place, repositoryPath, repositoryPlace } from './repository-groups';
 import { RepositoryList } from './repository-list';
 import { RepositorySettings } from './repository-settings';
+import { LimitsPage } from './limits-page';
+import { type Card, limitWhy, page, type WorkerCard } from './settings-view';
 import { type Repository, reviewKind } from './repository';
 import { ScheduleForm } from './schedule-form';
 import { rowStyles } from './setting-form';
@@ -64,6 +66,8 @@ const titles = {
   prompts: 'Prompts',
   'all-workers': 'All workers',
   workers: 'Add a worker',
+  flows: 'Flows',
+  tasks: 'Tasks and backup',
 } as const;
 
 const workersGroup = 'workers';
@@ -73,6 +77,8 @@ const costPage = 'cost-limit';
 const repositoriesPage = 'repositories';
 const labelsPage = 'labels';
 const promptsPage = 'prompts';
+const flowsPage = 'flows';
+const tasksPage = 'tasks';
 
 /** The item of the slots on the page of the worker whose schedule item is `item`. */
 const slotsItem = (item: string) => `slots ${item}`;
@@ -90,70 +96,6 @@ const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/
 const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string }) =>
   `${s.name} ${s.repo?.toLowerCase() ?? ''} ${s.user ?? ''} ${s.worker ?? ''}`;
 
-interface Card {
-  id: string;
-  page: string;
-  title: string;
-  setting: ReadSetting;
-  mayChange: boolean;
-  lines: string[];
-  /** Why the card is read-only. */
-  why: string;
-}
-
-/** The page of a worker: its schedule, its slots as the state has them and its limit by hand. */
-interface WorkerCard extends Card {
-  user: string;
-  name: string;
-  /** Absent for a worker only its schedule names. */
-  worker?: ReadWorker;
-  /** Why the person may not set a limit; empty when they may. */
-  limitWhy: string;
-  /** What applies now and what comes next. */
-  next: string[];
-  /** The settings of this worker in the store. */
-  values: ReadSetting;
-}
-
-/** Which role the limit of a worker lacks (docs/read.md, "Limit the slots of a worker"). */
-function limitWhy(me: ReadMe, user: string): string {
-  if (operates(me, user)) {
-    return '';
-  }
-  const operator = isOperator(me);
-  const admin = isAdmin(me);
-  if (user === me.user) {
-    return admin
-      ? 'Read-only: the operator role is missing; the admin role alone sets no limit.'
-      : 'Read-only: the operator role is missing.';
-  }
-  if (operator) {
-    return "Read-only: the admin role is missing, which another user's worker needs too.";
-  }
-  return admin
-    ? 'Read-only: the operator role is missing; the admin role alone sets no limit.'
-    : "Read-only: the operator and admin roles are missing, which another user's worker needs.";
-}
-
-/** A page of the view; what it shows is rendered by the item template of the settings page. */
-function page(
-  entry: {
-    id: string;
-    group: string;
-    title: string;
-    order?: number;
-    wide?: boolean;
-  },
-  ...parts: [section: string, item: string, label: string][]
-): HxSettingsPage {
-  const sections = parts.map(([title, item, label]) => ({
-    id: title.toLowerCase(),
-    title,
-    items: [{ id: item, label, kind: 'readonly' as const, value: () => '' }],
-  }));
-  return { ...entry, sections: () => sections };
-}
-
 /**
  * The cost limit of the day, the settings, slots and schedules of the workers, the workers themselves, the repositories and the labels
  * of the instance, to read and to change, in the settings view of Helix. The address names the page
@@ -170,6 +112,7 @@ function page(
     HxSettingItemTemplate,
     HxSettingsView,
     LabelForm,
+    LimitsPage,
     Prompts,
     RepositoryAddForm,
     RepositoryList,
@@ -305,6 +248,8 @@ function page(
                 <dd>{{ label.use }}</dd>
               }
             </dl>
+          } @else if (item.id === 'flows' || item.id === 'tasks') {
+            <app-limits-page [page]="item.id" />
           } @else if (item.id === 'prompts') {
             <app-prompts />
           } @else if (item.id === 'repositories') {
@@ -517,10 +462,18 @@ export class SettingsPage {
   private readonly named = computed(() => repositoryPlace(this.address()), { equal: samePlace });
   /** The repository page that is shown. It follows the address, unless something is typed. */
   protected readonly opened = signal<Place | null>(null);
-  /** The page of the view; that of a repository is within the one of the repositories. */
-  protected readonly shown = computed(() =>
+  private readonly limitsPage = viewChild(LimitsPage);
+  /** The page of the view that the address asks for; that of a repository is within the one of the
+   * repositories. */
+  private readonly target = computed(() =>
     this.opened() || this.named() ? repositoriesPage : this.address(),
   );
+  /** The page that is shown: that of the address, unless something is typed in a page of limits. */
+  protected readonly shown = linkedSignal<string, string>({
+    source: this.target,
+    computation: (target, previous) =>
+      previous && untracked(() => this.limitsPage()?.dirty()) ? previous.value : target,
+  });
   private readonly view = viewChild(HxSettingsView);
   protected readonly adding = signal(false);
   /** What is said after a repository was removed. */
@@ -691,10 +644,20 @@ export class SettingsPage {
       untracked(() => {
         if (samePlace(named, this.opened())) {
           this.asking.set(false);
-        } else if (this.repositoryForm()?.dirty()) {
+        } else if (this.repositoryForm()?.dirty() || this.limitsPage()?.dirty()) {
           this.asking.set(true);
         } else {
           this.show(named);
+        }
+      });
+    });
+
+    // The address left a page of limits with something typed: ask what becomes of it.
+    effect(() => {
+      const target = this.target();
+      untracked(() => {
+        if (this.limitsPage()?.dirty() && target !== this.shown()) {
+          this.asking.set(true);
         }
       });
     });
@@ -771,6 +734,20 @@ export class SettingsPage {
               },
               ['Prompts of the roles', 'prompts', 'Prompts of the roles'],
             ),
+          ),
+          this.registry.registerPage(
+            page({ id: flowsPage, group: general, title: titles[flowsPage], order: 5, wide: true }, [
+              'Limits of the policies',
+              'flows',
+              'Limits of the flows',
+            ]),
+          ),
+          this.registry.registerPage(
+            page({ id: tasksPage, group: general, title: titles[tasksPage], order: 6, wide: true }, [
+              'Kinds of task and backup',
+              'tasks',
+              'Limits of the tasks and time of the backup',
+            ]),
           ),
           ...(pages.all
             ? [
@@ -956,6 +933,8 @@ export class SettingsPage {
       const opened = this.opened();
       if (opened && !samePlace(this.named(), opened)) {
         this.open(repositoryPath(opened));
+      } else if (this.shown() !== this.target()) {
+        this.open(this.shown());
       }
     }
   }
@@ -966,15 +945,19 @@ export class SettingsPage {
     this.leaving = null;
     this.adding.set(false);
     this.repositoryForm()?.discard();
+    this.limitsPage()?.discard();
     if (leaving) {
       leaving(true);
     } else {
       this.show(this.named());
     }
+    this.shown.set(this.target());
   }
 
   private dirty(): boolean {
-    return !!(this.repositoryForm()?.dirty() || this.addForm()?.dirty());
+    return !!(
+      this.repositoryForm()?.dirty() || this.addForm()?.dirty() || this.limitsPage()?.dirty()
+    );
   }
 
   private show(place: Place | null): void {

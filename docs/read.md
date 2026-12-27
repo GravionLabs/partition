@@ -525,6 +525,10 @@ A refusal changes nothing:
 | 413 | `too_large` | the body is larger than 16 KiB |
 | 415 | `invalid` | the content type is not `application/json` |
 
+### Limits
+
+`GET /v1/limits` on the web listener says what the pages [Flows and Tasks and backup](web-app.md#flows-tasks-and-backup) show, to a person with the role `partition-operator` or `partition-admin`; without one it answers 403 `no_right`. Its shape is [`read-limits.schema.json`](../schema/protocol/read-limits.schema.json). `policies` are those of `flows` in `partition.yaml`, `tasks` the kinds of task and `backup` the times of the backup. Each has the `name` of its setting, the `revision` and `value` that `POST /v1/settings` takes, and `keys`: every key that can be set, with its `default`, empty when nothing holds without it, and, when it is set, `by` and `at` of the change that set it, not of a change of another key. A key that is `unused` is set in the store and not known by the flow of the policy. `may_change` says that the person is an admin. `backup_command` says whether the dispatcher has a `backup.command`, and is absent before one said so.
+
 ## Read and change prompts
 
 `GET /v1/prompts` and `POST /v1/prompts` on the [web listener](web-setup.md#web-listener) read and change the prompts of the roles of the sessions. Every signed-in person with a linked account reads them. A change needs the role `partition-prompt-editor`; `partition-admin` alone, `partition-operator` alone or both do not change a prompt. A worker token and a read token are refused with 401, the listener of the workers has neither exchange, and no [tool of the MCP server](watching.md#let-the-agent-change-something) calls them. A change is also refused, with 403 `no_right`, with a token that names another client than [`web.client_id`](configuration.md#web-app) in `azp`, `client_id` or `appid`: the sign-in that `partition login` keeps on a machine could otherwise be read by a session there and change what later sessions are told. A token that names no client is not refused for that.

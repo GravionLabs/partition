@@ -14,6 +14,7 @@ const messages: Record<string, string> = {
   'read-flows.schema.json': 'ReadFlows',
   'read-intake.schema.json': 'ReadIntake',
   'read-item-events.schema.json': 'ReadItemEvents',
+  'read-limits.schema.json': 'ReadLimits',
   'read-prompts.schema.json': 'ReadPrompts',
   'read-open-issue.schema.json': 'ReadOpenIssue',
   'read-open-issues.schema.json': 'ReadOpenIssues',
@@ -79,14 +80,19 @@ function parts(node: Node, from: Load): Node[] {
   return found;
 }
 
-const program = ts.createProgram([resolve(process.cwd(), 'src/app/data/read.ts')], {
+// The answer of GET /v1/limits has a file of its own.
+const files = ['src/app/data/read.ts', 'src/app/data/read-limits.ts'].map((file) =>
+  resolve(process.cwd(), file),
+);
+const program = ts.createProgram(files, {
   strict: true,
   noEmit: true,
   target: ts.ScriptTarget.ES2022,
 });
 const checker = program.getTypeChecker();
-const source = program.getSourceFile(resolve(process.cwd(), 'src/app/data/read.ts'))!;
-const exported = checker.getExportsOfModule(checker.getSymbolAtLocation(source)!);
+const exported = files.flatMap((file) =>
+  checker.getExportsOfModule(checker.getSymbolAtLocation(program.getSourceFile(file)!)!),
+);
 
 function declared(name: string): ts.Type {
   const symbol = exported.find((s) => s.name === name);

@@ -279,6 +279,8 @@ describe('SettingsPage', () => {
       'Repositories',
       'Labels',
       'Prompts',
+      'Flows',
+      'Tasks and backup',
       'Workers',
       'All workers',
       'Add a worker',

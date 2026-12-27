@@ -205,31 +205,22 @@ func changeKeys(ctx context.Context, s *store.Store, name string, change keyChan
 // keysOfValue are the keys a value of a setting sets, with their values as text.
 type keysOfValue func(json.RawMessage) (map[string]string, error)
 
+// setText says who set a key.
+func setText(b dispatcher.SetBy) string {
+	return fmt.Sprintf("set by %s at %s", b.By, b.At.Format(time.RFC3339))
+}
+
 // printKeys prints every key of a setting of the instance with its value and who
 // set it, or its default.
 func printKeys(ctx context.Context, s *store.Store, name, prefix string, keys []string,
 	defaults map[string]string, valuesOf keysOfValue, stdout io.Writer) error {
-	history, err := s.InstanceSettingHistory(ctx, name)
+	values, setBy, err := dispatcher.KeySetters(ctx, s, name, valuesOf)
 	if err != nil {
 		return err
 	}
-	values, setBy := map[string]string{}, map[string]string{}
-	for _, c := range history {
-		next, err := valuesOf(c.Value)
-		if err != nil {
-			return fmt.Errorf("setting %s: %w", name, err)
-		}
-		// Who changed a key last is who set it, not who changed another one.
-		for key, v := range next {
-			if old, had := values[key]; !had || old != v {
-				setBy[key] = fmt.Sprintf("set by %s at %s", c.By, c.At.Format(time.RFC3339))
-			}
-		}
-		values = next
-	}
 	for _, key := range keys {
 		if v, ok := values[key]; ok {
-			fmt.Fprintf(stdout, "%s.%s: %s, %s\n", prefix, key, clean(v), clean(setBy[key]))
+			fmt.Fprintf(stdout, "%s.%s: %s, %s\n", prefix, key, clean(v), clean(setText(setBy[key])))
 		} else {
 			fmt.Fprintf(stdout, "%s.%s: %s, default\n", prefix, key, defaults[key])
 		}
