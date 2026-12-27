@@ -205,10 +205,21 @@ func (s *Store) queueTx(ctx context.Context, tx pgx.Tx, work InWork, pauses Paus
 	if err != nil {
 		return nil, err
 	}
+	var repos []string
+	for _, j := range jobs {
+		if !slices.Contains(repos, j.Item.Repo) {
+			repos = append(repos, j.Item.Repo)
+		}
+	}
+	repairs, err := redRepairsTx(ctx, tx, repos)
+	if err != nil {
+		return nil, err
+	}
 	judged := make(map[int64]WaitingJob, len(jobs))
 	for _, j := range jobs {
 		p := places[j.JobID]
 		j.Place, j.Overlaps = p.number, p.overlaps
+		j.RepairsRedBase = j.Item.Kind == KindIssue && repairs[keyOf(j.Item)]
 		judged[j.JobID] = j
 	}
 	return judged, nil
@@ -232,5 +243,5 @@ func (s *Store) judgeQueueTx(ctx context.Context, tx pgx.Tx, work InWork, now ti
 // judge sets on the job what queueTx found of it.
 func (j *WaitingJob) judge(queue map[int64]WaitingJob) {
 	found := queue[j.JobID]
-	j.Reason, j.Place, j.Overlaps = found.Reason, found.Place, found.Overlaps
+	j.Reason, j.Place, j.Overlaps, j.RepairsRedBase = found.Reason, found.Place, found.Overlaps, found.RepairsRedBase
 }

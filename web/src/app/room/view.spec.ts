@@ -45,6 +45,9 @@ describe('room', () => {
     for (const reason of codes) {
       expect(waitReason({ reason, needs: ['macos'] })).toMatch(/^[A-Z].* .*\.$/);
     }
+    expect(waitReason({ reason: 'queued', needs: [], repairs_red_base: true })).toBe(
+      'Ahead, as it repairs a red base. It is queued: just added, or behind another job of its item.',
+    );
     expect(waitReason({ reason: 'no_worker_with_tags', needs: ['macos', 'gpu'] })).toContain(
       'macos, gpu',
     );

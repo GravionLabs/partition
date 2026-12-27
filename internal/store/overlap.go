@@ -54,7 +54,8 @@ func scanCandidate(row pgx.CollectableRow) (*candidate, error) {
 }
 
 // queuedTx returns the waiting jobs that match the condition on j, in the order
-// without the overlap: the sessions that try a release candidate first, then by
+// without the overlap: the sessions that try a release candidate first, then
+// those of the repair of a red base, then by
 // their rank and, within one, by whether they waited for
 // waitingLongest, how many issues wait for them and their age. The claim and the
 // places of the read side both order the jobs with it.
@@ -91,9 +92,10 @@ func queuedTx(ctx context.Context, tx pgx.Tx, where string, args pgx.NamedArgs) 
 // The ranks of the candidates, by which they are compared: twice the job's
 // priority, so that the implement jobs of high and of low issues have places of
 // their own. The session that tries a release candidate has the rank 0, before
-// all of them.
+// all of them, and every session of the repair of a red base the rank 1.
 const (
 	implementPriority = 3
+	repairRank        = 2*candidatePriority + 1
 	highRank          = 2*implementPriority - 1
 	lowRank           = 2*taskPriority + 2
 )
@@ -112,6 +114,16 @@ func orderByPriority(ctx context.Context, tx pgx.Tx, candidates []*candidate) er
 	for _, p := range priorities {
 		of[keyOf(p.Ref)] = p.Priority
 	}
+	var repos []string
+	for _, c := range candidates {
+		if c.item.Kind == KindIssue && !slices.Contains(repos, c.item.Repo) {
+			repos = append(repos, c.item.Repo)
+		}
+	}
+	repairs, err := redRepairsTx(ctx, tx, repos)
+	if err != nil {
+		return err
+	}
 	for _, c := range candidates {
 		implement := c.priority == implementPriority && c.item.Kind == KindIssue
 		c.priority *= 2
@@ -122,6 +134,9 @@ func orderByPriority(ctx context.Context, tx pgx.Tx, candidates []*candidate) er
 			case PriorityLow:
 				c.priority = lowRank
 			}
+		}
+		if c.item.Kind == KindIssue && repairs[keyOf(c.item)] {
+			c.priority = repairRank
 		}
 	}
 	slices.SortStableFunc(candidates, func(a, b *candidate) int { return cmp.Compare(a.priority, b.priority) })

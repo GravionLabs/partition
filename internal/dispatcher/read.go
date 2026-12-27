@@ -469,7 +469,7 @@ func readWaitingJob(j store.WaitingJob) protocol.ReadWaitingJob {
 		overlaps = j.Overlaps.String()
 	}
 	return protocol.ReadWaitingJob{
-		Place: j.Place, Overlaps: overlaps,
+		Place: j.Place, Overlaps: overlaps, RepairsRedBase: j.RepairsRedBase,
 		Job: jobPrefix + strconv.FormatInt(j.JobID, 10), Repo: j.Item.Repo, Number: j.Item.Number,
 		User: j.User, Role: j.Role, Since: j.Since.UTC(), Needs: append([]string{}, j.Needs...), Reason: j.Reason,
 	}

@@ -675,6 +675,7 @@ A task that failed, or whose pull request was not merged, is not run again for t
 With [`--red-base-issues`](configuration.md#repositories-and-labels) set for a repository, a base that turns red ([`base.red`](github-app.md#the-base)) starts one task of the kind `red-base`, whether an item meets the red base or not. It is off by default, and it needs the `github` section, whose reader writes the base events.
 
 - **One per red phase.** The cause of the task is the key of the `base.red` event, and only a change of the state is written. A restart or a further sweep starts nothing again, also when the task has ended.
+- **The repair.** The answer may name the issue of the fault (`repair_issue`), as may that of a repair session for a red base. Its sessions then [run before other work](queue.md#the-repair-of-a-red-base) for as long as that red phase lasts.
 - **Green again.** A base that is green again before a worker takes the task drops it. A session that runs finishes. A phase that was over before the dispatcher saw it gets no task.
 - **Switched on while the base is red**, the current phase gets its task.
 - **What it gets.** The head that was seen red, the failed checks with their links, the last green commit and the merges after it with their pull requests and items. The prompt [`red-base.md`](../internal/flow/prompts/red-base.md) says to read the failed runs, compare them with the merges, run the failing test on the candidates in the worktree, and tell apart a cause in one merge, a combination of merges, a flaky check and a broken runner.

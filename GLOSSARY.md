@@ -272,6 +272,14 @@ Names: command line `flows.<name>` in `partition.yaml`; protocol `policy` of a r
 
 _Avoid_: profile, configuration (the whole file), flow
 
+### Repair of a red base
+
+The repair of a red base is the issue that the event log names as the fix of the red phase a base is in; its sessions come ahead of all other work but the test of a release candidate ([queue.md](docs/queue.md#the-repair-of-a-red-base)).
+
+Names: command line `redbase`; protocol `repair_issue`, `repairs_red_base`, the event `base.repair`; labels none; web app "Ahead, as it repairs a red base".
+
+_Avoid_: hotfix, urgent issue
+
 ### Pattern
 
 A pattern is a disturbance that comes back or stops the work, noticed by a fixed threshold in the event log, without a model: conflicts of an item or in a file, a red base after green checks, or an idle instance ([flow.md](docs/flow.md#patterns)).
