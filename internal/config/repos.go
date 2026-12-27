@@ -93,6 +93,9 @@ type Repo struct {
 	RefineProposals bool `yaml:"refine_proposals" json:"refine_proposals,omitempty"`
 	// Release is the section release (ADR 0008); nil makes no releases.
 	Release *ReleaseSpec `yaml:"release" json:"release"`
+	// Sandbox marks a repository whose closed issues may be delivered again as
+	// a replay (docs/replay.md); only an admin changes it in the web app.
+	Sandbox bool `yaml:"sandbox" json:"sandbox,omitempty"`
 	// Rhythms are, by kind of task, how often the dispatcher starts one by
 	// itself; a kind without an entry starts by command only.
 	Rhythms map[string]Rhythm `yaml:"rhythms" json:"rhythms,omitempty"`

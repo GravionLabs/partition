@@ -57,6 +57,8 @@ export interface Repository {
   /** Absent unless the old label names agent:<action> no longer count. */
   old_labels_ended?: boolean;
   release: Release | null;
+  /** Absent unless the repository is marked as a sandbox of replays. Only an admin changes it. */
+  sandbox?: boolean;
   /** By kind of task; absent or null without a rhythm. */
   rhythms?: Record<string, Rhythm> | null;
 }
@@ -138,6 +140,11 @@ export const switches = [
     label: 'Refine runs shortly after the label',
     says: 'partition starts a refine run shortly after an issue gets the refine label.',
   },
+  {
+    key: 'sandbox',
+    label: 'Sandbox of replays',
+    says: 'partition takes the repository as one in which closed issues may be delivered again.',
+  },
 ] as const;
 
 export type Switch = (typeof switches)[number]['key'];
@@ -187,6 +194,7 @@ export const newRepository = (base: string, user: string): Repository => ({
   plan_issues: false,
   plan_label: null,
   release: null,
+  sandbox: false,
 });
 
 export const repositoryDraft = (r: Repository): RepositoryDraft => ({
@@ -215,6 +223,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   openItemsLimit: r.open_items_limit?.toString() ?? '',
   refineAt: r.refine_at ?? '',
   refine_on_label: r.refine_on_label ?? false,
+  sandbox: r.sandbox ?? false,
   refineClears: r.refine_clears?.join(', ') ?? '',
   releases: r.release !== null,
   candidateWorkflow: r.release?.candidate_workflow ?? '',
@@ -265,6 +274,7 @@ function draftValue(d: RepositoryDraft): Repository {
     refine_limit: d.refine_issues && d.refineLimit.trim() ? Number(d.refineLimit) : null,
     refine_at: d.refineAt.trim() || null,
     refine_on_label: d.refine_on_label,
+    sandbox: d.sandbox,
     refine_clears: d.refine_issues ? list(d.refineClears) : [],
     release: d.releases
       ? {

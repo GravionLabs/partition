@@ -1140,6 +1140,26 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('Observe patterns of disturbances');
   });
 
+  it('lets an admin mark the repository as a sandbox', async () => {
+    await openShop();
+
+    box('sandbox').click();
+    await change();
+
+    expect(posts()[0]).toMatchObject({ value: { sandbox: true } });
+  });
+
+  it('does not let an operator change the sandbox mark', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+    dispatcher.settings = [shop({ sandbox: true })];
+    await openShop();
+
+    expect(box('sandbox')).toBeNull();
+    expect(text(sheet())).toContain('Sandbox of replays');
+    await go('After the merge');
+    expect(box('close_issues').disabled).toBe(false);
+  });
+
   it('saves how many items may be in work, also none', async () => {
     await openShop('intake');
 
@@ -1763,7 +1783,7 @@ describe('the repositories on the page', () => {
     expect(box('user')).toBeNull();
     expect(flip()).not.toBeNull();
     expect(text(sheet())).toContain('Base main');
-    expect(text(sheet())).toContain('Only an admin changes the base and the user.');
+    expect(text(sheet())).toContain('Only an admin changes the base, the user and the sandbox mark.');
     await go('Intake');
     await type(box('accept_label'), 'go');
     await change();
@@ -1823,6 +1843,7 @@ describe('the values of a repository', () => {
       refine_on_label: false,
       refine_clears: null,
       old_labels_ended: false,
+      sandbox: false,
       rhythms: null,
     };
     // The web app sets none of these.

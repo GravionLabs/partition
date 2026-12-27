@@ -132,6 +132,8 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 			at:    flags.String(k.name+"-at", "", "the time of day of "+k.name+" by rhythm, HH:MM"),
 			zone:  flags.String(k.name+"-time-zone", "", "the time zone of --"+k.name+"-at, such as Europe/Berlin")})
 	}
+	var sandbox onOff
+	flags.Var(&sandbox, "sandbox", "on marks the repository as a sandbox of replays, off ends it")
 	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit, refine-at, review-proposals-limit, open-items-limit")
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
@@ -219,6 +221,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
 		boolean("breakdown-issues", &r.BreakdownIssues, *breakdownIssues)
+		boolean("sandbox", &r.Sandbox, sandbox.on)
 		boolean("observe-patterns", &r.ObservePatterns, *patterns)
 		boolean("secret-scanning-alerts", &r.SecretScanning, *secretsOn)
 		scanningKeys := given["code-scanning-severity"] || given["code-scanning-days"] || given["code-scanning-label"]
@@ -269,26 +272,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		if given["refine-clears"] {
 			r.RefineClears = labelList(*refineClears)
 		}
-		for _, key := range inherited {
-			switch key {
-			case "accept-label":
-				r.AcceptLabel = nil
-			case "skip-labels":
-				r.SkipLabels = nil
-			case "plan-label":
-				r.PlanLabel = nil
-			case "refine-label":
-				r.RefineLabel = nil
-			case "refine-limit":
-				r.RefineLimit = nil
-			case "review-proposals-limit":
-				r.ReviewProposalsLimit = nil
-			case "open-items-limit":
-				r.OpenItemsLimit = nil
-			case "refine-at":
-				r.RefineAt = nil
-			}
-		}
+		inheritKeys(r, inherited)
 		// rhythm sets the rhythm of one kind: every takes the flag of its number
 		// into the rhythm, and ends says that it is 0.
 		rhythm := func(kind, name, what string, ends bool, at, zone string, every func(*config.Rhythm) error) error {
