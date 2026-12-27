@@ -132,7 +132,10 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 		s.internal(w, r, err)
 		return
 	}
-	out.Backup = readBackup(state.LastBackup, s.backupWarn, s.now())
+	if out.Backup, err = readBackup(r.Context(), s.store, state.LastBackup, s.now()); err != nil {
+		s.internal(w, r, err)
+		return
+	}
 	// After the database: an issue accepted in between shows as an event after
 	// the position of the state.
 	s.addBlocked(&out, reader, set, users)
@@ -189,17 +192,6 @@ func addVersions(out *protocol.ReadState, version string) {
 	for i, w := range out.Workers {
 		out.Workers[i].VersionDiffers = version != "" && w.Version != "" && w.Version != version
 	}
-}
-
-// readBackup is the last good backup as the state names it. It is too old when
-// it ended longer ago than warnAfter; without one, or with a zero warnAfter,
-// nothing is.
-func readBackup(last *time.Time, warnAfter time.Duration, now time.Time) *protocol.ReadBackup {
-	if last == nil {
-		return &protocol.ReadBackup{}
-	}
-	at := last.UTC()
-	return &protocol.ReadBackup{At: &at, TooOld: warnAfter > 0 && now.Sub(at) > warnAfter}
 }
 
 // addBlocked adds to the state what the reader may see of the blocked issues,

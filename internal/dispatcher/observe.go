@@ -30,9 +30,6 @@ const (
 	EventReportAccepted = "report.accepted"
 	// EventReportEntryRefused records an entry that is not kept, and why.
 	EventReportEntryRefused = "report.entry_refused"
-	// EventObserveLimits records the cost limits of partition.yaml, of no item,
-	// so that a start by a person holds to them.
-	EventObserveLimits = "observe.limits"
 )
 
 const (

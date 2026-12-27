@@ -181,7 +181,7 @@ export interface ReadSecretAlerts {
 export interface ReadBackup {
   /** When it ended; absent when none is recorded. */
   at?: string;
-  /** Older than `backup.warn_after`; false without that key and without a backup. */
+  /** Older than `warn_after` of the setting `backup`; false without that key and without a backup. */
   too_old: boolean;
 }
 

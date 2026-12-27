@@ -3,15 +3,17 @@ package config
 import (
 	"fmt"
 	"maps"
-	"math"
 	"os"
 	"slices"
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 )
 
-// TaskSpec is the settings of one kind of task (ADR 0006).
+// TaskSpec is the settings of one kind of task (ADR 0006). Tier, Budget and the
+// cost limits are moved keys: they are in the store, and only LoadMoved returns
+// a file that has them.
 type TaskSpec struct {
 	// Prompt is a file, relative to the directory of partition.yaml.
 	Prompt  string `yaml:"prompt"`
@@ -53,29 +55,15 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 			}
 			p.Prompts[kind] = string(text)
 		}
-		if spec.Tier != "" {
-			p.Tier = spec.Tier
-		}
 		if spec.Harness != "" {
 			p.Harness = spec.Harness
 		}
-		if b := spec.Budget; b != nil {
-			if *b < 1 || *b > maxBudget {
-				return fmt.Errorf("%s.budget: %d is not from 1 to %d", key, *b, maxBudget)
-			}
-			p.Budget = *b
+		limits := protocol.TaskLimits{Budget: spec.Budget, RunCostUSD: spec.RunCostUSD, WeekCostUSD: spec.WeekCostUSD}
+		if spec.Tier != "" {
+			limits.Tier = &spec.Tier
 		}
-		for _, limit := range []struct {
-			name  string
-			value *float64
-		}{{"run_cost_usd", spec.RunCostUSD}, {"week_cost_usd", spec.WeekCostUSD}} {
-			switch v := limit.value; {
-			case v == nil:
-			case kind != flow.KindObserve && kind != flow.KindProjectReview && kind != flow.KindLearn && kind != flow.KindOnboard && kind != flow.KindBreakdown:
-				return fmt.Errorf("%s.%s: only the kinds %s, %s, %s, %s and %s have this limit", key, limit.name, flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindBreakdown, flow.KindOnboard)
-			case !(*v > 0) || math.IsInf(*v, 1):
-				return fmt.Errorf("%s.%s: is a positive amount", key, limit.name)
-			}
+		if err := checkTaskLimits(kind, limits); err != nil {
+			return err
 		}
 		f.tasks[kind] = p
 	}
@@ -97,30 +85,13 @@ func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	if !ok {
 		return flow.Policy{}, fmt.Errorf("config %s: there is no kind of task %q", f.path, kind)
 	}
+	// The tier and budget of the store; checked where they were changed.
+	if t := f.taskLimits[kind].Tier; t != nil {
+		p.Tier = *t
+	}
+	if b := f.taskLimits[kind].Budget; b != nil {
+		p.Budget = *b
+	}
 	p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
 	return p, nil
-}
-
-// TaskCostLimits returns the limits of the known cost of one task of a kind and
-// of those of 7 days, of the kind observe, learn, project-review, breakdown or onboard.
-func (f *File) TaskCostLimits(kind string) (run, week float64) {
-	run, week = flow.DefaultObserveRunCostUSD, flow.DefaultObserveWeekCostUSD
-	switch kind {
-	case flow.KindLearn:
-		run, week = flow.DefaultLearnRunCostUSD, flow.DefaultLearnWeekCostUSD
-	case flow.KindOnboard:
-		run, week = flow.DefaultOnboardRunCostUSD, flow.DefaultOnboardWeekCostUSD
-	case flow.KindProjectReview:
-		run, week = flow.DefaultProjectReviewRunCostUSD, flow.DefaultProjectReviewWeekCostUSD
-	case flow.KindBreakdown:
-		run, week = flow.DefaultBreakdownRunCostUSD, flow.DefaultBreakdownWeekCostUSD
-	}
-	spec := f.Tasks[kind]
-	if spec.RunCostUSD != nil {
-		run = *spec.RunCostUSD
-	}
-	if spec.WeekCostUSD != nil {
-		week = *spec.WeekCostUSD
-	}
-	return run, week
 }
