@@ -68,6 +68,14 @@ export const promptRefusals: Record<string, string> = {
       display: block;
       overflow-wrap: anywhere;
     }
+    h3 {
+      margin: var(--h-space-4) 0 var(--h-space-2);
+      font-size: var(--h-font-size-lg);
+    }
+    h4 {
+      margin: var(--h-space-4) 0 var(--h-space-2);
+      font-size: var(--h-font-size-md);
+    }
     pre {
       max-height: 20rem;
       overflow: auto;

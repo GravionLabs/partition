@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { HxButton, HxTable } from '@gravionlabs/helix-ui';
 import type { ReadPrompt } from '../data/read-prompts';
 import { Ago } from '../room/ago';
@@ -19,6 +19,15 @@ export const sources: Record<ReadPrompt['source'], string> = {
     :host {
       display: block;
       overflow-x: auto;
+      overflow-wrap: normal;
+    }
+    h3 {
+      margin: var(--h-space-4) 0 var(--h-space-2);
+      font-size: var(--h-font-size-lg);
+    }
+    .when {
+      font-weight: normal;
+      font-size: var(--h-font-size-sm);
     }
   `,
   template: `
@@ -28,9 +37,6 @@ export const sources: Record<ReadPrompt['source'], string> = {
         <thead>
           <tr>
             <th scope="col">Name</th>
-            @if (parts()) {
-              <th scope="col">For</th>
-            }
             <th scope="col">In force</th>
             <th scope="col">Last change</th>
           </tr>
@@ -49,10 +55,10 @@ export const sources: Record<ReadPrompt['source'], string> = {
                 >
                   {{ p.role }}
                 </button>
+                @if (p.part; as part) {
+                  <div class="when">{{ part.roles.join(', ') }}: {{ part.when }}</div>
+                }
               </th>
-              @if (parts()) {
-                <td>{{ p.part?.roles?.join(', ') }}: {{ p.part?.when }}</td>
-              }
               <td>
                 {{ p.part?.yields ? 'The text of ' + p.part?.replaces : sources[p.source] }}
                 @if (p.default_changed) {
@@ -77,6 +83,5 @@ export class PromptTable {
   readonly selected = input.required<string>();
   readonly now = input.required<number>();
   readonly picked = output<string>();
-  protected readonly parts = computed(() => this.prompts().some((p) => p.part));
   protected readonly sources = sources;
 }

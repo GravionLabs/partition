@@ -8,6 +8,16 @@ import { PromptDiff } from './prompt-diff';
   selector: 'app-prompt-built-in',
   imports: [HxMessage, PromptDiff],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    h4 {
+      margin: var(--h-space-4) 0 var(--h-space-2);
+      font-size: var(--h-font-size-md);
+    }
+    hx-message {
+      display: block;
+      margin-bottom: var(--h-space-2);
+    }
+  `,
   template: `
     @if (stored(); as text) {
       <h4>Compared with the built-in text</h4>
