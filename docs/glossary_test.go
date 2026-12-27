@@ -15,7 +15,7 @@ const glossaryPath = "../GLOSSARY.md"
 var requiredTerms = []string{
 	"item", "job", "session", "task", "lease", "fencing token", "claim", "flow", "step", "policy", "route",
 	"gate", "tier", "harness", "worker", "slot", "share", "handover", "take over", "give back", "ready mark",
-	"accept label", "proposal", "candidate", "release", "kind of work", "read side", "station",
+	"accept label", "proposal", "candidate", "release", "deployment", "environment", "kind of work", "read side", "station",
 }
 
 type term struct{ name, body string }
