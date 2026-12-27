@@ -412,6 +412,7 @@ type pull struct {
 	// checks is the conclusion of all checks of head, required that of the required ones, each empty while they run.
 	checks, required string
 	conflicting      bool
+	draft            bool
 	// person is why a person has to merge it.
 	person string
 	// base and defaultWorkflows are those of OpenSync.
@@ -549,18 +550,6 @@ func (h *CodeHost) Head(repo string, number int) (head string, open bool) {
 		return "", false
 	}
 	return p.head, !p.closed
-}
-
-// Conflict makes a pull request conflict with its base, or no longer.
-func (h *CodeHost) Conflict(repo string, number int, conflicting bool) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	p, ok := h.pulls[pullKey(repo, number)]
-	if !ok {
-		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
-	}
-	p.conflicting = conflicting
-	return nil
 }
 
 // SetPull sets the files a pull request changes and its description, which
@@ -771,7 +760,7 @@ func (h *CodeHost) PullFacts(_ context.Context, repo string, number int) (events
 	if !ok {
 		return events.PullState{}, fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
-	state := events.PullState{State: events.StateOpen, Head: p.head, Mergeable: "MERGEABLE", Checks: p.checks, BaseChecks: h.baseChecks, BaseRef: "main",
+	state := events.PullState{State: events.StateOpen, Head: p.head, Draft: p.draft, Mergeable: "MERGEABLE", Checks: p.checks, BaseChecks: h.baseChecks, BaseRef: "main",
 		FailedChecks: slices.Clone(p.failed), BaseFailedChecks: slices.Clone(h.baseFailed)}
 	switch {
 	case p.merged:
@@ -808,6 +797,9 @@ func (h *CodeHost) Merge(ctx context.Context, repo string, number int, head, met
 	case p.head != head:
 		h.mu.Unlock()
 		return "", fmt.Errorf("fake: HTTP 409: head branch was modified")
+	case p.draft:
+		h.mu.Unlock()
+		return "", fmt.Errorf("fake: HTTP 405: Pull Request is still a draft")
 	case p.conflicting:
 		h.mu.Unlock()
 		return "", fmt.Errorf("fake: HTTP 405: pull request is not mergeable")
