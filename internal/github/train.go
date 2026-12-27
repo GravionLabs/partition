@@ -73,13 +73,19 @@ func (c *Client) createRef(ctx context.Context, repo, branch, sha string) error 
 // BuildTrain merges the heads one after the other onto the commit base and
 // puts the branch at the result. A head GitHub answers 409 for conflicts and is
 // left out, by its index.
-func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, heads []string) (string, []int, error) {
+func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, heads []string) (result string, conflicts []int, err error) {
 	build := trainBuildPrefix + strings.TrimPrefix(branch, train.BranchPrefix)
 	if err := c.createRef(ctx, repo, build, base); err != nil {
 		return "", nil, err
 	}
+	// Deleted on every way out: a later build may have another number, so
+	// nothing would replace it.
+	defer func() {
+		if failed := c.deleteRef(context.WithoutCancel(ctx), repo, build); failed != nil {
+			err = errors.Join(err, failed)
+		}
+	}()
 	at := base
-	var conflicts []int
 	for i, head := range heads {
 		a, err := c.writeRepo(ctx, scopeMerge, http.MethodPost, repo, "/merges", "/merges",
 			map[string]string{"base": build, "head": head, "commit_message": "Merge " + head + " into " + branch})
@@ -89,8 +95,7 @@ func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, head
 			conflicts = append(conflicts, i)
 			continue
 		case err != nil:
-			// A later build has another number, so nothing would replace it.
-			return "", nil, errors.Join(err, c.deleteRef(ctx, repo, build))
+			return "", nil, err
 		}
 		// 204, no content: the head is merged already.
 		if len(a.body) == 0 {
@@ -104,14 +109,13 @@ func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, head
 		}
 		at = merged.SHA
 	}
-	result := ""
 	if len(conflicts) < len(heads) {
 		if err := c.createRef(ctx, repo, branch, at); err != nil {
 			return "", nil, err
 		}
 		result = at
 	}
-	return result, conflicts, c.deleteRef(ctx, repo, build)
+	return result, conflicts, nil
 }
 
 // DeleteTrainBranch deletes the branch of a train. It deletes no other branch.

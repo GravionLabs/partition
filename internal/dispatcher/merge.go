@@ -193,6 +193,9 @@ type mergeRequest struct {
 	// paused, when set, is asked right before the merge call; a pause leaves
 	// the request without an outcome.
 	paused func(ctx context.Context) (bool, error)
+	// moved, when set, is asked as the last step before the merge call; a base
+	// that moved leaves the request without an outcome.
+	moved func(ctx context.Context) (bool, error)
 	// waits, when set, is asked once nothing else is in the way of the merge; a
 	// merge that waits for another one leaves the request without an outcome.
 	waits func(ctx context.Context, facts events.PullState) bool
@@ -428,6 +431,15 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 			return flow.EventMergeFailed, o
 		default:
 			m.board(state.BaseRef)
+			return "", o
+		}
+	}
+	if m.moved != nil {
+		switch moved, err := m.moved(ctx); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, o
+		case moved:
 			return "", o
 		}
 	}

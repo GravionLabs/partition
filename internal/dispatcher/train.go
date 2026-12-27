@@ -474,26 +474,28 @@ func (r *Reactor) mergeCar(ctx context.Context, d *trainData, q train.Decision) 
 	if !ok {
 		return true, []train.Event{failed}, nil
 	}
-	state, err := r.host.PullFacts(ctx, d.repo, q.Pull)
-	if err != nil {
-		return false, nil, err
-	}
-	base, err := r.trains.BranchHead(ctx, d.repo, d.State.Base)
-	if err != nil {
-		return false, nil, err
-	}
-	if state.State != events.StateMerged && base != q.BaseCommit {
-		return true, []train.Event{{Kind: train.EventBaseMoved, Commit: base}, failed}, nil
-	}
 	var typ string
 	var o flow.MergeOutcome
-	err = r.store.HoldItem(ctx, car.Item, func(ctx context.Context, held store.Held) error {
+	// movedTo is the commit of a base that is not the one the train names.
+	movedTo := ""
+	err := r.store.HoldItem(ctx, car.Item, func(ctx context.Context, held store.Held) error {
 		m := r.guarded(held, car.Item, pendingMerge{mergeRequest: car.Request, key: car.Key})
+		m.moved = func(ctx context.Context) (bool, error) {
+			base, err := r.trains.BranchHead(ctx, d.repo, d.State.Base)
+			if err != nil || base == q.BaseCommit {
+				return false, err
+			}
+			movedTo = base
+			return true, nil
+		}
 		typ, o = r.merge(ctx, car.Item, m.mergeRequest)
 		return nil
 	})
 	if err != nil {
 		return false, nil, err
+	}
+	if movedTo != "" {
+		return true, []train.Event{{Kind: train.EventBaseMoved, Commit: movedTo}, failed}, nil
 	}
 	switch typ {
 	case "":
@@ -572,8 +574,17 @@ func (r *Reactor) leftOut(ctx context.Context, d *trainData, q train.Decision) e
 	case train.CodeHeadChanged:
 		o.Reason = flow.RefusedHeadChanged
 	case train.CodeRed:
+		state, err := r.host.PullFacts(ctx, d.repo, q.Pull)
+		if err != nil {
+			return err
+		}
 		o.Reason, o.Error = flow.RefusedChecksFailed, q.Reason
-		o.FailedChecks, o.BaseFailedChecks, o.BaseChecks = slices.Clone(q.Checks), []string{}, events.ConclusionSuccess
+		o.BaseChecks, o.BaseFailedChecks = state.BaseChecks, state.BaseFailedChecks
+		// The train names workflows, the base names its checks: on a red base
+		// none of the first can be told apart from a failure of the base.
+		if state.BaseChecks != events.ConclusionFailure {
+			o.FailedChecks = slices.Clone(q.Checks)
+		}
 	case train.CodeConflict:
 		state, err := r.host.PullFacts(ctx, d.repo, q.Pull)
 		if err != nil {

@@ -1,6 +1,7 @@
 package dispatcher
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/fake"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/train"
 )
@@ -230,6 +232,84 @@ func TestAPauseStopsTheTrain(t *testing.T) {
 	}
 	e.settle()
 	e.wantMerged(12, 13)
+}
+
+func TestATrainDoesNotLeaveDuringAPause(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.boarded(7, 12, headA)
+	if _, _, err := e.store.Pause(e.ctx, repo, "a test", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(11 * time.Minute)
+	e.settle()
+	if got := e.host.Builds(); len(got) != 0 {
+		t.Errorf("builds during the pause %v", got)
+	}
+	if _, _, err := e.store.Unpause(e.ctx, repo, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	e.settle()
+	e.wantMerged(12)
+}
+
+// movingHost moves the base once, while it is asked whether a person merges:
+// one of the checks right before a merge.
+type movingHost struct {
+	*fake.CodeHost
+	armed bool
+}
+
+func (h *movingHost) NeedsPerson(ctx context.Context, repo string, number int, state events.PullState) (string, error) {
+	if h.armed {
+		h.armed = false
+		h.MoveBase(repo)
+	}
+	return h.CodeHost.NeedsPerson(ctx, repo, number, state)
+}
+
+func TestABaseThatMovesDuringTheChecksOfAMergeIsNotMergedOn(t *testing.T) {
+	e := newTrainEnv(t, 1)
+	host := &movingHost{CodeHost: e.host}
+	opts := trainOptions(1)
+	opts.Store, opts.Tracker, opts.CodeHost, opts.Trains, opts.Now = e.store, e.tracker, host, e.host, e.clock.Now
+	r, err := NewReactor(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.reactor = r
+	e.host.TrainRunning(true)
+	e.boarded(7, 12, headA)
+	e.settle()
+	host.armed = true
+	e.host.TrainRunning(false)
+	e.settle()
+	e.wantMerged(12)
+	if got := e.host.Builds(); len(got) != 2 {
+		t.Errorf("builds %v, want one on the new base", got)
+	}
+	if n := e.events(events.TrainFailed); n != 0 {
+		t.Errorf("%d events of a failed train", n)
+	}
+}
+
+// On a red base every train is red; that is no failure of the pull request.
+func TestAPullRequestRedAloneOnARedBaseWaitsForTheBase(t *testing.T) {
+	e := newTrainEnv(t, 1)
+	e.host.TrainRed(headA)
+	e.host.TrainRunning(true)
+	e.boarded(7, 12, headA)
+	e.settle()
+	e.host.BaseChecks(events.ConclusionFailure, "verify")
+	e.host.TrainRunning(false)
+	e.settle()
+	e.wantMerged()
+	if step := e.itemState(7).Step; step == flow.StepFix {
+		t.Errorf("item 7 in %s for the failure of the base", step)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'base_checks' = 'failure'
+		AND payload->'base_failed_checks' ? 'verify'`, flow.EventMergeRefused); n != 1 {
+		t.Errorf("%d refusals that name the red base, want 1", n)
+	}
 }
 
 // The base moves after the checks passed and before the merge: nothing is

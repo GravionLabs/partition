@@ -122,6 +122,35 @@ func TestAHeadThatConflictsIsLeftOut(t *testing.T) {
 	}
 }
 
+func TestTheBuildBranchIsDeletedOnEveryWayOut(t *testing.T) {
+	base, a := strings.Repeat("0", 40), strings.Repeat("a", 40)
+	for name, answers := range map[string]map[string]func(http.ResponseWriter){
+		"the merge fails": {
+			"POST /repos/o/r/git/refs": reply(http.StatusCreated, `{}`),
+			"POST /repos/o/r/merges":   reply(http.StatusForbidden, `{}`),
+		},
+		"the merge makes no commit": {
+			"POST /repos/o/r/git/refs": reply(http.StatusCreated, `{}`),
+			"POST /repos/o/r/merges":   reply(http.StatusCreated, `{}`),
+		},
+		"the branch of the train cannot be created": {
+			`POST /repos/o/r/git/refs {"ref":"refs/heads/partition/train/`:       reply(http.StatusForbidden, `{}`),
+			`POST /repos/o/r/git/refs {"ref":"refs/heads/partition/train-build/`: reply(http.StatusCreated, `{}`),
+			"POST /repos/o/r/merges": reply(http.StatusNoContent, ""),
+		},
+	} {
+		answers["DELETE /repos/o/r/git/refs/"] = reply(http.StatusNoContent, "")
+		c, writes := trainServer(t, answers)
+		if _, _, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		last := (*writes)[len(*writes)-1]
+		if !strings.HasPrefix(last, "DELETE /repos/o/r/git/refs/heads/partition/train-build/main/1") {
+			t.Errorf("%s: the last write is %q", name, last)
+		}
+	}
+}
+
 func TestTheChecksOfATrainAreTheRunsOfItsPush(t *testing.T) {
 	run := func(status, conclusion, attempt string) string {
 		return `{"total_count":1,"workflow_runs":[{"id":9,"name":"ci","status":"` + status + `","conclusion":"` + conclusion + `","run_attempt":` + attempt + `}]}`
