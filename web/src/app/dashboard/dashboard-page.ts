@@ -11,7 +11,7 @@ import {
   HxEmptyState,
   HxPageHeader,
   HxSkeleton,
-  HxStatCard,
+  HxSwitch,
 } from "@gravionlabs/helix-ui";
 import { map } from "rxjs";
 import { Api } from "../data/api";
@@ -26,59 +26,21 @@ import {
 import { Ago } from "../room/ago";
 import { browserZone, dollars, number, shortDay } from "../room/format";
 import { injectNow, injectRepoFilter } from "../room/page";
-import { type FigureName, FigureHelp } from "../room/figure-help";
 import { FilterSelect } from "../room/filter-select";
 import { RepoFilter } from "../room/repo-filter";
-import { span } from "../room/time";
-import { splits, timeNames } from "../room/times";
 import { readEvery } from "../room/today";
-import { ChangeLine } from "./change-line";
+import { injectDetails } from "./details";
 import { FigureSection } from "./figure-section";
-import {
-  type Better,
-  courseText,
-  type Days,
-  judge,
-  little,
-  littleChange,
-  noData,
-  periods,
-  quiet,
-  ranges,
-  shares,
-  tooFew,
-  type Tone,
-  type Way,
-} from "./figures";
+import { type Days, periods, quiet, ranges, shares } from "./figures";
+import { itemsLink } from "./items-link";
+import { type Figures, topCards, TopCards } from "./top-cards";
 import { disturbances, type Figure, quality, releaseCards } from "./quality";
 import { ReleaseSection } from "./release-section";
 import { RepoTable } from "./repo-table";
-import { Spark } from "./spark";
 import { StatusSection } from "./status-section";
 import { TargetSection } from "./target-section";
 import { targetCards } from "./targets";
 import { type ItemsLink, TrendChart } from "./trend-chart";
-
-interface Figures {
-  trends: ReadTrends;
-  totals: ReadTotals;
-  before: ReadTotals;
-  range: Range;
-}
-
-interface Card {
-  label: FigureName;
-  value: string;
-  /** The 85th percentile of a time, beside the median that is the value. */
-  percentile?: string;
-  change: string;
-  way?: Way;
-  tone?: Tone;
-  /** The days of the period as a small chart; none without a value on any day. */
-  course?: { values: (number | null)[]; text: string };
-  /** The items behind a count; a figure without a set of them has none. */
-  link?: ItemsLink & { text: string };
-}
 
 /** A period as a request names it. */
 type Range = ReturnType<typeof ranges>["current"];
@@ -94,21 +56,19 @@ const cents = (usd: number | null) =>
   selector: "app-dashboard-page",
   imports: [
     Ago,
-    ChangeLine,
-    FigureHelp,
     FigureSection,
     HxEmptyState,
     HxPageHeader,
     HxSkeleton,
-    HxStatCard,
+      HxSwitch,
     FilterSelect,
     ReleaseSection,
     RepoFilter,
     RepoTable,
     RouterLink,
-    Spark,
     StatusSection,
     TargetSection,
+    TopCards,
     TrendChart,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -116,12 +76,14 @@ const cents = (usd: number | null) =>
     :host {
       display: block;
       min-width: 0;
+      /* Low cards, so that a wide window has all figures up to Disturbances. */
+      --h-card-body-padding: var(--h-space-3) var(--h-space-5);
     }
     .cards,
     .charts {
       display: grid;
       gap: 1rem;
-      margin-bottom: 1.5rem;
+      margin-bottom: var(--h-space-4);
     }
     .cards {
       grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
@@ -129,17 +91,17 @@ const cents = (usd: number | null) =>
     .charts {
       grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr));
     }
-    .change,
-    .percentile {
-      margin: var(--h-space-3) 0 0;
-      font-size: var(--h-font-size-sm);
+    .details {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--h-space-2);
+      cursor: pointer;
     }
     h2 {
       font-size: 1.125rem;
     }
-    .open {
-      margin: 0.5rem 0 0;
-      font-size: 0.875rem;
+    .note {
+      margin-block: 0 var(--h-space-4);
     }
     a {
       color: var(--h-primary-color);
@@ -168,6 +130,17 @@ const cents = (usd: number | null) =>
           [value]="'' + days()"
           (picked)="period($event)"
         />
+        <label class="details">
+          <input
+            hx-switch
+            type="checkbox"
+            role="switch"
+            name="details"
+            [checked]="details.on()"
+            (change)="details.set($any($event.target).checked)"
+          />
+          Details
+        </label>
       </div>
     </hx-page-header>
     <app-status-section
@@ -207,33 +180,7 @@ const cents = (usd: number | null) =>
       @if (targets().length) {
         <app-target-section [targets]="targets()" />
       }
-      <div class="cards">
-        @for (card of cards(); track card.label) {
-          <hx-stat-card [label]="card.label" [value]="card.value">
-            <app-figure-help inCard [name]="card.label" />
-            @if (card.percentile) {
-              <p class="percentile">{{ card.percentile }}</p>
-            }
-            <p class="change">
-              <app-change-line [change]="card.change" [way]="card.way" [tone]="card.tone" />
-            </p>
-            @if (card.course; as course) {
-              <app-spark [values]="course.values" [text]="course.text" />
-            }
-            @if (card.link; as link) {
-              <p class="open">
-                <a
-                  routerLink="/items"
-                  [queryParams]="link.params"
-                  queryParamsHandling="replace"
-                  [attr.aria-label]="link.name"
-                  >{{ link.text }}</a
-                >
-              </p>
-            }
-          </hx-stat-card>
-        }
-      </div>
+      <app-top-cards [cards]="cards()" [details]="details.on()" />
       <p class="note">
         {{ note() }} Figures from
         <app-ago [at]="oldest()" [now]="now()" />
@@ -245,13 +192,19 @@ const cents = (usd: number | null) =>
         </p>
       }
       @if (sections(); as s) {
-        <app-figure-section heading="Quality" [figures]="s.quality" />
+        <app-figure-section heading="Quality" [figures]="s.quality" [details]="details.on()" />
         <app-figure-section
           heading="Disturbances"
           [figures]="s.disturbances"
+          [details]="details.on()"
         />
         @if (s.releases; as releases) {
-          <app-release-section [releases]="releases" [days]="days()" [now]="now()" />
+          <app-release-section
+            [releases]="releases"
+            [days]="days()"
+            [now]="now()"
+            [details]="details.on()"
+          />
         }
       } @else if (!reportFailed()) {
         <div class="cards" role="status">
@@ -335,6 +288,7 @@ export class DashboardPage {
   protected readonly dollars = dollars;
   protected readonly number = number;
   protected readonly filter = injectRepoFilter();
+  protected readonly details = injectDetails();
   protected readonly now = injectNow();
   private readonly api = inject(Api);
   private readonly router = inject(Router);
@@ -408,7 +362,7 @@ export class DashboardPage {
         return items
           ? {
               ...figure,
-              link: this.itemsLink(
+              link: itemsLink(
                 periodParams(report.range, { repo, outcome }),
                 items,
                 `${label}:`,
@@ -467,129 +421,16 @@ export class DashboardPage {
       .map((answer) => answer.read_at)
       .reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
   });
-  protected readonly cards = computed<Card[]>(() => {
+  protected readonly cards = computed(() => {
     const figures = this.figures();
-    if (!figures) {
-      return [];
-    }
-    const { totals, before, range } = figures;
-    const items = this.items();
-    const repo = this.filter.repo();
-    const length = this.days();
-    const past = `the ${number(length)} days before`;
-    const dates = figures.trends.days.map((d) => shortDay(d.day));
-    const compare = (
-      now: number | null,
-      then: number | null,
-      text: (value: number) => string,
-      better: Better,
-      colored: boolean,
-    ): Pick<Card, "change" | "way" | "tone"> => {
-      if (now === null) {
-        return { change: "No change to show: no data for this period." };
-      }
-      if (then === null || noData(before)) {
-        return { change: `No change to show: no data for ${past}.` };
-      }
-      // What reads the same is not called better or worse.
-      if (text(now) === text(then)) {
-        return { change: `Neither better nor worse: the same as in ${past}.` };
-      }
-      if (little(now, then)) {
-        return { change: littleChange(text(now), text(then), past) };
-      }
-      const few = tooFew(totals, before, text(now), text(then), past);
-      if (few) {
-        return { change: few };
-      }
-      const { way, word, tone } = judge(now, then, better, colored);
-      return {
-        way,
-        tone,
-        change: `${word}: ${way} ${text(Math.abs(now - then))} from ${text(then)} in ${past}.`,
-      };
-    };
-    const card = (
-      label: FigureName,
-      pick: (t: ReadTotals) => number | null,
-      daily: (day: ReadTrends["days"][number]) => number | null,
-      text: (value: number) => string,
-      better: Better,
-      outcome?: Outcome,
-      per = "per day",
-      colored = true,
-    ): Card => {
-      // A period of which nothing is known has no counts either.
-      const now = noData(totals) ? null : pick(totals);
-      const values = figures.trends.days.map(daily);
-      const drawn = now !== null && values.some((v) => v !== null);
-      return {
-        label,
-        value: now === null ? "No data" : text(now),
-        ...compare(now, pick(before), text, better, colored),
-        course: drawn
-          ? { values, text: courseText(`${label} ${per}`, dates, values, text) }
-          : undefined,
-        ...(outcome &&
-          now && {
-            link: this.itemsLink(
-              periodParams(range, { repo, outcome }),
-              items && counted(items, outcome).length,
-              `${label}:`,
-            ),
-          }),
-      };
-    };
-    const time = (
-      label: FigureName,
-      median: "median_lead_seconds" | "median_waited_for_start_seconds" | "median_start_to_merged_seconds",
-      high: "p85_lead_seconds" | "p85_waited_for_start_seconds" | "p85_start_to_merged_seconds",
-    ): Card => {
-      const text = (seconds: number) => span(0, seconds * 1000);
-      const out = card(
-        label,
-        (t) => t[median] ?? null,
-        (d) => d[median] ?? null,
-        text,
-        "lower",
-        undefined,
-        "median per day",
-      );
-      // A dispatcher of an older release sends none.
-      const slow = totals[high] ?? null;
-      return out.value === "No data" || slow === null
-        ? out
-        : { ...out, percentile: `Median; 85th percentile: ${text(slow)}.` };
-    };
-    const cost = card(
-      "Known cost",
-      (t) => t.cost.usd,
-      (d) => d.cost.usd,
-      dollars,
-      "lower",
-      undefined,
-      "per day",
-      false,
-    );
-    const { sessions, sessions_with_cost: known } = before.cost;
-    // A cost compared with a lower bound says so.
-    const compared =
-      cost.way || ["Little change", "Too few items"].some((s) => cost.change.startsWith(s));
-    if (compared && known < sessions) {
-      cost.change += ` Then it was known for ${number(known)} of ${number(sessions)} sessions.`;
-    }
-    return [
-      card("Merged", (t) => t.merged, (d) => d.merged, number, "higher", "merged", "per day", false),
-      card("Handed over", (t) => t.handovers, (d) => d.handovers, number, "lower", "handed_over"),
-      time(timeNames.lead, "median_lead_seconds", "p85_lead_seconds"),
-      ...(splits(totals)
-        ? [
-            time(timeNames.wait, "median_waited_for_start_seconds", "p85_waited_for_start_seconds"),
-            time(timeNames.delivery, "median_start_to_merged_seconds", "p85_start_to_merged_seconds"),
-          ]
-        : []),
-      cost,
-    ];
+    return figures
+      ? topCards(figures, {
+          days: this.days(),
+          repo: this.filter.repo(),
+          items: this.items(),
+          report: this.report.value()?.now ?? null,
+        })
+      : [];
   });
   protected readonly labels = computed(
     () => this.figures()?.trends.days.map((d) => shortDay(d.day)) ?? [],
@@ -616,7 +457,7 @@ export class DashboardPage {
     const links = (label: string, outcome: Outcome, values: number[]) =>
       days.map((d, at) =>
         values[at]
-          ? this.itemsLink(
+          ? itemsLink(
               periodParams(figures!.range, { repo, outcome, day: d.day }),
               items && counted(items, outcome, d.day).length,
               // The figure is all the cell shows, so the name has it too, as in the table per repository.
@@ -665,22 +506,6 @@ export class DashboardPage {
       queryParams: { days: days === String(periods[0]) ? null : Number(days) },
       queryParamsHandling: "merge",
     });
-  }
-
-  /**
-   * A link whose text names the items, as a handover counts more than once per item; `figure` is
-   * what its name says before that.
-   */
-  private itemsLink(
-    params: Params,
-    items: number | null,
-    figure: string,
-  ): ItemsLink & { text: string } {
-    // No number without the report, or where it was read at another moment and has none.
-    const text = !items
-        ? "Show the items"
-        : `Show ${number(items)} ${items === 1 ? "item" : "items"}`;
-    return { params, text, name: `${figure} ${text.toLowerCase()}` };
   }
 
   private async get<T>(

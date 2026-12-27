@@ -147,6 +147,8 @@ This holds for output of checks, log lines, findings of reviews, texts of issues
 
 A text can still mislead the session that implements the issue. What bounds that is the path rule, the review, the gate and the installation by a person.
 
+**Note of 2026-12-27, proposed** (#535, [ADR 0021](0021-triage-of-outside-issues-signals-and-dependency-updates.md#what-changes-in-other-adrs)): the triage of an issue from outside follows this section more strictly: its session has no tools, and the dispatcher puts no free text of the session or the issue into the comment. The [protected paths](#protected-paths) do not change.
+
 ### Limits of the watching session
 
 | Limit | Recommended |

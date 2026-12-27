@@ -804,7 +804,7 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 	return Job{
 		Priority: priority,
 		Role:     role, Prompt: prompt, PromptVersion: d.policy.PromptVersions[role], Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
-		Harness: d.harness(role), ResultSchema: resultSchema, RequiredTags: d.requiredTags(role),
+		Harness: d.harness(role), Model: d.policy.Roles[role].Model, ResultSchema: resultSchema, RequiredTags: d.requiredTags(role),
 		User: d.user(), Counted: role != RoleReview && role != RoleRepair,
 	}, true
 }

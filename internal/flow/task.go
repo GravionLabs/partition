@@ -354,6 +354,7 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 		if o.Harness != "" {
 			job.Harness = o.Harness
 		}
+		job.Model = o.Model
 	}
 	return t.to(item, ev, taskState{Job: &job, Limit: request.Limit, Answers: request.Answers}, StepRunning, job)
 }
