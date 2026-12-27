@@ -127,6 +127,28 @@ func (i Inherit) split(environ []string) (taken, held []string) {
 	return taken, slices.Compact(held)
 }
 
+// toolless are the variables a session without tools takes over: those of every
+// session without the logins of GitHub and git, and without the switches of
+// Claude Code, which are settings of the machine. The login of the harness and
+// the choice of its provider stay.
+func (i Inherit) toolless(environ []string) []string {
+	taken, _ := i.split(environ)
+	return slices.DeleteFunc(taken, func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		upper := strings.ToUpper(name)
+		switch {
+		case strings.HasPrefix(upper, "CLAUDE_CODE_"):
+			return !slices.Contains(keptSwitches, upper)
+		case strings.HasPrefix(upper, "GH_"), strings.HasPrefix(upper, "GITHUB_"):
+			return true
+		}
+		return upper == "SSH_AUTH_SOCK"
+	})
+}
+
+// keptSwitches are the CLAUDE_CODE_ variables that say how the harness logs in.
+var keptSwitches = []string{"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"}
+
 // HeldBack are the variables of the environment of the worker that no session
 // gets. It holds names only.
 type HeldBack struct {

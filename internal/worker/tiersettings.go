@@ -129,6 +129,7 @@ func (in inForce) tune(h Harness) Harness {
 // names what the store may set.
 func (w *Worker) announced(h Harness) protocol.Harness {
 	out := protocol.Harness{Harness: h.Harness, Accounts: h.Accounts}
+	_, out.NoTools = w.agents[h.Harness].(toollessAgent)
 	if len(h.Models) == 0 {
 		return out
 	}

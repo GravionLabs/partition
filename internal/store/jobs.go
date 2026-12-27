@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -336,17 +335,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if revoked {
 		return nil, ErrRevokedToken
 	}
-	atLimit := []protocol.Account{}
-	for _, a := range caps.Accounts {
-		if a.AtLimit {
-			atLimit = append(atLimit, a)
-		}
-	}
-	rawLimit, err := json.Marshal(atLimit)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE workers SET last_seen = $2, accounts_at_limit = $3 WHERE id = $1`, workerID, now, rawLimit); err != nil {
+	if err := pulledTx(ctx, tx, workerID, caps.Accounts, now); err != nil {
 		return nil, err
 	}
 	if caps.FreeSlots <= 0 {
@@ -368,12 +357,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if !hasFreeSlot(live, allowedSlots(slots, holding(schedules[name], limits[workerID], now))) {
 		return nil, nil
 	}
-	usable, err := usableHarnesses(harnesses, caps.Accounts)
-	if err != nil {
+	usable, noTools, err := runnableHarnesses(harnesses, caps.Accounts)
+	if err != nil || len(usable) == 0 {
 		return nil, err
-	}
-	if len(usable) == 0 {
-		return nil, nil
 	}
 
 	var repos []string
@@ -426,9 +412,10 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		AND (@repos::text[] IS NULL OR lower(j.args->>'repo') = ANY(@repos))
 		AND NOT lower(j.args->>'repo') = ANY(@paused)
 		AND j.args->'session'->>'harness' = ANY(@harnesses)
+		AND (j.args->'session'->'no_tools' IS NULL OR j.args->'session'->>'harness' = ANY(@no_tools))
 		AND `+needsMet("@tags::text[]")+`
 		AND NOT `+jobItemLeased, pgx.NamedArgs{
-		"user": userName, "user_id": userID, "repos": repos, "paused": paused, "harnesses": usable, "tags": tags,
+		"user": userName, "user_id": userID, "repos": repos, "paused": paused, "harnesses": usable, "no_tools": noTools, "tags": tags,
 	})
 	if err != nil {
 		return nil, err
@@ -483,33 +470,21 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	return job, nil
 }
 
-// usableHarnesses returns the harnesses of a worker that list no account or
-// at least one account not reported at its limit.
-func usableHarnesses(registered []byte, accounts []protocol.Account) ([]string, error) {
-	var harnesses []protocol.Harness
-	if err := json.Unmarshal(registered, &harnesses); err != nil {
-		return nil, fmt.Errorf("store: harnesses of a worker: %w", err)
-	}
-	type account struct{ harness, name string }
-	atLimit := map[account]bool{}
+// pulledTx records that a worker pulled: that it is there, and which of its
+// accounts it reports at their limit.
+func pulledTx(ctx context.Context, tx pgx.Tx, workerID int64, accounts []protocol.Account, now time.Time) error {
+	atLimit := []protocol.Account{}
 	for _, a := range accounts {
 		if a.AtLimit {
-			atLimit[account{a.Harness, a.Account}] = true
+			atLimit = append(atLimit, a)
 		}
 	}
-	usable := []string{}
-	for _, h := range harnesses {
-		ok := len(h.Accounts) == 0
-		for _, a := range h.Accounts {
-			if !atLimit[account{h.Harness, a}] {
-				ok = true
-			}
-		}
-		if ok && !slices.Contains(usable, h.Harness) {
-			usable = append(usable, h.Harness)
-		}
+	raw, err := json.Marshal(atLimit)
+	if err != nil {
+		return err
 	}
-	return usable, nil
+	_, err = tx.Exec(ctx, `UPDATE workers SET last_seen = $2, accounts_at_limit = $3 WHERE id = $1`, workerID, now, raw)
+	return err
 }
 
 // liveLease is a lease row locked for an update.

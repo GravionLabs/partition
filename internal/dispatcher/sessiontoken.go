@@ -117,6 +117,11 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request, id store.Identity
 		httpError(w, http.StatusNotFound, "no session app is configured")
 		return
 	}
+	if info.Session.NoTools != nil {
+		rec.set(func(r *record) { r.outcome = "no_tools" })
+		httpError(w, http.StatusNotFound, "a session without tools gets no token")
+		return
+	}
 	token, err := s.makeSessionToken(r.Context(), info.Item.Repo, info.Session)
 	if err != nil {
 		rec.set(func(r *record) { r.outcome = "no_session_token" })

@@ -45,7 +45,7 @@ func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob,
 		return err
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT j.id, j.args->'session'->>'harness', w.last_seen, `+needsMet("w.tags")+`, w.slots,
+		SELECT j.id, j.args->'session'->>'harness', j.args->'session'->'no_tools' IS NOT NULL, w.last_seen, `+needsMet("w.tags")+`, w.slots,
 			(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
 			w.harnesses, w.accounts_at_limit, w.id, ju.name, w.name
 		FROM river_job j
@@ -61,12 +61,20 @@ func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob,
 		id                    int64
 		harness               string
 		lastSeen              *time.Time
+		bare                  bool
 		tagged                bool
 		slots, live           int
 		user, worker          string
 		harnesses, rawAtLimit []byte
 	)
-	_, err = pgx.ForEachRow(rows, []any{&id, &harness, &lastSeen, &tagged, &slots, &live, &harnesses, &rawAtLimit, &workerID, &user, &worker}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &harness, &bare, &lastSeen, &tagged, &slots, &live, &harnesses, &rawAtLimit, &workerID, &user, &worker}, func() error {
+		// A worker that cannot run the job is as none for it.
+		if bare {
+			able, err := noToolsHarnesses(harnesses)
+			if err != nil || !slices.Contains(able, harness) {
+				return err
+			}
+		}
 		atLimit, err := stillAtLimit(rawAtLimit, now)
 		if err != nil {
 			return err
