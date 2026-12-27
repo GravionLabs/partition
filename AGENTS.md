@@ -48,7 +48,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `scripts/turn/`        | takes that turn for `screenshots.sh`          |
 | `scripts/leftovers/`   | removes those projects for `verify.sh`        |
 | `scripts/lint/`        | golangci-lint of `tools/go.mod` against `scripts/lint-baseline.txt`, which only shrinks ([gate.md](docs/gate.md#the-linter)) |
-| `scripts/filesize/`    | holds the Go files to 800 lines and those of the web app to 500, with lists that only shrink |
+| `scripts/filesize/`    | holds the Go files to 800 lines, their functions to 100 and the files of the web app to 500, with lists that only shrink |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
 | `scripts/publish-image.sh` | checks and pushes the image of a release (`release.yml`) |
 | `scripts/prune-branches.sh` | deletes merged branches, local or with `--remote` on GitHub |
@@ -153,6 +153,7 @@ CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull re
 - Work in `web/`: follow [docs/STYLEGUIDE.md](docs/STYLEGUIDE.md) and the base guide it names; look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
 - A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with. Commit no picture: push them to the branch `partition/pictures` and link them by that branch ([web-page](.agents/skills/web-page/SKILL.md)).
 - A Go file that is no test has at most 800 lines, one responsibility each. A `.ts` file below `web/src/` that is no `*.spec.ts` has at most 500: split off the template and styles of a part into a component of its own first, then rules without Angular into a file with a test. The longer ones are in the lists of `scripts/filesize/`, which only shrink: never add a file or raise a number.
+- A function or method of such a Go file has at most 100 lines, its literals included: give a step a function of its own with a name, do not cut by lines. The longer ones are in a list there, which only shrinks in the same way.
 - Fix a finding of the linter; never add a line to `scripts/lint-baseline.txt`. A fixed finding loses its line.
 - Standard library first. A new dependency is named and justified in the pull request.
 - A migration is compatible with the version before unless there is a reason, and what is removed goes one release later; its first line says it, and the pull request of one marked compatible names a run of `scripts/check-previous.sh` ([store.md](docs/store.md#compatible-migrations)).
