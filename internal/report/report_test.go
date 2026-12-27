@@ -559,3 +559,35 @@ func TestAMergeThatWasTakenBackCountsApart(t *testing.T) {
 		t.Errorf("totals %+v", before.Totals)
 	}
 }
+
+func TestSelfReleasedRepairsOfARedBaseAreCounted(t *testing.T) {
+	at := func(m int, typ, key, payload string) store.Event {
+		return store.Event{Type: typ, Key: key, Time: minute(m), Payload: []byte(payload)}
+	}
+	merged, taken := minute(50), true
+	out := Report{Items: []Item{
+		{Repo: repo, Number: 1, Outcome: Merged, MergedAt: &merged, inPeriod: true},
+		{Repo: repo, Number: 2, Outcome: Reverted, takenBack: taken},
+	}}
+	base := `{"repo":"` + repo + `"}`
+	repair := func(phase string, issue int, extra string) string {
+		return fmt.Sprintf(`{"repo":%q,"phase":%q,"issue":%d%s}`, repo, phase, issue, extra)
+	}
+	err := selfRepairs(&out, store.Records{RepoEvents: []store.Event{
+		at(10, events.BaseRed, "red1", base), at(11, events.RedRepairReleased, "r1", repair("red1", 1, "")),
+		at(40, events.BaseGreen, "green1", base),
+		at(60, events.BaseRed, "red2", base), at(61, events.RedRepairReleased, "r2", repair("red2", 2, "")),
+		at(70, events.BaseGreen, "green2", base),
+		// Neither a proposal nor a withdrawn one is a repair.
+		at(80, events.RedRepairReleased, "r3", repair("red3", 3, `,"proposed":true`)),
+		at(90, events.RedRepairReleased, "r4", repair("red4", 4, "")),
+		at(91, events.RedRepairWithdrawn, "w4", repair("red4", 4, "")),
+	}}, span{minute(0), minute(100)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := out.Totals
+	if got.SelfRepairs != 2 || got.SelfRepairsMerged != 1 || got.SelfRepairsTakenBack != 1 || got.SelfRepairRed != minutes(40) {
+		t.Errorf("totals %+v", got)
+	}
+}

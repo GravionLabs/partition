@@ -193,3 +193,17 @@ const (
 	eventTaskRequested = "task.requested"
 	eventRepairSession = "item.repair_session"
 )
+
+// ItemStarted says whether a worker ever had a session of the item.
+func (s *Store) ItemStarted(ctx context.Context, item ItemRef) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var started bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM river_job j JOIN leases l ON l.job_id = j.id WHERE `+jobOfItem+`)`,
+		JobKind, item.Repo, item.Number, item.Kind).Scan(&started)
+	if err != nil {
+		return false, fmt.Errorf("store: sessions of %s: %w", item, err)
+	}
+	return started, nil
+}

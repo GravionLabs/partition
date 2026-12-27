@@ -73,6 +73,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	deleteBranches := flags.Bool("delete-branches", true, "delete the branch of a merged pull request of an item")
 	flaky := flags.Bool("flaky-issues", false, "create an issue for a flaky check")
 	redBase := flags.Bool("red-base-issues", false, "look into a base that turns red")
+	redRepairs := flags.Bool("red-base-repairs", false, "release the repair of a red base without a person")
 	dependencies := flags.Bool("dependency-issues", false, "write issues for red dependency updates and open dependency alerts")
 	scanningOn := flags.Bool("code-scanning-issues", false, "write an issue for code scanning alerts that stayed open; false removes the section; needs --config to switch on")
 	scanningSeverity := flags.String("code-scanning-severity", "", "the lowest severity that counts: low, medium, high (default) or critical")
@@ -203,6 +204,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		boolean("flaky-issues", &r.FlakyIssues, *flaky)
 		boolean("red-base-issues", &r.RedBaseIssues, *redBase)
+		boolean("red-base-repairs", &r.RedBaseRepairs, *redRepairs)
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
 		boolean("observe-patterns", &r.ObservePatterns, *patterns)

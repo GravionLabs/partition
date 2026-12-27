@@ -30,6 +30,8 @@ type ReactorRepositories interface {
 	// their work brings up is still written.
 	Repositories() []string
 	RedBaseRepositories() []string
+	// RedBaseRepairs is that of *config.File.
+	RedBaseRepairs(repo string) bool
 	// Base is the base branch of a repository.
 	Base(repo string) string
 	DependencyRepositories() []string
@@ -154,8 +156,11 @@ func (f fixedReactor) Base(repo string) string {
 	}
 	return f.r.dependencyBase(repo)
 }
-func (f fixedReactor) Repositories() []string         { return f.r.learnRepos }
-func (f fixedReactor) RedBaseRepositories() []string  { return f.r.redBaseRepos }
+func (f fixedReactor) Repositories() []string        { return f.r.learnRepos }
+func (f fixedReactor) RedBaseRepositories() []string { return f.r.redBaseRepos }
+func (f fixedReactor) RedBaseRepairs(repo string) bool {
+	return slices.Contains(f.r.redRepairRepos, repo)
+}
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
 func (f fixedReactor) PatternRepositories() []string  { return f.r.patternRepos }
 func (f fixedReactor) ProposalLabels(string) []string {

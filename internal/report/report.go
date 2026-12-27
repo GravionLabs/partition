@@ -195,6 +195,14 @@ type Totals struct {
 	// MergedByPermission are those of Merged that changed protected paths only
 	// the permission of an admin covered (ADR 0009).
 	MergedByPermission int `json:"merged_by_permission"`
+	// SelfRepairs are the repairs of a red base the dispatcher released in the
+	// period, SelfRepairRed the time of the period their bases were red.
+	// SelfRepairsMerged and SelfRepairsTakenBack are those merged and taken
+	// back in the period.
+	SelfRepairs          int     `json:"self_released_repairs"`
+	SelfRepairRed        Seconds `json:"self_released_repairs_red_seconds"`
+	SelfRepairsMerged    int     `json:"self_released_repairs_merged"`
+	SelfRepairsTakenBack int     `json:"self_released_repairs_taken_back"`
 	// Reverted are the items whose merge was taken back in the period. One
 	// that was not merged again since counts neither as merged nor as open.
 	Reverted int `json:"reverted"`
@@ -550,6 +558,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	slices.SortFunc(out.Items, func(a, b Item) int {
 		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Number, b.Number))
 	})
+	if err := selfRepairs(&out, records, period); err != nil {
+		return Report{}, err
+	}
 	if out.Defects, err = buildDefects(records, period, out.Items); err != nil {
 		return Report{}, err
 	}
@@ -639,44 +650,6 @@ func buildBases(evs []store.Event, period span) ([]Base, error) {
 	for _, repo := range slices.Sorted(maps.Keys(bases)) {
 		out = append(out, *bases[repo])
 	}
-	return out, nil
-}
-
-// buildFlaky lists the flaky checks seen in the period, with the fix sessions
-// that ran between the failure of a head and its pass.
-func buildFlaky(records store.Records, period span) ([]Flaky, error) {
-	out := []Flaky{}
-	index := map[[2]string]int{}
-	// counted keeps a session from counting twice for a check.
-	counted := map[[2]string]map[int64]bool{}
-	for _, ev := range records.RepoEvents {
-		if ev.Type != events.CheckFlaky || ev.Time.Before(period.from) {
-			continue
-		}
-		var p events.FlakyCheck
-		if err := json.Unmarshal(ev.Payload, &p); err != nil {
-			return nil, fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
-		}
-		key := [2]string{p.Repo, p.Check}
-		i, ok := index[key]
-		if !ok {
-			i = len(out)
-			index[key], counted[key] = i, map[int64]bool{}
-			out = append(out, Flaky{Repo: p.Repo, Check: p.Check})
-		}
-		out[i].Commits = append(out[i].Commits, p.Commit)
-		for _, s := range records.Sessions {
-			if p.Item != 0 && s.Role == flow.RoleFix && s.Item == (store.ItemRef{Repo: p.Repo, Number: p.Item}) &&
-				!s.LeasedAt.Before(p.FailedAt) && !s.LeasedAt.After(ev.Time) && !s.LeasedAt.Before(period.from) &&
-				!counted[key][s.Lease] {
-				counted[key][s.Lease] = true
-				out[i].FixSessions++
-			}
-		}
-	}
-	slices.SortFunc(out, func(a, b Flaky) int {
-		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Check, b.Check))
-	})
 	return out, nil
 }
 

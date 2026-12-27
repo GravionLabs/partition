@@ -77,6 +77,8 @@ Within one priority that order holds too.
 
 While a base is [red](github-app.md#the-base), merges into it wait, so the issue that repairs it runs before other work. All sessions of that item, also `review` and `fix`, come right after the test of a release candidate and before all other fixes, repairs and reviews. Tags, slots, limits, pauses, grants and the cost limit hold, and no running session is stopped.
 
+With [`--red-base-repairs`](flow.md#the-dispatcher-releases-the-repair) the dispatcher names the issue it released itself.
+
 Which issue is the repair the dispatcher knows from its log, never from a label or a text on GitHub:
 
 - the answer of the [task of the red base](flow.md#a-red-base-leads-to-a-bug-issue) names the issue it wrote or found;

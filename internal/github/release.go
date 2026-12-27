@@ -67,7 +67,7 @@ func (c *Client) WriteReleaseMark(ctx context.Context, item store.ItemRef, bodyS
 		}
 	}
 	// A new comment each time: the last mark that counts decides.
-	body := fmt.Sprintf("<!-- ready: sha256=%s -->\nReady: released by a person, marked by the dispatcher of partition %s",
+	body := fmt.Sprintf("<!-- ready: sha256=%s -->\nReady: released, marked by the dispatcher of partition %s",
 		bodySHA256, releaseLine(record))
 	return c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{"body": body})
 }

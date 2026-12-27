@@ -451,7 +451,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | Shape | Fields |
 | :-- | :-- |
 | `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) and [`conflict_files`](#files-that-conflicted) |
-| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence` and [`repair_issue`](#the-repair-of-a-red-base) |
+| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence`, [`repair_issue` and `red_cause`](#the-repair-of-a-red-base) |
 | `commits` | `branch`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
@@ -522,6 +522,8 @@ The field is additive: a result without it stays valid, and the protocol version
 ### The repair of a red base
 
 A `red-base` task and a repair session for a red base may name the issue of the fault in `repair_issue` of their verdict: `"#12"`, `"owner/repo#12"` or `12`. The field is additive and **not enforced**: a result is never refused for it. The dispatcher records only an issue of the repository of the session, for the red phase the base is in, as `base.repair` ([queue.md](queue.md#the-repair-of-a-red-base)). Its waiting sessions have `repairs_red_base` in the [state](read.md).
+
+Where the [dispatcher releases the repair](flow.md#the-dispatcher-releases-the-repair), the input of a `red-base` task asks for `red_cause`: `merge`, `flaky` or `runner`. It is additive and not enforced; with `flaky` or `runner` no repair is released.
 
 ### Kind of a finding
 
