@@ -104,7 +104,7 @@ Nothing is deployed without a person, so these settings decide nothing that the 
 
 ### Who approves
 
-The user of the repository, as for `release approve`. The command writes to the database, so it has the same limit: a session that reaches the database could call it until sessions are fenced ([ADR 0015](0015-sessions-run-under-an-account-of-their-own.md)). The web app shows what waits and names the command; approving there is decided together with `release approve`.
+The user of the repository, as for `release approve` ([ADR 0008](0008-releases-through-tested-candidates.md#approval)). The command writes to the database, so it has the same limit: a session that reaches the database could call it until sessions are fenced ([ADR 0015](0015-sessions-run-under-an-account-of-their-own.md)). The web app shows what waits and names the command; approving there is decided together with `release approve`.
 
 **Does an approval of a GitHub environment take that place? No.**
 
@@ -140,11 +140,10 @@ Going back is a deployment of an earlier version: `deploy approve` with that ver
 - what left the system: mail, payments, calls of other services, published packages,
 - what was changed outside the workflow: keys, settings, infrastructure.
 
-partition cannot know whether a release migrated data. Of migrations it knows only what changed a [protected path](0009-what-partition-may-change-about-itself.md#protected-paths). So before every going back, the command:
+partition cannot know whether a release migrated data: none of its [events](../events.md) says so. A [protected path](../flow.md#protected-paths) is no sign of it either, so no item is marked as one that may hold a migration. So before every going back, the command:
 
-- says that only the program goes back and not the data,
+- says that only the program goes back and not the data, and that any release between the two versions may have migrated data,
 - lists the releases between the two versions and their items,
-- marks the items that were handed over with the reason [`protected_path`](../handover.md#protected_path),
 - asks for a yes (`--yes` skips the question).
 
 Afterwards the environment shows "went back from 1.5.0 to 1.4.0; data may be as 1.5.0 left it", until a version of at least 1.5.0 is deployed there.
