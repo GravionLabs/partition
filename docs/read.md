@@ -654,6 +654,10 @@ While the [instance is idle](watching.md#idle-instance) the state has `idle`: `s
 
 A reader gets the holders of the repositories of its user and, without their title, the direct blockers of the blocked issues it sees; with `--all` every one. `idle` is left out while the instance is not idle, also by a dispatcher of an older version of partition. The events `instance.idle_started` and `instance.idle_ended` say that it changed.
 
+## Breakdown labels that start nothing
+
+`refused_breakdowns` of the state names each open issue that has the [breakdown label](github-app.md#the-breakdown-label) and is no Feature: `repo`, `number` and `reason`. It is left out when there is none, also by a dispatcher of an older version of partition. A reader sees those of the repositories of its user, with `--all` every one.
+
 ## Repositories that cannot be read
 
 `unreadable_repos` of the state names each repository whose last read by the reader failed, also a read of a single item. It is left out when there is none, also by a dispatcher of an older version of partition. A reader sees those of the repositories of its user, with `--all` every one. Each has `repo`, `code`, `reason`, a fixed sentence without the text of an error, `since`, the first failure in a row, and, for a missing base, `branch`.
@@ -788,7 +792,7 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `user_disabled` | its user is [switched off](running.md#take-a-right-away) |
 | `not_granted` | its repository is not granted to its user |
 | `open_items_limit` | its repository has as many items in work as [its limit](queue.md#limit-the-items-in-work), and no session of the item was started yet |
-| `no_worker` | no worker of its user, not revoked, may work in its repository |
+| `no_worker` | no worker of its user, not revoked, may work in its repository and, for a [session without tools](worker.md#a-session-without-tools), run one |
 | `no_worker_seen` | none of them was seen in the last two minutes |
 | `no_worker_with_tags` | none of those has every tag the job needs |
 | `no_free_slot` | none of those has a free slot |

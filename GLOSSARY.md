@@ -488,6 +488,14 @@ Names: command line none; protocol none; labels none; web app none. The environm
 
 _Avoid_: tag, marker (that is the `.cleanup` file of a worktree)
 
+### Session without tools
+
+A session without tools is a session that has no tool, no MCP server, nothing of the machine in its context and no GitHub token, which a job asks for where the text of a stranger goes into it.
+
+Names: command line none; protocol `no_tools`; labels none; web app none.
+
+_Avoid_: bare session, sandboxed session
+
 ### Share
 
 A share is the number of slots of a worker that are kept for one repository.
@@ -580,7 +588,7 @@ _Avoid_: project audit, `flow:review` (which reviews an application for an issue
 
 A breakdown is a task that proposes the issues of an open Feature, each with its text and blockers and checked by a second session, whose sessions write nothing to GitHub and whose issues the dispatcher writes as proposals where that is switched on.
 
-Names: command line `task start breakdown`, `settings repo set --breakdown-issues`; protocol `breakdown` and the events `breakdown.issues_*`; labels `partition:proposal` and `pbi`; web app "Sub-issues from breakdowns" in the settings.
+Names: command line `task start breakdown`, `settings repo set --breakdown-issues` and `--breakdown-label`; protocol `breakdown`, `refused_breakdowns` and the events `breakdown.requested`, `breakdown.started`, `breakdown.closed` and `breakdown.issues_*`; the breakdown label `partition:breakdown`, which starts the task on an open Feature; labels `partition:proposal` and `pbi`; web app "Sub-issues from breakdowns" in the settings.
 
 _Avoid_: split (of one issue by a refine run), planning (the `plan` task)
 

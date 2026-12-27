@@ -58,6 +58,8 @@ func (r Repo) checkRefine(key string, labels Labels) error {
 		return fmt.Errorf("%s.refine_label: %q is a skip label", key, name)
 	case slices.ContainsFunc(r.planLabels(), is):
 		return fmt.Errorf("%s.refine_label: %q is the plan label", key, name)
+	case r.BreakdownIssues && is(r.breakdownLabel()):
+		return fmt.Errorf("%s.refine_label: %q is the breakdown label", key, name)
 	case slices.ContainsFunc(LabelNames(ProposalLabel, r.OldLabelsEnded), is):
 		return fmt.Errorf("%s.refine_label: %q is the label of a proposal", key, name)
 	}
@@ -103,8 +105,16 @@ const refinedProposalLabel = "pbi"
 // checkBreakdownIssues checks that the label pbi of the issues of a breakdown
 // neither releases them nor gives them to a flow or a refine run.
 func (r Repo) checkBreakdownIssues(key string, labels Labels) error {
-	if !r.BreakdownIssues {
+	switch {
+	case emptyLabel(r.BreakdownLabel):
+		return fmt.Errorf("%s.breakdown_label: is empty", key)
+	case r.BreakdownLabel != nil && !r.BreakdownIssues:
+		return fmt.Errorf("%s.breakdown_label: has no effect without breakdown_issues: true", key)
+	case !r.BreakdownIssues:
 		return nil
+	}
+	if err := r.checkBreakdownLabel(key, labels); err != nil {
+		return err
 	}
 	is := func(other string) bool { return strings.EqualFold(other, refinedProposalLabel) }
 	switch {
@@ -116,6 +126,30 @@ func (r Repo) checkBreakdownIssues(key string, labels Labels) error {
 		return fmt.Errorf("%s.breakdown_issues: the refine label is %q, which would refine the proposals", key, refinedProposalLabel)
 	}
 	return nil
+}
+
+// checkBreakdownLabel checks that the breakdown label asks for nothing else.
+func (r Repo) checkBreakdownLabel(key string, labels Labels) error {
+	name := r.breakdownLabel()
+	is := func(other string) bool { return strings.EqualFold(name, other) }
+	other := ""
+	switch {
+	case slices.ContainsFunc(labels.Accepts(), is):
+		other = "the accept label"
+	case slices.ContainsFunc(labels.Skip, is):
+		other = "a skip label"
+	case r.PlanIssues && slices.ContainsFunc(r.planLabels(), is):
+		other = "the plan label"
+	case slices.ContainsFunc(LabelNames(ProposalLabel, r.OldLabelsEnded), is):
+		other = "the label of a proposal"
+	case is(RefinementLabel):
+		other = "the label of a collecting issue"
+	case is(refinedProposalLabel):
+		other = "a label of the proposals"
+	default:
+		return nil
+	}
+	return fmt.Errorf("%s.breakdown_label: %q is %s", key, name, other)
 }
 
 // checkReviewProposals checks the settings of the proposals of project reviews

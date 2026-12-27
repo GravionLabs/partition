@@ -156,6 +156,56 @@ func ValidateResult(resultSchema string, result []byte) error {
 	return nil
 }
 
+// ResultSchemaDocument is the JSON schema of a result shape as one document: its
+// references to the common definitions are replaced by them, so that a harness
+// that knows nothing of the other files can hold a session to it. ValidateResult
+// stays the check of what it answers.
+func ResultSchemaDocument(resultSchema string) (string, error) {
+	doc, err := schemaFile("result-" + resultSchema + ".schema.json")
+	if err != nil {
+		return "", fmt.Errorf("unknown result schema %q: %w", resultSchema, err)
+	}
+	common, err := schemaFile("common.schema.json")
+	if err != nil {
+		return "", err
+	}
+	defs, _ := common["$defs"].(map[string]any)
+	// The validator of a harness may know neither the dialect nor the address.
+	delete(doc, "$schema")
+	delete(doc, "$id")
+	data, err := json.Marshal(inline(doc, defs))
+	return string(data), err
+}
+
+func schemaFile(name string) (map[string]any, error) {
+	data, err := schema.FS.ReadFile("protocol/" + name)
+	if err != nil {
+		return nil, err
+	}
+	var doc map[string]any
+	return doc, json.Unmarshal(data, &doc)
+}
+
+// inline replaces every reference to a definition of common.schema.json.
+func inline(value any, common map[string]any) any {
+	switch v := value.(type) {
+	case []any:
+		for i := range v {
+			v[i] = inline(v[i], common)
+		}
+	case map[string]any:
+		if ref, ok := v["$ref"].(string); ok {
+			if name, ok := strings.CutPrefix(ref, "common.schema.json#/$defs/"); ok {
+				return inline(common[name], common)
+			}
+		}
+		for key := range v {
+			v[key] = inline(v[key], common)
+		}
+	}
+	return value
+}
+
 // checkBatch holds the rules of a batch that a JSON Schema cannot express.
 func checkBatch(events []EventEntry) error {
 	seen := make(map[string]bool, len(events))

@@ -6,6 +6,7 @@ import type { ReadEventData, ReadValue } from './read-event-data';
 import type { ReadFlows, ReadFlowVersion, ReadRoute } from './read-flows';
 import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
+import type { ReadRedBase, ReadRefusedBreakdown, ReadSecretAlerts } from './read-repos';
 import type { ReadItemTrain, ReadTrain } from './read-train';
 import type { SettingName } from './setting-name';
 
@@ -13,6 +14,7 @@ export type { ReadFlows, ReadFlowVersion, ReadRoute };
 
 export type { ReadEventData, ReadKept, ReadValue };
 export type { ReadMe };
+export type { ReadRedBase, ReadRefusedBreakdown, ReadSecretAlerts };
 export type { ReadItemTrain, ReadTrain };
 
 export interface ReadWorker {
@@ -126,16 +128,6 @@ export interface ReadLease {
   expires_at: string;
 }
 
-export interface ReadRedBase {
-  repo: string;
-  branch: string;
-  /** The head of the base when it was seen red. */
-  commit: string;
-  since: string;
-  /** The link of the first failed check, if it has one. */
-  url?: string;
-}
-
 export interface ReadState {
   /** The trains of the reader's repositories that run or wait; left out without one. */
   trains?: ReadTrain[];
@@ -170,14 +162,10 @@ export interface ReadState {
   red_bases?: ReadRedBase[];
   /** The open secret scanning alerts per repository; absent without one. */
   secret_alerts?: ReadSecretAlerts[];
+  /** The issues whose breakdown label starts nothing. */
+  refused_breakdowns?: ReadRefusedBreakdown[];
   /** How old the last good backup is. A dispatcher of an older release sends none. */
   backup?: ReadBackup;
-}
-
-/** How many secret scanning alerts of a repository are open. */
-export interface ReadSecretAlerts {
-  repo: string;
-  open: number;
 }
 
 /** The last good backup of the store. */

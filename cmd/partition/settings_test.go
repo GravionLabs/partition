@@ -487,3 +487,19 @@ func TestTheBreakdownIssuesOfARepository(t *testing.T) {
 	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--breakdown-issues", "--by", "alice"}, "Changed")
 	ran(t, 0, []string{"settings", "repo", "show"}, `"breakdown_issues":true`)
 }
+
+func TestTheBreakdownLabelOfARepository(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--breakdown-issues", "--by", "alice"})
+	shown := func(want bool) {
+		t.Helper()
+		var out bytes.Buffer
+		if code := run([]string{"settings", "repo", "show"}, &out, &out); code != 0 || strings.Contains(out.String(), `"breakdown_label":"team:break"`) != want {
+			t.Errorf("shown %t: %q", want, out.String())
+		}
+	}
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--breakdown-label", "team:break", "--by", "alice"}, "Changed")
+	shown(true)
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--inherit", "breakdown-label", "--by", "alice"}, "Changed")
+	shown(false)
+}

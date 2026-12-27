@@ -121,6 +121,12 @@ The rule of ADR 0003 stays beside it: an issue that changes what is merged witho
 - The log records each permission, and the item and the report name the protected paths that were merged by it.
 - **The risk:** with the permission only the review stands before a change of a limit or a rule of the merge. What runs on the machines changes only with an update a person starts.
 
+**Amendment of 2026-12-27**, asked for by the owner. On that day, from 03:30 to 17:00 UTC, 54 of 77 handovers were for protected paths. 15 of the 54 would not have happened with these paths open:
+
+- **More is open:** `scripts/filesize/filesize_test.go` and `scripts/filesize/function_test.go`, which hold the lists of long files and functions and which a change of the code often has to touch; `site/tests/`, `site/public/` and `site/.gitignore`. A test file there is not removed or renamed.
+- **The risk:** a session can raise a number of those lists or the limit itself, and only the review stands before it. That concerns the length of code, not what is merged or what a session may do.
+- **Still protected:** `scripts/changed-paths.json`, as it selects what the gate runs, every other file of `scripts/`, and what builds the site. "Never merged" does not change.
+
 **Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): repairs of a red base are also released in a repository that names no protected paths; workflow files stay with a person.
 
 **Preconditions for sessions.** The path rule binds what the dispatcher does. Before step 2:

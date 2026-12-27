@@ -687,19 +687,6 @@ const (
 	UnreadableReadFailed        = "read_failed"
 )
 
-// ReadUnreadableRepo is a repository whose last read by the reader of GitHub
-// failed.
-type ReadUnreadableRepo struct {
-	Repo string `json:"repo"`
-	Code string `json:"code"`
-	// Reason is the fixed sentence of the code.
-	Reason string `json:"reason"`
-	// Branch is the missing base branch, only of base_branch_missing.
-	Branch string `json:"branch,omitempty"`
-	// Since is the first failure in a row.
-	Since time.Time `json:"since"`
-}
-
 // The reasons an item holds up released issues of an idle instance.
 const (
 	HolderHandedOver  = "handed_over"
@@ -773,6 +760,10 @@ type ReadState struct {
 	// Trains are the merge trains of the reader's repositories that wait or
 	// run; left out without one, also by a dispatcher of an older release.
 	Trains []ReadTrain `json:"trains,omitempty"`
+	// RefusedBreakdowns are the issues of the reader's repositories whose
+	// breakdown label starts nothing; left out without one, also by a
+	// dispatcher of an older release.
+	RefusedBreakdowns []ReadRefusedBreakdown `json:"refused_breakdowns,omitempty"`
 }
 
 // Why no task of a rhythm starts.

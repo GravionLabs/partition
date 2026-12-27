@@ -24,6 +24,7 @@ The URL and the fingerprint are those of the workers ([step 2](running.md#2-cert
 - **Cost:** the known [cost of the day](queue.md#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
 - **Releases:** the open [releases](releases.md#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
 - **Trains:** the [merge trains](read.md#merge-trains) that run or wait, each with its repository, base, number (`next train` for those that wait), state and pull requests. Only while there is one.
+- **Breakdown label starts nothing:** the open issues with the [breakdown label](github-app.md#the-breakdown-label) that are no Feature, each with the reason. Only while there is one.
 - **Handed over:** the items that need a person, with the reason. One that is released again and waits only for blockers is not among them.
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).

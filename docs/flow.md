@@ -306,7 +306,7 @@ A review can ask for what no session can do, such as a decision of the owner. Th
 
 From v12 on the dispatcher leaves some merges of its own repository to a person, so partition does not change by itself what decides about a merge. Another repository has no list and nothing changes for it, unless it names [protected paths in `partition.yaml`](configuration.md#protected-paths).
 
-- **The list of partition's repository** is part of the binary ([`protected.go`](../internal/dispatcher/protected.go)) and is read neither from the head nor from the base, so a pull request cannot widen it for its own merge. It is turned around: open are `docs/` without `docs/adr/`, and `site/src/content/`, in both without test files (`_test.go`); `GLOSSARY.md`; and `web/src/` without `web/src/app/auth/`, `web/src/app/data/api.ts`, `web/src/main.ts`, `web/src/app/app.config.ts` and `web/src/testing/`. A test of the web app (`*.spec.ts`) in an open path may be added and changed; one that is removed or renamed counts as protected. Every other path is protected, also a new one.
+- **The list of partition's repository** is part of the binary ([`protected.go`](../internal/dispatcher/protected.go)) and is read neither from the head nor from the base, so a pull request cannot widen it for its own merge. It is turned around: open are `docs/` without `docs/adr/`, and `site/src/content/`, in both without test files (`_test.go`); `GLOSSARY.md`; and `web/src/` without `web/src/app/auth/`, `web/src/app/data/api.ts`, `web/src/main.ts`, `web/src/app/app.config.ts` and `web/src/testing/`; `site/tests/`, `site/public/` and `site/.gitignore`; and the two files with the lists of long files and functions, `scripts/filesize/filesize_test.go` and `function_test.go`. A test in an open path (`*.spec.ts`, and those two) may be changed; one that is removed or renamed counts as protected. Every other path is protected, also a new one.
 - **The configured paths** of `repositories.<owner/repo>.protected_paths` in `partition.yaml` are protected too, in any repository; in that of partition they add to the list above and take nothing from it.
 - **Covered.** A protected path is merged when the `Touches:` line of the accepted text names it or a directory above it. A name of the whole repository, such as `.`, covers nothing, and there are no patterns. The paths are those of the text at acceptance; a changed text is [accepted anew](issues.md) with its own.
 - **Never merged**, whatever the line says, in partition's repository: workflow files, `docs/adr/`, the file of the list, `scripts/verify.sh` and `templates/`, the files a new product starts from, whose workflow files every such product runs. A configured path of another repository is merged when the line covers it.
@@ -509,7 +509,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`refine-answers`](#answers-in-the-collecting-issue) | works the answers of a person in a collecting issue into the proposed texts; only the dispatcher starts it | nothing |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much; a person starts it, or a [rhythm](#observe-and-learn-on-a-rhythm) a person set | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; a person starts it, or a [rhythm](#observe-and-learn-on-a-rhythm) a person set | nothing |
-| [`breakdown`](#breaking-a-feature-down) | proposes the issues of an open Feature, which a second session checks; a person starts it | nothing; the dispatcher may write [the sub-issues](#the-sub-issues-of-a-breakdown) |
+| [`breakdown`](#breaking-a-feature-down) | proposes the issues of an open Feature, which a second session checks; a person starts it, by command or with the [breakdown label](github-app.md#the-breakdown-label) | nothing; the dispatcher may write [the sub-issues](#the-sub-issues-of-a-breakdown) |
 | [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; a person starts it, or a [rhythm](#reviews-on-a-rhythm) a person set | nothing; the dispatcher may write [proposals](#findings-of-a-project-review) |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
 | [`release-check`](#the-check-after-a-release) | checks what a release published and reports per point of the instructions of the repository whether it holds; only a release starts it | nothing; the dispatcher writes [proposals](#faults-of-the-check-after-a-release) |
@@ -581,7 +581,7 @@ A task of the kind `onboard` gives a repository that is not ready to be delivere
 
 ### Breaking a Feature down
 
-A task of the kind `breakdown` reads an open Feature and the code and proposes the issues that finish it. A person [starts it](tasks.md#break-a-feature-down). Its sessions write nothing to GitHub: the proposals stay in the state of the task and in the log, and `partition task show` prints them. With `--breakdown-issues` the dispatcher [writes them as sub-issues](#the-sub-issues-of-a-breakdown). None is released by it.
+A task of the kind `breakdown` reads an open Feature and the code and proposes the issues that finish it. A person [starts it](tasks.md#break-a-feature-down), by command or with a [label](#starting-a-breakdown-with-a-label). Its sessions write nothing to GitHub: the proposals stay in the state of the task and in the log, and `partition task show` prints them. With `--breakdown-issues` the dispatcher [writes them as sub-issues](#the-sub-issues-of-a-breakdown). None is released by it.
 
 The flow `breakdown` v1 ([`breakdown.go`](../internal/flow/breakdown.go)):
 
@@ -617,6 +617,17 @@ stateDiagram-v2
 - **Start.** The command refuses an issue that is closed, a pull request or not a Feature (title `[Feature]` or the label `feature`). Both prompts get the text of the Feature and the list of its sub-issues as data between two marked lines.
 - **Result.** The shape [`breakdown`](protocol.md#result): 0 to 10 issues, each with title, body and blockers. A result that does not fit ends the task as `failed`, with the reason.
 - **Budget and cost.** 5 sessions. Lost, failed and cancelled sessions follow the rules of a task. One breakdown of a repository runs at a time; its [cost limits](configuration.md#tasks) are 25 USD a run and 100 USD a week. A pause and a switched-off repository start no session; a task whose repository is switched off between two sessions ends as `failed`.
+
+#### Starting a breakdown with a label
+
+With [`--breakdown-issues`](configuration.md#repositories-and-labels) on for a repository, the [breakdown label](github-app.md#the-breakdown-label) `partition:breakdown` on an open Feature starts its breakdown. With the setting off, it does nothing. Only a person with triage rights on GitHub, or more, can set a label; an issue template can set one too, so put this one into none.
+
+- **Start.** The reader or the webhook appends `breakdown.requested`, once per event that set the label, and the dispatcher starts the task with the Feature and its sub-issues as input and records `breakdown.started`.
+- **No Feature.** On an open issue that is no [Feature](issues.md) the label starts nothing. The log of the dispatcher says so, and `partition status` lists the issue under *Breakdown label starts nothing* while it has the label.
+- **Held back.** A pause, a switched-off repository, another breakdown of the repository that has not ended, and a reached [cost limit](configuration.md#tasks), of the day or of breakdowns, hold the start back. It follows when they end, if the label is still there. A Feature that then is closed or has lost the label gets none. `--allow-cost` is for the command only.
+- **A second label** while the task of the Feature runs, or its issues are still to be written, changes nothing.
+- **End.** Once the task is `done` and [its issues are written](#the-sub-issues-of-a-breakdown), the dispatcher removes the label and records `breakdown.closed`. A removal that failed is tried again after 1 minute, doubling up to 1 hour. A label set anew while it waits stays: it is that of the newer request, also one that is held back.
+- **Failure.** A `failed` or `dropped` task leaves the label, as does a write that was skipped. Nothing starts again by itself: remove the label and set it anew. After a removal, a new label starts a new task.
 
 #### The sub-issues of a breakdown
 
