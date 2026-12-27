@@ -36,6 +36,8 @@ var defaultInherit = []string{
 	// The logins of git, gh and claude: where they are, not what they are.
 	// gh reads the key ring over the session bus on Linux.
 	"DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "GH_HOST", "GH_CONFIG_DIR", "CLAUDE_CONFIG_DIR",
+	// Where the login of codex is.
+	"CODEX_HOME",
 }
 
 const localePrefix = "LC_"
@@ -55,8 +57,8 @@ var neverInherited = []string{"PARTITION_DATABASE_URL", restart.EnvService}
 // setForSession are set by the worker for each session.
 var setForSession = []string{"PARTITION_RESULT", "AGENT_EVENTS_DIR", "PARTITION_TIER", markVariable}
 
-// loginVariables hold a login of gh or of claude.
-var loginVariables = []string{"GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"}
+// loginVariables hold a login of gh, claude or codex.
+var loginVariables = []string{"GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CODEX_API_KEY"}
 
 // Inherit is inherit of worker.yaml: names that are added to the default, or
 // all.
@@ -153,7 +155,7 @@ var keptSwitches = []string{"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK"
 // gets. It holds names only.
 type HeldBack struct {
 	Names []string
-	// Logins are those of Names that hold a login of gh or of claude.
+	// Logins are those of Names that hold a login of gh, claude or codex.
 	Logins []string
 }
 

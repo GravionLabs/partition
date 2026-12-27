@@ -4,13 +4,14 @@ import (
 	"os/exec"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 // What the worker needs from the coding agent of a harness. The process of a
 // session, its environment, its time limit and its result file are the
 // worker's; how the agent is called and what it writes is the implementation's
-// (claude*.go).
+// (claude*.go, codex*.go).
 
 // codingAgent is a kind of coding agent, such as Claude Code.
 type codingAgent interface {
@@ -70,7 +71,7 @@ type toollessSession interface {
 // codingAgents are the registered kinds of harness, by the name worker.yaml and
 // a job give them. A kind is registered by its entry here; worker.yaml is
 // refused when it names another.
-var codingAgents = map[string]codingAgent{harnessClaude: claudeCode{}}
+var codingAgents = map[string]codingAgent{harnessClaude: claudeCode{}, flow.CodexHarness: codexCLI{}}
 
 // sessionStart is what a session is started with.
 type sessionStart struct {

@@ -61,3 +61,9 @@ harnesses:
       strong:
         model: opus
         effort: high
+  # A second harness for the reviews: Codex CLI with a subscription, signed in
+  # with `codex login` as the user of the worker. A policy gives it the role
+  # review (docs/worker.md#reviews-with-codex). args take --model and --add-dir
+  # only.
+  # - harness: codex
+  #   accounts: [chatgpt]

@@ -146,7 +146,7 @@ func TestWorkerYAMLAcceptsOnlyARegisteredKindOfHarness(t *testing.T) {
 	}
 	harness["harness"] = "other"
 	_, err = loadDocument(t, document)
-	want := `harness "other" is not a registered kind, known: claude, scripted`
+	want := `harness "other" is not a registered kind, known: claude, codex, scripted`
 	if err == nil || !strings.HasSuffix(err.Error(), want) {
 		t.Errorf("error = %v, want %q", err, want)
 	}
@@ -200,17 +200,32 @@ var claudeWords = []string{
 	"total_cost_usd", "num_turns", "is_error", "<synthetic>",
 }
 
-// Only the files of the implementation, claude*.go, name a flag or an event of
-// Claude Code.
-func TestOnlyTheImplementationNamesClaudeCode(t *testing.T) {
+// codexWords are the command line of Codex and the events and fields of its
+// output that Claude Code does not share.
+var codexWords = []string{
+	"exec", "--sandbox", "--ignore-user-config", "--ignore-rules", "thread.started", "turn.completed", "turn.failed",
+	"item.started", "item.completed", "command_execution", "agent_message", "file_change", "aggregated_output",
+	"cached_input_tokens",
+}
+
+// Only the files of an implementation, claude*.go and codex*.go, name a flag or
+// an event of its coding agent.
+func TestOnlyAnImplementationNamesItsAgent(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	read := 0
 	for _, path := range files {
-		if strings.HasSuffix(path, "_test.go") || strings.HasPrefix(path, "claude") {
+		if strings.HasSuffix(path, "_test.go") {
 			continue
+		}
+		var words []string
+		if !strings.HasPrefix(path, "claude") {
+			words = claudeWords
+		}
+		if !strings.HasPrefix(path, "codex") {
+			words = append(slices.Clone(words), codexWords...)
 		}
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 		if err != nil {
@@ -227,13 +242,16 @@ func TestOnlyTheImplementationNamesClaudeCode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, word := range claudeWords {
-				// -p is also a flag of git.
-				if word == "-p" && path == "course.go" {
+			for _, word := range words {
+				// -p is also a flag of git; Codex and Claude Code share --model
+				// and --add-dir; exec is also a word of the shell and of docker.
+				if word == "-p" && path == "course.go" ||
+					(word == "--model" || word == "--add-dir") && strings.HasPrefix(path, "codex") ||
+					word == "exec" && !strings.HasPrefix(path, "claude") {
 					continue
 				}
 				if value == word || strings.HasPrefix(value, word+"=") || strings.HasPrefix(value, `json:"`+word+`"`) {
-					t.Errorf("%s names %s of Claude Code", path, word)
+					t.Errorf("%s names %s of a coding agent", path, word)
 				}
 			}
 			return true

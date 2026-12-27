@@ -241,6 +241,10 @@ func (f *File) resolveRoles(key string, roles map[string]Role, p *flow.Policy) e
 		if err != nil {
 			return fmt.Errorf("%s.model: %w", roleKey, err)
 		}
+		if role.Harness == flow.CodexHarness && name != flow.RoleReview {
+			return fmt.Errorf("%s.harness: %s only reviews; it is allowed for the role %s, not for %s",
+				roleKey, flow.CodexHarness, flow.RoleReview, name)
+		}
 		if role.Harness != "" || model != "" {
 			if p.Roles == nil {
 				p.Roles = map[string]flow.RoleOverride{}

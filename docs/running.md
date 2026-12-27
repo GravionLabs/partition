@@ -274,6 +274,7 @@ Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml
 - `slots`, `tags`, `repositories`: as the machine has them;
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
+- A second harness (optional): Codex CLI can take the reviews with a ChatGPT subscription. Sign in with `codex login` on the machine of the worker, list `codex` under `harnesses` and give a policy `roles.review.harness: codex` ([setup](worker.md#reviews-with-codex)).
 - `inherit` (optional): the variables a session takes over beyond the [default](worker.md#environment-of-a-session), such as `CARGO_HOME` or `GH_TOKEN`; `partition worker --check` prints those held back.
 - `max_slots`, `root` (both optional): the bounds of this machine for the [settings of the store](worker.md#settings-of-the-dispatcher). Without `root` no path of the store is taken.
 

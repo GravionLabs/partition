@@ -314,7 +314,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.roles` | map | none | what changes for the sessions of a role |
 | `flows.<name>.roles.<role>` | section | none | one role |
 | `flows.<name>.roles.<role>.prompt` | string | of the flow | a prompt file. The placeholders are in [flow.md](flow.md). An item keeps the text it was accepted with; without the key a job reads the default of the running version ([flow.md](flow.md)) |
-| `flows.<name>.roles.<role>.harness` | string | `claude` | the harness of the sessions of the role |
+| `flows.<name>.roles.<role>.harness` | string | `claude` | the harness of the sessions of the role. `codex` is allowed for the role `review` only and needs a worker with a [signed-in subscription](worker.md#reviews-with-codex); with it, `model` has to be a model of Codex |
 | `flows.<name>.roles.<role>.model` | string | of the tier | the model the sessions of the role name, whatever their tier, also from `strong_from` on. Without the key a job names none and the [worker](worker.md) takes that of the tier. An empty value and one with a space or a control character are refused. The harness of the worker has to know the model: a session with one it does not know fails, and no other model is taken. Like the rest of the policy, an item keeps it from its acceptance |
 | `flows.<name>.gates` | list of strings | none | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | string | `squash` | `merge`, `squash` or `rebase`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
@@ -326,7 +326,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
 | `tasks.<kind>` | section | none | the prompt and harness of a kind of [task](#tasks), only to change the built-in defaults; its tier, budget and cost limits are [in the store](#tasks); an unknown kind is refused |
 | `tasks.<kind>.prompt` | string | built-in | a prompt file, with `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one, that of `project-review` the prompt of the session that reviews, its check keeps the built-in one, and that of `breakdown` the prompt of the session that proposes, its check keeps the built-in one |
-| `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind |
+| `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind. `codex` is refused: it [only reviews](worker.md#reviews-with-codex) |
 | `routes` | list | required | which policy applies; the first match wins |
 | `routes[].repo` | string | none | `owner/repo`; a route without it and without `label` is the default, which is required |
 | `routes[].policy` | string | required | the entry of `flows` that applies |

@@ -55,6 +55,11 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 			}
 			p.Prompts[kind] = string(text)
 		}
+		// Every kind of task has sessions that are no review of the flow.
+		if spec.Harness == flow.CodexHarness {
+			return fmt.Errorf("%s.harness: %s only reviews; set it as roles.%s.harness of a policy in flows",
+				key, flow.CodexHarness, flow.RoleReview)
+		}
 		if spec.Harness != "" {
 			p.Harness = spec.Harness
 		}

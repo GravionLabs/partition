@@ -1,10 +1,10 @@
 # Headless worker
 
-`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). You start it by hand on `laptop` and on `server`, or on `server` it [runs as a service](services.md#run-as-services) of your account. Linux and macOS. On `server` it can also run under [a user of the system of its own](worker-account.md). Terms: [worker](../GLOSSARY.md#worker), [slot](../GLOSSARY.md#slot), [share](../GLOSSARY.md#share), [harness](../GLOSSARY.md#harness), [tier](../GLOSSARY.md#tier).
+`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, reviews also with [`codex exec`](#reviews-with-codex), package [`internal/worker`](../internal/worker/). You start it by hand on `laptop` and on `server`, or on `server` it [runs as a service](services.md#run-as-services) of your account. Linux and macOS. On `server` it can also run under [a user of the system of its own](worker-account.md). Terms: [worker](../GLOSSARY.md#worker), [slot](../GLOSSARY.md#slot), [share](../GLOSSARY.md#share), [harness](../GLOSSARY.md#harness), [tier](../GLOSSARY.md#tier).
 
-It needs `git`, `gh` (logged in), `claude` (logged in) and `ps` on the machine.
+It needs `git`, `gh` (logged in), `claude` (logged in) and `ps` on the machine, and `codex` (logged in) when it lists that harness.
 
-What the worker needs from a coding agent is an [interface](#what-a-harness-has-to-provide). Claude Code is its only implementation beside a scripted one of the tests, so `harnesses[].harness` accepts `claude` and no other name.
+What the worker needs from a coding agent is an [interface](#what-a-harness-has-to-provide). Claude Code and, for reviews, Codex CLI implement it, beside a scripted one of the tests, so `harnesses[].harness` accepts `claude` and `codex` and no other name.
 
 ## Start
 
@@ -138,15 +138,15 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `time_limit` | duration | `1h` | a longer session is stopped and reported `failed`; the session is told the time ([a job](#a-job)); only a [session without tools](#a-session-without-tools) has a limit of its own in its job |
 | `grace` | duration | `10m` | time running sessions get after SIGINT |
 | `harnesses` | list | required | the coding agents of the machine |
-| `harnesses[].harness` | string | required | a [registered kind](#what-a-harness-has-to-provide): `claude`; another is refused with the list of the known ones |
+| `harnesses[].harness` | string | required | a [registered kind](#what-a-harness-has-to-provide): `claude` or `codex`; another is refused with the list of the known ones |
 | `harnesses[].accounts` | list of strings | required | exactly one: a job names none |
 | `harnesses[].command` | string | the harness name | the binary |
-| `harnesses[].args` | list of strings | none | added to every session, for example the permission mode |
+| `harnesses[].args` | list of strings | none | added to every session, for example the permission mode; of `codex` only those [it allows](#reviews-with-codex) |
 | `harnesses[].models` | list of strings | none | the models the [store may choose](#model-and-effort) for a tier; without it the store changes neither model nor effort of this harness |
 | `harnesses[].tiers` | map | none | what a tier of a job stands for, by name of the tier |
 | `harnesses[].tiers.<tier>` | section | none | one tier |
 | `harnesses[].tiers.<tier>.model` | string | none | the model, used when the job names none; a job names one when the [policy](configuration.md) of the dispatcher sets `roles.<role>.model` for its role, and the harness here has to know it |
-| `harnesses[].tiers.<tier>.effort` | string | none | passed as `--effort` and [reported](protocol.md#result) with the usage; without it nothing is passed, and the settings of the harness of the user on the machine decide, which can differ per machine and per model; with it, `--effort` in the `args` of the tier or the harness is refused |
+| `harnesses[].tiers.<tier>.effort` | string | none | passed as `--effort` (Codex: `model_reasoning_effort`) and [reported](protocol.md#result) with the usage; without it nothing is passed, and the settings of the harness of the user on the machine decide, which can differ per machine and per model; with it, `--effort` in the `args` of the tier or the harness is refused |
 | `harnesses[].tiers.<tier>.args` | list of strings | none | more arguments |
 | `session_logs` | string | `on` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer |
 | `session_logs_except` | list of strings | none | repositories, `owner/repo`, whose sessions are not sent; compared without case |
@@ -170,6 +170,40 @@ The session provides:
 - **The account limit**: whether the account is at its limit and until when, from the output, the end of the standard error and whether the process failed.
 
 The agent itself has to follow the instructions and write its result as JSON to the file in `PARTITION_RESULT`; without it the session counts as failed. A [session without tools](#a-session-without-tools) writes no file: a kind that can run one also implements `toollessAgent`, and only such a kind announces it.
+
+## Reviews with Codex
+
+[Codex CLI](https://developers.openai.com/codex/noninteractive) is a second harness, for the role `review` only. A policy gives it the role with [`flows.<name>.roles.review.harness: codex`](configuration.md); naming it for another role or under `tasks` is refused.
+
+**Setup with a subscription**, on the machine of the worker, as the user the worker runs as:
+
+1. Install Codex CLI and sign in with your ChatGPT account: `codex login`, or `codex login --device-auth` on a machine without a browser. `codex login status` says whether it is signed in. The login is stored in `$CODEX_HOME`, `~/.codex` without the variable; keep `auth.json` as secret as a password. A login in a key ring that only `config.toml` selects is not used, since that file is not read.
+2. Add the harness to `worker.yaml` and start the worker again. A job goes only to a worker that lists its harness.
+
+```yaml
+harnesses:
+  - harness: claude
+    accounts: [personal]
+    args: [--permission-mode, auto]
+  - harness: codex
+    accounts: [chatgpt]
+    tiers:
+      strong: {model: <a model of your subscription>, effort: high}
+```
+
+A review runs on the strong tier. The `model` a policy names for the role has to be one Codex knows. The events of Codex do not name the model, so without a `model` in the job or the tier the usage names it `unknown`.
+
+**What a review may do.** The worker starts `codex exec --json --sandbox workspace-write -c approval_policy="never" -c sandbox_workspace_write.network_access=true -c shell_environment_policy.ignore_default_excludes=true --ignore-user-config --ignore-rules --add-dir <temporary directory of the session>`, then the model, the effort and the `args`, and `-` for the prompt on stdin:
+
+- Its commands write only to the worktree, the temporary directories and what `--add-dir` names. The git directory of the clone is outside, so a review makes no commit and fetches nothing. A build or test that writes a cache elsewhere fails unless you add the folder with `--add-dir`.
+- They reach the network, which `gh` needs, with the same login or [token of the job](#the-token-of-the-job) as a review of Claude Code.
+- Nothing asks for an approval: what the sandbox refuses fails.
+- Your `config.toml` and the rule files of the machine and of the branch under review are not read, so none of them widens the sandbox or adds an MCP server.
+- `args` take only `--model` (`-m`) and `--add-dir`. Every other argument is refused when `worker.yaml` is loaded, since `--sandbox`, `--yolo`, `-c` or `--profile` would widen the sandbox.
+
+On Linux the sandbox needs what [Codex names for it](https://developers.openai.com/codex/security); try `codex exec --sandbox workspace-write` once.
+
+**Usage and limit.** The usage holds the tokens (cached input is counted apart from the input), the commands and the duration, and no cost and no turns: Codex names neither. A [cost limit](queue.md) counts such a session as one of unknown cost. A usage limit of the subscription marks the account of `codex` as [at its limit](#account-limits) and holds back no job of another harness. A [session without tools](#a-session-without-tools) runs with Claude Code only.
 
 ## The token of the job
 
@@ -195,7 +229,7 @@ A session takes over a named list of variables from the environment of the worke
 | certificates and proxies | `SSL_CERT_FILE`, `SSL_CERT_DIR`, `ALL_PROXY`, `all_proxy`, `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`, `NO_PROXY`, `no_proxy` |
 | user, shell, terminal and locale | `USER`, `LOGNAME`, `SHELL`, `TERM`, `TZ`, `LANG`, every `LC_` variable whose name does not contain `TOKEN`, `KEY`, `SECRET` or `PASSWORD` |
 | XDG base directories | `XDG_CACHE_HOME`, `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`, `XDG_DATA_DIRS`, `XDG_DATA_HOME`, `XDG_RUNTIME_DIR`, `XDG_STATE_HOME` |
-| the logins of `git`, `gh` and `claude` | `DBUS_SESSION_BUS_ADDRESS` (the key ring `gh` uses on Linux), `SSH_AUTH_SOCK`, `GH_HOST`, `GH_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` |
+| the logins of `git`, `gh`, `claude` and `codex` | `DBUS_SESSION_BUS_ADDRESS` (the key ring `gh` uses on Linux), `SSH_AUTH_SOCK`, `GH_HOST`, `GH_CONFIG_DIR`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` |
 
 The worker adds `PARTITION_RESULT`, `AGENT_EVENTS_DIR`, `PARTITION_TIER` and `PARTITION_SESSION_MARK`, the [session mark](#what-a-session-leaves-behind).
 
@@ -206,7 +240,7 @@ inherit: [CARGO_HOME, JAVA_HOME, DOCKER_HOST]
 ```
 
 - Variables of a toolchain that is not at its usual place, such as `CARGO_HOME`, `JAVA_HOME` or `DOCKER_HOST`, are not in the default. Name them, else a build in a session does not find the toolchain.
-- A login of `gh` or of `claude` that exists only as a variable (`GH_TOKEN`, `GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`) is held back too. A session then needs a login stored on the machine, or the name in `inherit`. The worker's own calls of `git` and `gh` keep the whole environment, so the clone works and only the session fails. A job with [a token](#the-token-of-the-job) needs none of these logins of `gh`.
+- A login of `gh`, `claude` or `codex` that exists only as a variable (`GH_TOKEN`, `GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_API_KEY`) is held back too. A session then needs a login stored on the machine, or the name in `inherit`. The worker's own calls of `git` and `gh` keep the whole environment, so the clone works and only the session fails. A job with [a token](#the-token-of-the-job) needs none of these logins of `gh`.
 - A list may not name `PARTITION_DATABASE_URL` or `PARTITION_SERVICE`: no session gets them. An entry is the name of a variable, without a value or a pattern.
 - `inherit: all` hands a session the whole environment except those two, as before this key, and the worker warns at its start. It is kept for one release.
 
@@ -237,7 +271,7 @@ harnesses:
       standard: {model: sonnet, effort: medium}
 ```
 
-- A model must be in `models`, and an effort one the harness knows: `low`, `medium`, `high`, `xhigh` or `max` for `claude`.
+- A model must be in `models`, and an effort one the harness knows: `low`, `medium`, `high`, `xhigh` or `max` for `claude` and for `codex`.
 - A value is refused too when the `args` of the harness or of the tier already name `--model` or `--effort`, or when `worker.yaml` has no such harness or no `models` for it. The value before stays, and the reason is reported under the key `tiers`, at most 16 of them.
 - A tier the file does not name can be set.
 - A model the job names still wins over that of the tier.
@@ -295,8 +329,8 @@ Two workers on one machine need `repositories` folders of their own, also with p
 ## A job
 
 1. **Worktree.** The clone at `repositories` is made with `gh repo clone` when missing, then fetched. The worktree is `<clone>/<worktree_dir>/partition-<job>-<lease>`: detached at `ref` when it is a commit; on the branch `ref` when `origin` has it; else on a new branch `ref` from `origin/<base>`. The local branch is reset to that state; commits on it that no remote has get a [kept branch](#kept-branches) first. The job fails when a session that still runs, or a worktree partition did not make, has the branch.
-2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the [variables it inherits](#environment-of-a-session) from the environment of the worker, and `PARTITION_RESULT`, `PARTITION_TIER`, `AGENT_EVENTS_DIR` and `PARTITION_SESSION_MARK` ([what that opens](security.md#session)), and the [git variables](#what-a-session-runs-of-the-clone) under which git runs nothing the clone names. An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` in force then. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
-3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. To a result that succeeded in the shape `commits` or `pull_request` the worker adds the [files that conflicted](protocol.md#files-that-conflicted) in the merges of the session, which it asks git (2.38 or newer; an older one names none). With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
+2. **Session.** `claude -p --output-format stream-json --verbose`, or [`codex exec`](#reviews-with-codex), runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the [variables it inherits](#environment-of-a-session) from the environment of the worker, and `PARTITION_RESULT`, `PARTITION_TIER`, `AGENT_EVENTS_DIR` and `PARTITION_SESSION_MARK` ([what that opens](security.md#session)), and the [git variables](#what-a-session-runs-of-the-clone) under which git runs nothing the clone names. An appended system prompt (with Codex, which has no flag for one, the end of the prompt) tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` in force then. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
+3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. To a result that succeeded in the shape `commits` or `pull_request` the worker adds the [files that conflicted](protocol.md#files-that-conflicted) in the merges of the session, which it asks git (2.38 or newer; an older one names none). With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output (Codex names [tokens only](#reviews-with-codex)) ([protocol.md](protocol.md#result)).
 4. **Cleanup.** What the session [left behind](#what-a-session-leaves-behind) is removed: its processes when it ends, its containers after the result. Then the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository, at the paths in force then.
 
 ### What a session leaves behind
