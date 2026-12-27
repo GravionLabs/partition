@@ -75,6 +75,16 @@
     {"package": "deploy", "runs": "cmd/partition", "checks": true, "why": "its tests run the binary in an image and a demo, with containers and a browser"},
     {"package": "scripts", "runs": "cmd/partition", "checks": true, "why": "its tests build the binary and try it as a candidate, with containers"}
   ],
+  "after_merge": [
+    {"package": "deploy", "why": "its tests build images and start containers, 9 minutes for nearly every change", "needs": [
+      {"paths": ["internal/store/migrations/"], "why": "the dispatcher of the image migrates the database of its stack"},
+      {"paths": ["cmd/partition/main.go", "cmd/partition/dispatch.go", "cmd/partition/dispatchflags.go", "cmd/partition/dispatchparts.go", "cmd/partition/dispatchserve.go"], "why": "the flags and the start of dispatch, which the Compose files name"},
+      {"paths": ["cmd/partition/worker.go"], "why": "the flags and the start of worker, which the units name"},
+      {"paths": ["scripts/turn/"], "why": "screenshots.sh takes its turn with it"}]},
+    {"package": "scripts", "why": "its tests build the binary and try it as a candidate, with containers", "needs": [
+      {"paths": ["internal/store/migrations/"], "why": "try-candidate.sh migrates a database of the last release"},
+      {"paths": ["cmd/partition/main.go", "cmd/partition/dispatch.go", "cmd/partition/dispatchflags.go", "cmd/partition/dispatchparts.go", "cmd/partition/dispatchserve.go", "cmd/partition/worker.go"], "why": "the flags and the start of dispatch and worker, which try-candidate.sh starts"}]}
+  ],
   "not_in_app": ["**/*.spec.ts", "web/src/testing/"],
   "apps": [
     {"package": "cmd/partition", "run": [

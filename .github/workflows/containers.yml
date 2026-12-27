@@ -1,0 +1,38 @@
+# Runs the part containers of the gate when a person asks for it on a pull request with the label build:containers
+# (docs/gate.md, "The containers of a pull request"). ci.yml leaves that part to the run after the merge unless the
+# change is about what the containers are made of. It runs once, for the head the pull request has then; a later push
+# does not repeat it, setting the label again does.
+# It is no part of ci.yml: there every label would start a run, cancel the one that runs, and leave a skipped check
+# verify in place of a red one. Here another label skips the one job, which takes no runner.
+name: Containers
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  # With the label: another one is in a group of its own. With the head: a canceled check of it would count as failed.
+  group: containers-${{ github.ref }}-${{ github.event.pull_request.head.sha }}-${{ github.event.label.name }}
+  cancel-in-progress: false
+
+jobs:
+  requested-containers:
+    if: github.event.label.name == 'build:containers'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          package-manager-cache: false
+      - name: Gate
+        run: scripts/verify.sh --part containers

@@ -88,7 +88,8 @@ func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 		return map[string]string{
 			"scripts/select/main.go":     name,
 			"scripts/changed-paths.json": name,
-			"scripts/verify.sh": "#!/bin/sh\n[ \"$1 $3 $4\" = \"--parts --changed $BASE\" ] || exit 2\n" +
+			"scripts/verify.sh": "#!/bin/sh\ncase \"$EVENT\" in\npull_request) [ \"$1 $3 $4 $5\" = \"--parts --changed --pull $BASE\" ] ;;\n" +
+				"*) [ \"$1 $3 $4 $5\" = \"--parts --changed $BASE \" ] ;;\nesac || exit 2\n" +
 				"cat \"$PARTITION_GATE_SELECTOR/select/main.go\" >\"$2\"\nprintf '%s\\n' \"$SAYS\"\nexit \"$STATUS\"\n",
 		}
 	}
@@ -115,9 +116,11 @@ func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 		"no rest":                   {with, "flow", "0", all, ""},
 		"another answer":            {with, "verify: * rest", "0", all, ""},
 	} {
-		parts, plan, out := selectParts(t, dir, "BASE="+c.base, "SAYS="+c.says, "STATUS="+c.status)
-		if parts != c.parts || plan != c.plan {
-			t.Errorf("%s: the parts %s with the plan %q, want %s with %q: %s", name, parts, plan, c.parts, c.plan, out)
+		for _, event := range []string{"pull_request", "push"} {
+			parts, plan, out := selectParts(t, dir, "BASE="+c.base, "SAYS="+c.says, "STATUS="+c.status, "EVENT="+event)
+			if parts != c.parts || plan != c.plan {
+				t.Errorf("%s, %s: the parts %s with the plan %q, want %s with %q: %s", name, event, parts, plan, c.parts, c.plan, out)
+			}
 		}
 	}
 }
@@ -171,6 +174,51 @@ func TestThePartsComeFromTheSelection(t *testing.T) {
 	}
 	if step := from.Steps[last]; step.ID != "select" || step.Shell != "bash" {
 		t.Errorf("without shell bash a failed git archive is not seen: id %q, shell %q", step.ID, step.Shell)
+	} else if step.Env["EVENT"] != "${{ github.event_name }}" {
+		t.Errorf("a pull request is not told from a push: %q", step.Env["EVENT"])
+	}
+}
+
+// Only the label build:containers runs the containers of a pull request, beside ci.yml: another label starts no
+// job, cancels nothing and leaves no skipped check in place of a required one.
+func TestOnlyItsLabelRequestsTheContainers(t *testing.T) {
+	t.Parallel()
+	read := func(name string) (w struct {
+		On struct {
+			Pull struct{ Types []string } `yaml:"pull_request"`
+		}
+		Concurrency struct {
+			Group  string
+			Cancel any `yaml:"cancel-in-progress"`
+		}
+	}) {
+		if err := yaml.Unmarshal([]byte(file(t, ".github/workflows/"+name)), &w); err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	w := read("containers.yml")
+	if !slices.Equal(w.On.Pull.Types, []string{"labeled"}) {
+		t.Errorf("it starts for %q", w.On.Pull.Types)
+	}
+	if w.Concurrency.Cancel != false || !strings.Contains(w.Concurrency.Group, "${{ github.event.label.name }}") {
+		t.Errorf("another label cancels a run: %+v", w.Concurrency)
+	}
+	ci := workflow(t, "ci.yml")
+	for name, j := range workflow(t, "containers.yml") {
+		if j.If != "github.event.label.name == 'build:containers'" {
+			t.Errorf("the job %s runs if %q", name, j.If)
+		}
+		if _, ok := ci[name]; ok {
+			t.Errorf("the job %s has the name of one of ci.yml: skipped, it would hide that check", name)
+		}
+		if run := j.Steps[len(j.Steps)-1].Run; run != "scripts/verify.sh --part containers" {
+			t.Errorf("the job %s runs %q", name, run)
+		}
+	}
+	// Without types it is opened, synchronize and reopened: no label.
+	if types := read("ci.yml").On.Pull.Types; len(types) != 0 {
+		t.Errorf("ci.yml starts for %q", types)
 	}
 }
 
