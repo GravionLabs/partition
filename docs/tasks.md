@@ -133,6 +133,6 @@ How the product is built and started belongs to its repository: the session read
 What it writes:
 
 - per fault one issue with the label `bug` and neither a ready mark nor the accept label, with the steps, what was expected, what happened, the commit and, when it is known, [`Caused by: #<item>`](items.md#name-the-cause-of-a-bug); a fault that has an open issue gets a comment there;
-- the summary of its `job.result`: for each item and for the main path works, does not work or could not be tried, and why.
+- in its `job.result`, for each criterion of each item and for the main path, [works, does not work or could not be tried](protocol.md#what-an-acceptance-tried), and why; the summary says in at most three sentences what came out. `partition task show` prints both.
 
 It changes no code, pushes nothing and sets no other label. What it started is stopped with it, as for every session. As with every kind, the same `--cause` starts one task, and without one an unfinished `acceptance` task of the repository is returned: its items are those it was started with.

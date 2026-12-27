@@ -34,4 +34,12 @@ Bug issues and comments on open ones, as above, and nothing else. Change no trac
 
 Stop everything you started before you end: processes, containers, browsers. Stop nothing you did not start.
 
-The "summary" of the result file has one line per item and one for the main path, with works, does not work or could not be tried, the reason, and the number of the issue you wrote for a fault. "commit" is the commit you tried. The verdict is "approve" with no findings when you saw no fault, else "changes" with one finding per fault that names its issue.
+The result file has one entry per point you tried, in the fields "items" and "main_path". Add them also when the shape you were given elsewhere does not name them:
+
+`"items": [{"item": <number of the item>, "criteria": [{"criterion": <number>, "result": "works", "fails" or "untried", "done": "<what was done>"}]}], "main_path": {"result": "works", "fails" or "untried", "done": "<what was done>"}`
+
+- "criterion" counts the acceptance criteria of the issue from 1, in their order. An issue without criteria has one: what it asks for.
+- "result" is `works` for works, `fails` for does not work and `untried` for could not be tried.
+- "done" says in at most 2000 characters what you did, or why it could not be tried, and names the issue you wrote or commented on for a fault.
+
+The "summary" says in at most three sentences what came out; the points are not listed there. "commit" is the commit you tried. The verdict is "approve" with no findings when you saw no fault, else "changes" with one finding per fault that names its issue.

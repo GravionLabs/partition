@@ -298,6 +298,8 @@ pushdetached)
   echo '{"verdict":"approve","commit":"'"$(git rev-parse HEAD)"'","findings":[]}' > "$PARTITION_RESULT" ;;
 evidence)
   echo '{"verdict":"approve","commit":"'"$(git rev-parse HEAD)"'","findings":[],"evidence":[{"criterion":"1","met":true,"test":"TestA"}],"summary":"Fine."}' > "$PARTITION_RESULT" ;;
+longsummary)
+  echo '{"verdict":"approve","commit":"'"$(git rev-parse HEAD)"'","findings":[],"notes":[{"text":"Rename it."}],"summary":"One. Two. Three. Four."}' > "$PARTITION_RESULT" ;;
 badevidence)
   echo '{"verdict":"approve","commit":"'"$(git rev-parse HEAD)"'","findings":[],"evidence":"all met"}' > "$PARTITION_RESULT" ;;
 usage) usage_messages; usage_result 0.5; result ;;
