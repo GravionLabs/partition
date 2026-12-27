@@ -134,16 +134,17 @@ func TestTheGuideListsTheSectionsOfStatus(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	state := protocol.ReadState{
-		ReadAt:          now,
-		Pauses:          []protocol.ReadPause{{Since: now, By: "alice"}},
-		CostLimit:       &protocol.ReadCostLimit{Day: "2026-12-24", TimeZone: "UTC", LimitUSD: 1},
-		Releases:        []protocol.ReadRelease{{Repo: "o/r", Number: 1, Open: true}},
-		BlockedIssues:   []protocol.ReadBlockedIssue{},
-		UnreadRepos:     []string{"o/r"},
-		UnreadableRepos: []protocol.ReadUnreadableRepo{{Repo: "o/r"}},
-		Tasks:           []protocol.ReadTask{{Repo: "o/r", Number: 1}},
-		Idle:            &protocol.ReadIdle{Since: now},
-		Trains:          []protocol.ReadTrain{{Repo: "o/r", Base: "main", State: protocol.TrainWaiting, Pulls: []int{1}}},
+		ReadAt:            now,
+		RefusedBreakdowns: []protocol.ReadRefusedBreakdown{{Repo: "o/r", Number: 2}},
+		Pauses:            []protocol.ReadPause{{Since: now, By: "alice"}},
+		CostLimit:         &protocol.ReadCostLimit{Day: "2026-12-24", TimeZone: "UTC", LimitUSD: 1},
+		Releases:          []protocol.ReadRelease{{Repo: "o/r", Number: 1, Open: true}},
+		BlockedIssues:     []protocol.ReadBlockedIssue{},
+		UnreadRepos:       []string{"o/r"},
+		UnreadableRepos:   []protocol.ReadUnreadableRepo{{Repo: "o/r"}},
+		Tasks:             []protocol.ReadTask{{Repo: "o/r", Number: 1}},
+		Idle:              &protocol.ReadIdle{Since: now},
+		Trains:            []protocol.ReadTrain{{Repo: "o/r", Base: "main", State: protocol.TrainWaiting, Pulls: []int{1}}},
 	}
 	var out bytes.Buffer
 	if err := printStatus(&out, state); err != nil {

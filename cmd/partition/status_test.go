@@ -356,6 +356,27 @@ func TestPrintStatusNamesBlockedIssuesAndUnreadRepositories(t *testing.T) {
 	}
 }
 
+func TestPrintStatusNamesTheIssuesWhoseBreakdownLabelStartsNothing(t *testing.T) {
+	state := protocol.ReadState{RefusedBreakdowns: []protocol.ReadRefusedBreakdown{
+		{Repo: "o/r", Number: 6, Reason: "the issue is not a Feature"}, {Repo: "o/other", Number: 1, Reason: "x"},
+	}}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, out.String(), "Breakdown label starts nothing (2)", "o/r#6", "the issue is not a Feature", "o/other#1")
+	if one := onlyRepo(state, "O/R"); len(one.RefusedBreakdowns) != 1 || one.RefusedBreakdowns[0].Number != 6 {
+		t.Errorf("only o/r: %+v", one.RefusedBreakdowns)
+	}
+	out.Reset()
+	if err := printStatus(&out, protocol.ReadState{}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "Breakdown label") {
+		t.Errorf("status:\n%s", out.String())
+	}
+}
+
 func TestPrintStatusNamesOpenReleases(t *testing.T) {
 	state := protocol.ReadState{Releases: []protocol.ReadRelease{
 		{Repo: "o/r", Number: 2, Step: "testing", Open: true, Waiting: "a person\x1b[31m", NeedsPerson: true},

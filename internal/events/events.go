@@ -82,6 +82,33 @@ func PlanKey(repo string, issue int, textSHA256 string, labelEvent, after int64)
 	return key
 }
 
+// BreakdownRequested is an event of a repository, not of an item: an open
+// Feature has the breakdown label of its repository. The dispatcher starts a
+// task for it.
+const BreakdownRequested = "breakdown.requested"
+
+// Breakdown is the payload of BreakdownRequested.
+type Breakdown struct {
+	Repo  string `json:"repo"`
+	Issue int    `json:"issue"`
+	// Label is the breakdown label as configured.
+	Label string `json:"label"`
+	// LabelEvent is the id of the latest event that set the label: one such
+	// event is one request.
+	LabelEvent int64 `json:"label_event"`
+}
+
+// BreakdownKey is the key of BreakdownRequested. after is the position of the
+// request of the issue before it, 0 for the first: GitHub names no event for a
+// renamed label, whose id is then 0.
+func BreakdownKey(repo string, issue int, labelEvent, after int64) string {
+	key := subject(repo, issue) + BreakdownRequested + "/" + strconv.FormatInt(labelEvent, 10)
+	if labelEvent == 0 && after != 0 {
+		key += "/" + strconv.FormatInt(after, 10)
+	}
+	return key
+}
+
 // ItemReverted is the event of a merge that was taken back. The command of a
 // person or the reactor writes it, with the source of the dispatcher; the item
 // starts anew with its next acceptance.

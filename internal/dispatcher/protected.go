@@ -19,7 +19,21 @@ import (
 const ownRepo = "GravionLabs/partition"
 
 // openPaths names in the text of a proposal what protectedPath leaves open.
-const openPaths = "`docs/`, `site/src/content/`, `GLOSSARY.md` and most of `web/src/`"
+const openPaths = "`docs/`, `site/src/content/`, `site/tests/`, `site/public/`, `GLOSSARY.md`, most of `web/src/` and the lists of `scripts/filesize/`"
+
+// openedPaths are open beside those of protectedPath: the lists of long files
+// and functions, which nearly every change of the code touches, and what of the
+// site neither builds it nor names a dependency. A new file in scripts/filesize/
+// is protected.
+var openedPaths = []string{
+	"scripts/filesize/filesize_test.go", "scripts/filesize/function_test.go",
+	"site/.gitignore", "site/public", "site/tests",
+}
+
+// isTest reports whether a path is a test file.
+func isTest(name string) bool {
+	return strings.HasSuffix(name, ".spec.ts") || strings.HasSuffix(name, "_test.go")
+}
 
 // closedInWeb are the paths of web/src/ that stay protected: the sign-in, the
 // calls to the dispatcher, what starts the app and what its tests stand on.
@@ -63,7 +77,7 @@ func covered(touches []string, name string) bool {
 func protectedFiles(files, gone, touches []string, own bool, listed []string) []string {
 	var found []string
 	for _, f := range files {
-		builtin := own && (protectedPath(f) || strings.HasSuffix(f, ".spec.ts") && slices.Contains(gone, f)) && (neverMerged(f) || !covered(touches, f))
+		builtin := own && (protectedPath(f) || isTest(f) && slices.Contains(gone, f)) && (neverMerged(f) || !covered(touches, f))
 		if (builtin || covered(listed, f) && !covered(touches, f)) && !slices.Contains(found, f) {
 			found = append(found, f)
 		}
@@ -99,6 +113,8 @@ func protectedChanges(number int, files []string, own bool) string {
 func protectedPath(name string) bool {
 	clean := path.Clean(name)
 	switch {
+	case covered(openedPaths, clean):
+		return false
 	case strings.HasSuffix(clean, "_test.go"):
 		return true
 	case strings.HasPrefix(clean, "site/src/content/") || clean == "site/src/content":

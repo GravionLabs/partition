@@ -84,6 +84,23 @@ import { inherited } from './repository-texts';
         </hx-field>
       }
       <app-repository-switch [form]="form()" name="breakdown_issues" />
+      @if (form().draft().breakdown_issues) {
+        <hx-field
+          label="Breakdown label"
+          [inherited]="defaults().breakdownLabel"
+          [error]="form().errors()['breakdown_label']"
+        >
+          <input
+            hx-input
+            name="breakdown_label"
+            autocomplete="off"
+            [ngModel]="form().draft().breakdownLabel"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['breakdown_label']"
+            (ngModelChange)="form().edit({ breakdownLabel: $event })"
+          />
+        </hx-field>
+      }
       <app-repository-switch [form]="form()" name="refine_issues" />
       @if (form().draft().refine_issues) {
         <hx-field
@@ -184,6 +201,7 @@ export class RepositoryAutomation {
   protected readonly defaults = computed(() => ({
     revertAfter: inherited(60),
     planLabel: inherited(inForce('partition:plan', this.value().old_labels_ended)),
+    breakdownLabel: inherited('partition:breakdown'),
     refineLabel: inherited('partition:refine'),
     limit: inherited(10),
     at: inherited('none'),
