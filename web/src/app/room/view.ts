@@ -468,7 +468,6 @@ export function board(state: ReadState, repo: string, flows: ReadFlows | null = 
       continue;
     }
     if (!isOpen(i)) {
-      // A handover of a replay run is neither closed nor taken back.
       if (i.inactive !== 'replay_run') inactive++;
       continue;
     }

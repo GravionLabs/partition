@@ -14,7 +14,8 @@ import (
 )
 
 // cleanReplays cleans up every ended run that has something left open. A pause
-// holds it back. A failed try is recorded with the run and made again.
+// holds it back. A failed write is recorded with the run and made again; it is
+// logged and does not count against the reaction loop, as it may last.
 func (r *Reactor) cleanReplays(ctx context.Context) error {
 	if r.replays == nil {
 		return nil
@@ -68,7 +69,10 @@ func (r *Reactor) cleanReplay(ctx context.Context, run store.ReplayRun) error {
 	if failed != nil {
 		reason = failed.Error()
 	}
-	return errors.Join(failed, r.store.SetReplayCleanup(ctx, run.Name, reason))
+	if failed != nil {
+		r.log.Warn("the clean-up of a replay run failed and is repeated", "run", run.Name, "error", failed)
+	}
+	return r.store.SetReplayCleanup(ctx, run.Name, reason)
 }
 
 // cleanReplayItem closes the pull requests and the issue of an item and deletes

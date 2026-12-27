@@ -103,9 +103,7 @@ func TestAFailedCleanUpOfAReplayRunIsRecordedAndRepeated(t *testing.T) {
 		t.Fatal(err)
 	}
 	host.failClose = errors.New("GitHub is away")
-	if err := e.reactor.ProcessAll(e.ctx); err == nil {
-		t.Fatal("the failure is not reported")
-	}
+	e.react()
 	if runs := e.uncleaned(); len(runs) != 1 || !strings.Contains(runs[0].CleanupError, "GitHub is away") {
 		t.Fatalf("runs %+v", runs)
 	}

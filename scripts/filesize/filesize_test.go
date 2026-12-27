@@ -43,7 +43,7 @@ var goFiles = kind{
 		"internal/protocol/read.go":       1466,
 		"internal/report/report.go":       885,
 		"internal/store/jobs.go":          856,
-		"internal/store/read.go":          1030,
+		"internal/store/read.go":          1013,
 	},
 }
 
