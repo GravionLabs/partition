@@ -1,5 +1,5 @@
-// Package filesize_test keeps the Go files of the repository from growing into
-// files that hold everything.
+// Package filesize_test keeps the Go files and functions of the repository from
+// growing into ones that hold everything.
 package filesize_test
 
 import (
@@ -57,8 +57,10 @@ func faults(files, listed map[string]int) []string {
 	return out
 }
 
-func TestGoFilesHaveAtMostTheLimitOfLines(t *testing.T) {
-	t.Parallel()
+// sources are the Go files of the repository that are no test, by their path
+// from its root.
+func sources(t *testing.T) map[string][]byte {
+	t.Helper()
 	const root = "../.."
 	// Also a new file that is not added yet, but none git ignores.
 	cmd := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.go")
@@ -67,7 +69,7 @@ func TestGoFilesHaveAtMostTheLimitOfLines(t *testing.T) {
 	if err != nil {
 		t.Fatalf("git ls-files: %v", err)
 	}
-	files := map[string]int{}
+	files := map[string][]byte{}
 	for name := range strings.SplitSeq(strings.TrimRight(string(names), "\x00"), "\x00") {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
@@ -79,10 +81,19 @@ func TestGoFilesHaveAtMostTheLimitOfLines(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		files[name] = bytes.Count(data, []byte("\n"))
+		files[name] = data
 	}
 	if len(files) == 0 {
 		t.Fatal("git names no Go file")
+	}
+	return files
+}
+
+func TestGoFilesHaveAtMostTheLimitOfLines(t *testing.T) {
+	t.Parallel()
+	files := map[string]int{}
+	for name, data := range sources(t) {
+		files[name] = bytes.Count(data, []byte("\n"))
 	}
 	for _, fault := range faults(files, longer) {
 		t.Errorf("%s (scripts/filesize/filesize_test.go)", fault)
