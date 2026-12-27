@@ -386,6 +386,7 @@ const elsewhere = [
   ...['release.merge_answered', 'release.release_run_requested', 'release.release_run_read'],
   ...['release.sync_stopped', 'release.sync_commented', 'release.sync_checked'],
   ...['task.requested', 'task.dropped', 'task.dismissed', 'onboard.checked'],
+  ...['task.triaged'],
   // What the reactions of a repository record.
   ...['proposal.written', 'proposal.skipped', 'proposal.state', 'report.accepted'],
   ...['proposal.measured'],

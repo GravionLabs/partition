@@ -75,6 +75,8 @@ const (
 	// ResultBreakdown is the issues a breakdown proposes (see Breakdown); its
 	// check has the shape ResultVerdict.
 	ResultBreakdown = "breakdown"
+	// ResultTriage is the Triage of an issue.
+	ResultTriage = "triage"
 	// ResultRefinement is the result of a refine task (see Refinement).
 	ResultRefinement = "refinement"
 	// ResultRefineAnswers is the result of the task that works the answers of

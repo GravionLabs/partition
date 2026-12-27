@@ -28,6 +28,10 @@ type TaskLimits struct {
 	Budget      *int     `json:"budget,omitempty"`
 	RunCostUSD  *float64 `json:"run_cost_usd,omitempty"`
 	WeekCostUSD *float64 `json:"week_cost_usd,omitempty"`
+	// MaxCostUSD and TimeLimitSeconds are the limits of a session without
+	// tools; only the kind triage has them.
+	MaxCostUSD       *float64 `json:"max_cost_usd,omitempty"`
+	TimeLimitSeconds *int     `json:"time_limit_seconds,omitempty"`
 }
 
 // BackupTimes is the value of SettingBackup: the keys of backup that are in the

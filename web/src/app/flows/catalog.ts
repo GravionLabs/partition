@@ -61,6 +61,10 @@ export const catalog: Record<string, { group: FlowGroup; purpose: string }> = {
     group: 'tasks',
     purpose: 'Proposes the issues of a Feature and checks them with a second session.',
   },
+  triage: {
+    group: 'tasks',
+    purpose: 'Sorts a new issue of an outside author into fixed fields, without tools.',
+  },
   candidate: {
     group: 'tasks',
     purpose: 'Tries the candidate of a release and reports for each criterion what works.',

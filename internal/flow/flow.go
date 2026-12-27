@@ -219,6 +219,9 @@ type Policy struct {
 	// Release is the section release of the repository; only the flow of a
 	// release has it.
 	Release *ReleaseSettings `json:"release,omitempty"`
+	// NoTools are the limits of the sessions without tools of a flow that asks
+	// for them; only the policy of a task of the kind triage has them.
+	NoTools *protocol.NoTools `json:"no_tools,omitempty"`
 }
 
 // RoleOverride is what a policy sets for the sessions of one role; an empty
@@ -523,7 +526,7 @@ func Builtin() *Registry {
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
 		ProjectReview{}, Breakdown{}, Release{}, ReleaseV2{},
-		Task{Kind: KindReleaseCheck}, Task{Kind: KindOnboard})
+		Task{Kind: KindReleaseCheck}, Task{Kind: KindOnboard}, Triage{})
 	if err != nil {
 		panic(err)
 	}

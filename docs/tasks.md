@@ -19,6 +19,31 @@ The running dispatcher goes on with it, and a worker of the repository's user ta
 
 The dispatcher also starts three kinds by itself, on a rhythm a person set per repository with `partition settings repo set`, within the limits of the kind and of the [day](queue.md#daily-cost-limit) and not while [paused](queue.md#pause): a [project review](configuration.md#rhythm-of-project-reviews) every few weeks, and an [observation and a `learn` task](configuration.md#rhythms-of-observe-and-learn) every few days or weeks. `partition settings repo show` says when each is due and why none starts. The guide [Refinement and project reviews](refinement.md) explains how to have issues refined and a project reviewed.
 
+### Triage an issue
+
+```sh
+partition task triage alice acme/website#57
+```
+
+A [`triage`](flow.md#tasks) sorts one open issue into fixed fields: what it looks like, likely duplicates, what a delivery would miss and whether it may report a security flaw ([ADR 0021](adr/0021-triage-of-outside-issues-signals-and-dependency-updates.md)). It is meant for an issue of somebody without write access, and a person starts it: nothing triages by itself. The command reads the issue with your `gh` login (or `GH_TOKEN`); `alice` needs the [grant](running.md#3-the-user-the-repository-and-the-tokens) of the repository, and the session goes to their workers. The repository has to be in the store and switched on.
+
+The session is [one without tools](worker.md#a-session-without-tools): it sees the title cut to 200 characters, the body cut to 8,000 and number and title of at most 100 other issues of the repository, open ones and those closed last, all marked as data, and no comment. So a worker needs Claude Code and a version that runs such a session and knows the result shape `triage`: [update the workers](running.md#with-partition-update) first. A task waits while no worker of the user can.
+
+| Field | Values |
+| :-- | :-- |
+| `kind` | `bug`, `feature`, `question`, `documentation` or `unclear` |
+| `duplicates` | at most 3 numbers of those it was given; another number is dropped |
+| `missing` | of `steps to reproduce`, `expected behavior`, `actual behavior`, `version`, `environment`, `desired behavior`, `acceptance criteria` |
+| `security` | whether the text may report a security flaw |
+
+Any other value is refused and the task fails. For now the fields are only in the log, as [`task.triaged`](events.md#tasks): nothing is written to GitHub.
+
+**An issue gets one session, ever.** A second call is refused and says when the first one was. A failed, cancelled or lost session is not run again, also when its worker was stopped or its account was at its limit. The task has the lowest priority; the [pause](queue.md#pause) and the [daily cost limit](queue.md#daily-cost-limit) hold. The session may spend at most 0.25 USD and run at most 5 minutes on the tier `standard`; an admin changes [these limits](configuration.md#tasks), and should set the tier to the cheapest one the workers have:
+
+```sh
+partition settings task triage --tier light --max-cost-usd 0.1 --time-limit-seconds 120 --by alice
+```
+
 ### Onboard a repository
 
 ```sh

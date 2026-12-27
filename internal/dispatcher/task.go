@@ -41,6 +41,12 @@ type TaskRequest struct {
 	Limit int
 	// Lines is flow.TaskRequest.Lines; only flow.KindOnboard has it.
 	Lines []string
+	// User is who asks, whose workers take the session, Issue the number of
+	// the issue and Offered flow.TaskRequest.Offered; only flow.KindTriage has
+	// them.
+	User    string
+	Issue   int
+	Offered []int
 	// AllowCost starts a task past its cost limits, and Now is the clock of
 	// those limits and, of flow.KindObserve, of the day; nil is time.Now. Only
 	// the kinds flow.KindObserve, flow.KindLearn, flow.KindProjectReview,
@@ -88,6 +94,12 @@ func StartTask(ctx context.Context, s *store.Store, flows *flow.Registry, reques
 		now = request.Now
 	}
 	switch request.Kind {
+	case flow.KindTriage:
+		if request.User == "" || request.Issue <= 0 {
+			return store.ItemRef{}, false, errors.New("a triage needs the user who asks and the number of an issue")
+		}
+		task.Cause, task.Owner, task.Offered = TriageCause(request.Issue), request.User, request.Offered
+		task.Check = triageStart(s, request.User, request.Issue)
 	case flow.KindObserve:
 		task.Check = observeLimits(s, request.AllowCost, request.byRhythm, now())
 	case flow.KindLearn:

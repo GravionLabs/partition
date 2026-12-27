@@ -72,6 +72,14 @@ Names: command line `flows` in `partition.yaml`; protocol `flow`, and `/v1/flows
 
 _Avoid_: workflow (a file of GitHub Actions), pipeline, process
 
+### Triage
+
+A triage is the task of the kind `triage`, in which a session without tools sorts one issue into fixed fields.
+
+Names: command line `partition task triage`; protocol result shape `triage`, event `task.triaged`; labels none; web app `triage`.
+
+_Avoid_: classification, review (that is of a change)
+
 ### Main way
 
 The main way is the one chain of ways of a [flow](#flow) from its start to an end, or to `handover` where the flow has no other end, that its graph draws stronger, while the normal way is every way that is no disturbance and so also holds the branches beside the main way.

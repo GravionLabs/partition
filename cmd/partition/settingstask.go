@@ -22,7 +22,7 @@ import (
 
 const (
 	settingsTaskUsage = "partition settings task <kind> [--tier <tier>] [--budget <n>] [--run-cost-usd <usd>] " +
-		"[--week-cost-usd <usd>] [--default <key,...>] [--by <user>]"
+		"[--week-cost-usd <usd>] [--max-cost-usd <usd>] [--time-limit-seconds <n>] [--default <key,...>] [--by <user>]"
 	settingsBackupUsage = "partition settings backup [--at <HH:MM>] [--time-zone <zone>] [--warn-after <duration>] " +
 		"[--default <key,...>] [--by <user>]"
 )
@@ -131,6 +131,8 @@ func taskSettingsCommand(args []string, stdout, stderr io.Writer) int {
 	flags.Func("budget", "the sessions of a task that count, 1 to 1000", change.sets("budget", number))
 	flags.Func("run-cost-usd", "the known cost of one run past which a start needs --allow-cost", change.sets("run_cost_usd", amount))
 	flags.Func("week-cost-usd", "the same for the runs of 7 days", change.sets("week_cost_usd", amount))
+	flags.Func("max-cost-usd", "triage: the most its session may spend", change.sets("max_cost_usd", amount))
+	flags.Func("time-limit-seconds", "triage: the longest its session may run", change.sets("time_limit_seconds", number))
 	words, by, err := parseKeyChange(flags, args, config.TaskLimitKeys(), &change, stderr)
 	if err != nil {
 		return 2
@@ -154,6 +156,12 @@ func taskSettingsCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if v, ok := change.set["week_cost_usd"].(float64); ok {
 		given.WeekCostUSD = &v
+	}
+	if v, ok := change.set["max_cost_usd"].(float64); ok {
+		given.MaxCostUSD = &v
+	}
+	if v, ok := change.set["time_limit_seconds"].(int); ok {
+		given.TimeLimitSeconds = &v
 	}
 	if err := config.CheckTaskLimits(kind, given); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -237,7 +245,11 @@ func showTaskLimits(ctx context.Context, s *store.Store, kind string, stdout io.
 		defaults["run_cost_usd"] = strconv.FormatFloat(run, 'f', -1, 64)
 		defaults["week_cost_usd"] = strconv.FormatFloat(week, 'f', -1, 64)
 	}
-	return printKeys(ctx, s, protocol.TaskSetting(kind), "tasks."+clean(kind), config.TaskLimitKeys(), defaults,
+	if policy.NoTools != nil {
+		defaults["max_cost_usd"] = strconv.FormatFloat(policy.NoTools.MaxCostUSD, 'f', -1, 64)
+		defaults["time_limit_seconds"] = strconv.Itoa(policy.NoTools.TimeLimitSeconds)
+	}
+	return printKeys(ctx, s, protocol.TaskSetting(kind), "tasks."+clean(kind), config.TaskLimitKeysOf(kind), defaults,
 		func(value json.RawMessage) (map[string]string, error) {
 			l, err := config.ParseTaskLimits(value)
 			if err != nil || l == nil {

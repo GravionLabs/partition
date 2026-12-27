@@ -146,6 +146,8 @@ const labels: Record<string, string> = {
   tier: 'Tier',
   run_cost_usd: 'Cost of one task in USD',
   week_cost_usd: 'Cost of 7 days in USD',
+  max_cost_usd: 'Most a session may spend, in USD',
+  time_limit_seconds: 'Longest a session may run, in seconds',
   at: 'Time of the backup',
   time_zone: 'Time zone of that time',
   warn_after: 'Warn when the last backup is older than',

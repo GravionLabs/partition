@@ -1,0 +1,678 @@
+[
+  {
+    "name": "the session gives the fields",
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "task.requested/1",
+          "type": "task.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {
+            "kind": "triage",
+            "cause": "issue-5",
+            "input": "Issue #5.",
+            "needs": [
+              "gpu"
+            ],
+            "offered": [
+              3
+            ]
+          }
+        },
+        "decision": {
+          "step": "running",
+          "state": {
+            "job": {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            },
+            "offered": [
+              3
+            ]
+          },
+          "jobs": [
+            {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "running"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "job.result/2",
+          "type": "job.result",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "kind": "bug",
+              "duplicates": [
+                3
+              ],
+              "missing": [
+                "version"
+              ],
+              "security": false
+            }
+          }
+        },
+        "decision": {
+          "step": "done",
+          "state": {
+            "job": {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            },
+            "offered": [
+              3
+            ],
+            "result": {
+              "kind": "bug",
+              "duplicates": [
+                3
+              ],
+              "missing": [
+                "version"
+              ],
+              "security": false
+            }
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "running",
+                "to": "done"
+              }
+            },
+            {
+              "type": "task.triaged",
+              "key": "triaged",
+              "payload": {
+                "kind": "bug",
+                "duplicates": [
+                  3
+                ],
+                "missing": [
+                  "version"
+                ],
+                "security": false
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a failed session is not run again",
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "task.requested/1",
+          "type": "task.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {
+            "kind": "triage",
+            "cause": "issue-5",
+            "input": "Issue #5.",
+            "needs": [
+              "gpu"
+            ],
+            "offered": [
+              3
+            ]
+          }
+        },
+        "decision": {
+          "step": "running",
+          "state": {
+            "job": {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            },
+            "offered": [
+              3
+            ]
+          },
+          "jobs": [
+            {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "running"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "job.result/2",
+          "type": "job.result",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "outcome": "failed",
+            "summary": "no"
+          }
+        },
+        "decision": {
+          "step": "failed",
+          "state": {
+            "job": {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            },
+            "offered": [
+              3
+            ]
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "running",
+                "reason": "the session ended failed: no",
+                "to": "failed"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a lost lease ends it",
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "task.requested/1",
+          "type": "task.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {
+            "kind": "triage",
+            "cause": "issue-5",
+            "input": "Issue #5.",
+            "needs": [
+              "gpu"
+            ],
+            "offered": [
+              3
+            ]
+          }
+        },
+        "decision": {
+          "step": "running",
+          "state": {
+            "job": {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            },
+            "offered": [
+              3
+            ]
+          },
+          "jobs": [
+            {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "running"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "job.lease_lost/2",
+          "type": "job.lease_lost",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {}
+        },
+        "decision": {
+          "step": "failed",
+          "state": {
+            "job": {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            },
+            "offered": [
+              3
+            ]
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "running",
+                "reason": "the lease of the session was lost, and a triage is not run again",
+                "to": "failed"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "taken back",
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "task.requested/1",
+          "type": "task.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {
+            "kind": "triage",
+            "cause": "issue-5",
+            "input": "Issue #5.",
+            "needs": [
+              "gpu"
+            ],
+            "offered": [
+              3
+            ]
+          }
+        },
+        "decision": {
+          "step": "running",
+          "state": {
+            "job": {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            },
+            "offered": [
+              3
+            ]
+          },
+          "jobs": [
+            {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "running"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "task.dropped/2",
+          "type": "task.dropped",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {}
+        },
+        "decision": {
+          "step": "running",
+          "state": {
+            "job": {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            },
+            "dropping": true,
+            "offered": [
+              3
+            ]
+          },
+          "actions": [
+            {
+              "kind": "drop_job"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "job.dropped/3",
+          "type": "job.dropped",
+          "time": "2030-01-02T08:03:00Z",
+          "payload": {}
+        },
+        "decision": {
+          "step": "dropped",
+          "state": {
+            "job": {
+              "role": "triage",
+              "prompt": "Sort an issue of GravionLabs/sandbox as task-7. Issue #5.",
+              "ref": "agent/task-7",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "triage",
+              "required_tags": [
+                "gpu"
+              ],
+              "user": "owner",
+              "counted": true,
+              "priority": 4,
+              "no_tools": {
+                "max_cost_usd": 0.25,
+                "time_limit_seconds": 300
+              }
+            },
+            "dropping": true,
+            "offered": [
+              3
+            ]
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:03:00Z",
+                "from": "running",
+                "to": "dropped"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a request that cannot be read",
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "task.requested/1",
+          "type": "task.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {
+            "input": 7
+          }
+        },
+        "decision": {
+          "step": "failed",
+          "state": {},
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "reason": "the request of the task cannot be read",
+                "to": "failed"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

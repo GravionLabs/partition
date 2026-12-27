@@ -70,6 +70,10 @@ const (
 	// delivered: a gate script and an AGENTS.md. It merges nothing, and no
 	// flow reviews the pull request. Only a person starts it.
 	KindOnboard = "onboard"
+	// KindTriage sorts one issue of a person without write access into the
+	// fields of a protocol.Triage (ADR 0021, see Triage). Its session has no
+	// tool. It writes nothing. Only a person starts it.
+	KindTriage = "triage"
 )
 
 // The default limits of the known cost of the sessions of KindObserve, past
@@ -102,6 +106,14 @@ const MaxRuleProposals = 5
 const (
 	DefaultBreakdownRunCostUSD  = DefaultProjectReviewRunCostUSD
 	DefaultBreakdownWeekCostUSD = DefaultProjectReviewWeekCostUSD
+)
+
+// The limits of the session of KindTriage, and the most a setting may name.
+const (
+	DefaultTriageCostUSD = 0.25
+	DefaultTriageSeconds = 5 * 60
+	MaxTriageCostUSD     = 1000
+	MaxTriageSeconds     = 24 * 60 * 60
 )
 
 // DefaultProjectReviewBudget is the budget of KindProjectReview: its two
@@ -164,6 +176,9 @@ type TaskRequest struct {
 	// Lines is, of KindOnboard, the lines of the repository check that the
 	// pull request has to name.
 	Lines []string `json:"lines,omitempty"`
+	// Offered is, of KindTriage, the numbers of the issues the input names,
+	// the only ones its result may give as duplicates.
+	Offered []int `json:"offered,omitempty"`
 }
 
 // Dismissed is the payload of EventTaskDismissed.
@@ -499,6 +514,12 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 	p.Budget = DefaultTaskBudget
 	if kind == KindProjectReview || kind == KindBreakdown {
 		p.Budget = DefaultProjectReviewBudget
+	}
+	// A triage has one session, ever, and keeps the tier of a session: the
+	// cheapest of the two a policy names.
+	if kind == KindTriage {
+		p.Budget = 1
+		p.NoTools = &protocol.NoTools{MaxCostUSD: DefaultTriageCostUSD, TimeLimitSeconds: DefaultTriageSeconds}
 	}
 	// Judging a cause takes the strong tier, as a repair does, a plan replaces
 	// planning by hand, an observation judges the system it is part of,

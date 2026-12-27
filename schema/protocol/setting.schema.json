@@ -142,7 +142,9 @@
         "tier": { "$ref": "#/$defs/string" },
         "budget": { "$ref": "#/$defs/count" },
         "run_cost_usd": { "type": "number", "exclusiveMinimum": 0 },
-        "week_cost_usd": { "type": "number", "exclusiveMinimum": 0 }
+        "week_cost_usd": { "type": "number", "exclusiveMinimum": 0 },
+        "max_cost_usd": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+        "time_limit_seconds": { "type": "integer", "minimum": 1, "maximum": 86400 }
       },
       "additionalProperties": false
     },

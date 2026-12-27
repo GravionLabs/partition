@@ -57,6 +57,16 @@
         "release_check": { "$ref": "common.schema.json#/$defs/name", "description": "the file with the instructions of the check after a release" }
       }
     },
+    "no_tools": {
+      "type": "object",
+      "description": "the limits of a session without tools, of a triage",
+      "required": ["max_cost_usd", "time_limit_seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "max_cost_usd": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+        "time_limit_seconds": { "type": "integer", "minimum": 1, "maximum": 86400 }
+      }
+    },
     "prompts": {
       "type": "object",
       "description": "the prompt text per role",

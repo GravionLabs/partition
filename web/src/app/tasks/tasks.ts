@@ -24,6 +24,8 @@ export const kindSentences: Record<string, string> = {
   "refine-answers":
     "Works the answers of a person into the texts of a refine run.",
   "release-check": "Checks what a release published, point by point.",
+  triage:
+    "Sorts an issue of an outside author into fixed fields, without tools.",
   sync: "Resolves the conflict of a release pull request in a pull request of its own.",
 };
 

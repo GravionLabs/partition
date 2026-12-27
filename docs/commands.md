@@ -85,6 +85,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition release stop` | end the running release as stopped | [releases](releases.md#releases) |
 | `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](releases.md#withdraw-a-release) |
 | `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project, `breakdown` proposes the issues of a Feature, `onboard` opens a pull request with what a repository lacks | [start a task](tasks.md#start-a-task), [learn from findings](tasks.md#learn-from-findings), [review a project](tasks.md#review-a-project), [refine an issue](tasks.md#refine-an-issue), [onboard a repository](tasks.md#onboard-a-repository) |
+| `partition task triage` | have a session without tools sort one open issue into fixed fields, once per issue | [triage an issue](tasks.md#triage-an-issue) |
 | `partition task show` | print the report of an ended task | [observe a period](tasks.md#observe-a-period), [review a project](tasks.md#review-a-project) |
 | `partition task dismiss` | dismiss a failed task, so that it no longer waits for a person | [failed tasks](flow.md#failed-tasks) |
 | `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](tasks.md#refine-several-issues) |
@@ -297,6 +298,8 @@ Without a flag that changes something it prints every key of the kind with its v
 | `--budget <n>` | the sessions of a task that count, 1 to 1000 |
 | `--run-cost-usd <usd>` | the known cost of one run past which a start needs `--allow-cost` |
 | `--week-cost-usd <usd>` | the same for the runs of 7 days |
+| `--max-cost-usd <usd>` | `triage` only: the most its session may spend |
+| `--time-limit-seconds <n>` | `triage` only: the longest its session may run |
 | `--default <key,...>` | set keys back to their default, such as `tier,budget` |
 | `--by <user>` | the user who makes the change; required for one |
 
@@ -479,6 +482,10 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--issue <n>` | `refine` and `breakdown` only, and needed there: the number of the issue, of `breakdown` that of an open Feature |
 | `--since <commit or time>` | for `acceptance` try what was merged since; for `observe` and `learn` the start of the period, without it [since the last one](tasks.md#observe-a-period) |
 | `--allow-cost` | `observe`, `learn`, `onboard`, `project-review` and `breakdown`: start although a cost limit was passed |
+
+### `partition task triage`
+
+`partition task triage <user> <owner/repo#n>` takes the user whose workers run the session, who needs the grant of the repository, and an open issue ([triage an issue](tasks.md#triage-an-issue)). It has no flag.
 
 ### `partition task dismiss`
 

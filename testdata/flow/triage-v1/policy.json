@@ -1,0 +1,13 @@
+{
+  "user": "owner",
+  "base": "main",
+  "harness": "claude",
+  "tier": "standard",
+  "strong_tier": "strong",
+  "budget": 1,
+  "strong_from": 4,
+  "no_tools": { "max_cost_usd": 0.25, "time_limit_seconds": 300 },
+  "prompts": {
+    "triage": "Sort an issue of {repo} as {item}. {input}"
+  }
+}

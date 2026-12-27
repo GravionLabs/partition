@@ -533,7 +533,7 @@ tasks:
     harness: copilot
 ```
 
-The tier, the budget and the cost limits of a kind are settings of the [store](#settings-in-the-store), `task:<kind>`, changed without a restart:
+The tier, the budget and the cost limits of a kind, and the limits of the session of a `triage`, are settings of the [store](#settings-in-the-store), `task:<kind>`, changed without a restart:
 
 ```sh
 partition settings task observe
@@ -545,13 +545,17 @@ partition settings task observe --default run_cost_usd --by alice
 | Key of the setting | Flag | Default | What it does |
 | :-- | :-- | :-- | :-- |
 | `tier` | `--tier` | `standard`, or `strong` (below) | the tier; the review of `sync` always has the strong tier |
-| `budget` | `--budget` | `3`; `5` for `project-review` and `breakdown` | the sessions of a task that count, 1 to 1000 |
+| `max_cost_usd` | `--max-cost-usd` | `0.25` | `triage` only: the most its session may spend, at most 1000 |
+| `time_limit_seconds` | `--time-limit-seconds` | `300` | `triage` only: the longest its session may run, 1 to 86400; a shorter `time_limit` of the worker holds instead |
+| `budget` | `--budget` | `3`; `5` for `project-review` and `breakdown` | the sessions of a task that count, 1 to 1000; `triage` has none: an issue gets one session |
 | `run_cost_usd` | `--run-cost-usd` | `5`; `25` for `project-review` and `breakdown` | the known cost of one run in a repository past which a start needs `--allow-cost` |
 | `week_cost_usd` | `--week-cost-usd` | `20`; `100` for `project-review` and `breakdown` | the same for the runs of 7 days |
 
 An admin changes them in the [web app](web-app.md#flows-tasks-and-backup) too. A change of `tier` and `budget` holds for the tasks started after it, a change of a cost limit for the next start. A file that still has one of these keys is refused; [take them over](updating.md#take-the-settings-over-into-the-store).
 
 The kinds `red-base`, `plan`, `breakdown`, `observe`, `learn`, `onboard`, `project-review`, `refine`, `refine-answers` and `sync` have the strong tier by default. The kinds [`project-review`](flow.md#reviewing-a-project) and [`breakdown`](flow.md#breaking-a-feature-down) have a budget of 5, as their result may go back once.
+
+The kind `triage` sorts an [issue a person names](tasks.md#triage-an-issue) with a session without tools. Its tier is `standard` by default; set it to the cheapest tier the workers have.
 
 The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository, with or without `--proposals`, when the `github` section is there.
 

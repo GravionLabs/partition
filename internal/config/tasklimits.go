@@ -23,7 +23,7 @@ import (
 )
 
 var (
-	taskLimitKeys = []string{"tier", "budget", "run_cost_usd", "week_cost_usd"}
+	taskLimitKeys = []string{"tier", "budget", "run_cost_usd", "week_cost_usd", "max_cost_usd", "time_limit_seconds"}
 	backupKeys    = []string{"at", "time_zone", "warn_after"}
 	// costLimitKinds are the kinds of task that have limits of their known cost.
 	costLimitKinds = []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindBreakdown, flow.KindOnboard}
@@ -31,6 +31,17 @@ var (
 
 // TaskLimitKeys are the keys of a tasks entry that are in the store.
 func TaskLimitKeys() []string { return slices.Clone(taskLimitKeys) }
+
+// TaskLimitKeysOf are those a kind of task has: a triage has one session and
+// the limits of a session without tools, no other kind has these.
+func TaskLimitKeysOf(kind string) []string {
+	return slices.DeleteFunc(TaskLimitKeys(), func(key string) bool {
+		if kind == flow.KindTriage {
+			return key == "budget" || key == "run_cost_usd" || key == "week_cost_usd"
+		}
+		return key == "max_cost_usd" || key == "time_limit_seconds"
+	})
+}
 
 // BackupTimeKeys are the keys of backup that are in the store.
 func BackupTimeKeys() []string { return slices.Clone(backupKeys) }
@@ -77,6 +88,20 @@ func checkTaskLimits(kind string, l protocol.TaskLimits) error {
 	if b := l.Budget; b != nil && (*b < 1 || *b > maxBudget) {
 		return fmt.Errorf("%s.budget: %d is not from 1 to %d", key, *b, maxBudget)
 	}
+	if l.Budget != nil && kind == flow.KindTriage {
+		return fmt.Errorf("%s.budget: an issue gets one session, so this kind has no budget", key)
+	}
+	for _, name := range []string{"max_cost_usd", "time_limit_seconds"} {
+		if _, set := TaskLimitValues(l)[name]; set && kind != flow.KindTriage {
+			return fmt.Errorf("%s.%s: only the kind %s has this limit", key, name, flow.KindTriage)
+		}
+	}
+	if v := l.MaxCostUSD; v != nil && !(*v > 0 && *v <= flow.MaxTriageCostUSD) {
+		return fmt.Errorf("%s.max_cost_usd: is a positive amount of at most %d", key, flow.MaxTriageCostUSD)
+	}
+	if v := l.TimeLimitSeconds; v != nil && (*v < 1 || *v > flow.MaxTriageSeconds) {
+		return fmt.Errorf("%s.time_limit_seconds: %d is not from 1 to %d", key, *v, flow.MaxTriageSeconds)
+	}
 	for _, limit := range []struct {
 		name  string
 		value *float64
@@ -118,6 +143,10 @@ func TaskLimitValues(l protocol.TaskLimits) map[string]string {
 	}
 	amount("run_cost_usd", l.RunCostUSD)
 	amount("week_cost_usd", l.WeekCostUSD)
+	amount("max_cost_usd", l.MaxCostUSD)
+	if l.TimeLimitSeconds != nil {
+		out["time_limit_seconds"] = strconv.Itoa(*l.TimeLimitSeconds)
+	}
 	return out
 }
 

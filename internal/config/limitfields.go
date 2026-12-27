@@ -73,10 +73,13 @@ func unusedKeys(set map[string]string, known []protocol.ReadLimitKey) []protocol
 // TaskLimitFields are the keys of a kind of task that can be set.
 func TaskLimitFields(kind string) []protocol.ReadLimitKey {
 	p := flow.DefaultTaskPolicy("", "", kind)
-	keys := []protocol.ReadLimitKey{
-		{Key: "tier", Kind: protocol.LimitTier, Default: p.Tier},
-		{Key: "budget", Kind: protocol.LimitNumber, Default: strconv.Itoa(p.Budget), Max: maxBudget},
+	keys := []protocol.ReadLimitKey{{Key: "tier", Kind: protocol.LimitTier, Default: p.Tier}}
+	if p.NoTools != nil {
+		return append(keys,
+			protocol.ReadLimitKey{Key: "max_cost_usd", Kind: protocol.LimitAmount, Default: strconv.FormatFloat(p.NoTools.MaxCostUSD, 'f', -1, 64)},
+			protocol.ReadLimitKey{Key: "time_limit_seconds", Kind: protocol.LimitNumber, Default: strconv.Itoa(p.NoTools.TimeLimitSeconds), Max: flow.MaxTriageSeconds})
 	}
+	keys = append(keys, protocol.ReadLimitKey{Key: "budget", Kind: protocol.LimitNumber, Default: strconv.Itoa(p.Budget), Max: maxBudget})
 	if slices.Contains(costLimitKinds, kind) {
 		run, week := DefaultTaskCostLimits(kind)
 		keys = append(keys,

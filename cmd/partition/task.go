@@ -20,7 +20,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const taskUsage = "partition task start <kind> <owner/repo> (project-review: <owner/repo>...) [--cause <text>] [--needs <tag>] [--issue <n>] [--since <commit or time>] [--allow-cost] (breakdown: --issue <n> of a Feature); partition task start onboard <owner/repo> [--allow-cost]; partition task show <owner/repo#task-n>; partition task dismiss <owner/repo#task-n> --by <user>"
+const taskUsage = "partition task triage <user> <owner/repo#n>; partition task start <kind> <owner/repo> (project-review: <owner/repo>...) [--cause <text>] [--needs <tag>] [--issue <n>] [--since <commit or time>] [--allow-cost] (breakdown: --issue <n> of a Feature); partition task start onboard <owner/repo> [--allow-cost]; partition task show <owner/repo#task-n>; partition task dismiss <owner/repo#task-n> --by <user>"
 
 // commitForm is what --since takes for a commit; no time has this form.
 var commitForm = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
@@ -34,6 +34,9 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) > 0 && args[0] == "show" {
 		return taskShowCommand(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "triage" {
+		return taskTriageCommand(args[1:], stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "dismiss" {
 		return taskDismissCommand(args[1:], stdout, stderr)
@@ -85,12 +88,8 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindReleaseCheck+" is started by a release that ends")
 		return 2
 	}
-	if kind == flow.KindSync {
-		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindSync+" is started by a conflict of a release pull request")
-		return 2
-	}
-	if kind == flow.KindRefineAnswers {
-		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindRefineAnswers+" is started by an answer in a collecting issue")
+	if by := startedBy(kind); by != "" {
+		fmt.Fprintln(stderr, "partition: a task of kind "+kind+" is started "+by)
 		return 2
 	}
 	if *sinceText != "" && kind != flow.KindAcceptance && !observe && !learn {
@@ -218,6 +217,24 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	return 0
+}
+
+// startedBy says what starts a kind of task that partition task start does not,
+// empty for a kind it does.
+func startedBy(kind string) string {
+	switch kind {
+	case flow.KindCandidate:
+		return "by a release: partition release start"
+	case flow.KindReleaseCheck:
+		return "by a release that ends"
+	case flow.KindTriage:
+		return "by partition task triage <user> <owner/repo#n>"
+	case flow.KindSync:
+		return "by a conflict of a release pull request"
+	case flow.KindRefineAnswers:
+		return "by an answer in a collecting issue"
+	}
+	return ""
 }
 
 // rhythmOf is the rhythm of a kind in a repository of the store, zero without

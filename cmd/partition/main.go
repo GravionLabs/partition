@@ -198,7 +198,8 @@ Commands:
     [--by <user>]                show or change the limits of a policy of flows;
                                  they apply to items accepted from then on
   settings task <kind> [--tier <tier>] [--budget <n>] [--run-cost-usd <usd>]
-    [--week-cost-usd <usd>] [--default <key,...>] [--by <user>]
+    [--week-cost-usd <usd>] [--max-cost-usd <usd>]
+    [--time-limit-seconds <n>] [--default <key,...>] [--by <user>]
                                  show or change the limits of a kind of task;
                                  they apply to tasks started from then on
   settings backup [--at <HH:MM>] [--time-zone <zone>] [--warn-after <duration>]
@@ -285,6 +286,10 @@ Commands:
                                  issues of the open Feature --issue <n> names,
                                  and onboard, which opens a pull request with
                                  what a repository lacks
+  task triage <user> <owner/repo#n>
+                                 sort an open issue into fixed fields with a
+                                 session without tools on a worker of the user;
+                                 an issue gets one, ever
   task show <owner/repo#task-n>  print the report of an ended task
   task dismiss <owner/repo#task-n> --by <user>
                                  dismiss a failed task: it no longer waits

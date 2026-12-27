@@ -92,6 +92,17 @@ func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	if b := f.taskLimits[kind].Budget; b != nil {
 		p.Budget = *b
 	}
+	// The limits of a session without tools, which only a triage has.
+	if p.NoTools != nil {
+		limits := *p.NoTools
+		if c := f.taskLimits[kind].MaxCostUSD; c != nil {
+			limits.MaxCostUSD = *c
+		}
+		if t := f.taskLimits[kind].TimeLimitSeconds; t != nil {
+			limits.TimeLimitSeconds = *t
+		}
+		p.NoTools = &limits
+	}
 	p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
 	return p, nil
 }

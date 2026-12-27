@@ -50,6 +50,11 @@ type NewTask struct {
 	Check func(ctx context.Context, tx Tx, repo string) error
 	// Lines is the lines of the request, nil for none.
 	Lines []string
+	// Owner is the user the task belongs to, whose workers take its sessions;
+	// empty leaves it to the policy.
+	Owner string
+	// Offered is that of the request of a triage.
+	Offered []int
 }
 
 // errCauseTaken says that the number of a new task is the cause of another one.
@@ -136,7 +141,8 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			AllowCost bool            `json:"allow_cost,omitempty"`
 			Answers   json.RawMessage `json:"answers,omitempty"`
 			Lines     []string        `json:"lines,omitempty"`
-		}{task.Flow, cause, task.Input, task.Needs, task.Ref, task.Given, task.Base, task.Limit, task.AllowCost, task.Answers, task.Lines})
+			Offered   []int           `json:"offered,omitempty"`
+		}{task.Flow, cause, task.Input, task.Needs, task.Ref, task.Given, task.Base, task.Limit, task.AllowCost, task.Answers, task.Lines, task.Offered})
 		if err != nil {
 			return err
 		}
@@ -150,7 +156,7 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			return errCauseTaken
 		}
 		started = true
-		return s.PutItem(ctx, tx, Item{Ref: ref, FlowName: task.Flow, FlowVersion: task.Version, Step: task.StepNew})
+		return s.PutItem(ctx, tx, Item{Ref: ref, FlowName: task.Flow, FlowVersion: task.Version, Step: task.StepNew, Owner: task.Owner})
 	})
 	if err != nil {
 		return ItemRef{}, false, err

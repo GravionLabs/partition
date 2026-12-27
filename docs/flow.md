@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v18, `draft` v1 and v2, [`report`](#the-report-flow) v1 and v2, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v18, `draft` v1 and v2, [`report`](#the-report-flow) v1 and v2, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `triage` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -498,7 +498,7 @@ The sessions change and push nothing. This is a rule of their prompts ([`researc
 
 ## Tasks
 
-A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md), [store.md](store.md#issues-and-tasks)). Its kind is the name of its flow, and every kind has the same implementation ([`task.go`](../internal/flow/task.go)).
+A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md), [store.md](store.md#issues-and-tasks)). Its kind is the name of its flow, and every kind but `breakdown`, `project-review`, `sync` and `triage` has the same implementation ([`task.go`](../internal/flow/task.go)).
 
 | Kind | The session | May write |
 | :-- | :-- | :-- |
@@ -507,6 +507,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`plan`](#planning-an-issue) | compares the text of an issue with the code of the base and proposes a better one | what [planning an issue](#planning-an-issue) says |
 | [`refine`](#refining-an-issue) | compares one issue with the code of the base and returns a version of its text; a person starts it, or a [run by time or by label](#runs-that-start-by-themselves) | nothing |
 | [`refine-answers`](#answers-in-the-collecting-issue) | works the answers of a person in a collecting issue into the proposed texts; only the dispatcher starts it | nothing |
+| [`triage`](tasks.md#triage-an-issue) | sorts an open issue into fixed fields, without tools; only a person starts it. Its session is never run again, and its flow ([`triage.go`](../internal/flow/triage.go)) checks the fields | nothing |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much; a person starts it, or a [rhythm](#observe-and-learn-on-a-rhythm) a person set | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; a person starts it, or a [rhythm](#observe-and-learn-on-a-rhythm) a person set | nothing |
 | [`breakdown`](#breaking-a-feature-down) | proposes the issues of an open Feature, which a second session checks; a person starts it, by command or with the [breakdown label](github-app.md#the-breakdown-label) | nothing; the dispatcher may write [the sub-issues](#the-sub-issues-of-a-breakdown) |

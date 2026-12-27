@@ -94,6 +94,10 @@ func (r *Reactor) taskPolicy(set ReactorRepositories, item *store.Item) (flow.Po
 	if err != nil {
 		return policy, err
 	}
+	// A task that a person started as theirs runs on their workers.
+	if item.Owner != "" {
+		policy.User = item.Owner
+	}
 	data, err := json.Marshal(policy)
 	if err != nil {
 		return policy, err
