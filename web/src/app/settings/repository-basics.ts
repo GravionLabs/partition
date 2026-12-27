@@ -52,10 +52,14 @@ import { missing } from './repository-texts';
               (input)="form().edit({ user: $any($event.target).value })"
             />
           </hx-field>
+          <app-repository-switch [form]="form()" name="sandbox" />
         } @else {
           <p class="why">Base {{ value().base }}</p>
           <p class="why">User {{ value().user }}</p>
-          <p class="why">Only an admin changes the base and the user.</p>
+          @if (value().sandbox) {
+            <p class="why">Sandbox of replays</p>
+          }
+          <p class="why">Only an admin changes the base, the user and the sandbox mark.</p>
         }
       }
       @case ('intake') {

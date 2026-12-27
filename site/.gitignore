@@ -17,6 +17,7 @@ dist/
 /src/content/docs/container.md
 /src/content/docs/logs.md
 /src/content/docs/releases.md
+/src/content/docs/replay.md
 /src/content/docs/gate.md
 /src/content/docs/web-app.md
 /src/content/docs/web-setup.md
