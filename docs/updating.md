@@ -112,6 +112,26 @@ Processes exchanged before the one that failed keep the new version until you as
 
 The [files of `deploy/`](running.md#the-files-of-deploy) stay as they are: the command replaces the binary only. When a release changes them, or for an exception under [update](#update), take the steps there.
 
+## The signature of a release
+
+From `v0.15.0` on, each release carries `partition-<version>.sigstore.jsonl`: a [GitHub artifact attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) of every archive and of the binary in it. `partition update` installs an archive only when the attestation is of that file and was signed for [`release.yml`](https://github.com/GravionLabs/partition/blob/main/.github/workflows/release.yml) of the repository of partition on `main`. It needs no login and no further server. When the signature is missing or wrong, or cannot be downloaded, nothing is changed and the message says why. It proves which workflow built the file, from which branch, not that the code is good: a change of `release.yml` on `main` is signed too ([security](security.md#releases-and-updates)).
+
+- **A release from before `v0.15.0`** has no signature. `partition update --version <v>` installs it only with `--allow-unsigned`. The flag changes nothing for a later release.
+- **The way back**, `partition update --back`, checks no signature and needs no network.
+- **The trust root of Sigstore** is part of the binary. Should Sigstore replace its keys, an older `partition update` refuses newer releases; check one by hand as below and [install it by hand](running.md#by-hand).
+
+To check a release by hand, with [`gh`](https://cli.github.com), in a new, empty directory:
+
+```sh
+platform=linux-amd64
+gh release download v0.15.0 --repo GravionLabs/partition --pattern "*-$platform.tar.gz" --pattern "*.sigstore.jsonl"
+gh attestation verify partition-0.15.0-$platform.tar.gz --repo GravionLabs/partition \
+  --signer-workflow GravionLabs/partition/.github/workflows/release.yml --source-ref refs/heads/main \
+  --bundle partition-0.15.0.sigstore.jsonl
+```
+
+The same command checks an installed binary: give its path instead of the archive.
+
 ## Exchange the running dispatcher
 
 Start the dispatcher with `--pid-file`, as a worker, and name a command that backs up the database in `partition.yaml` ([configuration.md](configuration.md#backup)):

@@ -106,10 +106,11 @@ Commands:
   help                           print this help
   update [--version <v>]         install the latest or a given release in the
     [--check] [--force]          place of this binary, or with --check only
-                                 compare; the binary before is kept
+    [--allow-unsigned]           compare; the binary before is kept
   update [--version <v>]         install, then exchange the processes of these
     [--force] [--limit <d>]      pid files one after the other; a version that
-    --restart <pid file>...      does not come up is put back
+    [--allow-unsigned]           does not come up is put back
+    --restart <pid file>...
   update --back                  exchange this binary and the one before
   db migrate                     create or update the tables of the store
   db pending                     name the migrations the database is missing

@@ -1,8 +1,9 @@
 // Package update replaces a partition binary by one of a public release and
 // keeps the one before beside it. It needs no token. The SHA-256 file of a
 // release comes from the same place as its archive: it shows that a download
-// is complete, not who built it. Install and Back restart nothing; Rollout
-// exchanges the running processes.
+// is complete. Its signature shows who built it; Install checks both. Back
+// checks neither and needs no network. Install and Back restart nothing;
+// Rollout exchanges the running processes.
 package update
 
 import (
@@ -41,6 +42,8 @@ const (
 
 	maxAnswer  = 4 << 20
 	maxSumFile = 4 << 10
+	// maxAttestation is far above the bundle of a release, some 20 kB.
+	maxAttestation = 1 << 20
 	// maxArchive and maxBinary are far above what a release holds.
 	maxArchive = 128 << 20
 	maxBinary  = 256 << 20
@@ -49,6 +52,10 @@ const (
 	trialTimeout = 30 * time.Second
 	busyPause    = 10 * time.Millisecond
 )
+
+// firstSigned is the first release that carries a signature. The tests of the
+// command set it when they link a binary.
+var firstSigned = "0.15.0"
 
 var versionForm = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
 
@@ -64,6 +71,11 @@ type Updater struct {
 	OS, Arch string
 	// HTTP is a client with a timeout of its own when nil.
 	HTTP *http.Client
+	// Signature checks what a release holds; the zero value as released.
+	Signature Signature
+	// Unsigned installs a release from before the first signed one, which has
+	// no signature to check. It changes nothing for a later release.
+	Unsigned bool
 
 	// The tests set these; the zero value is the limit of the constants and
 	// os.Rename.
@@ -134,7 +146,8 @@ func (u *Updater) Find(ctx context.Context, version string) (Release, error) {
 // Install puts the binary of a release in the place of the one of u.Path and
 // keeps that one beside it. It returns the path it replaced. On an error
 // nothing is changed. force replaces a build of its own; nothing installs a
-// withdrawn release.
+// withdrawn release, or one whose signature is missing, wrong or cannot be
+// checked, except as u.Unsigned says.
 func (u *Updater) Install(ctx context.Context, release Release, force bool) (string, error) {
 	if release.Withdrawn {
 		return "", fmt.Errorf("release v%s is withdrawn", release.Version)
@@ -148,6 +161,10 @@ func (u *Updater) Install(ctx context.Context, release Release, force bool) (str
 	}
 	if u.Installed == devVersion && !force {
 		return "", fmt.Errorf("cannot replace %s: it is a build of its own without a version; --force replaces it", path)
+	}
+	if beforeSigning(release.Version) && !u.Unsigned {
+		return "", fmt.Errorf("release v%s is from before the first signed release, v%s, so nothing shows who built it; "+
+			"--allow-unsigned installs it all the same", release.Version, firstSigned)
 	}
 	// Before the download: without the right nothing is worth fetching.
 	staged, err := stage(path)
@@ -350,8 +367,37 @@ func versionOf(ctx context.Context, path string) (string, error) {
 	return version, nil
 }
 
+// beforeSigning reports whether a version is older than the first signed one.
+// A pre-release counts as its version: it has to be signed like it.
+func beforeSigning(version string) bool {
+	core, _, _ := strings.Cut(version, "-")
+	return Compare(core, firstSigned) < 0
+}
+
+// signed checks the archive of a release against the attestation the release
+// carries.
+func (u *Updater) signed(ctx context.Context, release Release, name string, archive []byte) error {
+	if beforeSigning(release.Version) {
+		return nil // Install asked for u.Unsigned
+	}
+	bundles := "partition-" + release.Version + ".sigstore.jsonl"
+	address := release.assets[bundles]
+	if address == "" {
+		return fmt.Errorf("release v%s has no signature (%s), so it is not installed", release.Version, bundles)
+	}
+	attestation, err := u.get(ctx, address, maxAttestation)
+	if err != nil {
+		return fmt.Errorf("the signature of %s cannot be checked, so nothing is installed: downloading %s: %w", name, bundles, err)
+	}
+	sum := sha256.Sum256(archive)
+	if err := u.Signature.check(sum[:], attestation, releaseSigner); err != nil {
+		return fmt.Errorf("the signature of %s does not hold, so nothing is installed: %w", name, err)
+	}
+	return nil
+}
+
 // fetch downloads the archive of a release for this system, checks it against
-// its SHA-256 file and returns the binary in it.
+// its SHA-256 file and its signature and returns the binary in it.
 func (u *Updater) fetch(ctx context.Context, release Release) ([]byte, error) {
 	name := fmt.Sprintf("partition-%s-%s-%s.tar.gz", release.Version, u.OS, u.Arch)
 	archiveURL, sumURL := release.assets[name], release.assets[name+".sha256"]
@@ -373,6 +419,10 @@ func (u *Updater) fetch(ctx context.Context, release Release) ([]byte, error) {
 	sum := sha256.Sum256(archive)
 	if !strings.EqualFold(fields[0], hex.EncodeToString(sum[:])) {
 		return nil, fmt.Errorf("%s does not match its SHA-256 file", name)
+	}
+	// Before anything in the archive is read or run.
+	if err := u.signed(ctx, release, name, archive); err != nil {
+		return nil, err
 	}
 	binary, err := binaryOf(archive, limit(u.maxBinary, maxBinary))
 	if err != nil {

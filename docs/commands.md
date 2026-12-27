@@ -103,7 +103,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | :-- | :-- | :-- |
 | `partition version` | print the version | [install](running.md#install-from-a-release) |
 | `partition help` | print the usage | [running](running.md) |
-| `partition update` | install a release in the place of the binary, compare with `--check`, with `--restart` exchange the running processes and go back from a bad version, or with `--back` return to the one before | [partition update](running.md#with-partition-update), [one command](updating.md#update-with-one-command) |
+| `partition update` | install a release in the place of the binary, refuse one without a valid [signature](updating.md#the-signature-of-a-release), compare with `--check`, with `--restart` exchange the running processes and go back from a bad version, or with `--back` return to the one before | [partition update](running.md#with-partition-update), [one command](updating.md#update-with-one-command) |
 
 ## Flags
 
@@ -178,8 +178,11 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--check` | only say what is installed and what is there |
 | `--back` | exchange this binary and the one before |
 | `--force` | replace a build of its own without a version |
+| `--allow-unsigned` | install a release from before the first signed one, `v0.15.0`, without a [check of who built it](updating.md#the-signature-of-a-release); a later release is checked all the same |
 | `--restart` | then exchange the processes of the pid files that follow, in that order |
 | `--limit <duration>` | with `--restart`, how long a process may take to come up; default `3m` |
+
+The [signature](updating.md#the-signature-of-a-release) it checks proves that `release.yml` on `main` of the repository of partition built the archive, not that the code is good: a change of that workflow on `main` is signed too.
 
 ### `partition token create-read`
 

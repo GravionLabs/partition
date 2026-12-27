@@ -122,7 +122,7 @@ partition update --version 0.2.0     # that release, also a pre-release
 partition update --back              # the version before
 ```
 
-It downloads the archive of this system, checks it against its SHA-256 file, unpacks it, runs the new binary once with `version` and only then puts it in the place of the one you started. The one before stays beside it as `partition.previous`; `--back` exchanges the two, so a second `--back` returns. If the version installed is too old to know `update`, run `partition.previous update --back` with its path. The same version again changes nothing.
+It downloads the archive of this system, checks it against its SHA-256 file and its [signature](updating.md#the-signature-of-a-release), unpacks it, runs the new binary once with `version` and only then puts it in the place of the one you started. The one before stays beside it as `partition.previous`; `--back` exchanges the two, so a second `--back` returns. If the version installed is too old to know `update`, run `partition.previous update --back` with its path. The same version again changes nothing.
 
 `update` reads the mark of a [withdrawn release](releases.md#withdraw-a-release): it installs none, also with `--version` and `--force`, and says so, with the reason, when the installed version is withdrawn. Without `--version` it installs no version older than the installed one; `--back` or `--version` do that.
 
@@ -144,7 +144,7 @@ mkdir -p ~/.local/bin && install -m 755 partition ~/.local/bin/partition
 partition version
 ```
 
-The check has to print `OK`; do not install an archive that fails it. It shows that the download is complete and matches the release, not who built it. The binaries are not signed or notarized: macOS blocks one downloaded with a browser, not one downloaded with `gh` as above.
+The check has to print `OK`; do not install an archive that fails it. It shows that the download is complete and matches the release, not who built it; [`gh attestation verify`](updating.md#the-signature-of-a-release) checks that. The binaries are not signed or notarized: macOS blocks one downloaded with a browser, not one downloaded with `gh` as above.
 
 A version in front of `--pattern` installs that release, for example `gh release download v0.1.0 …`. To update a running setup, see [update](updating.md#update).
 

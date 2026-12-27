@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/update/testdata/updatetest"
 )
 
 func TestParseVersion(t *testing.T) {
@@ -52,10 +54,16 @@ func installed(t *testing.T) (*Updater, Release) {
 	}
 	archive := b.Bytes()
 	sum := sha256.Sum256(archive)
-	const name = "partition-1.1.0-os-arch.tar.gz"
+	const name, bundles = "partition-1.1.0-os-arch.tar.gz", "partition-1.1.0.sigstore.jsonl"
+	sigstore := updatetest.New(t)
+	attestation := sigstore.Attest(t, updatetest.Release(), archive)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/"+name {
 			_, _ = w.Write(archive)
+			return
+		}
+		if r.URL.Path == "/"+bundles {
+			_, _ = w.Write(attestation)
 			return
 		}
 		_, _ = w.Write([]byte(hex.EncodeToString(sum[:]) + "  " + name + "\n"))
@@ -68,9 +76,10 @@ func installed(t *testing.T) (*Updater, Release) {
 			t.Fatal(err)
 		}
 	}
-	u := &Updater{Path: path, Installed: "1.0.0", OS: "os", Arch: "arch"}
+	u := &Updater{Path: path, Installed: "1.0.0", OS: "os", Arch: "arch", Signature: Signature{Trusted: sigstore}}
 	release := Release{Version: "1.1.0", assets: map[string]string{
 		name: server.URL + "/" + name, name + ".sha256": server.URL + "/" + name + ".sha256",
+		bundles: server.URL + "/" + bundles,
 	}}
 	return u, release
 }
@@ -160,6 +169,30 @@ func TestInstallThatCannotKeepChangesNothing(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	wantUnchanged(t, u.Path, "partition.previous")
+}
+
+// A release from before the first signed one has no signature.
+func TestInstallBeforeSigning(t *testing.T) {
+	t.Parallel()
+	u, release := installed(t)
+	release.Version = "0.14.0"
+	// Without the flag nothing is fetched.
+	_, err := u.Install(context.Background(), release, false)
+	if err == nil || !strings.Contains(err.Error(), "--allow-unsigned") {
+		t.Errorf("err = %v", err)
+	}
+	wantUnchanged(t, u.Path)
+}
+
+func TestBeforeSigning(t *testing.T) {
+	t.Parallel()
+	for version, want := range map[string]bool{
+		"0.14.0": true, "0.14.9-rc.1": true, "0.15.0-rc.1": false, "0.15.0": false, "1.0.0": false,
+	} {
+		if got := beforeSigning(version); got != want {
+			t.Errorf("beforeSigning(%s) = %v", version, got)
+		}
+	}
 }
 
 // Linux does not run a file that is open for writing; elsewhere this passes at
