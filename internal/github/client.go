@@ -5,7 +5,8 @@
 // ready mark, which a person sets with their own login (NewPersonClient). Of the
 // app it asks: read tokens,
 // for the handover and the close a token that may write issues and nothing else, and for the merge one that may
-// write contents and pull requests and nothing else.
+// write contents and pull requests and nothing else. A client of the session app
+// makes the tokens of the sessions (SessionToken).
 package github
 
 import (
@@ -76,6 +77,8 @@ type Client struct {
 
 	// person is the token of a person; a client with one uses no app.
 	person string
+	// sessions is the client of the session app, see UseSessionApp.
+	sessions *Client
 
 	mu sync.Mutex
 	// bot is the login of the bot of the app, empty until it was read.

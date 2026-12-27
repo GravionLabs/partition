@@ -1,6 +1,6 @@
 // Package dispatcher is the HTTPS server of the worker protocol
 // (docs/protocol.md) on server in the home LAN. It authenticates each worker by
-// its token, answers the five exchanges from the store, turns results and
+// its token, answers the six exchanges from the store, turns results and
 // session events into events of the log and expires leases in the background.
 // Its reaction loop (docs/flow.md) hands the events of each item to the item's
 // flow and stores the decisions.
@@ -125,6 +125,9 @@ type Options struct {
 	// OpenIssues reads the open issues on GitHub for GET /v1/open-issues and
 	// /v1/open-issue, see github.Client.OpenIssues; nil without a GitHub App.
 	OpenIssues OpenIssueReader
+	// SessionTokens makes the tokens of the session app; nil without one, and
+	// no job carries a token then.
+	SessionTokens SessionTokens
 	// Web is who signs in to the web app; without it WebHandler serves the
 	// app only.
 	Web *WebOptions
@@ -187,6 +190,8 @@ type Server struct {
 	workerListener WorkerListener
 	checkSource    *RepositoryCheckSource
 	checks         repositoryChecks
+	sessionTokens  SessionTokens
+	tokenFailures  tokenFailures
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -200,7 +205,7 @@ type Server struct {
 	healthAt                time.Time
 }
 
-// New returns a server with the five exchanges mounted.
+// New returns a server with the six exchanges mounted.
 func New(opts Options) (*Server, error) {
 	if opts.Store == nil {
 		return nil, errors.New("dispatcher: a server needs a store")
@@ -236,6 +241,7 @@ func New(opts Options) (*Server, error) {
 		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
 		checkSource:    opts.RepositoryCheck,
+		sessionTokens:  opts.SessionTokens,
 
 		reactorLoop: opts.Reactor,
 		readerLoop:  opts.Reader,
@@ -279,16 +285,8 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST "+protocol.PathHeartbeat, s.authenticated(s.heartbeat))
 	s.mux.HandleFunc("POST "+protocol.PathEvents, s.authenticated(s.events))
 	s.mux.HandleFunc("POST "+protocol.PathResult, s.authenticated(s.result))
-	s.mux.HandleFunc("GET "+protocol.PathState, s.state)
-	s.mux.HandleFunc("GET "+protocol.PathFindings, s.findings)
-	s.mux.HandleFunc("GET "+protocol.PathItemEvents, s.itemEvents)
-	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
-	s.mux.HandleFunc("GET "+protocol.PathTrends, s.trends)
-	s.mux.HandleFunc("GET "+protocol.PathReport, s.periodReport)
-	s.mux.HandleFunc("GET "+protocol.PathFlows, s.flowRead)
-	s.mux.HandleFunc("GET "+protocol.PathIntake, s.intake)
-	s.mux.HandleFunc("GET "+protocol.PathOpenIssues, s.openIssues)
-	s.mux.HandleFunc("GET "+protocol.PathOpenIssue, s.openIssue)
+	s.mux.HandleFunc("POST "+protocol.PathToken, s.authenticated(s.token))
+	s.mountRead()
 	// The stream stays open, and http.TimeoutHandler cannot flush: it goes
 	// around it.
 	bounded := http.TimeoutHandler(s.mux, s.timeout, `{"error":"request timeout"}`)
@@ -301,6 +299,20 @@ func New(opts Options) (*Server, error) {
 	}))
 	s.web = s.webHandler(opts.Web)
 	return s, nil
+}
+
+// mountRead mounts the read side, without the stream.
+func (s *Server) mountRead() {
+	s.mux.HandleFunc("GET "+protocol.PathState, s.state)
+	s.mux.HandleFunc("GET "+protocol.PathFindings, s.findings)
+	s.mux.HandleFunc("GET "+protocol.PathItemEvents, s.itemEvents)
+	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
+	s.mux.HandleFunc("GET "+protocol.PathTrends, s.trends)
+	s.mux.HandleFunc("GET "+protocol.PathReport, s.periodReport)
+	s.mux.HandleFunc("GET "+protocol.PathFlows, s.flowRead)
+	s.mux.HandleFunc("GET "+protocol.PathIntake, s.intake)
+	s.mux.HandleFunc("GET "+protocol.PathOpenIssues, s.openIssues)
+	s.mux.HandleFunc("GET "+protocol.PathOpenIssue, s.openIssue)
 }
 
 // Mount adds a handler that brings its own authentication, for example the
@@ -706,7 +718,7 @@ func exchange(r *http.Request) string {
 	case protocol.PathFlows:
 		return "flows"
 
-	case protocol.PathRegister, protocol.PathPull, protocol.PathHeartbeat, protocol.PathEvents, protocol.PathResult:
+	case protocol.PathRegister, protocol.PathPull, protocol.PathHeartbeat, protocol.PathEvents, protocol.PathResult, protocol.PathToken:
 		return strings.TrimPrefix(path, "/v1/")
 	}
 	return path
@@ -863,54 +875,6 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	rec.set(func(r *record) { r.outcome = "accepted" })
 	s.reply(w, r, http.StatusOK, &protocol.RegisterResponse{Header: header, Accepted: true, User: id.User, Worker: id.Worker,
 		Settings: s.workerSettings(r, id)})
-}
-
-func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity) {
-	var req protocol.PullRequest
-	if !s.decode(w, r, &req) {
-		return
-	}
-	rec := recordOf(r.Context())
-	// The settings are read after the claim, and a job is given also without
-	// them.
-	answer := func(job *protocol.Job) {
-		s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header, Job: job, Settings: s.workerSettings(r, id)})
-	}
-	if s.draining.Load() {
-		rec.set(func(r *record) { r.outcome = "draining" })
-		answer(nil)
-		return
-	}
-	claimed, err := s.store.ClaimJob(r.Context(), id.WorkerID, store.Capabilities{
-		FreeSlots: req.FreeSlots, Accounts: req.Accounts, Repos: req.Repos, Work: inWorkOf(s.repositories()),
-	})
-	if errors.Is(err, store.ErrRevokedToken) || errors.Is(err, store.ErrNotFound) {
-		rec.set(func(r *record) { r.outcome = "revoked_token" })
-		httpError(w, http.StatusUnauthorized, "revoked token")
-		return
-	}
-	if err != nil {
-		s.internal(w, r, err)
-		return
-	}
-	if claimed == nil {
-		rec.set(func(r *record) { r.outcome = "no_job" })
-		answer(nil)
-		return
-	}
-	job := &protocol.Job{
-		JobID:          jobPrefix + strconv.FormatInt(claimed.JobID, 10),
-		LeaseID:        leasePrefix + strconv.FormatInt(claimed.LeaseRef.LeaseID, 10),
-		FencingToken:   claimed.LeaseRef.FencingToken,
-		LeaseExpiresAt: claimed.ExpiresAt,
-		User:           claimed.User,
-		Session:        claimed.Session,
-	}
-	rec.set(func(r *record) {
-		r.job, r.outcome = job.JobID, "leased"
-		r.item, r.role, r.lease = claimed.Item.String(), claimed.Session.Role, job.LeaseID
-	})
-	answer(job)
 }
 
 // leaseRef parses the lease of a message; an id this server never issued is

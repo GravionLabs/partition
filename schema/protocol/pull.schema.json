@@ -49,7 +49,8 @@
         "fencing_token": { "$ref": "common.schema.json#/$defs/fencingToken" },
         "lease_expires_at": { "$ref": "common.schema.json#/$defs/timestamp" },
         "user": { "$ref": "common.schema.json#/$defs/name" },
-        "session": { "$ref": "#/$defs/session" }
+        "session": { "$ref": "#/$defs/session" },
+        "github_token": { "$ref": "common.schema.json#/$defs/sessionToken" }
       }
     },
     "session": {

@@ -279,6 +279,8 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `github.app_id` | string | none | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first |
 | `github.app_key_file` | string | none | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
 | `github.app_config` | string | none | instead of the two keys, a JSON file shared with another tool, `{"app": {"appId": "...", "keyFile": "..."}}`; together with them it is refused ([github-app.md](github-app.md)) |
+| `github.session_app_id` | string | none | the App ID of the [session app](github-app.md#the-session-app), whose tokens the jobs carry; another app than `github.app_id`, set together with `github.session_app_key_file` |
+| `github.session_app_key_file` | string | none | the file with the private key of the session app, mode 0600, or it is refused |
 | `github.webhook_secret_file` | string | none | the webhook secret, mode 0600; without it the dispatcher runs reader-only |
 | `github.reconcile` | duration | `5m` | the interval of the reader; `--reconcile` overrides it |
 | `github.reader` | string | `rest` | where the reader takes its candidate issues from: `rest` or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
