@@ -92,6 +92,9 @@ type Harness struct {
 	Command string `yaml:"command"`
 	// Args are added to every session, for example the permission mode.
 	Args []string `yaml:"args"`
+	// Models are those the settings of the store may choose for a tier; without
+	// them the store changes nothing for this harness.
+	Models []string `yaml:"models"`
 	// Tiers says which model, effort and arguments a tier of a job stands for.
 	Tiers map[string]Tier `yaml:"tiers"`
 }
@@ -219,6 +222,11 @@ func (c *Config) complete() error {
 	if !fingerprintPattern.MatchString(c.Fingerprint) {
 		return errors.New("dispatcher_fingerprint must be sha256: and 64 lowercase hex digits")
 	}
+	return c.checkHarnesses()
+}
+
+// checkHarnesses checks the coding agents and sets their commands.
+func (c *Config) checkHarnesses() error {
 	if len(c.Harnesses) == 0 {
 		return errors.New("at least one harness is required")
 	}
@@ -240,6 +248,14 @@ func (c *Config) complete() error {
 		}
 		if h.Command == "" {
 			h.Command = h.Harness
+		}
+		for _, model := range h.Models {
+			if !config.CheckName(model, config.MaxModelLength) {
+				return fmt.Errorf("harness %q: models holds %q, which is no name of a model", h.Harness, model)
+			}
+		}
+		if len(h.Models) > maxAllowedModels {
+			return fmt.Errorf("harness %q: models holds more than %d", h.Harness, maxAllowedModels)
 		}
 		if err := agent.check(*h); err != nil {
 			return err

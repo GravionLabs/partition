@@ -60,7 +60,7 @@ var longerFuncs = map[string]int{
 	"internal/signin/signin.go Login":                                       107,
 	"internal/store/jobs.go (*Store).claim":                                 194,
 	"internal/store/notify.go (*Store).CollectNotifications":                144,
-	"internal/store/read.go (*Store).ReadState":                             212,
+	"internal/store/read.go (*Store).ReadState":                             188,
 	"internal/store/report.go (*Store).Records":                             210,
 	"internal/store/users.go (*Store).RegisterWorker":                       101,
 	"internal/worker/course.go shellCommands":                               129,

@@ -84,6 +84,20 @@ A worker that follows the [settings of the store](#settings-of-a-worker) also se
 | `max_slots` | the bound its machine sets for the slots, at least 1 |
 | `refused` | the keys it did not apply, at most 32, each with `key` (1 to 64 characters) and `reason` (at most 200), both without control characters |
 
+A harness for which the settings may choose a [model and effort](worker.md#model-and-effort) has three more fields, all optional. A dispatcher of a version before ignores them:
+
+```json register.request
+{
+  "protocol_version": 1,
+  "name": "laptop",
+  "tags": ["macos"],
+  "harnesses": [{ "harness": "claude", "accounts": ["personal"], "models": ["sonnet", "opus"], "tiers": ["standard"], "efforts": ["low", "medium", "high"] }],
+  "slots": 2
+}
+```
+
+`models` are those of `worker.yaml`, at most 64, `tiers` the tiers its file names and `efforts` those the harness knows.
+
 A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept-branches)), in three optional fields:
 
 ```json register.request
@@ -129,12 +143,13 @@ The answers of an accepted `register`, of `pull` and of `heartbeat` (also with `
     "time_limit": "2h",
     "grace": "5m",
     "repositories": "Source/{owner}/{repo}",
-    "worktree_dir": ".worktrees"
+    "worktree_dir": ".worktrees",
+    "tiers": { "claude": { "standard": { "model": "opus", "effort": "high" } } }
   }
 }
 ```
 
-A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older version of partition, and the worker goes on with what it has. The number of slots the dispatcher counts with is still the `slots` of the registration.
+A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older version of partition, and the worker goes on with what it has. `tiers` is by harness and tier; a [worker takes](worker.md#model-and-effort) a model or effort only when its file allows it, and one of a version before ignores the key. The number of slots the dispatcher counts with is still the `slots` of the registration.
 
 ## pull
 

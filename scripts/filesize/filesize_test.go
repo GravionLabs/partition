@@ -40,10 +40,10 @@ var goFiles = kind{
 		"internal/fake/fake.go":           1349,
 		"internal/flow/default.go":        1782,
 		"internal/github/tracker.go":      828,
-		"internal/protocol/read.go":       1613,
+		"internal/protocol/read.go":       1562,
 		"internal/report/report.go":       908,
 		"internal/store/jobs.go":          915,
-		"internal/store/read.go":          1149,
+		"internal/store/read.go":          1090,
 	},
 }
 
@@ -55,7 +55,7 @@ var webFiles = kind{
 	longer: map[string]int{
 		"web/src/app/dashboard/dashboard-page.ts":     725,
 		"web/src/app/dashboard/quality.ts":            511,
-		"web/src/app/data/read.ts":                    878,
+		"web/src/app/data/read.ts":                    870,
 		"web/src/app/item/item.ts":                    513,
 		"web/src/app/item/timeline.ts":                501,
 		"web/src/app/room/view.ts":                    626,

@@ -28,6 +28,7 @@ import {
   workerNotes,
   type WorkerValues,
 } from './worker-values';
+import { WorkerTiers } from './worker-tiers';
 
 interface Row {
   key: WorkerKey;
@@ -46,7 +47,15 @@ interface Row {
  */
 @Component({
   selector: 'app-worker-settings',
-  imports: [HxButton, HxField, HxInput, HxSelectButton, NgTemplateOutlet, SettingSave],
+  imports: [
+    HxButton,
+    HxField,
+    HxInput,
+    HxSelectButton,
+    NgTemplateOutlet,
+    SettingSave,
+    WorkerTiers,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
@@ -170,6 +179,14 @@ interface Row {
       (answered)="take($event)"
       (saved)="saved()"
       (refused)="refused($event)"
+    />
+    <app-worker-tiers
+      [setting]="setting()"
+      [name]="name()"
+      [worker]="worker()"
+      [defaults]="defaults()"
+      [mayChange]="mayChange()"
+      (answered)="answered.emit($event)"
     />
   `,
 })

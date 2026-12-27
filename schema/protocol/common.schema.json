@@ -41,7 +41,20 @@
         "time_limit": { "$ref": "#/$defs/name" },
         "grace": { "$ref": "#/$defs/name" },
         "repositories": { "$ref": "#/$defs/name" },
-        "worktree_dir": { "$ref": "#/$defs/name" }
+        "worktree_dir": { "$ref": "#/$defs/name" },
+        "tiers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "model": { "$ref": "#/$defs/name" },
+                "effort": { "$ref": "#/$defs/name" }
+              }
+            }
+          }
+        }
       }
     }
   }

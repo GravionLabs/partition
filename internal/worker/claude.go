@@ -21,6 +21,8 @@ const (
 	harnessClaude = "claude"
 	// effortFlag is how Claude Code takes the effort of a session.
 	effortFlag = "--effort"
+	// modelFlag is how it takes the model.
+	modelFlag = "--model"
 	// shellTool is the name of the shell tool of Claude Code.
 	shellTool = "Bash"
 )
@@ -40,11 +42,22 @@ func (claudeCode) check(h Harness) error {
 	return nil
 }
 
-// namesEffort says whether the arguments hold the effort flag, with its value
-// as the next argument or in the same one.
-func namesEffort(args []string) bool {
+// efforts are the levels of claude --effort.
+func (claudeCode) efforts() []string { return []string{"low", "medium", "high", "xhigh", "max"} }
+
+func (claudeCode) fixes(h Harness, tier string) (model, effort bool) {
+	args := h.Tiers[tier].Args
+	return namesFlag(h.Args, modelFlag) || namesFlag(args, modelFlag), namesEffort(h.Args) || namesEffort(args)
+}
+
+// namesEffort says whether the arguments hold the effort flag.
+func namesEffort(args []string) bool { return namesFlag(args, effortFlag) }
+
+// namesFlag says whether the arguments hold the flag, with its value as the
+// next argument or in the same one.
+func namesFlag(args []string, flag string) bool {
 	return slices.ContainsFunc(args, func(a string) bool {
-		return a == effortFlag || strings.HasPrefix(a, effortFlag+"=")
+		return a == flag || strings.HasPrefix(a, flag+"=")
 	})
 }
 
@@ -66,7 +79,7 @@ func (s *claudeSession) command() *exec.Cmd {
 	args := []string{"-p", "--output-format", "stream-json", "--verbose",
 		"--add-dir", s.temp, "--append-system-prompt", s.instructions}
 	if s.model != "" {
-		args = append(args, "--model", s.model)
+		args = append(args, modelFlag, s.model)
 	}
 	if s.tier.Effort != "" {
 		args = append(args, effortFlag, s.tier.Effort)

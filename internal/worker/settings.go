@@ -31,6 +31,7 @@ const (
 	keyGrace        = "grace"
 	keyRepositories = "repositories"
 	keyWorktreeDir  = "worktree_dir"
+	keyTiers        = "tiers"
 )
 
 // places are where the clones and the worktrees are.
@@ -59,6 +60,8 @@ type inForce struct {
 	lend             bool
 	timeLimit, grace time.Duration
 	places           places
+	// tiers are the values of the dispatcher it took, by harness and tier.
+	tiers map[string]map[string]protocol.TierValues
 	// sent names the keys whose value is the dispatcher's.
 	sent    map[string]bool
 	refused []protocol.RefusedSetting
@@ -231,6 +234,8 @@ func (w *Worker) decide(sent protocol.SentSettings, before inForce) inForce {
 			*d.target, next.sent[d.key] = parsed, true
 		}
 	}
+
+	w.decideTiers(sent.Tiers, before, &next)
 
 	root := w.config.Root
 	if v := sent.Repositories; v != nil {

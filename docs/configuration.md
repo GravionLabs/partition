@@ -525,9 +525,13 @@ time_limit: 2h
 grace: 5m
 repositories: Source/{owner}/{repo}  # below root of worker.yaml
 worktree_dir: .worktrees
+tiers:                               # by harness and tier
+  claude:
+    standard: {model: opus, effort: high}
+    strong: {effort: max}
 ```
 
-A key that is left out is not set. For each key the value of the worker counts before the default. The values are checked as `worker.yaml` checks them: `slots` at least 1; `shares` of `owner/repo`, each once, at least 1 each, and their sum at most the `slots` of the same file when it has them; `lend` of one worker only with `shares` in the same file; `time_limit` and `grace` positive durations. `repositories` and `worktree_dir` are relative and have no `..`; `repositories` is relative to the root of the worker, the folder that `root` of its [`worker.yaml`](worker.md#configuration) names, and holds `{owner}` and `{repo}`. An unknown key is refused, as is a worker no token was made for. A refused change writes nothing.
+A key that is left out is not set. For each key the value of the worker counts before the default; of `tiers`, for each harness, tier, `model` and `effort` on its own. The values are checked as `worker.yaml` checks them: `slots` at least 1; `shares` of `owner/repo`, each once, at least 1 each, and their sum at most the `slots` of the same file when it has them; `lend` of one worker only with `shares` in the same file; `time_limit` and `grace` positive durations. A tier of `tiers` names a `model`, an `effort` or both and nothing else: the arguments and the command of a harness cannot be set. Whether a worker takes them, it decides by its [`models`](worker.md#model-and-effort). `repositories` and `worktree_dir` are relative and have no `..`; `repositories` is relative to the root of the worker, the folder that `root` of its [`worker.yaml`](worker.md#configuration) names, and holds `{owner}` and `{repo}`. An unknown key is refused, as is a worker no token was made for. A refused change writes nothing.
 
 ## Tasks
 

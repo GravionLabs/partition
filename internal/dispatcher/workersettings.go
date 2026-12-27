@@ -57,6 +57,25 @@ func holdingValues(stored store.WorkerSettings) (*protocol.SentSettings, error) 
 		out.Grace = cmp.Or(v.Grace, out.Grace)
 		out.Repositories = cmp.Or(v.Repositories, out.Repositories)
 		out.WorktreeDir = cmp.Or(v.WorktreeDir, out.WorktreeDir)
+		out.Tiers = mergeTiers(out.Tiers, v.Tiers)
 	}
 	return sent, nil
+}
+
+// mergeTiers puts the values of over on top of those of base, model and effort
+// each on their own.
+func mergeTiers(base, over map[string]map[string]protocol.TierValues) map[string]map[string]protocol.TierValues {
+	for harness, tiers := range over {
+		for tier, v := range tiers {
+			if base == nil {
+				base = map[string]map[string]protocol.TierValues{}
+			}
+			if base[harness] == nil {
+				base[harness] = map[string]protocol.TierValues{}
+			}
+			held := base[harness][tier]
+			base[harness][tier] = protocol.TierValues{Model: cmp.Or(v.Model, held.Model), Effort: cmp.Or(v.Effort, held.Effort)}
+		}
+	}
+	return base
 }

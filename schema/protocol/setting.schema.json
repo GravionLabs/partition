@@ -190,7 +190,21 @@
         "time_limit": { "$ref": "#/$defs/text" },
         "grace": { "$ref": "#/$defs/text" },
         "repositories": { "$ref": "#/$defs/string" },
-        "worktree_dir": { "$ref": "#/$defs/string" }
+        "worktree_dir": { "$ref": "#/$defs/string" },
+        "tiers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "model": { "$ref": "#/$defs/string" },
+                "effort": { "$ref": "#/$defs/string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
       },
       "additionalProperties": false
     },
