@@ -54,7 +54,7 @@ type PullState struct {
 }
 
 const pullStateQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-state headRefOid isDraft mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
+state headRefOid isDraft mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}} ` + suitesQuery + `}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
 nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}`
 
 // contextNode is one check run or commit status of a rollup.
@@ -121,6 +121,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 								Nodes    []contextNode `json:"nodes"`
 							} `json:"contexts"`
 						} `json:"statusCheckRollup"`
+						Suites actionsSuites `json:"checkSuites"`
 					} `json:"target"`
 				} `json:"baseRef"`
 				Commits struct {
@@ -167,6 +168,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 			}
 			state.BaseFailed = failedNames(checks)
 		}
+		p.BaseRef.Target.Suites.count(state.BaseChecks)
 	}
 	if len(p.Commits.Nodes) != 1 || p.Commits.Nodes[0].Commit.OID != p.HeadRefOid {
 		return PullState{}, fmt.Errorf("github: pull request %s#%d: its last commit is not its head", repo, number)
@@ -216,7 +218,8 @@ func (p PullState) BaseConclusion() string { return baseConclusion(p.BaseChecks)
 // events.ConclusionFailure with at least one check that failed, whatever the
 // others gave, and events.ConclusionSuccess when at least one passed and the
 // others passed or were skipped. Else it is empty: a check that was cancelled,
-// went stale or still runs shows nothing. The combined state of GitHub is no
+// went stale or still runs shows nothing, and so does a run of a workflow that
+// waits or was dropped before it had checks. The combined state of GitHub is no
 // help, it calls a commit with a cancelled check a FAILURE.
 func baseConclusion(states map[string]int) string {
 	success, unknown := false, false
