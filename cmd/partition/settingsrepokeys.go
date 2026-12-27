@@ -5,6 +5,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 
 	"github.com/GravionLabs/partition/internal/config"
 )
@@ -36,6 +37,8 @@ func inheritKeys(r *config.Repo, keys []string) {
 			r.AcceptLabel = nil
 		case "skip-labels":
 			r.SkipLabels = nil
+		case "breakdown-label":
+			r.BreakdownLabel = nil
 		case "plan-label":
 			r.PlanLabel = nil
 		case "refine-label":
@@ -49,5 +52,36 @@ func inheritKeys(r *config.Repo, keys []string) {
 		case "refine-at":
 			r.RefineAt = nil
 		}
+	}
+}
+
+// planningFlags are the keys of the labels that ask for a plan or a breakdown.
+type planningFlags struct {
+	plan, breakdown           *bool
+	planLabel, breakdownLabel *string
+}
+
+func planningFlagsOf(flags *flag.FlagSet) planningFlags {
+	return planningFlags{
+		breakdown:      flags.Bool("breakdown-issues", false, "write the issues of a done breakdown as proposed sub-issues"),
+		breakdownLabel: flags.String("breakdown-label", "", "the label that starts the breakdown of a Feature"),
+		plan:           flags.Bool("plan-issues", false, "the plan label starts a planning session"),
+		planLabel:      flags.String("plan-label", "", "the plan label"),
+	}
+}
+
+// set puts the keys that were given into r.
+func (f planningFlags) set(r *config.Repo, given map[string]bool) {
+	if given["breakdown-issues"] {
+		r.BreakdownIssues = *f.breakdown
+	}
+	if given["breakdown-label"] {
+		r.BreakdownLabel = f.breakdownLabel
+	}
+	if given["plan-issues"] {
+		r.PlanIssues = *f.plan
+	}
+	if given["plan-label"] {
+		r.PlanLabel = f.planLabel
 	}
 }

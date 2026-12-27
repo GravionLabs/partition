@@ -77,6 +77,9 @@ type Options struct {
 	// BlockedOf is Blocked for the repositories the answer is about; with
 	// Repositories it replaces Blocked.
 	BlockedOf func(repos []string) ([]store.BlockedIssue, []string)
+	// NotFeatures are the issues whose breakdown label starts nothing; without
+	// it the state names none.
+	NotFeatures func() []github.NotFeature
 	// UnreadableOf gives those of the repositories whose last read failed, see
 	// github.Source.UnreadableOf; nil says that none is read.
 	UnreadableOf func(repos []string) []store.UnreadableRepo
@@ -156,6 +159,7 @@ type Server struct {
 	repositories func() ReadRepositories
 	blocked      func() ([]store.BlockedIssue, []string)
 	blockedOf    func(repos []string) ([]store.BlockedIssue, []string)
+	notFeatures  func() []github.NotFeature
 	unreadableOf func(repos []string) []store.UnreadableRepo
 	// idle is what the server knows of the idle time.
 	idle         idleState
@@ -222,6 +226,7 @@ func New(opts Options) (*Server, error) {
 		repositories: opts.Repositories,
 		blocked:      opts.Blocked,
 		blockedOf:    opts.BlockedOf,
+		notFeatures:  opts.NotFeatures,
 		unreadableOf: opts.UnreadableOf,
 		held:         opts.Held,
 		seenProposal: opts.SeenProposal,
@@ -717,16 +722,6 @@ func exchange(r *http.Request) string {
 		return strings.TrimPrefix(path, "/v1/")
 	}
 	return path
-}
-
-// bearer returns the token of the Authorization header.
-func bearer(r *http.Request) (string, bool) {
-	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") {
-		return "", false
-	}
-	token = strings.TrimSpace(token)
-	return token, token != ""
 }
 
 // authenticated checks the token before the handler runs: a missing, unknown
