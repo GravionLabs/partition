@@ -130,6 +130,15 @@ describe('the handover of an issue on the page of the intake', () => {
     expect(clean(q('app-open-issues')!)).toContain('No issue passes the filter.');
   });
 
+  it('offers a repository that is granted to an operator, not its user', async () => {
+    dispatcher.me = { user: 'carol', roles: ['operator'], repos: ['acme/shop'] };
+    dispatcher.settings = [];
+    await render('/intake');
+
+    expect(asked('/v1/open-issues')[0].url.searchParams.get('repo')).toBe('acme/shop');
+    expect(open(61)!.querySelector('button.hand-over')).not.toBeNull();
+  });
+
   it('shows the issues with the chosen label only', async () => {
     await render();
 

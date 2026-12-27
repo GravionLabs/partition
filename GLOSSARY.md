@@ -208,6 +208,14 @@ Names: command line `partition item`; protocol `item` and `items`; labels none; 
 
 _Avoid_: ticket, card, task (a session without an issue)
 
+### Releaser
+
+The releaser of an item is the person who released the text of its issue, by a ready mark, in the web app or in a refine run, and to whose user the item belongs unless the repository keeps every item for its own user.
+
+Names: command line `settings repo set --item-user`; protocol `released_by`, `item_user`; labels none; web app "Items belong to who released their issue".
+
+_Avoid_: owner (the user of the item, who may be the user of the repository), author
+
 ### Items in work limit
 
 The items in work limit is how many items of a repository may be in work before partition starts no new one; 0 starts none.

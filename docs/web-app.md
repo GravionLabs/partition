@@ -268,6 +268,8 @@ The same page [in the dark theme](https://gravionlabs.github.io/partition/pictur
 
 The card **Open issues of** a repository lists the [open issues partition does not have yet](read.md#open-issues), each with number, title, age, labels and whether it waits for the refinement. It is the repository of the filter, or the only one. **Filter by text** looks in number and title, **Label** shows the issues with one label.
 
+With the role `partition-operator` and a [grant](../GLOSSARY.md#grant) you also see and hand over the issues of a repository whose user is somebody else; the item [is then yours](items.md#whom-an-item-belongs-to).
+
 **Hand over to partition**, at each of them and beside the command of an entry of the intake, opens a dialog with title and text, control and invisible characters written as `\u{…}`. **Mark as ready** releases that text; **Refine**, only where the refinement is switched on, adds the refine label and says when a run may take the issue. The dispatcher then writes the accept label and, for **Mark as ready**, the mark with the GitHub App. The page says whether the mark is written or still to be written, and what holds the issue back: a skip label, an open blocker or a `Requires:` line. After **Refine** the next run may take the issue by command, at a time of day or 10 minutes after the last label. The demo has such issues, but no GitHub App, so it hands none over. A text that changed meanwhile is shown anew, and nothing is handed over. The buttons are there only for a person with [the right](read.md#hand-an-issue-over). The writes are [`POST /v1/ready` and `POST /v1/refine`](read.md#hand-an-issue-over).
 
 ![The open issues of a repository of the demo with the filters and the button to hand each over.](https://gravionlabs.github.io/partition/pictures/intake-open-light.png)
@@ -509,7 +511,7 @@ One group is seen at a time. Each has one **Save**, which sends only what the gr
 
 | Group | Settings |
 | :--- | :--- |
-| **General** | switched on, base branch, user, [sandbox of replays](replay.md#mark-a-sandbox) |
+| **General** | switched on, base branch, user, [whom an item belongs to](items.md#whom-an-item-belongs-to), [sandbox of replays](replay.md#mark-a-sandbox) |
 | **Intake** | accept label, skip labels, items in work |
 | **After the merge** | close the issue, delete the branch |
 | **Disturbances** | flaky checks, red base, its repair, the [take-back of the merge](flow.md#the-revert-of-a-red-base) and its minutes, dependencies, patterns, proposals from reports |

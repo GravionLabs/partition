@@ -19,6 +19,9 @@ type Repo struct {
 	// User owns the items of the repository: the user whose workers take
 	// their jobs.
 	User string `yaml:"user" json:"user"`
+	// ItemUser says whom an item belongs to: ItemUserReleaser, the default
+	// for "", the user who released its issue, or ItemUserRepository, User.
+	ItemUser string `yaml:"item_user" json:"item_user,omitempty"`
 	// AcceptLabel overrides github.accept_label.
 	AcceptLabel *string `yaml:"accept_label" json:"accept_label"`
 	// SkipLabels replaces github.skip_labels.
@@ -113,6 +116,19 @@ type Repo struct {
 	Off bool `yaml:"-" json:"-"`
 }
 
+// The values of Repo.ItemUser.
+const (
+	ItemUserReleaser   = "releaser"
+	ItemUserRepository = "repository"
+)
+
+// ItemsOfReleaser reports whether an item of the repository belongs to who
+// released its issue, and not to the user of the repository.
+func (f *File) ItemsOfReleaser(repo string) bool {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	return i < 0 || f.Repos[i].ItemUser != ItemUserRepository
+}
+
 // ProposalLabel is the only label of a proposal of the dispatcher. It releases
 // nothing.
 const ProposalLabel = "partition:proposal"
@@ -143,6 +159,8 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, fmt.Errorf("%s.base: is required", key)
 		case r.User == "":
 			return nil, fmt.Errorf("%s.user: is required", key)
+		case r.ItemUser != "" && r.ItemUser != ItemUserReleaser && r.ItemUser != ItemUserRepository:
+			return nil, fmt.Errorf("%s.item_user: %q is not %s or %s", key, r.ItemUser, ItemUserReleaser, ItemUserRepository)
 		case emptyLabel(r.AcceptLabel):
 			return nil, fmt.Errorf("%s.accept_label: is empty", key)
 		}

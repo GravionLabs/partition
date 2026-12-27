@@ -142,6 +142,7 @@ func newSource(gh *githubSettings, s *store.Store, repos *dispatcher.StoredRepos
 	}
 	source.UseRepositories(func() github.Repositories { return repos.Current() })
 	source.UseItems(s)
+	source.UseReleasers(s)
 	repos.OnChange(func(f *config.File) { source.KeepUnreadable(f) })
 	source.UseCollecting(func(ctx context.Context, repo string) ([]int, error) {
 		return dispatcher.CollectingIssues(ctx, s, repo)

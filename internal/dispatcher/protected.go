@@ -32,8 +32,9 @@ const maxProtectedNamed = 10
 
 // neverMergedPaths are those no Touches: line and no permission lets the
 // dispatcher merge a change of: the workflow files, the ADRs that decide the
-// list of protected paths, that list and the gate.
-var neverMergedPaths = []string{".github/workflows/", "docs/adr/", "internal/dispatcher/protected.go", "scripts/verify.sh"}
+// list of protected paths, that list, the gate and the templates, whose workflow
+// files every product made from them runs (ADR 0019).
+var neverMergedPaths = []string{".github/workflows/", "docs/adr/", "internal/dispatcher/protected.go", "scripts/verify.sh", "templates/"}
 
 func neverMerged(name string) bool { return covered(neverMergedPaths, name) }
 

@@ -140,7 +140,8 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | Flag of `settings repo add` and `set` | Meaning |
 | :-- | :-- |
 | `--base` | the branch the work is meant for; required |
-| `--user` | the user who owns the items of the repository; their workers take the jobs. Required; for a repository that is on they need the grant |
+| `--user` | the user of the repository, who owns the items that belong to no releaser ([whom an item belongs to](items.md#whom-an-item-belongs-to)); their workers take those jobs. Required; for a repository that is on they need the grant |
+| `--item-user` | `releaser`, the default: an item belongs to the person who released its issue, and their workers deliver it. `repository`: every item belongs to the user of `--user`. It applies to items accepted from then on. The web app sets it too (the page of the repository, group **General**) |
 | `--accept-label` | overrides the accept label of the instance for the repository |
 | `--skip-labels` | replaces the skip labels of the instance, separated by commas; empty names none |
 | `--close-issues` | the merge of the pull request of an item, by the dispatcher or a person, closes the issue as completed, with a comment, and reads the repository at once ([github-app.md](github-app.md#the-close)); default `false`. Set it when the base is not the default branch, where GitHub closes no issue |

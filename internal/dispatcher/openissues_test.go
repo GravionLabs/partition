@@ -410,3 +410,28 @@ func TestTheOpenIssuesAreOnTheWebListenerToo(t *testing.T) {
 		}
 	}
 }
+
+func TestAnOperatorWithAGrantReadsTheOpenIssuesToHandOneOver(t *testing.T) {
+	g := openIssuesOf(9)
+	e := newPeopleEnv(t, Options{OpenIssues: g})
+	for _, r := range []string{repo, "acme/gone"} {
+		if err := e.store.GrantRepo(e.ctx, "guest", r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{
+		openPath(protocol.PathOpenIssues, repo), openPath(protocol.PathOpenIssue, repo, "&number=9"),
+	} {
+		resp, body := e.request(http.MethodGet, path, "Bearer "+e.access("guest", "hand"))
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "title 9") {
+			t.Errorf("%s as operator: %d %s", path, resp.StatusCode, body)
+		}
+		if resp, _ := e.request(http.MethodGet, path, "Bearer "+e.access("guest")); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s without the role: %d", path, resp.StatusCode)
+		}
+	}
+	_, body := e.request(http.MethodGet, pathMe, "Bearer "+e.access("guest", "hand"))
+	if !strings.Contains(body, repo) || strings.Contains(body, "acme/gone") {
+		t.Errorf("me: %s", body)
+	}
+}
