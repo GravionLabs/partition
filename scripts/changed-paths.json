@@ -76,6 +76,7 @@
      "TestReleaseArchiveHoldsTheVersionedBinary",
      "TestReleaseArchivesNeedTheWebApp"]},
     {"package": "internal/dispatcher", "run": [
+     "TestALineOfAFlowIsChosenWithThePointer",
      "TestAPersonReadsWhatTheyMaySee",
      "TestAStepOfTheDiagramHasATooltip",
      "TestAStreamOfAPersonEndsAndGoesOnWithoutALoss",
