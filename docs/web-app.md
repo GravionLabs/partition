@@ -334,6 +334,8 @@ Below the header, tags say the repository and number, the step, the flow and its
 
 The same tab [in the dark theme](https://gravionlabs.github.io/partition/pictures/item-flow-dark.png).
 
+For an item that merges through a [merge train](flow.md#merge-train), a line below the tags says where it stands: the train it is on and what that does, that it waits for the next one, or that it is on none, with the [reason the train gave](read.md#merge-trains). **CI run of the train** opens the run of CI of that train, once there is one. An item of a repository with `merge: direct` has no such line.
+
 On a narrower page, and for a flow the dispatcher does not describe (as one of an older release does not), there are no tabs, and a bar stands above the timeline instead, with the current step marked: for the flow `default` its main path (implement, review, fix, merge), for another flow or a step off that path the steps the item went through. A step of the bar is filled only when the item was there or is there now; a merged item shows the others as `not needed`, or `merge` as `by a person`. Tabs and bar appear once the whole history is read. For an item in `handover` the [sentence of its code](#a-handover-in-the-web-app), or else the reason, stands above the tabs, and in place of the bar, with how long ago it was handed over. When a person merged the item after a handover, the page says so.
 
 The texts of the event log are shown in another way, here and in the [control room](#the-control-room): the code of a refused merge in plain words, such as "only a person may merge a change to workflow files" for `workflow_files` (a code the app does not know stays as it is recorded), and what stands between backticks as code. They stay text; HTML in them is not read.

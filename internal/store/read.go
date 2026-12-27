@@ -134,6 +134,9 @@ type State struct {
 	// LastBackup is when the last good backup ended; nil when none is
 	// recorded. It belongs to no repository: every reader gets it.
 	LastBackup *time.Time
+	// Trains are the stored merge trains of every repository; a reader is shown
+	// only what it may see of them.
+	Trains []TrainRow
 }
 
 // RedBase is the base of a repository whose newest base event says it is red.
@@ -214,6 +217,8 @@ type ItemState struct {
 	// WaitsForRedBase says that the merge of the item waits for the red base
 	// of its repository.
 	WaitsForRedBase bool
+	// MergeTrain says that the item merges through a merge train.
+	MergeTrain bool
 }
 
 // Review is the verdict of one session of a role that reviews.
@@ -427,7 +432,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 					ELSE ''
 				END,
 				-- The flow keeps this deadline as long as the merge waits for a red base.
-				coalesce(i.step = 'merge' AND i.state ? 'base_deadline', false)
+				coalesce(i.step = 'merge' AND i.state ? 'base_deadline', false), coalesce(i.policy->>'merge' = 'train', false)
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 				LEFT JOIN LATERAL (SELECT e.payload->'action'->>'reason' AS reason,
 						e.payload->'action'->>'code' AS code, e.created_at
@@ -446,7 +451,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			var i ItemState
 			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason, &i.HandoverCode, &i.HandoverSince,
 				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive,
-				&i.WaitsForRedBase)
+				&i.WaitsForRedBase, &i.MergeTrain)
 			return i, err
 		})
 		if err != nil {
@@ -533,77 +538,12 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 		markRedBaseWaits(&state)
-		state.Releases, err = readReleasesTx(ctx, tx, reader, users)
-		return err
+		return readReleasesAndTrainsTx(ctx, tx, reader, users, &state)
 	})
 	if err != nil {
 		return State{}, fmt.Errorf("store: read state: %w", err)
 	}
 	return state, nil
-}
-
-// readKeptTx reads the items of the kept worktrees of the workers. A lease
-// counts only for a worker of the user who held it, so no registration names
-// the items of another user; several workers of a user may share clones.
-//
-// An item ended with its issue closed when it is in the step closed or done (a
-// report, whose issue the dispatcher closed), or was never to go on (handover,
-// or new and taken back) and the last of acceptance, close of its issue and a
-// merge taken back, which opens the issue again, is the close.
-func readKeptTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, workers []WorkerState) error {
-	ids := make([]int64, len(workers))
-	at := make(map[int64]*WorkerState, len(workers))
-	for i := range workers {
-		ids[i], at[workers[i].id] = workers[i].id, &workers[i]
-	}
-	rows, err := tx.Query(ctx, `
-		SELECT w.id, k.job, k.lease, coalesce(x.repo, ''), coalesce(x.number, 0), coalesce(x.kind, 'issue'),
-			coalesce(x.title, ''), coalesce(x.ended, '')
-		FROM workers w
-		CROSS JOIN LATERAL ROWS FROM (jsonb_to_recordset(w.kept_leases) AS (job bigint, lease bigint))
-			WITH ORDINALITY k(job, lease, nth)
-		LEFT JOIN LATERAL (
-			SELECT l.item_repo AS repo, l.item_number AS number, l.item_kind AS kind,
-				(SELECT e.payload->>'title' FROM events e
-					WHERE e.item_repo = l.item_repo AND e.item_number = l.item_number AND e.item_kind = l.item_kind
-						AND e.source = $5 AND e.type = $6
-					ORDER BY e.position DESC LIMIT 1) AS title,
-				CASE
-					WHEN l.item_kind <> 'issue' THEN ''
-					WHEN i.step = 'merged' THEN $8
-					WHEN i.step IN ('closed', 'done') THEN $9
-					WHEN i.step IN ('handover', 'new') AND (SELECT e.type FROM events e
-						WHERE e.item_repo = l.item_repo AND e.item_number = l.item_number AND e.item_kind = l.item_kind
-							AND (e.source = $5 AND e.type IN ($6, $7) OR e.source = $10 AND e.type = $11)
-						ORDER BY e.position DESC LIMIT 1) = $7 THEN $9
-					ELSE ''
-				END AS ended
-			FROM leases l
-			JOIN workers lw ON lw.id = l.worker_id
-			LEFT JOIN items i ON i.repo = l.item_repo AND i.number = l.item_number AND i.kind = l.item_kind
-			LEFT JOIN users u ON u.id = i.owner_user_id
-			WHERE l.id = k.lease AND l.job_id = k.job AND lw.user_id = w.user_id
-				AND ($1 OR coalesce(u.name, $3::jsonb ->> lower(l.item_repo)) = $2)
-		) x ON true
-		WHERE w.id = ANY($4)
-		ORDER BY w.id, k.nth`, reader.All, reader.User, users, ids, SourceGitHub, EventItemAccepted,
-		EventItemClosed, protocol.EndedMerged, protocol.EndedClosed, SourceDispatcher, eventItemReverted)
-	if err != nil {
-		return err
-	}
-	var id int64
-	var k KeptWorktree
-	var item ItemRef
-	_, err = pgx.ForEachRow(rows, []any{&id, &k.JobID, &k.LeaseID, &item.Repo, &item.Number, &item.Kind, &k.Title, &k.Ended}, func() error {
-		kept := k
-		if item.Repo != "" {
-			ref := item
-			kept.Item = &ref
-		}
-		at[id].Kept = append(at[id].Kept, kept)
-		return nil
-	})
-	return err
 }
 
 // The type of the event of a merge taken back, events.ItemReverted: that

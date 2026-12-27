@@ -164,10 +164,12 @@ func (h *CodeHost) BuildTrain(_ context.Context, _, branch, base string, heads [
 
 // TrainChecks fails a tree as TrainRed and TrainFlaky say. The answer of a run
 // stays the same.
-func (h *CodeHost) TrainChecks(_ context.Context, _, _, commit string, attempt int) (events.TrainChecks, error) {
+func (h *CodeHost) TrainChecks(_ context.Context, repo, _, commit string, attempt int) (events.TrainChecks, error) {
 	var out events.TrainChecks
+	url := TrainRunURL(repo, commit)
 	h.set(func(t *trains) {
 		if t.running {
+			out.URL = url
 			return
 		}
 		key := fmt.Sprintf("%s/%d", commit, attempt)
@@ -185,13 +187,18 @@ func (h *CodeHost) TrainChecks(_ context.Context, _, _, commit string, attempt i
 		if repo := t.moveOnGreen; repo != "" && !red {
 			t.bases[repo], t.moveOnGreen = t.commit(append(slices.Clone(t.trees[t.base(repo)]), "another")), ""
 		}
-		out = events.TrainChecks{Done: true, Green: !red}
+		out = events.TrainChecks{Done: true, Green: !red, URL: url}
 		if red {
 			out.Failed = []string{"verify"}
 		}
 		t.runs[key] = out
 	})
 	return out, nil
+}
+
+// TrainRunURL is the address of the run of CI of a commit of a train.
+func TrainRunURL(repo, commit string) string {
+	return "https://github.com/" + repo + "/actions/runs/" + commit[:8]
 }
 
 // CommitTree names the tree of a commit.

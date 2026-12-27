@@ -118,7 +118,7 @@ Two branches built side by side can take the same number, and git sees no confli
 | `notify_position` | one row: the stream position up to which the log was read for handovers (migration `0007`) |
 | `wait_judged` | one row: when the dispatcher last judged [why the jobs wait](#why-jobs-wait) (migration `0022`) |
 | `wait_gaps` | the times in which it did not: `since`, `until` (migration `0022`) |
-| `trains` | per repository and base the [merge train](flow.md#merge-train): its state, the decisions that are not carried out yet and the merge requests on it, as JSON (migration `0024`, compatible from release 0.13.0: a version before does not read it) |
+| `trains` | per repository and base the [merge train](flow.md#merge-train): its state, the decisions that are not carried out yet, the merge requests on it and why pull requests are on none (the newest 200), as JSON (migration `0024`, compatible from release 0.13.0: a version before does not read it) |
 | `replay_runs` | per [replay run](#replays) its name, set, repository, hash of the configuration, cost limit, who started it, state (`running`, `done`, `stopped`) and reason; only one can be `running` (migration `0026`, compatible from release 0.13.0: a version before reads neither table) |
 | `replay_items` | per run and issue of its set the old issue, commit, title, text, flow, policy, whether the branch is written and the number of the new issue |
 | `settings` | the current [settings](#settings): repository or user and worker (none for the instance), name, JSON value (migration `0014`) |
