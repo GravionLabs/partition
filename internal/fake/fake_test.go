@@ -3,6 +3,7 @@ package fake
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -116,10 +117,12 @@ func TestTheCodeHostMergesOnlyTheHeadItIsGiven(t *testing.T) {
 	if err := h.Checks(ctx, repo, 12, events.ConclusionSuccess); err != nil {
 		t.Fatal(err)
 	}
-	h.BaseChecks(events.ConclusionFailure)
+	h.BaseChecks(events.ConclusionFailure, "build")
+	h.FailedChecks(repo, 12, "title")
 	state, err := h.PullFacts(ctx, repo, 12)
-	want := events.PullState{State: events.StateOpen, Head: "a1", Mergeable: "MERGEABLE", Checks: "success", BaseChecks: "failure", BaseRef: "main"}
-	if err != nil || state != want {
+	want := events.PullState{State: events.StateOpen, Head: "a1", Mergeable: "MERGEABLE", Checks: "success", BaseChecks: "failure", BaseRef: "main",
+		FailedChecks: []string{"title"}, BaseFailedChecks: []string{"build"}}
+	if err != nil || !reflect.DeepEqual(state, want) {
 		t.Errorf("PullFacts = %+v, %v; want %+v", state, err, want)
 	}
 	if _, err := h.Merge(ctx, repo, 12, "b2", "squash"); err == nil {
