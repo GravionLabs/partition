@@ -258,13 +258,13 @@ partition settings repo set acme/shop --old-labels-ended --by alice
 
 An open issue that still has only the old accept label is then withdrawn, so rename the labels first. [`partition labels rename`](updating.md#the-old-names-of-the-labels) renames them, and with `--end` ends the changeover after it has looked for such issues.
 
-In the file, `repositories` is a section per repository for what stays there: the [protected paths](#protected-paths), whether a merge waits [only for the required checks](#merges-that-wait-only-for-the-required-checks) and who marks the issues of faults as ready. Without an entry the [faults](flow.md#faults-and-the-loop) of a release are only proposed:
+In the file, `repositories` is a section per repository for what stays there: the [protected paths](#protected-paths) and whether a merge waits [only for the required checks](#merges-that-wait-only-for-the-required-checks):
 
 ```yaml
 repositories:
   acme/shop:
     protected_paths: [secret/, Makefile]
-    release: {faults: propose}
+    required_checks_only: true
 ```
 
 A name there or in `routes` that the store does not hold is a warning of the dispatcher and of `config check`, not an error. So a change in the store cannot keep the dispatcher from starting.
@@ -306,8 +306,6 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `repositories.<owner/repo>` | section | none | one repository |
 | `repositories.<owner/repo>.protected_paths` | list of strings | none | the folders and files of the repository, such as `secret/` or `Makefile`, that the dispatcher merges a change of only when the accepted text names them ([protected paths](#protected-paths)); no patterns; refused when empty |
 | `repositories.<owner/repo>.required_checks_only` | boolean | none | whether the merge of the pull request of an item waits only for the checks the rulesets of its base require, see [below](#merges-that-wait-only-for-the-required-checks); left out, it waits for every check |
-| `repositories.<owner/repo>.release` | section | none | what stays in the file of its [releases](#releases) |
-| `repositories.<owner/repo>.release.faults` | string | `propose` | who marks the issues of faults as ready; only `propose` |
 | `flows` | map | required | the policies, by name |
 | `flows.<name>` | section | none | one policy |
 | `flows.<name>.flow` | string | required | a registered flow, `default`, `draft` or `report`; a [task flow](flow.md#tasks) is refused |
@@ -529,7 +527,7 @@ A [task](flow.md#tasks) takes its user and base from its [repository](#repositor
 
 ```yaml
 tasks:
-  answer:
+  acceptance:
     harness: copilot
 ```
 
@@ -537,7 +535,7 @@ The tier, the budget and the cost limits of a kind are settings of the [store](#
 
 ```sh
 partition settings task observe
-partition settings task answer --tier strong --budget 2 --by alice
+partition settings task acceptance --tier strong --budget 2 --by alice
 partition settings task observe --run-cost-usd 10 --by alice
 partition settings task observe --default run_cost_usd --by alice
 ```
@@ -581,7 +579,7 @@ repositories:
 
 - A pull request that changes one of them is merged by the dispatcher only when the `Touches:` line of the accepted text of its issue names the file or a folder above it; else the item is [handed over](handover.md#protected_path) for a person to merge. The details are those of the [rule of the merge](flow.md#protected-paths).
 - `secret/` and `secret` both stand for the folder and every file below it. Patterns are not read.
-- The setting protects more, never less. Without it a repository has the rule it had before: none, and for the repository of partition the list of the binary, to which the setting adds.
+- The setting protects more, never less. Without it a repository has the rule it had before: none, and for the repository of partition the [list of the binary](flow.md#protected-paths), to which the setting adds.
 - It holds for items on `default` v12 or later, also for those already in work, and the proposals of partition that name such a path say so.
 - It is read from the file only, never from the head or the base of a pull request. A change applies at the next start or [exchange](updating.md#exchange-the-running-dispatcher) of the dispatcher.
 
@@ -604,7 +602,7 @@ repositories:
 
 ## Releases
 
-The release section of a repository is in the [store](#repositories-and-labels), all but who marks the issues of faults as ready:
+The release section of a repository is in the [store](#repositories-and-labels). The issues of the [faults](flow.md#faults-and-the-loop) of a release are only proposed: a person marks each as ready.
 
 ```sh
 partition settings repo set acme/shop --by alice \
@@ -622,7 +620,6 @@ partition settings repo set acme/shop --by alice \
 | `--release-check` | the path of a file of the repository, such as `docs/release-check.md`, that says what to [check after a release](flow.md#the-check-after-a-release); each point that does not hold becomes a [proposed issue](flow.md#faults-of-the-check-after-a-release), also without `--proposals`; default none, and empty removes it |
 | `--test` | `false` when nothing can be tried; default `true` |
 | `--test-needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate) or to [check a release](flow.md#the-check-after-a-release); default none |
-| `repositories.<owner/repo>.release.faults`, in the file | who marks the issues of faults as ready; only `propose`: a person marks each as ready. `release` is refused: it is [not built yet](running.md#not-built-yet) |
 
 The [steps built so far](flow.md#releases) take a commit, have its candidate built, have a session [try it](flow.md#the-test-of-a-candidate), turn its faults into [issues](flow.md#faults-and-the-loop) and [merge it](flow.md#the-release-pull-request-and-the-approval) once a person approved it. The limits of that loop are fixed: after the 3rd candidate with faults a person is asked, and each `release continue` allows 3 more; no setting changes them. The session of that test is set by [`tasks.candidate`](#tasks), that of the check after a release by `tasks.release-check`. A change in the store applies at once, one of the file at the next start of the dispatcher.
 

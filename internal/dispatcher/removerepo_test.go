@@ -192,7 +192,7 @@ func TestTheHistoryOfARemovedRepositoryStaysAndTheDispatcherGoesOn(t *testing.T)
 	e.token("owner", "mac", repo)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
 	content := "flows:\n  default: {flow: default}\nroutes:\n  - {repo: " + repo + ", policy: default}\n  - {policy: default}\n" +
-		"repositories: {" + repo + ": {release: {faults: propose}}}\n"
+		"repositories: {" + repo + ": {required_checks_only: true}}\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 
 func newTask(cause string) NewTask {
 	return NewTask{
-		Repo: repo, Flow: "answer", Version: 1, Cause: cause, Needs: []string{"gpu"},
+		Repo: repo, Flow: "acceptance", Version: 1, Cause: cause, Needs: []string{"gpu"},
 		Requested: "task.requested", StepNew: "new", Ended: []string{"done", "failed", "dropped"},
 	}
 }
@@ -33,11 +33,11 @@ func TestTheSameCauseStartsOneTask(t *testing.T) {
 	if !started || second || !third || first != again || other == first || first.Kind != KindTask {
 		t.Errorf("%v %t, %v %t, %v %t", first, started, again, second, other, third)
 	}
-	if keys := e.eventRefs(first); !slices.Equal(keys, []string{"task/" + repo + "/answer/abc"}) {
+	if keys := e.eventRefs(first); !slices.Equal(keys, []string{"task/" + repo + "/acceptance/abc"}) {
 		t.Errorf("events: %v", keys)
 	}
 	item, err := e.store.GetItem(e.ctx, first)
-	if err != nil || item.Step != "new" || item.FlowName != "answer" || item.FlowVersion != 1 {
+	if err != nil || item.Step != "new" || item.FlowName != "acceptance" || item.FlowVersion != 1 {
 		t.Errorf("item %+v, %v", item, err)
 	}
 }
@@ -172,7 +172,7 @@ func TestAPauseHoldsATask(t *testing.T) {
 	e := newEnv(t)
 	worker := e.worker("owner", "mac", []string{repo}, claude(1))
 	task := ItemRef{Repo: repo, Number: 1, Kind: KindTask}
-	e.put(Item{Ref: task, FlowName: "answer", FlowVersion: 1, Step: "running"})
+	e.put(Item{Ref: task, FlowName: "acceptance", FlowVersion: 1, Step: "running"})
 	e.enqueueRef(task)
 	e.pause(repo, "update")
 

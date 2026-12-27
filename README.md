@@ -102,7 +102,7 @@ partition is young: started by a person, by hand or as services of their account
 | Still open | [What is not built yet](docs/running.md#not-built-yet), also the measurements and the use by a second person |
 | Delivered with it | [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor, [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and this repository itself |
 
-The design is in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). An earlier study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in [docs/study-1/](docs/study-1/), its code at the tag `study-1`.
+The design is in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). An earlier study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents and code are at the tag [`study-1`](https://github.com/GravionLabs/partition/tree/study-1).
 
 Before the labels of a repository of GravionLabs are [changed over](docs/updating.md#the-old-names-of-the-labels) to `partition:<action>`, a person corrects the documents outside partition that name `agent:auto`, such as ADR 0032 of GravionLabs/skills.
 

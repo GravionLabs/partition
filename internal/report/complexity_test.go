@@ -46,8 +46,8 @@ func complexityWorld(t *testing.T) *world {
 	w.step(30, mine, flow.StepMerged)
 
 	task := store.ItemRef{Repo: repo, Number: 1, Kind: store.KindTask}
-	w.stored(task, flow.KindAnswer, 1)
-	w.at(15, task, store.SourceDispatcher, flow.EventTaskRequested, `{"kind":"answer"}`)
+	w.stored(task, flow.KindPlan, 1)
+	w.at(15, task, store.SourceDispatcher, flow.EventTaskRequested, `{"kind":"plan"}`)
 
 	other := store.ItemRef{Repo: repo, Number: 4}
 	w.stored(other, "default", 17)
@@ -74,8 +74,8 @@ func TestComplexityOfAPeriodAndTheOneBefore(t *testing.T) {
 	}{
 		{"flows before", before.Flows, 1, "draft", "default"},
 		{"flows", period.Flows, 2, "default", "report"},
-		{"task kinds before", before.TaskKinds, 0, "", flow.KindAnswer},
-		{"task kinds", period.TaskKinds, 1, flow.KindAnswer, flow.KindLearn},
+		{"task kinds before", before.TaskKinds, 0, "", flow.KindPlan},
+		{"task kinds", period.TaskKinds, 1, flow.KindPlan, flow.KindLearn},
 		{"versions before", before.Versions, 1, "draft v1", "default v18"},
 		{"versions", period.Versions, 4, "default v17", "default v16"},
 	} {

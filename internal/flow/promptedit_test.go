@@ -8,7 +8,7 @@ import (
 
 func TestTheRolesWithAPromptHaveADefaultThatPasses(t *testing.T) {
 	roles := PromptRoles(Builtin())
-	for _, want := range []string{RoleImplement, RoleReview, RoleRepair, RoleSyncReview, RoleCheckReport, KindAnswer} {
+	for _, want := range []string{RoleImplement, RoleReview, RoleRepair, RoleSyncReview, RoleCheckReport, KindAcceptance} {
 		if !slices.Contains(roles, want) {
 			t.Errorf("no role %s in %v", want, roles)
 		}
