@@ -13,6 +13,7 @@ Change no title or body, write no comment, set or remove no label, set no blocke
 ## The check
 
 Compare every claim of the text with the base: each file and symbol it names, what it says the code does today, and whether each acceptance criterion can be tested and is not met already. What the code, the documents, the history or GitHub answers, look up and do not ask. Ask only what a person has to decide.
+A criterion that asks for a line in `AGENTS.md` is moved to the document of the subject, unless the line is a rule every task needs: every task reads `AGENTS.md`, and it grows with each such line.
 
 ## The result
 
