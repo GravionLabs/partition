@@ -272,11 +272,19 @@ Names: command line the table of the parts of `partition report`; protocol none;
 
 _Avoid_: phase, stage
 
+### Replay run
+
+A replay run is one delivery of a [replay set](#replay-set) under one configuration, with a name of its own and a cost limit.
+
+Names: command line `replay start`; protocol `replay.started`, `replay.finished`, `replay.stopped`; labels none; web app none. It is [in the page of replays](docs/replay.md#start-a-run).
+
+_Avoid_: experiment, benchmark run
+
 ### Replay set
 
 A replay set is a file that lists closed issues of one [sandbox](#sandbox), each with the commit it started from, to be delivered again.
 
-Names: command line `replay check`; protocol none; labels none; web app none. The file is [in the page of replays](docs/replay.md#the-set).
+Names: command line `replay check`, `replay start`; protocol none; labels none; web app none. The file is [in the page of replays](docs/replay.md#the-set).
 
 _Avoid_: benchmark, test set
 

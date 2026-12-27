@@ -58,6 +58,16 @@ Source `dispatcher`, of the repository: they make no item and wake no flow ([a m
 
 The dispatcher reads the state and the grant of `user` again when it stores the item, and takes the user of the repository when they no longer hold. An event from before has none of the fields.
 
+## Replays
+
+The events of a [replay run](replay.md). None has an item.
+
+| Type | Source | Key | Payload | Written by | Read by |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `replay.started` | `dispatcher` | `replay.started/<run>` | `run`, `set`, `repo`, `config_sha256`, `limit_usd`, `started_by`, `state` | `partition replay start` | the log |
+| `replay.finished` | `dispatcher` | `replay.finished/<run>` | as `replay.started` | the reactor: every item of the run has ended | the log |
+| `replay.stopped` | `dispatcher` | `replay.stopped/<run>` | as `replay.started`, with `reason` | the claim, at the limit or an unknown cost; the claim or the reactor, when the sandbox mark is gone; the reactor, when an issue cannot be released | the log |
+
 ## Jobs and sessions
 
 Written by the store, source `dispatcher`, when a [lease](../GLOSSARY.md#lease) changes ([store](store.md)).
