@@ -28,13 +28,20 @@ func TestEveryImplementSessionOfV9ChecksItsWork(t *testing.T) {
 	own := flow.DefaultPolicy("owner", "main")
 	own.Prompts[flow.RoleImplement] = "Build #{item}."
 	for name, policy := range map[string]flow.Policy{"default": flow.DefaultPolicy("owner", "main"), "own": own} {
-		old := startImplement(t, flow.DefaultV8{}, policy)
-		prompt := startImplement(t, flow.DefaultV9{}, policy)
-		check, ok := strings.CutPrefix(prompt, old)
-		if !ok {
-			t.Fatalf("%s: the check is not at the end of the prompt of v8:\n%s", name, prompt)
+		// It stands before the push; a prompt without that section has it at its end.
+		work, push := startImplement(t, flow.DefaultV8{}, policy), ""
+		if at := strings.Index(work, "\n## Push and open the pull request\n"); at >= 0 {
+			work, push = work[:at], work[at:]
+		} else if name == "default" {
+			t.Fatalf("the default prompt has no section for the push:\n%s", work)
 		}
-		for _, want := range []string{"## Before you end", "acceptance criteria",
+		prompt := startImplement(t, flow.DefaultV9{}, policy)
+		check, ok := strings.CutPrefix(prompt, work)
+		check, before := strings.CutSuffix(check, push)
+		if !ok || !before {
+			t.Fatalf("%s: the check does not stand before the push:\n%s", name, prompt)
+		}
+		for _, want := range []string{"## Before you push", "acceptance criteria",
 			"Name in the pull request, for each criterion, the test or the place"} {
 			if !strings.Contains(check, want) {
 				t.Errorf("%s: the check lacks %q:\n%s", name, want, check)
@@ -44,7 +51,7 @@ func TestEveryImplementSessionOfV9ChecksItsWork(t *testing.T) {
 		if strings.Contains(check, "Run the gate") {
 			t.Errorf("%s: the check still asks for the gate:\n%s", name, check)
 		}
-		if review := startReview(t, flow.DefaultV9{}, policy); strings.Contains(review, "## Before you end") {
+		if review := startReview(t, flow.DefaultV9{}, policy); strings.Contains(review, "## Before you push") {
 			t.Errorf("%s: a review is given the check:\n%s", name, review)
 		}
 	}
@@ -55,7 +62,9 @@ func TestEveryImplementSessionOfV9ChecksItsWork(t *testing.T) {
 func TestTheCheckHasAPointPerKind(t *testing.T) {
 	seen := map[protocol.FindingKind]bool{}
 	list := false
-	for _, line := range strings.Split(strings.TrimSpace(startImplement(t, flow.DefaultV9{}, flow.DefaultPolicy("owner", "main"))), "\n") {
+	own := flow.DefaultPolicy("owner", "main")
+	own.Prompts[flow.RoleImplement] = "Build #{item}."
+	for _, line := range strings.Split(strings.TrimSpace(startImplement(t, flow.DefaultV9{}, own)), "\n") {
 		point, ok := strings.CutPrefix(line, "- `")
 		if !ok {
 			// Nothing follows the list, so no point runs over a second line.
@@ -81,6 +90,7 @@ func TestTheCheckHasAPointPerKind(t *testing.T) {
 // implement session differs, by the check.
 func TestTheCheckChangesNoDecision(t *testing.T) {
 	policy := flow.DefaultPolicy("owner", "main")
+	policy.Prompts[flow.RoleImplement] = "Build #{item}."
 	check, _ := strings.CutPrefix(startImplement(t, flow.DefaultV9{}, policy), startImplement(t, flow.DefaultV8{}, policy))
 	quoted := strings.Trim(string(must(json.Marshal(check))), `"`)
 	s := loadSuite(t, flow.DefaultV8{})

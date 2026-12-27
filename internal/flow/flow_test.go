@@ -794,7 +794,7 @@ func TestTheSessionsThatPushDoNotWaitForTheChecks(t *testing.T) {
 	prompts := flow.DefaultPrompts()
 	for _, role := range []string{flow.RoleImplement, flow.RoleFix} {
 		for _, want := range []string{
-			"on this machine", "push", "Then write the result and end.", "Do not wait for the checks on GitHub",
+			"push", "Then write the result and end.", "Do not wait for the checks on GitHub",
 			"Bring {base} into the branch at most once", "right before your last push",
 			"A conflict that comes later is not the matter of this session",
 			"Repeat a failed test only as often as is needed to tell a flaky one from a broken one",
@@ -807,48 +807,6 @@ func TestTheSessionsThatPushDoNotWaitForTheChecks(t *testing.T) {
 	}
 	if !strings.Contains(prompts[flow.RoleRepair], "wait until it has ended, for at most 30 minutes") {
 		t.Error("the repair prompt lost its wait")
-	}
-}
-
-// An implement or fix session tests what it changed and leaves the gate to the
-// checks of the pull request, but for two cases.
-func TestTheSessionsThatPushLeaveTheGateToTheChecks(t *testing.T) {
-	prompts := flow.DefaultPrompts()
-	for role, c := range map[string]struct{ tests, last string }{
-		flow.RoleImplement: {"what you change", "after your last change"},
-		flow.RoleFix:       {"what the fix changes", "after the last change of the fix"},
-	} {
-		for _, want := range []string{
-			"While you work, and before you push, run on this machine the tests of " + c.tests +
-				" and the quick checks of the changed files: format, lint, and type check or compilation.",
-			"Do not run the gate the repository names in its AGENTS.md, a full suite, end-to-end tests or a release build, " +
-				"also when AGENTS.md asks for the gate before a commit: the checks of the pull request are that run.",
-			"There are two exceptions: the issue is about the gate, a full suite, end-to-end tests or a release build themselves, " +
-				"or the repository has no workflow that runs on pull requests.",
-			"Then run the gate once, on this machine, " + c.last +
-				" and after you brought in {base}. Run it again only after a change that fixes what that run found.",
-			"Do not wait with `sleep` or a loop for a command you do not need for your result.",
-		} {
-			if !strings.Contains(prompts[role], want) {
-				t.Errorf("the %s prompt lacks %q", role, want)
-			}
-		}
-		// The gate is asked for in the two exceptions only.
-		asked := strings.Count(prompts[role], "run the gate") - strings.Count(prompts[role], "Do not run the gate")
-		if asked != 1 {
-			t.Errorf("the %s prompt asks to run the gate %d times, want 1", role, asked)
-		}
-		if strings.Contains(prompts[role], "Run the gate") {
-			t.Errorf("the %s prompt asks for the gate without an exception", role)
-		}
-	}
-	const failed = "When a finding says that the checks ended failure, read their logs and run the test or step that failed " +
-		"on this machine before you push, when it can run here"
-	if !strings.Contains(prompts[flow.RoleFix], failed) {
-		t.Errorf("the fix prompt lacks %q", failed)
-	}
-	if !strings.Contains(prompts[flow.RoleFix], "Never rebase and never force-push.") {
-		t.Error("the fix prompt allows a rebase or a force-push")
 	}
 }
 

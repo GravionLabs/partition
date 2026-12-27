@@ -750,7 +750,11 @@ func (d *decider) harness(role string) string {
 
 // job builds a session of a role with the prompt of the policy.
 func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
-	text := d.policy.Prompt(role)
+	return d.jobOf(d.policy.Prompt(role), role, ref, resultSchema, findings)
+}
+
+// jobOf builds a session of a role from the text of a prompt.
+func (d *decider) jobOf(text, role, ref, resultSchema, findings string) (Job, bool) {
 	if strings.TrimSpace(text) == "" {
 		return Job{}, false
 	}
@@ -758,17 +762,7 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 	if d.st.Pull > 0 {
 		pull = strconv.Itoa(d.st.Pull)
 	}
-	replace := d.replacer(pull, findings)
-	prompt := replace.Replace(text)
-	if d.version >= 9 && role == RoleImplement {
-		prompt += checkScope()
-	}
-	if d.reproduces() && role == RoleImplement {
-		prompt += d.implementReproduction()
-	}
-	if d.needsPictures() && (role == RoleImplement || role == RoleFix) {
-		prompt += "\n" + replace.Replace(strings.TrimSpace(picturesPrompt)) + "\n"
-	}
+	prompt := d.withAdded(role, text, d.replacer(pull, findings))
 	priority := 0
 	if d.version >= 2 {
 		priority = priorities[role]
@@ -861,36 +855,6 @@ func (d *decider) pullRead() Decision {
 		return d.solveConflict()
 	}
 	return d.startReview()
-}
-
-// solveConflict starts a session that brings the base into the branch. It
-// counts against the conflict budget: other merges caused it, not the work.
-func (d *decider) solveConflict() Decision {
-	d.leaveMerge()
-	budget := d.policy.ConflictBudget
-	if budget <= 0 {
-		budget = DefaultConflictBudget
-	}
-	if d.st.Conflicts >= budget {
-		return d.repair(causeConflict, fmt.Sprintf("conflict: #%d conflicts with %s again after %d sessions that solved conflicts",
-			d.st.Pull, d.policy.Base, d.st.Conflicts))
-	}
-	job, ok := d.job(RoleFix, d.st.Branch, resultCommits, "- the pull request conflicts with "+d.policy.Base+"; merge "+
-		d.policy.Base+" into "+d.st.Branch+" and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n")
-	if !ok {
-		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+RoleFix+" session")
-	}
-	job.Counted = false
-	d.beginFix(d.st.Head, false)
-	d.st.Conflicts++
-	d.st.Solving = true
-	dec := d.session(StepFix, job)
-	payload, err := json.Marshal(map[string]any{"pull": d.st.Pull, "head": d.st.Head, "conflicts": d.st.Conflicts, "budget": budget})
-	if err != nil {
-		panic(err)
-	}
-	dec.Events = append(dec.Events, NewEvent{Type: EventConflictSession, Key: "conflict_session", Payload: payload})
-	return dec
 }
 
 func (d *decider) fix(findings string) Decision {
@@ -1354,8 +1318,7 @@ func (d *decider) mergeOutcome() Decision {
 			d.st.Settled = d.st.Approved
 			return d.solveConflict()
 		}
-		return d.fix("- the pull request conflicts with " + d.policy.Base + "; merge " + d.policy.Base +
-			" into " + d.st.Branch + " and resolve the conflict\n")
+		return d.conflictOfV1()
 	case RefusedClosed:
 		return d.closed()
 	case RefusedNoPictures:
