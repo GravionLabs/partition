@@ -52,11 +52,14 @@ type fake struct {
 	bodies   map[string]string
 	graphql  string
 	override func(w http.ResponseWriter, r *http.Request) bool
-	calls    []string
-	asked    []string
-	tokens   int
-	expires  time.Duration
-	now      time.Time
+	// hold, when set, runs before a request is served, without the lock: it may
+	// hold one up while others are served.
+	hold    func(r *http.Request)
+	calls   []string
+	asked   []string
+	tokens  int
+	expires time.Duration
+	now     time.Time
 }
 
 func (f *fake) Now() time.Time {
@@ -79,6 +82,9 @@ func newFake(t *testing.T) *fake {
 }
 
 func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
+	if f.hold != nil {
+		f.hold(r)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	uri := r.URL.RequestURI()
