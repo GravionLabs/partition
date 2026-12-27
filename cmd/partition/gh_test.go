@@ -34,13 +34,17 @@ func guard() (string, error) {
 }
 
 // workerGh answers gh api rate_limit with fixed numbers in the form the worker
-// reads. Every other call is written down and refused.
+// reads, and says of the login that the preconditions ask for that there is
+// none. Every other call is written down and refused.
 const workerGh = `#!/bin/sh
 dir=${0%/*}
 if [ "$*" = "api rate_limit" ]; then
 	echo "$*" >> "$dir/answered"
 	echo '{"resources":{"core":{"used":1,"limit":5000,"reset":1900000000},"graphql":{"used":2,"limit":5000,"reset":1900000000}}}'
 	exit 0
+fi
+if [ "$*" = "api --method GET user" ]; then
+	exit 4
 fi
 echo "$*" >> "$dir/refused"
 echo "the fake gh of the test refuses: gh $*" >&2

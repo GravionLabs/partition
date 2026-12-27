@@ -104,6 +104,14 @@ Names: command line "Handed over" in `partition status`; protocol the step `hand
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
+### Fenced session
+
+A fenced session is one that cannot do on its machine what only the owner may: release, merge, or reach the store and the keys of the dispatcher.
+
+Names: command line `worker --check`, `--strict` and `--dispatcher-dir`; protocol `preconditions`; labels none; web app none. What says which preconditions for it hold is [in the worker's page](docs/worker.md#preconditions-of-fenced-sessions).
+
+_Avoid_: sandboxed session
+
 ### Helper worker
 
 A helper worker is the second process of a worker during its exchange for the installed binary: the new version, which pulls jobs while the old process ends its sessions.

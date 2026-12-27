@@ -41,6 +41,9 @@ type Options struct {
 	Helps *Peer
 	// From is what the version before handed over, see Inherited.
 	From *Handover
+	// Fence, when set, has the worker check the preconditions for fenced
+	// sessions and send them with its registration.
+	Fence *Fence
 }
 
 // Exchange is how a worker goes on as the installed binary.
@@ -85,6 +88,8 @@ type timing struct {
 	recount time.Duration
 	// helperStart is how long a helper has to register.
 	helperStart time.Duration
+	// recheck is the time between the checks of the preconditions.
+	recheck time.Duration
 }
 
 var defaultTiming = timing{
@@ -97,6 +102,7 @@ var defaultTiming = timing{
 	quotaTimeout: 5 * time.Second,
 	recount:      15 * time.Minute,
 	helperStart:  30 * time.Second,
+	recheck:      time.Hour,
 }
 
 // Worker pulls and runs jobs.
@@ -119,8 +125,11 @@ type Worker struct {
 	processes   func() ([]process, error)
 	readProcess func(int) (process, bool)
 	// kept is the count of the kept worktrees, and measure the size of one.
-	kept    *keptReport
-	measure func(context.Context, string) int64
+	kept *keptReport
+	// fence asks for the checks of the preconditions, which preconditions holds.
+	fence         *Fence
+	preconditions fenceReport
+	measure       func(context.Context, string) int64
 	// pulling is held during a pull. A session that met the limit waits for it
 	// before it marks the account and reports, so no pull that still calls the
 	// account available can take the job its result frees.
@@ -138,6 +147,7 @@ type Worker struct {
 }
 
 // New returns a worker. It contacts nobody until Run.
+// With Options.Fence, Run also asks GitHub for the preconditions.
 func New(opts Options) (*Worker, error) {
 	c, err := newClient(opts.Dispatcher, opts.Token, opts.Config.Fingerprint)
 	if err != nil {
@@ -153,7 +163,7 @@ func New(opts Options) (*Worker, error) {
 		config: opts.Config, version: opts.Version, client: c, log: log, timing: defaultTiming,
 		registered: opts.Registered, exchange: opts.Exchange, settings: newSettings(),
 		helps: opts.Helps, from: opts.From,
-		kept: newKeptReport(), measure: size,
+		kept: newKeptReport(), measure: size, fence: opts.Fence,
 		agents: codingAgents,
 		runID:  newWorkerRun(), processes: listProcesses, readProcess: readProcess,
 		repos: &repositories{
@@ -303,7 +313,11 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 			stop()
 			announcer.Wait()
 		}
-		stopCounting = w.startCounting(ctx, swept)
+		counted, checked := w.startCounting(ctx, swept), w.startChecking(ctx, swept)
+		stopCounting = func() {
+			counted()
+			checked()
+		}
 	}
 	hush := func() {
 		if speaking {
@@ -646,74 +660,6 @@ func isClosed(c <-chan struct{}) bool {
 	default:
 		return false
 	}
-}
-
-// registration is the message that says what holds.
-func (w *Worker) registration() *protocol.RegisterRequest {
-	in := w.inForce()
-	req := &protocol.RegisterRequest{
-		Header: header, Name: w.config.Name, Tags: w.config.Tags, Slots: in.slots,
-		Revision: &in.revision, Refused: in.refused,
-	}
-	if m := w.config.MaxSlots; m != nil {
-		req.MaxSlots = *m
-	}
-	if protocol.ValidVersion(w.version) {
-		req.Version = w.version
-	}
-	if k := w.kept.figures(); k != nil {
-		req.KeptWorktrees, req.KeptBytes, req.Kept = &k.worktrees, &k.bytes, k.leases
-	}
-	for _, h := range w.config.Harnesses {
-		req.Harnesses = append(req.Harnesses, protocol.Harness{Harness: h.Harness, Accounts: h.Accounts})
-	}
-	return req
-}
-
-// register announces the worker, again while the dispatcher cannot be
-// reached. A refusal is an error.
-func (w *Worker) register(ctx context.Context) error {
-	for {
-		var resp protocol.RegisterResponse
-		answered := w.asking()
-		err := w.client.call(ctx, protocol.PathRegister, w.registration(), &resp)
-		var status *statusError
-		switch {
-		case err == nil && resp.Accepted:
-			// Nothing else runs yet. The dispatcher names the worker of the
-			// token, and the viewer finds it by that name.
-			w.log = logs.Context(w.log, slog.String("worker", resp.Worker))
-			w.repos.log = w.log
-			w.repos.worker = workerID(w.client.base, resp.User, resp.Worker)
-			w.log.Info("registered", "user", resp.User, "worker", resp.Worker)
-			answered(resp.Settings)
-			return nil
-		case err == nil:
-			return fmt.Errorf("the dispatcher refused the worker: %s", resp.Reason)
-		case errors.As(err, &status) && status.status < http.StatusInternalServerError:
-			return fmt.Errorf("register: %w", err)
-		}
-		w.log.Warn("register failed, tried again", "error", err)
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(w.timing.pull):
-		}
-	}
-}
-
-// registerAgain says once what holds after a change. The leases stay.
-func (w *Worker) registerAgain(ctx context.Context) error {
-	var resp protocol.RegisterResponse
-	answered := w.asking()
-	if err := w.client.call(ctx, protocol.PathRegister, w.registration(), &resp); err != nil {
-		return err
-	}
-	if !resp.Accepted {
-		return fmt.Errorf("the dispatcher refused the worker: %s", resp.Reason)
-	}
-	answered(resp.Settings)
-	return nil
 }
 
 // pullShared asks for one job as the shares of in say: first for the

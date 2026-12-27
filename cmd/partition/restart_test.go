@@ -85,9 +85,10 @@ func (w *startedWorker) serve(rw http.ResponseWriter, r *http.Request) {
 		if err := protocol.Decode(body, &req); err != nil {
 			w.t.Error(err)
 		}
-		// One registration a start: those after it say what the worker keeps.
+		// One registration a start: those after it say what the worker keeps
+		// and which preconditions hold.
 		// A helper says that from its first one on, with a version of its own.
-		if req.KeptWorktrees == nil || len(w.versions) > 0 && w.versions[len(w.versions)-1] != req.Version {
+		if req.KeptWorktrees == nil && req.Preconditions == nil || len(w.versions) > 0 && w.versions[len(w.versions)-1] != req.Version {
 			w.versions = append(w.versions, req.Version)
 		}
 		resp = &protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server"}
