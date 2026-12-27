@@ -1161,6 +1161,23 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('In force: refine-me, of this repository.');
   });
 
+  it('keeps the minutes before a merge is taken back within their bounds', async () => {
+    dispatcher.settings = [shop({ red_base_revert: true })];
+    await openShop('disturbances');
+    const minutes = () => box('red_base_revert_after');
+
+    expect(minutes().closest('hx-input-number')).not.toBeNull();
+    expect(described(minutes())).toContain('In force: 60, the default');
+    await type(minutes(), '0');
+    expect(minutes().value).toBe('1');
+    await type(minutes(), '20000');
+    expect(minutes().value.replace(/\D/g, '')).toBe('10080');
+    await change();
+
+    expect(posts()[0]).toMatchObject({ value: { red_base_revert_after: 10080 } });
+    expect(described(minutes())).toContain('In force: 10080, of this repository');
+  });
+
   it('saves the limit and the refinement of the proposals of project reviews', async () => {
     dispatcher.settings = [shop({ refine_issues: true })];
     await openShop('planning');

@@ -32,17 +32,16 @@ import { inForceHint } from './repository-texts';
       @if (form().draft().red_base_revert) {
         <hx-field
           label="Minutes before a merge is taken back"
-          hint="1 to 10080 after the base turned red; empty is 60"
+          [hint]="hints().revertAfter + '. 1 to 10080 after the base turned red; empty is 60'"
           [error]="form().errors()['red_base_revert_after']"
         >
-          <input
-            hx-input
-            type="number"
-            min="1"
-            max="10080"
+          <hx-input-number
             name="red_base_revert_after"
-            [value]="form().draft().revertAfter"
-            (input)="form().edit({ revertAfter: $any($event.target).value })"
+            [min]="1"
+            [max]="10080"
+            [maxFractionDigits]="0"
+            [value]="number(form().draft().revertAfter)"
+            (valueChange)="form().edit({ revertAfter: text($event) })"
           />
         </hx-field>
       }
@@ -151,6 +150,7 @@ export class RepositoryAutomation {
   protected readonly hints = computed(() => {
     const v = this.value();
     return {
+      revertAfter: inForceHint(v.red_base_revert_after, '60'),
       planLabel: inForceHint(
         v.plan_label && inForce(v.plan_label, v.old_labels_ended),
         inForce('partition:plan', v.old_labels_ended),
