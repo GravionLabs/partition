@@ -5,6 +5,7 @@
 
 import type { ReadReport } from '../data/read';
 import type { Outcome } from '../items/period';
+import type { FigureName } from '../room/figure-help';
 import { decimal, dollars, number, percent } from '../room/format';
 import { handoverSentences } from '../room/reason';
 import { span } from '../room/time';
@@ -13,7 +14,7 @@ import { type Better, enoughMerged, judge, little, littleChange, type Tone, type
 import type { ItemsLink } from './trend-chart';
 
 export interface Figure {
-  label: string;
+  label: FigureName;
   value: string;
   /** Better or worse than the period before, in words. */
   change: string;
@@ -78,7 +79,7 @@ const redTime = (seconds: number) => {
 const seen = (count: number) => (count ? number(count) : noneSeen);
 
 interface Spec {
-  label: string;
+  label: FigureName;
   /** Null without data. */
   pick: (r: ReadReport) => number | null;
   text: (value: number) => string;
@@ -135,7 +136,7 @@ function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): 
 
 /** A count that is data once `known` says the period has any. */
 const count = (
-  label: string,
+  label: FigureName,
   pick: (r: ReadReport) => number,
   known: (r: ReadReport) => boolean,
   counts: string,

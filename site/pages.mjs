@@ -21,6 +21,7 @@ export const pages = {
   logs: 'Set up Seq as the log viewer and send it the log lines and events.',
   releases: 'Start, approve and withdraw a release of a repository, and try a candidate.',
   'web-app': 'The web app of the dispatcher, the certificates for browsers and the sign-in with Keycloak.',
+  figures: 'Every figure of Today and of the dashboard: what it counts, which way is better and how to read it.',
   tasks: 'Start a task, a session that delivers no issue: observe, learn, refine, review and try out.',
   refinement: 'A guide to refinement and project reviews: what to switch on, what partition does, where it waits for you and how to release.',
   report: 'The figures of a period from the event log, by flow or model and compared with another period.',

@@ -26,10 +26,11 @@ import {
 import { Ago } from "../room/ago";
 import { browserZone, dollars, number, shortDay } from "../room/format";
 import { injectNow, injectRepoFilter } from "../room/page";
+import { type FigureName, FigureHelp } from "../room/figure-help";
 import { FilterSelect } from "../room/filter-select";
 import { RepoFilter } from "../room/repo-filter";
 import { span } from "../room/time";
-import { splits, timeNames, TimesExplained } from "../room/times";
+import { splits, timeNames } from "../room/times";
 import { readEvery } from "../room/today";
 import { ChangeLine } from "./change-line";
 import { FigureSection } from "./figure-section";
@@ -65,7 +66,7 @@ interface Figures {
 }
 
 interface Card {
-  label: string;
+  label: FigureName;
   value: string;
   /** The 85th percentile of a time, beside the median that is the value. */
   percentile?: string;
@@ -93,6 +94,7 @@ const cents = (usd: number | null) =>
   imports: [
     Ago,
     ChangeLine,
+    FigureHelp,
     FigureSection,
     HxEmptyState,
     HxPageHeader,
@@ -105,7 +107,6 @@ const cents = (usd: number | null) =>
     RouterLink,
     Spark,
     TargetSection,
-    TimesExplained,
     TrendChart,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -140,9 +141,6 @@ const cents = (usd: number | null) =>
     }
     a {
       color: var(--h-primary-color);
-    }
-    app-times-explained {
-      margin-bottom: 1rem;
     }
     .note {
       font-size: 0.875rem;
@@ -205,6 +203,7 @@ const cents = (usd: number | null) =>
       <div class="cards">
         @for (card of cards(); track card.label) {
           <hx-stat-card [label]="card.label" [value]="card.value">
+            <app-figure-help inCard [name]="card.label" />
             @if (card.percentile) {
               <p class="percentile">{{ card.percentile }}</p>
             }
@@ -228,9 +227,6 @@ const cents = (usd: number | null) =>
           </hx-stat-card>
         }
       </div>
-      @if (split()) {
-        <app-times-explained />
-      }
       <p class="note">
         {{ note() }} Figures from
         <app-ago [at]="oldest()" [now]="now()" />
@@ -431,10 +427,6 @@ export class DashboardPage {
     const figures = this.figures();
     return figures ? quiet(figures.trends) : null;
   });
-  protected readonly split = computed(() => {
-    const totals = this.figures()?.totals;
-    return !!totals && splits(totals);
-  });
   /** What the figures of the cards can and cannot say. */
   protected readonly note = computed(() => {
     const cost = this.figures()?.totals.cost;
@@ -511,7 +503,7 @@ export class DashboardPage {
       };
     };
     const card = (
-      label: string,
+      label: FigureName,
       pick: (t: ReadTotals) => number | null,
       daily: (day: ReadTrends["days"][number]) => number | null,
       text: (value: number) => string,
@@ -542,7 +534,7 @@ export class DashboardPage {
       };
     };
     const time = (
-      label: string,
+      label: FigureName,
       median: "median_lead_seconds" | "median_waited_for_start_seconds" | "median_start_to_merged_seconds",
       high: "p85_lead_seconds" | "p85_waited_for_start_seconds" | "p85_start_to_merged_seconds",
     ): Card => {
