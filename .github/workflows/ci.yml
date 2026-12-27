@@ -57,12 +57,15 @@ jobs:
         shell: bash
         env:
           ALL: dispatcher flow cmd containers rest
+          EVENT: ${{ github.event_name }}
         run: |
-          parts='' plan=''
+          parts='' plan='' narrower=()
+          # A pull request leaves the containers to the run after the merge (docs/gate.md).
+          [[ "$EVENT" != pull_request ]] || narrower=(--pull)
           if [[ -n "$BASE" ]]; then
             selector=$(mktemp -d "${RUNNER_TEMP:-/tmp}/selector.XXXXXX")
             if git archive "$BASE" -- scripts/select scripts/changed-paths.json | tar -x -C "$selector" &&
-              parts=$(PARTITION_GATE_SELECTOR="$selector/scripts" scripts/verify.sh --parts "$selector/plan" --changed "$BASE"); then
+              parts=$(PARTITION_GATE_SELECTOR="$selector/scripts" scripts/verify.sh --parts "$selector/plan" --changed "${narrower[@]}" "$BASE"); then
               plan=$(<"$selector/plan")
             else
               echo "gate: there is no selection of $BASE"

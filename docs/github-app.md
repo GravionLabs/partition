@@ -398,10 +398,11 @@ Calls per read and repository:
 | :-- | :-- | :-- |
 | `GET /repos/{repo}/git/ref/heads/{branch}` | every read | REST, conditional |
 | `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`, one per 100 check runs | every read | REST, conditional |
+| `GET /repos/{repo}/commits/{sha}/check-suites?app_id=15368`, those of GitHub Actions, one per 100 | every read | REST, conditional |
 | `GET /repos/{repo}/commits/{sha}/status`, one per 100 statuses | every read | REST, conditional |
 | GraphQL `baseHistory`, one query | only when the base turns red | GraphQL |
 
-An unchanged base answers all three reads with 304, which costs no quota. A token is replaced about every hour, and the first read with the new one may cost again.
+An unchanged base answers all four reads with 304, which costs no quota. A token is replaced about every hour, and the first read with the new one may cost again.
 
 ## Bug issues
 
@@ -514,6 +515,8 @@ The checks of the base are judged by what they show about its code, not by GitHu
 - `failure` with at least one check that is `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE`, `ACTION_REQUIRED` or, for a commit status, `ERROR`. A failure counts even when another run of the same name, repeated or in parallel, passed or was cancelled: one run that failed shows a fault, if only a flaky test.
 - `success` when at least one is `SUCCESS` or `NEUTRAL` and the others are too or are `SKIPPED`.
 - Empty, so unknown, otherwise: a check that is `CANCELLED`, `STALE` or still runs shows nothing, and neither do skipped checks alone.
+
+A run of a workflow of GitHub Actions counts beside its checks (its check suite; those of other apps do not): one that has not ended is a check that still runs, one that was cancelled a cancelled check. A run that waits for its concurrency group, or that a newer one dropped from it, has no checks of its own, and without this a commit whose other workflows passed would be green although its tests never ran.
 
 The counts cover all checks of the base, also more than 100. The names come from the first 100: of a base with more, no name is read, and `default` then [decides without them](flow.md#the-default-flow).
 

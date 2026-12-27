@@ -67,7 +67,7 @@ var longerFuncs = map[string]int{
 	"internal/worker/job.go (*Worker).session":                              122,
 	"internal/worker/leftovers.go (*repositories).removeContainers":         109,
 	"internal/worker/worker.go (*Worker).Run":                               382,
-	"scripts/select/main.go selection":                                      188,
+	"scripts/select/main.go selection":                                      178,
 }
 
 // funcLines adds the lines of every function and method of a file to lines,
