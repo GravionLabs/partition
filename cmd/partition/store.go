@@ -204,10 +204,13 @@ var rightsUsage = map[string]string{
 	"user revoke":  "user revoke <user> <owner/repo> --by <user>",
 	"user disable": "user disable <user> --by <user>",
 	"user enable":  "user enable <user> --by <user>",
+
+	"user link-github":   "user link-github <user> <login> --by <user>",
+	"user unlink-github": "user unlink-github <user> <login> --by <user>",
 }
 
-// rightsCommand runs user revoke, disable and enable. Doing one a second time
-// changes nothing and says so.
+// rightsCommand runs user revoke, disable, enable, link-github and
+// unlink-github. Doing one a second time changes nothing and says so.
 func rightsCommand(name string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -217,7 +220,8 @@ func rightsCommand(name string, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	want := 1
-	if name == "user revoke" {
+	switch name {
+	case "user revoke", "user link-github", "user unlink-github":
 		want = 2
 	}
 	if len(words) != want || *by == "" {
@@ -242,6 +246,14 @@ func rightsCommand(name string, args []string, stdout, stderr io.Writer) int {
 			changed, err = s.EnableUser(ctx, user, *by)
 			done = fmt.Sprintf("Switched user %s on.", user)
 			already = fmt.Sprintf("User %s is switched on already; nothing changed.", user)
+		case "user link-github":
+			changed, err = s.LinkGitHubLogin(ctx, user, words[1], *by)
+			done = fmt.Sprintf("Linked GitHub login %s to user %s.", strings.ToLower(words[1]), user)
+			already = fmt.Sprintf("GitHub login %s is linked to user %s already; nothing changed.", strings.ToLower(words[1]), user)
+		case "user unlink-github":
+			changed, err = s.UnlinkGitHubLogin(ctx, user, words[1], *by)
+			done = fmt.Sprintf("Unlinked GitHub login %s from user %s.", strings.ToLower(words[1]), user)
+			already = fmt.Sprintf("GitHub login %s is not linked to user %s; nothing changed.", strings.ToLower(words[1]), user)
 		}
 		if err != nil {
 			return err

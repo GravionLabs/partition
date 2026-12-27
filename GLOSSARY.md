@@ -96,6 +96,22 @@ Names: command line `user grant` and `user revoke`; protocol the reason `not_gra
 
 _Avoid_: permission, access
 
+### GitHub login
+
+A GitHub login, as a term of partition, is the name of a person on GitHub that an admin linked to a user; it says who the person is there and signs nobody in.
+
+Names: command line `user link-github` and `user unlink-github`; protocol the events `user.github_linked` and `user.github_unlinked`; labels none; web app none.
+
+_Avoid_: linked account (that of the identity provider), GitHub account
+
+### Linked account
+
+A linked account is an account of the identity provider, named by its `sub`, that signs in to the web app as a user of partition.
+
+Names: command line `user link` and `user unlink`; protocol the code `account_not_linked`; labels none; web app "Your account is not linked".
+
+_Avoid_: login (that is the signing in, or a [GitHub login](#github-login)), identity
+
 ### Handover
 
 A handover is the passing of an item to a person, who has to decide or act.
