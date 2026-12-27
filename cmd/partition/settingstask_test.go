@@ -4,9 +4,14 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 func TestSettingsTaskAndBackupCheckTheirArguments(t *testing.T) {
@@ -88,12 +93,24 @@ func TestConfigImportOfTaskLimitsAndBackupTimes(t *testing.T) {
 	keys := "backup.at, backup.time_zone, backup.warn_after, tasks.learn.tier, tasks.learn.budget, " +
 		"tasks.observe.run_cost_usd, tasks.observe.week_cost_usd"
 	ran(t, 1, []string{"config", "check", path}, keys, "partition config import")
-	// One setting the store holds already: nothing is imported, no cost limit
-	// is dropped.
+	// One setting the store holds already: nothing is imported, and only its
+	// keys are to be deleted, so no cost limit is dropped.
 	ran(t, 0, []string{"settings", "task", "learn", "--budget", "9", "--by", "alice"})
-	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "nothing is imported", "task:learn", "tasks.observe.run_cost_usd")
+	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "nothing is imported", "task:learn",
+		"delete only these keys from "+path+": tasks.learn.tier, tasks.learn.budget; then run the import again")
 	ran(t, 0, []string{"settings", "task", "observe"}, "tasks.observe.run_cost_usd: 5, default")
+	// Who follows it keeps the cost limits of the file.
+	rest := strings.Replace(content, "  learn: {tier: cheap, budget: 2}\n", "", 1)
+	if err := os.WriteFile(path, []byte(rest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ran(t, 0, []string{"config", "import", path, "--by", "alice"}, "Imported tasks.observe", "Imported backup")
+	ran(t, 0, []string{"settings", "task", "observe"}, "tasks.observe.run_cost_usd: 1.5, set by alice")
+	ran(t, 0, []string{"settings", "task", "learn"}, "tasks.learn.budget: 9, set by alice")
 
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	database(t)
 	ran(t, 0, []string{"config", "import", path, "--by", "alice"},
 		`Imported tasks.learn: {"tier":"cheap","budget":2}`,
@@ -101,4 +118,22 @@ func TestConfigImportOfTaskLimitsAndBackupTimes(t *testing.T) {
 		`Imported backup: {"at":"03:00","time_zone":"UTC","warn_after":"26h"}`, "Delete these keys from it: "+keys)
 	ran(t, 0, []string{"settings", "task", "observe"}, "tasks.observe.run_cost_usd: 1.5, set by alice",
 		"tasks.observe.week_cost_usd: 8, set by alice")
+}
+
+// The keys of a policy are not those of one whose name goes on after a dot.
+func TestTheKeysOfAHeldPolicy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "partition.yaml")
+	content := "flows:\n  a: {flow: default, budget: 3}\n  a.b: {flow: default, budget: 4}\nroutes: [{policy: a}]\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := config.LoadMoved(path, flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"flow:a": "flows.a.budget", "flow:a.b": "flows.a.b.budget"} {
+		if got := heldKeys(file, store.Setting{Name: name}); !slices.Equal(got, []string{want}) {
+			t.Errorf("keys of %s: %v", name, got)
+		}
+	}
 }

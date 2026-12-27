@@ -396,8 +396,7 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 		err := dispatcher.ImportRepositories(ctx, s, moved, *by)
 		var held *store.HeldError
 		if errors.As(err, &held) {
-			return fmt.Errorf("nothing is imported: the store holds %s already, see `%s`; delete these keys from %s: %s",
-				strings.Join(held.Names, ", "), settingsShowUsage, path, keys)
+			return heldRefusal(path, file, held, len(moved))
 		}
 		if err != nil {
 			return err
