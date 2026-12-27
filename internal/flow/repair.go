@@ -235,9 +235,18 @@ func (d *decider) repairLost() Decision {
 	return d.repairSession()
 }
 
-// repaired follows the verdict of a repair session. An approval says go on, and
-// nothing about the code: a head no review approved is reviewed.
+// repaired follows the result of a repair session: its verdict, and the faults
+// it reported, which hold nothing up.
 func (d *decider) repaired(r sessionResult, summary string) Decision {
+	report := d.reported(r.Faults)
+	dec := d.repairVerdict(r, summary)
+	dec.Actions = append(dec.Actions, report...)
+	return dec
+}
+
+// repairVerdict follows the verdict of a repair session. An approval says go
+// on, and nothing about the code: a head no review approved is reviewed.
+func (d *decider) repairVerdict(r sessionResult, summary string) Decision {
 	rep := d.st.Repair
 	if rep == nil {
 		return d.handover(CodeRepairUnexpected, "the repair session answers no disturbance")

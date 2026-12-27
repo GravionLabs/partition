@@ -34,60 +34,46 @@ func (r *Reactor) nameRepair(ctx context.Context, tx store.Tx, f flow.Flow, item
 	if json.Unmarshal(ev.Payload, &p) != nil || p.Outcome != "succeeded" || p.Result.Issue == nil {
 		return nil
 	}
-	number, ok := repairIssue(p.Result.Issue, item.Ref.Repo)
+	number, ok := flow.NamedIssue(p.Result.Issue, item.Ref.Repo)
 	if !ok {
 		r.log.Warn("the named repair of a red base is refused: not an issue of the repository", "item", item.Ref.String())
 		return nil
+	}
+	if !task {
+		return r.nameRepairOf(ctx, tx, item.Ref, number, ev.Position)
 	}
 	phase, err := r.store.RedPhaseTx(ctx, tx, item.Ref.Repo)
 	if err != nil || phase == "" {
 		return err
 	}
-	via := flow.RoleRepair
-	if task {
-		via = flow.KindRedBase
-		cause, err := r.store.TaskCauseTx(ctx, tx, item.Ref)
-		if err != nil {
-			return err
-		}
-		// A task a person started is for no red phase and so for this one.
-		if strings.Contains(cause, "#0/"+events.BaseRed+"/") && cause != phase {
-			return nil
-		}
-	} else {
-		over, err := r.store.BaseGreenSinceRepairTx(ctx, tx, item.Ref)
-		if err != nil || over {
-			return err
-		}
+	cause, err := r.store.TaskCauseTx(ctx, tx, item.Ref)
+	if err != nil {
+		return err
+	}
+	// A task a person started is for no red phase and so for this one.
+	if strings.Contains(cause, "#0/"+events.BaseRed+"/") && cause != phase {
+		return nil
 	}
 	return r.store.NameRepairTx(ctx, tx, store.BaseRepairSpec{
-		Repo: item.Ref.Repo, Number: number, Phase: phase, Via: via, By: item.Ref.String(),
+		Repo: item.Ref.Repo, Number: number, Phase: phase, Via: flow.KindRedBase, By: item.Ref.String(),
 		Key: strconv.FormatInt(ev.Position, 10),
 	})
 }
 
-// repairIssue reads "#12", "owner/repo#12" or 12 as an issue of repo.
-func repairIssue(value any, repo string) (int, bool) {
-	var number int
-	switch v := value.(type) {
-	case float64:
-		if v != float64(int32(v)) {
-			return 0, false
-		}
-		number = int(v)
-	case string:
-		of, digits, found := strings.Cut(strings.TrimSpace(v), "#")
-		if !found {
-			of, digits = "", of
-		}
-		if of != "" && !strings.EqualFold(of, repo) {
-			return 0, false
-		}
-		n, err := strconv.ParseInt(digits, 10, 32)
-		if err != nil {
-			return 0, false
-		}
-		number = int(n)
+// nameRepairOf records the issue as the repair of the red base that the last
+// repair session of the item looked at, unless that red phase is over. position
+// is that of the event that names it.
+func (r *Reactor) nameRepairOf(ctx context.Context, tx store.Tx, item store.ItemRef, number int, position int64) error {
+	phase, err := r.store.RedPhaseTx(ctx, tx, item.Repo)
+	if err != nil || phase == "" {
+		return err
 	}
-	return number, number > 0
+	over, err := r.store.BaseGreenSinceRepairTx(ctx, tx, item)
+	if err != nil || over {
+		return err
+	}
+	return r.store.NameRepairTx(ctx, tx, store.BaseRepairSpec{
+		Repo: item.Repo, Number: number, Phase: phase, Via: flow.RoleRepair, By: item.String(),
+		Key: strconv.FormatInt(position, 10),
+	})
 }

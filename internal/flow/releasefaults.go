@@ -27,6 +27,9 @@ const (
 	// FaultSetAside is a fault that names an issue set aside: nothing was
 	// written.
 	FaultSetAside = "set_aside"
+	// FaultLeft is a fault of a repair session over the limit of its issues:
+	// only a comment on the item names it.
+	FaultLeft = "left"
 )
 
 // Standings of a fault issue.

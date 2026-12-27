@@ -359,6 +359,27 @@ func TestTheShapeOfTheEvidence(t *testing.T) {
 	}
 }
 
+// The shape of the faults is described and not enforced, like the evidence.
+func TestTheShapeOfTheFaults(t *testing.T) {
+	for body, valid := range map[string]bool{
+		`[]`: true,
+		`[{"title":"TestA is flaky","check":"go","run":"https://x/1","error":"timeout","issue":4}]`: true,
+		`[{"check":"go"}]`:               false,
+		`[{"title":"a","issue":"soon"}]`: false,
+	} {
+		if _, err := check("result-verdict.schema.json#/$defs/faults", []byte(body)); (err == nil) != valid {
+			t.Errorf("%s: valid %t, error %v", body, valid, err)
+		}
+		if _, err := check("result-verdict.schema.json", []byte(`{"verdict":"approve","commit":"`+strings.Repeat("a", 40)+`","findings":[],"faults":`+body+`}`)); err != nil {
+			t.Errorf("a verdict with the faults %s is refused: %v", body, err)
+		}
+	}
+	data := marshal(t, []RepairFault{{Title: "a", Check: "b", Run: "c", Error: "d", Issue: 4}})
+	if _, err := check("result-verdict.schema.json#/$defs/faults", data); err != nil {
+		t.Errorf("the Go type gives %s: %v", data, err)
+	}
+}
+
 func TestEventsAreValidated(t *testing.T) {
 	const base = `"v":1,"seq":1,"ts":"2026-12-19T10:00:00Z","run":"r","tone":"neutral"`
 	decode := func(events ...string) error {
