@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { HxStatCard, HxTag } from '@gravionlabs/helix-ui';
+import { FigureHelp } from '../room/figure-help';
 import type { TargetCard } from './targets';
 
 /** A card per target: the value, the target and in words whether it is met. */
 @Component({
   selector: 'app-target-section',
-  imports: [HxStatCard, HxTag],
+  imports: [FigureHelp, HxStatCard, HxTag],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -31,6 +32,7 @@ import type { TargetCard } from './targets';
     <div class="cards">
       @for (card of targets(); track card.label) {
         <hx-stat-card [label]="card.label" [value]="card.value">
+          <app-figure-help inCard [name]="card.label" />
           <p><hx-tag [severity]="card.severity" [icon]="card.icon" [value]="card.result" /></p>
           <p class="bound">{{ card.target }}</p>
           @if (card.releases) {

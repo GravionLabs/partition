@@ -67,7 +67,13 @@ func dispatch(flags *dispatchFlags, stdout, stderr io.Writer) error {
 		shipper.Redact(files.secrets(url)...)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	// The backup of the day has a process group of its own, so a closed
+	// terminal reaches it only through ctx.
+	if b := files.settings.Backup; b != nil && b.At != "" && !signal.Ignored(syscall.SIGHUP) {
+		signals = append(signals, syscall.SIGHUP)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), signals...)
 	defer stop()
 	pool, err := store.Connect(ctx, url)
 	if err != nil {

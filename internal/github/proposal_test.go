@@ -20,8 +20,8 @@ func TestProposalsAreThoseOfAnAppWithTheMarkAtTheStart(t *testing.T) {
 	mark := events.ProposalMark{Entry: "task-1/5/1", Fingerprints: []string{strings.Repeat("a", 64)}}
 	bot := m{"type": "Bot"}
 	issue := func(number int, state, reason, body string, user m) m {
-		return m{"number": number, "state": state, "state_reason": reason, "body": body, "user": user,
-			"repository_url": "https://api.github.com/repos/" + repo}
+		return byApp(m{"number": number, "state": state, "state_reason": reason, "body": body, "user": user,
+			"repository_url": "https://api.github.com/repos/" + repo})
 	}
 	f.set(strings.TrimPrefix(proposalList, "/repos/"+repo), []m{
 		issue(1, "open", "", mark.String()+"\ntext", bot),

@@ -39,6 +39,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `deploy/`              | compose files, user units, Keycloak, examples |
 | `Dockerfile`           | image of the dispatcher from a finished binary |
 | `scripts/verify.sh`    | the gate                                     |
+| `tools/go.mod`         | the tools of the gate with fixed versions, a module of its own: govulncheck and golangci-lint |
 | `scripts/select/`      | what of the gate a change reaches, with `scripts/changed-paths.json` |
 | `scripts/check-previous.sh` | the last release against the new schema, by hand |
 | `scripts/try-candidate.sh`  | a candidate in an instance of its own, by hand |
@@ -47,9 +48,9 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `scripts/turn/`        | takes that turn for `screenshots.sh`          |
 | `scripts/leftovers/`   | removes those projects for `verify.sh`        |
 | `scripts/lint/`        | golangci-lint of `tools/go.mod` against `scripts/lint-baseline.txt`, which only shrinks ([gate.md](docs/gate.md#the-linter)) |
-| `tools/`               | module of its own with the tools of Go the gate runs |
 | `scripts/filesize/`    | holds the Go files to 800 lines, with a list that only shrinks |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
+| `scripts/publish-image.sh` | checks and pushes the image of a release (`release.yml`) |
 | `scripts/prune-branches.sh` | deletes merged branches, local or with `--remote` on GitHub |
 | `scripts/screenshots.sh [<page>…]` | pictures of the web app from the demo, of the named pages or all |
 | `docs/architecture.md` | the design: parts, events, jobs, default flow, seams; tests compare it with the code |
@@ -58,6 +59,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/store.md`        | the store and its guarantees                 |
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |
+| `docs/quick-start.md`  | checklist from nothing to the first merged issue, the way to run partition; a test reads its commands |
 | `docs/running.md`      | from nothing to a running instance, stop and remove, links to the pages below |
 | `docs/updating.md`     | backup, update, the way back, moving a worker |
 | `docs/items.md`        | a person and an item: ready mark, findings, take over, give back, take a merge back |
@@ -78,6 +80,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/endpoints.md`                    | reference of HTTP routes; a test compares it with the routes |
 | `docs/mcp-tools.md`                    | reference of MCP tools; a test compares it with the tools |
 | `docs/flow.md`         | flows and the reaction loop                  |
+| `docs/figures.md`      | what each figure of Today and the dashboard says; the web app links to it |
 | `docs/handover.md`     | what a person does with a handed-over item   |
 | `docs/issues.md`       | what partition reads from an issue; tests compare it with the code |
 | `docs/images/`         | pictures of `scripts/screenshots.sh`, ignored by git |
@@ -86,7 +89,6 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/ports.md`        | every listener and default port, written by hand and tested |
 | `docs/adr/`            | decisions                                    |
 | `GLOSSARY.md`          | the terms of partition, published on the site |
-| `docs/web-app/`        | mock-up of the web app, with pictures        |
 | `docs/STYLEGUIDE.md`   | how the web app looks; extends the guide of Helix |
 | `docs/research-log/`   | findings of the second study, one file each |
 | `docs/research-log.md` | the findings before that folder, closed      |
@@ -98,11 +100,12 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 
 ## Commands
 
-Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes, `deploy`, which waits for [its turn](docs/gate.md#heavy-tests-take-turns), 60 (`-timeout` in `verify.sh`) and each part of the gate in CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
+Go 1.26.12 or newer (an older Go 1.26 downloads it). The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes, `deploy`, which waits for [its turn](docs/gate.md#heavy-tests-take-turns), 60 (`-timeout` in `verify.sh`) and each part of the gate in CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |
-| `scripts/verify.sh`                     | the whole gate: web app, site, `gofmt -l` empty, `go vet`, the Go linter, `go test -race`, with `PARTITION_TEST_FULL=1` |
+| `scripts/verify.sh`                     | the whole gate: web app, site, `gofmt -l` empty, `go vet`, the Go linter, `go test -race`, govulncheck, with `PARTITION_TEST_FULL=1` |
+| `go tool -modfile=tools/go.mod govulncheck -show verbose ./...` | known vulnerabilities, those the code reaches and the others; needs the network |
 | `scripts/verify.sh --changed [<base>]`  | the gate for what the difference to the base reaches             |
 | `scripts/verify.sh --changed --local [<base>]` | the gate of a session: what the change touches, the rest is left to the checks |
 | `go run ./scripts/lint`                 | the Go linter alone, the whole module; `--prune` removes the lines of fixed findings from the baseline |

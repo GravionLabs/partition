@@ -1,13 +1,14 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HxStatCard } from '@gravionlabs/helix-ui';
+import { FigureHelp } from '../room/figure-help';
 import { ChangeLine } from './change-line';
 import type { Figure } from './quality';
 
 /** A heading with a card per figure. */
 @Component({
   selector: 'app-figure-section',
-  imports: [ChangeLine, HxStatCard, RouterLink],
+  imports: [ChangeLine, FigureHelp, HxStatCard, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -43,6 +44,7 @@ import type { Figure } from './quality';
     <div class="cards">
       @for (figure of figures(); track figure.label) {
         <hx-stat-card [label]="figure.label" [value]="figure.value">
+          <app-figure-help inCard [name]="figure.label" />
           <p class="change">
             <app-change-line [change]="figure.change" [way]="figure.way" [tone]="figure.tone" />
           </p>

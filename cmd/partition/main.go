@@ -183,6 +183,7 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --delete-branches,
                                  --flaky-issues, --red-base-issues,
+                                 --red-base-repairs,
                                  --dependency-issues, --proposals,
                                  --observe-patterns,
                                  --code-scanning-issues, --code-scanning-severity,

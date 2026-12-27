@@ -10,6 +10,7 @@ const repository = 'https://github.com/GravionLabs/partition';
 export const pages = {
   architecture: 'How partition is designed: why, the parts, events and reactions, jobs, leases, the default flow and its seams.',
   glossary: 'The words of partition: what each term means, the names it has and the words to avoid.',
+  'quick-start': 'A checklist from nothing to the first merged issue, with an optional part for the web app.',
   running: 'From nothing to a running instance: install, database, certificate, user, configuration, start, stop and remove.',
   handover: 'What a person does with an item that is handed to them.',
   updating: 'Back up the database, update the dispatcher and the workers, go back and move a worker.',
@@ -22,6 +23,7 @@ export const pages = {
   releases: 'Start, approve and withdraw a release of a repository, and try a candidate.',
   'web-setup': 'Set up the web app: the certificates for browsers, the sign-in with Keycloak and the web listener.',
   'web-app': 'The web app of the dispatcher: its pages and what a person does there.',
+  figures: 'Every figure of Today and of the dashboard: what it counts, which way is better and how to read it.',
   tasks: 'Start a task, a session that delivers no issue: observe, learn, refine, review and try out.',
   refinement: 'A guide to refinement and project reviews: what to switch on, what partition does, where it waits for you and how to release.',
   report: 'The figures of a period from the event log, by flow or model and compared with another period.',
@@ -49,10 +51,10 @@ export const pages = {
  */
 export const groups = [
   { label: 'Concepts', items: ['software-factory', 'overview', 'architecture', 'flow', 'security', 'glossary'] },
-  { label: 'Start', items: ['running', 'github-app', 'web-setup'] },
+  { label: 'Start', items: ['quick-start', 'running', 'github-app', 'web-setup'] },
   {
     label: 'Operation',
-    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'report', 'updating', 'services', 'container', 'logs', 'worker'],
+    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'report', 'figures', 'updating', 'services', 'container', 'logs', 'worker'],
   },
   { label: 'Contributing', items: ['gate', 'protocol', 'read', 'store'] },
   { label: 'Reference', items: ['commands', 'configuration', 'environment', 'ports', 'issues', 'events', 'endpoints', 'mcp-tools'] },

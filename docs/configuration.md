@@ -195,6 +195,7 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | `--delete-branches` | after the pull request of an item is merged, by the dispatcher or by a person, the dispatcher [deletes its branch](github-app.md#the-branch-of-a-merged-pull-request); default `true`, `--delete-branches=false` switches it off. |
 | `--flaky-issues` | the dispatcher creates one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comments further cases; default `false`. It needs the `github` section |
 | `--red-base-issues` | a base that turns red starts a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
+| `--red-base-repairs` | the dispatcher writes the issue of a red base itself and [releases it](flow.md#the-dispatcher-releases-the-repair) without a person; default `false`. It needs `--red-base-issues`, else it is refused, and the `github` section. It is one setting of the repository; two repairs taken back within 30 days switch it off |
 | `--dependency-issues` | the dispatcher writes one issue, with the label `dependencies` and nothing that marks it as ready, for a [dependency update](github-app.md#dependency-updates) pull request of a bot whose checks are red, and one for the [Dependabot alerts](github-app.md#dependency-alerts) that stayed open for 7 days and have a fixed version; default `false`. It needs the `github` section, and for the alerts the permission Dependabot alerts: read of the app |
 | `--code-scanning-issues` | the dispatcher writes one issue for the [code scanning alerts](github-app.md#code-scanning-alerts) that stayed open; default off, and `--code-scanning-issues=false` ends it. Switching it on needs `--config` and the permission Code scanning alerts: read of the app, else it is refused |
 | `--code-scanning-severity` | the lowest severity that counts: `low`, `medium`, `high` (default) or `critical` |
@@ -320,6 +321,8 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `backup` | section | none | how the database is backed up, see [Backup](#backup) |
 | `backup.command` | string | required | the command that backs up the database, run by [`partition db backup`](updating.md#back-up-the-database) and by the dispatcher before it migrates the database itself, see [Backup](#backup); without it an [exchange](updating.md#exchange-the-running-dispatcher) that needs migrations does not happen |
 | `backup.warn_after` | duration | none | the age of the last good backup above which the [state](read.md#backups) and `partition status` warn; without it nothing warns |
+| `backup.at` | string | none | the time of day, `HH:MM`, at which the dispatcher runs the command once a [day](#backup); without it it starts none |
+| `backup.time_zone` | string | none | the IANA name of the zone of `backup.at`, such as `Europe/Berlin`, required with it; `Local` is refused |
 | `github` | section | none | makes GitHub an event source of the [repositories](#repositories-and-labels), and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
 | `github.app_id` | string | none | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first |
 | `github.app_key_file` | string | none | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
@@ -393,16 +396,41 @@ The order of the steps belongs to the flow. An item accepted before its `item.ac
 
 ```yaml
 backup:
-  command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition.dump
+  command: |
+    set -e
+    umask 077
+    file=partition-$(date +%F-%H%M%S).dump
+    trap 'rm -f "$file.part"' EXIT
+    docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > "$file.part"
+    mv "$file.part" "$file"
+    ls partition-????-??-??-??????.dump | sort -r | tail -n +8 | while read -r old; do rm -- "$old"; done
   warn_after: 26h
+  at: "03:00"
+  time_zone: Europe/Berlin
 ```
 
-`/bin/sh -c` runs the command in the directory of `partition.yaml`. It runs at two times only:
+**Keeping and removing old dumps is the business of the command;** partition removes none. The command above writes a dated file with mode 0600, gives it its name only when the dump is whole, and keeps the newest 7.
 
-- [`partition db backup`](updating.md#back-up-the-database) runs it by hand, with the environment of that call and its output, for at most 1 hour.
-- The dispatcher runs it in an [exchange](updating.md#exchange-the-running-dispatcher) with missing migrations, after it stopped serving, with its own environment, for at most 60 s. Its output is dropped, and the end of what it writes to stderr is logged when it fails.
+`/bin/sh -c` runs the command in the directory of `partition.yaml`. It runs at three times only, and only one run at a time on a database:
 
-After its time, and when it is interrupted, its processes are killed; so is what it left running in the background when it ended. It has to end with a status other than 0 when the backup fails. Put no password in the file. The dispatcher reads the file at start, `db backup` at each call. Both record each run as [events](events.md#the-instance-its-users-and-workers), without the command and its output, and the [state](read.md#backups) names the last good one.
+- [`partition db backup`](updating.md#back-up-the-database) runs it by hand, with the environment of that call and its output, for at most 1 hour. While another run goes on it says so and fails.
+- With `backup.at`, the dispatcher runs it once a day at that time of `backup.time_zone`, while it goes on serving, for at most 1 hour.
+- The dispatcher runs it in an [exchange](updating.md#exchange-the-running-dispatcher) with missing migrations, after it stopped serving, for at most 60 s.
+
+The dispatcher runs it with its own environment. Its output is dropped, and the end of what it writes to stderr is logged when it fails. After its time, and when it is interrupted, its processes are killed; so is what it left running in the background when it ended. It has to end with a status other than 0 when the backup fails. Put no password in the file. The dispatcher reads the file at start, `db backup` at each call. Each run is recorded as [events](events.md#the-instance-its-users-and-workers), without the command and its output, and the [state](read.md#backups) names the last good one.
+
+### The backup of the day
+
+The dispatcher goes by its own clock; no timer of the system is involved.
+
+- **It was down at that time:** it runs the backup after its start, once, unless a good one ended since that time, also one by hand. So the first start with `backup.at` backs up at once when no good backup ended since the last such time.
+- **It failed:** the reason is in the log of the dispatcher, and the next run is at the next time of day, also after a restart. `partition status` warns by `backup.warn_after`.
+- **The dispatcher stops or exchanges itself while it runs:** the command is killed, the run is recorded as `interrupted`, and the dispatcher runs it again after its start. With `backup.at` a closed terminal (SIGHUP) stops the dispatcher as Ctrl-C does.
+- **It could not start,** because another run goes on or its start cannot be recorded: the dispatcher tries again until the next time of day.
+- A [pause](queue.md#pause) does not hold it back.
+- A time the change to summer time skips is the one an hour later.
+
+To stop it, remove `backup.at` and restart the dispatcher. A version before `backup.at` refuses the file with it: remove `at` and `time_zone` before you [go back](updating.md#the-way-back) to one.
 
 ## Settings in the store
 
@@ -712,6 +740,6 @@ The file of a worker has a check of its own: `partition worker --check` with the
 
 ## Changes
 
-The file is read at start only, a [setting of the store](#settings-in-the-store) applies at once. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file or setting affects only items accepted after it. `--close-issues`, `--delete-branches`, `--flaky-issues`, `--red-base-issues`, `--dependency-issues` and `--proposals` are no policy: they apply after the change to every merge, every flaky check, every red base, every open dependency update, every open dependency alert and every report of the last 7 days. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
+The file is read at start only, a [setting of the store](#settings-in-the-store) applies at once. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file or setting affects only items accepted after it. `--close-issues`, `--delete-branches`, `--flaky-issues`, `--red-base-issues`, `--red-base-repairs`, `--dependency-issues` and `--proposals` are no policy: they apply after the change to every merge, every flaky check, every red base, every open dependency update, every open dependency alert and every report of the last 7 days. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
 
 `partition.yaml` replaces the JSON file of earlier versions; run `partition db migrate` once after the update.

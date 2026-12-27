@@ -9,7 +9,7 @@ hero:
     - text: How it works
       link: /overview
     - text: Run it
-      link: /running
+      link: /quick-start
 ---
 
 A dispatcher holds the state of every issue. [Workers](/glossary#worker) on your machines run the [sessions](/glossary#session): implement, review, fix. The dispatcher merges only the commit its own review approved.

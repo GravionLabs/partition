@@ -680,9 +680,23 @@ With [`--red-base-issues`](configuration.md#repositories-and-labels) set for a r
 - **Green again.** A base that is green again before a worker takes the task drops it. A session that runs finishes. A phase that was over before the dispatcher saw it gets no task.
 - **Switched on while the base is red**, the current phase gets its task.
 - **What it gets.** The head that was seen red, the failed checks with their links, the last green commit and the merges after it with their pull requests and items. The prompt [`red-base.md`](../internal/flow/prompts/red-base.md) says to read the failed runs, compare them with the merges, run the failing test on the candidates in the worktree, and tell apart a cause in one merge, a combination of merges, a flaky check and a broken runner.
-- **What it writes.** One bug issue with the label `bug` and no label that makes it ready: neither `ready` nor the accept label. It names the failing check with its link, the merge and item that caused it or the candidates that are left, and how that was found, with the line `Caused by: #<item>` when the cause is one item. It first looks for an open issue on the same fault and then adds a comment there instead; [`repair.md`](../internal/flow/prompts/repair.md) has the same rule.
+- **What it writes.** Unless [the dispatcher releases the repair](#the-dispatcher-releases-the-repair), one bug issue with the label `bug` and no label that makes it ready: neither `ready` nor the accept label. It names the failing check with its link, the merge and item that caused it or the candidates that are left, and how that was found, with the line `Caused by: #<item>` when the cause is one item. It first looks for an open issue on the same fault and then adds a comment there instead; [`repair.md`](../internal/flow/prompts/repair.md) has the same rule.
 - **What it does not do.** It runs nothing again on GitHub, pushes nothing and reverts nothing. As for every task these are rules of the prompt, not a lock.
 - It runs on the strong tier unless [`tasks.red-base`](configuration.md#tasks) says otherwise. A task started by hand (`partition task start red-base`) has no input from a base event and is never dropped by a green base.
+
+### The dispatcher releases the repair
+
+With [`--red-base-repairs`](configuration.md#repositories-and-labels), off by default, the dispatcher writes and releases the repair of a red base itself ([ADR 0017](adr/0017-what-partition-starts-and-merges-without-a-person.md)). The task above then writes no issue: its input says so, and it says in its answer what it found and, in `red_cause`, whether a check is flaky or a runner is broken.
+
+- **One per red phase**, once the task of the phase is `done`, from the `base.red` event of the log. A restart or a further read starts nothing. A task that failed releases nothing. Nothing is written for a `red_cause` of `flaky` or `runner`, for checks that were all [flaky](github-app.md#flaky-checks) within 14 days, or where a person named a repair with `partition redbase`.
+- **The text** is the dispatcher's, from a template: the failed checks with their links, the commits since the last green one and the criterion that these checks pass on the base. What the session found is in a code block, each line after `>`, so no `Touches:`, `Requires:` or `Cost limit:` line is read there. It has the label `bug`.
+- **The release** is a [mark of the app](github-app.md#a-mark-of-the-app), and the issue is named as the repair, so its sessions run first. It is delivered as every issue: implement, review by another session, green checks, merge. A pause and the [cost limit](queue.md) hold it back like every other item.
+- **What stays with a person.** The text names no path, so a [protected path](github-app.md#workflow-files) ends in a handover, as a workflow file does.
+- **Green again** before a worker has a session of the item: the dispatcher comments and closes the issue as not planned.
+- **One attempt.** A repair that does not succeed ends in a [handover](handover.md); the phase gets no second issue.
+- **Again within 7 days.** When one of the checks turns red again within 7 days of the merge of a repair, or of its release when it was not merged, the next issue has the label `partition:proposal` and nothing releases it.
+- **It stops itself.** Two repairs [taken back](github-app.md#taking-a-merge-back) within 30 days switch the setting off, recorded as `red_repair.stopped`; a person switches it on again, and the same two reverts do not switch it off a second time.
+- **Report.** The [report](report.md) counts these repairs.
 
 ### Planning an issue
 

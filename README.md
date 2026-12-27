@@ -4,7 +4,7 @@
 
 partition is a [software factory](https://gravionlabs.github.io/partition/software-factory): ready GitHub issues become reviewed, merged code, with the coding agents of several machines.
 
-[How it works](https://gravionlabs.github.io/partition/overview) · [Run it](https://gravionlabs.github.io/partition/running)
+[How it works](https://gravionlabs.github.io/partition/overview) · [Run it](https://gravionlabs.github.io/partition/quick-start)
 
 ![A laptop and a server work from one event log; an issue goes in, merged code comes out.](site/src/assets/hero.svg)
 
@@ -36,7 +36,7 @@ go build -o partition ./cmd/partition
 ./partition help
 ```
 
-[docs/running.md](docs/running.md) starts database, dispatcher and workers, first by hand, shows how to [run them as services](docs/services.md#run-as-services), and says what is [not built yet](docs/running.md#not-built-yet). The documentation is at [gravionlabs.github.io/partition](https://gravionlabs.github.io/partition/). [How partition is designed](docs/architecture.md): why, the parts, events and reactions, a job and its lease, the default flow and its seams. More: [updating](docs/updating.md), [items](docs/items.md), [the queue](docs/queue.md), [watching](docs/watching.md), [services](docs/services.md), [container](docs/container.md), [log viewer](docs/logs.md), [releases](docs/releases.md), [the gate](docs/gate.md), [web app](docs/web-app.md), [its setup and sign-in](docs/web-setup.md), [tasks](docs/tasks.md), [refinement and project reviews](docs/refinement.md), [report](docs/report.md), [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md), [security](docs/security.md). What the words mean: the [glossary](GLOSSARY.md).
+To run partition, follow the [quick start](docs/quick-start.md), a checklist up to the first merged issue. [docs/running.md](docs/running.md) starts database, dispatcher and workers, first by hand, shows how to [run them as services](docs/services.md#run-as-services), and says what is [not built yet](docs/running.md#not-built-yet). The documentation is at [gravionlabs.github.io/partition](https://gravionlabs.github.io/partition/). [How partition is designed](docs/architecture.md): why, the parts, events and reactions, a job and its lease, the default flow and its seams. More: [updating](docs/updating.md), [items](docs/items.md), [the queue](docs/queue.md), [watching](docs/watching.md), [services](docs/services.md), [container](docs/container.md), [log viewer](docs/logs.md), [releases](docs/releases.md), [the gate](docs/gate.md), [web app](docs/web-app.md), [its setup and sign-in](docs/web-setup.md), [tasks](docs/tasks.md), [refinement and project reviews](docs/refinement.md), [report](docs/report.md), [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md), [security](docs/security.md). What the words mean: the [glossary](GLOSSARY.md).
 
 Report a vulnerability in private, as [SECURITY.md](SECURITY.md) says.
 

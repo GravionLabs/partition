@@ -4,10 +4,11 @@
  */
 
 import type { ReadReport, ReadReportTarget } from '../data/read';
+import type { FigureName } from '../room/figure-help';
 import { decimal, number, percent } from '../room/format';
 
 export interface TargetCard {
-  label: string;
+  label: FigureName;
   value: string;
   /** "At most 20%". */
   target: string;
@@ -25,7 +26,7 @@ const share = (value: number) => percent(value, 1);
 
 const figures: Record<
   ReadReportTarget['figure'],
-  { label: string; text: (value: number) => string; bound: string }
+  { label: FigureName; text: (value: number) => string; bound: string }
 > = {
   lead_p85: { label: 'Lead time, 85th percentile', text: hours, bound: 'At most' },
   handover_rate: { label: 'Handover rate', text: share, bound: 'At most' },

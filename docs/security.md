@@ -20,6 +20,7 @@ Text and events come from GitHub into partition, and partition writes there with
 ### Enforced
 
 - An issue is accepted only with the **ready mark**: a comment of an owner, member or collaborator with write access that holds the hash of the current body. After an edit of the body the mark no longer holds ([the ready mark](github-app.md#the-ready-mark)).
+- A text on GitHub counts as partition's own, by which it is found again or a release of it is read, only when the app of the dispatcher wrote it; one of another app or bot counts like that of a person without rights ([what counts](github-app.md#what-counts-as-a-text-of-partition)).
 - A webhook delivery needs a valid HMAC signature, else it is refused ([the two paths](github-app.md#the-two-paths)).
 - The dispatcher reads with a token limited to one repository and to read permissions, and writes with separate tokens per purpose. A key file that others can read is refused ([settings of the app](github-app.md#settings-of-the-app)).
 - A pull request from a fork belongs to no item ([events](github-app.md#events)).
@@ -86,6 +87,7 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 ### Enforced
 
 - Each session runs in a git worktree of its own and is stopped after the time limit of the worker ([a job](worker.md#a-job)).
+- A session starts with git settings under which the hooks of the clone and the programs its config names do not run, those an earlier session left there included, apart from what the item on the shared clone below names ([what a session runs of the clone](worker.md#what-a-session-runs-of-the-clone)).
 - A session inherits only a named list of variables from the worker's environment: a default without a name that looks like a secret, and the names `inherit` of `worker.yaml` adds ([environment of a session](worker.md#environment-of-a-session)). `PARTITION_DATABASE_URL` and the variable of the service never reach it.
 
 ### Not enforced
@@ -94,7 +96,7 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 - **The logins of a session**: it acts as the person. It can use `gh` to push, merge or set a ready mark, use the sign-in of `partition login`, and read every file the account can read, such as the token file of the worker. Where dispatcher and worker run under one account, that includes the key of the GitHub App and the password of the database.
 - **The network of a session**: partition limits no connection; a session can send what it can read to any host.
 - A worktree is no sandbox. Which commands the agent may run is what the harness and the `args` of the [worker configuration](worker.md#configuration) allow; partition adds no limit.
-- **The shared clone**: a later session of the same repository still runs the hooks and settings an earlier one left in the clone. The worker only logs that they changed ([what the worker runs in the clone](worker.md#what-the-worker-runs-in-the-clone)).
+- **The shared clone**: hooks of a repository do not run in a session, nor the programs its config names, but a session can switch them on for itself, and a session that runs at the same time can still write a program into the config, and in a push into a repository on this machine, the clone included (`git push .`), every program the config of the receiving repository names can run, those an earlier session left there included, such as a hook of its `core.hooksPath` or `hook.<name>.command`, `core.alternateRefsCommand`, `core.fsmonitor` or a filter ([what a session runs of the clone](worker.md#what-a-session-runs-of-the-clone)). Files, such as those of another worktree, stay writable.
 - A process that drops the [session mark](worker.md#what-a-session-leaves-behind) from its environment and leaves the process group of its session is not stopped with it. Neither is a container the session started outside Compose or with a working directory outside its worktree, nor a process whose environment macOS does not show.
 - Text of others can instruct an agent. Some prompts, such as those of [planning](../internal/flow/prompts/plan.md) and [repair](../internal/flow/prompts/repair.md), tell the session that such text is data and no instruction; those of implement, review and fix do not. In either case it is a request to a model that nothing checks.
 

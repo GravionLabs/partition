@@ -16,7 +16,7 @@ import { Follower } from '../data/follower';
 import type { ReadFlows, ReadFlowVersion } from '../data/read';
 import { described } from './catalog';
 import { Docs } from '../data/docs';
-import { graph } from './graph';
+import { graph, marked } from './graph';
 
 const taskFlow: ReadFlowVersion = {
   version: 1,
@@ -646,6 +646,150 @@ describe('the panel of a flow', () => {
     }
   });
 
+  const line = (from: string, to: string) =>
+    one(`app-flow-page .hx-flow-connection[aria-label^="${from} to ${to},"]`);
+  const viewport = () => one('app-flow-page .hx-flow-viewport');
+  /** What the graph marks: the steps by name, the lines by their ends. */
+  const marks = () => [
+    ...all('app-flow-page .hx-flow-node[aria-current="true"]').map((n) =>
+      n.getAttribute('data-node-id'),
+    ),
+    ...all(
+      'app-flow-page .hx-flow-connection:is([aria-current="true"], [data-state="current"])',
+    ).map((c) => c.getAttribute('aria-label')!.split(',')[0]),
+  ];
+  const causes = () =>
+    all('[data-part="transition"] li').map((li) =>
+      [...li.querySelectorAll('dt, dd')].map(clean).join(' '),
+    );
+  async function press(target: HTMLElement, key: string): Promise<void> {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await settle();
+    await settle();
+  }
+
+  it.each(['click', 'Enter'])('opens the transition of a line by %s', async (by) => {
+    await render('/flows/default/1');
+
+    const target = line('new', 'implement');
+    expect(target.getAttribute('tabindex')).toBe('0');
+    await (by === 'click' ? click(target) : press(target, by));
+
+    expect(router().url).toBe('/flows/default/1?from=new&to=implement');
+    expect(clean(heading())).toBe('new → implement');
+    expect(document.activeElement).toBe(heading());
+    expect(causes()).toEqual(['Cause new to implement Disturbance No']);
+    expect(marks()).toEqual(['new to implement']);
+    await goBack();
+    expect(document.activeElement).toBe(row('new', 'implement'));
+  });
+
+  it('opens the closed panel for a line', async () => {
+    await render('/flows/default/1');
+    await click(one('button[aria-controls="flow-panel"]'));
+
+    await click(line('new', 'implement'));
+
+    expect(one('aside#flow-panel').hidden).toBe(false);
+  });
+
+  it('opens the way from every step for a line that stands for it alone', async () => {
+    await render('/flows/default/1');
+
+    // The optional step repair is aside: its way to handover is drawn.
+    await click(line('repair', 'handover'));
+
+    expect(router().url).toBe('/flows/default/1?from=repair&to=handover');
+    expect(clean(heading())).toBe('every step → handover');
+    expect(causes()).toEqual(['Cause * to handover Disturbance Yes']);
+    expect(marks()).toEqual(['repair to handover']);
+    await goBack();
+    expect(row('*', 'handover').getAttribute('aria-current')).toBe('true');
+    expect(document.activeElement).toBe(row('*', 'handover'));
+  });
+
+  it('shows each cause of a line, also the one from every step', async () => {
+    await render('/flows/default/1');
+
+    await click(line('checks', 'handover'));
+
+    expect(clean(heading())).toBe('checks → handover');
+    expect(causes()).toEqual([
+      'Cause checks to handover Disturbance No',
+      'From every step Cause * to handover Disturbance Yes',
+    ]);
+    expect(marks()).toEqual(['checks to handover']);
+  });
+
+  it.each([
+    ['?step=review', ['review']],
+    ['?from=new&to=implement', ['new to implement']],
+    ['?from=*&to=handover', ['repair to handover']],
+  ])('marks in the graph the choice %s of the address', async (query, expected) => {
+    await render(`/flows/default/1${query}`);
+
+    expect(marks()).toEqual(expected);
+  });
+
+  it('marks what is chosen in the list, and nothing once it is closed', async () => {
+    await render('/flows/default/1');
+    expect(marks()).toEqual([]);
+
+    await click(row('repair'));
+    expect(marks()).toEqual(['repair']);
+    await goBack();
+    expect(marks()).toEqual([]);
+    await click(row('fix', 'review'));
+    expect(marks()).toEqual(['fix to review']);
+  });
+
+  it('marks every line of a way from every step', async () => {
+    await render('/flows/default/1?from=*&to=handover');
+    one('app-flow-page input[role="switch"]').click();
+    await settle();
+
+    const from = defaultFlow.steps.filter((s) => s.kind !== 'end' && s.name !== 'handover');
+    expect(marks().sort()).toEqual(from.map((s) => `${s.name} to handover`).sort());
+  });
+
+  it.each(['?from=merge&to=fix', '?step=closed'])(
+    'opens %s, which the graph does not draw, and marks nothing',
+    async (query) => {
+      await render(`/flows/default/1${query}`);
+
+      expect(element.querySelector('app-flow-panel .back')).not.toBeNull();
+      expect(marks()).toEqual([]);
+    },
+  );
+
+  it.each(['click', 'Escape'])('goes to the lists by %s on the background', async (by) => {
+    await render('/flows/default/1?step=review');
+
+    await (by === 'click' ? click(viewport()) : press(viewport(), by));
+
+    expect(router().url).toBe('/flows/default/1');
+    expect(lists()).toBe(true);
+    expect(marks()).toEqual([]);
+  });
+
+  it('chooses nothing by a drag', async () => {
+    await render('/flows/default/1?step=review');
+    const drag = async (target: HTMLElement) => {
+      const at = (type: string, clientX: number) =>
+        target.dispatchEvent(new MouseEvent(type, { clientX, bubbles: true, detail: 1 }));
+      at('pointerdown', 0);
+      at('pointermove', 50);
+      at('click', 50);
+      await settle();
+      await settle();
+    };
+
+    await drag(viewport());
+    await drag(line('new', 'implement'));
+
+    expect(router().url).toBe('/flows/default/1?step=review');
+  });
+
   it('keeps the routes for a version that does not exist', async () => {
     await render('/flows/default/9');
 
@@ -655,6 +799,22 @@ describe('the panel of a flow', () => {
 });
 
 describe('the drawing of a flow', () => {
+  it('marks no line for a way from every step that it does not draw', () => {
+    const flow: ReadFlowVersion = {
+      ...taskFlow,
+      transitions: [
+        ...taskFlow.transitions,
+        { from: '*', to: 'done', cause: 'cancelled', disturbance: true },
+      ],
+    };
+    const drawn = graph(flow);
+
+    expect(marked(flow, drawn, { from: '*', to: 'done' })).toEqual({
+      connections: drawn.connections,
+      chosen: null,
+    });
+  });
+
   const ids = (all?: boolean) => graph(defaultFlow, all).nodes.map((n) => n.id);
   const ways = (all?: boolean) =>
     graph(defaultFlow, all).connections.map((c) => `${c.from}>${c.to}`);

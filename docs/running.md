@@ -1,6 +1,6 @@
 # Running the dispatcher and the workers
 
-This guide takes you from nothing to a running dispatcher on `server` with one worker on `server` and one on `laptop`, and back to nothing. It starts everything by hand, in terminals: nothing of partition starts by itself, and after a reboot nothing runs until you start it again. Each subject of a running instance, such as updating or the queue, has [a page of its own](#operate). Once that works, you can have it [run as services](services.md#run-as-services) of your account on `server`; partition installs none. Machines are named by role; the host names stay out of the repository.
+For the short way to a first merged issue on one machine, follow the [quick start](quick-start.md). This guide takes you from nothing to a running dispatcher on `server` with one worker on `server` and one on `laptop`, and back to nothing. It starts everything by hand, in terminals: nothing of partition starts by itself, and after a reboot nothing runs until you start it again. Each subject of a running instance, such as updating or the queue, has [a page of its own](#operate). Once that works, you can have it [run as services](services.md#run-as-services) of your account on `server`; partition installs none. Machines are named by role; the host names stay out of the repository.
 
 **Operation in this guide: reader only.** The dispatcher stays in a home LAN, and nothing [lets GitHub reach it](#not-built-yet). It reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed.
 
@@ -13,7 +13,7 @@ This guide takes you from nothing to a running dispatcher on `server` with one w
 
 Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher; [pinax](https://github.com/GravionLabs/pinax) keeps a local read copy of GitHub issues ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
 
-Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26 or newer; a binary built without the web app says on its start page that the app is missing):
+Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26.12 or newer, which an older Go downloads; a binary built without the web app says on its start page that the app is missing):
 
 ```sh
 go build -o partition ./cmd/partition
@@ -84,7 +84,6 @@ This is the one place that names what partition does not do yet, with the issue 
 | A change of documentation only, held to documentation and reviewed cheaper | it takes the way of a change of code | [#382](https://github.com/GravionLabs/partition/issues/382) |
 | A release that starts by the label `release:candidate` | a person starts it with `partition release start`, or a [done milestone](flow.md#the-start-by-a-done-milestone) does | [#398](https://github.com/GravionLabs/partition/issues/398) |
 | A check of a waiting issue against the code before it starts | its session finds out while it works | [#247](https://github.com/GravionLabs/partition/issues/247) |
-| A published image of the dispatcher | [you build it](container.md#build-the-image) from the archive of a release | [#291](https://github.com/GravionLabs/partition/issues/291) |
 | The worker as a service on macOS | on `laptop` you start it in a terminal | [#360](https://github.com/GravionLabs/partition/issues/360) |
 | Signed and notarized binaries | a release has a SHA-256 file for each archive | none |
 | Use by a second person in operation | one user so far; a second one is shown in tests | [#469](https://github.com/GravionLabs/partition/issues/469), [#544](https://github.com/GravionLabs/partition/issues/544) |
@@ -350,7 +349,7 @@ Each subject of a running instance has a page of its own, and a feature document
 | [The queue](queue.md) | pause, priority, slots, items in work, daily cost limit |
 | [Watching the instance](watching.md) | state, health, coding agent, idle instance, notifications |
 | [Services and terminals](services.md) | run as services, a machine that slept, a closed terminal, tmux |
-| [The dispatcher with Docker Compose](container.md) | build the image, run it, update it |
+| [The dispatcher with Docker Compose](container.md) | get or build the image, run it, update it |
 | [The log viewer](logs.md) | Seq: certificate, start, log lines, searches |
 | [Releases and candidates](releases.md) | start, approve and withdraw a release, try a candidate |
 | [Set up the web app](web-setup.md) | certificates for browsers, sign-in, web listener |

@@ -29,7 +29,7 @@ func (c *Client) RefinedIssue(ctx context.Context, repo string, number int) (eve
 		Labels: i.Labels}, nil
 }
 
-// FindRefinement returns the number of the issue of an app, updated since the
+// FindRefinement returns the number of the issue of the app, updated since the
 // time, whose first line is mark, or zero. It asks for no label, since a person
 // may take it off.
 func (c *Client) FindRefinement(ctx context.Context, repo, mark string, since time.Time) (int, error) {
@@ -40,8 +40,14 @@ func (c *Client) FindRefinement(ctx context.Context, repo, mark string, since ti
 	}
 	found := 0
 	for _, i := range issues {
-		if i.PullRequest == nil && i.User != nil && i.User.Type == "Bot" && events.FirstLine(i.Body) == mark &&
-			(found == 0 || i.Number < found) {
+		if i.PullRequest != nil || events.FirstLine(i.Body) != mark || found != 0 && i.Number >= found {
+			continue
+		}
+		own, err := c.own(ctx, i.User, i.App)
+		if err != nil {
+			return 0, err
+		}
+		if own {
 			found = i.Number
 		}
 	}
@@ -54,7 +60,7 @@ func (c *Client) SetIssueBody(ctx context.Context, repo string, number int, body
 		map[string]any{"body": body})
 }
 
-// CommentRefinement writes a comment, unless a comment of an app has its first
+// CommentRefinement writes a comment, unless a comment of the app has its first
 // line already, so a repeated call repeats nothing.
 func (c *Client) CommentRefinement(ctx context.Context, repo string, number int, body string) error {
 	comments, err := c.comments(ctx, repo, number)
@@ -62,8 +68,11 @@ func (c *Client) CommentRefinement(ctx context.Context, repo string, number int,
 		return err
 	}
 	for _, co := range comments {
-		if co.User != nil && co.User.Type == "Bot" && events.FirstLine(co.Body) == events.FirstLine(body) {
-			return nil
+		if events.FirstLine(co.Body) != events.FirstLine(body) {
+			continue
+		}
+		if own, err := c.own(ctx, co.User, co.App); err != nil || own {
+			return err
 		}
 	}
 	return c.post(ctx, repo, "/issues/{n}/comments", "/issues/"+strconv.Itoa(number)+"/comments",

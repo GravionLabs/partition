@@ -18,13 +18,6 @@ import (
 // releaseLine ends the mark of the release whose record is at the position.
 func releaseLine(record int64) string { return fmt.Sprintf("(record %d)", record) }
 
-// ownMark reports whether the app of the client wrote the comment. Its id is
-// the App ID or the client ID, whichever the client was given.
-func (c *Client) ownMark(co comment) bool {
-	return c.appID != "" && co.User != nil && co.User.Type == "Bot" && co.App != nil &&
-		(strconv.FormatInt(co.App.ID, 10) == c.appID || co.App.ClientID == c.appID)
-}
-
 // WriteReleaseMark writes the accept label, the first of the names unless the
 // issue has one of them or none is named, and then, with the app, the ready
 // mark of the release recorded at the position. A mark of this record that is
@@ -54,8 +47,11 @@ func (c *Client) WriteReleaseMark(ctx context.Context, item store.ItemRef, bodyS
 		return err
 	}
 	for _, co := range comments {
-		if c.ownMark(co) && markedHash(co.Body) == bodySHA256 && strings.HasSuffix(co.Body, releaseLine(record)) {
-			return nil
+		if markedHash(co.Body) != bodySHA256 || !strings.HasSuffix(co.Body, releaseLine(record)) {
+			continue
+		}
+		if own, err := c.own(ctx, co.User, co.App); err != nil || own {
+			return err
 		}
 	}
 	n := strconv.Itoa(item.Number)
@@ -67,7 +63,7 @@ func (c *Client) WriteReleaseMark(ctx context.Context, item store.ItemRef, bodyS
 		}
 	}
 	// A new comment each time: the last mark that counts decides.
-	body := fmt.Sprintf("<!-- ready: sha256=%s -->\nReady: released by a person, marked by the dispatcher of partition %s",
+	body := fmt.Sprintf("<!-- ready: sha256=%s -->\nReady: released, marked by the dispatcher of partition %s",
 		bodySHA256, releaseLine(record))
 	return c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{"body": body})
 }

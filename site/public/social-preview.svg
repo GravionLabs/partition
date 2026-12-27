@@ -3,7 +3,7 @@
   Social preview of partition: 1280 x 640, the picture GitHub and the site show for a shared link.
   Export: rsvg-convert -w 1280 -h 640 social-preview.svg -o social-preview.png
   Keep name and text at least 80 px away from every edge: previews crop the edges.
-  The screenshot is docs/web-app/control-room-dark.png, cut to its upper part and embedded.
+  The screenshot is the control room of the mock-up of 2026-12-22, dark, cut to its upper part and embedded.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="partition: A software factory: GitHub issues become reviewed, merged code.">
   <defs>

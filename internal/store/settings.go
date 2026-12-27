@@ -273,6 +273,9 @@ func validChange(set Setting, by string) error {
 	return nil
 }
 
+// ByDispatcher is who makes a change of the dispatcher itself.
+const ByDispatcher = "partition"
+
 // lockSettings takes the lock of the settings for a change by the user by.
 func lockSettings(ctx context.Context, tx Tx, by string) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+settingsLock+`)`); err != nil {
@@ -282,7 +285,9 @@ func lockSettings(ctx context.Context, tx Tx, by string) error {
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name = $1)`, by).Scan(&exists); err != nil {
 		return err
 	}
-	if !exists {
+	// The dispatcher changes a setting only to switch off what it may no
+	// longer do (ADR 0017).
+	if !exists && by != ByDispatcher {
 		return fmt.Errorf("user %q: %w", by, ErrNotFound)
 	}
 	return nil

@@ -93,6 +93,7 @@ partition recognizes what it wrote, and what a person accepted, by HTML comments
 | `<!-- partition:pattern through=<position> -->` | comment on a proposal | new figures of its [pattern](flow.md#patterns), written once |
 | `<!-- partition:measured -->` | comment on a proposal | its [figure before and after](flow.md#the-figure-after-the-change), written once |
 | `<!-- partition:fault release=<n> fault=<candidate>/<number> -->` | body of an issue or comment | a [fault of a release](github-app.md#faults-of-releases) |
+| `<!-- partition:red-repair <phase> -->` | body of an issue, by partition's app | the issue of the [repair of a red base](flow.md#the-dispatcher-releases-the-repair), found again after a stop. A line of its code block starts with `>`, so none of the [lines](#lines) is read there |
 | `<!-- partition:flaky-check sha256=<hash> -->` | body of an issue and its comments | the one issue of a [flaky check](github-app.md#flaky-checks) |
 | `<!-- partition:dependency pull=<n> head=<commit> -->` | body of an issue and its comments | the issue of a red [dependency update](github-app.md#dependency-updates) and the news of a head |
 | `<!-- partition:dependency pull=<n> end=<news> -->` | comment on that issue | the end of the update: green, merged or closed |

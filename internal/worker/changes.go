@@ -1,7 +1,8 @@
 package worker
 
-// A session shares the clone with the jobs after it. The worker executes
-// nothing of what it plants there, but names it: a later session does.
+// A session shares the clone with the jobs after it. Neither the worker nor a
+// later session executes what it plants there (guard.go, sessiongit.go), and
+// the worker names it.
 
 import (
 	"context"
@@ -36,7 +37,7 @@ func (r *repositories) watch(ctx context.Context, clone string, log *slog.Logger
 		changed = append(changed, differing("hook ", before.hooks, after.hooks)...)
 		changed = append(changed, differing("", before.config, after.config)...)
 		if len(changed) > 0 {
-			log.Warn("the clone changed during the job: a later session runs what it names",
+			log.Warn("the clone changed during the job",
 				"clone", clone, "changed", strings.Join(changed, ", "))
 		}
 	}

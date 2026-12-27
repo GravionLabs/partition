@@ -5,9 +5,12 @@ linters:
   # errcheck, govet, ineffassign, staticcheck and unused.
   default: standard
   settings:
-    govet:
-      enable:
-        - shadow
+    errcheck:
+      # Nobody can act on a failed line of output, and the code writes many.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
 issues:
   # The baseline holds every finding: none may be left out of a run.
   max-issues-per-linter: 0

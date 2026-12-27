@@ -32,7 +32,8 @@ var shapes = map[string]string{
 		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional), "kind": "optional, only when the task asks for it"}], ` +
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional", "pictures": ["optional"]}] ` +
 		`(only when the task asks for evidence), ` +
-		`"repair_issue": "#<number>" (only when the task asks for it)}`,
+		`"repair_issue": "#<number>" (only when the task asks for it), ` +
+		`"red_cause": "merge", "flaky" or "runner" (only when the task asks for it)}`,
 	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>"}`,
 	protocol.ResultReport: `{"entries": [{"kind": "fault" or "improvement", "subject": "at most 200 characters", ` +
 		`"events": [<positions of events, at least one>], "figure": "at most 100 characters", "direction": "up" or "down", ` +
@@ -111,6 +112,9 @@ type harnessRun struct {
 	killAfter  time.Duration
 	// lost is closed once the lease is lost.
 	lost <-chan struct{}
+	// git are the variables under which git runs nothing the clone names, see
+	// sessiongit.go.
+	git []string
 	// mark goes to the environment of the session; "" sets none.
 	mark string
 	// deadline is when the session is stopped for its time limit.
@@ -149,6 +153,8 @@ func (h harnessRun) start() (agentSession, *exec.Cmd) {
 	cmd := session.command()
 	env, _ := h.inherit.split(os.Environ())
 	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
+	// The last value of a name counts, so these go over the inherited ones.
+	cmd.Env = append(cmd.Env, h.git...)
 	if h.mark != "" {
 		marks := append(marksIn(os.Environ()), h.mark)
 		cmd.Env = append(cmd.Env, markVariable+"="+strings.Join(marks, ","))

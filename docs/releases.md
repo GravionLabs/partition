@@ -53,6 +53,10 @@ It does not remove the release, its files or its tag, does not change installed 
 2. if it was made a pre-release, clear "Set as a pre-release"; if it is to be the latest again, select "Set as the latest release";
 3. close the issue.
 
+### The release of partition itself
+
+[`release.yml`](../.github/workflows/release.yml) releases partition on a push to `main`: the gate, the archives, a draft with them, the [image of the dispatcher](container.md#get-the-image-of-a-release), and only then is the release published. A failed push of the image leaves the release a draft; run the failed jobs again and it is completed. `latest` of the image moves only to the highest stable version, never to a pre-release, and a run of a release that is published already pushes nothing. A pull request that changes the image or the release files builds the image of both platforms, runs `partition version` in each and pushes nothing. A candidate has no image.
+
 ## A release candidate
 
 A candidate is one commit of `release/next`, built like a release before it is one: a pre-release with the tag `candidate/<version>`, such as `candidate/0.3.0-rc017`, and the same archives. The version is that of the next release with the number of commits since the last one. It is never the latest release, so `partition update` does not install it. [`candidate.yml`](../.github/workflows/candidate.yml) builds it, started by a [release](#releases) or by a person in a clone of the repository:

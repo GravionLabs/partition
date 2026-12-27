@@ -92,7 +92,7 @@ func TestTheClientIDOfTheAppNamesItsMarks(t *testing.T) {
 	c := &Client{appID: "Iv1"}
 	var co comment
 	data, _ := json.Marshal(appMarkJSON(body7, 9, "Iv1"))
-	if err := json.Unmarshal(data, &co); err != nil || !c.ownMark(co) {
+	if err := json.Unmarshal(data, &co); err != nil || !ownsMark(t, c, co) {
 		t.Errorf("own = false, %v", err)
 	}
 }
@@ -311,4 +311,13 @@ func TestSetReadyOutranksALaterMarkOfAnApp(t *testing.T) {
 		t.Errorf("done = %+v", done)
 	}
 	equal(t, *writes, "POST /issues/7/comments")
+}
+
+func ownsMark(t *testing.T, c *Client, co comment) bool {
+	t.Helper()
+	own, err := c.own(context.Background(), co.User, co.App)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return own
 }

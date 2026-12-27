@@ -35,10 +35,10 @@
   osvVulnerabilityAlerts: true,
   packageRules: [
     {
-      // The linter of the gate. `go get -tool` marks it indirect, which Renovate leaves alone without this.
-      matchManagers: ['gomod'],
+      // The tools of the gate (tools/go.mod) are indirect requirements there, which Renovate leaves alone by default.
       matchFileNames: ['tools/go.mod'],
-      matchPackageNames: ['github.com/golangci/golangci-lint/v2'],
+      matchPackageNames: ['github.com/golangci/golangci-lint/v2', 'golang.org/x/vuln'],
+      matchDepTypes: ['indirect'],
       enabled: true,
     },
     {

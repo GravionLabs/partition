@@ -12,13 +12,15 @@ scripts/verify.sh --changed           # everything your change reaches, as CI ru
 scripts/verify.sh                     # everything, with PARTITION_TEST_FULL=1
 ```
 
+When everything runs, by `scripts/verify.sh` or because `--changed` selects everything, the gate also runs [govulncheck](#known-vulnerabilities).
+
 All of them run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and each [part](#the-parts) of the gate in CI 45.
 
 The packages whose tests start or stop containers, `deploy` and `scripts`, run after all others and one after the other, with and without `--changed`: on Linux each container changes the networks of the machine, and Chrome then gives up every request that is open (`ERR_NETWORK_CHANGED`), which fails a browser test. A test of `scripts/select` fails when a test file names Docker, or runs a script that does, and `verify.sh` does not run its package apart; a file that only names it is listed there with its reason. This holds within one run of the gate, and CI runs the two packages as a [part](#the-parts) of their own, on a machine where no other test runs. Containers of another run or program on the same machine still change its networks.
 
 ### The linter
 
-[golangci-lint](https://golangci-lint.run) finds what `go vet` does not report, such as unchecked errors, shadowed variables and unused code. It is a tool of Go in a module of its own, [`tools/go.mod`](../tools/go.mod), so every machine with Go has the same version without an installation by hand, and the module of the binary gets no dependency by it. The first run builds it, which takes a while; Renovate keeps the version current. [`.golangci.yml`](../.golangci.yml) names what it checks: its standard linters and the shadowed variables of `govet`.
+[golangci-lint](https://golangci-lint.run) finds what `go vet` does not report, such as unchecked errors and unused code. It is a tool of Go in a module of its own, [`tools/go.mod`](../tools/go.mod), so every machine with Go has the same version without an installation by hand, and the module of the binary gets no dependency by it. The first run builds it, which takes a while; Renovate keeps the version current. [`.golangci.yml`](../.golangci.yml) names what it checks: its standard linters. Two things are left out, as nearly every change here has them and they say little: an unchecked `fmt.Fprint`, `Fprintf` or `Fprintln`, and shadowed variables, which `govet` reports only when it is told to.
 
 ```sh
 go run ./scripts/lint           # alone, the whole module
@@ -26,6 +28,24 @@ go run ./scripts/lint --prune   # also remove the lines of fixed findings from t
 ```
 
 [`scripts/lint-baseline.txt`](../scripts/lint-baseline.txt) lists the findings there were when the gate took the linter in, one line each with linter, file and message, without line numbers. The gate fails on a finding that the list does not name, and on a line whose finding is gone, so the list only shrinks: fix a new finding, and remove the line of a fixed one. `--prune` never adds a line. A file that is renamed takes its lines along by hand, and a new version of the linter or of Go that finds more needs those findings fixed, or listed, in the same pull request.
+
+### Known vulnerabilities
+
+A known vulnerability the code reaches stops a release: when everything runs, the gate checks the module of the binary with [govulncheck](https://go.dev/doc/security/vuln/), the standard library of the Go that builds it included.
+
+```sh
+go tool -modfile=tools/go.mod govulncheck -show verbose ./...
+```
+
+Its version is fixed in `tools/go.mod`, a module of its own, so the module of the binary gets no dependency by it; Go downloads and builds it, and Renovate keeps it current.
+
+| govulncheck finds | The gate |
+| :--- | :--- |
+| a vulnerability the code reaches | fails |
+| one in a package or module the code does not reach | goes on, and prints it |
+| that it cannot load its database (`https://vuln.go.dev`) | fails, and says so |
+
+A new vulnerability fails the gate without any change of the repository. Raise the dependency it names, or for the standard library the `go` line of `go.mod`, from which CI and a release take their Go.
 
 ### Who runs it
 
@@ -71,7 +91,7 @@ CI runs the gate in parts, one job each, beside each other on runners of their o
 | `flow` | the tests of `internal/flow` |
 | `cmd` | the tests of `cmd/partition` |
 | `containers` | the tests of `deploy` and `scripts`, the packages that start containers |
-| `rest` | the tests of every other package, a new one among them; lint and tests of `web/`; the site; `gofmt`, `go vet` and [the linter](#the-linter) of the whole repository |
+| `rest` | the tests of every other package, a new one among them; lint and tests of `web/`; the site; `gofmt`, `go vet` and [the linter](#the-linter) of the whole repository; [govulncheck](#known-vulnerabilities) when everything runs |
 
 A part runs what of this the selection reaches, and passes when that is nothing. The selection is the same in every part and still that of the base commit; `verify.sh` of the change takes the part out of it. A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums the parts up: it always runs and is green only when every part ended green. A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
 

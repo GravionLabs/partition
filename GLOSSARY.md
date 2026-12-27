@@ -274,9 +274,9 @@ _Avoid_: profile, configuration (the whole file), flow
 
 ### Repair of a red base
 
-The repair of a red base is the issue that the event log names as the fix of the red phase a base is in; its sessions come ahead of all other work but the test of a release candidate ([queue.md](docs/queue.md#the-repair-of-a-red-base)).
+The repair of a red base is the issue that the event log names as the fix of the red phase a base is in; its sessions come ahead of all other work but the test of a release candidate, and a repository may let the dispatcher write and release it ([queue.md](docs/queue.md#the-repair-of-a-red-base)).
 
-Names: command line `redbase`; protocol `repair_issue`, `repairs_red_base`, the event `base.repair`; labels none; web app "Ahead, as it repairs a red base".
+Names: command line `redbase`, `--red-base-repairs`; protocol `repair_issue`, `repairs_red_base`, the events `base.repair`, `red_repair.released`; labels none; web app "Ahead, as it repairs a red base".
 
 _Avoid_: hotfix, urgent issue
 
@@ -354,7 +354,7 @@ _Avoid_: release for the ready mark or for a version of partition, deployment
 
 ### Release success rate
 
-The release success rate is the share of the releases that ended in a period as released, among those that ended as released, failed or stopped.
+The release success rate is the share of the releases that ended in a period as released, among those that ended as released, failed or stopped ([how to read it](docs/figures.md#release-success-rate)).
 
 Names: command line `report`; protocol `release_figures.success_rate`; labels none; web app "Release success rate".
 
@@ -522,7 +522,7 @@ _Avoid_: batch, refinement (which is the result for one issue)
 
 ### Lead time
 
-The lead time is the time from when partition accepted an issue to its merge.
+The lead time is the time from when partition accepted an issue to its merge ([how to read it](docs/figures.md#lead-time)).
 
 Names: command line `report`, "time from accepted to merged"; protocol `lead_seconds`, `median_lead_seconds`; labels none; web app "Lead time".
 
@@ -530,7 +530,7 @@ _Avoid_: accepted to merged as a name in the web app, cycle time
 
 ### Wait time
 
-The wait time is the part of the lead time from the acceptance to the start of the first session for the item.
+The wait time is the part of the lead time from the acceptance to the start of the first session for the item ([how to read it](docs/figures.md#wait-time)).
 
 Names: command line `report`, "waited for start"; protocol `waited_for_start_seconds`, `median_waited_for_start_seconds`; labels none; web app "Wait time".
 
@@ -538,7 +538,7 @@ _Avoid_: waited for start as a name in the web app, queue time
 
 ### Delivery time
 
-The delivery time is the part of the lead time from the start of the first session to the merge.
+The delivery time is the part of the lead time from the start of the first session to the merge ([how to read it](docs/figures.md#delivery-time)).
 
 Names: command line `report`, "time from start to merged"; protocol `start_to_merged_seconds`, `median_start_to_merged_seconds`; labels none; web app "Delivery time".
 
@@ -546,7 +546,7 @@ _Avoid_: start to merged as a name in the web app, work time
 
 ### First-pass rate
 
-The first-pass rate is the share of the first reviews of an item that approved.
+The first-pass rate is the share of the first reviews of an item that approved ([how to read it](docs/figures.md#first-pass-rate)).
 
 Names: command line `report`, "Approved at the first round"; protocol `first_round_approval_share`; labels none; web app "First-pass rate".
 
@@ -554,7 +554,7 @@ _Avoid_: reviews passed at the first try, approval rate
 
 ### Review rounds
 
-The review rounds of a period are the reviews that ended with a verdict, divided by the items in work in it.
+The review rounds of a period are the reviews that ended with a verdict, divided by the items in work in it ([how to read it](docs/figures.md#review-rounds)).
 
 Names: command line `report`, "Review rounds per item"; protocol `review_rounds_per_item`; labels none; web app "Review rounds".
 
@@ -562,7 +562,7 @@ _Avoid_: iterations
 
 ### Escaped faults
 
-The escaped faults are the bugs that name an item merged in a period as their cause, divided by the number of these items.
+The escaped faults are the bugs that name an item merged in a period as their cause, divided by the number of these items ([how to read it](docs/figures.md#escaped-faults)).
 
 Names: command line `report`, "Faults per merged item"; protocol `faults_per_merged_item`; labels none; web app "Escaped faults".
 
@@ -570,11 +570,155 @@ _Avoid_: defect rate, change failure rate
 
 ### Cost per item
 
-The cost per item is the known cost of the sessions of the items merged in a period, divided by their number.
+The cost per item is the known cost of the sessions of the items merged in a period, divided by their number ([how to read it](docs/figures.md#cost-per-item)).
 
 Names: command line `report`, "Cost per merged item"; protocol `cost_usd_per_merged_item`; labels none; web app "Cost per item".
 
 _Avoid_: price per item
+
+### Merged
+
+The merged items of a period are those partition merged in it ([how to read it](docs/figures.md#merged)).
+
+Names: command line `report`, "Merged by partition"; protocol `merged`; labels none; web app "Merged".
+
+_Avoid_: delivered, done
+
+### Merged by hand
+
+The items merged by hand are those merged in a period that partition did not merge itself ([how to read it](docs/figures.md#merged-by-hand)).
+
+Names: command line `report`, "Merged by hand"; protocol `merged_by_hand`; labels none; web app "Merged by hand".
+
+_Avoid_: manual merges
+
+### Handed over
+
+The handed over figure is the number of handovers in a period, also several of one item ([how to read it](docs/figures.md#handed-over)).
+
+Names: command line `report`, "Handed over in the period"; protocol `handovers`; labels none; web app "Handed over".
+
+_Avoid_: escalations
+
+### Known cost
+
+The known cost is the sum of the cost the sessions of a period reported, a lower bound ([how to read it](docs/figures.md#known-cost)).
+
+Names: command line `report`, "Cost"; protocol `cost`; labels none; web app "Known cost".
+
+_Avoid_: total cost, spend
+
+### Lead time, 85th percentile
+
+The 85th percentile of the lead time is the time that 85 of 100 merged items did not exceed ([how to read it](docs/figures.md#lead-time-85th-percentile)).
+
+Names: command line `settings targets`; protocol `lead_p85`, `p85_lead_seconds`; labels none; web app "Lead time, 85th percentile".
+
+_Avoid_: slowest time, maximum
+
+### Conflicts per merged item
+
+The conflicts per merged item are the conflicts of the items merged in a period, divided by their number ([how to read it](docs/figures.md#conflicts-per-merged-item)).
+
+Names: command line `report`, "Conflicts per merged item"; protocol `conflicts_per_merged_item`; labels none; web app "Conflicts per merged item".
+
+_Avoid_: conflict rate
+
+### Findings per item
+
+The findings per item are the new review findings of the items merged in a period, divided by their number ([how to read it](docs/figures.md#findings-per-item)).
+
+Names: command line `report`, "Review findings by kind"; protocol `new_findings_per_merged_item`; labels none; web app "Findings per item".
+
+_Avoid_: defects per item
+
+### Reverted merges
+
+The reverted merges are the items whose merge a person took back in a period ([how to read it](docs/figures.md#reverted-merges)).
+
+Names: command line `report`, "Taken back in the period"; protocol `reverted`; labels none; web app "Reverted merges".
+
+_Avoid_: rollbacks
+
+### Median wait for the first session
+
+The median wait for the first session is the middle time the merged items waited from their acceptance to their first session ([how to read it](docs/figures.md#median-wait-for-the-first-session)).
+
+Names: command line `report`, "Waiting for the first session"; protocol `median_waited_for_first_session_seconds`; labels none; web app "Median wait for the first session".
+
+_Avoid_: queue time
+
+### Handover rate
+
+The handover rate is the share of the items in work in a period that were handed over ([how to read it](docs/figures.md#handover-rate)).
+
+Names: command line `report`, "Handover rate"; protocol `handover_rate`; labels none; web app "Handover rate".
+
+_Avoid_: escalation rate
+
+### Conflicts
+
+The conflicts of a period are the times a conflict with the base was found, before a review or at a merge ([how to read it](docs/figures.md#conflicts)).
+
+Names: command line `report`, "Conflicts"; protocol `conflicts`; labels none; web app "Conflicts".
+
+_Avoid_: merge errors
+
+### Repair sessions
+
+The repair sessions of a period are the sessions that repair a disturbance ([how to read it](docs/figures.md#repair-sessions)).
+
+Names: command line `report`, "Repair sessions"; protocol `repair_sessions`; labels none; web app "Repair sessions".
+
+_Avoid_: retries
+
+### Stopped sessions
+
+The stopped sessions of a period are those cancelled before their result ([how to read it](docs/figures.md#stopped-sessions)).
+
+Names: command line `report`, "Stopped sessions"; protocol `stopped_sessions`; labels none; web app "Stopped sessions".
+
+_Avoid_: aborted runs
+
+### Lease losses
+
+The lease losses of a period are the sessions whose worker was not heard from until the lease expired ([how to read it](docs/figures.md#lease-losses)).
+
+Names: command line `report`, "Lease losses"; protocol `lease_losses`; labels none; web app "Lease losses".
+
+_Avoid_: timeouts
+
+### Time a base was red
+
+The time a base was red is how long the base branches of the repositories were seen red in a period, added up ([how to read it](docs/figures.md#time-a-base-was-red)).
+
+Names: command line `report`, "Red bases"; protocol `red_seconds`; labels none; web app "Time a base was red".
+
+_Avoid_: downtime
+
+### Flaky checks
+
+The flaky checks of a period are those that failed and later passed on the same commit ([how to read it](docs/figures.md#flaky-checks)).
+
+Names: command line `report`, "Flaky checks"; protocol `flaky_checks`; labels none; web app "Flaky checks".
+
+_Avoid_: unstable tests
+
+### Releases released
+
+The releases released are those that ended in a period as released ([how to read it](docs/figures.md#releases-released)).
+
+Names: command line `report`, "Releases released"; protocol `release_figures.released`; labels none; web app "Releases released".
+
+_Avoid_: deployments
+
+### Median time to release
+
+The median time to release is the middle time from the request of a release to the release ([how to read it](docs/figures.md#median-time-to-release)).
+
+Names: command line `report`, "Median time from request to release"; protocol `release_figures.median_lead_seconds`; labels none; web app "Median time to release".
+
+_Avoid_: release duration
 
 ### Tier
 
