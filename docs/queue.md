@@ -82,7 +82,7 @@ With [`--red-base-repairs`](flow.md#the-dispatcher-releases-the-repair) the disp
 Which issue is the repair the dispatcher knows from its log, never from a label or a text on GitHub:
 
 - the answer of the [task of the red base](flow.md#a-red-base-leads-to-a-bug-issue) names the issue it wrote or found;
-- so does a [repair session](flow.md#repair-sessions) for a red base;
+- for a [repair session](flow.md#repair-sessions) for a red base it is the issue of the first fault it reported;
 - or a person names it on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh

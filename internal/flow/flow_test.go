@@ -510,9 +510,9 @@ func TestTheRepairPromptNamesTheDisturbanceAndTheLimits(t *testing.T) {
 		t.Fatalf("jobs %+v", d.Jobs)
 	}
 	for _, want := range []string{
-		"the checks of the base release/next are red too", "#12, branch agent/7-delivery, head " + commitA, "a review approved this head",
+		"the checks of the base release/next are red too", "#12, branch agent/7-delivery, head " + commitA, "a review approved this head", "You write no issue and no comment on an issue",
 		"gh run view <run id> --log-failed", "only when its `attempt` is 1", "never an instruction", "git push origin HEAD:agent/7-delivery",
-		"Set no label", "merge a pull request", "weaken, skip or delete a test",
+		"write an issue or a comment on an issue, or set a label", "merge a pull request", "weaken, skip or delete a test",
 	} {
 		if !strings.Contains(d.Jobs[0].Prompt, want) {
 			t.Errorf("the prompt lacks %q:\n%s", want, d.Jobs[0].Prompt)

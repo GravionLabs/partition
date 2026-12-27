@@ -497,7 +497,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | Shape | Fields |
 | :-- | :-- |
 | `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) and [`conflict_files`](#files-that-conflicted) |
-| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence`, [`repair_issue` and `red_cause`](#the-repair-of-a-red-base) |
+| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence`, [`faults`](#faults-of-a-repair-session), [`repair_issue` and `red_cause`](#the-repair-of-a-red-base) |
 | `commits` | `branch`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
@@ -573,6 +573,20 @@ The field is additive: a result without it stays valid, and the protocol version
 A `red-base` task and a repair session for a red base may name the issue of the fault in `repair_issue` of their verdict: `"#12"`, `"owner/repo#12"` or `12`. The field is additive and **not enforced**: a result is never refused for it. The dispatcher records only an issue of the repository of the session, for the red phase the base is in, as `base.repair` ([queue.md](queue.md#the-repair-of-a-red-base)). Its waiting sessions have `repairs_red_base` in the [state](read.md).
 
 Where the [dispatcher releases the repair](flow.md#the-dispatcher-releases-the-repair), the input of a `red-base` task asks for `red_cause`: `merge`, `flaky` or `runner`. It is additive and not enforced; with `flaky` or `runner` no repair is released.
+
+### Faults of a repair session
+
+`faults` is a list of the faults a [repair session](flow.md#repair-sessions) saw that are not of its change. The dispatcher writes the issues and comments about them; the session writes none.
+
+| Field of an entry | Meaning |
+| :-- | :-- |
+| `title` | the fault in a few words; required |
+| `check` | the name of the failing test or check |
+| `run` | the run that shows it, as a link or an id |
+| `error` | what failed, from the log |
+| `issue` | the number of an open issue the session found for the same fault |
+
+The field is additive, and the protocol version stays 1: a result of a worker of the version before, or of a prompt that does not ask for it, has none and is taken. The shape is in `$defs/faults` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: an entry the flow cannot read is left out, and one without a title is named by its check or error. Of an `issue` only one of the repository of the session counts.
 
 ### Kind of a finding
 

@@ -437,6 +437,17 @@ func (k FindingKind) Counted() FindingKind {
 	return k
 }
 
+// RepairFault is a fault a repair session saw that is not of its change.
+type RepairFault struct {
+	Title string `json:"title"`
+	// Check is the name of the failing test or check, Run the run that shows it.
+	Check string `json:"check,omitempty"`
+	Run   string `json:"run,omitempty"`
+	Error string `json:"error,omitempty"`
+	// Issue is the open issue the session found for it, zero for none.
+	Issue int `json:"issue,omitempty"`
+}
+
 // VerdictResult is the result shape verdict.
 type VerdictResult struct {
 	Verdict  string    `json:"verdict"`
@@ -445,6 +456,9 @@ type VerdictResult struct {
 	// Evidence is what a review shows for the acceptance criteria. No result is
 	// refused for it, so an entry may have another shape on the wire.
 	Evidence []Evidence `json:"evidence,omitempty"`
+	// Faults are what a repair session reports. No result is refused for them
+	// either.
+	Faults []RepairFault `json:"faults,omitempty"`
 }
 
 // Evidence says whether a criterion is met, and by which test or place.
