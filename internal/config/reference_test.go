@@ -25,7 +25,9 @@ func keyTypes(t reflect.Type, prefix string, types map[string]string) {
 			continue
 		}
 		key := prefix + name
-		if slices.Contains(movedKeys, key) {
+		// Those of the store are moved keys too.
+		limit, of := strings.CutPrefix(key, "flows.<name>.")
+		if slices.Contains(movedKeys, key) || of && (slices.Contains(flowLimitKeys, limit) || limit == "roles.<role>.tier") {
 			continue
 		}
 		typ := field.Type
@@ -112,14 +114,9 @@ func keyDefaults() map[string]string {
 		"repositories.<owner/repo>.release.faults": code(FaultsPropose),
 		"flows.<name>.version":                     "latest",
 		"flows.<name>.roles.<role>.prompt":         "of the flow",
-		"flows.<name>.roles.<role>.tier":           "of the flow",
 		"flows.<name>.roles.<role>.harness":        code(policy.Harness),
 		"flows.<name>.roles.<role>.model":          "of the tier",
-		"flows.<name>.budget":                      code(policy.Budget),
-		"flows.<name>.conflict_budget":             code(policy.ConflictBudget),
 		"flows.<name>.merge_method":                code(policy.MergeMethod),
-		"flows.<name>.checks_timeout_minutes":      code(policy.ChecksTimeoutMinutes),
-		"flows.<name>.base_timeout_minutes":        code(policy.BaseTimeoutMinutes),
 		"flows.<name>.steps.<step>":                code("on"),
 		"tasks.<kind>.prompt":                      "built-in",
 		"tasks.<kind>.tier":                        code(policy.Tier) + "; " + code(policy.StrongTier) + " for " + strings.Join(strong, ", "),

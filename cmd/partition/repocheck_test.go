@@ -109,7 +109,7 @@ func appConfig(t *testing.T) (config, keyFile string, key []byte) {
 	config = filepath.Join(dir, "partition.yaml")
 	for path, data := range map[string][]byte{keyFile: key,
 		config: []byte("github:\n  app_id: 1\n  app_key_file: " + keyFile + "\n" +
-			"flows:\n  standard:\n    flow: default\n    budget: 5\n    roles:\n      review: {tier: strong, harness: claude}\n" +
+			"flows:\n  standard:\n    flow: default\n    roles:\n      review: {harness: claude}\n" +
 			"routes:\n  - policy: standard\n")} {
 		if err := os.WriteFile(path, data, 0o600); err != nil {
 			t.Fatal(err)

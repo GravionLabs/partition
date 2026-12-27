@@ -41,12 +41,13 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition config check` | check a `partition.yaml` as `dispatch` does, without starting; for `worker.yaml` it is `partition worker --check` | [checks](configuration.md#checks) |
 | `partition repo check` | list what a repository lacks to be delivered; it reads GitHub with the app and the database, and changes nothing | [check a repository](running.md#check-a-repository) |
 | `partition config import` | write the settings of a `partition.yaml` that moved into the store, all or none, without changing the file | [take the settings over](updating.md#take-the-settings-over-into-the-store) |
-| `partition settings show` | print the settings of the store, with who changed each and when | [settings in the store](configuration.md#settings-in-the-store) |
+| `partition settings show` | print the settings of the store, with who changed each and when, and every limit of a flow with its value and `default` or who set it | [settings in the store](configuration.md#settings-in-the-store) |
 | `partition settings cost-limit` | set or end the cost limit of a day, without a restart | [daily cost limit](configuration.md#daily-cost-limit) |
 | `partition settings targets` | show, set or clear the targets of four figures of the report | [targets](report.md#targets) |
 | `partition settings schedule` | show, set from a file or clear the schedule of the slots of a worker, without a restart | [schedule of the slots](configuration.md#schedule-of-the-slots) |
 | `partition settings worker` | show, set from a file or clear the settings of one worker | [settings of the workers](configuration.md#settings-of-the-workers) |
 | `partition settings worker-defaults` | show, set from a file or clear the defaults of all workers | [settings of the workers](configuration.md#settings-of-the-workers) |
+| `partition settings flow` | show or change the limits of a policy of flows, without a restart | [limits of a flow](configuration.md#limits-of-a-flow) |
 | `partition settings labels` | print or set the accept and skip labels of the instance | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo add` | add a repository, switched off | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo set` | change the keys of a repository, such as `--dependency-issues` for [issues of red dependency updates](github-app.md#dependency-updates) and [of dependency alerts](github-app.md#dependency-alerts) | [repositories and labels](configuration.md#repositories-and-labels) |
@@ -243,6 +244,24 @@ It takes one `<job>-<lease>` or `--older-than`.
 | Flag | Meaning |
 | :-- | :-- |
 | `--clear` | remove the settings |
+| `--by <user>` | the user who makes the change; required for one |
+
+### `partition settings flow`
+
+Without a flag that changes something it prints every key of the policy with its value and `default` or who set it.
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--budget <n>` | worker sessions an item may use, 1 to 1000 |
+| `--conflict-budget <n>` | sessions an item may use to solve conflicts with the base, 1 to 1000 |
+| `--checks-timeout-minutes <n>` | the wait for the checks of an approved head, 1 to 10080 |
+| `--base-timeout-minutes <n>` | the wait for a red base to turn green, 1 to 10080 |
+| `--repeat-review <changes>` | the review after a fix looks at the findings and what changed since |
+| `--reproduction <required>` | a session shows that its test fails without the fix |
+| `--pictures <a,b>` | the paths whose change needs pictures |
+| `--tier <role>=<tier>` | the tier of a role; may be given several times |
+| `--default <key,...>` | set keys back to their default, such as `budget,roles.review.tier` |
+| `--config <file>` | `partition.yaml`, to refuse also what the flow of the policy does not know |
 | `--by <user>` | the user who makes the change; required for one |
 
 ### `partition settings labels`

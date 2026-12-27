@@ -110,7 +110,7 @@ The comment of a [handover](handover.md) has no mark.
 
 ## An example
 
-A bug fix that shows its test fails without the fix, in a repository with the accept label `ready` and the route `{label: "flow:bug", policy: bug}` to a policy with [`reproduction: required`](configuration.md#example).
+A bug fix that shows its test fails without the fix, in a repository with the accept label `ready` and the route `{label: "flow:bug", policy: bug}` to a policy with [`reproduction` set to `required`](configuration.md#limits-of-a-flow).
 
 Title: `[PBI] fix: the export drops the last row`
 
@@ -153,7 +153,7 @@ A label chooses the [kind of work](../GLOSSARY.md#kind-of-work): through a route
 | Kind | Label | Flow | What differs from the default | Who merges | Built or planned |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | Delivery | none: the default route | [`default`](flow.md#the-default-flow) | nothing | partition, after the review approved the commit and the checks are green; a person when it changes [workflow files](github-app.md#workflow-files) | built |
-| Bug fix with a reproduction | a route, as `flow:bug` | `default` | `reproduction: required`: the session [names a test that fails without the fix](flow.md#reproduction-of-a-bug), the review checks it | as a delivery | built |
+| Bug fix with a reproduction | a route, as `flow:bug` | `default` | reproduction `required`: the session [names a test that fails without the fix](flow.md#reproduction-of-a-bug), the review checks it | as a delivery | built |
 | Without a review | a route | `default` | `steps: {review: off}`: no review and no fix session | a person | built |
 | Draft | a route, as `draft` | [`draft`](flow.md#the-draft-flow) | one session opens a pull request | a person | built |
 | Question | `flow:research`, with a route to the flow | [`report`](flow.md#the-report-flow) | a session researches, a second checks the findings, the answer is a comment and the issue is closed. The issue needs a `Cost limit:` line | nobody: there is no pull request | built |

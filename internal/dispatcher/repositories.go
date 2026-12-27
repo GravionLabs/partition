@@ -7,6 +7,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 // ReactorRepositories is one state of the repositories and their settings, as
@@ -77,6 +78,8 @@ type ReadRepositories interface {
 	Accepted() []string
 	// ReleaseRepositories are those a release can start for.
 	ReleaseRepositories() []string
+	// CheckFlowLimits is that of *config.File, for a change of the limits.
+	CheckFlowLimits(policy string, l protocol.FlowLimits) error
 	// RouteStarts are the routes of partition.yaml in the order they are tried.
 	RouteStarts() []config.RouteStart
 	// PromptFiles are the prompts of partition.yaml for the roles of flows.
@@ -211,4 +214,9 @@ func (f *fixedRead) ProposalLabels(string) []string {
 func (f *fixedRead) RefineLabels(string) (string, []string) { return config.DefaultRefineLabel, nil }
 func (f *fixedRead) Refinement(string) (config.Refinement, bool) {
 	return config.Refinement{}, false
+}
+
+// CheckFlowLimits checks the values only: Options name no flows.
+func (f *fixedRead) CheckFlowLimits(policy string, l protocol.FlowLimits) error {
+	return new(config.File).CheckFlowLimits(policy, l)
 }
