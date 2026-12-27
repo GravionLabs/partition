@@ -12,7 +12,7 @@ import (
 const fileOnly = `flows: {standard: {flow: default}}
 routes: [{repo: o/a, policy: standard}, {policy: standard}]
 repositories:
-  o/b: {release: {faults: propose}}
+  o/b: {required_checks_only: true}
 `
 
 func TestTheKeysOfTheRepositoriesAreRefused(t *testing.T) {
@@ -35,11 +35,9 @@ func TestTheKeysOfTheRepositoriesAreRefused(t *testing.T) {
 
 func TestTheSectionPerRepository(t *testing.T) {
 	for section, want := range map[string]string{
-		"  o/c: {release: {faults: release}}\n": "repositories.o/c.release.faults",
-		"  o/c: {release: {faults: all}}\n":     "repositories.o/c.release.faults",
-		"  o: {}\n":                             "not a repository",
-		"  O/B: {}\n":                           "listed twice",
-		"  o/c: {base: main}\n":                 "base",
+		"  o: {}\n":             "not a repository",
+		"  O/B: {}\n":           "listed twice",
+		"  o/c: {base: main}\n": "base",
 	} {
 		if _, err := Load(writeFile(t, fileOnly+section), flow.Builtin()); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: err = %v, want %q", section, err, want)

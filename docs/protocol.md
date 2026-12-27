@@ -724,10 +724,10 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "unread_repos": ["acme/site"],
   "pauses": [{ "repo": "acme/site", "reason": "update of the machines", "by": "alice", "since": "2026-12-19T09:58:00Z" }],
   "tasks": [{
-    "repo": "acme/shop", "number": 7, "kind": "answer", "user": "alice", "step": "running",
-    "sessions_used": 1, "budget": 3, "flow": { "name": "answer", "version": 1 },
+    "repo": "acme/shop", "number": 7, "kind": "plan", "user": "alice", "step": "running",
+    "sessions_used": 1, "budget": 3, "flow": { "name": "plan", "version": 1 },
     "requested_at": "2026-12-19T10:00:00Z",
-    "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "answer", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
+    "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "plan", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
   }],
   "releases": [{
     "repo": "acme/shop", "number": 3, "user": "alice", "step": "approval", "open": true,

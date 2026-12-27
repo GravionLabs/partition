@@ -72,7 +72,7 @@ func TestThePlacesAreTheOrderOfSuccessiveClaims(t *testing.T) {
 	e.priority(issueRef(9), PriorityLow)
 	for number, age := range map[int]time.Duration{1: time.Minute, 2: 2 * time.Hour} {
 		task := ItemRef{Repo: repo, Number: number, Kind: KindTask}
-		e.put(Item{Ref: task, FlowName: "answer", FlowVersion: 1, Step: "running"})
+		e.put(Item{Ref: task, FlowName: "acceptance", FlowVersion: 1, Step: "running"})
 		id := e.enqueueRef(task)
 		e.exec(`UPDATE river_job SET priority = 4, scheduled_at = now() - $2::interval WHERE id = $1`, id, age)
 	}

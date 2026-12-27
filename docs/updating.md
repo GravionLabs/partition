@@ -198,6 +198,17 @@ Do not delete a key before its import: the file would be accepted and the dispat
 
 The way back to the version before needs the kept copy of the file: put it back, then install the version before (`partition update --back`, then `partition restart --pid-file <file>`). The changes of these settings made in the store since the import are lost to that version; add them to the file by hand.
 
+## Removed keys
+
+partition no longer has these. A `partition.yaml` that still has one is refused with its name, by `config check` too, so an [exchange](#exchange-the-running-dispatcher) with such a file changes nothing: delete the key, then update. What the store still holds of one is ignored.
+
+| Key | What was there |
+| :-- | :-- |
+| `repositories.<owner/repo>.release`, `repositories.<owner/repo>.release.faults`, and `faults` in the `release` of a repository of the old list | the only value was `propose`: the issues of the faults of a release are [proposed](flow.md#faults-and-the-loop), as before |
+| `tasks.answer` | the kind of task `answer`, one line about a repository |
+
+An `answer` task that has not ended at the update is not advanced anymore, so update when [`partition status`](watching.md#read-the-state) shows none.
+
 ## The old names of the labels
 
 The labels `agent:auto`, `agent:plan` and `agent:proposal` are now `partition:auto`, `partition:plan` and `partition:proposal`. An update changes nothing: in each repository [both names count](configuration.md#the-old-names-of-the-labels) until a person ends its changeover.

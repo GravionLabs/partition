@@ -14,7 +14,7 @@ import (
 // the one before.
 func TestWhichCandidatesCountTowardTheLimit(t *testing.T) {
 	policy := flow.DefaultPolicy("owner", "release/next")
-	policy.Release = &flow.ReleaseSettings{CandidateWorkflow: "candidate.yml", Test: true, Faults: "propose"}
+	policy.Release = &flow.ReleaseSettings{CandidateWorkflow: "candidate.yml", Test: true}
 	written := func(result string) flow.FaultsWritten {
 		return flow.FaultsWritten{Faults: []flow.WrittenFault{{Result: result, Issue: 20}}}
 	}
