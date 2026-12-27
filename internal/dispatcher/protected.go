@@ -19,14 +19,17 @@ import (
 const ownRepo = "GravionLabs/partition"
 
 // openPaths names in the text of a proposal what protectedPath leaves open.
-const openPaths = "`docs/`, `site/src/content/`, `site/tests/`, `site/public/`, `GLOSSARY.md`, most of `web/src/` and the lists of `scripts/filesize/`"
+const openPaths = "`docs/`, `site/src/content/`, `site/tests/`, `site/public/`, `GLOSSARY.md`, most of `web/src/` and the entries of `scripts/filesize/longer/`"
 
-// openedPaths are open beside those of protectedPath: the lists of long files
-// and functions, which nearly every change of the code touches, and what of the
-// site neither builds it nor names a dependency. A new file in scripts/filesize/
-// is protected.
+// entriesPath holds an entry for each long file and function, which nearly
+// every change of the code touches. The limits and the rule are beside it, in
+// scripts/filesize/, and stay protected.
+const entriesPath = "scripts/filesize/longer"
+
+// openedPaths are open beside those of protectedPath: the entries, and what of
+// the site neither builds it nor names a dependency.
 var openedPaths = []string{
-	"scripts/filesize/filesize_test.go", "scripts/filesize/function_test.go",
+	entriesPath,
 	"site/.gitignore", "site/public", "site/tests",
 }
 
@@ -114,7 +117,8 @@ func protectedPath(name string) bool {
 	clean := path.Clean(name)
 	switch {
 	case covered(openedPaths, clean):
-		return false
+		// An entry is no source: Go among them would run in the gate.
+		return strings.HasSuffix(clean, ".go") && covered([]string{entriesPath}, clean)
 	case strings.HasSuffix(clean, "_test.go"):
 		return true
 	case strings.HasPrefix(clean, "site/src/content/") || clean == "site/src/content":

@@ -127,6 +127,8 @@ The rule of ADR 0003 stays beside it: an issue that changes what is merged witho
 - **The risk:** a session can raise a number of those lists or the limit itself, and only the review stands before it. That concerns the length of code, not what is merged or what a session may do.
 - **Still protected:** `scripts/changed-paths.json`, as it selects what the gate runs, every other file of `scripts/`, and what builds the site. "Never merged" does not change.
 
+**Note of 2026-12-27** (#1121): the two lists are now one file per entry in `scripts/filesize/longer/`, so that changes of different entries merge without a conflict. That folder is open in place of `filesize_test.go` and `function_test.go`, which hold the limits and the rule and are protected again. A session can still raise the number of an entry or add one, and only the review stands before it.
+
 **Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): repairs of a red base are also released in a repository that names no protected paths; workflow files stay with a person.
 
 **Preconditions for sessions.** The path rule binds what the dispatcher does. Before step 2:
