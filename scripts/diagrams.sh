@@ -43,7 +43,7 @@ trap 'exit 143' TERM
 package() {
 	local archive=$work/archive.tgz into=$work/node_modules/$1
 	curl --fail --silent --show-error --location --retry 3 --output "$archive" "$2" || fail "could not download $2"
-	echo "$3  $archive" | sha256sum --check --status || fail "$2 does not have the SHA-256 $3"
+	echo "$3  $archive" | sha256sum --check --status - || fail "$2 does not have the SHA-256 $3"
 	mkdir -p "$into"
 	tar -xzf "$archive" -C "$into" --strip-components=1
 }

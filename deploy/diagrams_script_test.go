@@ -10,8 +10,8 @@ import (
 )
 
 // diagramsScript is diagrams.sh in a tree of its own, with a curl, a sha256sum
-// and a node that only pretend. The sum is right unless STUB_SUM says no, and
-// the check of the diagrams finds an error when STUB_LINT does.
+// and a node that only pretend. The sum is right unless STUB_SUM says no, and a
+// check without a file is refused, as the sha256sum of macOS does. The check of the diagrams finds an error when STUB_LINT does.
 func diagramsScript(t *testing.T, env ...string) (root, target, out string, err error) {
 	t.Helper()
 	for _, name := range []string{"bash", "tar"} {
@@ -32,7 +32,12 @@ while [ "$1" != --output ]; do shift; done
 cp "$STUB/package.tgz" "$2"
 echo "$3" >>"$STUB/addresses"
 `)
-	s.write("bin/sha256sum", "#!/bin/sh\ncat >/dev/null\n[ \"$STUB_SUM\" != wrong ]\n")
+	s.write("bin/sha256sum", `#!/bin/sh
+for file; do :; done
+case $file in -*?) echo "usage: sha256sum [-bctwz] [files ...]" >&2; exit 1 ;; esac
+cat >/dev/null
+[ "$STUB_SUM" != wrong ]
+`)
 	s.write("bin/node", `#!/bin/sh
 shift
 echo "$*" | sed "s#$STUB/##g; s#/[^ ]*/pictures#PICTURES#" >>"$STUB/calls"
