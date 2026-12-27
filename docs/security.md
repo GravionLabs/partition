@@ -2,7 +2,7 @@
 
 This page says what partition protects, at which boundaries, and where it does not. It describes the code as it is; it is no audit and promises no more than the sections it links to. What the words mean is in the [glossary](../GLOSSARY.md).
 
-partition is made for people who trust each other, on their own machines in a home LAN, with repositories they trust. An agent session runs with the rights of the person who started the worker.
+partition is made for people who trust each other, on their own machines in a home LAN, with repositories they trust. An agent session runs with the rights of the user of the system that runs the worker: by default the person who started it, or a [worker account](security.md#a-worker-under-an-account-of-its-own).
 
 ## Assets
 
@@ -39,7 +39,7 @@ Text and events come from GitHub into partition, and partition writes there with
 - Who may set the ready mark is what GitHub says about write access, not a list of partition users.
 - The [plan label](github-app.md#the-plan-label) asks for a session without a ready mark.
 - The limit of a replay run counts a session at its end, so the last one can pass it. A session that runs when the mark is taken off goes on, and keeps what its token lets it write.
-- partition sets up no ruleset and no branch protection. They are the only thing on GitHub that holds a session or a person back from merging.
+- partition sets up no ruleset and no branch protection. They are the only thing on GitHub that holds a session or a person back from merging; [the guide](worker-account.md#2-ruleset) has one.
 
 ## Dispatcher
 
@@ -99,7 +99,7 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 ### Not enforced
 
 - **The environment of a session**: what it still inherits is every variable of the default and every name in `inherit`, with its value. A proxy address can hold a password, and `SSH_AUTH_SOCK` and `DBUS_SESSION_BUS_ADDRESS` let a session use the SSH agent and the key ring. With `inherit: all` it gets the whole environment of the worker except the database address and the variable of the service, with every token and key in it. A held back variable is no secret kept from the session: it runs under the same account and can read what that account can, also the environment of the worker process on Linux.
-- **The session app**: a session is given the token of its job and no login of a person, but it runs under the account of the worker, so one that sets out to can unset what it got and use the logins of that account. Until the worker runs under an account without them, the token fences nothing. A token stays valid on GitHub for its hour also after the lease ended. Sessions of one machine share an account, so one can read the token of its worker, take jobs with it and get their tokens ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)).
+- **The session app**: a session is given the token of its job and no login of a person, but it runs under the account of the worker, so one that sets out to can unset what it got and use the logins of that account. Until the worker runs [under an account without them](security.md#a-worker-under-an-account-of-its-own), the token fences nothing. A token stays valid on GitHub for its hour also after the lease ended. Sessions of one machine share an account, so one can read the token of its worker, take jobs with it and get their tokens ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)).
 - **The logins of a session**: without a session app it acts as the person. It can use `gh` to push, merge or set a ready mark, use the sign-in of `partition login`, and read every file the account can read, such as the token file of the worker. Where dispatcher and worker run under one account, that includes the key of the GitHub App and the password of the database.
 - **The network of a session**: partition limits no connection; a session can send what it can read to any host.
 - **Fencing is not checked at a start**: [`partition worker --check`](worker.md#preconditions-of-fenced-sessions) says which preconditions of fenced sessions hold on a machine ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)); a worker runs either way.
@@ -107,6 +107,27 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 - **The shared clone**: hooks of a repository do not run in a session, nor the programs its config names, but a session can switch them on for itself, and a session that runs at the same time can still write a program into the config, and in a push into a repository on this machine, the clone included (`git push .`), every program the config of the receiving repository names can run, those an earlier session left there included, such as a hook of its `core.hooksPath` or `hook.<name>.command`, `core.alternateRefsCommand`, `core.fsmonitor` or a filter ([what a session runs of the clone](worker.md#what-a-session-runs-of-the-clone)). Files, such as those of another worktree, stay writable.
 - A process that drops the [session mark](worker.md#what-a-session-leaves-behind) from its environment and leaves the process group of its session is not stopped with it. Neither is a container the session started outside Compose or with a working directory outside its worktree, nor a process whose environment macOS does not show.
 - Text of others can instruct an agent. Some prompts, such as those of [planning](../internal/flow/prompts/plan.md) and [repair](../internal/flow/prompts/repair.md), tell the session that such text is data and no instruction; those of implement, review and fix do not. In either case it is a request to a model that nothing checks.
+
+## A worker under an account of its own
+
+With the setup of [the guide](worker-account.md), a [worker account](worker-account.md#3-the-account), the [session app](worker-account.md#1-session-app) and the [ruleset](worker-account.md#2-ruleset), the lists under [Session](security.md#session) change as follows. partition checks the account with [`worker --check`](worker.md#preconditions-of-fenced-sessions) only; the ruleset and the groups of the account it does not check.
+
+### What a session reaches
+
+- The clones, worktrees, toolchains and caches of the account, its containers in a Docker without root, `worker.yaml` and the token of this worker, and the login of the harness to your subscription.
+- On GitHub, with the token of its job: the one repository of the job. It can push to branches other than `release/next` and `main` and open and close pull requests, as far as its role writes. It cannot merge into or release those two, and what it writes counts as no ready mark and no text of partition.
+- Not your home directory, the directory of the dispatcher, its database password and keys, your logins of `gh` and `partition login`, your SSH keys or your Docker, as long as the files and groups are as the guide sets them.
+
+### What stays open
+
+- Worker and sessions share the account: a session can read the token of the worker, take jobs and send results in its name, also a forged review, and gets the GitHub tokens of these jobs. It can read and change the login of the harness and use up the subscription.
+- It can replace the binary of the worker and the files and units of the account, and what it puts there stays after the session.
+- The network is not limited: it reaches the internet, the LAN and what listens on the machine, such as the database, Keycloak and Seq, which only their passwords and keys protect. It sees the processes and command lines of other users, and shares `/tmp` with them.
+- A session can delete or change branches of its repository that the ruleset does not name.
+- The ruleset names branches only. With the right to write contents, a session can also create and delete tags and releases of its repository.
+- Where the session app may write workflow files, a session can push a workflow to a branch of its own, which runs with the secrets of the repository that no environment protects.
+- The account is one for all repositories of the worker: a session can read the clones of the others, also those the token of its job does not cover.
+- Sessions that you start by hand run as you. A kernel or Docker fault that gives root ends the separation.
 
 ## Session without tools
 

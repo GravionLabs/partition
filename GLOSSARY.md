@@ -296,6 +296,14 @@ Names: command line none, the keys `github.session_app_id` and `github.session_a
 
 _Avoid_: worker app, second app alone
 
+### Worker account
+
+The worker account is a user of the system made for a worker and its sessions, without `sudo` and in no group with rights beyond its own ([the guide](docs/worker-account.md)).
+
+Names: command line none; protocol none, the [preconditions of fenced sessions](docs/worker.md#preconditions-of-fenced-sessions) say what holds of it; labels none; web app none.
+
+_Avoid_: service user, sandbox user
+
 ### Wait reason
 
 A wait reason is the code that says why no worker takes a waiting job, such as `no_free_slot`; the dispatcher records it when it changes, and time without a record is `unknown` ([read.md](docs/read.md#why-a-job-waits)).

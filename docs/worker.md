@@ -1,6 +1,6 @@
 # Headless worker
 
-`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). You start it by hand on `laptop` and on `server`, or on `server` it [runs as a service](services.md#run-as-services) of your account. Linux and macOS. Terms: [worker](../GLOSSARY.md#worker), [slot](../GLOSSARY.md#slot), [share](../GLOSSARY.md#share), [harness](../GLOSSARY.md#harness), [tier](../GLOSSARY.md#tier).
+`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). You start it by hand on `laptop` and on `server`, or on `server` it [runs as a service](services.md#run-as-services) of your account. Linux and macOS. On `server` it can also run under [a user of the system of its own](worker-account.md). Terms: [worker](../GLOSSARY.md#worker), [slot](../GLOSSARY.md#slot), [share](../GLOSSARY.md#share), [harness](../GLOSSARY.md#harness), [tier](../GLOSSARY.md#tier).
 
 It needs `git`, `gh` (logged in), `claude` (logged in) and `ps` on the machine.
 
@@ -183,7 +183,7 @@ A job of a dispatcher with a [session app](github-app.md#the-session-app) carrie
 - **The pull request** has the session app as its author, so its description names the user of partition its item belongs to, as ``Partition user: `<name>` ``. The session is told to write the line, and the worker adds it when it is missing after a session that succeeded. A failure to add it is logged.
 - **Nothing sent or logged.** The worker replaces the tokens of the job with `[redacted]` in the result, the events and the course of the session.
 
-The session runs under the account of the worker, so a session that sets out to can still find the logins of that account: the token replaces the logins, and the [worker account](adr/0015-sessions-run-under-an-account-of-their-own.md#on-the-machine) is what fences them.
+The session runs under the account of the worker, so a session that sets out to can still find the logins of that account: the token replaces the logins, and the [worker account](worker-account.md) is what fences them.
 
 ## Environment of a session
 
