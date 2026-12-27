@@ -1,0 +1,88 @@
+kind: sequence-diagram
+version: 1
+name: A job and its lease
+participants:
+  - id: W
+    name: Worker
+    kind: participant
+  - id: D
+    name: Dispatcher
+    kind: participant
+  - id: S
+    name: Store
+    kind: participant
+messages:
+  - id: m1
+    from: W
+    to: D
+    text: register(user token, tags, harnesses, slots)
+    kind: sync
+  - fragment: loop
+    label: while slots are free
+    messages:
+      - id: m2
+        from: W
+        to: D
+        text: pull(free slots, account limits)
+        kind: sync
+      - id: m3
+        from: D
+        to: S
+        text: ClaimJob(tags, slots, limits)
+        kind: sync
+      - id: m4
+        from: S
+        to: D
+        text: job + lease + fencing token
+        kind: reply
+      - id: m5
+        from: D
+        to: W
+        text: session (role, prompt, ref, tier, result shape)
+        kind: reply
+      - fragment: par
+        label: session runs
+        messages:
+          - id: m6
+            from: W
+            to: W
+            text: worktree + claude -p
+            kind: sync
+        else:
+          - label: every 30 s
+            messages:
+              - id: m7
+                from: W
+                to: D
+                text: heartbeat(lease, fencing token)
+                kind: sync
+              - id: m8
+                from: D
+                to: W
+                text: lease extended
+                kind: reply
+      - id: m9
+        from: W
+        to: D
+        text: result(lease, fencing token, outcome, result)
+        kind: sync
+      - id: m10
+        from: D
+        to: S
+        text: Complete, stores job.result
+        kind: sync
+  - id: m11
+    from: D
+    to: S
+    text: ExpireLeases → job discarded, job.lease_lost
+    kind: sync
+  - id: m12
+    from: W
+    to: D
+    text: heartbeat(old fencing token)
+    kind: sync
+  - id: m13
+    from: D
+    to: W
+    text: lease_lost → stop the session, send nothing
+    kind: reply
