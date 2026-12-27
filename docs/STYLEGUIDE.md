@@ -158,7 +158,7 @@ Color judges a change or a target, never a value alone. A value keeps the color 
 - With `prefers-reduced-motion: reduce` nothing moves.
 - A link within a sentence or in a cell of a table is underlined.
 
-What Helix does not bring for this is in `web/src/app/accessibility.css`.
+What Helix does not bring for this is in `web/src/app/accessibility.css`. So is the border of a filled `secondary` button on a card, in a dialog and in a popover: in the dark theme they have its background.
 
 ## Secondary text
 
