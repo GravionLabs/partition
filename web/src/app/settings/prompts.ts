@@ -45,8 +45,9 @@ export const promptRefusals: Record<string, string> = {
 };
 
 /**
- * The prompts of the roles and the texts the flow adds to them: what is in force and where it is from, every version, and for who has
- * the role of its own the form that stores one (docs/read.md, "Read and change prompts").
+ * The prompts of the roles and the texts the flow adds to them: what is in force
+ * and where it is from, every version, and for who has the role of its own the
+ * form that stores one (docs/read.md, "Read and change prompts").
  */
 @Component({
   selector: 'app-prompts',

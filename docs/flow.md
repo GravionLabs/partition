@@ -221,7 +221,7 @@ An outcome of a merge names the position of the event whose decision asked for i
 
 ### The texts the flow adds
 
-What a session of the `default` flow gets beside the prompt of its role is no part of that prompt, but a text with a name of its own. Its default is the file of that name in [`internal/flow/prompts/`](../internal/flow/prompts/), and a person changes it [in the web app](web-app.md#prompts) like the prompt of a role. A stored text is used from the next job on, in the place of the built-in one.
+What a flow gives a session beside the prompt of its role is no part of that prompt, but a text with a name of its own. Its default is the file of that name in [`internal/flow/prompts/`](../internal/flow/prompts/), and a person changes it [in the web app](web-app.md#prompts) like the prompt of a role. A stored text is used from the next job on, in the place of the built-in one.
 
 | Name | Role | Which sessions get it |
 | :-- | :-- | :-- |
@@ -241,9 +241,11 @@ What a session of the `default` flow gets beside the prompt of its role is no pa
 | `repeat-review` | `review` | the [review after a fix](#the-review-after-a-fix), with a policy that narrows it |
 | `pictures-review` | `review` | with a policy that asks for pictures |
 | `pictures-again` | `review` | the one after an approval that did not name every picture |
+| `report-again` | `research`, `review-app`, `project-review` | the one after a check that did not confirm a finding: the [report](#the-report-flow) or [project review](#reviewing-a-project) goes back |
+| `breakdown-again` | `breakdown` | the one after a check that found faults in the [proposals](#breaking-a-feature-down) |
 
-- **Placeholders.** Each may hold those of the prompts but `{findings}`; `{reason}` in the three texts named `-again` is what was missing, and `{commit}` in `repeat-review` and `review-after-conflict` the commit of the review before.
-- **What is no text of a prompt.** The findings a session is told, the disturbance of a repair and the reproduction or findings quoted as JSON are data of the item. The worker adds the shape of the result, the place of the result file and the time limit; those follow the code that reads them.
+- **Placeholders.** Each may hold those of the prompts of its roles but `{findings}` and `{input}`; `report-again`, which serves two flows, only `{repo}`, `{item}` and `{base}` of them. `{reason}` in `reproduction-again`, `evidence-again` and `pictures-again` is what was missing, `{count}` in `report-again` the number of findings not confirmed, and `{commit}` in `repeat-review` and `review-after-conflict` the commit of the review before.
+- **What is no text of a prompt.** The findings a session is told, the disturbance of a repair and the reproduction, findings, report or proposals quoted as JSON are data of the item. The worker adds the shape of the result, the place of the result file and the time limit; those follow the code that reads them.
 - **The versions** of the stored texts are recorded with the job, as `part_versions`. A flow version that does not add a text adds no stored one either.
 
 ### Evidence of a review

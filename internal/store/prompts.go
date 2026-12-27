@@ -1,7 +1,8 @@
 // The prompts a person stored are settings of the instance (ADR 0010), one per
-// role, and one per text a flow adds to a role under the name of that text. Every change is an event, so those events are the versions: the version
-// of a prompt is the position of the event of its change. A removed prompt has
-// the value null, so its removal is a version too.
+// role, and one per text a flow adds to a role under the name of that text.
+// Every change is an event, so those events are the versions: the version of a
+// prompt is the position of the event of its change. A removed prompt has the
+// value null, so its removal is a version too.
 
 package store
 

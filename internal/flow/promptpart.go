@@ -13,6 +13,7 @@ import (
 
 // The prompts beside those of the roles.
 const (
+	partBreakdownAgain            = "breakdown-again"
 	partCheck                     = "check"
 	partConflict                  = "conflict"
 	partEvidence                  = "evidence"
@@ -22,6 +23,7 @@ const (
 	partPicturesAgain             = "pictures-again"
 	partPicturesReview            = "pictures-review"
 	partRepeatReview              = "repeat-review"
+	partReportAgain               = "report-again"
 	partReproduction              = "reproduction"
 	partReproductionAfterConflict = "reproduction-after-conflict"
 	partReproductionAgain         = "reproduction-again"
@@ -31,8 +33,8 @@ const (
 	partReviewConflict            = "review-conflict"
 )
 
-// PromptPart is a prompt that is of no role: a text the default flow adds to
-// the prompt of a role, or uses in place of it.
+// PromptPart is a prompt that is of no role: a text a flow adds to the
+// prompt of a role, or uses in place of it.
 type PromptPart struct {
 	Name string
 	// Roles are those whose sessions get the text.
@@ -47,7 +49,9 @@ type PromptPart struct {
 	Fields []string
 }
 
-// promptParts are in the order in which the sessions of an item meet them.
+// promptParts are in the order in which the sessions of an item meet them, first
+// those of the flow default, then those of the flows with a check of a report or
+// of proposals.
 var promptParts = []PromptPart{
 	{Name: partCheck, Roles: []string{RoleImplement}, When: "every session, before the push"},
 	{Name: partReproduction, Roles: []string{RoleImplement}, When: "a policy that asks for the reproduction of a bug",
@@ -67,6 +71,8 @@ var promptParts = []PromptPart{
 	{Name: partRepeatReview, Roles: []string{RoleReview}, When: "the review after a fix, with a policy that narrows it"},
 	{Name: partPicturesReview, Roles: []string{RoleReview}, When: "a policy that asks for pictures", Fields: []string{"pictures", "evidence"}},
 	{Name: partPicturesAgain, Roles: []string{RoleReview}, When: "the review after an approval that did not name every picture"},
+	{Name: partReportAgain, Roles: []string{RoleResearch, RoleReviewApp, KindProjectReview}, When: "the session after a check that did not confirm a finding"},
+	{Name: partBreakdownAgain, Roles: []string{KindBreakdown}, When: "the session after a check that found faults in the proposals"},
 }
 
 // PromptParts are the prompts beside those of the roles.
@@ -99,18 +105,35 @@ func (p Policy) part(name string) string {
 	return BuiltInPrompt(name)
 }
 
-// part fills a prompt part for a job and records its version with it. more are
-// placeholders of this part with their values.
+// part fills a prompt part for a job of the item. more are placeholders of this
+// part with their values.
 func (d *decider) part(job *Job, name string, more ...string) string {
-	if v := d.policy.PromptVersions[name]; v != 0 {
+	pull := ""
+	if d.st.Pull > 0 {
+		pull = strconv.Itoa(d.st.Pull)
+	}
+	return d.policy.fill(job, name, append(more, d.placeholders(pull)...)...)
+}
+
+// fill replaces the placeholders of a prompt part by their values and records
+// the version of a stored one with the job.
+func (p Policy) fill(job *Job, name string, values ...string) string {
+	if v := p.PromptVersions[name]; v != 0 {
 		if job.PartVersions == nil {
 			job.PartVersions = map[string]int64{}
 		}
 		job.PartVersions[name] = v
 	}
-	pull := ""
-	if d.st.Pull > 0 {
-		pull = strconv.Itoa(d.st.Pull)
+	return strings.NewReplacer(values...).Replace(strings.TrimSpace(p.part(name)))
+}
+
+// taskBranch is the branch of the sessions of a task.
+func taskBranch(item Item) string { return "agent/task-" + strconv.Itoa(item.Number) }
+
+// taskPlaceholders are those every prompt of a task with a check may hold, with
+// their values.
+func taskPlaceholders(item Item, policy Policy) []string {
+	return []string{
+		"{repo}", item.Repo, "{item}", "task-" + strconv.Itoa(item.Number), "{base}", policy.Base, "{ref}", taskBranch(item),
 	}
-	return strings.NewReplacer(append(more, d.placeholders(pull)...)...).Replace(strings.TrimSpace(d.policy.part(name)))
 }

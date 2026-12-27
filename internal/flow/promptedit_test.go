@@ -16,7 +16,7 @@ func TestTheRolesWithAPromptHaveADefaultThatPasses(t *testing.T) {
 	// What a flow adds to a prompt is no role, but it has a name to change it by.
 	names := PromptNames(Builtin())
 	for _, part := range []string{"check", "evidence", "kind", "conflict", "repeat-review", "reproduction", "reproduction-review",
-		"pictures", "pictures-review"} {
+		"pictures", "pictures-review", "report-again", "breakdown-again"} {
 		if slices.Contains(roles, part) || !slices.Contains(names, part) {
 			t.Errorf("%s is a role, or no prompt a person changes", part)
 		}
@@ -52,6 +52,7 @@ func TestAPromptThatCannotServeIsRefused(t *testing.T) {
 		"several":             {partReproduction, "Give `reproduction` with `test`.", "does not ask for command, failure, no_test of the result"},
 		"a placeholder":       {partRepeatReview, "Look at what changed since {commit}.", "the prompt of repeat-review lacks {base}"},
 		"the reason of a try": {partEvidenceAgain, "Again.", "the prompt of evidence-again lacks {reason}"},
+		"the count":           {partReportAgain, "Look at your findings again.", "the prompt of report-again lacks {count}"},
 	} {
 		if err := CheckPrompt(c.part, c.text); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
