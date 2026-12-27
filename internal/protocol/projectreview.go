@@ -8,6 +8,9 @@ const (
 	PartGap         = "gap"
 	PartImprovement = "improvement"
 	PartComparison  = "comparison"
+	// PartStructure is where the structure of the code gets worse. A report
+	// has at most 5 findings of it.
+	PartStructure = "structure"
 )
 
 // ProjectReport is what the review of a project found. The limits of its texts

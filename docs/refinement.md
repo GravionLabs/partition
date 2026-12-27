@@ -187,7 +187,7 @@ After `/release all` both issues carry their new text, are marked as ready and a
 
 ## Project reviews
 
-A review asks where a repository stands as a project, what is missing and what comparable projects offer. A second session checks the findings. The sessions change nothing and write nothing to GitHub.
+A review asks where a repository stands as a project, what is missing, what comparable projects offer and where the [structure of the code gets worse](flow.md#reviewing-a-project). A second session checks the findings. The sessions change nothing and write nothing to GitHub.
 
 ### Start
 
@@ -208,7 +208,7 @@ One review of a repository runs at a time. A rhythm never goes past a limit of c
 
 ### The report
 
-`task show` prints the report: a summary, at most 20 findings with severity, evidence, proposal and size, the comparable projects with their addresses, the sources and what could not be tried. A finding marked as a security flaw is printed there and stands in the log, and is written nowhere else: treat that output as you would the flaw.
+`task show` prints the report: a summary, at most 20 findings with their part, severity, evidence, proposal and size, the comparable projects with their addresses, the sources and what could not be tried. At most 5 findings are of the part `structure`: each names the figures, the responsibilities that are mixed and the cut it proposes with the call sites that change. A finding marked as a security flaw is printed there and stands in the log, and is written nowhere else: treat that output as you would the flaw.
 
 ### Proposals
 
