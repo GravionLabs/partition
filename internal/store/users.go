@@ -252,6 +252,9 @@ type Registration struct {
 	// Kept names those worktrees by job and lease; it counts only with the
 	// figures.
 	Kept []KeptLease
+	// Preconditions are the checks of the machine; none when the worker did
+	// not report them.
+	Preconditions []protocol.Precondition
 }
 
 // KeptLease is the job and lease of the session that left a kept worktree.
@@ -300,6 +303,13 @@ func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registra
 			return err
 		}
 	}
+	var preconditions []byte
+	if len(reg.Preconditions) > 0 {
+		var err error
+		if preconditions, err = json.Marshal(reg.Preconditions); err != nil {
+			return err
+		}
+	}
 	if reg.Version != "" && !protocol.ValidVersion(reg.Version) {
 		return errors.New("store: a version is a short text without control characters")
 	}
@@ -322,13 +332,14 @@ func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registra
 		err := tx.QueryRow(ctx, `
 			UPDATE workers w SET tags = $2, harnesses = $3, slots = $4, last_seen = $5, version = $6,
 				applied_settings = $7, max_slots = $8, refused_settings = $9,
-				kept_worktrees = $10, kept_bytes = $11, kept_leases = $12,
+				kept_worktrees = $10, kept_bytes = $11, kept_leases = $12, preconditions = $13,
 				version_changes = w.version_changes + (old.version <> $6)::integer
 			FROM (SELECT id, version FROM workers WHERE id = $1 FOR UPDATE) old, users u
 			WHERE w.id = old.id AND u.id = w.user_id AND w.revoked_at IS NULL
 			RETURNING old.version, w.version_changes, u.name, w.name`,
 			workerID, tags, raw, reg.Slots, utc(s.now()), reg.Version,
-			reg.Revision, maxSlots, refused, keptWorktrees, keptBytes, keptLeases).Scan(&before, &change, &user, &name)
+			reg.Revision, maxSlots, refused, keptWorktrees, keptBytes, keptLeases,
+			preconditions).Scan(&before, &change, &user, &name)
 		if err != nil || before == reg.Version {
 			return err
 		}

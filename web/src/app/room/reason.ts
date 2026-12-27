@@ -7,6 +7,7 @@ export const mergeRefusals: Record<string, string> = {
   checks_failed: 'the checks failed',
   conflict: 'the pull request conflicts with its base',
   closed: 'the pull request was closed',
+  draft: 'the pull request is a draft',
   withdrawn: 'the issue was taken back',
   workflow_files: 'only a person may merge a change to workflow files',
   protected_path: 'only a person may merge a change to these protected paths',
@@ -65,6 +66,18 @@ export const handoverSentences: Record<string, string> = {
 };
 
 /**
+ * The codes of the handovers by rule: a person has to merge these, so they are no disturbance.
+ * Their main action is "Review and merge" (handover-action.ts).
+ */
+export const ruleCodes: ReadonlySet<string> = new Set([
+  'protected_path',
+  'workflow_files',
+  'person_merges',
+  'review_off',
+  'switched_off',
+]);
+
+/**
  * A handover as the app shows it: `line` is the sentence of its code, and `detail` the recorded
  * reason, shown on demand. Without a code the app knows, the line is the recorded reason.
  * `coded` says which of the two the line is.
@@ -118,9 +131,14 @@ export class Prose {
     }
     summary {
       width: fit-content;
-      padding: 0.25rem 0;
+      margin-inline: calc(-1 * var(--h-space-1));
+      padding: 0.25rem var(--h-space-1);
+      border-radius: var(--h-border-radius-md);
       color: var(--h-primary-color);
       cursor: pointer;
+    }
+    summary:hover {
+      background: var(--h-content-hover-background);
     }
     summary:focus-visible {
       outline: 2px solid var(--h-primary-color);

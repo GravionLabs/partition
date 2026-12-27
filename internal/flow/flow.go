@@ -184,6 +184,12 @@ type Policy struct {
 	PromptVersions map[string]int64 `json:"prompt_versions,omitempty"`
 	// MergeMethod is merge, squash or rebase; empty is squash.
 	MergeMethod string `json:"merge_method,omitempty"`
+	// Merge is MergeTrain when the dispatcher merges through a merge train
+	// (docs/flow.md#merge-train); empty is MergeDirect. TrainSize and
+	// TrainWaitMinutes are set with MergeTrain only.
+	Merge            string `json:"merge,omitempty"`
+	TrainSize        int    `json:"train_size,omitempty"`
+	TrainWaitMinutes int    `json:"train_wait_minutes,omitempty"`
 	// ChecksTimeoutMinutes bounds the wait for the checks of an approved
 	// head; zero is the default of the flow.
 	ChecksTimeoutMinutes int `json:"checks_timeout_minutes,omitempty"`
@@ -193,7 +199,7 @@ type Policy struct {
 	// BaseTimeoutMinutes bounds the wait for a red base to turn green; zero is
 	// the default of the flow.
 	BaseTimeoutMinutes int `json:"base_timeout_minutes,omitempty"`
-	// Roles overrides the tier and harness of the sessions of a role.
+	// Roles overrides the tier, harness and model of the sessions of a role.
 	Roles map[string]RoleOverride `json:"roles,omitempty"`
 	// Gates are gates a merge must pass on top of those of the flow.
 	Gates []string `json:"gates,omitempty"`
@@ -221,6 +227,9 @@ type RoleOverride struct {
 	// Tier replaces the tier before StrongFrom, for a review the strong tier.
 	Tier    string `json:"tier,omitempty"`
 	Harness string `json:"harness,omitempty"`
+	// Model is the model the jobs of the role name, whatever their tier;
+	// empty leaves it to the tier of the worker.
+	Model string `json:"model,omitempty"`
 }
 
 // Decision is what a flow decides for one event.
@@ -300,6 +309,8 @@ type Action struct {
 	// pictures and links another one is refused with RefusedPicturesUnseen.
 	// Without the field that is not asked (before v13); empty names none.
 	Looked []string `json:"looked,omitzero"`
+	// Train is set when the merge of ActionMerge goes through a merge train.
+	Train *TrainRules `json:"train,omitempty"`
 	// Name and At are a timer: the dispatcher appends timer.fired with both
 	// once At has passed, once per item, name and time. A claim and a release
 	// have the name of the claim and its end.
@@ -312,6 +323,20 @@ type Action struct {
 	// Report is what a publish writes.
 	Report *protocol.Report `json:"report,omitempty"`
 }
+
+// TrainRules say how the merge train of a policy leaves.
+type TrainRules struct {
+	Size        int `json:"size"`
+	WaitMinutes int `json:"wait_minutes"`
+}
+
+// The ways a policy merges, and the defaults of a train.
+const (
+	MergeDirect             = "direct"
+	MergeTrain              = "train"
+	DefaultTrainSize        = 3
+	DefaultTrainWaitMinutes = 10
+)
 
 // ProtectedMerge is what the rule of the protected paths needs of the item. In
 // a repository that has a list of them, of the binary or of partition.yaml, the
@@ -489,10 +514,10 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, DefaultV13{}, DefaultV14{}, DefaultV15{}, DefaultV16{}, Draft{}, Report{}, Task{Kind: KindAnswer},
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, DefaultV13{}, DefaultV14{}, DefaultV15{}, DefaultV16{}, DefaultV17{}, Draft{}, Report{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
-		ProjectReview{}, Release{}, ReleaseV2{},
+		ProjectReview{}, Breakdown{}, Release{}, ReleaseV2{},
 		Task{Kind: KindReleaseCheck}, Task{Kind: KindOnboard})
 	if err != nil {
 		panic(err)

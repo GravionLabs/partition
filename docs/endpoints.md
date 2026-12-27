@@ -1,6 +1,6 @@
 # Endpoints
 
-Every HTTP route of the dispatcher. It has two listeners: that of the workers, which also serves readers and the webhook of GitHub, and, when [`--web-listen`](web-app.md#web-app) is given, that of the [web app](configuration.md#web-app). A route of one does not exist on the other. Both speak HTTPS only. A test compares this page with the registered routes.
+Every HTTP route of the dispatcher. It has two listeners: that of the workers, which also serves readers and the webhook of GitHub, and, when [`--web-listen`](web-setup.md#web-listener) is given, that of the [web app](configuration.md#web-app). A route of one does not exist on the other. Both speak HTTPS only. A test compares this page with the registered routes.
 
 "Schema" names a file of [`schema/protocol`](../schema/protocol/); `#request` and `#response` are its two shapes, and `—` says that there is none. The other references: [events](events.md) and [MCP tools](mcp-tools.md).
 
@@ -16,6 +16,7 @@ A worker sends its worker token, a reader its [read token](read.md#read-token), 
 | `POST /v1/heartbeat` | a worker token | [`heartbeat`](../schema/protocol/heartbeat.schema.json)`#request` | [`heartbeat`](../schema/protocol/heartbeat.schema.json)`#response` |
 | `POST /v1/events` | a worker token | [`events`](../schema/protocol/events.schema.json)`#request` | [`events`](../schema/protocol/events.schema.json)`#response` |
 | `POST /v1/result` | a worker token | [`result`](../schema/protocol/result.schema.json)`#request` | [`result`](../schema/protocol/result.schema.json)`#response` |
+| `POST /v1/token` | a worker token that holds the lease | [`token`](../schema/protocol/token.schema.json)`#request` | [`token`](../schema/protocol/token.schema.json)`#response` |
 | `GET /v1/state` | a read token | — | [`read-state`](../schema/protocol/read-state.schema.json) |
 | `GET /v1/events` | a read token | — | a stream of [`read-event`](../schema/protocol/read-event.schema.json) |
 | `GET /v1/findings` | a read token | — | [`read-findings`](../schema/protocol/read-findings.schema.json) |

@@ -31,7 +31,7 @@ Two machines take part here: `server`, a Linux machine that runs the dispatcher,
 | Store, Postgres + River | server (Docker) | Event log, state of items, jobs, leases, users, workers | yes |
 | Worker, `partition worker` | laptop, server | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, heartbeats, reports events and the result | yes, at least one |
 | [Web app](web-app.md#web-app) | a browser, served by the dispatcher on a listener of its own | Shows what runs, waits and needs a person; settings, slot limits and hand-over | optional |
-| [Sign-in](web-app.md#sign-in-keycloak-on-server) | server, an identity provider such as Keycloak | Signs people in for the web app and `partition mcp --write` | optional, needed for those two |
+| [Sign-in](web-setup.md#sign-in-keycloak-on-server) | server, an identity provider such as Keycloak | Signs people in for the web app and `partition mcp --write` | optional, needed for those two |
 | [Log viewer](logs.md#logs-seq-on-server) | server, Seq | Takes the log lines of dispatcher and workers and the events | optional |
 | [MCP server](watching.md#ask-from-a-coding-agent), `partition mcp` | a machine of a person | Lets a coding agent ask for the state and, signed in with `--write`, make a few changes such as a pause | optional |
 | [Notifier](watching.md#notifications) | part of the dispatcher | Sends a short message when an item needs a person or a worker is silent | optional |
@@ -248,7 +248,7 @@ Three things are expected to change, so the design keeps them behind seams.
 - An item finishes on the flow version it started with.
 - Flows are Go in this repository first. A flow as a subprocess and gates that are scripts are [not built yet](running.md#not-built-yet).
 
-**The merge train.** A [merge train](../GLOSSARY.md#merge-train) tests several approved pull requests together before it merges them. Its rules are a package of their own, `internal/train`, which nothing calls yet; the dispatcher is to drive it ([#240](https://github.com/GravionLabs/partition/issues/240)), and a GitHub Action could do so later.
+**The merge train.** A [merge train](../GLOSSARY.md#merge-train) tests several approved pull requests together before it merges them. Its rules are a package of their own, `internal/train`; the dispatcher drives it for the policies with `merge: train` and only carries its decisions out ([merge train](flow.md#merge-train)), and a GitHub Action could do so later.
 
 - It is a pure function, as a flow is: the state of the train of one base and an event in, a new state and decisions out. It does no I/O, reads no clock and imports no other package of this repository.
 - State, events and decisions are plain data that JSON holds without a loss. They name pull requests, commits and branches, never items, jobs or leases.
@@ -278,6 +278,7 @@ classDiagram
   class CodeHost {
     <<interface>>
     PullFacts(repo, number)
+    RequiredChecks(repo, number, head)
     NeedsPerson(repo, number, facts)
     PullFiles(repo, number, facts)
     SyncNeedsPerson(repo, number, facts, sync)

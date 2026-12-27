@@ -34,7 +34,7 @@ Merge the pull request on GitHub with your own account. Do not give the item bac
 
 ### How it ends
 
-The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](report.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue, also when you merge before any handover ([when it does not](github-app.md#the-close)); else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
+The dispatcher reads the pull request of a handed-over item every 15 seconds, beside [its rounds over GitHub](github-app.md#the-two-paths), so it sees your merge within that time, however long a round takes, and records the item as `merged`; the item then leaves **Needs you** without a reload. A rate limit of GitHub delays this until its reset. A pull request you close without a merge is seen as soon; the item stays handed over. A pull request that you close and open again without a new commit is read by the rounds of the reader only. The page says that a person merged it after the handover, and the [report](report.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue, also when you merge before any handover ([when it does not](github-app.md#the-close)); else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
 
 ![The page of the item acme/shop #103 in the step merged: its header has Open pull request #206 as the main action beside Open issue, it says that a person merged it after the handover, and the timeline shows the merge of pull request #206 by a person above the entry for the handover, each with its details, and the sessions tagged with their outcomes, the review with the reviewed commit and its criteria.](https://gravionlabs.github.io/partition/pictures/item-merged-by-person-light.png)
 
@@ -86,6 +86,13 @@ Only for items on `default` v12 or later, of the repository of partition itself 
 
 - The reason says: `the merge was refused`
 - What to do: read the cause that follows; remove what stands in the way, such as a rule of the repository, then give back or merge yourself.
+
+#### A draft
+
+The approved pull request is a draft, which GitHub does not merge. The dispatcher hands the item over at once, on every version of the flow, without a merge call and without a session, and it does not mark the pull request as ready itself: a session may have left it a draft as a hold for you.
+
+- The reason says: `the merge was refused: draft: pull request #<n> is a draft; mark it as ready for review and give the item back`
+- What to do: look for why it is a draft. Then mark it as ready for review on GitHub (**Ready for review**, or `gh pr ready <n>`) and [give the item back](#repair-the-branch-and-give-the-item-back), or merge it yourself. A draft of a sync, which is a task, is not given back: mark it as ready and merge it.
 
 ### `merge_failed`
 

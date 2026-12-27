@@ -10,9 +10,10 @@ import { Api } from "../data/api";
 import { injectPolled } from "../data/poll";
 import type { ReadTotals } from "../data/read";
 import { Ago } from "./ago";
+import { FigureHelp } from "./figure-help";
 import { browserZone, dollars, number, sameZone } from "./format";
 import { span } from "./time";
-import { splits, timeNames, TimesExplained } from "./times";
+import { splits, timeNames } from "./times";
 
 /** How often the figures are read while the page is visible. */
 export const readEvery = 60_000;
@@ -28,7 +29,7 @@ export function day(now: number): { since: string; until: string } {
 /** The figures of today, as plain lines of name and value. */
 @Component({
   selector: "app-today",
-  imports: [Ago, HxSkeleton, TimesExplained],
+  imports: [Ago, FigureHelp, HxSkeleton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -47,9 +48,6 @@ export function day(now: number): { since: string; until: string } {
     dd {
       margin: 0;
       text-align: right;
-    }
-    app-times-explained {
-      margin-top: 0.75rem;
     }
     hx-skeleton {
       margin-bottom: var(--h-space-2);
@@ -78,32 +76,30 @@ export function day(now: number): { since: string; until: string } {
     }
     @if (totals(); as t) {
       <dl>
-        <dt>Merged</dt>
+        <dt>Merged <app-figure-help name="Merged" /></dt>
         <dd>{{ number(t.merged) }}</dd>
         @if (t.merged_by_hand) {
-          <dt>Merged by hand</dt>
+          <dt>Merged by hand <app-figure-help name="Merged by hand" /></dt>
           <dd>{{ number(t.merged_by_hand) }}</dd>
         }
-        <dt>Handed over</dt>
+        <dt>Handed over <app-figure-help name="Handed over" /></dt>
         <dd>{{ number(t.handovers) }}</dd>
-        <dt>{{ names.lead }}</dt>
+        <dt>{{ names.lead }} <app-figure-help [name]="names.lead" /></dt>
         <dd>{{ time(t.median_lead_seconds) }}</dd>
         @if (splits(t)) {
-          <dt>{{ names.wait }}</dt>
+          <dt>{{ names.wait }} <app-figure-help [name]="names.wait" /></dt>
           <dd>{{ time(t.median_waited_for_start_seconds) }}</dd>
-          <dt>{{ names.delivery }}</dt>
+          <dt>{{ names.delivery }} <app-figure-help [name]="names.delivery" /></dt>
           <dd>{{ time(t.median_start_to_merged_seconds) }}</dd>
         }
         <dt>
           Cost, known for {{ number(t.cost.sessions_with_cost) }} of
           {{ number(t.cost.sessions) }} sessions
+          <app-figure-help name="Known cost" />
         </dt>
         <dd>{{ cost(t) }}</dd>
       </dl>
       <p>Figures from <app-ago [at]="t.read_at" [now]="now()" /></p>
-      @if (splits(t)) {
-        <app-times-explained />
-      }
     } @else if (failed()) {
       <p>The figures could not be read.</p>
     } @else {

@@ -118,7 +118,7 @@ export const notListed: Record<string, string> = {
           }
         </p>
       }
-      <button hx-button type="button" variant="text" (click)="read(true)">
+      <button hx-button severity="secondary" type="button" (click)="read(true)">
         Read the list again
       </button>
     } @else {
@@ -139,7 +139,7 @@ export const notListed: Record<string, string> = {
           (keydown.enter)="$event.preventDefault(); chooseTyped()"
         />
       </hx-field>
-      <button hx-button type="button" variant="text" name="choose" (click)="chooseTyped()">
+      <button hx-button severity="secondary" type="button" name="choose" (click)="chooseTyped()">
         Choose this name
       </button>
       @for (chosen of picked(); track chosen.repo) {
@@ -157,8 +157,9 @@ export const notListed: Record<string, string> = {
         </hx-field>
         <button
           hx-button
+          severity="secondary"
+          size="small"
           type="button"
-          variant="text"
           [attr.aria-label]="'Leave out ' + chosen.repo"
           (click)="leaveOut(chosen.repo)"
         >
@@ -201,7 +202,7 @@ export const notListed: Record<string, string> = {
         </ul>
       }
       <div hxDialogFooter>
-        <button hx-button type="button" variant="text" (click)="question.set(null)">Cancel</button>
+        <button hx-button variant="text" severity="secondary" type="button" (click)="question.set(null)">Cancel</button>
         <button hx-button type="button" (click)="confirm()">Add</button>
       </div>
     </hx-dialog>

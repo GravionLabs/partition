@@ -44,7 +44,7 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "nothing", web: "none", exactlyTests: true},
 		{name: "a file for agents", files: []string{".agents/skills/web-page/SKILL.md"}, web: "none", exactlyTests: true},
 		{name: "the configuration of the secret scan", files: []string{".gitleaks.toml"}, web: "none", tests: []string{"scripts/select"}, exactlyTests: true},
-		{name: "the rules for agents", files: []string{"AGENTS.md"}, web: "none", tests: []string{"docs", "scripts/select"}, exactlyTests: true},
+		{name: "the rules for agents", files: []string{"AGENTS.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "the glossary", files: []string{"GLOSSARY.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "a document", files: []string{"docs/handover.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "the guide", files: []string{"docs/running.md"}, web: "build", tests: []string{"cmd/partition", "docs"}},
@@ -64,7 +64,7 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "an embedded prompt", files: []string{"internal/flow/prompts/fix.md"}, web: "build",
 			tests: []string{"internal/flow", "cmd/partition", "deploy"}},
 		{name: "the web app", files: []string{"web/src/app/app.ts"}, web: "all",
-			tests: []string{"internal/web", "internal/browsertest", "internal/dispatcher", "cmd/partition", "deploy", "scripts"},
+			tests: []string{"internal/web", "internal/browsertest", "internal/dispatcher", "cmd/partition", "deploy", "scripts", "scripts/filesize"},
 			not:   []string{"internal/store", "internal/flow"}},
 		{name: "a schema of the protocol", files: []string{"schema/protocol/read-state.schema.json"}, web: "all",
 			tests: []string{"schema", "internal/protocol"}},
@@ -77,6 +77,9 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "the image", files: []string{"Dockerfile"}, web: "build", tests: []string{"deploy"}, exactlyTests: true},
 		{name: "test data of a package", files: []string{"internal/github/testdata/issues_labeled.json"}, web: "none",
 			tests: []string{"internal/github"}, exactlyTests: true},
+		{name: "the linter", files: []string{".golangci.yml"}, web: "none", tests: []string{"scripts/lint"}, exactlyTests: true},
+		// scripts/ is compared with the reference of environment variables.
+		{name: "the baseline of the linter", files: []string{"scripts/lint-baseline.txt"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "fixtures", files: []string{"testdata/flow/one.json"}, web: "none",
 			tests: []string{"internal/flow"}, exactlyTests: true},
 	} {
@@ -174,6 +177,8 @@ func TestInDoubtEverythingRuns(t *testing.T) {
 		"a Go file of no package":  "internal/gone/gone.go",
 		"go.mod":                   "go.mod",
 		"go.sum":                   "go.sum",
+		"the tools of the gate":    "tools/go.mod",
+		"the sums of the tools":    "tools/go.sum",
 		"the Node.js version":      "web/.nvmrc",
 		"a workflow":               ".github/workflows/ci.yml",
 		"verify.sh":                "scripts/verify.sh",
@@ -292,7 +297,7 @@ func TestWithoutABaseOrRulesEverythingRuns(t *testing.T) {
 		"a field not known":      {unknown, "HEAD"},
 	} {
 		var stdout, stderr bytes.Buffer
-		run(dir, c.rules, c.base, false, &stdout, &stderr)
+		run(dir, c.rules, c.base, full, &stdout, &stderr)
 		if stdout.String() != "all=1\n" || !strings.Contains(stderr.String(), "everything runs: ") {
 			t.Errorf("%s: %q, %q", name, stdout.String(), stderr.String())
 		}
@@ -301,7 +306,7 @@ func TestWithoutABaseOrRulesEverythingRuns(t *testing.T) {
 	sites := filepath.Join(t.TempDir(), "site.json")
 	write(t, filepath.Dir(sites), map[string]string{"site.json": `{"rules": [{"paths": ["docs/"], "site": true, "why": "published"}]}`})
 	write(t, dir, map[string]string{"docs/x.md": ""})
-	run(dir, sites, "HEAD", false, &stdout, &stderr)
+	run(dir, sites, "HEAD", full, &stdout, &stderr)
 	if stdout.String() != "all=0\nweb=none\nsite=1\n" || !strings.Contains(stderr.String(), "runs tests and build of site/: docs/x.md changed: published") {
 		t.Errorf("a document: %q, %q", stdout.String(), stderr.String())
 	}
@@ -311,7 +316,7 @@ func TestWithoutABaseOrRulesEverythingRuns(t *testing.T) {
 	stdout.Reset()
 	stderr.Reset()
 	write(t, dir, map[string]string{"a/a.go": "package a // changed\n"})
-	run(dir, good, "HEAD", false, &stdout, &stderr)
+	run(dir, good, "HEAD", full, &stdout, &stderr)
 	if stdout.String() != "all=0\nweb=none\nsite=0\npackage=./a\n" {
 		t.Errorf("a change: %q, %q", stdout.String(), stderr.String())
 	}
@@ -419,6 +424,15 @@ func TestEveryPathOfTheRulesIsThere(t *testing.T) {
 	for _, s := range r.Starts {
 		names = append(names, s.Package, s.Runs)
 	}
+	for _, a := range r.AfterMerge {
+		names = append(names, a.Package)
+		for _, n := range a.Needs {
+			patterns = append(patterns, n.Paths...)
+			if a.Why == "" || n.Why == "" {
+				t.Errorf("%s, %v has no reason", a.Package, n.Paths)
+			}
+		}
+	}
 	for _, p := range patterns {
 		if !slices.ContainsFunc(files, func(f string) bool { return match(p, f) }) {
 			t.Errorf("no file matches %s", p)
@@ -442,15 +456,31 @@ func fake(t *testing.T) (dir string, env []string) {
 		files["bin/"+name] = script
 	}
 	files["bin/go"] = "#!/bin/sh\nif [ \"$1\" = list ]; then shift; [ \"$*\" = ./... ] && set -- ./a ./deploy ./b ./scripts ./scripts/select; " +
-		"for p; do echo \"example.com/partition/${p#./}\"; done; exit; fi\n" + strings.TrimPrefix(script, "#!/bin/sh\n") +
+		"for p; do echo \"example.com/partition/${p#./}\"; done; exit; fi\n" +
+		// The turn of the gate is taken by the program TURN names, when a test
+		// gives one, and is otherwise neither logged nor taken.
+		"if [ \"$1 $2\" = \"run ./scripts/turn\" ]; then shift 2; [ -z \"$TURN\" ] || exec \"$TURN\" \"$@\"; exit 0; fi\n" +
+		strings.TrimPrefix(script, "#!/bin/sh\n") +
 		"[ \"$1 $2\" != \"run ./scripts/leftovers\" ] || exit \"${LEFTOVERS_STATUS:-0}\"\n" +
+		"[ \"$1 $2\" != \"run ./scripts/lint\" ] || exit \"${LINT_STATUS:-0}\"\n" +
 		"if [ \"$1\" = run ]; then printf '%s' \"$PLAN\"; exit \"${PLAN_STATUS:-0}\"; fi\n" +
-		"[ \"$1\" != test ] || exit \"${TEST_STATUS:-0}\"\n"
+		"[ \"$1\" != test ] || exit \"${TEST_STATUS:-0}\"\n" +
+		"if [ \"$1\" = tool ]; then printf '%s\\n' \"$VULN_REPORT\"; exit \"${VULN_STATUS:-0}\"; fi\n"
 	// Without Docker: no database is started.
 	files["bin/docker"] = "#!/bin/sh\nexit 1\n"
 	write(t, dir, files)
 	return dir, append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"LOG="+filepath.Join(dir, "log"), "PARTITION_TEST_FULL=")
+		"LOG="+filepath.Join(dir, "log"), "PARTITION_TEST_FULL=", "TURN=",
+		// Not that of the machine, which a gate around this test holds.
+		"PARTITION_GATE_TURN_FILE="+filepath.Join(dir, "turn"))
+}
+
+// lintRun is how verify.sh starts the linter.
+const lintRun = "go run ./scripts/lint "
+
+// checked is what verify.sh runs on the whole repository before the Go tests.
+func checked(full string) []string {
+	return []string{"go vet ./... full=" + full, lintRun + "full=" + full}
 }
 
 func TestVerify(t *testing.T) {
@@ -472,7 +502,8 @@ func TestVerify(t *testing.T) {
 	alone := func(packages ...string) string { return "go test -race -timeout 60m -p 1" + named(packages) }
 	// The containers of deploy and scripts take the network from the browsers
 	// of the others.
-	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", tested("a", "b", "scripts/select") + "1", alone("deploy", "scripts") + "1"})
+	vulncheck := "go tool -modfile=tools/go.mod govulncheck -show verbose ./... full=1"
+	everything := slices.Concat(app, site("1"), checked("1"), []string{vulncheck, tested("a", "b", "scripts/select") + "1", alone("deploy", "scripts") + "1"})
 	for _, c := range []struct {
 		name, plan, status string
 		args               []string
@@ -483,27 +514,29 @@ func TestVerify(t *testing.T) {
 		{name: "a selection that fails", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", status: "1", want: everything},
 		{name: "a selection that says nothing", args: []string{"--changed"}, want: everything},
 		{name: "packages", args: []string{"--changed", "abc"}, plan: "all=0\nweb=none\nsite=0\npackage=./a\npackage=./b\n",
-			want: []string{"go vet ./... full=", tested("a", "b")}},
+			want: append(checked(""), tested("a", "b"))},
 		{name: "deploy alone", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\npackage=./deploy\n",
-			want: []string{"go vet ./... full=", alone("deploy")}},
+			want: append(checked(""), alone("deploy"))},
 		{name: "containers apart", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\npackage=./scripts\npackage=./a\npackage=./deploy\n",
-			want: []string{"go vet ./... full=", tested("a"), alone("scripts", "deploy")}},
+			want: append(checked(""), tested("a"), alone("scripts", "deploy"))},
 		{name: "the site", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=1\npackage=./a\n",
-			want: slices.Concat(site(""), []string{"go vet ./... full=", tested("a")})},
+			want: slices.Concat(site(""), checked(""), []string{tested("a")})},
 		// The selection of a base commit that does not know the site.
 		{name: "a selection without a word on the site", args: []string{"--changed"}, plan: "all=0\nweb=none\n",
-			want: slices.Concat(site(""), []string{"go vet ./... full="})},
+			want: slices.Concat(site(""), checked(""))},
 		{name: "the app for a test", args: []string{"--changed"}, plan: "all=0\nweb=build\nsite=0\npackage=./a\n",
-			want: []string{"npm ci full=", "npm run build full=", "go vet ./... full=", tested("a")}},
+			want: slices.Concat([]string{"npm ci full=", "npm run build full="}, checked(""), []string{tested("a")})},
 		{name: "the web app", args: []string{"--changed"}, plan: "all=0\nweb=all\nsite=0\npackage=./a\n",
-			want: []string{"npm ci full=", "npm run lint full=", "npm test full=", "npm run build full=", "go vet ./... full=", tested("a")}},
-		{name: "no test", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", want: []string{"go vet ./... full="}},
+			want: slices.Concat([]string{"npm ci full=", "npm run lint full=", "npm test full=", "npm run build full="}, checked(""), []string{tested("a")})},
+		{name: "no test", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", want: checked("")},
 		{name: "some tests of packages", args: []string{"--changed", "--local"},
 			plan: "all=0\nweb=none\nsite=0\npackage=./a\nonly=./b=^(TestX|TestY)$\nonly=./deploy=^(TestZ)$\n",
-			want: []string{"go vet ./... full=", tested("a"), "go test -race -timeout 30m -run ^(TestX|TestY)$ ./b full=",
-				"go test -race -timeout 60m -run ^(TestZ)$ ./deploy full="}},
+			want: append(checked(""), tested("a"), "go test -race -timeout 30m -run ^(TestX|TestY)$ ./b full=",
+				"go test -race -timeout 60m -run ^(TestZ)$ ./deploy full=")},
 		{name: "some tests only", args: []string{"--changed", "--local", "abc"}, plan: "all=0\nweb=none\nsite=0\nonly=./b=^(TestX)$\n",
-			want: []string{"go vet ./... full=", "go test -race -timeout 30m -run ^(TestX)$ ./b full="}},
+			want: append(checked(""), "go test -race -timeout 30m -run ^(TestX)$ ./b full=")},
+		{name: "a pull request", args: []string{"--changed", "--pull", "abc"}, plan: "all=0\nweb=none\nsite=0\npackage=./a\n",
+			want: append(checked(""), tested("a"))},
 		{name: "everything with --local", args: []string{"--changed", "--local"}, plan: "all=1\n", want: everything},
 	} {
 		dir, env := fake(t)
@@ -521,12 +554,14 @@ func TestVerify(t *testing.T) {
 		var got []string
 		for line := range strings.Lines(string(log)) {
 			line = strings.TrimSuffix(line, "\n")
-			if strings.HasPrefix(line, "go run ") {
+			if strings.HasPrefix(line, "go run ") && !strings.HasPrefix(line, lintRun) {
 				if last := c.args[len(c.args)-1]; !strings.HasPrefix(last, "--") && !strings.Contains(line, "--base "+last) {
 					t.Errorf("%s: the base is not passed: %s", c.name, line)
 				}
-				if strings.Contains(line, " --local ") != slices.Contains(c.args, "--local") {
-					t.Errorf("%s: --local is not passed as given: %s", c.name, line)
+				for _, narrower := range []string{"--local", "--pull"} {
+					if strings.Contains(line+" ", " "+narrower+" ") != slices.Contains(c.args, narrower) {
+						t.Errorf("%s: %s is not passed as given: %s", c.name, narrower, line)
+					}
 				}
 			} else if !strings.HasPrefix(line, "gofmt ") {
 				got = append(got, line)
@@ -595,6 +630,16 @@ func TestVerify(t *testing.T) {
 		}
 	}
 
+	// A finding of the linter fails the gate, also without a test to run.
+	dir, env = fake(t)
+	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
+	git(t, dir, "init", "--quiet")
+	cmd = exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"), "--changed")
+	cmd.Env = append(env, "PLAN=all=0\nweb=none\nsite=0\n", "LINT_STATUS=1")
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Errorf("a linter that fails: %s", out)
+	}
+
 	// A failure of the tests that run in part is kept.
 	dir, env = fake(t)
 	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
@@ -607,11 +652,36 @@ func TestVerify(t *testing.T) {
 
 	dir, env = fake(t)
 	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
-	for _, args := range [][]string{{"--change"}, {"--local"}, {"--changed", "abc", "--local"}, {"--changed", "--loca"}} {
+	for _, args := range [][]string{{"--change"}, {"--local"}, {"--changed", "abc", "--local"}, {"--changed", "--loca"}, {"--changed", "--pull", "--local"}, {"--pull"}} {
 		cmd = exec.Command("bash", append([]string{filepath.Join(dir, "scripts/verify.sh")}, args...)...)
 		cmd.Env = env
 		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "usage:") {
 			t.Errorf("%q: %v, %s", args, err, out)
+		}
+	}
+
+	// govulncheck prints what it found, and fails the gate only when the code reaches a
+	// vulnerability or it did not check, with a message that says which.
+	for _, c := range []struct {
+		name, report, status, said string
+	}{
+		{name: "a module the code does not reach", report: "your code doesn't appear to call these vulnerabilities", status: "0"},
+		{name: "a reached vulnerability", report: "Vulnerability #1: GO-0000-0000", status: "3", said: "the code reaches a known vulnerability"},
+		{name: "no database", report: "govulncheck: fetching vulnerabilities: connection refused", status: "1", said: "could not load its vulnerability database"},
+		{name: "an unreadable database", report: "creating client: unrecognized vulndb format", status: "1", said: "could not load its vulnerability database"},
+		{name: "another failure", report: "govulncheck: loading packages", status: "1", said: "govulncheck failed with status 1"},
+	} {
+		dir, env := fake(t)
+		write(t, dir, map[string]string{"scripts/verify.sh": string(script), "web/x": "", "site/x": ""})
+		git(t, dir, "init", "--quiet")
+		cmd := exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"))
+		cmd.Env = append(env, "VULN_REPORT="+c.report, "VULN_STATUS="+c.status)
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != (c.said == "") || !strings.Contains(string(out), c.report) || !strings.Contains(string(out), c.said) {
+			t.Errorf("%s: %v, %s", c.name, err, out)
+		}
+		if blamed := strings.Contains(string(out), "could not load its vulnerability database"); blamed != strings.Contains(c.said, "vulnerability database") {
+			t.Errorf("%s: the database is blamed: %v: %s", c.name, blamed, out)
 		}
 	}
 }

@@ -37,6 +37,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return storeCommand(args, stdout, stderr)
 	case "pause", "unpause":
 		return pauseCommand(args, stdout, stderr)
+	case "redbase":
+		return redbaseCommand(args, stdout, stderr)
 	case "priority":
 		return priorityCommand(args, stdout, stderr)
 	case "repo":
@@ -117,6 +119,10 @@ Commands:
   user link <user> <account>     link an account of the identity provider, by
                                  its sub, to a user for the web app
   user unlink <user> <account>   end that link
+  user link-github <user> <login> --by <user>
+                                 link a GitHub login to a user
+  user unlink-github <user> <login> --by <user>
+                                 end that link
   user revoke <user> <owner/repo> --by <user>
                                  take the grant of a repository away
   user disable <user> --by <user>
@@ -150,6 +156,8 @@ Commands:
   priority [<owner/repo#n> high|normal|low]
                                  set the priority of an issue, or list those
                                  that are not normal
+  redbase <owner/repo#n>         name the issue that repairs the red base of its
+                                 repository; its sessions come first
   slots <user> <worker> [<n>]    let a running worker use n of its slots, or
     [--until <time>] [--clear]   end that with --clear; without n show maximum,
                                  limit and use
@@ -179,6 +187,7 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --delete-branches,
                                  --flaky-issues, --red-base-issues,
+                                 --red-base-repairs,
                                  --dependency-issues, --proposals,
                                  --observe-patterns,
                                  --code-scanning-issues, --code-scanning-severity,
@@ -241,8 +250,10 @@ Commands:
                                  which reviews a repository as a project and
                                  takes several <owner/repo>, one task each, and
                                  refine, which returns a new text of the issue
-                                 --issue names, and onboard, which opens a pull
-                                 request with what a repository lacks
+                                 --issue names, breakdown, which proposes the
+                                 issues of the open Feature --issue <n> names,
+                                 and onboard, which opens a pull request with
+                                 what a repository lacks
   task show <owner/repo#task-n>  print the report of an ended task
   task dismiss <owner/repo#task-n> --by <user>
                                  dismiss a failed task: it no longer waits
@@ -320,7 +331,8 @@ Commands:
                                  is not changed
   worker --dispatcher <url> --token-file <file> --config <file>
     [--pid-file <file>]          run the jobs of the dispatcher until SIGINT;
-    [--check]                    with --check only check flags and files
+    [--check [--strict]]         with --check only check flags and files and
+    [--dispatcher-dir <dir>]     report the preconditions of fenced sessions
   worker kept list --config <file> [--json]
                                  list the worktrees and branches that workers
                                  kept on this machine
@@ -335,5 +347,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, priority, slots, settings, labels, repo check, config import, report, demo and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, priority, redbase, slots, settings, labels, repo check, config import, report, demo and dispatch commands use the database of
 PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the repositories of the store and their users when it is set.`

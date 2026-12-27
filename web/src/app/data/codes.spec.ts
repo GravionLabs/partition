@@ -9,9 +9,9 @@ import { giveBackRefusals } from "../item/give-back";
 import { dismissRefusals } from "../tasks/dismiss";
 import { refusals as takeOverRefusals } from "../item/hand-over";
 import { priorityRefusals } from "../item/priority";
-import { pauseRefusals } from "../pause/pause";
+import { pauseRefusals } from "../pause/pause-rules";
 import { handoverSteps } from "../room/handover-action";
-import { handoverSentences, mergeRefusals } from "../room/reason";
+import { handoverSentences, mergeRefusals, ruleCodes } from "../room/reason";
 import { unreadableSentences } from "../room/unreadable";
 import { waitReason } from "../room/view";
 import { kindSentences } from "../tasks/tasks";
@@ -412,4 +412,11 @@ describe("the codes of the dispatcher", () => {
       [],
     );
   });
+});
+
+it("counts as by rule the codes whose main action is to review and merge", () => {
+  const merge = Object.keys(handoverSteps).filter(
+    (code) => handoverSteps[code] === "review_merge",
+  );
+  expect([...ruleCodes].sort()).toEqual(merge.sort());
 });

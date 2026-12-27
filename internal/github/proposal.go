@@ -30,24 +30,23 @@ type proposalIssue struct {
 	ClosedAt      *time.Time `json:"closed_at"`
 	RepositoryURL string     `json:"repository_url"`
 	PullRequest   *struct{}  `json:"pull_request"`
-	User          *struct {
-		Type string `json:"type"`
-	} `json:"user"`
+	User          *author    `json:"user"`
+	App           *viaApp    `json:"performed_via_github_app"`
 }
 
 // proposal returns the issue as a proposal. Anybody can write the mark into an
-// issue of their own, so only that of an app counts.
-func (i proposalIssue) proposal() (events.ProposalIssue, bool) {
-	if i.PullRequest != nil || i.User == nil || i.User.Type != "Bot" {
-		return events.ProposalIssue{}, false
-	}
+// issue of their own, so only that of the app counts.
+func (c *Client) proposal(ctx context.Context, i proposalIssue) (events.ProposalIssue, bool, error) {
 	mark, ok := events.ParseProposalMark(i.Body)
-	if !ok {
-		return events.ProposalIssue{}, false
+	if !ok || i.PullRequest != nil {
+		return events.ProposalIssue{}, false, nil
+	}
+	if own, err := c.own(ctx, i.User, i.App); err != nil || !own {
+		return events.ProposalIssue{}, false, err
 	}
 	p := i.state()
 	p.Mark = mark
-	return p, true
+	return p, true, nil
 }
 
 // state is the issue without a mark.
@@ -84,7 +83,10 @@ func (c *Client) Proposals(ctx context.Context, repo string, names []string, kno
 	var out []events.ProposalIssue
 	var listed []int
 	for _, i := range issues {
-		p, ok := i.proposal()
+		p, ok, err := c.proposal(ctx, i)
+		if err != nil {
+			return nil, err
+		}
 		if !ok && slices.Contains(known, i.Number) {
 			p, ok = i.state(), true
 		}
@@ -107,7 +109,10 @@ func (c *Client) Proposals(ctx context.Context, repo string, names []string, kno
 		if _, after, ok := strings.Cut(i.RepositoryURL, "/repos/"); ok && !strings.EqualFold(after, repo) {
 			continue
 		}
-		p, ok := i.proposal()
+		p, ok, err := c.proposal(ctx, i)
+		if err != nil {
+			return nil, err
+		}
 		if !ok {
 			p = i.state()
 		}

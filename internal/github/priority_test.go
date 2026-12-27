@@ -23,6 +23,8 @@ func newPriorityItems(priorities ...store.IssuePriority) *priorityItems {
 
 func (p *priorityItems) WatchedItems(context.Context, string) ([]int, error) { return nil, nil }
 
+func (p *priorityItems) HandoverPulls(context.Context) ([]store.ItemPull, error) { return nil, nil }
+
 func (p *priorityItems) ItemBase(context.Context, store.ItemRef) (string, error) { return "", nil }
 
 func (p *priorityItems) Priorities(context.Context) ([]store.IssuePriority, error) {

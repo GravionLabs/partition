@@ -47,6 +47,15 @@
         "method": { "enum": ["merge", "squash", "rebase"] },
         "pictures": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "on a merge, the paths whose change needs pictures linked in the pull request" },
         "looked": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "on a merge with pictures, the pictures the approval names" },
+        "train": {
+          "type": "object",
+          "description": "on a merge, set when it goes through a merge train",
+          "required": ["size", "wait_minutes"],
+          "properties": {
+            "size": { "type": "integer", "minimum": 1 },
+            "wait_minutes": { "type": "integer", "minimum": 1 }
+          }
+        },
         "sync": {
           "type": "object",
           "description": "set on the merge of the solution of a conflict of a release pull request",

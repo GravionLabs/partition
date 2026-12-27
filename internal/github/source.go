@@ -91,6 +91,8 @@ type Source struct {
 	unrecorded  map[routeToken]CallCount
 	recordedAt  time.Time
 	recordEvery time.Duration
+	// handoverEvery is HandoverEvery, shorter in tests.
+	handoverEvery time.Duration
 }
 
 // SourceCount counts the events of one path.
@@ -110,7 +112,8 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{}, reopened: map[string]map[int]bool{},
 		releases: map[string]releaseHeads{},
 		due:      map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
-		blocked: map[string]map[int]blockedIssue{}, held: map[string]map[int]heldIssue{}, read: map[string]bool{},
+		handoverEvery: HandoverEvery,
+		blocked:       map[string]map[int]blockedIssue{}, held: map[string]map[int]heldIssue{}, read: map[string]bool{},
 		unreadable: map[string]store.UnreadableRepo{},
 		labels:     func(string) config.Labels { return config.DefaultLabels() },
 		planLabel:  func(string) string { return "" },
@@ -147,13 +150,16 @@ type Items interface {
 	// ItemBase returns the base branch an item was accepted with; empty when
 	// none is stored.
 	ItemBase(ctx context.Context, item store.ItemRef) (string, error)
+	// HandoverPulls returns the pull requests of the handed-over items.
+	HandoverPulls(ctx context.Context) ([]store.ItemPull, error)
 }
 
 // UseItems makes the reader watch the issues of the watched items until it has
 // seen them closed, also those whose acceptance was withdrawn before, and
 // makes a pull request deliver an item by the base the item was accepted with,
-// also after the base of its repository has changed. It is called before the
-// first observation.
+// also after the base of its repository has changed. Run reads the pull
+// requests of the handed-over items every HandoverEvery. It is called before
+// the first observation.
 func (s *Source) UseItems(items Items) {
 	s.items = items
 }
@@ -478,9 +484,9 @@ func (p pull) fork(repo string) bool {
 // base is not the one the item was accepted with or, for an item without a
 // stored one, that of the repository, as with a release pull request.
 func (s *Source) itemOf(ctx context.Context, repo string, p pull) (*store.ItemRef, error) {
-	item := p.item(repo)
-	if item == nil {
-		return nil, nil
+	item, err := s.client.itemByAuthor(ctx, repo, p)
+	if err != nil || item == nil {
+		return nil, err
 	}
 	_, set := s.pin(ctx)
 	base := set.Base(repo)
@@ -495,6 +501,32 @@ func (s *Source) itemOf(ctx context.Context, repo string, p pull) (*store.ItemRe
 	}
 	if base != "" && p.Base.Ref != base {
 		return nil, nil
+	}
+	return item, nil
+}
+
+// itemByAuthor is pull.item, and with a session app says which bot may deliver:
+// the session app, by the branch alone whatever the body says, and the app of
+// the client, as before. A pull request of another bot delivers none.
+func (c *Client) itemByAuthor(ctx context.Context, repo string, p pull) (*store.ItemRef, error) {
+	item := p.item(repo)
+	if c.sessions == nil || p.User == nil || p.User.Type != events.AuthorBot {
+		return item, nil
+	}
+	session, err := c.sessions.botLogin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if strings.EqualFold(p.User.Login, session) {
+		p.Body = ""
+		return p.item(repo), nil
+	}
+	if item == nil {
+		return nil, nil
+	}
+	own, err := c.own(ctx, &author{Login: p.User.Login, Type: p.User.Type}, nil)
+	if err != nil || !own {
+		return nil, err
 	}
 	return item, nil
 }
@@ -576,7 +608,9 @@ var passing = map[string]bool{"success": true, "neutral": true, "skipped": true}
 
 // observeChecks appends checks.completed once every check suite of the head
 // with check runs has completed. A suite without runs never completes: GitHub
-// creates one for every app that may write checks.
+// creates one for every app that may write checks. For the pull request of an
+// item in a repository whose merges wait only for the required checks, success
+// is appended once those have passed, see requiredPassed, and not before.
 func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number int, head string) error {
 	defer s.lock(repo, number)()
 	type suite struct {
@@ -597,25 +631,34 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 	if err != nil {
 		return err
 	}
-	ran, conclusion := false, events.ConclusionSuccess
+	ran, running, conclusion := false, false, events.ConclusionSuccess
 	for _, su := range suites {
-		if su.Runs == 0 {
-			continue
-		}
-		if su.Status != "completed" {
-			return nil
-		}
-		ran = true
-		if !passing[su.Conclusion] {
-			conclusion = events.ConclusionFailure
+		switch {
+		case su.Runs == 0:
+		case su.Status != "completed":
+			running = true
+		default:
+			ran = true
+			if !passing[su.Conclusion] {
+				conclusion = events.ConclusionFailure
+			}
 		}
 	}
-	if !ran {
+	_, set := s.pin(ctx)
+	requiredOnly := set.RequiredChecksOnly(repo) && conclusion == events.ConclusionSuccess
+	if !ran || (running && !requiredOnly) {
 		return nil
 	}
 	heads, err := s.heads(ctx, repo)
 	if err != nil {
 		return err
+	}
+	if requiredOnly && heads[number].Item != nil {
+		if passed, err := s.requiredPassed(ctx, repo, number, head, running); err != nil || !passed {
+			return err
+		}
+	} else if running {
+		return nil
 	}
 	checks := events.Checks{Pull: number, Head: head, Conclusion: conclusion}
 	// The names only say more about a failure: a failed read does not hold the
@@ -639,10 +682,24 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 	if limit != nil {
 		return limit
 	}
-	if conclusion != events.ConclusionSuccess {
+	// A check that failed and runs again has not passed yet.
+	if conclusion != events.ConclusionSuccess || running {
 		return nil
 	}
 	return s.observeFlaky(ctx, via, repo, number, head, item)
+}
+
+// requiredPassed reports whether the required checks of the head have passed and
+// no other one has failed, as the merge judges them: a success the merge does
+// not see yet would not be told again. Nothing is read when the log has the
+// success already; while a check still runs there is nothing to say then.
+func (s *Source) requiredPassed(ctx context.Context, repo string, number int, head string, running bool) (bool, error) {
+	logged, err := s.log.EventByKey(ctx, events.SourceGitHub, events.ChecksKey(repo, number, head, events.ConclusionSuccess))
+	if err != nil || logged != nil {
+		return logged != nil && !running, err
+	}
+	conclusion, err := s.client.RequiredChecks(ctx, repo, number, head)
+	return conclusion == events.ConclusionSuccess, err
 }
 
 // observeFlaky appends check.flaky for each check the log says failed on the

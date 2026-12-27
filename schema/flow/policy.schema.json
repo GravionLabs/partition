@@ -14,6 +14,9 @@
     "conflict_budget": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "sessions per item that solve conflicts with the base, apart from the budget" },
     "strong_from": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "the first session on the strong tier" },
     "merge_method": { "enum": ["merge", "squash", "rebase"], "description": "how a pull request is merged; absent is squash" },
+    "merge": { "enum": ["train"], "description": "the dispatcher merges through a merge train; absent merges each pull request directly" },
+    "train_size": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "the pull requests with which a train is full" },
+    "train_wait_minutes": { "type": "integer", "minimum": 1, "maximum": 10080, "description": "how long the first one waits for a train that is not full" },
     "checks_timeout_minutes": { "type": "integer", "minimum": 1, "maximum": 10080, "description": "the wait for the checks of an approved head before a handover" },
     "base_timeout_minutes": { "type": "integer", "minimum": 1, "maximum": 10080, "description": "the wait for a red base to turn green before a handover" },
     "merge_attempts": { "type": "integer", "minimum": 1, "maximum": 100, "description": "the merge calls that may fail before a handover" },
@@ -29,13 +32,14 @@
     "pictures": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "the paths whose change needs pictures linked in the pull request; absent asks for none" },
     "roles": {
       "type": "object",
-      "description": "per role, what replaces the tier and harness",
+      "description": "per role, what replaces the tier and harness, and the model of its sessions",
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "tier": { "$ref": "common.schema.json#/$defs/name", "description": "the tier before strong_from, for a review instead of the strong tier" },
-          "harness": { "$ref": "common.schema.json#/$defs/name" }
+          "harness": { "$ref": "common.schema.json#/$defs/name" },
+          "model": { "$ref": "common.schema.json#/$defs/name", "description": "the model the jobs name; absent leaves it to the tier of the worker" }
         }
       }
     },

@@ -430,8 +430,8 @@ func (r *Reactor) startRhythm(ctx context.Context, kind string, of rhythmKind, r
 			Now: func() time.Time { return now }, byRhythm: true,
 		})
 		if err != nil {
-			if err := held(protocol.RhythmRefused, err.Error()); err != nil {
-				return err
+			if failed := held(protocol.RhythmRefused, err.Error()); failed != nil {
+				return failed
 			}
 			continue
 		}

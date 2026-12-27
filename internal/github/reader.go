@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -391,7 +392,9 @@ func (s *Source) wait(err error, interval time.Duration) time.Duration {
 
 // Run reconciles at once and then every interval until ctx ends, reads a
 // repository in between after a Wake, writes the counts every CountsEvery and
-// records the calls in the event log every RecordEvery and at its end.
+// records the calls in the event log every RecordEvery and at its end. Beside
+// these reads it reads the pull requests of the handed-over items every
+// HandoverEvery, see watchHandovers.
 // A read after a Wake leaves the interval as it is, unless it meets a rate
 // limit: then the next reconcile comes at the reset, and none before it. A failed reconcile is logged and the next one
 // runs as usual.
@@ -403,12 +406,16 @@ func (s *Source) Run(ctx context.Context, interval time.Duration) {
 	s.mu.Lock()
 	s.recordedAt = s.client.now()
 	s.mu.Unlock()
+	var watching sync.WaitGroup
+	watching.Go(func() { s.watchHandovers(ctx) })
 	next := time.NewTimer(0)
 	defer next.Stop()
 	var limit *RateLimitError
 	for {
 		select {
 		case <-ctx.Done():
+			// Its calls belong to the last record.
+			watching.Wait()
 			s.LogCounts()
 			last, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
 			defer cancel()

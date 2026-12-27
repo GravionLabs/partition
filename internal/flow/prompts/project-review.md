@@ -8,6 +8,16 @@ The report has these parts, and each finding has one of them as its `part`:
 - `gap`: what a user or a maintainer needs and the project does not have.
 - `improvement`: what exists and should be better.
 - `comparison`: what a comparable project offers that this one does not, or does better.
+- `structure`: where the structure of the code gets worse: files and packages that change for many reasons, borders that are crossed, units that grow. Each change looks sensible alone; this part is about their sum.
+
+For `structure`, go these steps:
+
+1. List the files changed most often in the last 60 days, from the history of {base}, without tests, documents and generated files, for example with `git log --since='60 days ago' --no-merges --name-only --format=`. When the history does not reach back that far, fetch more or say so in `untried`.
+2. For each of the most changed files, read it and its commits and name the responsibilities it holds.
+3. Look for dependencies between packages that go against an ADR or the documents of the repository.
+4. Find the units that grew most in the same time: files, types and functions, with their size before and now.
+
+A `structure` finding names in its `evidence` the `path` and `commit` it rests on and the figures (changes, size, growth) and the responsibilities that are mixed, and in its `proposal` the cut you propose and the call sites that change. Do not propose again what an ADR has decided. At most 5 findings are of this part. None is a matter of taste: without evidence in the code there is no finding, and no finding of this part is a fine report.
 
 Rules:
 

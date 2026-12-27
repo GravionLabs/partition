@@ -22,7 +22,7 @@ partition task start onboard acme/website
 partition task show 'acme/website#task-16'
 ```
 
-An [`onboard`](flow.md#onboarding-a-repository) task opens one pull request with what the repository lacks to be delivered: a gate script for its stack and a first `AGENTS.md`; the session runs the gate, and the body says whether it passed or failed, names each line of the [repository check](running.md#check-a-repository) it answers and lists the labels to create. The command reads the repository with your `gh` login (or `GH_TOKEN`), as [`issue ready`](commands.md#partition-issue-ready) does, so [add the repository](configuration.md#repositories-and-labels) to the store first; it may still be switched off, and a worker of its user needs the [grant](running.md#3-the-user-the-repository-and-the-tokens). When only labels are missing, it names them and starts nothing.
+An [`onboard`](flow.md#onboarding-a-repository) task opens one pull request with what the repository lacks to be delivered: a gate script for its stack and a first `AGENTS.md`, which says what the repository is, how to build and test it, the line that names the gate and the rules that are not obvious from the code, and lists no folders; the session runs the gate, and the body says whether it passed or failed, names each line of the [repository check](running.md#check-a-repository) it answers and lists the labels to create. The command reads the repository with your `gh` login (or `GH_TOKEN`), as [`issue ready`](commands.md#partition-issue-ready) does, so [add the repository](configuration.md#repositories-and-labels) to the store first; it may still be switched off, and a worker of its user needs the [grant](running.md#3-the-user-the-repository-and-the-tokens). When only labels are missing, it names them and starts nothing.
 
 Read the pull request and merge it yourself: partition never does. `task show` names it, says whether the gate passed and says when its body or a commit message is not as asked. Then create the labels. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`.
 
@@ -47,7 +47,7 @@ partition task start learn acme/website --since 2026-12-01
 partition task show 'acme/website#task-13'
 ```
 
-A [`learn`](flow.md#learning-from-findings) task reads the review findings since `--since` and proposes rules for those that come back. Without `--since` the period starts where the last `learn` task of the repository that ended `done` started, else 7 days ago. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`. Both this and an observation can also start [on a rhythm](flow.md#observe-and-learn-on-a-rhythm). The session changes nothing. The dispatcher writes at most 5 proposals as [issues that are not marked as ready](flow.md#learning-from-findings): read each, then mark it ready or close it (as not planned to decline it). Putting an accepted one into effect is an ordinary issue. A worker of an earlier version ends the session as `failed`, so [update the workers](running.md#with-partition-update) first.
+A [`learn`](flow.md#learning-from-findings) task reads the review findings since `--since` and proposes rules for those that come back: a check in the gate first, then a lesson, then a better text for issues, and a line for `AGENTS.md` last, only for a rule every task needs that is not obvious from the code and that no check can hold. Without `--since` the period starts where the last `learn` task of the repository that ended `done` started, else 7 days ago. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`. Both this and an observation can also start [on a rhythm](flow.md#observe-and-learn-on-a-rhythm). The session changes nothing. The dispatcher writes at most 5 proposals as [issues that are not marked as ready](flow.md#learning-from-findings): read each, then mark it ready or close it (as not planned to decline it). Putting an accepted one into effect is an ordinary issue. A worker of an earlier version ends the session as `failed`, so [update the workers](running.md#with-partition-update) first.
 
 ### Refine an issue
 
@@ -70,6 +70,17 @@ partition refine discard acme/website
 
 `refine start` begins a [refine run](flow.md#refine-runs) with the open PBIs and bugs that have the label `partition:refine`, or with the named issues, and prints what it took and what it left out, with the reason. It needs `PARTITION_DATABASE_URL` and your GitHub login (`GH_TOKEN` or `gh auth login`); the running dispatcher starts the tasks. `refine show` prints the open run with the state of each issue, and when the next run [starts by itself](flow.md#runs-that-start-by-themselves) or why none does; `partition task show` prints the result of one task. When all tasks have ended, the dispatcher writes the results and questions into one [collecting issue](github-app.md#the-collecting-issue), and `refine show` names it. Answer its questions in a comment there, in your own words; a session [works the answers in](flow.md#answers-in-the-collecting-issue) about 2 minutes after your last one. [Release](flow.md#releasing-the-issues-of-a-run) the issues there with a line `/release all` or `/release #12 #14`: the dispatcher writes each text into its issue and marks it as ready. Closing the collecting issue discards what is left. `refine discard` ends the run, so that a new one can start.
 
+### Break a Feature down
+
+```bash
+partition task start breakdown acme/website --issue 42
+partition task show 'acme/website#task-7'
+```
+
+A [`breakdown`](flow.md#breaking-a-feature-down) task reads an open Feature, its sub-issues and the code and proposes at most 10 issues, each with acceptance criteria, `Touches:`, `Tests:`, `Level:`, `Size:` (`S` or `M`) and blockers. A second session checks them; a fault goes back once, a fault after that fails the task. It writes nothing to GitHub: you read the proposals with `task show` and create the issues yourself.
+
+The command reads the Feature with your login, as `partition issue ready` does, and refuses an issue that is closed, a pull request or not a Feature. One breakdown runs per repository at a time. After a run that cost more than 25 USD, or while the runs of 7 days cost more than 100 USD in a repository, a start there needs `--allow-cost` ([settings](configuration.md#tasks)).
+
 ### Review a project
 
 ```sh
@@ -78,7 +89,7 @@ partition task start project-review acme/website acme/shop
 partition task show 'acme/website#task-14'
 ```
 
-A [`project-review`](flow.md#reviewing-a-project) task reviews the repository as a project: its state, gaps, improvements and what comparable projects offer. A second session checks the findings. The command reads the open issues and those closed as not planned, so it needs a login to GitHub as [`issue ready`](commands.md#partition-issue-ready) does. The sessions change nothing and write nothing to GitHub. `task show` prints the report; a finding marked as a security flaw is printed there and nowhere else but in the log, so treat the output as you would the flaw. With `--proposals` on for the repository each confirmed finding of a review that ended `done` also becomes a [proposed issue](flow.md#findings-of-a-project-review). [Update the workers](running.md#with-partition-update) first: one of an earlier version ends the session as `failed`.
+A [`project-review`](flow.md#reviewing-a-project) task reviews the repository as a project: its state, gaps, improvements, what comparable projects offer and where the [structure of the code gets worse](flow.md#reviewing-a-project). A second session checks the findings. The command reads the open issues and those closed as not planned, so it needs a login to GitHub as [`issue ready`](commands.md#partition-issue-ready) does. The sessions change nothing and write nothing to GitHub. `task show` prints the report; a finding marked as a security flaw is printed there and nowhere else but in the log, so treat the output as you would the flaw. With `--proposals` on for the repository each confirmed finding of a review that ended `done` also becomes a [proposed issue](flow.md#findings-of-a-project-review). [Update the workers](running.md#with-partition-update) first: one of an earlier version ends the session as `failed`, also one from before the part `structure` when the report has a finding of it.
 
 The command takes several repositories and starts one task for each, naming it. A repository that is refused is named with the reason and does not stop the others; the exit code is then 1. `--cause`, `--needs` and `--allow-cost` hold for each of them.
 

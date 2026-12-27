@@ -196,7 +196,7 @@ export class Linked {
                     <code>{{ c.line }}</code>
                     <button
                       hx-button
-                      variant="outlined"
+                      severity="secondary"
                       size="small"
                       type="button"
                       [attr.aria-label]="'Copy the command: ' + c.line"

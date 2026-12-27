@@ -126,12 +126,33 @@ func (d *dispatchService) serve(ctx context.Context, resumed bool) (*exchangePla
 	if notifier != nil {
 		stopNotifying = background(ctx, func(ctx context.Context) { notifier.Run(ctx) })
 	}
+	stopBackups := d.startDailyBackup(ctx)
 	plan, err := d.serveListeners(ctx, server, ln, webLn)
+	// Before anything else: no backup runs beside what comes now, also not
+	// beside the migration of an exchange.
+	stopBackups()
 	stopReacting()
 	stopReader()
 	stopViewer()
 	stopNotifying()
 	return plan, err
+}
+
+// startDailyBackup runs backup.command once a day, when backup.at says when.
+// The returned function ends a running one and waits for it.
+func (d *dispatchService) startDailyBackup(ctx context.Context) (stop func()) {
+	b := d.files.settings.Backup
+	if b == nil || b.At == "" {
+		return func() {}
+	}
+	fmt.Fprintf(d.stdout, "Backing up every day at %s (%s).\n", b.At, b.TimeZone)
+	daily := dispatcher.DailyBackup{
+		Store: d.store.Store, LastDue: b.LastDue, Now: d.store.now, Logger: d.logger,
+		Backup: func(ctx context.Context, keyPrefix string) error {
+			return recordedBackup(ctx, d.store.Store, keyPrefix, backupByHandTimeout, d.files.settings.Dir(), b.Command, nil, nil)
+		},
+	}
+	return background(ctx, daily.Run)
 }
 
 // background runs a part until ctx ends or the returned function is called,
@@ -150,7 +171,8 @@ func background(ctx context.Context, run func(context.Context)) (stop func()) {
 func (d *dispatchService) newServer(resumed bool) (*dispatcher.Server, error) {
 	settings, gh := d.files.settings, d.files.github
 	opts := dispatcher.Options{
-		Store: d.store.Store, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
+		SessionTokens: sessionTokens(gh),
+		Store:         d.store.Store, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
 		Logger: d.logger, Blocked: d.intake.blocked, BlockedOf: d.intake.blockedOf, Web: d.files.web,
 		UnreadableOf: d.intake.unreadableOf,
 		Held:         d.intake.held, SeenProposal: d.intake.seenProposal,

@@ -853,7 +853,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(pageButton("Remove worker") + `.click()`)
 	b.Until("the question before removing", dialogs(1), 5*time.Second)
 	pictures("worker-remove")
-	b.Eval(dialogButton("Remove") + `.click()`)
+	b.Eval(dialogButton("Remove worker") + `.click()`)
 	b.Until("removed", `document.querySelector('app-workers').textContent.includes('Removed owner / laptop.')
 		&& location.pathname === '/settings/workers'`, 10*time.Second)
 	policy("on the workers")
@@ -1183,6 +1183,12 @@ func TestTheDashboardInABrowser(t *testing.T) {
 	b.Until("the charts", drawn, 30*time.Second)
 	// The sections of the report are read apart from the other figures.
 	b.Until("quality and disturbances", `document.querySelectorAll('app-figure-section').length === 2`, 30*time.Second)
+	// Above everything else stands the status, with its judgment and what runs.
+	b.Expect("the status is first", `(() => {
+		const status = document.querySelector('app-dashboard-page > hx-page-header + app-status-section');
+		return status !== null && status.querySelector('[role="status"] hx-tag') !== null
+			&& status.querySelector('.now').textContent.includes('slots are free');
+	})()`)
 	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page hx-stat-card:not(app-figure-section *)').length === 6
 		&& document.querySelectorAll('app-figure-section hx-stat-card').length >= 13
 		&& document.querySelectorAll('app-repo-table tbody tr').length === 2`)

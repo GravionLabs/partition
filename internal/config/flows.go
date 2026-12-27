@@ -1,13 +1,16 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/GravionLabs/partition/internal/flow"
+	"go.yaml.in/yaml/v3"
 )
 
 // Limits of a flows entry, those of schema/flow/policy.schema.json.
@@ -23,7 +26,7 @@ type FlowSpec struct {
 	// Version is the version of the flow new items start on; nil is the
 	// latest one. An item keeps the version it started on.
 	Version *int `yaml:"version"`
-	// Roles sets the prompt, tier and harness of the sessions of a role.
+	// Roles sets the prompt, tier, harness and model of the sessions of a role.
 	Roles map[string]Role `yaml:"roles"`
 	// Budget is the number of worker sessions an item may use.
 	Budget *int `yaml:"budget"`
@@ -36,6 +39,11 @@ type FlowSpec struct {
 	MergeMethod string `yaml:"merge_method"`
 	// ChecksTimeoutMinutes bounds the wait for the checks of an approved head.
 	ChecksTimeoutMinutes *int `yaml:"checks_timeout_minutes"`
+	// Merge is direct, the default, or train (docs/flow.md#merge-train);
+	// TrainSize and TrainWaitMinutes are only with train.
+	Merge            string `yaml:"merge"`
+	TrainSize        *int   `yaml:"train_size"`
+	TrainWaitMinutes *int   `yaml:"train_wait_minutes"`
 	// BaseTimeoutMinutes bounds the wait for a red base to turn green.
 	BaseTimeoutMinutes *int `yaml:"base_timeout_minutes"`
 	// Steps switches optional steps of the flow on or off; the order of the
@@ -54,6 +62,53 @@ type FlowSpec struct {
 	Pictures []string `yaml:"pictures"`
 }
 
+// train reads merge, train_size and train_wait_minutes into the policy. With
+// direct the policy is as without the keys.
+func (s FlowSpec) train(key string, p *flow.Policy) error {
+	switch s.Merge {
+	case "", flow.MergeDirect:
+		if s.TrainSize != nil || s.TrainWaitMinutes != nil {
+			return fmt.Errorf("%s: train_size and train_wait_minutes are only with merge: %s", key, flow.MergeTrain)
+		}
+		return nil
+	case flow.MergeTrain:
+	default:
+		return fmt.Errorf("%s.merge: %q is not %s or %s", key, s.Merge, flow.MergeDirect, flow.MergeTrain)
+	}
+	p.Merge, p.TrainSize, p.TrainWaitMinutes = flow.MergeTrain, flow.DefaultTrainSize, flow.DefaultTrainWaitMinutes
+	if n := s.TrainSize; n != nil {
+		if *n < 1 || *n > maxBudget {
+			return fmt.Errorf("%s.train_size: %d is not from 1 to %d", key, *n, maxBudget)
+		}
+		p.TrainSize = *n
+	}
+	if m := s.TrainWaitMinutes; m != nil {
+		if *m < 1 || *m > maxTimeout {
+			return fmt.Errorf("%s.train_wait_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
+		}
+		p.TrainWaitMinutes = *m
+	}
+	return nil
+}
+
+// timeouts reads checks_timeout_minutes and base_timeout_minutes into the
+// policy.
+func (s FlowSpec) timeouts(key string, p *flow.Policy) error {
+	if m := s.ChecksTimeoutMinutes; m != nil {
+		if *m < 1 || *m > maxTimeout {
+			return fmt.Errorf("%s.checks_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
+		}
+		p.ChecksTimeoutMinutes = *m
+	}
+	if m := s.BaseTimeoutMinutes; m != nil {
+		if *m < 1 || *m > maxTimeout {
+			return fmt.Errorf("%s.base_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
+		}
+		p.BaseTimeoutMinutes = *m
+	}
+	return nil
+}
+
 // Role is one role of a flows entry; what it leaves out stays as the flow has
 // it.
 type Role struct {
@@ -61,6 +116,25 @@ type Role struct {
 	Prompt  string `yaml:"prompt"`
 	Tier    string `yaml:"tier"`
 	Harness string `yaml:"harness"`
+	// Model is a node, as a missing key and an empty value differ.
+	Model yaml.Node `yaml:"model"`
+}
+
+// model reads the key model of a role: empty without the key. A key without a
+// usable name is refused.
+func (r Role) model() (string, error) {
+	n := r.Model
+	if n.Kind == 0 {
+		return "", nil
+	}
+	if n.Kind == yaml.AliasNode {
+		n = *n.Alias
+	}
+	if n.Kind != yaml.ScalarNode || n.Tag == "!!null" || n.Value == "" ||
+		strings.ContainsFunc(n.Value, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) }) {
+		return "", errors.New("is not the name of a model: it is empty, or has a space or a control character")
+	}
+	return n.Value, nil
 }
 
 // Route is one entry of routes. The first route that matches applies.
@@ -171,17 +245,11 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 		}
 		p.MergeMethod = spec.MergeMethod
 	}
-	if m := spec.ChecksTimeoutMinutes; m != nil {
-		if *m < 1 || *m > maxTimeout {
-			return none, fmt.Errorf("%s.checks_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
-		}
-		p.ChecksTimeoutMinutes = *m
+	if err := spec.train(key, &p); err != nil {
+		return none, err
 	}
-	if m := spec.BaseTimeoutMinutes; m != nil {
-		if *m < 1 || *m > maxTimeout {
-			return none, fmt.Errorf("%s.base_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
-		}
-		p.BaseTimeoutMinutes = *m
+	if err := spec.timeouts(key, &p); err != nil {
+		return none, err
 	}
 	var policyGates []string
 	if g, ok := fl.(flow.PolicyGates); ok {
@@ -196,29 +264,42 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 		}
 	}
 	p.Gates = spec.Gates
-	for _, name := range slices.Sorted(maps.Keys(spec.Roles)) {
-		role, roleKey := spec.Roles[name], key+".roles."+name
+	if err := f.resolveRoles(key, named, fl, spec.Roles, &p); err != nil {
+		return none, err
+	}
+	return resolved{flow: spec.Flow, version: version, latest: latest, policy: p}, nil
+}
+
+// resolveRoles checks the roles of a flows entry and puts what they set into
+// the policy. named is the flow as the errors name it.
+func (f *File) resolveRoles(key, named string, fl flow.Flow, roles map[string]Role, p *flow.Policy) error {
+	for _, name := range slices.Sorted(maps.Keys(roles)) {
+		role, roleKey := roles[name], key+".roles."+name
 		if !slices.Contains(fl.Roles(), name) {
-			return none, fmt.Errorf("%s: flow %s has no role %q; its roles are %v", roleKey, named, name, fl.Roles())
+			return fmt.Errorf("%s: flow %s has no role %q; its roles are %v", roleKey, named, name, fl.Roles())
 		}
 		if role.Prompt != "" {
 			text, err := os.ReadFile(f.abs(role.Prompt))
 			if err != nil {
-				return none, fmt.Errorf("%s.prompt: %w", roleKey, err)
+				return fmt.Errorf("%s.prompt: %w", roleKey, err)
 			}
 			if strings.TrimSpace(string(text)) == "" {
-				return none, fmt.Errorf("%s.prompt: %s is empty", roleKey, f.abs(role.Prompt))
+				return fmt.Errorf("%s.prompt: %s is empty", roleKey, f.abs(role.Prompt))
 			}
 			p.Prompts[name] = string(text)
 		}
-		if role.Tier != "" || role.Harness != "" {
+		model, err := role.model()
+		if err != nil {
+			return fmt.Errorf("%s.model: %w", roleKey, err)
+		}
+		if role.Tier != "" || role.Harness != "" || model != "" {
 			if p.Roles == nil {
 				p.Roles = map[string]flow.RoleOverride{}
 			}
-			p.Roles[name] = flow.RoleOverride{Tier: role.Tier, Harness: role.Harness}
+			p.Roles[name] = flow.RoleOverride{Tier: role.Tier, Harness: role.Harness, Model: model}
 		}
 	}
-	return resolved{flow: spec.Flow, version: version, latest: latest, policy: p}, nil
+	return nil
 }
 
 // Route returns the flow and the policy of an item of a repository, whose issue
@@ -238,6 +319,14 @@ func (f *File) Route(repo string, labels []string) (string, int, flow.Policy, er
 		return r.flow, r.version, p, nil
 	}
 	return "", 0, flow.Policy{}, fmt.Errorf("config %s: no route for %s", f.path, repo)
+}
+
+// MergesByTrain reports whether a route of the repository gives a policy with
+// merge: train.
+func (f *File) MergesByTrain(repo string) bool {
+	return slices.ContainsFunc(f.Routes, func(r Route) bool {
+		return (r.Repo == "" || strings.EqualFold(r.Repo, repo)) && f.policies[r.Policy].policy.Merge == flow.MergeTrain
+	})
 }
 
 // routeOf returns the first route that matches an issue of a repository with

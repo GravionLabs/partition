@@ -57,6 +57,15 @@ partition settings repo remove <owner/repo> --by <user>
 
 A refusal names what is open. The history stays. An admin can also add and remove repositories in the [web app](https://github.com/GravionLabs/partition/blob/main/docs/web-app.md#repositories).
 
+## Link a GitHub login
+
+A link says which user of partition a person on GitHub is; nothing uses it yet ([GitHub logins](https://github.com/GravionLabs/partition/blob/main/docs/running.md#github-logins-of-a-user)). It signs nobody in: that is `partition user link`.
+
+```sh
+partition user link-github <user> <login> --by <user>
+partition user unlink-github <user> <login> --by <user>
+```
+
 ## Only after a yes
 
-Adding a repository, the grant, switching on or off, removing and every change of its keys. Show all commands of the steps with their values first.
+Adding a repository, the grant, switching on or off, removing, every change of its keys, and linking or unlinking a GitHub login. Show all commands of the steps with their values first.

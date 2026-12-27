@@ -78,7 +78,7 @@ These tools only read and show what the read token may see. A long answer is cut
 
 ### Sign in at the command line
 
-A person signs in once in the browser, and `partition mcp --write` then acts with their roles, as the [web app](web-app.md#web-app) does. It needs the web app and [Keycloak](web-app.md#sign-in-keycloak-on-server), an account [linked to a user](configuration.md#web-app), [`web.cli_client_id`](configuration.md#web-app) in `partition.yaml`, and `ca.crt` of [`partition cert ca`](web-app.md#certificates-for-browsers) on your machine:
+A person signs in once in the browser, and `partition mcp --write` then acts with their roles, as the [web app](web-app.md#web-app) does. It needs the web app and [Keycloak](web-setup.md#sign-in-keycloak-on-server), an account [linked to a user](configuration.md#web-app), [`web.cli_client_id`](configuration.md#web-app) in `partition.yaml`, and `ca.crt` of [`partition cert ca`](web-setup.md#certificates-for-browsers) on your machine:
 
 ```sh
 partition login --web https://<server name>:8446 --ca-file /home/<you>/.config/partition/ca.crt
@@ -88,7 +88,7 @@ It prints an address and a code. Open the address on any device with the CA inst
 
 The sign-in asks for the scope `offline_access`, so it does not end with the session of your browser. It lasts as long as the identity provider keeps such a session: in Keycloak 30 days without use. `partition logout` ends it at the provider and removes the file; when the provider cannot be reached, the file is kept, so that you can run it again. When a sign-in has ended, the tools say so: run `partition login` again.
 
-**A realm that exists** is not imported again, so add the client `partition-cli` by hand, once, as an [administrator](web-app.md#first-administrator) with `kc` as there:
+**A realm that exists** is not imported again, so add the client `partition-cli` by hand, once, as an [administrator](web-setup.md#first-administrator) with `kc` as there:
 
 ```sh
 kc create clients -r partition -s clientId=partition-cli -s 'name=partition command line' \
@@ -161,7 +161,7 @@ The log has `instance.idle_started` and `instance.idle_ended` ([events](events.m
 
 ## Notifications
 
-With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, a secret scanning alert is new or the [instance is idle](#idle-instance), so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
+With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, a secret scanning alert is new, a base stays red or the [instance is idle](#idle-instance), so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
 
 ```sh
 mkdir -p ~/.config/partition
@@ -169,12 +169,13 @@ mkdir -p ~/.config/partition
 partition notify test --config partition.yaml
 ```
 
-The message leaves the machine: it names the repository and the number of the item, release pull request or collecting issue, a reason code, the link to the issue and for `refinement` the number of open questions, for `secret_scanning` only the repository, the code and the link to its alerts, or for `many` only a count. What each code means is in [configuration.md](configuration.md#notifications).
+The message leaves the machine: it names the repository and the number of the item, release pull request or collecting issue, a reason code, the link to the issue and for `refinement` the number of open questions, for `secret_scanning` only the repository, the code and the link to its alerts, for `base_red` and `base_green` only the repository, the code and the link to the branch, or for `many` only a count. What each code means is in [configuration.md](configuration.md#notifications).
 
 - A [conflicting release pull request](flow.md#a-conflicting-release-pull-request) that no session takes on, or whose solution partition does not merge, is told once each, with the reason `release_conflict`.
 - A [collecting issue](github-app.md#the-collecting-issue) of a refine run is told once, when it was first written, with the reason `refinement`: the number and link are those of the collecting issue, and the message names the number of open questions.
 - New [secret scanning alerts](github-app.md#secret-scanning-alerts) of a repository are told with the reason `secret_scanning`: one message for those of one read, with the repository and the link to its list of alerts, and nothing of an alert.
 - An [idle instance](#idle-instance) is told once per idle time with the reason `idle`, the number and link those of the item that holds up the most (if all blockers are in work, of the first released issue that waits). The next message needs a session in between, also after a pause ended the idle time.
+- A base that has been [red](github-app.md#the-base) for 10 minutes is told once with the reason `base_red`, and once with `base_green` when it is green again, with the repository and the link to the branch and no name of a check. A shorter red phase is not told, and `base_green` follows only a `base_red` that was sent.
 - A handover is told once; a second handover of the same item is a new message. Handovers older than an hour, for example from before the section was added, are not told.
 - A worker is silent when it was not seen for 10 minutes while it holds a lease or a job waits for it. It is told once, and once when it is back. A worker you stopped is told too, as soon as a job waits for it. In the first 10 minutes after a start of the dispatcher no worker counts as silent.
 - At most 10 messages go out in 10 minutes. What is beyond that becomes one `many` message with the number of cases; further cases then wait until the 10 minutes are over. `partition status` shows them all.

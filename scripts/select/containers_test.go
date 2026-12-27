@@ -20,12 +20,14 @@ import (
 // stop no container, each with the reason. A file is named and not a folder, so
 // a new file of the same package is looked at again.
 var noContainers = map[string]string{
+	"docs/backup_test.go":                  "a docker of its own in the PATH",
 	"internal/github/source_test.go":       "docker is a tag of an item",
 	"internal/leftovers/leftovers_test.go": "a docker of its own in the PATH",
 	"internal/worker/leftovers_test.go":    "a fake in place of docker",
 	"scripts/select/containers_test.go":    "the sources of its own cases",
 	"scripts/select/main_test.go":          "a docker of its own in the PATH of verify.sh",
 	"scripts/select/parts_test.go":         "runs verify.sh with a docker of its own in the PATH",
+	"scripts/select/turn_test.go":          "runs verify.sh with a docker of its own in the PATH",
 	"scripts/select/workflow_test.go":      "runs a verify.sh of its own that only writes what it was given",
 }
 

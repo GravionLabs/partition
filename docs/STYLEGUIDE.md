@@ -43,6 +43,7 @@ An AG Grid of the app:
 ## Deviations
 
 - **The answer of a write is a `role="status"` line on the page**, not a toast when it passes and not an `hx-message` when it has to be read ([which element for what](https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#which-element-for-what)). Reason: an answer can say from when a change holds, that it was refused or that it is unknown, so it has to stay until it is read, and every outcome of a write is found in the same place.
+- **Each row under Needs you has a filled primary button** of its own, so the view has more than one ([button hierarchy](https://github.com/GravionLabs/helix/blob/main/docs/styleguide/components.md#button-hierarchy)). Reason: each row is a decision of its own, and its button is the step that solves it.
 
 ## States
 
@@ -102,6 +103,17 @@ A worker has one tag; the first that applies counts: silent, at its limit, other
 | Not met  | `danger`           | `pi pi-times`  | Not met  |
 | Repeated | `warn`             | `pi pi-replay` | Repeated |
 
+### Status of the dashboard
+
+| State           | Color (`severity`) | Icon                         | Text            |
+| :-------------- | :----------------- | :--------------------------- | :-------------- |
+| Disturbed       | `danger`           | `pi pi-times-circle`         | Disturbed       |
+| Needs attention | `warn`             | `pi pi-exclamation-triangle` | Needs attention |
+| Runs well       | `success`          | `pi pi-check-circle`         | Runs well       |
+| Unknown         | `secondary`        | `pi pi-question-circle`      | Unknown         |
+
+The line on what runs has no color: no value is judged without a target.
+
 ### Step of an item
 
 The rows under **Running** and **Waiting** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad.
@@ -125,12 +137,19 @@ A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `s
 
 ## Figures
 
-A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**. The card says what it counts and what it is divided by.
+A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**.
+
+Figures first, explanations on demand: a card of the dashboard shows name, help button, value, change, small chart and the link to its items. What it counts and divides by, reasons, kinds and parts of a figure stand behind the one switch **Details** in the header of the page, off at first and kept in the browser; one switch for all cards, as who wants the reasons wants to compare them. What a reader must not miss stays on the card: a cost that is a lower bound says **Lower bound**.
+
+A small chart of a card has the color of muted text (`--h-text-muted-color`); the accent color is left to links and controls.
+
+Each figure of **Today** and of the cards of the dashboard has a help button beside its name, an `app-figure-help`: a tooltip with one sentence, and a popover with the sentence and **Read more**, the section of [figures.md](figures.md). A new figure gets its entry in the list of `web/src/app/room/figure-help.ts` and its section there. `hx-stat-card` takes its label as text and has no slot beside it, so the button is moved there (`inCard`).
 
 Color judges a change or a target, never a value alone. A value keeps the color of the text.
 
 - **A change** against the period before: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
-- A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), when one of the two periods has fewer than 10 merged items (those merged by hand count), without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
+- A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
+- **Too few items:** when one of the two periods has fewer than 10 merged items (those merged by hand count), a change has no **Better**, **Worse** or **Changed**, no arrow and no color. It reads **Too few items to compare** with both values. Equal values, **Little change** and the sentences for a period without data come first.
 - **A target** has an `hx-tag` with icon and text: **Met** is `success`, **Missed** is `danger`, every other result is `secondary`.
 - Charts and the table per repository have no such color.
 
@@ -143,7 +162,7 @@ Color judges a change or a target, never a value alone. A value keeps the color 
 - With `prefers-reduced-motion: reduce` nothing moves.
 - A link within a sentence or in a cell of a table is underlined.
 
-What Helix does not bring for this is in `web/src/app/accessibility.css`.
+What Helix does not bring for this is in `web/src/app/accessibility.css`. So is the border of a filled `secondary` button on a card, in a dialog and in a popover: in the dark theme they have its background.
 
 ## Secondary text
 
@@ -186,6 +205,7 @@ A section that follows another one has `--h-space-6` above its heading.
 The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a style of `app.ts` adds what the layout has no place for and changes none of these.
 
 - The top bar has the breadcrumb at its left: home, the entry of the navigation, then the thing the page shows (`trail.ts`). Every entry but the last is a link that keeps the query of the address. It is one line: a long name is shortened.
+- An action of the whole app is in the top bar, left of the theme button: **Pause**, an `hx-button` with `severity="secondary"`, filled and `small`, below 640 px its icon alone with an `aria-label` and a tooltip. An action of one page is in its [header](#header-of-a-page).
 - The search of the app is at the top of the navigation, also when it is collapsed or a drawer.
 - The entries of the navigation are in sections that close: Work, Factory, Insight. Control room on top and Settings at the end stand alone. A new page gets its section in `palette/pages.ts`.
 

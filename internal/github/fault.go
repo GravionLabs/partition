@@ -17,20 +17,27 @@ import (
 	"github.com/GravionLabs/partition/internal/events"
 )
 
-// FaultIssues returns the issues of an app with the mark of a fault of the
+// FaultIssues returns the issues of the app with the mark of a fault of the
 // release that were updated since, and those of known with or without it. A
 // zero since lists none. One that is gone, transferred or a pull request is
 // left out.
 func (c *Client) FaultIssues(ctx context.Context, repo string, release int, since time.Time, known []int) ([]events.FaultIssue, error) {
 	var out []events.FaultIssue
 	var listed []int
-	add := func(i proposalIssue) {
+	add := func(i proposalIssue) error {
 		f := events.FaultIssue{Number: i.Number, Open: i.State == "open"}
 		// Anybody can write the mark into an issue of their own.
-		if mark, ok := events.ParseFaultMark(i.Body); ok && mark.Release == release && i.User != nil && i.User.Type == "Bot" {
-			f.Mark = mark
+		if mark, ok := events.ParseFaultMark(i.Body); ok && mark.Release == release {
+			own, err := c.own(ctx, i.User, i.App)
+			if err != nil {
+				return err
+			}
+			if own {
+				f.Mark = mark
+			}
 		}
 		out, listed = append(out, f), append(listed, f.Number)
+		return nil
 	}
 	if !since.IsZero() {
 		issues, err := list[proposalIssue](ctx, c, repo, "/issues",
@@ -40,7 +47,9 @@ func (c *Client) FaultIssues(ctx context.Context, repo string, release int, sinc
 		}
 		for _, i := range issues {
 			if _, ok := events.ParseFaultMark(i.Body); ok && i.PullRequest == nil {
-				add(i)
+				if err := add(i); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -59,7 +68,9 @@ func (c *Client) FaultIssues(ctx context.Context, repo string, release int, sinc
 		if _, after, ok := strings.Cut(i.RepositoryURL, "/repos/"); i.PullRequest != nil || ok && !strings.EqualFold(after, repo) {
 			continue
 		}
-		add(i)
+		if err := add(i); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
@@ -69,7 +80,7 @@ func (c *Client) CreateFault(ctx context.Context, repo string, issue events.NewP
 	return c.CreateProposal(ctx, repo, issue)
 }
 
-// CommentFault comments on an issue, unless a comment of an app starts with the
+// CommentFault comments on an issue, unless a comment of the app starts with the
 // mark already, so a repeated call repeats nothing.
 func (c *Client) CommentFault(ctx context.Context, repo string, number int, mark events.FaultMark, body string) error {
 	comments, err := c.comments(ctx, repo, number)
@@ -77,8 +88,11 @@ func (c *Client) CommentFault(ctx context.Context, repo string, number int, mark
 		return err
 	}
 	for _, co := range comments {
-		if found, ok := events.ParseFaultMark(co.Body); ok && found == mark && co.User != nil && co.User.Type == "Bot" {
-			return nil
+		if found, ok := events.ParseFaultMark(co.Body); !ok || found != mark {
+			continue
+		}
+		if own, err := c.own(ctx, co.User, co.App); err != nil || own {
+			return err
 		}
 	}
 	n := strconv.Itoa(number)

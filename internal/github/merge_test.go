@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -139,14 +142,15 @@ func TestPullFactsJudgeEveryCheckOfTheHeadAndTheBase(t *testing.T) {
 	)
 	cases := []struct {
 		name, base, contexts, checks, baseChecks string
+		failed                                   []string
 	}{
-		{"every check passed", "SUCCESS", green + "," + skipped, events.ConclusionSuccess, events.ConclusionSuccess},
-		{"one still runs", "SUCCESS", green + "," + running, "", events.ConclusionSuccess},
-		{"a status still pending", "", green + "," + pending, "", ""},
-		{"a cancelled check is not green", "SUCCESS", green + "," + cancelled, events.ConclusionFailure, events.ConclusionSuccess},
-		{"one failed while one runs", "FAILURE", running + "," + red, events.ConclusionFailure, events.ConclusionFailure},
-		{"a status errored", "ERROR", green + "," + errored, events.ConclusionFailure, events.ConclusionFailure},
-		{"no check at all", "PENDING", "", "", ""},
+		{"every check passed", "SUCCESS", green + "," + skipped, events.ConclusionSuccess, events.ConclusionSuccess, nil},
+		{"one still runs", "SUCCESS", green + "," + running, "", events.ConclusionSuccess, nil},
+		{"a status still pending", "", green + "," + pending, "", "", nil},
+		{"a cancelled check is not green", "SUCCESS", green + "," + cancelled, events.ConclusionFailure, events.ConclusionSuccess, nil},
+		{"one failed while one runs", "FAILURE", running + "," + red, events.ConclusionFailure, events.ConclusionFailure, []string{"lint"}},
+		{"a status errored", "ERROR", green + "," + errored, events.ConclusionFailure, events.ConclusionFailure, []string{"ci"}},
+		{"no check at all", "PENDING", "", "", "", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -156,14 +160,93 @@ func TestPullFactsJudgeEveryCheckOfTheHeadAndTheBase(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := events.PullState{State: "OPEN", Head: sha1, Mergeable: "CONFLICTING", Checks: c.checks, BaseChecks: c.baseChecks, BaseRef: "main"}
-			if got != want {
+			want := events.PullState{State: "OPEN", Head: sha1, Mergeable: "CONFLICTING", Checks: c.checks, BaseChecks: c.baseChecks, BaseRef: "main", FailedChecks: c.failed}
+			if !reflect.DeepEqual(got, want) {
 				t.Errorf("PullFacts = %+v, want %+v", got, want)
 			}
 			if n := f.count("POST /graphql"); n != 1 {
 				t.Errorf("%d queries, want one read", n)
 			}
 		})
+	}
+}
+
+// The names of the failed checks of the head and of the base come from the one
+// read. A cancelled or running check did not fail, a name counts once, and of a
+// base with more checks than one query returns no name is taken.
+func TestPullFactsNameTheFailedChecksOfTheHeadAndTheBase(t *testing.T) {
+	run := func(name, conclusion string) string {
+		return `{"__typename":"CheckRun","name":"` + name + `","status":"COMPLETED","conclusion":"` + conclusion + `"}`
+	}
+	status := func(name, state string) string {
+		return `{"__typename":"StatusContext","context":"` + name + `","state":"` + state + `"}`
+	}
+	head := strings.Join([]string{run("title", "FAILURE"), run("title", "TIMED_OUT"), run("old", "CANCELLED"), status("ci", "FAILURE")}, ",")
+	base := strings.Join([]string{run("pages / Build the site", "FAILURE"), run("test", "SUCCESS"), run("old", "CANCELLED"),
+		status("deploy", "ERROR"), status("later", "PENDING")}, ",")
+	for _, more := range []bool{false, true} {
+		f := newFake(t)
+		var query string
+		f.override = func(_ http.ResponseWriter, r *http.Request) bool {
+			if r.URL.Path == "/graphql" {
+				body, _ := io.ReadAll(r.Body)
+				query = string(body)
+			}
+			return false
+		}
+		f.graphql = `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","mergeable":"MERGEABLE","baseRefName":"main",
+			"baseRef":{"target":{"statusCheckRollup":{"contexts":{"checkRunCountsByState":[{"state":"FAILURE","count":1}],
+			"pageInfo":{"hasNextPage":` + strconv.FormatBool(more) + `},"nodes":[` + base + `]}}}},
+			"commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":{"state":"FAILURE","contexts":{"pageInfo":{"hasNextPage":false},
+			"nodes":[` + head + `]}}}}]}}}}}`
+		got, err := newAppClient(t, f).PullFacts(context.Background(), repo, 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"title", "ci"}; !slices.Equal(got.FailedChecks, want) {
+			t.Errorf("head %q, want %q", got.FailedChecks, want)
+		}
+		want := []string{"pages / Build the site", "deploy"}
+		if more {
+			want = nil
+		}
+		if !slices.Equal(got.BaseFailedChecks, want) || got.BaseChecks != events.ConclusionFailure {
+			t.Errorf("more %v: base %q %q, want %q", more, got.BaseChecks, got.BaseFailedChecks, want)
+		}
+		if n := f.count("POST /graphql"); n != 1 {
+			t.Errorf("%d queries, want one read", n)
+		}
+		if !strings.Contains(query, "baseRef{target{... on Commit{statusCheckRollup{contexts(first:100)") {
+			t.Errorf("the query does not ask for the checks of the base: %s", query)
+		}
+	}
+}
+
+// The read before a merge says in its one query whether the pull request is a
+// draft.
+func TestTheReadSaysWhetherThePullRequestIsADraft(t *testing.T) {
+	for _, draft := range []bool{true, false} {
+		f := newFake(t)
+		var query string
+		f.override = func(_ http.ResponseWriter, r *http.Request) bool {
+			if r.URL.Path == "/graphql" {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				query = string(body)
+			}
+			return false
+		}
+		f.graphql = `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","isDraft":` + strconv.FormatBool(draft) + `,
+			"mergeable":"MERGEABLE","baseRefName":"main","commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":null}}]}}}}}`
+		got, err := newAppClient(t, f).PullFacts(context.Background(), repo, 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Draft != draft || !strings.Contains(query, "isDraft") || f.count("POST /graphql") != 1 {
+			t.Errorf("draft %v, want %v; %d queries: %s", got.Draft, draft, f.count("POST /graphql"), query)
+		}
 	}
 }
 

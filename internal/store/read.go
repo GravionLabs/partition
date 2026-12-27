@@ -189,50 +189,6 @@ type Written struct {
 	Number int
 }
 
-// WorkerState is a worker that is not revoked.
-type WorkerState struct {
-	id         int64
-	User, Name string
-	// UserDisabled says that the user of the worker is switched off.
-	UserDisabled bool
-	// Version is empty when the worker named none.
-	Version string
-	Tags    []string
-	Slots   int
-	Used    int
-	// Limit is what holds below the maximum, by hand or by the schedule; nil
-	// where the maximum counts.
-	Limit *SlotLimit
-	// Until is when what holds ends by itself; zero is never.
-	Until    time.Time
-	LastSeen *time.Time
-	// AtLimit holds the accounts of the last pull whose limit is not over.
-	AtLimit []protocol.Account
-	// Applied is the revision of the settings the worker applies, nil when it
-	// does not follow settings, and Revision the one that holds.
-	Applied  *int64
-	Revision int64
-	MaxSlots int
-	Refused  []protocol.RefusedSetting
-	// KeptWorktrees and KeptBytes are those of the last registration, nil when
-	// it named none.
-	KeptWorktrees *int
-	KeptBytes     *int64
-	// Kept are those it named, in its order.
-	Kept []KeptWorktree
-}
-
-// KeptWorktree is a kept worktree of a worker and the item of its lease.
-type KeptWorktree struct {
-	KeptLease
-	// Item is nil when no lease of a worker of the same user is this one, or
-	// the reader may not see its item.
-	Item  *ItemRef
-	Title string
-	// Ended is protocol.EndedMerged, protocol.EndedClosed or empty.
-	Ended string
-}
-
 // ItemState is an item the dispatcher has a state for.
 type ItemState struct {
 	Ref ItemRef
@@ -258,26 +214,6 @@ type ItemState struct {
 	// WaitsForRedBase says that the merge of the item waits for the red base
 	// of its repository.
 	WaitsForRedBase bool
-}
-
-// WaitingJob is a job no worker has taken.
-type WaitingJob struct {
-	JobID int64
-	Item  ItemRef
-	User  string
-	Role  string
-	Since time.Time
-	Needs []string
-	// Reason is one of the protocol.Wait codes.
-	Reason string
-	// Place is the turn of the job among those of its user a worker can take
-	// once a slot is free, from 1; zero for a job that waits for another reason.
-	Place int
-	// Overlaps is the item in work, or at an earlier place, whose overlap put a
-	// later job before this one; nil when none did or the reader may not see it.
-	Overlaps *ItemRef
-	// takeable says that a worker can take the job once it has a free slot.
-	takeable bool
 }
 
 // Review is the verdict of one session of a role that reviews.
@@ -446,7 +382,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
 				w.last_seen, w.accounts_at_limit, w.version, w.id,
 				w.applied_settings, coalesce(w.max_slots, 0), w.refused_settings, `+settingsRevision("u.name", "w.name")+`,
-				u.disabled_at IS NOT NULL, w.kept_worktrees, w.kept_bytes
+				u.disabled_at IS NOT NULL, w.kept_worktrees, w.kept_bytes, w.preconditions, w.harnesses
 			FROM workers w JOIN users u ON u.id = w.user_id
 			WHERE w.revoked_at IS NULL AND ($1 OR w.user_id = $2)
 			ORDER BY u.name, w.name`, reader.All, reader.UserID)
@@ -454,26 +390,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 		state.Workers, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (WorkerState, error) {
-			var w WorkerState
-			var raw, refused []byte
-			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &w.id,
-				&w.Applied, &w.MaxSlots, &refused, &w.Revision, &w.UserDisabled,
-				&w.KeptWorktrees, &w.KeptBytes); err != nil {
-				return w, err
-			}
-			if refused != nil {
-				if err := json.Unmarshal(refused, &w.Refused); err != nil {
-					return w, fmt.Errorf("worker %s: %w", w.Name, err)
-				}
-			}
-			schedule := schedules[WorkerName{w.User, w.Name}]
-			w.Limit = holding(schedule, limits[w.id], now)
-			w.Until = holdsUntil(schedule, w.Limit, w.Slots, now)
-			var err error
-			if w.AtLimit, err = stillAtLimit(raw, now); err != nil {
-				return w, fmt.Errorf("worker %s: %w", w.Name, err)
-			}
-			return w, nil
+			return scanWorker(row, schedules, limits, now)
 		})
 		if err != nil {
 			return err

@@ -2,7 +2,7 @@
 
 Every command of the `partition` binary, with [its flags](#flags). `partition help` prints them with their arguments. What the words mean is in the [glossary](../GLOSSARY.md), such as [version](../GLOSSARY.md#version) of partition and [release](../GLOSSARY.md#release) of software.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `slots`, `settings`, `labels`, `repo check`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](logs.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `redbase`, `slots`, `settings`, `labels`, `repo check`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](logs.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
 The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `db backup` needs a shell and the tools of your command, which the image does not have; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
@@ -27,6 +27,8 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition user grant` | let the workers of a user take jobs of a repository | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user link` | link an account of the identity provider to a user for the web app | [web app](configuration.md#web-app) |
 | `partition user unlink` | end that link | [web app](configuration.md#web-app) |
+| `partition user link-github` | link a GitHub login to a user | [GitHub logins](running.md#github-logins-of-a-user) |
+| `partition user unlink-github` | end that link | [GitHub logins](running.md#github-logins-of-a-user) |
 | `partition user revoke` | take the grant of a repository away from a user | [take a right away](running.md#take-a-right-away) |
 | `partition user disable` | switch a user off: no new job, nothing read or changed as them | [take a right away](running.md#take-a-right-away) |
 | `partition user enable` | switch a user on again | [take a right away](running.md#take-a-right-away) |
@@ -53,8 +55,8 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition settings repo remove` | take a repository that is switched off and has nothing in work out of the store; its history stays | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo show` | print the repositories of the store | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin; `--keep` leaves a pair that is there | [certificate](running.md#2-certificate-on-server) |
-| `partition cert ca` | make a CA for browsers, limited to one host name or IP address | [certificates for browsers](web-app.md#certificates-for-browsers) |
-| `partition cert server` | make or renew a certificate signed by that CA | [renew](web-app.md#renew) |
+| `partition cert ca` | make a CA for browsers, limited to one host name or IP address | [certificates for browsers](web-setup.md#certificates-for-browsers) |
+| `partition cert server` | make or renew a certificate signed by that CA | [renew](web-setup.md#renew) |
 
 ## Work with items
 
@@ -69,6 +71,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition pause` | start nothing new and merge nothing, or with `--new-items` only start no new item, in the instance or one repository; running sessions end | [pause](queue.md#pause) |
 | `partition unpause` | end that pause | [pause](queue.md#pause) |
 | `partition priority` | set the priority of an issue to high, normal or low, or list those that are not normal | [priority of an issue](queue.md#priority-of-an-issue) |
+| `partition redbase` | name the issue that repairs the red base of its repository; it is refused when the base is not red | [the repair of a red base](queue.md#the-repair-of-a-red-base) |
 | `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](queue.md#limit-the-slots-of-a-worker) |
 | `partition release start` | start a release of a repository with a `release` section, or name the one that runs | [releases](releases.md#releases) |
 | `partition release status` | show step, commit and items of the release and what it waits for, what holds each open milestone with a Feature, and why a done one is still open after a release | [releases](releases.md#releases) |
@@ -76,7 +79,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition release continue` | let a release that asks a person go on | [releases](releases.md#releases) |
 | `partition release stop` | end the running release as stopped | [releases](releases.md#releases) |
 | `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](releases.md#withdraw-a-release) |
-| `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project, `onboard` opens a pull request with what a repository lacks | [start a task](tasks.md#start-a-task), [learn from findings](tasks.md#learn-from-findings), [review a project](tasks.md#review-a-project), [refine an issue](tasks.md#refine-an-issue), [onboard a repository](tasks.md#onboard-a-repository) |
+| `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project, `breakdown` proposes the issues of a Feature, `onboard` opens a pull request with what a repository lacks | [start a task](tasks.md#start-a-task), [learn from findings](tasks.md#learn-from-findings), [review a project](tasks.md#review-a-project), [refine an issue](tasks.md#refine-an-issue), [onboard a repository](tasks.md#onboard-a-repository) |
 | `partition task show` | print the report of an ended task | [observe a period](tasks.md#observe-a-period), [review a project](tasks.md#review-a-project) |
 | `partition task dismiss` | dismiss a failed task, so that it no longer waits for a person | [failed tasks](flow.md#failed-tasks) |
 | `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](tasks.md#refine-several-issues) |
@@ -132,7 +135,9 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--token-file <file>` | the file with the worker token, mode 0600; required |
 | `--config <file>` | [`worker.yaml`](worker.md#configuration); required |
 | `--pid-file <file>` | write the process id here, for `partition restart` |
-| `--check` | [only check](worker.md#check-the-files) the flags and the files they name, print the names of the variables that [`inherit` of `worker.yaml`](worker.md#environment-of-a-session) and the default hold back from sessions, and end |
+| `--check` | [only check](worker.md#check-the-files) the flags and the files they name, print the names of the variables that [`inherit` of `worker.yaml`](worker.md#environment-of-a-session) and the default hold back from sessions, report the [preconditions of fenced sessions](worker.md#preconditions-of-fenced-sessions), and end |
+| `--strict` | with `--check`, end with status 1 when a precondition does not hold or is unknown |
+| `--dispatcher-dir <dir>` | the directory of the dispatcher on this machine, for the [preconditions](worker.md#preconditions-of-fenced-sessions) |
 | `--logs-url <url>` | the https URL of the ingestion of the log viewer; the three `--logs-` flags go together ([send the log lines](logs.md#send-the-log-lines)) |
 | `--logs-key-file <file>` | the file with the API key of the log viewer, mode 0600 |
 | `--logs-fingerprint <sha256:...>` | the fingerprint of the certificate of the log viewer |
@@ -199,7 +204,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--config <file>` | [`partition.yaml`](configuration.md) with the GitHub App; required |
 | `--base <branch>` | the base branch to check, needed for a repository the store does not hold yet; for one it holds it replaces the stored base |
 
-### `partition user revoke`, `partition user disable`, `partition user enable`
+### `partition user revoke`, `partition user disable`, `partition user enable`, `partition user link-github`, `partition user unlink-github`
 
 | Flag | Meaning |
 | :-- | :-- |
@@ -261,6 +266,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--delete-branches` | delete the branch of a merged pull request of an item; default `true`, `--delete-branches=false` switches it off |
 | `--flaky-issues` | create an issue for a flaky check; default `false` |
 | `--red-base-issues` | look into a base that turns red; default `false` |
+| `--red-base-repairs` | release the repair of a red base without a person; needs `--red-base-issues`; default `false` |
 | `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
 | `--code-scanning-issues` | write an issue for code scanning alerts that stayed open; `false` removes it; default off; needs `--config` to switch on |
 | `--code-scanning-severity` | the lowest severity that counts; default `high` |
@@ -341,7 +347,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--yes` | do not ask |
 | `--label <label>` | the accept label; needed without `PARTITION_DATABASE_URL`, default that of the store |
 
-With and without `--check` the command also warns of what the text of the issue lacks: a list of acceptance criteria, a `Touches:` line, a risk level and a size ([rules and output](github-app.md#the-ready-mark)). The warnings change neither what is accepted or marked nor the exit status.
+With and without `--check` the command also warns of what the text of the issue lacks: a list of acceptance criteria, a `Touches:` line, a risk level and a size, and hints at paths of the `Tests:` line that `Touches:` does not cover ([rules and output](github-app.md#the-ready-mark)). The warnings change neither what is accepted or marked nor the exit status.
 
 ### `partition labels rename`
 
@@ -397,9 +403,9 @@ With and without `--check` the command also warns of what the text of the issue 
 | :-- | :-- |
 | `--cause <text>` | what the task is for; the same cause starts one task |
 | `--needs <tag>` | a tag the worker must have; may be given more than once |
-| `--issue <n>` | `refine` only, and needed there: the number of the issue |
+| `--issue <n>` | `refine` and `breakdown` only, and needed there: the number of the issue, of `breakdown` that of an open Feature |
 | `--since <commit or time>` | for `acceptance` try what was merged since; for `observe` and `learn` the start of the period, without it [since the last one](tasks.md#observe-a-period) |
-| `--allow-cost` | `observe`, `learn`, `onboard` and `project-review`: start although a cost limit was passed |
+| `--allow-cost` | `observe`, `learn`, `onboard`, `project-review` and `breakdown`: start although a cost limit was passed |
 
 ### `partition task dismiss`
 

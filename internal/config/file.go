@@ -31,8 +31,8 @@ type File struct {
 	// Notify sends messages to the owner; nil sends none.
 	Notify *Notify `yaml:"notify"`
 	// Backup is how the database is backed up: by partition db backup and by
-	// the dispatcher before it migrates in an exchange; without it the
-	// dispatcher does not migrate by itself.
+	// the dispatcher, once a day with backup.at and before it migrates in an
+	// exchange; without it the dispatcher does not migrate by itself.
 	Backup *Backup `yaml:"backup"`
 	// DailyCostLimit is a moved key: the limit is in the store (ADR 0010). Only
 	// LoadMoved returns a file that has it.
@@ -74,6 +74,44 @@ type Backup struct {
 	// WarnAfter is the age of the last good backup above which the state
 	// warns; zero warns never.
 	WarnAfter Duration `yaml:"warn_after"`
+	// At is the time of day, HH:MM of TimeZone, at which the dispatcher runs
+	// Command once a day; empty starts none.
+	At string `yaml:"at"`
+	// TimeZone is the IANA name of the zone of At.
+	TimeZone string `yaml:"time_zone"`
+}
+
+func (b *Backup) check() error {
+	if strings.TrimSpace(b.Command) == "" {
+		return errors.New("backup.command: is required")
+	}
+	if b.At != "" {
+		if _, err := clock(b.At, false); err != nil {
+			return fmt.Errorf("backup.at: %w", err)
+		}
+		if b.TimeZone == "" {
+			return errors.New("backup.time_zone: is required with backup.at")
+		}
+	}
+	// Local would make the time depend on the machine.
+	if b.TimeZone == "Local" {
+		return errors.New("backup.time_zone: name a time zone such as Europe/Berlin, not Local")
+	}
+	if _, err := time.LoadLocation(b.TimeZone); err != nil {
+		return fmt.Errorf("backup.time_zone: %w", err)
+	}
+	return nil
+}
+
+// LastDue is the last time of At that is not after now. It is meant for a
+// section with At that was checked. A time the change to summer time skips is
+// the one an hour later.
+func (b *Backup) LastDue(now time.Time) time.Time {
+	daily := Rhythm{At: b.At, TimeZone: b.TimeZone}
+	if due := daily.on(now, 0); !due.After(now) {
+		return due
+	}
+	return daily.on(now, -1)
 }
 
 // Dir is the directory of the file.
@@ -215,8 +253,10 @@ func (f *File) check(flows *flow.Registry) error {
 	if !hasDefault {
 		return errors.New("routes: a default, a route without repo or label, is required")
 	}
-	if f.Backup != nil && strings.TrimSpace(f.Backup.Command) == "" {
-		return errors.New("backup.command: is required")
+	if f.Backup != nil {
+		if err := f.Backup.check(); err != nil {
+			return err
+		}
 	}
 	if f.DailyCostLimit != nil {
 		if err := f.DailyCostLimit.Check(); err != nil {
@@ -250,6 +290,10 @@ func (f *File) check(flows *flow.Registry) error {
 		}
 		f.GitHub.AppConfig = expandHome(f.GitHub.AppConfig, f.path)
 		f.GitHub.AppKeyFile = expandHome(f.GitHub.AppKeyFile, f.path)
+		if (f.GitHub.SessionAppID == "") != (f.GitHub.SessionAppKeyFile == "") {
+			return errors.New("github.session_app_id and github.session_app_key_file: set both or neither")
+		}
+		f.GitHub.SessionAppKeyFile = expandHome(f.GitHub.SessionAppKeyFile, f.path)
 		f.GitHub.WebhookSecretFile = expandHome(f.GitHub.WebhookSecretFile, f.path)
 	}
 	return nil

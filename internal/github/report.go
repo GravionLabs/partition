@@ -14,7 +14,7 @@ import (
 )
 
 // PublishReport writes the report as a comment of the issue, or changes the one
-// with its mark that an app wrote, and closes the issue as completed. A report
+// with its mark that the app wrote, and closes the issue as completed. A report
 // with a security flaw is withheld unless GitHub says that the repository is
 // private: the comment says only that there is one and the issue stays open. An
 // issue that is gone or transferred is left alone.
@@ -45,10 +45,17 @@ func (c *Client) PublishReport(ctx context.Context, item store.ItemRef, report p
 		return false, err
 	}
 	body := map[string]any{"body": report.Comment(withheld)}
-	// Anyone can write the mark; only the comment of an app is changed.
+	// Anyone can write the mark; only the comment of the app is changed.
 	var own int64
 	for _, co := range comments {
-		if strings.HasPrefix(co.Body, protocol.ReportMark) && co.User != nil && co.User.Type == "Bot" {
+		if !strings.HasPrefix(co.Body, protocol.ReportMark) {
+			continue
+		}
+		ours, err := c.own(ctx, co.User, co.App)
+		if err != nil {
+			return false, err
+		}
+		if ours {
 			own = co.ID
 		}
 	}

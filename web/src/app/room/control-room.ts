@@ -97,14 +97,24 @@ import { Workers } from "./workers";
     h2 button {
       display: flex;
       align-items: baseline;
-      width: 100%;
-      padding: 0;
+      /* The padding of the hover background takes no place from the words. */
+      width: calc(100% + 2 * var(--h-space-1));
+      margin-inline: calc(-1 * var(--h-space-1));
+      padding: 0 var(--h-space-1);
       border: 0;
+      border-radius: var(--h-border-radius-md);
       background: none;
       color: inherit;
       font: inherit;
       text-align: start;
       cursor: pointer;
+    }
+    h2 button:hover {
+      background: var(--h-content-hover-background);
+    }
+    /* On the background of a hovered button the muted color loses contrast. */
+    h2 button:hover span {
+      color: var(--h-text-color);
     }
     h2 button:focus-visible {
       outline: 2px solid var(--h-primary-color);
@@ -112,7 +122,6 @@ import { Workers } from "./workers";
     }
     h2 i {
       margin-right: 0.5rem;
-      font-size: 0.75rem;
     }
     [aria-expanded="false"] i {
       transform: rotate(-90deg);

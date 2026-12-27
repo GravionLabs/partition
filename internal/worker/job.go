@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -163,7 +164,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	}
 	defer os.RemoveAll(temp)
 	run := harnessRun{
-		agent: w.agents[harness.Harness], harness: harness, inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
+		agent: w.agents[harness.Harness], harness: in.tune(harness), inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
 		resultFile: filepath.Join(temp, "result.json"), eventsDir: filepath.Join(temp, "events"),
 		killAfter: w.timing.killAfter, lost: lost,
 	}
@@ -176,6 +177,17 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	events.mu.Lock()
 	events.dir = run.eventsDir
 	events.mu.Unlock()
+	environ, _ := w.config.Inherit.split(os.Environ())
+	git, off, err := w.repos.sessionGit(ctx, tree, temp, environ)
+	if err != nil {
+		log.Error("git settings of the session not made", "error", err)
+		return failed("The worker could not prepare the git settings of the session. " + causeOf(err)), tree
+	}
+	run.git = git
+	if len(off) > 0 {
+		log.Warn("hooks of the clone are switched off for the session",
+			"lease", job.LeaseID, "clone", tree.Clone, "hooks", strings.Join(off, ", "))
+	}
 	// The last events are read before the directory goes.
 	defer func() {
 		events.collect()
@@ -236,7 +248,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	data, summary, err := readResult(run.resultFile, s.ResultSchema)
 	if err != nil {
 		log.Error("no valid result", "error", err)
-		return failed("The session wrote no valid result file."), tree
+		return failed(noResult(s.ResultSchema, err)), tree
 	}
 	// What conflicted is what git says, never what the session wrote.
 	var conflicts []string
@@ -245,6 +257,17 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	}
 	data = protocol.WithConflictFiles(data, conflicts)
 	return ending{outcome: protocol.OutcomeSucceeded, result: data, summary: summary}, tree
+}
+
+// noResult is what the failed session says. Of a breakdown it says why, so the
+// task can name what a body lacks.
+func noResult(schema string, err error) string {
+	const text = "The session wrote no valid result file."
+	if schema != protocol.ResultBreakdown {
+		return text
+	}
+	why := []rune(strings.Join(strings.Fields(err.Error()), " "))
+	return text + " " + string(why[:min(len(why), 300)])
 }
 
 // readResult reads the result file of a session and splits off its summary.

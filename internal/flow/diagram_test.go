@@ -14,7 +14,7 @@ import (
 
 var updateDiagrams = flag.Bool("update", false, "write the diagrams of docs/flow.md")
 
-// updateCommand writes the diagrams; docs/flow.md and AGENTS.md name it.
+// updateCommand writes the diagrams; docs/flow.md and the reference of documents for agents name it.
 const updateCommand = "go test ./internal/flow -run TestFlowDocDiagrams -update"
 
 // diagrams are the flows docs/flow.md draws, each in the section with its
@@ -26,6 +26,7 @@ var diagrams = []struct{ mark, flow, heading string }{
 	{"report", "report", "## The report flow"},
 	{"tasks", flow.KindAnswer, "## Tasks"},
 	{"project-review", flow.KindProjectReview, "### Reviewing a project"},
+	{"breakdown", flow.KindBreakdown, "### Breaking a Feature down"},
 	{"sync", flow.KindSync, "### A conflicting release pull request"},
 	{"release", flow.NameRelease, "## Releases"},
 }
@@ -131,7 +132,7 @@ func TestFlowDocDiagrams(t *testing.T) {
 	for _, err := range errs {
 		t.Error(err)
 	}
-	for _, name := range []string{"docs/flow.md", "AGENTS.md"} {
+	for _, name := range []string{"docs/flow.md", "docs/agents-md-refs/documents.md"} {
 		text, err := os.ReadFile("../../" + name)
 		if err != nil {
 			t.Fatal(err)

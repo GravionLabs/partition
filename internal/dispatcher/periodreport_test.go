@@ -304,7 +304,7 @@ func TestTheReportHasTheCountsRatesAndItemsOfWhatTheReaderMaySee(t *testing.T) {
 	}
 	if number(got.Rates.FirstRoundApprovalShare) != 1 || number(got.Rates.CostPerMergedItemUSD) != 9 ||
 		!reflect.DeepEqual(got.Rates.HandoverCodes, []protocol.ReadReportCode{{Code: "unknown", Count: 1}}) ||
-		len(got.Rates.NewFindings) != 0 {
+		len(got.Rates.NewFindings) != 0 || number(got.Rates.ConflictsPerMerged) != 1 {
 		t.Errorf("guest, rates: %s", body)
 	}
 	// A repository of another user has nothing for them.
@@ -312,6 +312,10 @@ func TestTheReportHasTheCountsRatesAndItemsOfWhatTheReaderMaySee(t *testing.T) {
 	if got.Merged != 0 || len(got.Items)+len(got.Bases)+len(got.FlakyChecks)+len(got.Faults)+
 		len(got.WithoutCause)+len(got.UnknownCauses) != 0 {
 		t.Errorf("guest, a repository of another: %s", body)
+	}
+	// Without a merged item there is nothing to divide by.
+	if !strings.Contains(body, `"conflicts_per_merged_item":null`) {
+		t.Errorf("conflicts per merged item without a merged item: %s", body)
 	}
 
 	for _, secret := range []string{secretFinding, secretReason} {
@@ -335,6 +339,8 @@ type commandReport struct {
 		} `json:"repairs"`
 		Stopped     int `json:"stopped_sessions"`
 		LeaseLosses int `json:"lease_losses"`
+
+		ConflictsPerMerged *float64 `json:"conflicts_per_merged_item"`
 	} `json:"totals"`
 	Defects struct {
 		Faults         int                      `json:"faults"`
@@ -379,6 +385,8 @@ func TestWhoSeesAllGetsTheNumbersOfTheCommand(t *testing.T) {
 		w.must(json.Unmarshal(data, &want))
 
 		x := want.Totals
+		// The command has this figure among the totals, the read side under the rates.
+		want.Rates.ConflictsPerMerged = x.ConflictsPerMerged
 		if a, b := []int{got.Merged, got.MergedByHand, got.Reverted, got.Handovers, got.Conflicts, got.RepairSessions,
 			got.RepairsGaveBack, got.StoppedSessions, got.LeaseLosses, got.FaultsAfterMerge},
 			[]int{x.Merged, x.MergedByHand, x.Reverted, x.Handovers, x.Conflicts, x.Repairs.Sessions,
@@ -459,6 +467,7 @@ func TestAFigureOfTheReportWithoutDataIsNull(t *testing.T) {
 	for _, field := range []string{
 		"median_merge_to_report_seconds", "first_round_approval_share", "review_rounds_per_item",
 		"new_findings_per_merged_item", "handover_rate", "faults_per_merged_item", "cost_usd_per_merged_item",
+		"conflicts_per_merged_item",
 	} {
 		if !strings.Contains(body, `"`+field+`":null`) {
 			t.Errorf("%s is not null: %s", field, body)

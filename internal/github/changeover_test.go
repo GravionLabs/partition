@@ -93,7 +93,7 @@ func TestTheReaderListsBothNamesUntilTheChangeoverEnds(t *testing.T) {
 func TestTheChangeOfTheNameOfThePlanLabelAsksForNoSecondPlan(t *testing.T) {
 	start := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
 	event := func(id int, kind, name, actor string, after time.Duration) m {
-		return m{"id": id, "event": kind, "label": m{"name": name}, "actor": m{"type": actor}, "created_at": start.Add(after)}
+		return byApp(m{"id": id, "event": kind, "label": m{"name": name}, "actor": m{"type": actor}, "created_at": start.Add(after)})
 	}
 	old := event(1, "labeled", "agent:plan", "User", 0)
 	for name, c := range map[string]struct {
@@ -209,7 +209,7 @@ func TestProposalsUnderTheOldNameAreStillFound(t *testing.T) {
 	f := newFake(t)
 	mark := events.ProposalMark{Entry: "task-1/5/1", Fingerprints: []string{strings.Repeat("a", 64)}}
 	issue := func(number int) m {
-		return m{"number": number, "state": "open", "body": mark.String(), "user": m{"type": "Bot"}}
+		return byApp(m{"number": number, "state": "open", "body": mark.String(), "user": m{"type": "Bot"}})
 	}
 	path := func(label string) string {
 		return "/issues?state=all&labels=" + label + "&sort=created&direction=asc&per_page=100"

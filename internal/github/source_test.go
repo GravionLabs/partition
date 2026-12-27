@@ -339,6 +339,8 @@ func (k *knownItems) WatchedItems(context.Context, string) ([]int, error) {
 	return slices.Clone(k.watched), nil
 }
 
+func (k *knownItems) HandoverPulls(context.Context) ([]store.ItemPull, error) { return nil, nil }
+
 func (k *knownItems) ItemBase(_ context.Context, item store.ItemRef) (string, error) {
 	return k.bases[item.Number], k.err
 }

@@ -298,7 +298,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		worker := protocol.ReadWorker{
 			User: w.User, Name: w.Name, UserDisabled: w.UserDisabled, Version: w.Version, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
-			KeptWorktrees: w.KeptWorktrees, KeptBytes: w.KeptBytes,
+			KeptWorktrees: w.KeptWorktrees, KeptBytes: w.KeptBytes, Preconditions: w.Preconditions, Harnesses: readHarnesses(w.Harnesses),
 		}
 		for _, k := range w.Kept {
 			kept := protocol.ReadKept{
@@ -469,7 +469,7 @@ func readWaitingJob(j store.WaitingJob) protocol.ReadWaitingJob {
 		overlaps = j.Overlaps.String()
 	}
 	return protocol.ReadWaitingJob{
-		Place: j.Place, Overlaps: overlaps,
+		Place: j.Place, Overlaps: overlaps, RepairsRedBase: j.RepairsRedBase,
 		Job: jobPrefix + strconv.FormatInt(j.JobID, 10), Repo: j.Item.Repo, Number: j.Item.Number,
 		User: j.User, Role: j.Role, Since: j.Since.UTC(), Needs: append([]string{}, j.Needs...), Reason: j.Reason,
 	}

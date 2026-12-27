@@ -244,6 +244,8 @@ A release whose commit changes a file below `.github/workflows/` against `main` 
 
 The candidate workflow has to be on `main` before GitHub starts it. So the release that brings it there is made by hand.
 
+**Note of 2026-12-27, proposed** (#526, [ADR 0019](0019-a-new-product-starts-from-a-template.md#what-changes-in-other-adrs)): not so for a product started from a template, whose first commit on `main` holds the workflow.
+
 ### Without candidates
 
 | Repository | What a release does |
@@ -406,3 +408,7 @@ They are two ways to the same start, and neither needs the other. `start: milest
 It stays with a person. A label starts a release as `release start` does: the candidate, the test, the faults and their limits are the same, and nothing is merged into `main` without `partition release approve` or a merge by a person.
 
 *Not taken:* a release by label that is merged when its candidate passes, for the reasons in [Approval](#approval).
+
+## Note of 2026-12-27
+
+**Status: Proposed.** It holds once the owner accepts it. [ADR 0022](0022-a-release-is-brought-to-an-environment-by-a-workflow.md) adds what may follow the end of a release: a person has a workflow of the repository bring the published release into an environment. That deployment is a run of its own; the release still ends as described here.

@@ -395,6 +395,8 @@ func (t *Tracker) Labels(item store.ItemRef) []string {
 
 // pull is a pull request of the code host.
 type pull struct {
+	// failed names the checks that failed, see FailedChecks.
+	failed []string
 	// body is what SetPull set; SetPull and SetFiles set files.
 	body  string
 	files []string
@@ -407,9 +409,10 @@ type pull struct {
 	branch  string
 	closed  bool
 	merged  bool
-	// checks is the conclusion of the checks of head, empty while they run.
-	checks      string
-	conflicting bool
+	// checks is the conclusion of all checks of head, required that of the required ones, each empty while they run.
+	checks, required string
+	conflicting      bool
+	draft            bool
 	// person is why a person has to merge it.
 	person string
 	// base and defaultWorkflows are those of OpenSync.
@@ -429,6 +432,8 @@ type Merge struct {
 // CodeHost holds pull requests and appends their events. It merges like
 // GitHub: only the head it is given, and it appends pull_request.merged.
 type CodeHost struct {
+	train trains
+
 	// The comments of release pull requests and the commits heads lack.
 	comments       map[string][]string
 	commentFailure error
@@ -440,6 +445,7 @@ type CodeHost struct {
 	mu         sync.Mutex
 	pulls      map[string]*pull
 	baseChecks string
+	baseFailed []string
 	merges     []Merge
 	reads      int
 	unknown    int
@@ -493,7 +499,7 @@ func (h *CodeHost) Push(ctx context.Context, item store.ItemRef, number int, hea
 		p = &pull{item: item}
 		h.pulls[pullKey(item.Repo, number)] = p
 	}
-	p.head, p.branch, p.checks = head, branch, ""
+	p.head, p.branch, p.checks, p.required = head, branch, "", ""
 	h.mu.Unlock()
 	typ := events.PullHeadChanged
 	if !seen {
@@ -546,18 +552,6 @@ func (h *CodeHost) Head(repo string, number int) (head string, open bool) {
 		return "", false
 	}
 	return p.head, !p.closed
-}
-
-// Conflict makes a pull request conflict with its base, or no longer.
-func (h *CodeHost) Conflict(repo string, number int, conflicting bool) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	p, ok := h.pulls[pullKey(repo, number)]
-	if !ok {
-		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
-	}
-	p.conflicting = conflicting
-	return nil
 }
 
 // SetPull sets the files a pull request changes and its description, which
@@ -750,13 +744,6 @@ func (h *CodeHost) UnknownConflicts(n int) {
 	h.unknown = n
 }
 
-// BaseChecks sets the conclusion of the checks of the base.
-func (h *CodeHost) BaseChecks(conclusion string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.baseChecks = conclusion
-}
-
 // FailMerges makes the merge calls fail with err until it is called with nil.
 // With merged, the call merges first and fails after, as a call that times
 // out after GitHub merged.
@@ -775,7 +762,8 @@ func (h *CodeHost) PullFacts(_ context.Context, repo string, number int) (events
 	if !ok {
 		return events.PullState{}, fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
-	state := events.PullState{State: events.StateOpen, Head: p.head, Mergeable: "MERGEABLE", Checks: p.checks, BaseChecks: h.baseChecks, BaseRef: "main"}
+	state := events.PullState{State: events.StateOpen, Head: p.head, Draft: p.draft, Mergeable: "MERGEABLE", Checks: p.checks, BaseChecks: h.baseChecks, BaseRef: p.into(),
+		FailedChecks: slices.Clone(p.failed), BaseFailedChecks: slices.Clone(h.baseFailed)}
 	switch {
 	case p.merged:
 		state.State = events.StateMerged
@@ -790,46 +778,6 @@ func (h *CodeHost) PullFacts(_ context.Context, repo string, number int) (events
 		state.Mergeable = events.Unknown
 	}
 	return state, nil
-}
-
-// Merge merges a pull request when head is its head, records the call and
-// appends pull_request.merged.
-func (h *CodeHost) Merge(ctx context.Context, repo string, number int, head, method string) (string, error) {
-	h.mu.Lock()
-	h.merges = append(h.merges, Merge{Repo: repo, Pull: number, Head: head, Method: method})
-	p, ok := h.pulls[pullKey(repo, number)]
-	switch {
-	case !ok:
-		h.mu.Unlock()
-		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
-	case h.failMerge != nil && !h.mergeAnyway:
-		h.mu.Unlock()
-		return "", h.failMerge
-	case p.merged || p.closed:
-		h.mu.Unlock()
-		return "", fmt.Errorf("fake: pull request %s#%d is not open", repo, number)
-	case p.head != head:
-		h.mu.Unlock()
-		return "", fmt.Errorf("fake: HTTP 409: head branch was modified")
-	case p.conflicting:
-		h.mu.Unlock()
-		return "", fmt.Errorf("fake: HTTP 405: pull request is not mergeable")
-	}
-	p.merged = true
-	fail := h.failMerge
-	item, branch := p.item, p.branch
-	h.mu.Unlock()
-	// The pull request of a release belongs to no item.
-	if item != (store.ItemRef{}) {
-		if err := appendEvent(ctx, h.log, events.PullMerged, events.MergedKey(repo, number), &item,
-			events.Pull{Pull: number, Head: head, HeadRef: branch, BaseRef: "main"}); err != nil {
-			return "", err
-		}
-	}
-	if fail != nil {
-		return "", fail
-	}
-	return MergeCommit(head), nil
 }
 
 // Merges returns the merge calls so far, in order.

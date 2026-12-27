@@ -10,6 +10,7 @@ partition is made for people who trust each other, on their own machines in a ho
 | :-- | :-- | :-- |
 | the store | Postgres of the dispatcher | the event log, items, jobs, leases, users and settings; whoever can write it decides what runs. Of the tokens of workers and readers it holds only hashes |
 | the key of the GitHub App | a file on the machine of the dispatcher | tokens with the permissions of the app on the repositories where it is installed |
+| the key of the [session app](github-app.md#the-session-app), when configured | a file on the machine of the dispatcher | tokens that write to the repositories where that app is installed |
 | the tokens of workers and readers | a file on the machine that uses them | taking jobs and sending results (worker), reading state and events (reader) |
 | the logins on a worker machine | `gh`, `claude` and, where a person signed in, `partition login` | everything these logins may do, also outside partition |
 
@@ -20,9 +21,11 @@ Text and events come from GitHub into partition, and partition writes there with
 ### Enforced
 
 - An issue is accepted only with the **ready mark**: a comment of an owner, member or collaborator with write access that holds the hash of the current body. After an edit of the body the mark no longer holds ([the ready mark](github-app.md#the-ready-mark)).
+- A text on GitHub counts as partition's own, by which it is found again or a release of it is read, only when the app of the dispatcher wrote it; one of another app or bot counts like that of a person without rights ([what counts](github-app.md#what-counts-as-a-text-of-partition)).
 - A webhook delivery needs a valid HMAC signature, else it is refused ([the two paths](github-app.md#the-two-paths)).
 - The dispatcher reads with a token limited to one repository and to read permissions, and writes with separate tokens per purpose. A key file that others can read is refused ([settings of the app](github-app.md#settings-of-the-app)).
 - A pull request from a fork belongs to no item ([events](github-app.md#events)).
+- With a [session app](github-app.md#the-session-app), a job carries a token of it for the one repository of the job, which writes only what the role needs and ends after an hour. Only the worker that holds the lease gets a new one. No token is in the store, an event or a log of the dispatcher. A pull request of a bot that is neither that app nor the app of partition belongs to no item.
 - The dispatcher merges the pull request of an item only at the commit its own review session approved, with green checks; a label, a comment or a review on GitHub approves nothing ([gates](flow.md#gates), [the merge](github-app.md#the-merge)).
 - It merges a release only at the commit a person approved on the command line, or sees a person merge it ([the approval](flow.md#the-release-pull-request-and-the-approval)).
 - A pull request that changes a file below `.github/workflows/` is not merged: the merge is refused with the reason code `workflow_files` and a person merges it. The one exception is the solution of a conflict of a release pull request whose workflow files are those of the default branch ([workflow files](github-app.md#workflow-files)).
@@ -86,15 +89,18 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 ### Enforced
 
 - Each session runs in a git worktree of its own and is stopped after the time limit of the worker ([a job](worker.md#a-job)).
+- A session starts with git settings under which the hooks of the clone and the programs its config names do not run, those an earlier session left there included, apart from what the item on the shared clone below names ([what a session runs of the clone](worker.md#what-a-session-runs-of-the-clone)).
 - A session inherits only a named list of variables from the worker's environment: a default without a name that looks like a secret, and the names `inherit` of `worker.yaml` adds ([environment of a session](worker.md#environment-of-a-session)). `PARTITION_DATABASE_URL` and the variable of the service never reach it.
 
 ### Not enforced
 
 - **The environment of a session**: what it still inherits is every variable of the default and every name in `inherit`, with its value. A proxy address can hold a password, and `SSH_AUTH_SOCK` and `DBUS_SESSION_BUS_ADDRESS` let a session use the SSH agent and the key ring. With `inherit: all` it gets the whole environment of the worker except the database address and the variable of the service, with every token and key in it. A held back variable is no secret kept from the session: it runs under the same account and can read what that account can, also the environment of the worker process on Linux.
+- **The session app**: the worker does not use its token yet, so it fences no session so far. A token stays valid on GitHub for its hour also after the lease ended. Sessions of one machine share an account, so one can read the token of its worker, take jobs with it and get their tokens ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)).
 - **The logins of a session**: it acts as the person. It can use `gh` to push, merge or set a ready mark, use the sign-in of `partition login`, and read every file the account can read, such as the token file of the worker. Where dispatcher and worker run under one account, that includes the key of the GitHub App and the password of the database.
 - **The network of a session**: partition limits no connection; a session can send what it can read to any host.
+- **Fencing is not checked at a start**: [`partition worker --check`](worker.md#preconditions-of-fenced-sessions) says which preconditions of fenced sessions hold on a machine ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)); a worker runs either way.
 - A worktree is no sandbox. Which commands the agent may run is what the harness and the `args` of the [worker configuration](worker.md#configuration) allow; partition adds no limit.
-- **The shared clone**: a later session of the same repository still runs the hooks and settings an earlier one left in the clone. The worker only logs that they changed ([what the worker runs in the clone](worker.md#what-the-worker-runs-in-the-clone)).
+- **The shared clone**: hooks of a repository do not run in a session, nor the programs its config names, but a session can switch them on for itself, and a session that runs at the same time can still write a program into the config, and in a push into a repository on this machine, the clone included (`git push .`), every program the config of the receiving repository names can run, those an earlier session left there included, such as a hook of its `core.hooksPath` or `hook.<name>.command`, `core.alternateRefsCommand`, `core.fsmonitor` or a filter ([what a session runs of the clone](worker.md#what-a-session-runs-of-the-clone)). Files, such as those of another worktree, stay writable.
 - A process that drops the [session mark](worker.md#what-a-session-leaves-behind) from its environment and leaves the process group of its session is not stopped with it. Neither is a container the session started outside Compose or with a working directory outside its worktree, nor a process whose environment macOS does not show.
 - Text of others can instruct an agent. Some prompts, such as those of [planning](../internal/flow/prompts/plan.md) and [repair](../internal/flow/prompts/repair.md), tell the session that such text is data and no instruction; those of implement, review and fix do not. In either case it is a request to a model that nothing checks.
 

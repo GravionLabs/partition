@@ -19,6 +19,8 @@ type ReactorRepositories interface {
 	StartsByMilestone(repo string) bool
 	CloseIssues(repo string) bool
 	DeleteBranches(repo string) bool
+	// RequiredChecksOnly is that of *config.File.
+	RequiredChecksOnly(repo string) bool
 	FlakyIssues(repo string) bool
 	// ProtectedPaths is that of *config.File.
 	ProtectedPaths(repo string) []string
@@ -28,6 +30,8 @@ type ReactorRepositories interface {
 	// their work brings up is still written.
 	Repositories() []string
 	RedBaseRepositories() []string
+	// RedBaseRepairs is that of *config.File.
+	RedBaseRepairs(repo string) bool
 	// Base is the base branch of a repository.
 	Base(repo string) string
 	DependencyRepositories() []string
@@ -104,6 +108,9 @@ func (f fixedReactor) CloseIssues(repo string) bool { return f.r.closeIssues(rep
 func (f fixedReactor) DeleteBranches(repo string) bool {
 	return f.r.deleteBranches != nil && f.r.deleteBranches(repo)
 }
+func (f fixedReactor) RequiredChecksOnly(repo string) bool {
+	return f.r.requiredChecksOnly != nil && f.r.requiredChecksOnly(repo)
+}
 func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
 }
@@ -149,8 +156,11 @@ func (f fixedReactor) Base(repo string) string {
 	}
 	return f.r.dependencyBase(repo)
 }
-func (f fixedReactor) Repositories() []string         { return f.r.learnRepos }
-func (f fixedReactor) RedBaseRepositories() []string  { return f.r.redBaseRepos }
+func (f fixedReactor) Repositories() []string        { return f.r.learnRepos }
+func (f fixedReactor) RedBaseRepositories() []string { return f.r.redBaseRepos }
+func (f fixedReactor) RedBaseRepairs(repo string) bool {
+	return slices.Contains(f.r.redRepairRepos, repo)
+}
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
 func (f fixedReactor) PatternRepositories() []string  { return f.r.patternRepos }
 func (f fixedReactor) ProposalLabels(string) []string {

@@ -126,7 +126,7 @@ func openRepositories(ctx context.Context, s *store.Store, settings *config.File
 	for _, warning := range repos.Current().UnknownNames() {
 		logger.Warn("config " + path + ": " + warning)
 	}
-	for _, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindOnboard} {
+	for _, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindBreakdown, flow.KindOnboard} {
 		run, week := settings.TaskCostLimits(kind)
 		if err := dispatcher.RecordCostLimits(ctx, s, kind, dispatcher.CostLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
 			return nil, err
@@ -203,11 +203,12 @@ func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchSt
 	}
 	if gh != nil {
 		opts.Closed = source.Wake
-		opts.Tracker, opts.CodeHost = gh.client, gh.client
+		opts.Tracker, opts.CodeHost, opts.Trains = gh.client, gh.client, gh.client
 		opts.Issues, opts.Plans, opts.Proposals = gh.client, gh.client, gh.client
 		opts.Dependencies, opts.CodeScanning, opts.SecretScanning = gh.client, gh.client, gh.client
 		opts.Releases, opts.Sync, opts.Onboard = gh.client, gh.client, gh.client
 		opts.Marks, opts.Refine, opts.Refinements = gh.client, gh.client, gh.client
+		opts.RedRepairs = gh.client
 		opts.Rhythms, opts.Writes = gh.client, gh.client
 	}
 	return dispatcher.NewReactor(opts)

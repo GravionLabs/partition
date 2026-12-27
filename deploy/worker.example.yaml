@@ -46,6 +46,10 @@ harnesses:
     # A session is unattended: without a permission mode claude denies what it
     # would ask about.
     args: [--permission-mode, auto]
+    # The models the settings of the store may choose for a tier (partition
+    # settings worker); without the key the store changes neither model nor
+    # effort.
+    # models: [sonnet, opus]
     # The model of a tier, used when a job names none, and its effort, passed
     # as --effort. Without effort the settings of claude of the user on this
     # machine decide, which can differ per machine and per model. A tier with

@@ -25,7 +25,7 @@ services:
       retries: 60
 
   dispatcher:
-    image: ${PARTITION_IMAGE:?set PARTITION_IMAGE in deploy/.env to the image of scripts/build-image.sh}
+    image: ${PARTITION_IMAGE:?set PARTITION_IMAGE in deploy/.env to the image of a release or of scripts/build-image.sh}
     restart: "no"
     # The user who owns the mounted files: the key files have mode 0600.
     user: "${PARTITION_UID:?set PARTITION_UID in deploy/.env}:${PARTITION_GID:?set PARTITION_GID in deploy/.env}"

@@ -15,6 +15,10 @@ import (
 // of exactly one head commit.
 type CodeHost interface {
 	PullFacts(ctx context.Context, repo string, number int) (events.PullState, error)
+	// RequiredChecks is the conclusion of the checks of the head like Checks of
+	// PullFacts, but one that is not required by the base and still runs does
+	// not count. It is empty when head is no longer the head.
+	RequiredChecks(ctx context.Context, repo string, number int, head string) (string, error)
 	// NeedsPerson says why only a person may merge the pull request with these
 	// facts, empty when the dispatcher may.
 	NeedsPerson(ctx context.Context, repo string, number int, facts events.PullState) (string, error)

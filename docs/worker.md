@@ -29,7 +29,7 @@ After a change of `worker.yaml`, check it before the worker is started or exchan
 partition worker --check --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml
 ```
 
-It reads the token file, `worker.yaml` and the files of the `--logs-` flags and ends with status 0, or names what is wrong. It contacts nobody, writes no pid file and pulls no job, so it also runs beside a running worker.
+It reads the token file, `worker.yaml` and the files of the `--logs-` flags and ends with status 0, or names what is wrong. It writes no pid file and pulls no job, so it also runs beside a running worker. It does not contact the dispatcher; only for the [preconditions of fenced sessions](#preconditions-of-fenced-sessions) does it read from GitHub with `gh`.
 
 When the files are right it prints the names of the variables of its environment that [no session gets](#environment-of-a-session), never a value, and `Held back from sessions: none` when there are none. With a login variable among them it says what a session then needs:
 
@@ -41,6 +41,35 @@ Among them GH_TOKEN: a session then needs a login stored on this machine, or the
 ```
 
 The names are those of the shell the command runs in. A worker that runs as a service has another environment: its log names them at each start.
+
+## Preconditions of fenced sessions
+
+A session is fenced when it cannot do on its machine what only the owner may ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)). `partition worker --check` says which preconditions for that hold on its machine, each with `yes`, `no` or `unknown` and the reason:
+
+```sh
+partition worker --check --dispatcher-dir ~owner/partition --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml
+```
+
+```text
+Preconditions of fenced sessions:
+  the login of gh is no owner or admin of the repositories: yes (gh has no login)
+  a ready mark of that login does not count: yes (gh has no login of a person)
+  the dispatcher is out of reach of a session: yes (the user of the sessions cannot read its files and cannot write its binary)
+```
+
+The command ends with the same status as without them, so they never hold back an [exchange](#exchange-for-the-installed-binary). With `--strict` it ends with status 1 when one is `no` or `unknown`. The checks read and change nothing, print no token and no path of a key, take at most 10 seconds and set nothing up. A worker refuses no start because of them.
+
+Run the command as the user of the worker, from the environment the worker has: `gh` gets the [variables a session gets](#environment-of-a-session), and the third check looks at the environment of the command.
+
+| Check | How it is judged | When it is `no` or `unknown` |
+| :-- | :-- | :-- |
+| the login of `gh` is no owner or admin | `gh api` names the login and its rights on each repository of the `shares` and of each clone below `repositories`, at most 50. No login and the token of an app are `yes` | `no`: log out (`gh auth logout`) under the worker account, or take the role away from the login. `unknown`: without a clone or a share there is nothing to check, which ends with the first job; else GitHub or `gh` did not answer as the reason says |
+| a ready mark of that login does not count | the mark counts from a person with write access ([the ready mark](github-app.md#the-ready-mark)). No login of a person and no write access to any of those repositories are `yes` | `no`: the same login must have no write access, or `gh` no login. `unknown`: as above |
+| the dispatcher is out of reach | `--dispatcher-dir` names the directory of the dispatcher, laid out as in [services](services.md#the-files). Looked at: `PARTITION_DATABASE_URL` and `POSTGRES_PASSWORD` in the environment; whether `partition.yaml`, `deploy/.env`, the private keys (`*.key`, `*.pem`) there and in `~/.config/partition` of its owner and `database.env` there can be read; whether `~/.local/bin/partition` of its owner, or a `partition` in the directory, can be written or replaced. A directory the user cannot enter puts what is below it out of reach; in one they can enter but not list, the documented names (`app.pem`, `ca.key` and so on) are looked at | `no`: run the worker under a user of its own, give the owner's home directory and the directory of the dispatcher mode 0700, take the variable out of the environment of the worker. `unknown`: name the directory with `--dispatcher-dir`; the reason says when it does not exist, holds no `partition.yaml`, no binary was found or a directory can be entered but not listed |
+
+The third check sees only these places: a key or a binary somewhere else is not judged.
+
+A running worker makes the same checks after its start and then every hour, with the paths and shares then in force, and sends the results with its registration ([read.md](read.md#preconditions-of-fenced-sessions)). Give it `--dispatcher-dir` as well, or the third one is `unknown`. A version of partition from before this does not know the flag: take it out of the arguments before you go back to one.
 
 ## Exchange for the installed binary
 
@@ -55,7 +84,7 @@ partition restart --pid-file worker.pid         # in another terminal
 
 `partition restart` sends SIGUSR1, only to a process of the same user that is a partition started with `--pid-file`. The new version takes new jobs at once, on the slots that are free, and the old process only ends the sessions it has. No session and no lease passes from one process to the other. The worker:
 
-1. runs the installed binary, the file it was started from, with `version` and with `worker --check` and its own arguments, which checks the flags and the files they name and contacts nobody. When one fails, the worker says why and goes on as the old version.
+1. runs the installed binary, the file it was started from, with `version` and with `worker --check` and its own arguments, which checks the flags and the files they name and contacts no dispatcher. When one fails, the worker says why and goes on as the old version.
 2. pulls no more jobs and starts the installed binary as its child, a [helper worker](../GLOSSARY.md#helper-worker), with the same arguments and environment. The helper registers and pulls jobs; from then on [`partition status`](watching.md#read-the-state) shows its version. It gets what the worker knows of its [settings](#settings-of-the-dispatcher), [accounts at their limit](#account-limits) and [kept worktrees](#what-a-session-leaves-behind).
 3. waits for its running sessions, each at most its `time_limit`; `grace` does not apply. Leases are renewed and results are sent as usual.
 4. asks the helper to pull no more and replaces itself with the installed binary (`exec`), with the same arguments and environment. Process id, terminal and service stay; it registers and, once the helper said again what it holds, pulls jobs. The helper ends its sessions and then itself.
@@ -113,15 +142,16 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `harnesses[].accounts` | list of strings | required | exactly one: a job names none |
 | `harnesses[].command` | string | the harness name | the binary |
 | `harnesses[].args` | list of strings | none | added to every session, for example the permission mode |
+| `harnesses[].models` | list of strings | none | the models the [store may choose](#model-and-effort) for a tier; without it the store changes neither model nor effort of this harness |
 | `harnesses[].tiers` | map | none | what a tier of a job stands for, by name of the tier |
 | `harnesses[].tiers.<tier>` | section | none | one tier |
-| `harnesses[].tiers.<tier>.model` | string | none | the model, used when the job names none |
+| `harnesses[].tiers.<tier>.model` | string | none | the model, used when the job names none; a job names one when the [policy](configuration.md) of the dispatcher sets `roles.<role>.model` for its role, and the harness here has to know it |
 | `harnesses[].tiers.<tier>.effort` | string | none | passed as `--effort` and [reported](protocol.md#result) with the usage; without it nothing is passed, and the settings of the harness of the user on the machine decide, which can differ per machine and per model; with it, `--effort` in the `args` of the tier or the harness is refused |
 | `harnesses[].tiers.<tier>.args` | list of strings | none | more arguments |
 | `session_logs` | string | `on` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer |
 | `session_logs_except` | list of strings | none | repositories, `owner/repo`, whose sessions are not sent; compared without case |
 
-`slots`, `shares`, `lend`, `time_limit`, `grace`, `repositories` and `worktree_dir` hold only as long as the dispatcher sends no value for them: see [settings of the dispatcher](#settings-of-the-dispatcher). `max_slots`, `root` and `inherit` are only in the file.
+`slots`, `shares`, `lend`, `time_limit`, `grace`, `repositories` and `worktree_dir` hold only as long as the dispatcher sends no value for them: see [settings of the dispatcher](#settings-of-the-dispatcher). So do `model` and `effort` of a tier, within [`models`](#model-and-effort). `max_slots`, `root` and `inherit` are only in the file.
 
 ## What a harness has to provide
 
@@ -173,9 +203,33 @@ At its start the worker logs the names it holds back (`variables held back from 
 The store of the dispatcher can hold [settings of workers](configuration.md#settings-of-the-workers), for all workers and for one, which the dispatcher sends with its answers to `register`, `pull` and `heartbeat`. The worker applies them while it runs, without a restart.
 
 - **One place.** A key the dispatcher sends a value for does not count in `worker.yaml`; the log names those (`keys of worker.yaml do not count`). A key it sends no value for has that of the file, also after the value was removed. A dispatcher that sends no settings changes nothing.
-- **From the next session on.** A session keeps what was in force at its start: its paths, its time limit and its grace. New `shares` and `lend` hold for the next pull. With more `slots` the worker pulls more; with fewer the running sessions end and no new one starts until there is room. `grace` is that of each running session when the worker [stops](#stop).
+- **From the next session on.** A session keeps what was in force at its start: its paths, its time limit, its grace and its model and effort. New `shares` and `lend` hold for the next pull. With more `slots` the worker pulls more; with fewer the running sessions end and no new one starts until there is room. `grace` is that of each running session when the worker [stops](#stop).
 - **The worker checks each value.** A value it cannot use is refused, the one before stays and the other keys still apply: `slots` above `max_slots`, `shares` whose sum is above the slots, a path without `root`, one that does not lie below `root` after symbolic links are resolved, or one that cannot be written to; for `repositories` this holds too for the folders of owners and the clones of the path that are already there. The log names it, and `refused_settings` of the [state](read.md#settings-of-the-workers) says why. A refused value is checked again with the next change or start. Shares that were in force stay as they are when `slots` get fewer than their sum: they never lead to more sessions than the slots.
 - **It registers again** after a change, with its slots, the applied revision, what it refused and its [kept worktrees](#kept-branches). Its leases stay. A registration that fails is tried again; sessions and pulls go on.
+
+### Model and effort
+
+The settings of the store may name a model and an effort per harness and tier ([`tiers`](configuration.md#settings-of-the-workers)). The worker takes them only for a harness whose entry has `models`:
+
+```yaml
+slots: 1
+repositories: ~/Source/{owner}/{repo}
+dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000
+harnesses:
+  - harness: claude
+    accounts: [personal]
+    models: [sonnet, opus]   # what the store may choose
+    tiers:
+      standard: {model: sonnet, effort: medium}
+```
+
+- A model must be in `models`, and an effort one the harness knows: `low`, `medium`, `high`, `xhigh` or `max` for `claude`.
+- A value is refused too when the `args` of the harness or of the tier already name `--model` or `--effort`, or when `worker.yaml` has no such harness or no `models` for it. The value before stays, and the reason is reported under the key `tiers`, at most 16 of them.
+- A tier the file does not name can be set.
+- A model the job names still wins over that of the tier.
+- The store cannot set the arguments or the command of a harness.
+
+At its registration the worker names, for each harness with `models`, those models, the tiers of its file and the efforts of the harness.
 
 ### Paths
 
@@ -227,7 +281,7 @@ Two workers on one machine need `repositories` folders of their own, also with p
 ## A job
 
 1. **Worktree.** The clone at `repositories` is made with `gh repo clone` when missing, then fetched. The worktree is `<clone>/<worktree_dir>/partition-<job>-<lease>`: detached at `ref` when it is a commit; on the branch `ref` when `origin` has it; else on a new branch `ref` from `origin/<base>`. The local branch is reset to that state; commits on it that no remote has get a [kept branch](#kept-branches) first. The job fails when a session that still runs, or a worktree partition did not make, has the branch.
-2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the [variables it inherits](#environment-of-a-session) from the environment of the worker, and `PARTITION_RESULT`, `PARTITION_TIER`, `AGENT_EVENTS_DIR` and `PARTITION_SESSION_MARK` ([what that opens](security.md#session)). An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` in force then. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
+2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the [variables it inherits](#environment-of-a-session) from the environment of the worker, and `PARTITION_RESULT`, `PARTITION_TIER`, `AGENT_EVENTS_DIR` and `PARTITION_SESSION_MARK` ([what that opens](security.md#session)), and the [git variables](#what-a-session-runs-of-the-clone) under which git runs nothing the clone names. An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` in force then. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
 3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. To a result that succeeded in the shape `commits` or `pull_request` the worker adds the [files that conflicted](protocol.md#files-that-conflicted) in the merges of the session, which it asks git (2.38 or newer; an older one names none). With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
 4. **Cleanup.** What the session [left behind](#what-a-session-leaves-behind) is removed: its processes when it ends, its containers after the result. Then the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository, at the paths in force then.
 
@@ -276,7 +330,30 @@ Most of this holds by a fixed option or variable, also while a session of the sa
 
 At the end of each job the worker logs once, with the job and the lease, the names of the hooks and keys of these kinds that changed in the clone since its start, never a value (`the clone changed during the job`). Nothing is removed or reset.
 
-**A later session is not protected**: its own git commands run the hooks and settings of the clone ([what that opens](security.md#session)).
+### What a session runs of the clone
+
+**Hooks of a repository do not run in a session.** A session starts with the settings above in its environment (`GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>`, `GIT_ALLOW_PROTOCOL`, `GIT_SSH_COMMAND` and the like), so that its git runs no hook of the clone and no program the config of the clone names, whether an earlier session or you put it there, apart from what is not held back below. Your own hooks, helpers, filters and ssh command stay, and a session commits, fetches and pushes with your logins as before. **A session can still switch them on for itself**, as with `git -c core.hooksPath=…` or by unsetting the variables: this protects a session from what others left, it does not confine it. The settings count for every repository the session runs git in, also one it makes itself.
+
+Beside what the table names, a session also gets yours, else a harmless value, for these keys of the clone:
+
+| What the clone names | Without one of yours |
+| :-- | :-- |
+| `alias.<name>` | an alias that fails |
+| `diff.external`, `diff.<name>.command` | a plain `git diff` |
+| `diff.<name>.textconv`, `core.pager`, `interactive.diffFilter`, `lfs.extension.<name>.clean`, `.smudge` | the text as it is |
+| `pager.<command>`, `core.editor`, `sequence.editor`, `difftool`, `mergetool`, `browser` and `man` commands and paths, `tar.<format>.command`, `instaweb.httpd`, `imap.tunnel`, `sendemail.*cmd`, `sendemail.smtpServer` with an absolute path (also of an identity), `lfs.customtransfer.<name>.path` | a program that fails |
+| `gpg.program`, `gpg.<format>.program`, `gpg.ssh.defaultKeyCommand` | `gpg`, `gpgsm`, `ssh-keygen`, a program that fails |
+| `trailer.<name>.command`, `.cmd` | an empty trailer |
+| `submodule.<name>.update` with a command | `checkout` |
+
+- Git takes the first `uploadpack` and `receivepack` of a remote. So the session's `GIT_CONFIG_SYSTEM` is a file of the worker that names yours, else the programs of git, for `origin` and every remote the clone names one for, and then includes your system config. Git says `more than one uploadpack given, using the first` where the clone names one.
+- A push into a repository on this machine, such as `git push .`, drops the settings of the environment for the side that receives it. So that file also holds your `core.hooksPath`, else none, and no hook in the hooks directory of the receiving repository runs.
+- A file the config of the clone includes counts also while its condition does not hold, such as `onbranch:`.
+- `gc.recentObjectsHook` cannot be taken back: with it in the clone no session starts, and the job fails until you remove it.
+- Not held back: a program the config names that another session writes there while this one runs (the hooks directory and `core.hooksPath` hold also then). Also not held back: **in a push into a repository on this machine, every program the config of the receiving repository names can run**, whether an earlier session or you put it there. That config counts there without the settings of the environment and goes over the file of the worker. So a hook of its `core.hooksPath` or of its `hook.<name>.command` runs, so does its `core.alternateRefsCommand`, and, with `receive.denyCurrentBranch=updateInstead` and a push to the branch checked out there, its `core.fsmonitor` and filters. This holds for `git push .` and for a push to a remote whose URL is the clone or another local path, the clone included when an earlier session set it there.
+- When the clone has hooks that are switched off, the worker logs their names once per job, never their content (`hooks of the clone are switched off for the session`).
+
+**`git lfs` in the clone.** The hooks `git lfs` installs into a clone do not run, so a push of a session would send no LFS objects, and filters set with `git lfs install --local` are not applied. Set both up for yourself: the filters with `git lfs install`, and a hook directory of yours that holds a `pre-push` with `exec git lfs pre-push "$@"`, executable, named by its absolute path in `git config --global core.hooksPath`. That directory then stands for the hooks of all your repositories.
 
 ## Kept branches
 

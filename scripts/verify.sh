@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# The gate of this repository (.agents/config.json): the web app, the site, format, vet, tests
-# with the race detector, which needs cgo and a C compiler.
+# The gate of this repository (.agents/config.json): the web app, the site, format, vet, the
+# linter, tests with the race detector, which needs cgo and a C compiler. With everything
+# selected it also runs govulncheck (tools/go.mod), which needs the network for its
+# vulnerability database.
 # With Docker the tests get a throwaway Postgres (deploy/compose.test.yaml).
 # Usage: verify.sh                      everything, with PARTITION_TEST_FULL=1
 #        verify.sh --changed [<base>]   what the difference to <base> reaches,
@@ -11,37 +13,66 @@
 #                                       change only reaches through the embedded app
 #                                       or a started binary is left to the checks of
 #                                       the pull request; CI does not use it
+#        verify.sh --changed --pull [<base>]
+#                                       the selection of a pull request into
+#                                       release/next: the packages that build images
+#                                       and start containers are left to the run after
+#                                       the merge, unless the change is about them
 #        verify.sh --part <part> [...]  one part of any of these: dispatcher
 #                                       (internal/dispatcher), flow (internal/flow),
 #                                       cmd (cmd/partition), containers (deploy and
 #                                       scripts) or rest (every other package, the web
-#                                       app, the site, format and vet). The parts
+#                                       app, the site, format, vet, lint and
+#                                       govulncheck). The parts
 #                                       together run what the gate without one runs;
 #                                       CI runs each on a runner of its own.
+#        verify.sh --parts <file> --changed [--pull] [<base>]
+#                                       runs nothing: writes the selection to <file> and
+#                                       prints the parts that have something to run
+#        verify.sh [--part <part>] --plan <file>
+#                                       what the selection in <file> names, so that the
+#                                       parts of one run in CI share one selection
+# One run at a time on a machine: after the selection, and before the first
+# install, lint, build or test, a run waits for the turn of the gate (scripts/turn),
+# says for whom and then goes on by itself. PARTITION_GATE_TURN_FILE names another
+# file of the turn, for tests.
 # The selection is scripts/select with the rules of scripts/changed-paths.json.
 # PARTITION_GATE_SELECTOR is a folder that holds other ones in place of scripts/:
 # CI passes those of the base commit.
 set -euo pipefail
 
+parts=(dispatcher flow cmd containers rest)
 usage() {
-	echo "usage: verify.sh [--part dispatcher|flow|cmd|containers|rest] [--changed [--local] [<base>]]" >&2
+	echo "usage: verify.sh [--part $(IFS='|' && echo "${parts[*]}")] [--changed [--local | --pull] [<base>] | --plan <file>]" >&2
+	echo "       verify.sh --parts <file> --changed [--pull] [<base>]" >&2
 	exit 2
 }
-changed=0 base='' local_only=() part=''
+changed=0 base='' narrower=() part='' parts_to='' plan_from=''
+# For those who wait for the turn of this run.
+arguments=$*
 if [[ "${1:-}" == --part ]]; then
-	part=${2:-}
 	# A name that is not known would run nothing and pass.
-	case $part in
-	dispatcher | flow | cmd | containers | rest) ;;
-	*) usage ;;
-	esac
+	for known in "${parts[@]}"; do
+		if [[ "${2:-}" == "$known" ]]; then part=$known; fi
+	done
+	[[ -n "$part" ]] || usage
+	shift 2
+elif [[ "${1:-}" == --parts ]]; then
+	[[ -n "${2:-}" && "${3:-}" == --changed && "${4:-}" != --local ]] || usage
+	parts_to=$2
+	[[ "$parts_to" == /* ]] || parts_to=$PWD/$parts_to
 	shift 2
 fi
-if [[ $# -gt 0 ]]; then
+if [[ "${1:-}" == --plan ]]; then
+	[[ $# -eq 2 && -n "$2" ]] || usage
+	plan_from=$2
+	[[ "$plan_from" == /* ]] || plan_from=$PWD/$plan_from
+	changed=1
+elif [[ $# -gt 0 ]]; then
 	[[ "$1" == --changed ]] || usage
 	shift
-	if [[ "${1:-}" == --local ]]; then
-		local_only=(--local)
+	if [[ "${1:-}" == --local || "${1:-}" == --pull ]]; then
+		narrower=("$1")
 		shift
 	fi
 	[[ $# -le 1 && "${1:-}" != --* ]] || usage
@@ -49,23 +80,39 @@ if [[ $# -gt 0 ]]; then
 fi
 cd "$(dirname "$0")/.."
 
-all=1 web=all site=1 packages=(./...) only=()
+everything() {
+	all=1 web=all site=1 packages=(./...) only=()
+}
+everything
 if ((changed)); then
-	selector=${PARTITION_GATE_SELECTOR:-scripts}
-	# Anything but a clear "all=0" means everything.
-	if plan=$(go run "$selector/select/main.go" --rules "$selector/changed-paths.json" --base "$base" ${local_only[@]+"${local_only[@]}"}) &&
-		[[ $'\n'"$plan"$'\n' == *$'\nall=0\n'* ]]; then
-		all=0 web=none packages=() only=()
-		while IFS='=' read -r key value; do
-			case $key in
-			web) web=$value ;;
-			site) site=$value ;;
-			package) packages+=("$value") ;;
-			only) only+=("$value") ;;
+	if [[ -n "$plan_from" ]]; then
+		plan=$(<"$plan_from")
+	else
+		selector=${PARTITION_GATE_SELECTOR:-scripts}
+		plan=$(go run "$selector/select/main.go" --rules "$selector/changed-paths.json" --base "$base" ${narrower[@]+"${narrower[@]}"}) || plan=''
+	fi
+	# Anything but a clear "all=0", and a line that is not known, mean everything.
+	if [[ $'\n'"$plan"$'\n' == *$'\nall=0\n'* ]]; then
+		all=0 web=none packages=() only=() unknown=''
+		while IFS= read -r line; do
+			value=${line#*=}
+			case $line in
+			all=0) ;;
+			web=all | web=build | web=none) web=$value ;;
+			site=0 | site=1) site=$value ;;
+			package=?*) packages+=("$value") ;;
+			only=?*=?*) only+=("$value") ;;
+			*) unknown=$line ;;
 			esac
 		done <<<"$plan"
-	else
-		echo "verify: everything runs"
+		if [[ -n "$unknown" ]]; then
+			echo "verify: the selection says \"$unknown\", which is not known" >&2
+			everything
+		fi
+	fi
+	if ((all)); then
+		plan=all=1
+		echo "verify: everything runs" >&2
 	fi
 fi
 if ((all)); then
@@ -88,6 +135,34 @@ in_part() {
 	[[ -z "$part" || "$(part_of "$1")" == "$part" ]]
 }
 
+# What the selection tests, by import path; a package it does not find ends the gate here.
+names=''
+if [[ -n "$part$parts_to" && $all -eq 0 && ${#packages[@]} -gt 0 ]]; then
+	names=$(go list "${packages[@]}")
+fi
+# has_work says whether a part has something to run. rest always has: format, vet and the linter.
+has_work() {
+	local package entry
+	if ((all)) || [[ "$1" == rest ]]; then return 0; fi
+	while IFS= read -r package; do
+		if [[ -n "$package" && "$(part_of "$package")" == "$1" ]]; then return 0; fi
+	done <<<"$names"
+	for entry in ${only[@]+"${only[@]}"}; do
+		if [[ "$(part_of "${entry%%=*}")" == "$1" ]]; then return 0; fi
+	done
+	return 1
+}
+
+if [[ -n "$parts_to" ]]; then
+	printf '%s\n' "$plan" >"$parts_to"
+	reached=()
+	for name in "${parts[@]}"; do
+		if has_work "$name"; then reached+=("$name"); fi
+	done
+	echo "${reached[*]}"
+	exit 0
+fi
+
 # Of the tests of which only some run, those of the part stay.
 if [[ -n "$part" ]]; then
 	entries=(${only[@]+"${only[@]}"})
@@ -97,23 +172,25 @@ if [[ -n "$part" ]]; then
 	done
 fi
 
-# The site, the lint and tests of the web app, format and vet belong to rest. The
-# other parts build the app for their tests, and end here when they have none.
+# The site, the lint and tests of the web app, format, vet and the Go linter belong
+# to rest. The other parts build the app for their tests, and end here when they have none.
 if [[ -n "$part" && "$part" != rest ]]; then
 	site=0
 	[[ "$web" != all ]] || web=build
-	found=${#only[@]}
-	if [[ ${#packages[@]} -gt 0 ]]; then
-		names=$(go list "${packages[@]}")
-		while IFS= read -r package; do
-			if [[ -n "$package" ]] && in_part "$package"; then found=$((found + 1)); fi
-		done <<<"$names"
-	fi
-	if ((found == 0)); then
+	if ! has_work "$part"; then
 		echo "verify: the part $part has nothing to run for this change"
 		exit 0
 	fi
 fi
+
+# The turn is a lock on a file this script keeps open until it ends, and so does
+# what it starts. It is not that of the heavy tests of deploy, which this run may
+# start.
+turn=${PARTITION_GATE_TURN_FILE:-/tmp/partition-gate.lock}
+# For every user of the machine. Another one may make it at the same moment.
+[[ -e "$turn" ]] || (umask 000 && : >>"$turn") 2>/dev/null || true
+exec 8<"$turn"
+go run ./scripts/turn -gate "$turn" "verify.sh${arguments:+ $arguments}, process $$ in $PWD" <&8
 
 # The web app first: the Go tests then run with the app embedded.
 if [[ "$web" != none ]]; then
@@ -147,6 +224,28 @@ if [[ -z "$part" || "$part" == rest ]]; then
 		exit 1
 	fi
 	go vet ./...
+	# What vet does not report, with a baseline that only shrinks (docs/gate.md).
+	go run ./scripts/lint
+	# A known vulnerability the code reaches stops a release. Only with everything selected,
+	# as one can appear without any change. -show verbose also prints those the code does
+	# not reach; they do not fail it. It ends with 3 for a reached one.
+	if ((all)); then
+		status=0
+		report=$(go tool -modfile=tools/go.mod govulncheck -show verbose ./... 2>&1) || status=$?
+		printf '%s\n' "$report"
+		if ((status == 3)); then
+			echo "verify: govulncheck: the code reaches a known vulnerability (above)" >&2
+			exit 1
+		elif ((status != 0)); then
+			case $report in
+			*'fetching vulnerabilities'* | *'creating client'*)
+				echo "verify: govulncheck could not load its vulnerability database, so the module is not checked" >&2
+				;;
+			*) echo "verify: govulncheck failed with status $status, so the module is not checked" >&2 ;;
+			esac
+			exit 1
+		fi
+	fi
 fi
 
 listed=''

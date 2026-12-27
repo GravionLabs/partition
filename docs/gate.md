@@ -7,24 +7,69 @@ For work on partition itself: the checks a change has to pass.
 The checks of this repository are one script, for a person, a session and CI ([who runs it](#who-runs-it)):
 
 ```sh
-scripts/verify.sh --changed --local   # the gate of a session, and before a commit: what your change touches
+scripts/verify.sh --changed --local   # on a machine: what your change touches
 scripts/verify.sh --changed           # everything your change reaches, as CI runs it
 scripts/verify.sh                     # everything, with PARTITION_TEST_FULL=1
 ```
 
-All of them run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and each [part](#the-parts) of the gate in CI 45.
+When everything runs, by `scripts/verify.sh` or because `--changed` selects everything, the gate also runs [govulncheck](#known-vulnerabilities).
+
+One run of the script goes on at a time on a machine; a second one [waits for its turn](#one-gate-at-a-time). Without Node.js the script skips the web app and the site, and without Docker the database tests; it says so.
+
+All of them run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [the turn of its heavy tests](#heavy-tests-take-turns), 60, and each [part](#the-parts) of the gate in CI 45.
 
 The packages whose tests start or stop containers, `deploy` and `scripts`, run after all others and one after the other, with and without `--changed`: on Linux each container changes the networks of the machine, and Chrome then gives up every request that is open (`ERR_NETWORK_CHANGED`), which fails a browser test. A test of `scripts/select` fails when a test file names Docker, or runs a script that does, and `verify.sh` does not run its package apart; a file that only names it is listed there with its reason. This holds within one run of the gate, and CI runs the two packages as a [part](#the-parts) of their own, on a machine where no other test runs. Containers of another run or program on the same machine still change its networks.
+
+### The linter
+
+[golangci-lint](https://golangci-lint.run) finds what `go vet` does not report, such as unchecked errors and unused code. It is a tool of Go in a module of its own, [`tools/go.mod`](../tools/go.mod), so every machine with Go has the same version without an installation by hand, and the module of the binary gets no dependency by it. The first run builds it, which takes a while; Renovate keeps the version current. [`.golangci.yml`](../.golangci.yml) names what it checks: its standard linters. Two things are left out, as nearly every change here has them and they say little: an unchecked `fmt.Fprint`, `Fprintf` or `Fprintln`, and shadowed variables, which `govet` reports only when it is told to.
+
+```sh
+go run ./scripts/lint           # alone, the whole module
+go run ./scripts/lint --prune   # also remove the lines of fixed findings from the baseline
+```
+
+[`scripts/lint-baseline.txt`](../scripts/lint-baseline.txt) lists the findings there were when the gate took the linter in, one line each with linter, file and message, without line numbers. The gate fails on a finding that the list does not name, and on a line whose finding is gone, so the list only shrinks: fix a new finding, and remove the line of a fixed one. `--prune` never adds a line. A file that is renamed takes its lines along by hand, and a new version of the linter or of Go that finds more needs those findings fixed, or listed, in the same pull request.
+
+### Known vulnerabilities
+
+A known vulnerability the code reaches stops a release: when everything runs, the gate checks the module of the binary with [govulncheck](https://go.dev/doc/security/vuln/), the standard library of the Go that builds it included.
+
+```sh
+go tool -modfile=tools/go.mod govulncheck -show verbose ./...
+```
+
+Its version is fixed in `tools/go.mod`, a module of its own, so the module of the binary gets no dependency by it; Go downloads and builds it, and Renovate keeps it current.
+
+| govulncheck finds | The gate |
+| :--- | :--- |
+| a vulnerability the code reaches | fails |
+| one in a package or module the code does not reach | goes on, and prints it |
+| that it cannot load its database (`https://vuln.go.dev`) | fails, and says so |
+
+A new vulnerability fails the gate without any change of the repository. Raise the dependency it names, or for the standard library the `go` line of `go.mod`, from which CI and a release take their Go.
 
 ### Who runs it
 
 | Who | What it runs |
 | :--- | :--- |
-| a person, before a commit | `scripts/verify.sh --changed --local` |
-| an `implement` or `fix` session | the tests of what it changes and the quick checks of the changed files; a fix for a failed check also that test or step. Not the gate, unless the issue is about the gate or these tests ([flow.md](flow.md#the-default-flow)) |
+| a person who wants to know before the push | `scripts/verify.sh --changed --local` |
+| a session of a coding agent: `implement`, `fix`, or one a person leads | the tests of what it changes and the quick checks of the changed files; a fix for a failed check also that test or step. Not the gate, unless the change is about the gate or these tests, or the person asks for it; then once, and never two at the same time ([flow.md](flow.md#the-default-flow)) |
 | the checks of a pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below |
 
 The checks of the pull request are the one run of the gate for a change that a session delivers, beside its review, and nothing is merged before they are green.
+
+### One gate at a time
+
+Gates beside each other load a machine so much that tests with a time limit fail, so on one machine only one run of `scripts/verify.sh` goes on at a time, with any arguments, `--part` included, whatever session, clone or worktree started it. A run takes its turn after the selection and before the first install, lint, build or test. A [part](#the-parts) with nothing to run ends without one; any other run waits, as `go vet`, `gofmt` and the linter always run.
+
+A run that waits says so at once and again every five minutes, with the process that has the turn, its arguments, directory and since when:
+
+```text
+waiting for the turn of the gate (/tmp/partition-gate.lock), held by verify.sh --changed --local, process 4711 in /home/me/partition, since 2026-12-27T10:00:00Z
+```
+
+It starts by itself when that run has ended, and has no time limit of its own; a command that has one, such as that of a coding agent, may end it while it waits. The turn is a lock of the kernel on `/tmp/partition-gate.lock`, which the script and everything it starts keep open: it is free when all of them have ended, also after a kill, and the file stays and need not be removed. It is another file than that of the [heavy tests of `deploy`](#heavy-tests-take-turns), so a gate that runs them does not wait for itself. `PARTITION_GATE_TURN_FILE` names another file, for tests. Go tests started without the script take no turn. Each job of CI has a machine of its own, so nothing waits there.
 
 ### Heavy tests take turns
 
@@ -34,9 +79,9 @@ The heavy tests of `deploy` start containers and a browser and load a machine fo
 - the image test, `TestTheImageRunsTheDispatcherWithCompose`,
 - [`scripts/screenshots.sh`](running.md#pictures-of-the-web-app), also when a person runs it.
 
-The others wait and say for whom: the test or script, its process and its directory. A test gives up with that name before the time limit of `go test` would end it (15 minutes before for the demo test, 5 for the image test, at most half of what is left); the script waits until it is its turn. All other tests run beside them. The turn is a lock of the kernel on `/tmp/partition-deploy.lock`, so it is free again when its holder ends or dies; the file stays and need not be removed.
+The others wait and say for whom: the test or script, its process and its directory. A test gives up with that name before the time limit of `go test` would end it (15 minutes before for the demo test, 5 for the image test, at most half of what is left); the script waits until it is its turn. All other tests run beside them, as this turn is not [that of the gate](#one-gate-at-a-time); the message names the one that is waited for. The turn is a lock of the kernel on `/tmp/partition-deploy.lock`, so it is free again when its holder ends or dies; the file stays and need not be removed.
 
-`--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet` and `gofmt` always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
+`--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet`, `gofmt` and [the linter](#the-linter) always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs: for a path no rule knows, a missing base, and every path under `everything` in that file.
 
 The gate of a session is `--changed --local`, as [`.agents/config.json`](../.agents/config.json) names it. It takes the same difference and leaves what a change only reaches indirectly to the checks of the pull request:
 
@@ -46,13 +91,13 @@ The gate of a session is `--changed --local`, as [`.agents/config.json`](../.age
 | is `deploy` or `scripts`, reached only because its tests start the binary | does not run; it runs when a file of its own, one a rule names for it, or a package it imports changed |
 | is reached only by `*.spec.ts` files or `web/src/testing/` | does not run; lint and tests of `web/` run, and the Go tests a rule names for these files |
 
-A changed Go file still tests its package and every package that depends on it, and in doubt everything runs. The output names what is left to the checks and why. A test of `scripts/select` fails when a test uses the app or a browser and `apps` does not name it. CI does not use `--local`, so nothing is merged without the full selection; what only it finds shows as a red check on the pull request. To go back, name `scripts/verify.sh --changed` as the gate.
+A changed Go file still tests its package and every package that depends on it, and in doubt everything runs. The output names what is left to the checks and why. A test of `scripts/select` fails when a test uses the app or a browser and `apps` does not name it. CI does not use `--local`; what only its selection finds shows as a red check on the pull request, or, for the [containers](#the-containers-of-a-pull-request), on the base after the merge. To go back, name `scripts/verify.sh --changed` as the gate.
 
-In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a pull request into `main`, for a [release](releases.md#releases) and for a [candidate](releases.md#a-release-candidate).
+In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a push to the branch of a merge train (`partition/train/**`), for a pull request into `main`, for a [release](releases.md#releases) and for a [candidate](releases.md#a-release-candidate).
 
 ### The parts
 
-CI runs the gate in parts, one job each, beside each other on runners of their own, so that the checks take as long as the longest part:
+CI runs the gate in parts, one job each, beside each other on runners of their own, so that the checks take as long as the longest part. Only the parts a change reaches get a runner:
 
 | Part | Runs |
 | :--- | :--- |
@@ -60,9 +105,11 @@ CI runs the gate in parts, one job each, beside each other on runners of their o
 | `flow` | the tests of `internal/flow` |
 | `cmd` | the tests of `cmd/partition` |
 | `containers` | the tests of `deploy` and `scripts`, the packages that start containers |
-| `rest` | the tests of every other package, a new one among them; lint and tests of `web/`; the site; `gofmt` and `go vet` of the whole repository |
+| `rest` | the tests of every other package, a new one among them; lint and tests of `web/`; the site; `gofmt`, `go vet` and [the linter](#the-linter) of the whole repository; [govulncheck](#known-vulnerabilities) when everything runs |
 
-A part runs what of this the selection reaches, and passes when that is nothing. The selection is the same in every part and still that of the base commit; `verify.sh` of the change takes the part out of it. A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums the parts up: it always runs and is green only when every part ended green. A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
+The job `select` runs before them. It makes the selection once, with the selection and rules of the base commit; `verify.sh` of the change says which parts have something of it to run. These parts start, and each runs what the selection names for it. `rest` always starts, as format, vet and the linter always run: a pull request that changes only an ADR starts `rest` and no other part. In doubt every part starts and runs everything: when the base has no selection, when it fails or answers something unknown, and whenever [everything runs](#who-runs-it) without a selection.
+
+A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums them up: it always runs and is green only when the job `select` and every part it started ended green, so a `select` that fails or is canceled makes it red. A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
 
 One part runs on a machine with `--part`, before the other arguments:
 
@@ -71,7 +118,22 @@ scripts/verify.sh --part flow              # everything of the part flow
 scripts/verify.sh --part rest --changed    # what your change reaches of the part rest
 ```
 
-Without `--part` the gate runs everything it selects on one machine, as before. A test of `scripts/select` holds that the parts of `ci.yml` together run what the gate without one runs, each package in exactly one of them.
+`scripts/verify.sh --parts <file> --changed` runs nothing: it prints the parts your change starts and writes the selection to `<file>`, which `--part <part> --plan <file>` then runs.
+
+Without `--part` the gate runs everything it selects on one machine, as before. A test of `scripts/select` holds that the parts of `ci.yml` together run what the gate without one runs, each package in exactly one of them, and others that the parts a change starts run what the gate without parts runs for it.
+
+### The containers of a pull request
+
+The part `containers` builds images and starts containers, about 10 minutes on a runner, and nearly every change reaches it, as its tests run the binary. A pull request into `release/next` therefore starts it only when it changes what the containers are made of (`--pull`):
+
+- a file of `deploy/`, a Go file of the folder `scripts/` itself, the `Dockerfile` or a script their tests run,
+- a migration, or the files with the flags and the start of `dispatch` and `worker`.
+
+A changed route of the web app starts it for the one test that looks for its picture. The list is in [`scripts/changed-paths.json`](../scripts/changed-paths.json), each entry with its reason: `after_merge` names the two packages with what they need, `rules` the files their tests read. A package they only import, or a change of the web app, is no reason.
+
+The rest is tested after the merge: the push to `release/next` selects without `--pull`, and the output of its job `select` names what was left out of the pull request. A push to `partition/train/**`, a pull request into `main`, a candidate and a release run everything, so nothing is released without the containers. A fault that only a container shows makes the base red, not the pull request.
+
+**To run them on a pull request**, set the label `build:containers`. The workflow [`containers.yml`](../.github/workflows/containers.yml) then runs the whole part once, for the head the pull request has at that moment. A later push does not repeat it; to run it again, remove the label and set it again. Its check `requested-containers` is not required, but one that fails is a failed check of the head like any other. Another label starts no job, cancels nothing and does not touch the check `verify`; GitHub only shows a skipped run of the workflow.
 
 ### What stopped test runs left behind
 

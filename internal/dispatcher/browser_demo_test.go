@@ -49,6 +49,9 @@ type demoPage struct {
 
 const itemReady = `document.querySelectorAll('app-item [data-entry]').length > 3`
 
+const dashboardReady = `document.querySelector('app-dashboard-page canvas') !== null && document.querySelector('app-dashboard-page table') !== null
+	&& document.querySelectorAll('app-dashboard-page app-figure-section hx-stat-card').length > 12`
+
 // demoPages are every route of the app, and the views of one that a person
 // opens by its address.
 var demoPages = []demoPage{
@@ -71,7 +74,14 @@ var demoPages = []demoPage{
 	// The properties of a step and of a transition, in the panel.
 	{"flowPage", "/flows/default?step=review", `document.querySelector('app-flow-page [data-part="step"] [data-part="out"] a') !== null`, false},
 	{"flowPage", "/flows/default?from=*&to=handover", `document.querySelector('app-flow-page [data-part="transition"]') !== null`, false},
-	{"dashboard", "/dashboard", `document.querySelector('app-dashboard-page canvas') !== null && document.querySelector('app-dashboard-page table') !== null`, false},
+	{"flowPage", "/flows/default?from=new&to=implement", `document.querySelector('app-flow-page [data-part="transition"]') !== null
+		&& document.querySelector('app-flow-page .hx-flow-connection[aria-current="true"]') !== null`, false},
+	// With the switch Details off and on; the browser keeps the choice.
+	{"dashboard", "/dashboard", dashboardReady + ` && (!document.querySelector('app-dashboard-page input[name="details"]').checked ||
+		(document.querySelector('app-dashboard-page input[name="details"]').click(), false))`, false},
+	{"dashboard", "/dashboard", dashboardReady + ` && (document.querySelector('app-dashboard-page input[name="details"]').checked ||
+		(document.querySelector('app-dashboard-page input[name="details"]').click(), false))
+		&& document.querySelector('app-dashboard-page app-figure-section .counts') !== null`, false},
 	{"settingsPages", "/settings", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/repositories", `document.querySelector('app-repository-table [data-repo]') !== null`, false},
 	{"settingsPages", "/settings/labels", `document.querySelector('app-settings-page app-label-form, app-settings-page hx-settings-view') !== null`, false},
@@ -247,6 +257,87 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 	}
 }
 
+// Pause stands in the top bar of every page, left of the theme button, takes no
+// line above the header of a page, and at 400 px has its icon alone.
+func TestPauseIsAButtonOfTheTopBar(t *testing.T) {
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	const button = `document.querySelector('hx-topbar button.pause-action')`
+	for _, width := range []int{1280, 400} {
+		b.viewport(width)
+		for _, theme := range []string{"light", "dark"} {
+			b.media(theme, "reduce")
+			for _, p := range demoPages {
+				if p.path != "/" && p.path != "/dashboard" {
+					continue
+				}
+				path := b.open(p, theme)
+				at := fmt.Sprintf("%s at %d px, %s", path, width, theme)
+				b.Until(at+": the button", button+` !== null`, 5*time.Second)
+				b.Screenshot(fmt.Sprintf("pause-%s-%d-%s.png", map[string]string{"/": "room", "/dashboard": "dashboard"}[p.path], width, theme))
+				b.Expect(at+": left of the theme button", button+`.getBoundingClientRect().right
+					<= document.querySelector('hx-topbar hx-dark-mode-action').getBoundingClientRect().left`)
+				// The demo holds a pause of one repository or none: only the
+				// banners and the answer may take room.
+				b.Expect(at+": no line of its own", `document.querySelector('app-pause hx-message') !== null
+					|| document.querySelector('app-pause').getBoundingClientRect().height === 0`)
+				b.Expect(at+": one line, nothing sideways", `(() => {
+					const bar = document.querySelector('.layout-topbar');
+					const box = bar.getBoundingClientRect();
+					return document.documentElement.scrollWidth <= window.innerWidth && bar.scrollWidth <= bar.clientWidth
+						&& [...bar.querySelectorAll('button')].every((c) => {
+							const r = c.getBoundingClientRect();
+							// A button that is not shown, such as that of the menu when
+							// wide, has no size.
+							return r.width === 0 || r.top >= box.top && r.bottom <= box.bottom && r.right <= box.right;
+						});
+				})()`)
+				if width > 400 {
+					b.Expect(at+": the word", button+`.textContent.trim() === 'Pause'`)
+					continue
+				}
+				b.Expect(at+": the icon alone, with a name", button+`.textContent.trim() === ''
+					&& `+button+`.querySelector('i.pi-pause') !== null
+					&& `+button+`.getAttribute('aria-label') === 'Pause'`)
+				b.Eval(button + `.focus()`)
+				b.Until(at+": the tooltip", `document.querySelector('.hx-tooltip-overlay')?.textContent.trim() === 'Pause'`, 5*time.Second)
+				b.Eval(button + `.blur()`)
+			}
+		}
+	}
+}
+
+// The help button of a figure opens with Enter and with Space, as the keys of a
+// browser press it, and Escape gives it the focus back.
+func TestTheHelpOfAFigureOpensByKeyboard(t *testing.T) {
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	for _, p := range demoPages {
+		if p.path != "/" && p.path != "/dashboard" {
+			continue
+		}
+		path := b.open(p, "light")
+		for _, press := range []struct {
+			key, code, text string
+			virtual         int
+		}{{"Enter", "Enter", "\r", 13}, {" ", "Space", " ", 32}} {
+			b.Eval(`document.querySelector('button[aria-label="About lead time"]').focus()`)
+			for _, kind := range []string{"keyDown", "keyUp"} {
+				b.Call("Input.dispatchKeyEvent", map[string]any{
+					"type": kind, "key": press.key, "code": press.code, "text": press.text, "windowsVirtualKeyCode": press.virtual,
+				})
+			}
+			b.Until(path+": the popover opens with "+press.code, `document.querySelector('.hx-popover p') !== null`, 5*time.Second)
+			b.Press("Escape", 27)
+			// The panel is gone before the app has drawn that it is closed: a key in between would
+			// be faster than a person.
+			b.Until(path+": Escape gives the focus back", `document.querySelector('.hx-popover') === null
+				&& document.activeElement.getAttribute('aria-label') === 'About lead time'
+				&& document.activeElement.getAttribute('aria-expanded') === 'false'`, 5*time.Second)
+		}
+	}
+}
+
 // A linked figure in a table of the dashboard is told from a plain one by more
 // than its color.
 func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {
@@ -329,6 +420,82 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 	}
 }
 
+// A line of the graph is chosen with the pointer, and a click on the background
+// closes what it opened. A drag from the background moves the view and chooses
+// nothing.
+func TestALineOfAFlowIsChosenWithThePointer(t *testing.T) {
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	b.open(demoPage{path: "/flows/default", ready: `document.querySelector('app-flow-page hx-flow .hx-flow-connection') !== null
+		&& document.querySelector('app-flow-panel [data-part="steps"] li') !== null`}, "light")
+	mouse := func(kind string, x, y float64, buttons int) {
+		b.Call("Input.dispatchMouseEvent", map[string]any{
+			"type": kind, "x": x, "y": y, "button": "left", "buttons": buttons, "clickCount": 1,
+		})
+	}
+	// point is where a script finds something in the window.
+	point := func(script string) (float64, float64) {
+		t.Helper()
+		got, err := b.Evaluate(script)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var x, y float64
+		if text, _ := got.(string); text == "" {
+			t.Fatalf("no point: %v", got)
+		} else if _, err := fmt.Sscan(text, &x, &y); err != nil {
+			t.Fatal(err)
+		}
+		return x, y
+	}
+	// The middle of the line, along it: its box may be empty there.
+	line := `(() => {
+		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label^="new to implement,"] .f-connection-path');
+		const at = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
+		return at.x + ' ' + at.y;
+	})()`
+	// A corner of the graph that holds neither a step nor a line.
+	background := `(() => {
+		const box = document.querySelector('app-flow-page .hx-flow-viewport').getBoundingClientRect();
+		return (box.left + 8) + ' ' + (box.bottom - 8);
+	})()`
+	click := func(x, y float64) {
+		mouse("mousePressed", x, y, 1)
+		mouse("mouseReleased", x, y, 0)
+	}
+
+	// The connection is in the page before its path is drawn, and the graph is
+	// fitted after that: wait until the line has a length and keeps its place.
+	b.Until("the line drawn and at rest", `(() => {
+		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label^="new to implement,"] .f-connection-path');
+		if (!path || !(path.getTotalLength() > 0)) return false;
+		const at = `+line+`;
+		if (window.lineAt !== at) {
+			window.lineAt = at;
+			window.lineSince = performance.now();
+		}
+		return performance.now() - window.lineSince >= 500;
+	})()`, 30*time.Second)
+
+	click(point(line))
+	b.Until("the transition of the line", `location.search === '?from=new&to=implement'
+		&& document.querySelector('app-flow-page [data-part="transition"]') !== null
+		&& document.querySelector('app-flow-page .hx-flow-connection[aria-current="true"]') !== null`, 5*time.Second)
+
+	x, y := point(background)
+	mouse("mousePressed", x, y, 1)
+	mouse("mouseMoved", x+60, y-30, 1)
+	mouse("mouseReleased", x+60, y-30, 0)
+	// A click that follows the drag closes: had the drag chosen, the lists
+	// would be there before it.
+	b.Expect("the drag chose nothing", `location.search === '?from=new&to=implement'`)
+
+	click(point(background))
+	b.Until("the lists", `location.search === ''
+		&& document.querySelector('app-flow-panel [data-part="steps"]') !== null
+		&& document.querySelector('app-flow-page [aria-current="true"].hx-flow-connection') === null`, 5*time.Second)
+}
+
 // keyboard records, in the page, what the focus reaches and whether it shows.
 // A control is what a pointer can use: links, buttons, fields, what has such a
 // role, and whatever has the pointer as its cursor.
@@ -392,6 +559,14 @@ const keyboard = `(() => {
 			put('background', under, s.backgroundColor);
 			if (s.textDecorationLine !== 'none') put('line', own, s.textDecorationColor);
 		}
+		// A line of a graph shows its focus in the stroke of a path; a faint one is not seen.
+		n.querySelectorAll('svg path').forEach((path, i) => {
+			const s = getComputedStyle(path);
+			const color = colors(s.stroke)[0];
+			if (color && parseFloat(s.strokeOpacity) === 1) {
+				found.set('stroke ' + i, { rgb: mix([...behind(n), color]), under: mix(behind(n)) });
+			}
+		});
 		return found;
 	};
 	// A focus is seen where something is painted in a color that contrasts with

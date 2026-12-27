@@ -1,5 +1,7 @@
 # The report
 
+[figures.md](figures.md) says how to read the figures that the web app shows.
+
 ## Report
 
 On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:
@@ -37,6 +39,7 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
 - **Conflicting files.** A table names the at most 20 files with the most conflicts: the file, its repository, the number of sessions whose [result names it](protocol.md#files-that-conflicted) and the number of items these belong to, the most sessions first, then the most items. It counts the results of the period that succeeded, of sessions of items and also of tasks, such as those that resolve a [conflicting release pull request](flow.md#a-conflicting-release-pull-request); a task counts as an item here. A session of a worker of an older version names no file, so the table can miss conflicts the column Conflicts counts, and no table means none was named. In JSON it is `conflict_files`, one entry per file with `repo`, `path`, `sessions` and `items`.
 - **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
+- **Self-released repairs** are the [repairs of a red base the dispatcher released](flow.md#the-dispatcher-releases-the-repair) in the period (`self_released_repairs`), without those proposed or withdrawn, and how long their bases were red in the period (`self_released_repairs_red_seconds`). Merged and taken back (`self_released_repairs_merged`, `self_released_repairs_taken_back`) count those merged or taken back in the period, also of repairs released before it.
 - **Merged with a permission** counts those of the items partition merged that changed protected paths only the [permission of an admin](flow.md#the-permission-for-one-issue) covered (`merged_by_permission`). In JSON such an item names them in `allowed_paths`.
 - **Merged by hand** is an item partition did not merge itself, also one that was handed over before.
 - **Closed** is a handed-over item whose issue was closed; its handovers count as before. A merge a person made of its pull request counts as merged by hand, whether it came before or after the close.
@@ -56,6 +59,15 @@ In JSON the report has `rates`, which [`GET /v1/report`](read.md#report-of-a-per
 | `handover_codes` | `code` and `count` of the handovers of the period, the most frequent first; a handover from before there were codes is `unknown` |
 | `faults_per_merged_item` | As under *Faults that got through* |
 | `cost_usd_per_merged_item`, with `cost_per_merged_item_coverage` (`known_sessions`, `sessions`) | As in a [comparison](#compare-two-periods) |
+
+### Direct merges and merge trains
+
+`partition report` gives, for the items partition merged in the period, one row per way they were merged, `direct` and `train` ([merge train](flow.md#merge-train)), so that before and after the switch stand beside each other; a report of the time before has `direct` alone, and the text shows the table once an item went by a train. The JSON has them as `merges`.
+
+| Figure | What it is |
+| :-- | :-- |
+| Median time to merge | from the first request of the merge to the merge |
+| CI runs per item | one per head of the pull requests of the item, one for the push of the merge, and of a train its share of each run of checks of the trains it was on: a run of three pull requests counts a third for each, checks that were repeated count twice |
 
 ### Targets
 
@@ -121,6 +133,7 @@ partition report --since 2026-12-15T08:00 --until 2026-12-22T08:00 --compare 202
 The earlier period is shown as *Before*, the later one as *After*, whichever option named it, and the difference is after less before.
 
 - **Why jobs waited.** Both periods have `wait_reasons` with the same reasons, and `difference` has after less before of each; a reason a period with items with parts lacks had no time there.
+- **Red bases.** A table names each repository whose base was red in either period, with how often and how long in both; with `--repo` also a repository whose base was red in neither. In JSON each period has its `bases`, `null` when nothing is known of it. It shows what [`required_checks_only`](configuration.md#merges-that-wait-only-for-the-required-checks) costs: compare a period before with one after it was switched on.
 - **Per merged item.** Periods differ in size and in work, so compare the figures per merged item. They are of the items merged in the period, by partition or by hand: the sessions and review rounds in the period of those items, their conflicts and cost, and the handovers, lost leases and faults of the period, each divided by their number. The median time from accepted to merged, and those waited for start and from start to merged, are of the items partition merged.
 - **Parts and session minutes.** One table shows mean, median and share of every [part](#report) for both periods with the difference, that of the shares in points; another the session minutes per merged item with parts, in all and by role. A role that a known period lacks has 0 there. A period without an item with parts is unknown. In JSON they are `parts`, `session_minutes_per_merged_item` and `session_minutes_per_merged_item_by_role` of each period and of `difference`.
 - **Command time** is shown per role for both periods with the difference, that of the share in points. A role that a known period lacks has 0 sessions there, and its means and share are unknown. In JSON it is `command_time` of each period and of `difference`.

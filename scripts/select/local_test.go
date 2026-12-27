@@ -250,12 +250,15 @@ func TestTheNarrowerSelectionOfASession(t *testing.T) {
 		"internal/web": "all", "internal/browsertest": "all",
 		"internal/dispatcher": app["internal/dispatcher"], "cmd/partition": app["cmd/partition"],
 		"internal/demo": "left", "internal/mcp": "left", "deploy": "left", "scripts": "left",
+		// The limit of lines reads every file of web/.
+		"scripts/filesize": "all",
 	}
 	// What the checks test for a spec, and a session does not.
 	spec := map[string]string{}
 	for folder := range embedded {
 		spec[folder] = "left"
 	}
+	spec["scripts/filesize"] = "all"
 	// The same for the report and the searches, but for the package that runs one.
 	besides := func(folder, run string) map[string]string {
 		got := maps.Clone(spec)
@@ -393,7 +396,7 @@ func TestTheOutputNamesWhatIsLeftToTheChecks(t *testing.T) {
 	}`})
 	write(t, dir, map[string]string{"internal/web/app.txt": "new"})
 	var stdout, stderr bytes.Buffer
-	run(dir, rulesFile, "HEAD", true, &stdout, &stderr)
+	run(dir, rulesFile, "HEAD", session, &stdout, &stderr)
 	if want := "all=0\nweb=build\nsite=0\npackage=./internal/web\nonly=./d=^(TestA|TestB)$\n"; stdout.String() != want {
 		t.Errorf("%q, want %q\n%s", stdout.String(), want, stderr.String())
 	}
@@ -411,7 +414,7 @@ func TestTheOutputNamesWhatIsLeftToTheChecks(t *testing.T) {
 		t.Errorf("m is said to be reached by nothing: %q", stderr.String())
 	}
 	stdout.Reset()
-	run(dir, rulesFile, "HEAD", false, &stdout, &stderr)
+	run(dir, rulesFile, "HEAD", full, &stdout, &stderr)
 	if want := "all=0\nweb=build\nsite=0\npackage=./d\npackage=./internal/web\npackage=./m\npackage=./s\n"; stdout.String() != want {
 		t.Errorf("without --local: %q, want %q", stdout.String(), want)
 	}

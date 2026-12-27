@@ -80,6 +80,14 @@ Names: command line `flows.<name>.gates` in `partition.yaml`; protocol `gates` o
 
 _Avoid_: check (a run on the code host), rule
 
+### Gate turn
+
+The gate turn is what lets one run of the check script, `scripts/verify.sh`, go on at a time on a machine, a lock on a file that a second run waits for, and not the turn of a [heavy test](#heavy-test).
+
+Names: command line `PARTITION_GATE_TURN_FILE`; protocol none; labels none; web app none.
+
+_Avoid_: gate lock, queue
+
 ### Give back
 
 To give back is to let partition go on with an item that was handed over.
@@ -96,6 +104,22 @@ Names: command line `user grant` and `user revoke`; protocol the reason `not_gra
 
 _Avoid_: permission, access
 
+### GitHub login
+
+A GitHub login, as a term of partition, is the name of a person on GitHub that an admin linked to a user; it says who the person is there and signs nobody in.
+
+Names: command line `user link-github` and `user unlink-github`; protocol the events `user.github_linked` and `user.github_unlinked`; labels none; web app none.
+
+_Avoid_: linked account (that of the identity provider), GitHub account
+
+### Linked account
+
+A linked account is an account of the identity provider, named by its `sub`, that signs in to the web app as a user of partition.
+
+Names: command line `user link` and `user unlink`; protocol the code `account_not_linked`; labels none; web app "Your account is not linked".
+
+_Avoid_: login (that is the signing in, or a [GitHub login](#github-login)), identity
+
 ### Handover
 
 A handover is the passing of an item to a person, who has to decide or act.
@@ -103,6 +127,14 @@ A handover is the passing of an item to a person, who has to decide or act.
 Names: command line "Handed over" in `partition status`; protocol the step `handover`; labels `agent:handover`; web app "Handover" under "Needs you" and "Handed over" (`needs_person` of a release means that a release waits for a person).
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
+
+### Fenced session
+
+A fenced session is one that cannot do on its machine what only the owner may: release, merge, or reach the store and the keys of the dispatcher.
+
+Names: command line `worker --check`, `--strict` and `--dispatcher-dir`; protocol `preconditions`; labels none; web app none. What says which preconditions for it hold is [in the worker's page](docs/worker.md#preconditions-of-fenced-sessions).
+
+_Avoid_: sandboxed session
 
 ### Helper worker
 
@@ -146,7 +178,7 @@ _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
 ### Heavy test
 
-A heavy test is a test of `deploy` that loads a machine with containers and a browser for minutes (the demo, the image, the pictures), so on one machine only one runs at a time: it takes the turn, a lock on a file.
+A heavy test is a test of `deploy` that loads a machine with containers and a browser for minutes (the demo, the image, the pictures), so on one machine only one runs at a time: it takes the turn of the heavy tests, a lock on a file apart from the [gate turn](#gate-turn).
 
 Names: command line `PARTITION_TURN_FILE`; protocol none; labels none; web app none.
 
@@ -212,7 +244,7 @@ _Avoid_: lock, claim, reservation
 
 A merge train is the approved pull requests of one base that are tested together, on top of its head, and merged in the order in which they got on only when that run is green.
 
-Names: command line none; protocol none, `internal/train` holds its rules and nothing drives them yet; labels none; web app none.
+Names: command line none; configuration `merge: train`; protocol the events `train.*`; labels none; web app none. `internal/train` holds its rules, the dispatcher drives it ([merge train](docs/flow.md#merge-train)).
 
 _Avoid_: merge queue, batch, stack
 
@@ -231,6 +263,14 @@ A part is one of the stretches the time from accepted to merged of an item is sp
 Names: command line the table of the parts of `partition report`; protocol none; labels none; web app none.
 
 _Avoid_: phase, stage
+
+### Session app
+
+The session app is the second GitHub App of an instance, whose short-lived tokens for one repository the jobs carry for their sessions.
+
+Names: command line none, the keys `github.session_app_id` and `github.session_app_key_file` of `partition.yaml`; protocol `github_token` of a job and `/v1/token`; labels none; web app none.
+
+_Avoid_: worker app, second app alone
 
 ### Wait reason
 
@@ -272,6 +312,14 @@ Names: command line `flows.<name>` in `partition.yaml`; protocol `policy` of a r
 
 _Avoid_: profile, configuration (the whole file), flow
 
+### Repair of a red base
+
+The repair of a red base is the issue that the event log names as the fix of the red phase a base is in; its sessions come ahead of all other work but the test of a release candidate, and a repository may let the dispatcher write and release it ([queue.md](docs/queue.md#the-repair-of-a-red-base)).
+
+Names: command line `redbase`, `--red-base-repairs`; protocol `repair_issue`, `repairs_red_base`, the events `base.repair`, `red_repair.released`; labels none; web app "Ahead, as it repairs a red base".
+
+_Avoid_: hotfix, urgent issue
+
 ### Pattern
 
 A pattern is a disturbance that comes back or stops the work, noticed by a fixed threshold in the event log, without a model: conflicts of an item or in a file, a red base after green checks, or an idle instance ([flow.md](docs/flow.md#patterns)).
@@ -312,6 +360,14 @@ Names: command line `issue ready`; protocol none; labels none, it goes with the 
 
 _Avoid_: release (of an issue), approval
 
+### Red base
+
+A red base is a base of a repository on whose head a check has failed, and the red phase is the time from then until it is green again.
+
+Names: command line none; protocol `red_bases` and the events `base.red` and `base.green`; labels none; web app "Red base".
+
+_Avoid_: broken build, red main
+
 ### Release check
 
 A release check is the task that tries what a release published and reports for each point of the instructions of the repository whether it holds.
@@ -338,7 +394,7 @@ _Avoid_: release for the ready mark or for a version of partition, deployment
 
 ### Release success rate
 
-The release success rate is the share of the releases that ended in a period as released, among those that ended as released, failed or stopped.
+The release success rate is the share of the releases that ended in a period as released, among those that ended as released, failed or stopped ([how to read it](docs/figures.md#release-success-rate)).
 
 Names: command line `report`; protocol `release_figures.success_rate`; labels none; web app "Release success rate".
 
@@ -400,6 +456,22 @@ Names: command line none; protocol none; labels none; web app none.
 
 _Avoid_: stage, step (of a flow)
 
+### Details
+
+The details are what the cards of the dashboard say beyond name, value, change, small chart and link: what a figure counts, its reasons, kinds and parts; one switch shows them on all cards ([how](docs/web-app.md#the-dashboard)).
+
+Names: command line none; protocol none; labels none; web app "Details", the switch in the header of the dashboard.
+
+_Avoid_: explanations, expert view
+
+### Status
+
+The status is the judgment of the dashboard on the instance now: disturbed, needs attention, runs well or unknown ([how it is judged](docs/web-app.md#the-dashboard)).
+
+Names: command line none; protocol none, the web app works it out; labels none; web app "Status".
+
+_Avoid_: health (that of a worker), state (what the dispatcher sends)
+
 ### Step
 
 A step is the place an item has in its flow.
@@ -442,11 +514,19 @@ _Avoid_: item, job
 
 ### Project review
 
-A project review is a task that reports where a repository stands as a project, what is missing and what comparable projects offer; a second session checks the report.
+A project review is a task that reports where a repository stands as a project, what is missing, what comparable projects offer and where the structure of the code gets worse; a second session checks the report.
 
 Names: command line `task start project-review`; protocol `project_review`; labels none; web app none.
 
 _Avoid_: project audit, `flow:review` (which reviews an application for an issue)
+
+### Breakdown
+
+A breakdown is a task that proposes the issues of an open Feature, each with its text and blockers and checked by a second session, and writes nothing to GitHub.
+
+Names: command line `task start breakdown`; protocol `breakdown`; labels none; web app none.
+
+_Avoid_: split (of one issue by a refine run), planning (the `plan` task)
 
 ### Onboarding
 
@@ -506,7 +586,7 @@ _Avoid_: batch, refinement (which is the result for one issue)
 
 ### Lead time
 
-The lead time is the time from when partition accepted an issue to its merge.
+The lead time is the time from when partition accepted an issue to its merge ([how to read it](docs/figures.md#lead-time)).
 
 Names: command line `report`, "time from accepted to merged"; protocol `lead_seconds`, `median_lead_seconds`; labels none; web app "Lead time".
 
@@ -514,7 +594,7 @@ _Avoid_: accepted to merged as a name in the web app, cycle time
 
 ### Wait time
 
-The wait time is the part of the lead time from the acceptance to the start of the first session for the item.
+The wait time is the part of the lead time from the acceptance to the start of the first session for the item ([how to read it](docs/figures.md#wait-time)).
 
 Names: command line `report`, "waited for start"; protocol `waited_for_start_seconds`, `median_waited_for_start_seconds`; labels none; web app "Wait time".
 
@@ -522,7 +602,7 @@ _Avoid_: waited for start as a name in the web app, queue time
 
 ### Delivery time
 
-The delivery time is the part of the lead time from the start of the first session to the merge.
+The delivery time is the part of the lead time from the start of the first session to the merge ([how to read it](docs/figures.md#delivery-time)).
 
 Names: command line `report`, "time from start to merged"; protocol `start_to_merged_seconds`, `median_start_to_merged_seconds`; labels none; web app "Delivery time".
 
@@ -530,7 +610,7 @@ _Avoid_: start to merged as a name in the web app, work time
 
 ### First-pass rate
 
-The first-pass rate is the share of the first reviews of an item that approved.
+The first-pass rate is the share of the first reviews of an item that approved ([how to read it](docs/figures.md#first-pass-rate)).
 
 Names: command line `report`, "Approved at the first round"; protocol `first_round_approval_share`; labels none; web app "First-pass rate".
 
@@ -538,7 +618,7 @@ _Avoid_: reviews passed at the first try, approval rate
 
 ### Review rounds
 
-The review rounds of a period are the reviews that ended with a verdict, divided by the items in work in it.
+The review rounds of a period are the reviews that ended with a verdict, divided by the items in work in it ([how to read it](docs/figures.md#review-rounds)).
 
 Names: command line `report`, "Review rounds per item"; protocol `review_rounds_per_item`; labels none; web app "Review rounds".
 
@@ -546,7 +626,7 @@ _Avoid_: iterations
 
 ### Escaped faults
 
-The escaped faults are the bugs that name an item merged in a period as their cause, divided by the number of these items.
+The escaped faults are the bugs that name an item merged in a period as their cause, divided by the number of these items ([how to read it](docs/figures.md#escaped-faults)).
 
 Names: command line `report`, "Faults per merged item"; protocol `faults_per_merged_item`; labels none; web app "Escaped faults".
 
@@ -554,11 +634,163 @@ _Avoid_: defect rate, change failure rate
 
 ### Cost per item
 
-The cost per item is the known cost of the sessions of the items merged in a period, divided by their number.
+The cost per item is the known cost of the sessions of the items merged in a period, divided by their number ([how to read it](docs/figures.md#cost-per-item)).
 
 Names: command line `report`, "Cost per merged item"; protocol `cost_usd_per_merged_item`; labels none; web app "Cost per item".
 
 _Avoid_: price per item
+
+### Merged
+
+The merged items of a period are those partition merged in it ([how to read it](docs/figures.md#merged)).
+
+Names: command line `report`, "Merged by partition"; protocol `merged`; labels none; web app "Merged".
+
+_Avoid_: delivered, done
+
+### Merged by hand
+
+The items merged by hand are those merged in a period that partition did not merge itself ([how to read it](docs/figures.md#merged-by-hand)).
+
+Names: command line `report`, "Merged by hand"; protocol `merged_by_hand`; labels none; web app "Merged by hand".
+
+_Avoid_: manual merges
+
+### Handed over
+
+The handed over figure is the number of handovers in a period, also several of one item ([how to read it](docs/figures.md#handed-over)).
+
+Names: command line `report`, "Handed over in the period"; protocol `handovers`; labels none; web app "Handed over".
+
+_Avoid_: escalations
+
+### Known cost
+
+The known cost is the sum of the cost the sessions of a period reported, a lower bound ([how to read it](docs/figures.md#known-cost)).
+
+Names: command line `report`, "Cost"; protocol `cost`; labels none; web app "Known cost".
+
+_Avoid_: total cost, spend
+
+### Lead time, 85th percentile
+
+The 85th percentile of the lead time is the time that 85 of 100 merged items did not exceed ([how to read it](docs/figures.md#lead-time-85th-percentile)).
+
+Names: command line `settings targets`; protocol `lead_p85`, `p85_lead_seconds`; labels none; web app "Lead time, 85th percentile".
+
+_Avoid_: slowest time, maximum
+
+### Conflicts per merged item
+
+The conflicts per merged item are the conflicts of the items merged in a period, divided by their number ([how to read it](docs/figures.md#conflicts-per-merged-item)).
+
+Names: command line `report`, "Conflicts per merged item"; protocol `conflicts_per_merged_item`; labels none; web app "Conflicts per merged item".
+
+_Avoid_: conflict rate
+
+### Findings per item
+
+The findings per item are the new review findings of the items merged in a period, divided by their number ([how to read it](docs/figures.md#findings-per-item)).
+
+Names: command line `report`, "Review findings by kind"; protocol `new_findings_per_merged_item`; labels none; web app "Findings per item".
+
+_Avoid_: defects per item
+
+### Reverted merges
+
+The reverted merges are the items whose merge a person took back in a period ([how to read it](docs/figures.md#reverted-merges)).
+
+Names: command line `report`, "Taken back in the period"; protocol `reverted`; labels none; web app "Reverted merges".
+
+_Avoid_: rollbacks
+
+### Median wait for the first session
+
+The median wait for the first session is the middle time the merged items waited from their acceptance to their first session, a [part](#part) of the [report](docs/report.md#report).
+
+Names: command line `report`, "Waiting for the first session"; protocol `median_waited_for_first_session_seconds`; labels none; web app none: the dashboard shows the [wait time](#wait-time), with the most frequent reasons of this wait.
+
+_Avoid_: queue time
+
+### Handover by rule
+
+A handover by rule is one that leaves a merge to a person by design, with the code `protected_path`, `workflow_files`, `person_merges`, `review_off` or `switched_off` ([how to read it](docs/figures.md#handover-rate)).
+
+Names: command line none; protocol `handover_codes`; labels none; web app "by rule".
+
+_Avoid_: expected handover
+
+### Handover rate
+
+The handover rate is the share of the items in work in a period that were handed over ([how to read it](docs/figures.md#handover-rate)).
+
+Names: command line `report`, "Handover rate"; protocol `handover_rate`; labels none; web app "Handover rate".
+
+_Avoid_: escalation rate
+
+### Conflicts
+
+The conflicts of a period are the times a conflict with the base was found, before a review or at a merge ([how to read it](docs/figures.md#conflicts)).
+
+Names: command line `report`, "Conflicts"; protocol `conflicts`; labels none; web app "Conflicts".
+
+_Avoid_: merge errors
+
+### Repair sessions
+
+The repair sessions of a period are the sessions that repair a disturbance ([how to read it](docs/figures.md#repair-sessions)).
+
+Names: command line `report`, "Repair sessions"; protocol `repair_sessions`; labels none; web app "Repair sessions".
+
+_Avoid_: retries
+
+### Stopped sessions
+
+The stopped sessions of a period are those cancelled before their result ([how to read it](docs/figures.md#stopped-sessions)).
+
+Names: command line `report`, "Stopped sessions"; protocol `stopped_sessions`; labels none; web app "Stopped sessions".
+
+_Avoid_: aborted runs
+
+### Lease losses
+
+The lease losses of a period are the sessions whose worker was not heard from until the lease expired ([how to read it](docs/figures.md#lease-losses)).
+
+Names: command line `report`, "Lease losses"; protocol `lease_losses`; labels none; web app "Lease losses".
+
+_Avoid_: timeouts
+
+### Time a base was red
+
+The time a base was red is the longest time the base branch of one repository was seen red in a period ([how to read it](docs/figures.md#time-a-base-was-red)).
+
+Names: command line `report`, "Red bases"; protocol `red_seconds`; labels none; web app "Time a base was red".
+
+_Avoid_: downtime
+
+### Flaky checks
+
+The flaky checks of a period are those that failed and later passed on the same commit ([how to read it](docs/figures.md#flaky-checks)).
+
+Names: command line `report`, "Flaky checks"; protocol `flaky_checks`; labels none; web app "Flaky checks".
+
+_Avoid_: unstable tests
+
+### Releases released
+
+The releases released are those that ended in a period as released ([how to read it](docs/figures.md#releases-released)).
+
+Names: command line `report`, "Releases released"; protocol `release_figures.released`; labels none; web app "Releases released".
+
+_Avoid_: deployments
+
+### Median time to release
+
+The median time to release is the middle time from the request of a release to the release ([how to read it](docs/figures.md#median-time-to-release)).
+
+Names: command line `report`, "Median time from request to release"; protocol `release_figures.median_lead_seconds`; labels none; web app "Median time to release".
+
+_Avoid_: release duration
 
 ### Tier
 

@@ -996,77 +996,6 @@ const (
 	SlotsByHand     = "by_hand"
 )
 
-// ReadWorker is a worker of the state.
-type ReadWorker struct {
-	User string `json:"user"`
-	Name string `json:"name"`
-	// UserDisabled marks a worker of a user who is switched off; a dispatcher
-	// of an older release does not send it.
-	UserDisabled bool `json:"user_disabled,omitempty"`
-	// Version is empty when the worker named none: it is unknown.
-	Version string `json:"version,omitempty"`
-	// VersionDiffers is set when the versions of the worker and of the
-	// dispatcher are both known and are not the same.
-	VersionDiffers bool `json:"version_differs,omitempty"`
-	// FollowsSettings says that the worker names the revision of the settings
-	// it applies; one of an older release does not. The four fields after it
-	// are only of a worker that does, and a dispatcher of an older release
-	// sends none of the five.
-	FollowsSettings  bool   `json:"follows_settings"`
-	SettingsRevision *int64 `json:"settings_revision,omitempty"`
-	// SettingsCurrent says whether the applied revision is the one that holds.
-	SettingsCurrent *bool            `json:"settings_current,omitempty"`
-	MaxSlots        int              `json:"max_slots,omitempty"`
-	RefusedSettings []RefusedSetting `json:"refused_settings,omitempty"`
-	Tags            []string         `json:"tags"`
-	Slots           int              `json:"slots"`
-	Used            int              `json:"used"`
-	// Free is what the worker may still take, under its limit if it has one.
-	Free int `json:"free"`
-	// Limit is the number of its slots it may use, absent where its maximum
-	// counts; LimitUntil is when that ends by itself.
-	Limit      *int       `json:"limit,omitempty"`
-	LimitUntil *time.Time `json:"limit_until,omitempty"`
-	// SlotsBy says why that holds, one of the SlotsBy codes, and SlotsUntil
-	// when it changes by itself. A dispatcher of an older release sends
-	// neither.
-	SlotsBy    string     `json:"slots_by,omitempty"`
-	SlotsUntil *time.Time `json:"slots_until,omitempty"`
-	// KeptWorktrees is the number of the kept worktrees on the machine of the
-	// worker and KeptBytes their size, as of its last registration. Both are
-	// absent when it did not report.
-	KeptWorktrees *int   `json:"kept_worktrees,omitempty"`
-	KeptBytes     *int64 `json:"kept_bytes,omitempty"`
-	// Kept are the kept worktrees the last registration named; absent for a
-	// worker that names none.
-	Kept            []ReadKept     `json:"kept,omitempty"`
-	LastSeen        *time.Time     `json:"last_seen,omitempty"`
-	AccountsAtLimit []LimitAccount `json:"accounts_at_limit"`
-}
-
-// Why the commits of a kept worktree are of no use any more.
-const (
-	// EndedMerged: its item is merged.
-	EndedMerged = "merged"
-	// EndedClosed: its item ended with its issue closed.
-	EndedClosed = "closed"
-)
-
-// ReadKept is a kept worktree of a worker and the item of its session.
-type ReadKept struct {
-	Job   string `json:"job"`
-	Lease string `json:"lease"`
-	// Repo and Number name the item; both are absent when the dispatcher does
-	// not know the lease or the reader may not see the item. Kind is that of
-	// an item that is no issue, "task" or "release".
-	Repo   string `json:"repo,omitempty"`
-	Number int    `json:"number,omitempty"`
-	Kind   string `json:"kind,omitempty"`
-	Title  string `json:"title,omitempty"`
-	// Ended is EndedMerged or EndedClosed, absent for every other item.
-	Ended string `json:"ended,omitempty"`
-}
-
 // LimitAccount is an account at its limit.
 type LimitAccount struct {
 	Harness  string     `json:"harness"`
@@ -1133,26 +1062,6 @@ type ReadItem struct {
 type ReadFlow struct {
 	Name    string `json:"name"`
 	Version int    `json:"version"`
-}
-
-// ReadWaitingJob is a job no worker has taken.
-type ReadWaitingJob struct {
-	Job    string    `json:"job"`
-	Repo   string    `json:"repo"`
-	Number int       `json:"number"`
-	User   string    `json:"user"`
-	Role   string    `json:"role"`
-	Since  time.Time `json:"since"`
-	// Needs are the tags a worker must have; Reason is one of the Wait codes.
-	// A dispatcher of an older release sends neither.
-	Needs  []string `json:"needs"`
-	Reason string   `json:"reason,omitempty"`
-	// Place is the turn of the job among those of its user a worker can take
-	// once a slot is free, from 1; a job that waits for another reason has none.
-	Place int `json:"place,omitempty"`
-	// Overlaps names the item in work, or at an earlier place, whose overlap
-	// put a later job before this one, owner/repo#n.
-	Overlaps string `json:"overlaps,omitempty"`
 }
 
 // ReadLease is a running lease.
@@ -1367,41 +1276,6 @@ type ReadReportFlaky struct {
 	Check       string   `json:"check"`
 	Commits     []string `json:"commits"`
 	FixSessions int      `json:"fix_sessions"`
-}
-
-// ReadReportRates are the rates of a period; a rate without data is null.
-type ReadReportRates struct {
-	FirstRoundReviews       int      `json:"first_round_reviews"`
-	FirstRoundApprovals     int      `json:"first_round_approvals"`
-	FirstRoundApprovalShare *float64 `json:"first_round_approval_share"`
-	ReviewRoundsPerItem     *float64 `json:"review_rounds_per_item"`
-	// NewFindings is null when no item was merged.
-	NewFindings          []ReadReportKind `json:"new_findings_per_merged_item"`
-	HandoverRate         *float64         `json:"handover_rate"`
-	HandoverCodes        []ReadReportCode `json:"handover_codes"`
-	FaultsPerMergedItem  *float64         `json:"faults_per_merged_item"`
-	CostPerMergedItemUSD *float64         `json:"cost_usd_per_merged_item"`
-	CostSessions         ReadCoverage     `json:"cost_per_merged_item_coverage"`
-}
-
-// ReadReportKind is the new findings of one kind per merged item.
-type ReadReportKind struct {
-	Kind          FindingKind `json:"kind"`
-	PerMergedItem float64     `json:"findings_per_merged_item"`
-}
-
-// ReadReportCode is how often handovers had a code; "unknown" is that of a
-// handover from before there were codes.
-type ReadReportCode struct {
-	Code  string `json:"code"`
-	Count int    `json:"count"`
-}
-
-// ReadCoverage is the number of ended sessions a cost is known for, of all of
-// them.
-type ReadCoverage struct {
-	Known    int `json:"known_sessions"`
-	Sessions int `json:"sessions"`
 }
 
 // ReadReportItem is an item of the period.

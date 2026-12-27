@@ -78,6 +78,10 @@ type JobRecord struct {
 	FinalizedAt *time.Time
 }
 
+// dispatcherRepoTypes are events.RedRepairReleased, RedRepairWithdrawn,
+// TrainPassed and TrainFailed, which are read with the repository events.
+var dispatcherRepoTypes = []string{"red_repair.released", "red_repair.withdrawn", "train.passed", "train.failed"}
+
 // Records are what a report over a period reads, in one snapshot.
 type Records struct {
 	// Jobs are those of each issue with an event of the period, also from
@@ -314,9 +318,9 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	rows, err = tx.Query(ctx, `
 		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
 		FROM events
-		WHERE source = $3 AND type = ANY($4) AND item_repo IS NULL AND created_at < $1
+		WHERE (source = $3 AND type = ANY($4) OR source = $5 AND type = ANY($6)) AND item_repo IS NULL AND created_at < $1
 			AND ($2 = '' OR payload->>'repo' = $2)
-		ORDER BY position`, until, repo, repoSource, repoTypes)
+		ORDER BY position`, until, repo, repoSource, repoTypes, SourceDispatcher, dispatcherRepoTypes)
 	if err != nil {
 		return out, fmt.Errorf("store: records: repository events: %w", err)
 	}

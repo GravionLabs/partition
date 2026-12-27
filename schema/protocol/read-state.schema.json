@@ -168,6 +168,20 @@
           "max_slots": {
             "$ref": "common.schema.json#/$defs/count"
           },
+          "harnesses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["harness", "models"],
+              "properties": {
+                "harness": { "$ref": "common.schema.json#/$defs/name" },
+                "models": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
+                "tiers": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
+                "efforts": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } }
+              },
+              "additionalProperties": false
+            }
+          },
           "refused_settings": {
             "type": "array",
             "items": {
@@ -197,6 +211,10 @@
           },
           "slots_by": {
             "enum": ["maximum", "schedule", "by_hand"]
+          },
+          "preconditions": {
+            "type": "array",
+            "items": { "$ref": "common.schema.json#/$defs/precondition" }
           },
           "kept_worktrees": { "type": "integer", "minimum": 0 },
           "kept_bytes": { "type": "integer", "minimum": 0 },
@@ -384,7 +402,8 @@
           },
           "overlaps": {
             "type": "string"
-          }
+          },
+          "repairs_red_base": { "type": "boolean" }
         },
         "additionalProperties": false
       }
@@ -685,7 +704,8 @@
               },
               "overlaps": {
                 "type": "string"
-              }
+              },
+              "repairs_red_base": { "type": "boolean" }
             },
             "additionalProperties": false
           },

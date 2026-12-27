@@ -6,6 +6,7 @@ dist/
 # Written by pages.mjs from docs/ and GLOSSARY.md.
 /src/content/docs/architecture.md
 /src/content/docs/glossary.md
+/src/content/docs/quick-start.md
 /src/content/docs/running.md
 /src/content/docs/handover.md
 /src/content/docs/updating.md
@@ -18,6 +19,8 @@ dist/
 /src/content/docs/releases.md
 /src/content/docs/gate.md
 /src/content/docs/web-app.md
+/src/content/docs/web-setup.md
+/src/content/docs/figures.md
 /src/content/docs/tasks.md
 /src/content/docs/refinement.md
 /src/content/docs/report.md

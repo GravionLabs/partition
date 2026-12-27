@@ -54,6 +54,10 @@ const (
 	// nothing; the dispatcher may write proposals from the report.
 	// Only a person starts it.
 	KindProjectReview = "project-review"
+	// KindBreakdown breaks a Feature down into proposed issues that a second
+	// session checks (see Breakdown). It writes nothing. Only a person starts
+	// it.
+	KindBreakdown = "breakdown"
 	// KindRefine compares one issue with the code of the base and returns a
 	// version of its text as a protocol.Refinement. It writes nothing. Only a
 	// person starts it.
@@ -92,6 +96,13 @@ const MaxReportEntries = 3
 
 // MaxRuleProposals bounds the issues written for one learn task.
 const MaxRuleProposals = 5
+
+// The limits of KindBreakdown are those of KindProjectReview: it too reads the
+// code with two sessions.
+const (
+	DefaultBreakdownRunCostUSD  = DefaultProjectReviewRunCostUSD
+	DefaultBreakdownWeekCostUSD = DefaultProjectReviewWeekCostUSD
+)
 
 // DefaultProjectReviewBudget is the budget of KindProjectReview: its two
 // sessions, the one way back with two more, and one for a lost lease.
@@ -354,6 +365,7 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 		if o.Harness != "" {
 			job.Harness = o.Harness
 		}
+		job.Model = o.Model
 	}
 	return t.to(item, ev, taskState{Job: &job, Limit: request.Limit, Answers: request.Answers}, StepRunning, job)
 }
@@ -485,16 +497,17 @@ func (Task) decision(item Item, ev Event, st taskState, step, reason string, job
 func DefaultTaskPolicy(user, base, kind string) Policy {
 	p := DefaultPolicy(user, base)
 	p.Budget = DefaultTaskBudget
-	if kind == KindProjectReview {
+	if kind == KindProjectReview || kind == KindBreakdown {
 		p.Budget = DefaultProjectReviewBudget
 	}
 	// Judging a cause takes the strong tier, as a repair does, a plan replaces
 	// planning by hand, an observation judges the system it is part of,
 	// learning generalizes from findings, solving a conflict takes it too, the
-	// review of a project decides what is proposed, a refined text is what
+	// review of a project and the breakdown of a Feature decide what is
+	// proposed, a refined text is what
 	// later sessions work from, and a gate is what every later change is held
 	// to.
-	if slices.Contains([]string{KindRedBase, KindPlan, KindObserve, KindLearn, KindSync, KindProjectReview, KindRefine, KindRefineAnswers, KindOnboard}, kind) {
+	if slices.Contains([]string{KindRedBase, KindPlan, KindObserve, KindLearn, KindSync, KindProjectReview, KindBreakdown, KindRefine, KindRefineAnswers, KindOnboard}, kind) {
 		p.Tier = p.StrongTier
 	}
 	return p

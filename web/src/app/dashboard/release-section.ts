@@ -46,7 +46,11 @@ import type { Figure } from './quality';
   `,
   template: `
     @if (releases().ended.length) {
-      <app-figure-section heading="Releases" [figures]="releases().figures" />
+      <app-figure-section
+        heading="Releases"
+        [figures]="releases().figures"
+        [details]="details()"
+      />
       <ul aria-label="Releases that ended in the period, the newest first">
         @for (release of releases().ended; track release.repo + '#' + release.number) {
           @let how = outcomeOf(release.step);
@@ -79,6 +83,7 @@ import type { Figure } from './quality';
 export class ReleaseSection {
   readonly releases = input.required<{ figures: Figure[]; ended: ReadReportRelease[] }>();
   readonly days = input.required<number>();
+  readonly details = input.required<boolean>();
   readonly now = input.required<number>();
   protected readonly outcomeOf = outcome;
   protected readonly count = number;

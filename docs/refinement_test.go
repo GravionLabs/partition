@@ -38,10 +38,10 @@ func TestTheRefinementGuideHasItsDiagramsAndLabels(t *testing.T) {
 func TestTheRefinementGuideIsLinked(t *testing.T) {
 	t.Parallel()
 	for path, link := range map[string]string{
-		"../README.md": "](docs/refinement.md)",
-		"flow.md":      "](refinement.md)",
-		"running.md":   "](refinement.md)",
-		"../AGENTS.md": "`docs/refinement.md`",
+		"../README.md":                "](docs/refinement.md)",
+		"flow.md":                     "](refinement.md)",
+		"running.md":                  "](refinement.md)",
+		"agents-md-refs/documents.md": "`docs/refinement.md`",
 	} {
 		if !strings.Contains(read(t, path), link) {
 			t.Errorf("%s does not name the guide to the refinement", path)

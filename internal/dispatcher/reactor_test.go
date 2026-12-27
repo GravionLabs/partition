@@ -208,7 +208,7 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	e.none()
 
 	item := e.itemState(7)
-	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 16 {
+	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 17 {
 		t.Errorf("item %+v", item)
 	}
 	if got := e.host.Merges(); !reflect.DeepEqual(got, []fake.Merge{{Repo: repo, Pull: 12, Head: headB, Method: "squash"}}) {
@@ -299,7 +299,7 @@ func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
 		}
 		e.react()
 	}
-	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 16 {
+	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 17 {
 		t.Errorf("item after two cancelled sessions: %+v", item)
 	}
 	e.finish(e.take(), `{"number":12,"branch":"agent/7-delivery","head_commit":"`+headA+`"}`)
@@ -810,7 +810,7 @@ func TestTwoFlowsOfOneRepositoryAreDeliveredByTheSameWorkerCalls(t *testing.T) {
 // a new reactor with another route, affects only new items.
 func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
 	old := flow.DefaultPolicy("owner", "main")
-	old.Roles = map[string]flow.RoleOverride{flow.RoleReview: {Tier: "careful"}}
+	old.Roles = map[string]flow.RoleOverride{flow.RoleReview: {Tier: "careful", Model: "old-model"}}
 	e := newReactEnv(t, ReactorOptions{Route: fixedRoute("default", old)})
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
@@ -821,6 +821,9 @@ func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
 	changed := flow.DefaultPolicy("owner", "release/next")
 	changed.Tier = "cheap"
 	changed.StepsOff = []string{flow.StepReview}
+	changed.Roles = map[string]flow.RoleOverride{
+		flow.RoleImplement: {Model: "new-model"}, flow.RoleReview: {Model: "new-model"},
+	}
 	r, err := NewReactor(ReactorOptions{
 		Store: e.store, Route: fixedRoute("default", changed), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
 	})
@@ -834,7 +837,7 @@ func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
 	e.finish(implement, `{"number":12,"head_commit":"`+headA+`"}`)
 	e.react()
 	review := e.take()
-	if review.Session.Base != "main" || review.Session.Tier != "careful" {
+	if review.Session.Base != "main" || review.Session.Tier != "careful" || review.Session.Model != "old-model" {
 		t.Errorf("review of the accepted item %+v, want the policy of its acceptance", review.Session)
 	}
 	e.finish(review, `{"verdict":"approve","commit":"`+headA+`","findings":[],`+evidence+`}`)
@@ -843,7 +846,7 @@ func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.react()
-	if s := e.take().Session; s.Base != "release/next" || s.Tier != "cheap" {
+	if s := e.take().Session; s.Base != "release/next" || s.Tier != "cheap" || s.Model != "new-model" {
 		t.Errorf("session of a new item %+v, want the new policy", s)
 	}
 	var stored flow.Policy

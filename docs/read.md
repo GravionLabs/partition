@@ -81,7 +81,7 @@ The event log has them too, so figures can be read against versions: `dispatcher
 
 ## Settings of the workers
 
-Each worker of the state has `follows_settings`: whether it named, at its last registration, the revision of the [settings](configuration.md#settings-of-the-workers) it applies. A worker of an older version of partition does not follow settings: it is `false`, and the worker has none of the fields below. A follower has `settings_revision`, the applied one, `settings_current`, whether that is the one that holds now, and, when it has them, `max_slots` and `refused_settings`, a list of `key` and `reason`. `slots`, `used` and `free` are those of its registration, whatever the store says. A dispatcher of an older version of partition sends none of these fields.
+Each worker of the state has `follows_settings`: whether it named, at its last registration, the revision of the [settings](configuration.md#settings-of-the-workers) it applies. A worker of an older version of partition does not follow settings: it is `false`, and the worker has none of the fields below. A follower has `settings_revision`, the applied one, `settings_current`, whether that is the one that holds now, and, when it has them, `max_slots` and `refused_settings`, a list of `key` and `reason`. A worker whose file lists [`models`](worker.md#model-and-effort) also has `harnesses`, each with `harness`, `models`, `tiers` and `efforts` as its last registration named them. `slots`, `used` and `free` are those of its registration, whatever the store says. A dispatcher of an older version of partition sends none of these fields.
 
 ## Kept worktrees
 
@@ -95,6 +95,10 @@ Each worker of the state has `follows_settings`: whether it named, at its last r
 | `closed` | ended with its issue closed: it is in the step `closed` or, a [report](flow.md#the-report-flow), in `done`, or it is handed over or taken back and its issue was closed after its last acceptance and after its merge was last [taken back](flow.md#a-merge-that-is-taken-back), which opens the issue again |
 
 It is absent for every other item, also for a task and a release. An entry has `job` and `lease` alone when the dispatcher does not know the lease, when the lease was not held by a worker of the same user, or when the reader may not see the item. A registration names at most 1000, so `kept_worktrees` can be larger than the list. A worker of an older version names none, and the list is absent. Nothing is removed by the dispatcher: a person removes a worktree with [`partition worker kept remove`](worker.md#kept-branches) on its machine.
+
+## Preconditions of fenced sessions
+
+`preconditions` of a worker of the state lists what its machine says about the [preconditions of fenced sessions](worker.md#preconditions-of-fenced-sessions), as of its last registration. Each entry has `check` (`login_not_admin`, `ready_mark_not_counted` or `dispatcher_out_of_reach`), `result` (`yes`, `no` or `unknown`) and `reason`, a short text for a person. `yes` means the precondition holds. The list is absent for a worker that did not report: one of an older version of partition, or one that has not made the checks yet. A dispatcher of an older version of partition sends none.
 
 ## The past of an item
 
@@ -181,7 +185,8 @@ The report has the quality and disturbance figures of [`partition report`](repor
     "new_findings_per_merged_item": [{"kind": "test-missing", "findings_per_merged_item": 0.5}],
     "handover_rate": 0.5, "handover_codes": [{"code": "unknown", "count": 1}],
     "faults_per_merged_item": 0.5, "cost_usd_per_merged_item": 0.75,
-    "cost_per_merged_item_coverage": {"known_sessions": 3, "sessions": 4}
+    "cost_per_merged_item_coverage": {"known_sessions": 3, "sessions": 4},
+    "conflicts_per_merged_item": 0
   },
   "median_waited_for_first_session_seconds": 600,
   "wait_reasons": [{"part": "waited_for_first_session", "reason": "no_free_slot", "mean_seconds": 420, "median_seconds": 300, "share": 0.7}],
@@ -203,7 +208,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
 
 - **What a reader sees.** The figures, items and rates are of the items the reader sees in the state, each rate worked out from these only. Red bases, flaky checks and bug issues without a stored cause belong to a repository and to no item: the user of the repository sees them, and who sees all. A bug issue with a stored cause goes with that item.
 - **Counts** are those of the [report](report.md#report): `handovers` counts every handover, `faults_after_merge` the faults of the items merged in the period, `bases` the repositories whose base was red. `merge_to_report_seconds` and `median_merge_to_report_seconds` count from the last merge of the cause, so they are negative when it was merged again after the bug issue was created.
-- **Rates** are those of [`rates`](report.md#rates) of the report. A rate without data is `null`, never 0; `new_findings_per_merged_item` is `null` when no item was merged.
+- **Rates** are those of [`rates`](report.md#rates) of the report. A rate without data is `null`, never 0; `new_findings_per_merged_item` is `null` when no item was merged. `rates` also has `conflicts_per_merged_item`, the [conflicts per merged item](report.md#report) of the report, `null` without a merged item; a dispatcher of an older version of partition does not send it.
 - **`items`** are those of the period, with the outcome, the time from accepted to merged (`null` without a merge), the sessions by role, the known cost, the sessions without a known cost and the review rounds. So that a page can list the items behind a count, each also has `merged_at`, when it was merged by partition or by hand, for a merge the period counts (else `null`, also after the merge was taken back); `handed_over_at`, the times of its handovers in the period; `reverted`, whether a merge of it was taken back in the period; and its `conflicts` and `lease_losses` of the period. So `merged` is the number of items with the outcome `merged` and a `merged_at`, `handovers` the number of all `handed_over_at`, `reverted` that of the `reverted` items, and `conflicts` and `lease_losses` the sums.
 - **Why jobs waited.** `wait_reasons` splits, for the merged items the reader sees that have [parts](report.md#report), the wait for the first session (`part` `waited_for_first_session`) and the later waits for a worker (`waited_for_worker`) by the [reason](#why-a-job-waits) recorded then, per part the reason with the most time first: `mean_seconds` and `median_seconds` over these items and `share` of the reason in the waiting time of its part. Time without a record has the reason `unknown`. `median_waited_for_first_session_seconds` is the median wait for the first session, `null` without such an item and when nothing was recorded of why they waited. A dispatcher of an older version of partition sends neither field.
 - The answer has no text of a finding and no reason of a handover: handovers are counted by their [code](handover.md#reasons-by-code), and one from before there were codes counts as `unknown`.
@@ -239,7 +244,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
 
 ## A signed-in person
 
-The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/report`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](web-setup.md#web-listener) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/report`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 
@@ -264,7 +269,7 @@ A person may have 8 streams open at once, over all their accounts; another one i
 
 ## Repositories the GitHub App can reach
 
-`GET /v1/github/repositories` on the [web listener](web-app.md#web-app) lists, for an admin, the repositories of all installations of the [GitHub App](github-app.md#list-the-repositories-of-the-app) of the instance. It only reads. The names of private repositories are in it, so it takes the role `partition-admin`: everyone else gets 403 `no_right`, an account without a link 403 `account_not_linked`, and no valid access token, also a read token or a worker token, 401. The listener of the workers does not have it.
+`GET /v1/github/repositories` on the [web listener](web-setup.md#web-listener) lists, for an admin, the repositories of all installations of the [GitHub App](github-app.md#list-the-repositories-of-the-app) of the instance. It only reads. The names of private repositories are in it, so it takes the role `partition-admin`: everyone else gets 403 `no_right`, an account without a link 403 `account_not_linked`, and no valid access token, also a read token or a worker token, 401. The listener of the workers does not have it.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" https://<server name>:<port>/v1/github/repositories
@@ -296,7 +301,7 @@ The read of the whole list takes at most `request_timeout`. A request that waits
 
 ## Check a repository
 
-`GET /v1/github/repository-check?repo=<owner/repo>` on the [web listener](web-app.md#web-app) lists, for an admin, what a repository lacks to be delivered: the lines of [`partition repo check`](running.md#check-a-repository). It only reads. It takes the role `partition-admin` as the [list of repositories](#repositories-the-github-app-can-reach) does, with the same refusals, and the listener of the workers does not have it.
+`GET /v1/github/repository-check?repo=<owner/repo>` on the [web listener](web-setup.md#web-listener) lists, for an admin, what a repository lacks to be delivered: the lines of [`partition repo check`](running.md#check-a-repository). It only reads. It takes the role `partition-admin` as the [list of repositories](#repositories-the-github-app-can-reach) does, with the same refusals, and the listener of the workers does not have it.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" "https://<server name>:<port>/v1/github/repository-check?repo=acme/api"
@@ -329,7 +334,7 @@ A request that waits longer than `request_timeout` gets 503 `request timeout`. A
 
 ## Take an item over
 
-`POST /v1/take-over` on the [web listener](web-app.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](items.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
+`POST /v1/take-over` on the [web listener](web-setup.md#web-listener) takes an item in work over for the signed-in person, as [`partition item take`](items.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
@@ -365,7 +370,7 @@ The event `item.taken_over` names the user in `by`, has `"via":"web"` and, for t
 
 ## Pause, slots and giving back
 
-These writes are `POST` requests on the [web listener](web-app.md#web-app) only, with the access token in the header `Authorization`, as for the [take-over](#take-an-item-over). The body is a JSON object with the keys named below and no other, at most 4 KiB, sent as `application/json`. Each does what its command does on `server`, and its event names the signed-in user in `by` and has `"via":"web"`.
+These writes are `POST` requests on the [web listener](web-setup.md#web-listener) only, with the access token in the header `Authorization`, as for the [take-over](#take-an-item-over). The body is a JSON object with the keys named below and no other, at most 4 KiB, sent as `application/json`. Each does what its command does on `server`, and its event names the signed-in user in `by` and has `"via":"web"`.
 
 A refusal changes nothing and is `{"error":"<code>"}`. All have 400 `invalid` (not JSON, unknown keys or another shape), 403 `no_right` (the role is missing, or it is not the person's), 403 `account_not_linked`, 413 `too_large` and 415 `invalid` (another content type). No valid access token is 401, also with a read token or a worker token. A `repo` is `owner/name` as in the [settings](#read-and-change-settings), at most 200 characters; `user` and `worker` are 1 to 200 characters without control characters; a `reason` has no NUL character. Anything else is another shape.
 
@@ -473,7 +478,7 @@ A refusal writes nothing, but for `release_ended`:
 
 ## Read and change settings
 
-`GET /v1/settings` and `POST /v1/settings` on the [web listener](web-app.md#web-app) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers) and the [repositories and labels of the instance](configuration.md#settings-in-the-store), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
+`GET /v1/settings` and `POST /v1/settings` on the [web listener](web-setup.md#web-listener) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers) and the [repositories and labels of the instance](configuration.md#settings-in-the-store), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
 
 | Roles of the person | Reads | Changes |
 | :-- | :-- | :-- |
@@ -489,7 +494,7 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
 
 ```json
 {"on":false,"base":"main","user":"alice","accept_label":null,"skip_labels":null,
- "close_issues":false,"flaky_issues":false,"red_base_issues":false,"dependency_issues":false,"proposals":false,
+ "close_issues":false,"flaky_issues":false,"red_base_issues":false,"red_base_repairs":false,"dependency_issues":false,"proposals":false,
  "plan_issues":false,"plan_label":null,
  "rhythms":{"project-review":{"every_weeks":4,"at":"02:00","time_zone":"Europe/Berlin"}},
  "release":{"candidate_workflow":"","release_workflow":"release.yml","test":null,"test_needs":null}}
@@ -522,7 +527,7 @@ A refusal changes nothing:
 
 ## Read and change prompts
 
-`GET /v1/prompts` and `POST /v1/prompts` on the [web listener](web-app.md#web-app) read and change the prompts of the roles of the sessions. Every signed-in person with a linked account reads them. A change needs the role `partition-prompt-editor`; `partition-admin` alone, `partition-operator` alone or both do not change a prompt. A worker token and a read token are refused with 401, the listener of the workers has neither exchange, and no [tool of the MCP server](watching.md#let-the-agent-change-something) calls them. A change is also refused, with 403 `no_right`, with a token that names another client than [`web.client_id`](configuration.md#web-app) in `azp`, `client_id` or `appid`: the sign-in that `partition login` keeps on a machine could otherwise be read by a session there and change what later sessions are told. A token that names no client is not refused for that.
+`GET /v1/prompts` and `POST /v1/prompts` on the [web listener](web-setup.md#web-listener) read and change the prompts of the roles of the sessions. Every signed-in person with a linked account reads them. A change needs the role `partition-prompt-editor`; `partition-admin` alone, `partition-operator` alone or both do not change a prompt. A worker token and a read token are refused with 401, the listener of the workers has neither exchange, and no [tool of the MCP server](watching.md#let-the-agent-change-something) calls them. A change is also refused, with 403 `no_right`, with a token that names another client than [`web.client_id`](configuration.md#web-app) in `azp`, `client_id` or `appid`: the sign-in that `partition login` keeps on a machine could otherwise be read by a session there and change what later sessions are told. A token that names no client is not refused for that.
 
 `GET` answers `may_change`, `required_role` (the name of the role in the configuration) and `prompts`, one for each role that has a prompt. Each has `role`, `placeholders` (those a stored text must hold), `source` (`default`, `file` or `stored`), `texts` (what is in force: the stored text alone, else the files of the configuration with the entries that name them in `where`, and the default when an entry names no file), `otherwise` (what a removal brings back, only while a text is stored), `revision`, `by` and `at`. With `?role=<role>` the answer has that role only, with `versions`, the newest first: `version`, `text` (`null` for a removal), `by` and `at`. A role without a prompt is 404.
 
@@ -538,14 +543,14 @@ The body of `POST` is `{"role":"review","revision":0,"text":"..."}` and nothing 
 | 413 | `too_large` | the body is larger than 200 KiB |
 | 415 | `invalid` | the content type is not `application/json` |
 
-- **Placeholders.** A role needs those its default prompt holds, except the ones the flow appends by itself when a text leaves them out: `{input}` and `{findings}` of `project-review` and `project-review-check`, and `{findings}` of `check-report`.
+- **Placeholders.** A role needs those its default prompt holds, except the ones the flow appends by itself when a text leaves them out: `{input}` and `{findings}` of `project-review`, `project-review-check`, `breakdown` and `breakdown-check`, and `{findings}` of `check-report`.
 - **What cannot be edited.** What a flow appends to a prompt, such as the [check before the end](flow.md#check-before-the-end) or the request for evidence, is no role. It is appended to a stored text as to any other.
 - **Where it holds.** A stored prompt holds for the whole instance, takes precedence over the files of the configuration and the default, and applies to every job made after the change, also of items accepted before. A session that runs again gets the prompt it had. The dispatcher does not write it into the policy of an item, so removing it brings back the file or default.
 - **Versions.** Each change is the event [`setting.changed`](#settings) with the name `prompt:<role>`, the text in `old` and `new` and the user in `by`. The version of a prompt is the position of that event. A job made from a stored prompt records it as `prompt_version`, in its arguments and in its event `job.leased`; a job of a default or a file records none. A former version is brought back by sending its text again.
 
 ## Add and remove workers
 
-`POST /v1/workers` on the [web listener](web-app.md#web-app) adds a worker, gives it a new token or removes it, for the signed-in person. Every action needs `partition-admin`, for the workers of every user; `partition-operator` alone, or no role, is 403 `no_right`, also for their own workers. The access token is read from the header `Authorization` only, and the listener of the workers has no such exchange. The body is `{"action":"add","user":"alice","worker":"laptop"}` with `action` `add`, `new_token` or `remove` and nothing else, at most 4 KiB, sent as `application/json`.
+`POST /v1/workers` on the [web listener](web-setup.md#web-listener) adds a worker, gives it a new token or removes it, for the signed-in person. Every action needs `partition-admin`, for the workers of every user; `partition-operator` alone, or no role, is 403 `no_right`, also for their own workers. The access token is read from the header `Authorization` only, and the listener of the workers has no such exchange. The body is `{"action":"add","user":"alice","worker":"laptop"}` with `action` `add`, `new_token` or `remove` and nothing else, at most 4 KiB, sent as `application/json`.
 
 | `action` | Does |
 | :-- | :-- |
@@ -778,6 +783,8 @@ A waiting job has a `place`, from 1, when all it waits for is a free slot: its t
 A job has no `place` when it waits for more than a slot: with the `reason` `paused`, `daily_cost_limit`, `user_disabled`, `not_granted`, `open_items_limit`, `no_worker`, `no_worker_seen`, `no_worker_with_tags` or `accounts_at_limit`, also with `no_free_slot` when no worker with the tags could run it with a free one, and while a session of its own item runs. Places are counted over all jobs of a user, those of [tasks](#tasks) included, so the places of `waiting_jobs` alone can have gaps.
 
 `overlaps` names, as `owner/repo#n`, the item whose overlap put a later job before this one: an item in work or one at an earlier place, the one it shares most with. It is absent when the overlap moves nothing, and when the reader may not see that item. A dispatcher of an older version of partition sends neither field.
+
+`repairs_red_base` says that the item of the job [repairs a red base](queue.md#the-repair-of-a-red-base), which puts it ahead of the other work; it is left out otherwise.
 
 ## Cost of the day
 

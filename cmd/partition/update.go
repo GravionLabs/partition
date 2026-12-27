@@ -140,7 +140,7 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 	rollout := &update.Rollout{Updater: updater, Target: release.Version, Limit: *limit, Out: stdout}
 	if *exchange {
 		// Before anything is changed.
-		if err := rollout.Find(ctx, pidFiles); err != nil {
+		if err = rollout.Find(ctx, pidFiles); err != nil {
 			return fail(err)
 		}
 	}

@@ -35,7 +35,7 @@ partition settings schedule <user> <worker> --clear --by <user>
 
 ## Settings of workers
 
-Slots, shares, time limits and paths that the store holds for all workers or one ([settings of the workers](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#settings-of-the-workers)). Setting a file replaces what was set before, so show that first. A running worker applies them from its next session on and refuses a value it cannot use, such as a path without `root` in its `worker.yaml` ([worker](https://github.com/GravionLabs/partition/blob/main/docs/worker.md#settings-of-the-dispatcher)).
+Slots, shares, time limits, paths and the model and effort of a tier that the store holds for all workers or one ([settings of the workers](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#settings-of-the-workers)). Setting a file replaces what was set before, so show that first. A running worker applies them from its next session on and refuses a value it cannot use, such as a path without `root` or a model that is not in `models` in its `worker.yaml` ([worker](https://github.com/GravionLabs/partition/blob/main/docs/worker.md#settings-of-the-dispatcher)).
 
 ```sh
 partition settings worker <user> <worker> <file> --by <user>
@@ -66,6 +66,14 @@ partition priority
 partition priority <owner/repo#n> high
 partition priority <owner/repo#n> normal
 partition priority <owner/repo#n> low
+```
+
+## The repair of a red base
+
+The sessions of the issue named here come ahead until the base is green ([repair of a red base](https://github.com/GravionLabs/partition/blob/main/docs/queue.md#the-repair-of-a-red-base)). It is refused when the base is not red.
+
+```sh
+partition redbase <owner/repo#n>
 ```
 
 ## Daily cost limit

@@ -60,6 +60,23 @@ function ways(transitions: Transition[]): Way[] {
 }
 
 /**
+ * The way from one step to another as a line of the graph stands for it: the transitions between
+ * the two and those from every step, which leave the first one too. Where there are only the
+ * latter, it is the way from every step, as its row of the list has it.
+ */
+function wayOf(version: ReadFlowVersion, from: string, to: string): Way | undefined {
+  const every = fromSteps(version, '*', to).includes(from) ? '*' : from;
+  const transitions = version.transitions.filter(
+    (t) => t.to === to && (t.from === from || t.from === every),
+  );
+  if (!transitions.length) {
+    return undefined;
+  }
+  const start = transitions.some((t) => t.from === from) ? from : every;
+  return { from: start, to, key: choiceKey({ from: start, to }), transitions };
+}
+
+/**
  * The lists of a version of a flow (steps, transitions, routes) and, for a choice of the address,
  * the properties of a step or a transition. A choice the version does not have shows the lists.
  * When the choice changes, the focus goes to the properties, or back to the row of what was open.
@@ -202,6 +219,10 @@ function ways(transitions: Transition[]): Way[] {
           @for (t of way.transitions; track $index) {
             <li>
               <dl>
+                @if (t.from !== way.from) {
+                  <dt>From</dt>
+                  <dd>{{ name(t.from) }}</dd>
+                }
                 <dt>Cause</dt>
                 <dd>{{ t.cause }}</dd>
                 <dt>Disturbance</dt>
@@ -293,6 +314,8 @@ export class FlowPanel {
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   /** The key of the last choice; undefined before the first, which moves no focus. */
   private previous: string | null | undefined;
+  /** The key of the row of the last choice. */
+  private row: string | null = null;
 
   protected readonly shownStep = computed(() => {
     const choice = this.choice();
@@ -305,8 +328,7 @@ export class FlowPanel {
     if (!choice || 'step' in choice) {
       return undefined;
     }
-    const key = choiceKey(choice);
-    return ways(this.version().transitions).find((w) => w.key === key);
+    return wayOf(this.version(), choice.from, choice.to);
   });
   /** The ways into and out of the chosen step; a way from every step leaves it too. */
   protected readonly sides = computed(() => {
@@ -341,7 +363,9 @@ export class FlowPanel {
     effect(() => {
       const choice = this.choice();
       const key = choice && choiceKey(choice);
-      untracked(() => this.follow(key));
+      // A line of the graph may open the way from every step, whose row has another key.
+      const row = this.shownWay()?.key ?? key;
+      untracked(() => this.follow(key, row));
     });
   }
 
@@ -361,18 +385,20 @@ export class FlowPanel {
     return rolesOf(step).join(' or ') || 'none';
   }
 
-  private follow(key: string | null): void {
+  private follow(key: string | null, row: string | null): void {
     const previous = this.previous;
+    const left = this.row;
     this.previous = key;
+    this.row = row;
     if (previous === undefined || previous === key) {
       return;
     }
     if (key === null) {
-      this.marked.set(previous);
+      this.marked.set(left);
       // A row of the folded disturbances has to be in sight to take the focus.
       if (
-        this.disturbances().some((w) => w.key === previous) &&
-        !this.normal().some((w) => w.key === previous)
+        this.disturbances().some((w) => w.key === left) &&
+        !this.normal().some((w) => w.key === left)
       ) {
         this.folded.set(false);
       }
@@ -382,7 +408,7 @@ export class FlowPanel {
         const target =
           key === null
             ? [...this.host.querySelectorAll<HTMLElement>('[data-key]')].find(
-                (row) => row.dataset['key'] === previous,
+                (row) => row.dataset['key'] === left,
               )
             : this.heading()?.nativeElement;
         target?.focus();

@@ -4,10 +4,13 @@
  */
 
 import type { ReadReport, ReadReportTarget } from '../data/read';
+import type { FigureName } from '../room/figure-help';
 import { decimal, number, percent } from '../room/format';
 
 export interface TargetCard {
-  label: string;
+  /** The id of its card on the page, which the status leads to. */
+  id: string;
+  label: FigureName;
   value: string;
   /** "At most 20%". */
   target: string;
@@ -25,7 +28,7 @@ const share = (value: number) => percent(value, 1);
 
 const figures: Record<
   ReadReportTarget['figure'],
-  { label: string; text: (value: number) => string; bound: string }
+  { label: FigureName; text: (value: number) => string; bound: string }
 > = {
   lead_p85: { label: 'Lead time, 85th percentile', text: hours, bound: 'At most' },
   handover_rate: { label: 'Handover rate', text: share, bound: 'At most' },
@@ -49,6 +52,7 @@ export function targetCards(report: ReadReport): TargetCard[] {
   return (report.targets ?? []).map((t) => {
     const figure = figures[t.figure];
     return {
+      id: `target-${t.figure.replaceAll('_', '-')}`,
       label: figure.label,
       value: t.value === null ? 'No data' : figure.text(t.value),
       target: `${figure.bound} ${figure.text(t.target)}`,

@@ -35,7 +35,7 @@ const trackerWrite = "tracker.write"
 
 // eventTypes are the events a report reads.
 var eventTypes = []string{
-	events.ItemAccepted, events.PullMerged, flow.EventStepChanged, flow.EventMergeDone, flow.EventMergeRefused,
+	events.ItemAccepted, events.PullMerged, flow.EventStepChanged, flow.EventMergeDone, flow.EventMergeRefused, mergeRequested,
 	flow.EventPullRead, trackerWrite, events.ItemReverted,
 }
 
@@ -149,6 +149,10 @@ type Item struct {
 	// them into days.
 	handedOverAt  []time.Time
 	open, working []span
+	// requestedAt is when the merge was first asked for, byTrain whether it
+	// went through a merge train.
+	requestedAt *time.Time
+	byTrain     bool
 }
 
 // The methods below tell the read side which items a figure of the report
@@ -195,6 +199,14 @@ type Totals struct {
 	// MergedByPermission are those of Merged that changed protected paths only
 	// the permission of an admin covered (ADR 0009).
 	MergedByPermission int `json:"merged_by_permission"`
+	// SelfRepairs are the repairs of a red base the dispatcher released in the
+	// period, SelfRepairRed the time of the period their bases were red.
+	// SelfRepairsMerged and SelfRepairsTakenBack are those merged and taken
+	// back in the period.
+	SelfRepairs          int     `json:"self_released_repairs"`
+	SelfRepairRed        Seconds `json:"self_released_repairs_red_seconds"`
+	SelfRepairsMerged    int     `json:"self_released_repairs_merged"`
+	SelfRepairsTakenBack int     `json:"self_released_repairs_taken_back"`
 	// Reverted are the items whose merge was taken back in the period. One
 	// that was not merged again since counts neither as merged nor as open.
 	Reverted int `json:"reverted"`
@@ -312,6 +324,9 @@ type Report struct {
 	CommandTime []CommandTime `json:"command_time"`
 	// Groups are the figures by flow version or model, after GroupBy only.
 	Groups *Groups `json:"groups,omitzero"`
+	// Merges are the figures of the merged items by the way they were merged,
+	// directly or through a merge train.
+	Merges []MergeMode `json:"merges,omitempty"`
 	Measured
 
 	grouped grouped
@@ -550,6 +565,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	slices.SortFunc(out.Items, func(a, b Item) int {
 		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Number, b.Number))
 	})
+	if err := selfRepairs(&out, records, period); err != nil {
+		return Report{}, err
+	}
 	if out.Defects, err = buildDefects(records, period, out.Items); err != nil {
 		return Report{}, err
 	}
@@ -566,14 +584,10 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	if out.Findings, err = buildFindings(records.Reviews, period, out.Items); err != nil {
 		return Report{}, err
 	}
-	out.Totals.MedianLead = median(leads)
-	out.Totals.MedianWait, out.Totals.MedianDelivery = median(firstWaits), median(deliveries)
-	out.Totals.P85Lead, out.Totals.P85Wait, out.Totals.P85Delivery = p85(leads), p85(firstWaits), p85(deliveries)
-	out.Totals.addParts(out.Items)
-	if n := out.Totals.Merged + out.Totals.MergedByHand; n > 0 {
-		per := float64(mergedConflicts) / float64(n)
-		out.Totals.ConflictsPerMerged = &per
+	if out.Merges, err = buildMerges(records, out.Items); err != nil {
+		return Report{}, err
 	}
+	out.Totals.average(out.Items, leads, firstWaits, deliveries, mergedConflicts)
 
 	slots := map[string]int{}
 	for _, w := range records.Workers {
@@ -642,44 +656,6 @@ func buildBases(evs []store.Event, period span) ([]Base, error) {
 	return out, nil
 }
 
-// buildFlaky lists the flaky checks seen in the period, with the fix sessions
-// that ran between the failure of a head and its pass.
-func buildFlaky(records store.Records, period span) ([]Flaky, error) {
-	out := []Flaky{}
-	index := map[[2]string]int{}
-	// counted keeps a session from counting twice for a check.
-	counted := map[[2]string]map[int64]bool{}
-	for _, ev := range records.RepoEvents {
-		if ev.Type != events.CheckFlaky || ev.Time.Before(period.from) {
-			continue
-		}
-		var p events.FlakyCheck
-		if err := json.Unmarshal(ev.Payload, &p); err != nil {
-			return nil, fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
-		}
-		key := [2]string{p.Repo, p.Check}
-		i, ok := index[key]
-		if !ok {
-			i = len(out)
-			index[key], counted[key] = i, map[int64]bool{}
-			out = append(out, Flaky{Repo: p.Repo, Check: p.Check})
-		}
-		out[i].Commits = append(out[i].Commits, p.Commit)
-		for _, s := range records.Sessions {
-			if p.Item != 0 && s.Role == flow.RoleFix && s.Item == (store.ItemRef{Repo: p.Repo, Number: p.Item}) &&
-				!s.LeasedAt.Before(p.FailedAt) && !s.LeasedAt.After(ev.Time) && !s.LeasedAt.Before(period.from) &&
-				!counted[key][s.Lease] {
-				counted[key][s.Lease] = true
-				out[i].FixSessions++
-			}
-		}
-	}
-	slices.SortFunc(out, func(a, b Flaky) int {
-		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Check, b.Check))
-	})
-	return out, nil
-}
-
 // buildItem follows the steps of an item through its events, in order.
 func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRecord,
 	jobs []store.JobRecord, waits waitLog, period span) (Item, error) {
@@ -719,6 +695,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			// The item starts anew; MergedAt stays for the faults of the merge.
 			stop(at)
 			item.Step, item.inPeriod, mergeDone, reverted, item.AllowedPaths = flow.StepNew, false, false, true, nil
+			item.requestedAt, item.byTrain = nil, false
 			item.takenBack = item.takenBack || in
 		case events.ItemAccepted:
 			if reverted {
@@ -758,6 +735,10 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			// when a person merges its pull request.
 			if item.Step == flow.StepHandover || item.Step == flow.StepClosed {
 				merged()
+			}
+		case mergeRequested:
+			if err := item.requestMerge(ev); err != nil {
+				return Item{}, err
 			}
 		case flow.EventMergeDone:
 			mergeDone, item.AllowedPaths = true, p.AllowedPaths
@@ -826,34 +807,8 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			item.Cost.add(s)
 		}
 	}
-	var total time.Duration
-	for _, o := range open {
-		total += o.length()
-	}
-	item.Working = Seconds(union(working))
-	item.Waiting = Seconds(total) - item.Working
-	item.open, item.working = open, working
+	item.spend(open, working)
 	return item, nil
-}
-
-// split cuts the lead time at the start of the first session of the item after
-// its acceptance; without one before the merge there is nothing to cut at.
-// starts are the oldest first.
-func split(accepted, merged time.Time, starts []time.Time) (wait, delivery *Seconds) {
-	for _, at := range starts {
-		if at.Before(accepted) {
-			continue
-		}
-		if at.After(merged) {
-			break
-		}
-		// Whole seconds, so that the two still add up to the lead time when
-		// all three are written rounded to seconds.
-		w := Seconds(at.Sub(accepted).Truncate(time.Second))
-		d := Seconds(merged.Sub(accepted)) - w
-		return &w, &d
-	}
-	return nil, nil
 }
 
 // spanOf is the time of a session; a live one lasts to the end of the period.

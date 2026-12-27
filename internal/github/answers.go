@@ -30,7 +30,7 @@ func (s *Source) observeAnswers(ctx context.Context, via Via, repo string, numbe
 		return err
 	}
 	for _, co := range comments {
-		if co.User == nil || co.User.Login == "" || co.User.Type == "Bot" || s.client.ownMark(co) {
+		if co.User == nil || co.User.Login == "" || co.User.Type == events.AuthorBot {
 			continue
 		}
 		key := events.RefineCommentKey(repo, number, co.ID)

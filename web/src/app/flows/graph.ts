@@ -1,6 +1,26 @@
-import type { HxFlowConnection, HxFlowNode } from '@gravionlabs/helix-flow';
+import type { HxFlowChosen, HxFlowConnection, HxFlowNode } from '@gravionlabs/helix-flow';
 import type { ReadFlowVersion } from '../data/read';
 import { fromSteps, type Diagram } from '../item/diagram';
+import type { FlowChoice } from './choice';
+
+type Transition = ReadFlowVersion['transitions'][number];
+
+/** The steps of the normal way. */
+function normalSteps(flow: ReadFlowVersion): Set<string> {
+  return new Set(flow.transitions.filter((t) => !t.disturbance).flatMap((t) => [t.from, t.to]));
+}
+
+/** Of a transition, the steps the graph draws it from. */
+function drawnWays(flow: ReadFlowVersion, all: boolean): (t: Transition) => string[] {
+  const normal = normalSteps(flow);
+  const optional = new Set(flow.steps.filter((s) => s.optional).map((s) => s.name));
+  // An optional step off the normal way would stand alone without the ways to and from it.
+  const aside = (name: string) => optional.has(name) && !normal.has(name);
+  return (t) =>
+    fromSteps(flow, t.from, t.to).filter(
+      (from) => all || !t.disturbance || aside(from) || aside(t.to),
+    );
+}
 
 /**
  * A flow as a diagram. It has the steps of the normal way and those a policy may switch off, with
@@ -8,26 +28,16 @@ import { fromSteps, type Diagram } from '../item/diagram';
  */
 export function graph(flow: ReadFlowVersion, all = false): Diagram {
   const optional = new Set(flow.steps.filter((s) => s.optional).map((s) => s.name));
-  const normal = new Set(
-    flow.transitions.filter((t) => !t.disturbance).flatMap((t) => [t.from, t.to]),
-  );
-  // An optional step off the normal way would stand alone without the ways to and from it.
-  const aside = (name: string) => optional.has(name) && !normal.has(name);
+  const normal = normalSteps(flow);
+  const drawnFrom = drawnWays(flow, all);
   const ways = new Map<string, HxFlowConnection>();
   const ids = new Set(flow.steps.filter((s) => all || normal.has(s.name)).map((s) => s.name));
   optional.forEach((name) => ids.add(name));
   for (const t of flow.transitions) {
-    for (const from of fromSteps(flow, t.from, t.to)) {
-      const drawn = all || !t.disturbance || aside(from) || aside(t.to);
-      // A way of an optional step may lead to a step that is otherwise not drawn.
-      if (drawn) {
-        ids.add(from).add(t.to);
-        ways.set(JSON.stringify([from, t.to]), {
-          from,
-          to: t.to,
-          state: 'open',
-        });
-      }
+    // A way of an optional step may lead to a step that is otherwise not drawn.
+    for (const from of drawnFrom(t)) {
+      ids.add(from).add(t.to);
+      ways.set(JSON.stringify([from, t.to]), { from, to: t.to, state: 'open' });
     }
   }
   const nodes = flow.steps
@@ -39,4 +49,38 @@ export function graph(flow: ReadFlowVersion, all = false): Diagram {
       note: s.optional ? 'optional' : undefined,
     }));
   return { nodes, connections: [...ways.values()] };
+}
+
+/**
+ * How the graph marks what is open in the panel: a step or one line by `chosen`. A way from every
+ * step may be several lines, more than `hx-flow` marks by `chosen`: they get the state `current`.
+ * What the graph does not draw is not marked.
+ */
+export function marked(
+  flow: ReadFlowVersion,
+  drawn: Diagram,
+  choice: FlowChoice | null,
+  all = false,
+): { connections: HxFlowConnection[]; chosen: HxFlowChosen | null } {
+  const { connections } = drawn;
+  if (!choice || 'step' in choice) {
+    return { connections, chosen: choice?.step ?? null };
+  }
+  if (choice.from !== '*') {
+    return { connections, chosen: choice };
+  }
+  const from = new Set(
+    flow.transitions
+      .filter((t) => t.from === '*' && t.to === choice.to)
+      .flatMap(drawnWays(flow, all)),
+  );
+  const lines = connections.filter((c) => c.to === choice.to && from.has(c.from));
+  return lines.length > 1
+    ? {
+        connections: connections.map((c) =>
+          lines.includes(c) ? { ...c, state: 'current' } : c,
+        ),
+        chosen: null,
+      }
+    : { connections, chosen: lines[0] ?? null };
 }

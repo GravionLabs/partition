@@ -53,6 +53,8 @@ func reachableRepositories(gh *githubSettings) func(context.Context) (protocol.R
 // githubSettings is what the files of the GitHub section give.
 type githubSettings struct {
 	client *github.Client
+	// sessions is the client of the session app, nil without one.
+	sessions *github.Client
 	// secret is nil in reader-only operation.
 	secret   []byte
 	interval time.Duration
@@ -99,6 +101,12 @@ func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
 	}
 	g := &githubSettings{client: client, interval: time.Duration(c.Reconcile)}
+	if g.sessions, err = loadSessionApp(c, home, app.ID, logger); err != nil {
+		return nil, err
+	}
+	if g.sessions != nil {
+		client.UseSessionApp(g.sessions)
+	}
 	if g.interval == 0 {
 		g.interval = config.DefaultReconcile
 	}
@@ -115,4 +123,33 @@ func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 		}
 	}
 	return g, nil
+}
+
+// loadSessionApp reads the session app and its key; nil without one. It has to
+// be another app than that of partition, whose tokens may merge.
+func loadSessionApp(c config.GitHub, home, appID string, logger *slog.Logger) (*github.Client, error) {
+	app, err := config.LoadSessionApp(home, c)
+	if err != nil || app == nil {
+		return nil, err
+	}
+	if app.ID == appID {
+		return nil, fmt.Errorf("github.session_app_id: is the app of partition; sessions need an app of their own")
+	}
+	key, err := app.ReadKey()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
+	}
+	client, err := github.NewClient(github.ClientOptions{AppID: app.ID, Key: key, APIURL: githubAPIURL, Logger: logger})
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
+	}
+	return client, nil
+}
+
+// sessionTokens makes the tokens of the sessions; nil without a session app.
+func sessionTokens(gh *githubSettings) dispatcher.SessionTokens {
+	if gh == nil || gh.sessions == nil {
+		return nil
+	}
+	return gh.sessions.SessionToken
 }

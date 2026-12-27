@@ -292,8 +292,8 @@ describe('ControlRoom', () => {
     ]);
     expect(offered(4)).toBeNull();
     const giveBack = (number: number) => of(number).querySelector('.give-back button')!;
-    expect(giveBack(4).classList).not.toContain('hx-button-outlined');
-    expect(giveBack(1).classList).toContain('hx-button-outlined');
+    expect(giveBack(4).classList).not.toContain('hx-button-secondary');
+    expect(giveBack(1).classList).toContain('hx-button-secondary');
     expect(offered(5)![0]).toBe('Open in poimen');
     expect(of(5).querySelectorAll('a[href^="poimen:"]').length).toBe(1);
     expect(offered(6)).toBeNull();
@@ -525,6 +525,24 @@ describe('ControlRoom', () => {
     expect(section('waiting')).toContain('No worker may work in this repository.');
     expect(element.querySelector('app-workers')!.textContent).not.toContain('Silent');
   });
+
+  it.each(['merged', 'closed'])(
+    'takes a handover out of "Needs you" and its count when it is %s, without a new read',
+    async (step) => {
+      await render(full());
+      expect(row(1)).not.toBeNull();
+      expect(section('needs')).toContain('Needs you 1');
+      const before = dispatcher.stateReads;
+
+      dispatcher.stream.send(event(11, 'item.step_changed', { from: 'handover', to: step }, 1));
+      await settle();
+
+      expect(row(1)).toBeNull();
+      expect(section('needs')).toContain('Needs you 0');
+      expect(document.title).toBe('Control room');
+      expect(dispatcher.stateReads).toBe(before);
+    },
+  );
 
   it('keeps the focus on its item among 200 while the lists change', async () => {
     const numbers = Array.from({ length: 200 }, (_, i) => i + 1);
@@ -816,28 +834,6 @@ describe('ControlRoom', () => {
     ]);
   });
 
-  it('explains the three times, opened by a button', async () => {
-    await render(full());
-
-    const explained = element.querySelector('app-today app-times-explained')!;
-    const text = explained.textContent!.replace(/\s+/g, ' ');
-    for (const part of [
-      'Lead timeFrom when partition accepted an issue to its merge.',
-      'Wait timeFrom that acceptance to the start of the first session',
-      'Delivery timeFrom the start of that session to the merge.',
-      'Time behind a blocker is before the acceptance and in none of them.',
-      'Medians do not add up',
-    ]) {
-      expect(text).toContain(part);
-    }
-    // A button is reached with the keyboard and by touch.
-    const button = explained.querySelector<HTMLButtonElement>('button')!;
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    button.click();
-    await settle();
-    expect(button.getAttribute('aria-expanded')).toBe('true');
-  });
-
   it('shows skeletons until the figures of today are read, and not while they are read again', async () => {
     // An answer that never comes.
     dispatcher.totalsAnswers.push(new Promise<Response>(() => {}) as unknown as Response);
@@ -868,7 +864,7 @@ describe('ControlRoom', () => {
     expect(figures()).toContain('Lead time: 20 min');
     expect(today()).not.toContain('Wait time');
     expect(today()).not.toContain('Delivery time');
-    expect(element.querySelector('app-times-explained')).toBeNull();
+    expect(element.querySelector('button[aria-label="About wait time"]')).toBeNull();
   });
 
   it('reads the figures of the repository of the filter, and anew after a while', async () => {

@@ -12,10 +12,14 @@ request_timeout: 30s
 # docs/updating.md#exchange-the-running-dispatcher.
 # `partition db backup` runs it by hand, for at most 1 hour. With warn_after,
 # `partition status` warns when the last good backup is older than that; see
-# docs/updating.md#back-up-the-database.
+# docs/updating.md#back-up-the-database. With at and time_zone the dispatcher
+# runs the command once a day at that time, for at most 1 hour; see
+# docs/configuration.md#backup.
 # backup:
 #   command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition.dump
 #   warn_after: 26h
+#   at: "03:00"
+#   time_zone: Europe/Berlin
 
 # The limit for the cost of a day is not in this file but in the store, changed
 # without a restart:
@@ -47,6 +51,10 @@ github:
   # reader: rest
   # Instead of app_id and app_key_file: a JSON file shared with another tool.
   # app_config: app.json
+  # A second app, whose short-lived tokens the jobs carry for their sessions;
+  # see "The session app" in docs/github-app.md.
+  # session_app_id: 234567
+  # session_app_key_file: session-app.pem
   # Without a webhook secret the dispatcher only reads.
   # webhook_secret_file: webhook.secret
 
@@ -97,9 +105,12 @@ github:
 # faults of a release are only proposed; releasing them is not built yet.
 # protected_paths are folders and files whose change the dispatcher merges only
 # when the Touches: line of the issue names them; a person merges the others.
+# required_checks_only makes a merge wait only for the checks the rulesets of the
+# base require; without it every check has to end and pass.
 # repositories:
 #   acme/shop:
 #     protected_paths: [secret/, Makefile]
+#     required_checks_only: true
 #     release: {faults: propose}
 
 # Project reviews of one or several repositories start with
@@ -110,6 +121,9 @@ github:
 # has the same two keys, by default 5 and 20. Both are read at the start of the
 # dispatcher.
 # tasks:
+#   breakdown:
+#     run_cost_usd: 25
+#     week_cost_usd: 100
 #   project-review:
 #     run_cost_usd: 25
 #     week_cost_usd: 100
@@ -131,6 +145,9 @@ flows:
     # worker.yaml); remove the key where no machine has a browser. Only for
     # default from v12 on; see docs/flow.md#pictures-of-a-change.
     pictures: [web/]
+    # model names the model of the sessions of a role, whatever their tier; the
+    # harness of the worker has to know it. Without it the worker takes that of
+    # the tier.
     roles:
       review:
         tier: strong

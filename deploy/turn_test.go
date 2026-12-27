@@ -36,7 +36,7 @@ func heavyTurn(t *testing.T, rest time.Duration) {
 	}
 	dir, _ := os.Getwd()
 	// Standard error is not held back until the test ends, as t.Log is.
-	if err := turn.Take(ctx, file, path, fmt.Sprintf("%s, process %d in %s", t.Name(), os.Getpid(), dir), os.Stderr); err != nil {
+	if err := turn.Take(ctx, file, turn.HeavyTest, path, fmt.Sprintf("%s, process %d in %s", t.Name(), os.Getpid(), dir), os.Stderr); err != nil {
 		file.Close()
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestAWaitEndsNamingTheHolder(t *testing.T) {
 	defer file.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	err = turn.Take(ctx, file, lock, "a second", io.Discard)
+	err = turn.Take(ctx, file, turn.HeavyTest, lock, "a second", io.Discard)
 	want := fmt.Sprintf("gave up waiting for the turn of a heavy test of deploy (%s), held by TestHoldsTheTurn, process %d in ",
 		lock, first.cmd.Process.Pid)
 	if err == nil || !strings.HasPrefix(err.Error(), want) {

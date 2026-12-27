@@ -182,6 +182,8 @@ type mergeRequest struct {
 	// listed are the paths the configuration protects in the repository, read
 	// anew for each merge.
 	listed []string
+	// requiredOnly makes the merge wait only for the checks the base requires.
+	requiredOnly bool
 	// allowed, when set, returns the permission of an admin that holds for the
 	// item; it is asked for a pull request that changes protected paths.
 	allowed func(ctx context.Context) (*flow.PathsAllowed, error)
@@ -191,9 +193,15 @@ type mergeRequest struct {
 	// paused, when set, is asked right before the merge call; a pause leaves
 	// the request without an outcome.
 	paused func(ctx context.Context) (bool, error)
+	// moved, when set, is asked as the last step before the merge call; a base
+	// that moved leaves the request without an outcome.
+	moved func(ctx context.Context) (bool, error)
 	// waits, when set, is asked once nothing else is in the way of the merge; a
 	// merge that waits for another one leaves the request without an outcome.
 	waits func(ctx context.Context, facts events.PullState) bool
+	// board, when set, takes the merge once every check passed: it gets on the
+	// train of its base instead of being merged now.
+	board func(base string)
 }
 
 // withdrawnSince reports whether the issue of an item was taken back after the
@@ -286,6 +294,19 @@ func (r *Reactor) readPull(ctx context.Context, ref store.ItemRef, q readRequest
 	return answer
 }
 
+// mergeFacts reads the pull request of a merge request. With requiredOnly its
+// Checks are those the base requires, unless one has failed already: that holds
+// the merge, required or not.
+func (r *Reactor) mergeFacts(ctx context.Context, repo string, m mergeRequest) (events.PullState, error) {
+	state, err := r.host.PullFacts(ctx, repo, m.Pull)
+	if err != nil || !m.requiredOnly || state.State != events.StateOpen || state.Head != m.Head ||
+		state.Mergeable == events.Conflicting || state.Checks == events.ConclusionFailure {
+		return state, err
+	}
+	state.Checks, err = r.host.RequiredChecks(ctx, repo, m.Pull, state.Head)
+	return state, err
+}
+
 // merge does one merge request: one read of the pull request, the gates
 // judged by that read, the question whether a person has to merge it, and the
 // merge of exactly the approved head. A merge call that fails is followed by a second read, so a merge GitHub did is
@@ -298,7 +319,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 		o.Error = errNoCodeHost.Error()
 		return flow.EventMergeFailed, o
 	}
-	state, err := r.host.PullFacts(ctx, ref.Repo, m.Pull)
+	state, err := r.mergeFacts(ctx, ref.Repo, m)
 	if err != nil {
 		o.Error = err.Error()
 		return flow.EventMergeFailed, o
@@ -310,7 +331,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 			o.Error = ctx.Err().Error()
 			return flow.EventMergeFailed, o
 		}
-		if state, err = r.host.PullFacts(ctx, ref.Repo, m.Pull); err != nil {
+		if state, err = r.mergeFacts(ctx, ref.Repo, m); err != nil {
 			o.Error = err.Error()
 			return flow.EventMergeFailed, o
 		}
@@ -382,26 +403,8 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	if m.waits != nil && m.waits(ctx, state) {
 		return "", o
 	}
-	// The read comes first: a merge that happened is done, also when the issue
-	// was taken back after it.
-	if m.withdrawn != nil {
-		switch withdrawn, err := m.withdrawn(ctx); {
-		case err != nil:
-			o.Error = err.Error()
-			return flow.EventMergeFailed, o
-		case withdrawn:
-			o.Reason = flow.RefusedWithdrawn
-			return flow.EventMergeRefused, o
-		}
-	}
-	if m.paused != nil {
-		switch paused, err := m.paused(ctx); {
-		case err != nil:
-			o.Error = err.Error()
-			return flow.EventMergeFailed, o
-		case paused:
-			return "", o
-		}
+	if typ, decided := r.askLast(ctx, ref.Repo, state, m, &o); decided {
+		return typ, o
 	}
 	commit, err := r.host.Merge(ctx, ref.Repo, m.Pull, m.Head, m.Method)
 	if err == nil {
@@ -409,7 +412,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 		return flow.EventMergeDone, o
 	}
 	failure := err.Error()
-	if again, err := r.host.PullFacts(ctx, ref.Repo, m.Pull); err == nil {
+	if again, err := r.mergeFacts(ctx, ref.Repo, m); err == nil {
 		if typ, decided := judge(again, m, &o); decided {
 			if typ == flow.EventMergeDone {
 				o.Allowed, o.AllowedBy = byPermission, allowedBy
@@ -423,9 +426,57 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	return flow.EventMergeFailed, o
 }
 
+// askLast asks what may have changed since the request, right before the merge
+// call: a withdrawal, a pause, the train of the base and a base that moved. It
+// reports false when the merge may go ahead; decided without a type leaves the
+// request without an outcome.
+func (r *Reactor) askLast(ctx context.Context, repo string, state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string, bool) {
+	// The read comes first: a merge that happened is done, also when the issue
+	// was taken back after it.
+	if m.withdrawn != nil {
+		switch withdrawn, err := m.withdrawn(ctx); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, true
+		case withdrawn:
+			o.Reason = flow.RefusedWithdrawn
+			return flow.EventMergeRefused, true
+		}
+	}
+	if m.paused != nil {
+		switch paused, err := m.paused(ctx); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, true
+		case paused:
+			return "", true
+		}
+	}
+	if m.board != nil {
+		switch err := r.trainRefused(ctx, repo, state.BaseRef); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, true
+		default:
+			m.board(state.BaseRef)
+			return "", true
+		}
+	}
+	if m.moved != nil {
+		switch moved, err := m.moved(ctx); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, true
+		case moved:
+			return "", true
+		}
+	}
+	return "", false
+}
+
 // judge decides a merge request by a read of the pull request: done when it
-// is merged; refused when it is closed, has another head, conflicts with its
-// base or a gate does not hold. The conflict comes before the checks, which
+// is merged; refused when it is closed, has another head, is a draft, conflicts
+// with its base or a gate does not hold. The conflict comes before the checks, which
 // GitHub does not start for a pull request with one. It reports false when the merge may go
 // ahead.
 func judge(state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string, bool) {
@@ -444,6 +495,14 @@ func judge(state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string
 		return refuse(flow.RefusedClosed)
 	case state.Head != m.Head:
 		return refuse(flow.RefusedHeadChanged)
+	case state.Draft:
+		// Before the conflict and the checks: no session starts for a draft.
+		next := "give the item back"
+		if m.Sync != nil {
+			next = "merge it" // a task is not given back
+		}
+		o.Error = fmt.Sprintf("pull request #%d is a draft; mark it as ready for review and %s", m.Pull, next)
+		return refuse(flow.RefusedDraft)
 	case state.Mergeable == events.Conflicting:
 		return refuse(flow.RefusedConflict)
 	}
@@ -454,6 +513,7 @@ func judge(state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string
 		return refuse("gates")
 	case !ok && state.Checks == events.ConclusionFailure:
 		o.Error = why
+		o.FailedChecks, o.BaseFailedChecks = state.FailedChecks, state.BaseFailedChecks
 		return refuse(flow.RefusedChecksFailed)
 	case !ok && state.Checks == "":
 		o.Error = why

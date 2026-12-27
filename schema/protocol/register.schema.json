@@ -18,7 +18,10 @@
             "required": ["harness", "accounts"],
             "properties": {
               "harness": { "$ref": "common.schema.json#/$defs/name" },
-              "accounts": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/name" } }
+              "accounts": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/name" } },
+              "models": { "type": "array", "maxItems": 64, "items": { "$ref": "common.schema.json#/$defs/name" } },
+              "tiers": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
+              "efforts": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } }
             }
           }
         },
@@ -38,6 +41,11 @@
               "lease": { "type": "string", "pattern": "^lease-[0-9]{1,18}$" }
             }
           }
+        },
+        "preconditions": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "common.schema.json#/$defs/precondition" }
         },
         "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "refused": {

@@ -138,9 +138,14 @@ export class Sends {
         }
       }
       <div hxDialogFooter>
-        <button hx-button type="button" variant="text" (click)="cancel()">Cancel</button>
-        <button hx-button type="button" (click)="confirm()">
-          {{ removing() ? 'Remove' : 'Change' }}
+        <button hx-button variant="text" severity="secondary" type="button" (click)="cancel()">Cancel</button>
+        <button
+          hx-button
+          type="button"
+          [severity]="takesAway() ? 'danger' : 'primary'"
+          (click)="confirm()"
+        >
+          {{ takesAway() ? 'Remove ' + removes() : 'Change' }}
         </button>
       </div>
     </hx-dialog>
@@ -167,12 +172,20 @@ export class SettingSave {
   readonly done = input('Saved. It holds from the next claim on.');
   /** The setting is taken away: the notes alone are asked about, and the value is `null`. */
   readonly removing = input(false);
+  /** What the value `null` takes away, as the button that confirms it names it; none where no value
+   * removes something. */
+  readonly removes = input('');
   /** The field of the form a refusal is about. */
   readonly fieldOf = input<(message: string) => string>(refusedField);
   /** The setting as the dispatcher answered it, after a change or a conflict. */
   readonly answered = output<ReadSetting>();
   readonly saved = output<void>();
   readonly refused = output<Refusal>();
+
+  /** Whether the question is about taking something away. */
+  protected readonly takesAway = computed(
+    () => !!this.removes() && this.question()?.value === null,
+  );
 
   private readonly sends = inject(Sends);
   private gone = false;

@@ -102,24 +102,7 @@ func readReport(r report.Report, out protocol.ReadReport) protocol.ReadReport {
 		return cmp.Or(b.EndedAt.Compare(a.EndedAt), cmp.Compare(b.Number, a.Number))
 	})
 
-	rates := r.Rates
-	out.Rates = protocol.ReadReportRates{
-		FirstRoundReviews: rates.FirstRoundReviews, FirstRoundApprovals: rates.FirstRoundApprovals,
-		FirstRoundApprovalShare: rates.FirstRoundApprovalShare, ReviewRoundsPerItem: rates.ReviewRoundsPerItem,
-		HandoverRate: rates.HandoverRate, HandoverCodes: []protocol.ReadReportCode{},
-		FaultsPerMergedItem: rates.FaultsPerMergedItem, CostPerMergedItemUSD: rates.CostPerMergedItemUSD,
-		CostSessions: protocol.ReadCoverage{Known: rates.CostSessions.Known, Sessions: rates.CostSessions.Sessions},
-	}
-	if rates.NewFindings != nil {
-		out.Rates.NewFindings = []protocol.ReadReportKind{}
-		for _, k := range rates.NewFindings {
-			out.Rates.NewFindings = append(out.Rates.NewFindings,
-				protocol.ReadReportKind{Kind: k.Kind, PerMergedItem: k.PerMergedItem})
-		}
-	}
-	for _, c := range rates.HandoverCodes {
-		out.Rates.HandoverCodes = append(out.Rates.HandoverCodes, protocol.ReadReportCode{Code: c.Code, Count: c.Count})
-	}
+	out.Rates = readRates(r.Rates, t.ConflictsPerMerged)
 
 	out.WaitReasons = []protocol.ReadReportWait{}
 	for _, w := range t.WaitReasons {
@@ -149,6 +132,30 @@ func readReport(r report.Report, out protocol.ReadReport) protocol.ReadReport {
 			Sessions: i.Sessions, CostUSD: i.Cost.USD, SessionsWithoutCost: i.Cost.Unknown,
 			ReviewRounds: i.ReviewRounds,
 		})
+	}
+	return out
+}
+
+// readRates are the rates of a report as a reader is sent them.
+func readRates(rates report.Rates, conflictsPerMerged *float64) protocol.ReadReportRates {
+	out := protocol.ReadReportRates{
+		FirstRoundReviews: rates.FirstRoundReviews, FirstRoundApprovals: rates.FirstRoundApprovals,
+		FirstRoundApprovalShare: rates.FirstRoundApprovalShare, ReviewRoundsPerItem: rates.ReviewRoundsPerItem,
+		HandoverRate: rates.HandoverRate, HandoverCodes: []protocol.ReadReportCode{},
+		FaultsPerMergedItem: rates.FaultsPerMergedItem, CostPerMergedItemUSD: rates.CostPerMergedItemUSD,
+		CostSessions: protocol.ReadCoverage{Known: rates.CostSessions.Known, Sessions: rates.CostSessions.Sessions},
+		// The figure of `partition report`, which has it among the totals.
+		ConflictsPerMerged: conflictsPerMerged,
+	}
+	if rates.NewFindings != nil {
+		out.NewFindings = []protocol.ReadReportKind{}
+		for _, k := range rates.NewFindings {
+			out.NewFindings = append(out.NewFindings,
+				protocol.ReadReportKind{Kind: k.Kind, PerMergedItem: k.PerMergedItem})
+		}
+	}
+	for _, c := range rates.HandoverCodes {
+		out.HandoverCodes = append(out.HandoverCodes, protocol.ReadReportCode{Code: c.Code, Count: c.Count})
 	}
 	return out
 }

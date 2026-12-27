@@ -114,6 +114,7 @@ func keyDefaults() map[string]string {
 		"flows.<name>.roles.<role>.prompt":         "of the flow",
 		"flows.<name>.roles.<role>.tier":           "of the flow",
 		"flows.<name>.roles.<role>.harness":        code(policy.Harness),
+		"flows.<name>.roles.<role>.model":          "of the tier",
 		"flows.<name>.budget":                      code(policy.Budget),
 		"flows.<name>.conflict_budget":             code(policy.ConflictBudget),
 		"flows.<name>.merge_method":                code(policy.MergeMethod),
@@ -124,8 +125,8 @@ func keyDefaults() map[string]string {
 		"tasks.<kind>.tier":                        code(policy.Tier) + "; " + code(policy.StrongTier) + " for " + strings.Join(strong, ", "),
 		"tasks.<kind>.harness":                     code(task.Harness),
 		"tasks.<kind>.budget":                      code(task.Budget),
-		"tasks.<kind>.run_cost_usd":                code(flow.DefaultObserveRunCostUSD) + "; " + code(flow.DefaultProjectReviewRunCostUSD) + " for " + code(flow.KindProjectReview),
-		"tasks.<kind>.week_cost_usd":               code(flow.DefaultObserveWeekCostUSD) + "; " + code(flow.DefaultProjectReviewWeekCostUSD) + " for " + code(flow.KindProjectReview),
+		"tasks.<kind>.run_cost_usd":                code(flow.DefaultObserveRunCostUSD) + "; " + code(flow.DefaultProjectReviewRunCostUSD) + " for " + code(flow.KindProjectReview) + " and " + code(flow.KindBreakdown),
+		"tasks.<kind>.week_cost_usd":               code(flow.DefaultObserveWeekCostUSD) + "; " + code(flow.DefaultProjectReviewWeekCostUSD) + " for " + code(flow.KindProjectReview) + " and " + code(flow.KindBreakdown),
 	}
 	defaults["web.prompt_editor_role"] = code(DefaultPromptEditorRole)
 	defaults["web.docs_url"] = code(DefaultDocsURL)

@@ -47,6 +47,8 @@ type keptItems struct {
 
 func (k keptItems) WatchedItems(context.Context, string) ([]int, error) { return nil, nil }
 
+func (k keptItems) HandoverPulls(context.Context) ([]store.ItemPull, error) { return nil, nil }
+
 func (k keptItems) ItemBase(context.Context, store.ItemRef) (string, error) { return "", nil }
 
 func (k keptItems) GetItem(context.Context, store.ItemRef) (store.Item, error) {

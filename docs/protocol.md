@@ -22,6 +22,7 @@ Every route of the dispatcher, with who may call it and its schemas, is in the [
 | `heartbeat` | `/v1/heartbeat` | [`heartbeat.schema.json`](../schema/protocol/heartbeat.schema.json) |
 | `events` | `/v1/events` | [`events.schema.json`](../schema/protocol/events.schema.json) |
 | `result` | `/v1/result` | [`result.schema.json`](../schema/protocol/result.schema.json) |
+| `token` | `/v1/token` | [`token.schema.json`](../schema/protocol/token.schema.json) |
 
 The listener also answers [`GET /healthz`](read.md#health), which is no exchange: it takes no token and no body.
 
@@ -84,6 +85,20 @@ A worker that follows the [settings of the store](#settings-of-a-worker) also se
 | `max_slots` | the bound its machine sets for the slots, at least 1 |
 | `refused` | the keys it did not apply, at most 32, each with `key` (1 to 64 characters) and `reason` (at most 200), both without control characters |
 
+A harness for which the settings may choose a [model and effort](worker.md#model-and-effort) has three more fields, all optional. A dispatcher of a version before ignores them:
+
+```json register.request
+{
+  "protocol_version": 1,
+  "name": "laptop",
+  "tags": ["macos"],
+  "harnesses": [{ "harness": "claude", "accounts": ["personal"], "models": ["sonnet", "opus"], "tiers": ["standard"], "efforts": ["low", "medium", "high"] }],
+  "slots": 2
+}
+```
+
+`models` are those of `worker.yaml`, at most 64, `tiers` the tiers its file names and `efforts` those the harness knows.
+
 A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept-branches)), in three optional fields:
 
 ```json register.request
@@ -107,6 +122,8 @@ A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept
 
 A worker sends both figures or neither: neither before it has counted them after its start and after a count that failed. The dispatcher takes one without the other as neither, and then takes no `kept` either.
 
+A worker also says in `preconditions` which [preconditions of fenced sessions](worker.md#preconditions-of-fenced-sessions) hold on its machine: at most 16 entries, each with `check`, `result` (`yes`, `no` or `unknown`) and `reason` (at most 300 characters, without control characters). It is left out until the worker made the checks.
+
 A worker may register again while it runs, for example to say that it applies a new revision or that it keeps another worktree. Its leases stay. What a registration leaves out is none. A dispatcher that does not know the fields ignores them.
 
 A worker whose user is [switched off](running.md#take-a-right-away) is refused with the reason of a revoked token. Its token still serves `heartbeat`, `events` and `result` of a live lease, and `pull` is answered without a job, not with 401, which would end the worker.
@@ -127,12 +144,13 @@ The answers of an accepted `register`, of `pull` and of `heartbeat` (also with `
     "time_limit": "2h",
     "grace": "5m",
     "repositories": "Source/{owner}/{repo}",
-    "worktree_dir": ".worktrees"
+    "worktree_dir": ".worktrees",
+    "tiers": { "claude": { "standard": { "model": "opus", "effort": "high" } } }
   }
 }
 ```
 
-A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older version of partition, and the worker goes on with what it has. The number of slots the dispatcher counts with is still the `slots` of the registration.
+A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older version of partition, and the worker goes on with what it has. `tiers` is by harness and tier; a [worker takes](worker.md#model-and-effort) a model or effort only when its file allows it, and one of a version before ignores the key. The number of slots the dispatcher counts with is still the `slots` of the registration.
 
 ## pull
 
@@ -190,7 +208,8 @@ or one job with its lease:
       "harness": "claude",
       "model": "claude-sonnet-5-5",
       "result_schema": "pull_request"
-    }
+    },
+    "github_token": { "token": "<token>", "expires_at": "2026-12-19T11:00:00Z" }
   }
 }
 ```
@@ -204,6 +223,8 @@ or one job with its lease:
 | `base` | the branch the work is meant for |
 | `tier`, `harness`, `model` | which agent runs the session; `model` is optional |
 | `result_schema` | the name of the expected result shape |
+
+`job.github_token` is there when the dispatcher has a [session app](github-app.md#the-session-app): a GitHub token of that app for `session.repo` alone, with what `session.role` needs, and `expires_at`, when it ends. A worker that does not know the field ignores it. When GitHub gives no token, the job is not handed out and stays in the queue.
 
 `job.user` is the user the job runs for. It is always the user of the worker's token: a worker gets only jobs of its own user, in repositories granted to that user.
 
@@ -232,6 +253,26 @@ A lease holds for 2 minutes after its claim and after each heartbeat. Then the d
 - A worker keeps a session for 15 minutes while its heartbeats get no answer. `lease_lost` stops it at once, and it then pushes and sends nothing.
 - The dispatcher stores when its expiry last ran. After a start, before it answers, it spares the leases that were live then: each holds for at least 5 minutes from the start. Nobody handed out jobs while it was down, so no other worker has one of them. A worker that sends a heartbeat or its result within that time goes on under the lease; the lease of one that does not expires, and its job goes on as above.
 - A worker that alone cannot reach a running dispatcher loses its lease after 2 minutes, but goes on for up to 15: the fencing token refuses its result.
+
+## token
+
+The worker that holds the lease of a job asks for a new token of the [session app](github-app.md#the-session-app) before the one it has ends. It names the lease and the job. The lease is not extended by it.
+
+```json token.request
+{ "protocol_version": 1, "lease_id": "lease-31", "fencing_token": 31, "job_id": "job-17" }
+```
+
+```json token.response
+{ "protocol_version": 1, "status": "ok", "github_token": { "token": "<token>", "expires_at": "2026-12-19T11:50:00Z" } }
+```
+
+Without the lease, with a lost one or for another job than that of the lease the answer is `lease_lost` and holds no token:
+
+```json token.response
+{ "protocol_version": 1, "status": "lease_lost" }
+```
+
+A dispatcher without a session app answers a holder of the lease with status 404, and one that got no token from GitHub with status 503; both are `{"error":"<message>"}`. A dispatcher of an earlier version does not have the route.
 
 ## events
 
@@ -451,14 +492,15 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | Shape | Fields |
 | :-- | :-- |
 | `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) and [`conflict_files`](#files-that-conflicted) |
-| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence` |
+| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence`, [`repair_issue` and `red_cause`](#the-repair-of-a-red-base) |
 | `commits` | `branch`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
 | `refinement` | `verdict` (`fine`, `changed` or `questions`), `text_sha256`, `title` (256 characters, one line), `body` (60,000), `blockers` (at most 20, each `#<n>` or `<owner>/<repo>#<n>`), `size` (`S`, `M` or `L`), `same_files` (at most 50 issues), optional `parts` (2 to 6; each `title`, `body`, `blockers`, also `part <n>` for an earlier one) and `questions` (at most 10; each `question` (500), `options` (2 to 6, 500 each), `recommendation` (the number of an option) and `reason` (500)) |
 | `refine_answers` | `questions` (each `number`, `state` `answered` or `open`, and `text`, one line of at most 500 characters: the decision, or what is unclear), `issues` (each `issue` and the complete `title`, `body`, `blockers`, `size`, `same_files` and optional `parts`, with the limits of `refinement`) and `new_questions` (each `issue` and a question as in `refinement`) |
 | `investigation` | `report` with `summary` (2000 characters), `sections` (at most 6; `title` 100, `text` 1500), `findings` (at most 20; `severity` `critical`, `high`, `medium` or `low`, `security`, `title` 100, `place` 200, `evidence` 600, `proposal` 500), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
-| `project_review` | `report` with `summary` (2000 characters), `findings` (at most 20; `part` `state`, `gap`, `improvement` or `comparison`, `severity`, `security`, `title` 100, `evidence` 600, `proposal` 500, `size` `S`, `M` or `L`; a `comparison` has a `url` (300), every other part a `path` (200) and a full `commit`), `projects` (at most 10; `name` 100, `url` 300), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
+| `project_review` | `report` with `summary` (2000 characters), `findings` (at most 20; `part` `state`, `gap`, `improvement`, `comparison` or `structure`, at most 5 of them `structure`, `severity`, `security`, `title` 100, `evidence` 600, `proposal` 500, `size` `S`, `M` or `L`; a `comparison` has a `url` (300), every other part a `path` (200) and a full `commit`), `projects` (at most 10; `name` 100, `url` 300), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
+| `breakdown` | `issues` (at most 10), each with `title`, `body` and `blockers` |
 | `report_check` | `checks`, at most 20; each `finding` (its number, from 1), `confirmed` and, optional, `security` and `note` (200) |
 | `release_points` | `points`, each `point`, `holds` and `saw` |
 | `candidate_report` | `commit` (the tried commit); `items`, each `item` and `criteria` (each `criterion`, counted from 1 in the list the session was given, `result` `works`, `fails` or `untried`, and `done`, 2000 characters); `faults`, possibly none, each `title` (200 characters), `steps` (4000), `expected` and `observed` (2000) and, when known, `item`, `criterion` and `issue` |
@@ -469,11 +511,13 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 `proposals` is the result of the [learn task](flow.md#learning-from-findings). Like `report` it refuses any field it does not name ([`result-proposals.schema.json`](../schema/protocol/result-proposals.schema.json)), and a worker of an earlier version ends such a session as `failed`.
 
-`report` is the result of the [watching session](flow.md#observing-a-period). Like the eight other strict shapes of the twelve, `release_points`, `investigation`, `report_check`, `project_review`, `proposals`, `refinement`, `refine_answers` and `candidate_report`, it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
+`report` is the result of the [watching session](flow.md#observing-a-period). Like the nine other strict shapes of the thirteen, `breakdown`, `release_points`, `investigation`, `report_check`, `project_review`, `proposals`, `refinement`, `refine_answers` and `candidate_report`, it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
 
 `investigation` and `report_check` are the results of the sessions of the [report flow](flow.md#the-report-flow). Both refuse any field they do not name ([`result-investigation.schema.json`](../schema/protocol/result-investigation.schema.json), [`result-report_check.schema.json`](../schema/protocol/result-report_check.schema.json)); a result over a limit is refused with the path of the field. A `summary` beside `report` or `checks` is that of the result file, which a worker takes out. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`, so the workers are updated first.
 
-`project_review` is the result of the first session of a [project review](flow.md#reviewing-a-project); its check has the shape `report_check`. It refuses any field it does not name ([`result-project_review.schema.json`](../schema/protocol/result-project_review.schema.json)), and a result over a limit is refused with the path of the field. A `summary` beside `report` is that of the result file. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`.
+`project_review` is the result of the first session of a [project review](flow.md#reviewing-a-project); its check has the shape `report_check`. It refuses any field it does not name ([`result-project_review.schema.json`](../schema/protocol/result-project_review.schema.json)), and a result over a limit is refused with the path of the field. A `summary` beside `report` is that of the result file. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`. So does a worker from before the part `structure`, when the report has a finding of it: update the workers first.
+
+`breakdown` is the result of the first session of a [breakdown](flow.md#breaking-a-feature-down); its check has the shape `verdict`. It refuses any field it does not name ([`result-breakdown.schema.json`](../schema/protocol/result-breakdown.schema.json)): `issues` holds 0 to 10 entries, each with `title` (one line), `body` and `blockers`. Beyond the schema, each body has a heading `Acceptance criteria` with a list, the lines `Touches:`, `Tests:`, `Level:` and `Size:` with `S` or `M`; a blocker is `#<n>`, `<owner>/<repo>#<n>` or `part <n>` of an earlier issue; and no title or body holds a ready mark, a mark of partition or a line that begins with `/release`. An error names what is missing; a worker that refuses such a result says it in the summary of the failed session, so it is the reason of the failed task.
 
 `refinement` is the result of a [refine task](flow.md#refining-an-issue). It refuses any field it does not name ([`result-refinement.schema.json`](../schema/protocol/result-refinement.schema.json)), and beyond the schema, each time with the name of the field:
 
@@ -518,6 +562,12 @@ The field is additive, and the protocol version stays 1: a dispatcher and a work
 | `pictures` | the pictures the review looked at, as links or paths on `partition/pictures`; asked for when the policy needs [pictures](flow.md#pictures-of-a-change) |
 
 The field is additive: a result without it stays valid, and the protocol version stays 1. The shape is in `$defs/evidence` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: a dispatcher takes a result whose evidence has another shape and stores it as it is, and a worker sends it unchanged. A worker drops a refused result, so a check here would lose the verdict; what the evidence is worth is for the flow to say.
+
+### The repair of a red base
+
+A `red-base` task and a repair session for a red base may name the issue of the fault in `repair_issue` of their verdict: `"#12"`, `"owner/repo#12"` or `12`. The field is additive and **not enforced**: a result is never refused for it. The dispatcher records only an issue of the repository of the session, for the red phase the base is in, as `base.repair` ([queue.md](queue.md#the-repair-of-a-red-base)). Its waiting sessions have `repairs_red_base` in the [state](read.md).
+
+Where the [dispatcher releases the repair](flow.md#the-dispatcher-releases-the-repair), the input of a `red-base` task asks for `red_cause`: `merge`, `flaky` or `runner`. It is additive and not enforced; with `flaky` or `runner` no repair is released.
 
 ### Kind of a finding
 
@@ -592,6 +642,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
 - `follows_settings`, `settings_revision`, `settings_current`, `max_slots` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
 - `kept_worktrees` and `kept_bytes` of a worker: what it keeps of stopped sessions, see [read.md](read.md#kept-worktrees). Both are left out for a worker that did not report.
+- `preconditions` of a worker: the checks of its machine for fenced sessions, see [read.md](read.md#preconditions-of-fenced-sessions). Left out for a worker that did not report.
 - `kept` of a worker: its kept worktrees, each with `job`, `lease`, the item (`repo`, `number`, `kind`, `title`) and `ended`, see [read.md](read.md#kept-worktrees).
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
 - The `reason` `open_items_limit` of a waiting job, see [read.md](read.md#why-a-job-waits).

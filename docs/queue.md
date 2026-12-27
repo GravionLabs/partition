@@ -63,14 +63,35 @@ The [web app](web-app.md#priority-in-the-web-app) sets it too. It counts from th
 A worker takes waiting jobs in this order:
 
 1. the session that [tries the candidate of a release](flow.md#the-test-of-a-candidate), ahead of all other work: the open release waits for it;
-2. fixes, repairs and reviews, whatever the priority of their issue: what has begun is finished first;
-3. implement sessions of high issues, also before those that wait for more than an hour;
-4. implement sessions of normal issues, and all other tasks, in [the order without priorities](flow.md);
-5. implement sessions of low issues, after those tasks, however long they wait.
+2. every session of [the repair of a red base](#the-repair-of-a-red-base);
+3. fixes, repairs and reviews, whatever the priority of their issue: what has begun is finished first;
+4. implement sessions of high issues, also before those that wait for more than an hour;
+5. implement sessions of normal issues, and all other tasks, in [the order without priorities](flow.md);
+6. implement sessions of low issues, after those tasks, however long they wait.
 
-No running session is stopped for the first: it takes the next free slot that may run it, and tags, slots, limits, pauses, grants and the cost limit hold for it as for every session.
+No running session is stopped for the first two: theirs takes the next free slot that may run it, and tags, slots, limits, pauses, grants and the cost limit hold for it as for every session.
 
 Within one priority that order holds too.
+
+### The repair of a red base
+
+While a base is [red](github-app.md#the-base), merges into it wait, so the issue that repairs it runs before other work. All sessions of that item, also `review` and `fix`, come right after the test of a release candidate and before all other fixes, repairs and reviews. Tags, slots, limits, pauses, grants and the cost limit hold, and no running session is stopped.
+
+With [`--red-base-repairs`](flow.md#the-dispatcher-releases-the-repair) the dispatcher names the issue it released itself.
+
+Which issue is the repair the dispatcher knows from its log, never from a label or a text on GitHub:
+
+- the answer of the [task of the red base](flow.md#a-red-base-leads-to-a-bug-issue) names the issue it wrote or found;
+- so does a [repair session](flow.md#repair-sessions) for a red base;
+- or a person names it on `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition redbase owner/repo#12
+```
+
+The log records it as `base.repair` for the red phase. Of several answers of sessions the last counts; what a person named counts before every session, and the last naming of a person before earlier ones. An issue of another repository is refused, and so is the command when the base is not red. Once the base is green, or the red phase is another one, the order is as before. Naming an issue does not release it: it is worked on once it is accepted.
+
+The [web app](web-app.md) and `partition status` say at a waiting session of that item that it is ahead as it repairs a red base.
 
 **Blockers.** The open blockers of a high issue count as high, over any number of steps and also in another repository of the same user, for as long as the issue is open and high. A blocker set to low by hand counts as high too, and the list names the issue that raises it. A blocker that nobody marked as ready (no accept label, ready mark or met `Requires:` line) is not worked on, whatever its priority; the command and the list name it. The dispatcher knows the blockers from its reads of GitHub: those of an issue that waits for a blocker at once, those behind an issue that is not accepted or not marked as ready from its next read on, at most 100 issues per read.
 

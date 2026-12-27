@@ -6,6 +6,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -16,13 +17,15 @@ import (
 // Version is the protocol version this package speaks.
 const Version = 1
 
-// Paths of the five exchanges, all POST.
+// Paths of the six exchanges, all POST.
 const (
 	PathRegister  = "/v1/register"
 	PathPull      = "/v1/pull"
 	PathHeartbeat = "/v1/heartbeat"
 	PathEvents    = "/v1/events"
 	PathResult    = "/v1/result"
+	// PathToken asks for a new token of the session app.
+	PathToken = "/v1/token"
 )
 
 // Reasons of a refused registration.
@@ -69,6 +72,9 @@ const (
 	// ResultProjectReview is the report of a session of the flow
 	// project-review; its check has the shape ResultReportCheck.
 	ResultProjectReview = "project_review"
+	// ResultBreakdown is the issues a breakdown proposes (see Breakdown); its
+	// check has the shape ResultVerdict.
+	ResultBreakdown = "breakdown"
 	// ResultRefinement is the result of a refine task (see Refinement).
 	ResultRefinement = "refinement"
 	// ResultRefineAnswers is the result of the task that works the answers of
@@ -94,6 +100,13 @@ func (h Header) version() int { return h.ProtocolVersion }
 type Harness struct {
 	Harness  string   `json:"harness"`
 	Accounts []string `json:"accounts"`
+	// Models are those the store may choose for this harness (models of
+	// worker.yaml). Without any, the store changes nothing for it, and Tiers
+	// and Efforts are not sent either.
+	Models []string `json:"models,omitempty"`
+	// Tiers are the tiers worker.yaml names, Efforts those the harness knows.
+	Tiers   []string `json:"tiers,omitempty"`
+	Efforts []string `json:"efforts,omitempty"`
 }
 
 // MaxVersionLength bounds the version of a worker or dispatcher, in characters.
@@ -131,6 +144,9 @@ type RegisterRequest struct {
 	// Kept names the kept worktrees by the job and lease of their session, at
 	// most MaxKeptReported of them; KeptWorktrees counts all of them.
 	Kept []KeptLease `json:"kept,omitempty"`
+	// Preconditions are the checks of the machine for fenced sessions; absent
+	// until the worker made them.
+	Preconditions []Precondition `json:"preconditions,omitempty"`
 }
 
 // MaxKeptReported is how many kept worktrees a registration names at most.
@@ -188,6 +204,41 @@ type Job struct {
 	LeaseExpiresAt time.Time `json:"lease_expires_at"`
 	User           string    `json:"user"`
 	Session        Session   `json:"session"`
+	// GitHubToken is the token of the session app for the repository of the
+	// session; nil when the dispatcher has no session app.
+	GitHubToken *SessionToken `json:"github_token,omitempty"`
+}
+
+// SessionToken is a short-lived GitHub token of the session app. It is never
+// printed or logged.
+type SessionToken struct {
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// String names the token by its end only.
+func (t SessionToken) String() string {
+	return "session token until " + t.ExpiresAt.UTC().Format(time.RFC3339)
+}
+
+// GoString is String, so that %#v shows no token either.
+func (t SessionToken) GoString() string { return t.String() }
+
+// LogValue is String.
+func (t SessionToken) LogValue() slog.Value { return slog.StringValue(t.String()) }
+
+// TokenRequest asks for a new token for the job of a lease.
+type TokenRequest struct {
+	Header
+	Lease
+	JobID string `json:"job_id"`
+}
+
+// TokenResponse carries the new token, or StatusLeaseLost and none.
+type TokenResponse struct {
+	Header
+	Status      LeaseStatus   `json:"status"`
+	GitHubToken *SessionToken `json:"github_token,omitempty"`
 }
 
 // Session is what the worker runs.
@@ -509,3 +560,5 @@ func (EventsRequest) definition() string     { return "events.schema.json#/$defs
 func (EventsResponse) definition() string    { return "events.schema.json#/$defs/response" }
 func (ResultRequest) definition() string     { return "result.schema.json#/$defs/request" }
 func (ResultResponse) definition() string    { return "result.schema.json#/$defs/response" }
+func (TokenRequest) definition() string      { return "token.schema.json#/$defs/request" }
+func (TokenResponse) definition() string     { return "token.schema.json#/$defs/response" }

@@ -262,9 +262,9 @@ import type { Row } from './view';
                 <div class="give-back" [attr.data-key]="row.key + ' give-back'">
                   <button
                     hx-button
-                    type="button"
-                    [variant]="step?.kind === 'give_back' ? 'filled' : 'outlined'"
+                    [severity]="step?.kind === 'give_back' ? 'primary' : 'secondary'"
                     size="small"
+                    type="button"
                     [attr.aria-label]="'Give back to partition: ' + row.repo + ' #' + row.number"
                     [loading]="sending() === row.key"
                     (click)="giveBack.emit(row.handedOver)"
@@ -277,9 +277,9 @@ import type { Row } from './view';
                 <div class="dismiss" [attr.data-key]="row.key + ' dismiss'">
                   <button
                     hx-button
-                    type="button"
-                    variant="outlined"
+                    severity="secondary"
                     size="small"
+                    type="button"
                     [attr.aria-label]="'Dismiss task ' + row.failedTask.number + ' of ' + row.repo"
                     [loading]="dismissing() === row.key"
                     (click)="dismiss.emit(row.failedTask)"

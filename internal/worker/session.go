@@ -31,7 +31,9 @@ var shapes = map[string]string{
 	protocol.ResultVerdict: `{"verdict": "approve" or "changes", "commit": "<full id of the reviewed commit>", ` +
 		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional), "kind": "optional, only when the task asks for it"}], ` +
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional", "pictures": ["optional"]}] ` +
-		`(only when the task asks for evidence)}`,
+		`(only when the task asks for evidence), ` +
+		`"repair_issue": "#<number>" (only when the task asks for it), ` +
+		`"red_cause": "merge", "flaky" or "runner" (only when the task asks for it)}`,
 	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>"}`,
 	protocol.ResultReport: `{"entries": [{"kind": "fault" or "improvement", "subject": "at most 200 characters", ` +
 		`"events": [<positions of events, at least one>], "figure": "at most 100 characters", "direction": "up" or "down", ` +
@@ -40,6 +42,8 @@ var shapes = map[string]string{
 	protocol.ResultProposals: `{"proposals": [{"cause": "at most 100 characters", "findings": ["<id of a finding>"], ` +
 		`"measure": "gate", "agents", "lesson" or "issue-text", "wording": "at most 2000 characters", ` +
 		`"helped": "at most 500 characters"}]}, none is a good result, and no other field than "summary"`,
+	protocol.ResultBreakdown: `{"issues": [{"title": "at most 256 characters", "body": "the complete body, at most 60000 characters", ` +
+		`"blockers": ["#12", "owner/repo#12" or "part 1"]}]} with at most 10 issues, none is a good result, and no other field than "summary"`,
 	protocol.ResultRefinement: `{"verdict": "fine", "changed" or "questions", "text_sha256": "<hash of the title and text you read>", ` +
 		`"title": "at most 256 characters", "body": "the complete body, at most 60000 characters", "blockers": ["#12" or "owner/repo#12"], ` +
 		`"size": "S", "M" or "L", "same_files": ["#13"], "parts": [{"title": "...", "body": "...", "blockers": ["#12" or "part 1"]}] ` +
@@ -60,7 +64,7 @@ var shapes = map[string]string{
 		`"sources": ["at most 300 characters"] (at most 20), "untried": ["at most 200 characters"] (at most 10)}} ` +
 		`and no other field than "summary"`,
 	protocol.ResultProjectReview: `{"report": {"summary": "at most 2000 characters", ` +
-		`"findings": [{"part": "state", "gap", "improvement" or "comparison", "severity": "critical", "high", "medium" or "low", ` +
+		`"findings": [{"part": "state", "gap", "improvement", "comparison" or "structure" (at most 5 of "structure"), "severity": "critical", "high", "medium" or "low", ` +
 		`"security": true or false, "title": "at most 100 characters", "evidence": "at most 600 characters", ` +
 		`"proposal": "at most 500 characters", "size": "S", "M" or "L", "url": "of a comparison, its page", ` +
 		`"path": "of every other part, at most 200 characters", "commit": "of every other part, the full commit id"}] (at most 20), ` +
@@ -110,6 +114,9 @@ type harnessRun struct {
 	killAfter  time.Duration
 	// lost is closed once the lease is lost.
 	lost <-chan struct{}
+	// git are the variables under which git runs nothing the clone names, see
+	// sessiongit.go.
+	git []string
 	// mark goes to the environment of the session; "" sets none.
 	mark string
 	// deadline is when the session is stopped for its time limit.
@@ -148,6 +155,8 @@ func (h harnessRun) start() (agentSession, *exec.Cmd) {
 	cmd := session.command()
 	env, _ := h.inherit.split(os.Environ())
 	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
+	// The last value of a name counts, so these go over the inherited ones.
+	cmd.Env = append(cmd.Env, h.git...)
 	if h.mark != "" {
 		marks := append(marksIn(os.Environ()), h.mark)
 		cmd.Env = append(cmd.Env, markVariable+"="+strings.Join(marks, ","))
