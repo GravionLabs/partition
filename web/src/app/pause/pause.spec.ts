@@ -9,7 +9,8 @@ import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadPause, ReadSetting } from '../data/read';
 import { exact } from '../room/time';
-import { pauseRefusals, pauseWithin } from './pause';
+import { pauseWithin } from './pause';
+import { pauseRefusals } from './pause-rules';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
