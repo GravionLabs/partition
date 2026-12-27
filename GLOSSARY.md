@@ -432,6 +432,14 @@ Names: command line none; protocol none; labels none; web app none.
 
 _Avoid_: stage, step (of a flow)
 
+### Details
+
+The details are what the cards of the dashboard say beyond name, value, change, small chart and link: what a figure counts, its reasons, kinds and parts; one switch shows them on all cards ([how](docs/web-app.md#the-dashboard)).
+
+Names: command line none; protocol none; labels none; web app "Details", the switch in the header of the dashboard.
+
+_Avoid_: explanations, expert view
+
 ### Status
 
 The status is the judgment of the dashboard on the instance now: disturbed, needs attention, runs well or unknown ([how it is judged](docs/web-app.md#the-dashboard)).
@@ -674,9 +682,9 @@ _Avoid_: rollbacks
 
 ### Median wait for the first session
 
-The median wait for the first session is the middle time the merged items waited from their acceptance to their first session ([how to read it](docs/figures.md#median-wait-for-the-first-session)).
+The median wait for the first session is the middle time the merged items waited from their acceptance to their first session, a [part](#part) of the [report](docs/report.md#report).
 
-Names: command line `report`, "Waiting for the first session"; protocol `median_waited_for_first_session_seconds`; labels none; web app "Median wait for the first session".
+Names: command line `report`, "Waiting for the first session"; protocol `median_waited_for_first_session_seconds`; labels none; web app none: the dashboard shows the [wait time](#wait-time), with the most frequent reasons of this wait.
 
 _Avoid_: queue time
 
