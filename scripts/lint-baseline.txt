@@ -1,0 +1,167 @@
+# The findings golangci-lint had when the gate took it in: scripts/lint/main.go.
+# This list only shrinks. No line is added: a new finding is fixed. After a fix
+# remove its line, by hand or with: go run ./scripts/lint --prune
+# A line is linter, file and message, one for each finding, without line numbers.
+errcheck	cmd/partition/build_test.go	Error return value of `os.RemoveAll` is not checked
+errcheck	cmd/partition/build_test.go	Error return value of `os.RemoveAll` is not checked
+errcheck	cmd/partition/database_test.go	Error return value of `conn.Close` is not checked
+errcheck	cmd/partition/democlock_test.go	Error return value is not checked
+errcheck	cmd/partition/democlock_test.go	Error return value of `answer.Body.Close` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `ln.Close` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `ln.Close` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `webLn.Close` is not checked
+errcheck	cmd/partition/exchange_test.go	Error return value of `conn.Close` is not checked
+errcheck	cmd/partition/exchange_test.go	Error return value of `ln.Close` is not checked
+errcheck	cmd/partition/health.go	Error return value of `res.Body.Close` is not checked
+errcheck	cmd/partition/healthdispatch_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	cmd/partition/release_test.go	Error return value of `f.Close` is not checked
+errcheck	cmd/partition/repocheckweb_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	cmd/partition/rollout_test.go	Error return value is not checked
+errcheck	cmd/partition/rollout_test.go	Error return value is not checked
+errcheck	cmd/partition/rollout_test.go	Error return value is not checked
+errcheck	cmd/partition/status.go	Error return value of `res.Body.Close` is not checked
+errcheck	cmd/partition/status_test.go	Error return value of `listener.Close` is not checked
+errcheck	cmd/partition/status_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	deploy/demo_test.go	Error return value of `listener.Close` is not checked
+errcheck	deploy/image_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/image_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	deploy/keycloak_standin_test.go	Error return value of `response.Body.Close` is not checked
+errcheck	deploy/keycloak_standin_test.go	Error return value of `response.Body.Close` is not checked
+errcheck	deploy/keycloak_standin_test.go	Error return value of `response.Body.Close` is not checked
+errcheck	deploy/screenshots_script_test.go	Error return value of `first.stdin.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `first.stdin.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `second.stdin.Close` is not checked
+errcheck	internal/dispatcher/ca_test.go	Error return value of `conn.Close` is not checked
+errcheck	internal/dispatcher/ca_test.go	Error return value of `conn.Close` is not checked
+errcheck	internal/dispatcher/ca_test.go	Error return value of `ln.Close` is not checked
+errcheck	internal/dispatcher/cert.go	Error return value of `f.Close` is not checked
+errcheck	internal/dispatcher/cert.go	Error return value of `os.Remove` is not checked
+errcheck	internal/dispatcher/cert.go	Error return value of `os.Remove` is not checked
+errcheck	internal/dispatcher/findings_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/flows_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/flows_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/flows_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/health_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/dispatcher/helpers_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/idle_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/dispatcher/kept_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/kept_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/kept_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/kept_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/period90_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/periodreport_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/periodreport_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/periodreport_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/periodreport_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/periodreport_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/reachable_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `conn.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `raw.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/repocheckweb_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/rights_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/rights_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/server.go	Error return value of `ln.Close` is not checked
+errcheck	internal/dispatcher/server.go	Error return value of `ln.Close` is not checked
+errcheck	internal/dispatcher/server_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/server_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/software_version_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/dispatcher/takeover_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/totals_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/totals_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/totals_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/trends_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/trends_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/trends_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webapi_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webapi_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webapi_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webstreams_test.go	Error return value of `first.body.Close` is not checked
+errcheck	internal/dispatcher/webstreams_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webstreams_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webworkers_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/github/changeover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/changeover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/client.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/github/handover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/handover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/handover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/handover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/merge_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/plan_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/reachable_test.go	Error return value of `fmt.Sscan` is not checked
+errcheck	internal/github/repocheck_test.go	Error return value of `io.WriteString` is not checked
+errcheck	internal/github/repocheck_test.go	Error return value of `io.WriteString` is not checked
+errcheck	internal/github/repocheck_test.go	Error return value of `io.WriteString` is not checked
+errcheck	internal/github/repocheck_test.go	Error return value of `io.WriteString` is not checked
+errcheck	internal/logs/logs.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/logs/logs_test.go	Error return value of `ln.Close` is not checked
+errcheck	internal/mcp/read.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/mcp/server_test.go	Error return value of `listener.Close` is not checked
+errcheck	internal/mcp/write.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/notify/notify.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/pinned/pinned_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/restart/state.go	Error return value of `f.Close` is not checked
+errcheck	internal/restart/state.go	Error return value of `os.Remove` is not checked
+errcheck	internal/signin/signin.go	Error return value of `f.Close` is not checked
+errcheck	internal/signin/signin.go	Error return value of `f.Close` is not checked
+errcheck	internal/signin/signin.go	Error return value of `os.Remove` is not checked
+errcheck	internal/signin/signin.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/store/events.go	Error return value of `pg.Close` is not checked
+errcheck	internal/store/report.go	Error return value of `tx.Rollback` is not checked
+errcheck	internal/store/storetest/storetest.go	Error return value of `conn.Close` is not checked
+errcheck	internal/turn/turn.go	Error return value of `file.Close` is not checked
+errcheck	internal/turn/turn.go	Error return value of `out.Close` is not checked
+errcheck	internal/update/update.go	Error return value of `in.Close` is not checked
+errcheck	internal/update/update.go	Error return value of `os.Remove` is not checked
+errcheck	internal/update/update.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/update/update.go	Error return value of `staged.Close` is not checked
+errcheck	internal/webauth/webauth.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/worker/changes.go	Error return value of `f.Close` is not checked
+errcheck	internal/worker/client.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/worker/config.go	Error return value of `f.Close` is not checked
+errcheck	internal/worker/events.go	Error return value of `f.Close` is not checked
+errcheck	internal/worker/helper.go	Error return value of `controlRead.Close` is not checked
+errcheck	internal/worker/helper.go	Error return value of `statusWrite.Close` is not checked
+errcheck	internal/worker/helper_test.go	Error return value is not checked
+errcheck	internal/worker/hooks_test.go	Error return value of `os.Unsetenv` is not checked
+errcheck	internal/worker/job.go	Error return value of `f.Close` is not checked
+errcheck	internal/worker/job.go	Error return value of `os.RemoveAll` is not checked
+errcheck	internal/worker/settings.go	Error return value of `f.Close` is not checked
+errcheck	scripts/candidate_test.go	Error return value of `conn.Close` is not checked
+errcheck	scripts/candidate_test.go	Error return value of `os.RemoveAll` is not checked
+ineffassign	internal/dispatcher/milestoneclose_test.go	ineffectual assignment to item
+staticcheck	cmd/partition/settings.go	QF1008: could remove embedded field "WorkerSchedule" from selector
+staticcheck	docs/events_test.go	QF1001: could apply De Morgan's law
+staticcheck	docs/examples_test.go	QF1008: could remove embedded field "WorkerSchedule" from selector
+staticcheck	docs/settings_keys_test.go	S1011: should replace loop with paths = append(paths, pages...)
+staticcheck	docs/settings_keys_test.go	S1011: should replace loop with paths = append(paths, publishedPages(t)...)
+staticcheck	internal/config/release.go	QF1001: could apply De Morgan's law
+staticcheck	internal/config/workersettings.go	ST1005: error strings should not end with punctuation or newlines
+staticcheck	internal/dispatcher/allowedpaths_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/learn.go	QF1002: could use tagged switch on measure.path
+staticcheck	internal/dispatcher/milestone.go	QF1001: could apply De Morgan's law
+staticcheck	internal/dispatcher/prompts_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/takeover_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/websettings_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/websettings_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/websettings_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/websettings_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/webstreams.go	QF1001: could apply De Morgan's law
+staticcheck	internal/dispatcher/webwrites_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/github/source.go	QF1001: could apply De Morgan's law
+staticcheck	internal/report/markdown.go	QF1008: could remove embedded field "Measured" from selector
+staticcheck	internal/store/migrate.go	SA1019: (*github.com/riverqueue/river/rivermigrate.Migrator[github.com/jackc/pgx/v5.Tx]).MigrateTx is deprecated: Use Migrate instead. Certain migrations cannot be batched together in a single transaction, so this method is not recommended.
+staticcheck	internal/store/pause.go	QF1001: could apply De Morgan's law
+staticcheck	internal/worker/client.go	QF1001: could apply De Morgan's law
+staticcheck	internal/worker/helper_test.go	S1021: should merge variable declaration with assignment on next line
+staticcheck	internal/worker/tree.go	QF1001: could apply De Morgan's law
+unused	internal/fake/fake.go	field commented is unused

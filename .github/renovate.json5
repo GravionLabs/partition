@@ -37,7 +37,7 @@
     {
       // The tools of the gate (tools/go.mod) are indirect requirements there, which Renovate leaves alone by default.
       matchFileNames: ['tools/go.mod'],
-      matchPackageNames: ['golang.org/x/vuln'],
+      matchPackageNames: ['github.com/golangci/golangci-lint/v2', 'golang.org/x/vuln'],
       matchDepTypes: ['indirect'],
       enabled: true,
     },

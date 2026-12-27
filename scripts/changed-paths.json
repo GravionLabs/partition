@@ -1,7 +1,7 @@
 {
   "everything": [
     {"paths": ["go.mod", "go.sum"], "why": "the Go version and the dependencies of every package"},
-    {"paths": ["tools/go.mod", "tools/go.sum"], "why": "the version of govulncheck of the gate"},
+    {"paths": ["tools/go.mod", "tools/go.sum"], "why": "the versions of govulncheck and the linter of the gate"},
     {"paths": ["web/.nvmrc"], "why": "the Node.js version the web app is built with"},
     {"paths": [".github/workflows/"], "why": "what CI runs and when"},
     {"paths": ["scripts/verify.sh", ".agents/config.json"], "why": "the gate and its name"},
@@ -60,6 +60,8 @@
     {"paths": ["scripts/try-candidate.sh", "scripts/candidate/"], "tests": ["scripts"], "why": "run by the tests of scripts/"},
     {"paths": ["**/*.sh"], "tests": ["scripts/select"], "why": "a test looks which scripts run docker, to keep their tests apart from the browser tests"},
     {"paths": ["scripts/prune-branches.sh"], "tests": ["scripts"], "why": "run by the tests of scripts/"},
+    {"paths": [".golangci.yml"], "tests": ["scripts/lint"], "why": "a test holds it to leaving no finding out"},
+    {"paths": [".golangci.yml", "scripts/lint-baseline.txt"], "why": "read by the linter, which runs for the whole module in every run of the gate"},
     {"paths": ["scripts/check-previous.sh"], "why": "run by hand only, no test uses it"},
     {"paths": ["AGENTS.md", ".github/zizmor.yml", ".gitleaks.toml"], "tests": ["scripts/select"], "why": "a test compares the tools of CI with their configuration and with how AGENTS.md runs them"},
     {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check the name of the second machine in it, its links to the glossary and that it names it"},

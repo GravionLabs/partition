@@ -77,6 +77,9 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "the image", files: []string{"Dockerfile"}, web: "build", tests: []string{"deploy"}, exactlyTests: true},
 		{name: "test data of a package", files: []string{"internal/github/testdata/issues_labeled.json"}, web: "none",
 			tests: []string{"internal/github"}, exactlyTests: true},
+		{name: "the linter", files: []string{".golangci.yml"}, web: "none", tests: []string{"scripts/lint"}, exactlyTests: true},
+		// scripts/ is compared with the reference of environment variables.
+		{name: "the baseline of the linter", files: []string{"scripts/lint-baseline.txt"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "fixtures", files: []string{"testdata/flow/one.json"}, web: "none",
 			tests: []string{"internal/flow"}, exactlyTests: true},
 	} {
@@ -446,6 +449,7 @@ func fake(t *testing.T) (dir string, env []string) {
 	files["bin/go"] = "#!/bin/sh\nif [ \"$1\" = list ]; then shift; [ \"$*\" = ./... ] && set -- ./a ./deploy ./b ./scripts ./scripts/select; " +
 		"for p; do echo \"example.com/partition/${p#./}\"; done; exit; fi\n" + strings.TrimPrefix(script, "#!/bin/sh\n") +
 		"[ \"$1 $2\" != \"run ./scripts/leftovers\" ] || exit \"${LEFTOVERS_STATUS:-0}\"\n" +
+		"[ \"$1 $2\" != \"run ./scripts/lint\" ] || exit \"${LINT_STATUS:-0}\"\n" +
 		"if [ \"$1\" = run ]; then printf '%s' \"$PLAN\"; exit \"${PLAN_STATUS:-0}\"; fi\n" +
 		"[ \"$1\" != test ] || exit \"${TEST_STATUS:-0}\"\n" +
 		"if [ \"$1\" = tool ]; then printf '%s\\n' \"$VULN_REPORT\"; exit \"${VULN_STATUS:-0}\"; fi\n"
@@ -454,6 +458,14 @@ func fake(t *testing.T) (dir string, env []string) {
 	write(t, dir, files)
 	return dir, append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"LOG="+filepath.Join(dir, "log"), "PARTITION_TEST_FULL=")
+}
+
+// lintRun is how verify.sh starts the linter.
+const lintRun = "go run ./scripts/lint "
+
+// checked is what verify.sh runs on the whole repository before the Go tests.
+func checked(full string) []string {
+	return []string{"go vet ./... full=" + full, lintRun + "full=" + full}
 }
 
 func TestVerify(t *testing.T) {
@@ -476,7 +488,7 @@ func TestVerify(t *testing.T) {
 	// The containers of deploy and scripts take the network from the browsers
 	// of the others.
 	vulncheck := "go tool -modfile=tools/go.mod govulncheck -show verbose ./... full=1"
-	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", vulncheck, tested("a", "b", "scripts/select") + "1", alone("deploy", "scripts") + "1"})
+	everything := slices.Concat(app, site("1"), checked("1"), []string{vulncheck, tested("a", "b", "scripts/select") + "1", alone("deploy", "scripts") + "1"})
 	for _, c := range []struct {
 		name, plan, status string
 		args               []string
@@ -487,27 +499,27 @@ func TestVerify(t *testing.T) {
 		{name: "a selection that fails", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", status: "1", want: everything},
 		{name: "a selection that says nothing", args: []string{"--changed"}, want: everything},
 		{name: "packages", args: []string{"--changed", "abc"}, plan: "all=0\nweb=none\nsite=0\npackage=./a\npackage=./b\n",
-			want: []string{"go vet ./... full=", tested("a", "b")}},
+			want: append(checked(""), tested("a", "b"))},
 		{name: "deploy alone", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\npackage=./deploy\n",
-			want: []string{"go vet ./... full=", alone("deploy")}},
+			want: append(checked(""), alone("deploy"))},
 		{name: "containers apart", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\npackage=./scripts\npackage=./a\npackage=./deploy\n",
-			want: []string{"go vet ./... full=", tested("a"), alone("scripts", "deploy")}},
+			want: append(checked(""), tested("a"), alone("scripts", "deploy"))},
 		{name: "the site", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=1\npackage=./a\n",
-			want: slices.Concat(site(""), []string{"go vet ./... full=", tested("a")})},
+			want: slices.Concat(site(""), checked(""), []string{tested("a")})},
 		// The selection of a base commit that does not know the site.
 		{name: "a selection without a word on the site", args: []string{"--changed"}, plan: "all=0\nweb=none\n",
-			want: slices.Concat(site(""), []string{"go vet ./... full="})},
+			want: slices.Concat(site(""), checked(""))},
 		{name: "the app for a test", args: []string{"--changed"}, plan: "all=0\nweb=build\nsite=0\npackage=./a\n",
-			want: []string{"npm ci full=", "npm run build full=", "go vet ./... full=", tested("a")}},
+			want: slices.Concat([]string{"npm ci full=", "npm run build full="}, checked(""), []string{tested("a")})},
 		{name: "the web app", args: []string{"--changed"}, plan: "all=0\nweb=all\nsite=0\npackage=./a\n",
-			want: []string{"npm ci full=", "npm run lint full=", "npm test full=", "npm run build full=", "go vet ./... full=", tested("a")}},
-		{name: "no test", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", want: []string{"go vet ./... full="}},
+			want: slices.Concat([]string{"npm ci full=", "npm run lint full=", "npm test full=", "npm run build full="}, checked(""), []string{tested("a")})},
+		{name: "no test", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", want: checked("")},
 		{name: "some tests of packages", args: []string{"--changed", "--local"},
 			plan: "all=0\nweb=none\nsite=0\npackage=./a\nonly=./b=^(TestX|TestY)$\nonly=./deploy=^(TestZ)$\n",
-			want: []string{"go vet ./... full=", tested("a"), "go test -race -timeout 30m -run ^(TestX|TestY)$ ./b full=",
-				"go test -race -timeout 60m -run ^(TestZ)$ ./deploy full="}},
+			want: append(checked(""), tested("a"), "go test -race -timeout 30m -run ^(TestX|TestY)$ ./b full=",
+				"go test -race -timeout 60m -run ^(TestZ)$ ./deploy full=")},
 		{name: "some tests only", args: []string{"--changed", "--local", "abc"}, plan: "all=0\nweb=none\nsite=0\nonly=./b=^(TestX)$\n",
-			want: []string{"go vet ./... full=", "go test -race -timeout 30m -run ^(TestX)$ ./b full="}},
+			want: append(checked(""), "go test -race -timeout 30m -run ^(TestX)$ ./b full=")},
 		{name: "everything with --local", args: []string{"--changed", "--local"}, plan: "all=1\n", want: everything},
 	} {
 		dir, env := fake(t)
@@ -525,7 +537,7 @@ func TestVerify(t *testing.T) {
 		var got []string
 		for line := range strings.Lines(string(log)) {
 			line = strings.TrimSuffix(line, "\n")
-			if strings.HasPrefix(line, "go run ") {
+			if strings.HasPrefix(line, "go run ") && !strings.HasPrefix(line, lintRun) {
 				if last := c.args[len(c.args)-1]; !strings.HasPrefix(last, "--") && !strings.Contains(line, "--base "+last) {
 					t.Errorf("%s: the base is not passed: %s", c.name, line)
 				}
@@ -597,6 +609,16 @@ func TestVerify(t *testing.T) {
 		if err != nil || !strings.Contains(string(out), want) {
 			t.Errorf("without Node.js: %v, not said: %q in %s", err, want, out)
 		}
+	}
+
+	// A finding of the linter fails the gate, also without a test to run.
+	dir, env = fake(t)
+	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
+	git(t, dir, "init", "--quiet")
+	cmd = exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"), "--changed")
+	cmd.Env = append(env, "PLAN=all=0\nweb=none\nsite=0\n", "LINT_STATUS=1")
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Errorf("a linter that fails: %s", out)
 	}
 
 	// A failure of the tests that run in part is kept.
