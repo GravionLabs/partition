@@ -63,6 +63,8 @@ func (s *codexSession) events(line []byte) []agentEvent {
 	}
 	var events []agentEvent
 	switch msg.Type {
+	case "turn.started":
+		s.used.followed = true
 	case "item.started":
 		if msg.Item.Type == "command_execution" || msg.Item.Type == "mcp_tool_call" {
 			events = []agentEvent{msg.Item.started()}

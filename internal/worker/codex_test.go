@@ -167,6 +167,8 @@ func TestParseCodexLimit(t *testing.T) {
 		"You’ve hit your usage limit. Try again later.":                                             now.Add(unknownReset),
 		"Quota exceeded. Check your plan and billing details.":                                      now.Add(unknownReset),
 		"Your workspace is out of credits. Add credits to continue.":                                now.Add(unknownReset),
+		"You hit your spend cap set in your workspace. Ask an admin to raise it.":                   now.Add(unknownReset),
+		"You hit your spend cap set by the owner of your workspace. Ask them to raise it.":          now.Add(unknownReset),
 		"stream disconnected before completion":                                                     {},
 	} {
 		got, ok := parseCodexLimit(text, now)
@@ -200,7 +202,8 @@ func TestAStoppedCodexSessionReportsItsCommandsAndNoTokens(t *testing.T) {
 	}
 	s.events([]byte("not json"))
 	u := s.usage(time.Now().Add(-time.Second), time.Now())
-	if len(u.Models) != 0 || u.CostUSD != nil || u.DurationMS == nil {
-		t.Errorf("usage = %+v", u)
+	got := usageOf(t, protocol.ResultRequest{Usage: u})
+	if len(u.Models) != 0 || u.CostUSD != nil || u.CommandMS == nil || !strings.Contains(got, `"commands":2`) {
+		t.Errorf("usage = %s", got)
 	}
 }

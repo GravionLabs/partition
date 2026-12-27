@@ -8,7 +8,7 @@ import (
 )
 
 var (
-	codexLimitText = regexp.MustCompile(`(?i)(you['’]ve hit your usage limit|quota exceeded|out of credits)`)
+	codexLimitText = regexp.MustCompile(`(?i)(you['’]ve hit your usage limit|quota exceeded|out of credits|you hit your spend cap)`)
 	// Try again at 3:45 PM.
 	// or try again at Jan 5th, 2027 9:00 AM.
 	codexLimitReset = regexp.MustCompile(`(?i)try again at (?:([a-z]{3}) (\d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}):(\d{2}) ?(am|pm)`)

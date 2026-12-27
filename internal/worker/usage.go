@@ -17,7 +17,10 @@ const maxModels = 20
 // those of a message that had only begun, so they are left out.
 type usageCount struct {
 	// effort is what the worker passed, the harness does not say it.
-	effort   string
+	effort string
+	// followed is set by a harness whose stream shows the commands before it
+	// gives any usage.
+	followed bool
 	final    *protocol.Usage
 	messages map[string]messageUsage
 	commands commandCount
@@ -52,7 +55,7 @@ func (u *usageCount) report(duration time.Duration) *protocol.Usage {
 	out.DurationMS = &ms
 	// A stream without usage is not one whose commands were followed: they are
 	// not known then, and not none.
-	if len(u.messages) > 0 || u.final != nil && (u.final.Turns != nil || u.final.CostUSD != nil || len(u.final.Models) > 0) {
+	if u.followed || len(u.messages) > 0 || u.final != nil && (u.final.Turns != nil || u.final.CostUSD != nil || len(u.final.Models) > 0) {
 		calls := int64(len(u.commands.calls))
 		// Never above the duration, also for a line read before the clock of
 		// the duration started.

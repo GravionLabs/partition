@@ -203,7 +203,7 @@ A review runs on the strong tier. The `model` a policy names for the role has to
 
 On Linux the sandbox needs what [Codex names for it](https://developers.openai.com/codex/security); try `codex exec --sandbox workspace-write` once.
 
-**Usage and limit.** The usage holds the tokens (cached input is counted apart from the input), the commands and the duration, and no cost and no turns: Codex names neither. A [cost limit](queue.md) counts such a session as one of unknown cost. A usage limit of the subscription marks the account of `codex` as [at its limit](#account-limits) and holds back no job of another harness. A [session without tools](#a-session-without-tools) runs with Claude Code only.
+**Usage and limit.** The usage holds the tokens (cached input is counted apart from the input), the commands and the duration, and no cost and no turns: Codex names neither. Codex gives the tokens only when a turn ends, so a session stopped before that holds the commands and the duration and no tokens. A [cost limit](queue.md) counts such a session as one of unknown cost. A usage limit of the subscription marks the account of `codex` as [at its limit](#account-limits) and holds back no job of another harness. A [session without tools](#a-session-without-tools) runs with Claude Code only.
 
 ## The token of the job
 
