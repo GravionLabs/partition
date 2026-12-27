@@ -132,7 +132,8 @@ Each figure of **Today** and of the cards of the dashboard has a help button bes
 Color judges a change or a target, never a value alone. A value keeps the color of the text.
 
 - **A change** against the period before: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
-- A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), when one of the two periods has fewer than 10 merged items (those merged by hand count), without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
+- A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
+- **Too few items:** when one of the two periods has fewer than 10 merged items (those merged by hand count), a change has no **Better**, **Worse** or **Changed**, no arrow and no color. It reads **Too few items to compare** with both values. Equal values, **Little change** and the sentences for a period without data come first.
 - **A target** has an `hx-tag` with icon and text: **Met** is `success`, **Missed** is `danger`, every other result is `secondary`.
 - Charts and the table per repository have no such color.
 
