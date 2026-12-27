@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/token.schema.json",
+  "title": "token",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": ["protocol_version", "lease_id", "fencing_token", "job_id"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "lease_id": { "$ref": "common.schema.json#/$defs/name" },
+        "fencing_token": { "$ref": "common.schema.json#/$defs/fencingToken" },
+        "job_id": { "$ref": "common.schema.json#/$defs/name" }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["protocol_version", "status"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "status": { "$ref": "common.schema.json#/$defs/leaseStatus" },
+        "github_token": { "$ref": "common.schema.json#/$defs/sessionToken" }
+      },
+      "if": { "properties": { "status": { "const": "ok" } }, "required": ["status"] },
+      "then": { "required": ["github_token"] },
+      "else": { "not": { "required": ["github_token"] } }
+    }
+  }
+}

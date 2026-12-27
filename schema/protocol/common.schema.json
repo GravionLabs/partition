@@ -3,6 +3,14 @@
   "$id": "https://gravionlabs.github.io/partition/schema/protocol/common.schema.json",
   "title": "Definitions shared by the worker protocol",
   "$defs": {
+    "sessionToken": {
+      "type": "object",
+      "required": ["token", "expires_at"],
+      "properties": {
+        "token": { "type": "string", "minLength": 1 },
+        "expires_at": { "$ref": "#/$defs/timestamp" }
+      }
+    },
     "protocolVersion": { "type": "integer", "minimum": 1 },
     "name": { "type": "string", "minLength": 1 },
     "version": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^\\P{Cc}+$" },

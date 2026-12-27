@@ -121,17 +121,8 @@ func (c *Client) token(ctx context.Context, repo string, s scope) (string, error
 	if err != nil {
 		return "", err
 	}
-	owner, name, _ := strings.Cut(repo, "/")
-	var installation struct {
-		ID          int64             `json:"id"`
-		Permissions map[string]string `json:"permissions"`
-	}
-	err = c.app(ctx, jwt, request{
-		method: http.MethodGet, route: "/repos/{repo}/installation",
-		url: c.apiURL + "/repos/" + owner + "/" + name + "/installation",
-	}, &installation)
+	id, granted, err := c.installationOf(ctx, jwt, repo)
 	if err != nil {
-		err = fmt.Errorf("github: installation of the app on %s: %w", repo, err)
 		if errors.Is(err, ErrNotFound) {
 			return "", unreachableError{err}
 		}
@@ -139,14 +130,14 @@ func (c *Client) token(ctx context.Context, repo string, s scope) (string, error
 	}
 	permissions := map[string]string{}
 	for _, p := range reads {
-		if _, ok := installation.Permissions[p]; ok {
+		if _, ok := granted[p]; ok {
 			permissions[p] = "read"
 		}
 	}
 	if s != scopeRead {
 		permissions = map[string]string{}
 		for _, p := range writes[s] {
-			if installation.Permissions[p] != "write" {
+			if granted[p] != "write" {
 				if s == scopeSettings {
 					return "", fmt.Errorf("github: %w on %s", errNoSettingsRight, repo)
 				}
@@ -158,9 +149,39 @@ func (c *Client) token(ctx context.Context, repo string, s scope) (string, error
 			permissions[p] = "write"
 		}
 	}
-	body, err := json.Marshal(map[string]any{"repositories": []string{name}, "permissions": permissions})
+	created, err := c.createToken(ctx, jwt, repo, id, permissions)
 	if err != nil {
 		return "", err
+	}
+	c.tokens[key] = created
+	return created.value, nil
+}
+
+// installationOf reads the installation of the app on a repository: its id and
+// the permissions it grants.
+func (c *Client) installationOf(ctx context.Context, jwt, repo string) (int64, map[string]string, error) {
+	owner, name, _ := strings.Cut(repo, "/")
+	var installation struct {
+		ID          int64             `json:"id"`
+		Permissions map[string]string `json:"permissions"`
+	}
+	err := c.app(ctx, jwt, request{
+		method: http.MethodGet, route: "/repos/{repo}/installation",
+		url: c.apiURL + "/repos/" + owner + "/" + name + "/installation",
+	}, &installation)
+	if err != nil {
+		return 0, nil, fmt.Errorf("github: installation of the app on %s: %w", repo, err)
+	}
+	return installation.ID, installation.Permissions, nil
+}
+
+// createToken makes a token of an installation for the one repository and the
+// permissions.
+func (c *Client) createToken(ctx context.Context, jwt, repo string, installation int64, permissions map[string]string) (installationToken, error) {
+	_, name, _ := strings.Cut(repo, "/")
+	body, err := json.Marshal(map[string]any{"repositories": []string{name}, "permissions": permissions})
+	if err != nil {
+		return installationToken{}, err
 	}
 	var created struct {
 		Token     string    `json:"token"`
@@ -168,20 +189,19 @@ func (c *Client) token(ctx context.Context, repo string, s scope) (string, error
 	}
 	err = c.app(ctx, jwt, request{
 		method: http.MethodPost, route: "/app/installations/{id}/access_tokens",
-		url:  fmt.Sprintf("%s/app/installations/%d/access_tokens", c.apiURL, installation.ID),
+		url:  fmt.Sprintf("%s/app/installations/%d/access_tokens", c.apiURL, installation),
 		body: body,
 	}, &created)
 	if err != nil {
-		return "", fmt.Errorf("github: token for %s: %w", repo, err)
+		return installationToken{}, fmt.Errorf("github: token for %s: %w", repo, err)
 	}
 	if created.Token == "" {
-		return "", fmt.Errorf("github: token for %s: no token in the answer", repo)
+		return installationToken{}, fmt.Errorf("github: token for %s: no token in the answer", repo)
 	}
 	if created.ExpiresAt.IsZero() {
 		created.ExpiresAt = c.now().Add(time.Hour)
 	}
-	c.tokens[key] = installationToken{value: created.Token, expires: created.ExpiresAt}
-	return created.Token, nil
+	return installationToken{value: created.Token, expires: created.ExpiresAt}, nil
 }
 
 // app sends a request of the app itself, signed with its JWT.

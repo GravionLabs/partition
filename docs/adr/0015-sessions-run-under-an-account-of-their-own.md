@@ -60,6 +60,8 @@ One dispatcher serves several people. Each has a user of partition, workers of t
 - Each machine of each person has its own worker account.
 - Whose workers deliver an issue in a repository that several people share is decided in #469, not here.
 
+**Note of 2026-12-27, proposed** (#529, [ADR 0020](0020-held-back-scenarios-and-acceptance-by-itself.md#what-changes-in-other-adrs)): the session app is not installed in a repository that holds held-back scenarios, and a job that is given them goes only to a worker the dispatcher names, under a worker account in which no session implements.
+
 **A shared worker**, for example in a cloud, delivers for many users. It is not built with this ADR, which keeps the way open: the GitHub token already comes with the job and not from the machine. What is missing is a session in a container of its own, an access to the model that comes with the job as well, and a cost limit per user. That access is an API key or a cloud provider of the organization. The [terms of Claude Code](https://code.claude.com/docs/en/legal-and-compliance) (read on 2026-12-26) do not allow a service to route requests through the subscriptions of its users, so a subscription stays with the workers of the person it belongs to.
 
 ### How it is switched on
