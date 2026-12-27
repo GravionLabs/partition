@@ -77,6 +77,10 @@ import { RouteList } from './route-list';
       display: block;
       height: 100%;
     }
+    /* Only the lines of a chosen way have a label: they are drawn as thick as one chosen line. */
+    :host ::ng-deep .hx-flow-connection:has(.hx-flow-connection-label) .f-connection-path {
+      stroke-width: 4;
+    }
     /* Helix 23.19 shows the focus of a line by a faint band alone, under 3 to 1. */
     :host ::ng-deep .hx-flow-connection:focus-visible .f-connection-selection {
       stroke: var(--h-primary-color);
@@ -168,6 +172,7 @@ import { RouteList } from './route-list';
                 [connections]="marks().connections"
                 [chosen]="marks().chosen"
                 [nodeSize]="size"
+                grid
                 (nodeChosen)="chooseStep($event)"
                 (connectionChosen)="chooseLine($event)"
                 (nothingChosen)="chooseNothing()"
@@ -202,7 +207,7 @@ export class FlowPage {
   private readonly queryParams = toSignal(this.route.queryParamMap, { requireSync: true });
   private readonly flow = viewChild(HxFlow);
   protected readonly flows = injectFlowsPolled();
-  protected readonly size = { width: 160, height: 80 };
+  protected readonly size = { width: 180, height: 80 };
   protected readonly all = signal(false);
 
   protected readonly name = computed(() => this.params().get('name') ?? '');

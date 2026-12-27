@@ -341,9 +341,9 @@ func (Breakdown) Describe() Description {
 			{Name: StepDropped, Kind: StepKindEnd},
 		},
 		Transitions: []Transition{
-			way(StepNew, StepInvestigate, "the task is requested"),
-			way(StepInvestigate, StepCheck, "the session gave its proposals"),
-			way(StepCheck, StepDone, "the check found no fault"),
+			mainWay(StepNew, StepInvestigate, "the task is requested"),
+			mainWay(StepInvestigate, StepCheck, "the session gave its proposals"),
+			mainWay(StepCheck, StepDone, "the check found no fault"),
 			trouble(StepCheck, StepInvestigate, "the check found a fault, the first time"),
 			trouble(AnyStep, StepFailed, "a session failed, gave no result, ran out of tries or a fault stayed"),
 			trouble(AnyStep, StepDropped, "the task was taken back"),

@@ -33,6 +33,32 @@
       }
     ]
   },
+  "browserFlow": "partition browser",
+  "authenticationFlows": [
+    {
+      "alias": "partition browser",
+      "description": "The sign-in in a browser: a password and then a one-time password",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-cookie", "requirement": "ALTERNATIVE", "priority": 10, "authenticatorFlow": false },
+        { "authenticator": "identity-provider-redirector", "requirement": "ALTERNATIVE", "priority": 25, "authenticatorFlow": false },
+        { "flowAlias": "partition browser forms", "requirement": "ALTERNATIVE", "priority": 30, "authenticatorFlow": true }
+      ]
+    },
+    {
+      "alias": "partition browser forms",
+      "description": "The password and the one-time password of an account of the realm",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-username-password-form", "requirement": "REQUIRED", "priority": 10, "authenticatorFlow": false },
+        { "authenticator": "auth-otp-form", "requirement": "REQUIRED", "priority": 20, "authenticatorFlow": false }
+      ]
+    }
+  ],
   "clients": [
     {
       "clientId": "partition-web",

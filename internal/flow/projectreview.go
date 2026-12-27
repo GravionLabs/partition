@@ -341,9 +341,9 @@ func (ProjectReview) Describe() Description {
 			{Name: StepDropped, Kind: StepKindEnd},
 		},
 		Transitions: []Transition{
-			way(StepNew, StepInvestigate, "the task is requested"),
-			way(StepInvestigate, StepCheck, "the session gave its report"),
-			way(StepCheck, StepDone, "the check confirmed the findings, or looked at them a second time"),
+			mainWay(StepNew, StepInvestigate, "the task is requested"),
+			mainWay(StepInvestigate, StepCheck, "the session gave its report"),
+			mainWay(StepCheck, StepDone, "the check confirmed the findings, or looked at them a second time"),
 			trouble(StepCheck, StepInvestigate, "the check did not confirm a finding, the first time"),
 			trouble(AnyStep, StepFailed, "a session failed, gave no result or ran out of tries"),
 			trouble(AnyStep, StepDropped, "the task was taken back"),

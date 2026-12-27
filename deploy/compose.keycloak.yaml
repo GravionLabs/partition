@@ -105,7 +105,50 @@ services:
     entrypoint: ["/bin/bash", "/provider.sh"]
     volumes:
       - ./keycloak/provider.sh:/provider.sh:ro
+      - ./keycloak/admin.sh:/admin.sh:ro
       - ./keycloak/check.sh:/check.sh:ro
+    networks:
+      - store
+
+  # Saves the database of Keycloak before `second-factor` changes the realm.
+  realm-backup:
+    image: postgres:18
+    profiles: ["second-factor"]
+    restart: "no"
+    mem_limit: 256m
+    environment:
+      PGHOST: postgres
+      PGUSER: partition
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    entrypoint: ["/bin/sh", "/realm-backup.sh"]
+    volumes:
+      - ./keycloak/realm-backup.sh:/realm-backup.sh:ro
+      - type: bind
+        source: ${KEYCLOAK_BACKUP_DIR:-/set-KEYCLOAK_BACKUP_DIR-in-deploy-.env}
+        target: /backup
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /var/lib/postgresql # the image declares a volume; this step keeps nothing
+    networks:
+      - store
+
+  # Makes a realm that exists ask every account for a one-time password. A
+  # person runs it (docs/web-setup.md, "Second factor"); `up` does not:
+  #   docker compose -f deploy/compose.keycloak.yaml run --rm second-factor <admin>
+  # It runs only after `realm-backup` saved the database.
+  second-factor:
+    image: quay.io/keycloak/keycloak:26.8.4
+    profiles: ["second-factor"]
+    restart: "no"
+    mem_limit: 512m
+    depends_on:
+      realm-backup:
+        condition: service_completed_successfully
+    entrypoint: ["/bin/bash", "/second-factor.sh"]
+    volumes:
+      - ./keycloak/second-factor.sh:/second-factor.sh:ro
+      - ./keycloak/admin.sh:/admin.sh:ro
     networks:
       - store
 
