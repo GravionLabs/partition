@@ -135,6 +135,59 @@ func TestAReleaseThatEndsOnARetryStopsTheReplayRun(t *testing.T) {
 	}
 }
 
+func TestAReplayRunThatStopsWritesNothingOfTheItemsBehind(t *testing.T) {
+	ended := fmt.Errorf("%w: the issue is closed", events.ErrReleaseEnded)
+	for name, retried := range map[string]bool{"at the first write": false, "on a retry": true} {
+		t.Run(name, func(t *testing.T) {
+			e, host, m := newReplayEnv(t)
+			startRun(t, e, 3)
+			if retried {
+				m.fail = errors.New("GitHub is down")
+				if err := e.reactor.ProcessAll(e.ctx); err == nil {
+					t.Fatal("no error")
+				}
+				// The release is open until its retry is due.
+				e.react()
+				e.clock.Advance(closeRetry)
+			}
+			m.fail = ended
+			e.react()
+			e.react()
+			if n := e.count(`SELECT count(*) FROM events WHERE type = 'replay.stopped'
+				AND payload->>'reason' = 'issue #7 cannot be released'`); n != 1 {
+				t.Errorf("%d events", n)
+			}
+			if len(host.branches) != 1 || len(host.issues) != 1 {
+				t.Errorf("branches %q, issues %q", host.branches, host.issues)
+			}
+			for _, call := range m.calls {
+				if !strings.HasPrefix(call, ref(7).String()+" ") {
+					t.Errorf("mark %q", call)
+				}
+			}
+		})
+	}
+}
+
+func TestAReplayRunGoesOnOnceAnOpenReleaseIsWritten(t *testing.T) {
+	e, host, m := newReplayEnv(t)
+	startRun(t, e, 2)
+	m.fail = errors.New("GitHub is down")
+	if err := e.reactor.ProcessAll(e.ctx); err == nil {
+		t.Fatal("no error")
+	}
+	m.fail = nil
+	e.clock.Advance(closeRetry)
+	e.react()
+	e.react()
+	if run, _, err := e.store.RunningReplay(e.ctx); err != nil || run == nil {
+		t.Fatalf("run %+v, %v", run, err)
+	}
+	if len(host.branches) != 2 || len(host.issues) != 2 || len(m.calls) != 3 {
+		t.Errorf("branches %q, issues %q, marks %q", host.branches, host.issues, m.calls)
+	}
+}
+
 func TestAPauseHoldsAReplayRunBack(t *testing.T) {
 	e, host, _ := newReplayEnv(t)
 	startRun(t, e, 1)

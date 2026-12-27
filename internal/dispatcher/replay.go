@@ -61,8 +61,12 @@ func (r *Reactor) runReplay(ctx context.Context) error {
 	}
 	if r.replays != nil && r.marks != nil {
 		for _, item := range items {
-			if err := r.writeReplayItem(ctx, *run, item); err != nil {
+			released, err := r.writeReplayItem(ctx, *run, item)
+			if err != nil {
 				return fmt.Errorf("replay run %s, issue %d of the set: %w", run.Name, item.Source, err)
+			}
+			if !released {
+				return nil
 			}
 		}
 	}
@@ -70,14 +74,16 @@ func (r *Reactor) runReplay(ctx context.Context) error {
 }
 
 // writeReplayItem writes the branch, the issue and the release of an item, each
-// that is not written yet.
-func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item store.ReplayItem) error {
+// that is not written yet. It says whether the issue is released: when not, the
+// run is stopped or the release is still open and may yet stop it, so nothing
+// of the items behind is written.
+func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item store.ReplayItem) (released bool, err error) {
 	if !item.Branched {
 		if err := r.replays.CreateReplayBranch(ctx, run.Repo, item.Branch(), item.Commit); err != nil {
-			return err
+			return false, err
 		}
 		if err := r.store.SetReplayBranched(ctx, run.Name, item.N); err != nil {
-			return err
+			return false, err
 		}
 	}
 	mark := fmt.Sprintf("<!-- partition:replay run=%s n=%d -->", run.Name, item.N)
@@ -86,10 +92,10 @@ func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item
 		// The clock of GitHub may differ from that of the dispatcher.
 		number, err := r.replays.CreateReplayIssue(ctx, run.Repo, mark, item.Title, body, run.CreatedAt.Add(-time.Hour))
 		if err != nil {
-			return err
+			return false, err
 		}
 		if err := r.store.SetReplayIssue(ctx, run.Name, item.N, number); err != nil {
-			return err
+			return false, err
 		}
 		item.Issue = number
 	}
@@ -103,9 +109,9 @@ func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item
 		})
 	}
 	if errors.Is(err, events.ErrReleaseEnded) || errors.Is(err, events.ErrRefineRefused) {
-		return r.store.StopReplay(ctx, run.Name, fmt.Sprintf("issue #%d cannot be released", item.Issue))
+		return false, r.store.StopReplay(ctx, run.Name, fmt.Sprintf("issue #%d cannot be released", item.Issue))
 	}
-	return err
+	return err == nil && !open, err
 }
 
 // replayPolicy gives an item of a replay run that has none its flow and policy.

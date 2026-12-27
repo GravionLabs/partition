@@ -65,7 +65,7 @@ For each issue of the set, in the order of the set, the dispatcher:
 2. creates a new issue with the title and the text of the old one, followed by a hidden line that names the run; it adds no link to the old issue or its pull request, and none of its labels;
 3. [releases](github-app.md#the-ready-mark) the text in the name of `--by`, with the reason `replay run <run>`.
 
-Each branch and issue is written once, also after a stop of the dispatcher.
+Each branch and issue is written once, also after a stop of the dispatcher. The next issue of the set follows once the one before it is released: when one cannot be released, the run stops and nothing of the issues behind it is written.
 
 - The items of the run use the policies of the file, with its prompts. A [prompt stored in the web app](configuration.md) does not reach them. Every other item keeps its own.
 - A pull request of the run has the branch of its item as base, and an approved one is merged into it. A merge into any other branch, above all the base of the repository, is refused and the item is handed over. A run merges directly, without a [merge train](flow.md#merge-train).
