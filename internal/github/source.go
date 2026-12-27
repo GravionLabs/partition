@@ -91,6 +91,8 @@ type Source struct {
 	unrecorded  map[routeToken]CallCount
 	recordedAt  time.Time
 	recordEvery time.Duration
+	// handoverEvery is HandoverEvery, shorter in tests.
+	handoverEvery time.Duration
 }
 
 // SourceCount counts the events of one path.
@@ -110,7 +112,8 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{}, reopened: map[string]map[int]bool{},
 		releases: map[string]releaseHeads{},
 		due:      map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
-		blocked: map[string]map[int]blockedIssue{}, held: map[string]map[int]heldIssue{}, read: map[string]bool{},
+		handoverEvery: HandoverEvery,
+		blocked:       map[string]map[int]blockedIssue{}, held: map[string]map[int]heldIssue{}, read: map[string]bool{},
 		unreadable: map[string]store.UnreadableRepo{},
 		labels:     func(string) config.Labels { return config.DefaultLabels() },
 		planLabel:  func(string) string { return "" },
@@ -147,13 +150,16 @@ type Items interface {
 	// ItemBase returns the base branch an item was accepted with; empty when
 	// none is stored.
 	ItemBase(ctx context.Context, item store.ItemRef) (string, error)
+	// HandoverPulls returns the pull requests of the handed-over items.
+	HandoverPulls(ctx context.Context) ([]store.ItemPull, error)
 }
 
 // UseItems makes the reader watch the issues of the watched items until it has
 // seen them closed, also those whose acceptance was withdrawn before, and
 // makes a pull request deliver an item by the base the item was accepted with,
-// also after the base of its repository has changed. It is called before the
-// first observation.
+// also after the base of its repository has changed. Run reads the pull
+// requests of the handed-over items every HandoverEvery. It is called before
+// the first observation.
 func (s *Source) UseItems(items Items) {
 	s.items = items
 }

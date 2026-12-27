@@ -526,6 +526,24 @@ describe('ControlRoom', () => {
     expect(element.querySelector('app-workers')!.textContent).not.toContain('Silent');
   });
 
+  it.each(['merged', 'closed'])(
+    'takes a handover out of "Needs you" and its count when it is %s, without a new read',
+    async (step) => {
+      await render(full());
+      expect(row(1)).not.toBeNull();
+      expect(section('needs')).toContain('Needs you 1');
+      const before = dispatcher.stateReads;
+
+      dispatcher.stream.send(event(11, 'item.step_changed', { from: 'handover', to: step }, 1));
+      await settle();
+
+      expect(row(1)).toBeNull();
+      expect(section('needs')).toContain('Needs you 0');
+      expect(document.title).toBe('Control room');
+      expect(dispatcher.stateReads).toBe(before);
+    },
+  );
+
   it('keeps the focus on its item among 200 while the lists change', async () => {
     const numbers = Array.from({ length: 200 }, (_, i) => i + 1);
     const many = state(10, {
