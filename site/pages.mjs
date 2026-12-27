@@ -36,6 +36,7 @@ export const pages = {
   'github-app': 'The GitHub App, the events of GitHub and their keys.',
   gate: 'The checks of the partition repository, for a person, a session and CI.',
   worker: 'The headless worker for Claude Code.',
+  'worker-account': 'Run the worker and its sessions under a user of the system of their own, with the session app and a ruleset.',
   flow: 'How a flow decides what follows an event, and the flows there are.',
   protocol: 'The contract between the dispatcher and a worker.',
   read: 'The state and the event stream a display reads, and its token.',
@@ -55,7 +56,7 @@ export const groups = [
   { label: 'Start', items: ['quick-start', 'running', 'github-app', 'web-setup'] },
   {
     label: 'Operation',
-    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'replay', 'report', 'figures', 'updating', 'services', 'container', 'logs', 'worker'],
+    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'replay', 'report', 'figures', 'updating', 'services', 'container', 'logs', 'worker', 'worker-account'],
   },
   { label: 'Contributing', items: ['gate', 'protocol', 'read', 'store'] },
   { label: 'Reference', items: ['commands', 'configuration', 'environment', 'ports', 'issues', 'events', 'endpoints', 'mcp-tools'] },
