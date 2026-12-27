@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/web"
@@ -110,13 +111,13 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 			}
 		})
 		mux.HandleFunc("GET "+protocol.PathOpenIssues, func(w http.ResponseWriter, r *http.Request) {
-			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
-				s.writeOpenIssues(w, r, reader)
+			if reader, account, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeOpenIssues(w, r, reader, mayWrite(account))
 			}
 		})
 		mux.HandleFunc("GET "+protocol.PathOpenIssue, func(w http.ResponseWriter, r *http.Request) {
-			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
-				s.writeOpenIssue(w, r, reader)
+			if reader, account, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeOpenIssue(w, r, reader, mayWrite(account))
 			}
 		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
@@ -170,12 +171,24 @@ func (s *Server) me(opts *WebOptions) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		var repos []string
+		if mayWrite(account) {
+			granted, err := s.store.GrantedRepos(r.Context(), reader.User)
+			if err != nil {
+				s.internal(w, r, err)
+				return
+			}
+			// A grant stays when its repository is removed.
+			accepted := s.repositories().Accepted()
+			repos = slices.DeleteFunc(granted, func(repo string) bool { return !slices.Contains(accepted, repo) })
+		}
 		recordOf(r.Context()).set(func(r *record) { r.outcome = "ok" })
 		writeJSON(w, http.StatusOK, struct {
 			User         string   `json:"user"`
 			Roles        []string `json:"roles"`
+			Repos        []string `json:"repos,omitempty"`
 			LogViewerURL string   `json:"log_viewer_url,omitempty"`
-		}{reader.User, account.Roles, opts.LogViewerURL})
+		}{reader.User, account.Roles, repos, opts.LogViewerURL})
 	}
 }
 

@@ -1,7 +1,7 @@
 // The writes of a signed-in person on an issue that is no item (ADR 0014,
 // docs/read.md): POST /v1/ready releases the text they saw, as
 // ReleaseIssue does, and POST /v1/refine adds the refine label. They have the
-// rights of the priority.
+// rights of the priority, and also those of an operator with a grant.
 
 package dispatcher
 
@@ -173,7 +173,7 @@ func (r *Reactor) ReadyIssue(ctx context.Context, request protocol.ReadyRequest,
 		}
 	}
 	record, err := r.recordRelease(ctx, events.Release{
-		Repo: item.Repo, Issue: item.Number, BodySHA256: sum, By: by, Reason: webReleaseReason, NoAccept: interactive,
+		Repo: item.Repo, Issue: item.Number, BodySHA256: sum, By: by, ByKind: events.ByUser, Reason: webReleaseReason, NoAccept: interactive,
 	})
 	if err != nil {
 		return out, err
@@ -231,9 +231,16 @@ func issueHandler[T, A any](s *Server, verifier *webauth.Verifier, decode func([
 		if !ok {
 			return
 		}
-		if !isAdmin(q.account) && s.userOf(repoOf(request)) != q.reader.User {
-			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
-			return
+		if !isAdmin(q.account) {
+			may, err := s.userOrGranted(r.Context(), q.reader.User, repoOf(request))
+			if err != nil {
+				s.internal(w, r, err)
+				return
+			}
+			if !may {
+				q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
+				return
+			}
 		}
 		if s.issueWrites == nil {
 			q.refuse(http.StatusNotFound, protocol.RefusedNoGitHub)
@@ -273,4 +280,19 @@ func (s *Server) refineHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			out, err := s.issueWrites.GiveToRefinement(ctx, r)
 			return out, store.ItemRef{Repo: out.Repo, Number: out.Number}, err
 		})
+}
+
+// userOrGranted reports whether the person is the user of the repository or
+// has a grant for it. A repository that is not known has neither.
+func (s *Server) userOrGranted(ctx context.Context, user, repo string) (bool, error) {
+	for name, of := range s.repositories().Users() {
+		if !strings.EqualFold(name, repo) {
+			continue
+		}
+		if of == user {
+			return true, nil
+		}
+		return s.store.Granted(ctx, user, name)
+	}
+	return false, nil
 }

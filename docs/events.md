@@ -12,7 +12,7 @@ Source `github`. Both ways in, webhooks and the reconciling reader, give a chang
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `item.accepted` | `github` | `<repo>#<n>/ready/<body sha256>`; after a withdrawal `/<position of the withdrawal>` follows | `number`, `body_sha256`, `title`, `required_tags`, `labels`, `waiting`, `paths`, `cost_limit_usd` | the source, in a repository that is switched on: the issue is open, with the accept label and no skip label, the [ready mark](github-app.md#the-ready-mark) holds, no open blocker, every [`Requires:`](github-app.md#requires) line met, no refusal of its [kind of work](issues.md#labels-that-choose-a-kind-of-work) | flows `default`, `draft`, `report`; the source, the reactor, the store, take-over, revert, proposals, acceptance tasks, read side, report |
+| `item.accepted` | `github` | `<repo>#<n>/ready/<body sha256>`; after a withdrawal `/<position of the withdrawal>` follows | `number`, `body_sha256`, `title`, `required_tags`, `labels`, `waiting`, `paths`, `cost_limit_usd`, `released_by`, `released_by_kind`, `user`, `user_reason` ([whom the item belongs to](#whom-an-item-belongs-to)) | the source, in a repository that is switched on: the issue is open, with the accept label and no skip label, the [ready mark](github-app.md#the-ready-mark) holds, no open blocker, every [`Requires:`](github-app.md#requires) line met, no refusal of its [kind of work](issues.md#labels-that-choose-a-kind-of-work) | flows `default`, `draft`, `report`; the source, the reactor, the store, take-over, revert, proposals, acceptance tasks, read side, report |
 | `item.withdrawn` | `github` | the key of the acceptance with `withdrawn` for `ready` | `number`, `body_sha256` | the source: an accepted item is closed, deleted or transferred, loses the accept label, gets a skip label or its mark no longer holds the body, also in a repository that is switched off; [`partition item revert`](github-app.md#taking-a-merge-back) writes it too | flow `default` from v4; the source, the reactor, the store, take-over, revert, read side |
 | `item.closed` | `github` | `<repo>#<n>/issue_closed/<time of the close>` | `number`, `reason` (`completed`, `not_planned` or `duplicate`), `closed_at` | the source: the issue of an accepted or withdrawn item is closed, also after a withdrawal | the reader; the reactor ([the close](github-app.md#the-close)), take-over, read side |
 | `plan.requested` | `github` | `<repo>#<n>/plan.requested/<text sha256>/<id of the labeled event>`; `/<position of the request before>` follows, unless it is the first | `repo`, `issue`, `label`, `text_sha256`, `label_event` | the source: an open issue has [the plan label](github-app.md#the-plan-label), with another text or label event than at the last request | the source; the reactor, which starts a task |
@@ -45,9 +45,22 @@ Source `dispatcher`, of the repository: they make no item and wake no flow ([a m
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `issue.released` | `dispatcher` | `<repo>#<n>/issue.released/<body sha256>` | `repo`, `issue`, `kind`, `body_sha256`, `by`, `reason`, `no_accept` | the dispatcher, for the repair of a red base with the `kind` `red_repair`, or when a person released a text, as in a [refine run](flow.md#releasing-the-issues-of-a-run) or [in the web app](read.md#hand-an-issue-over) | the source, which counts a mark of the app by it; the reactor |
+| `issue.released` | `dispatcher` | `<repo>#<n>/issue.released/<body sha256>` | `repo`, `issue`, `kind`, `body_sha256`, `by`, `by_kind` (`user` or `github`, what `by` names; absent for a release of the dispatcher and in a record from before), `reason`, `no_accept` | the dispatcher, for the repair of a red base with the `kind` `red_repair`, or when a person released a text, as in a [refine run](flow.md#releasing-the-issues-of-a-run) or [in the web app](read.md#hand-an-issue-over) | the source, which counts a mark of the app by it; the reactor |
 | `issue.release_marked` | `dispatcher` | `release_done/<key of the release>` | as `issue.released` | the reactor: mark and accept label are written, or with `no_accept` the mark alone | the reactor |
 | `issue.release_ended` | `dispatcher` | `release_done/<key of the release>` | as `issue.released`, with `ended` | the reactor: they are never written | the reactor |
+
+### Whom an item belongs to
+
+`released_by` of `item.accepted` is who released the text and `released_by_kind` what that name is: `user`, a user of partition, or `github`, a GitHub login, which is never taken for the name of a user. Both are absent when nobody is named. `user` is the user the item [belongs to](items.md#whom-an-item-belongs-to) from this acceptance. Without it the item belongs to the user of the repository, and `user_reason` says why:
+
+- `no_linked_user`: the person has no user of partition;
+- `user_off`: their user is switched off;
+- `no_grant`: their user has no grant for the repository;
+- `repository_rule`: the repository gives every item to its user;
+- `released_by_partition`: partition released the issue itself;
+- `unknown_releaser`: nobody is named, or the release was recorded before its `by_kind` was.
+
+The dispatcher reads the state and the grant of `user` again when it stores the item, and takes the user of the repository when they no longer hold. An event from before has none of the fields.
 
 ## Replays
 
@@ -69,7 +82,7 @@ Written by the store, source `dispatcher`, when a [lease](../GLOSSARY.md#lease) 
 | `job.result` | `dispatcher` | `result/<lease>` | `job`, `lease`, `outcome`, `result`, `summary`, `usage` | a [result](protocol.md#result) under a live lease; the `result` of a session that solved a conflict may name the [files that conflicted](protocol.md#files-that-conflicted) | flows `default`, `task`, `draft`, `report`; the reactor, proposals, observe tasks, `partition task show`, read side, report, web app |
 | `job.result_refused` | `dispatcher` | `result_refused/<lease>/<fencing token>/<worker id>` | `job`, `lease`, `fencing_token`, `worker_id`, `outcome`, `result`, `summary`, `usage` | a result whose lease no longer holds | report, web app |
 | `job.lease_lost` | `dispatcher` | `lease_lost/<lease>` | `job`, `lease`, `fencing_token`, `worker_id` | the expiry of a lease | flows `default`, `task`, `draft`, `report`; the reactor, proposals, observe tasks, report, web app |
-| `job.dropped` | `dispatcher` | `dropped/<job>` | `job`, `lease` (when a worker had it) | the store, when a job is taken from the queue or its session is stopped | flows `default` from v4, `task`; the reactor, web app |
+| `job.dropped` | `dispatcher` | `dropped/<job>` | `job`, `lease` (when a worker had it) | the store, when a job is taken from the queue or its session is stopped | flows `default` from v4, `draft` and `report` from v2, `task`; the reactor, web app |
 
 ## Events of a session
 
