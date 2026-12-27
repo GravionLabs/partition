@@ -29,7 +29,7 @@ After a change of `worker.yaml`, check it before the worker is started or exchan
 partition worker --check --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml
 ```
 
-It reads the token file, `worker.yaml` and the files of the `--logs-` flags and ends with status 0, or names what is wrong. It contacts nobody, writes no pid file and pulls no job, so it also runs beside a running worker.
+It reads the token file, `worker.yaml` and the files of the `--logs-` flags and ends with status 0, or names what is wrong. It writes no pid file and pulls no job, so it also runs beside a running worker. It does not contact the dispatcher; only for the [preconditions of fenced sessions](#preconditions-of-fenced-sessions) does it read from GitHub with `gh`.
 
 When the files are right it prints the names of the variables of its environment that [no session gets](#environment-of-a-session), never a value, and `Held back from sessions: none` when there are none. With a login variable among them it says what a session then needs:
 
@@ -41,6 +41,35 @@ Among them GH_TOKEN: a session then needs a login stored on this machine, or the
 ```
 
 The names are those of the shell the command runs in. A worker that runs as a service has another environment: its log names them at each start.
+
+## Preconditions of fenced sessions
+
+A session is fenced when it cannot do on its machine what only the owner may ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)). `partition worker --check` says which preconditions for that hold on its machine, each with `yes`, `no` or `unknown` and the reason:
+
+```sh
+partition worker --check --dispatcher-dir ~owner/partition --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml
+```
+
+```text
+Preconditions of fenced sessions:
+  the login of gh is no owner or admin of the repositories: yes (gh has no login)
+  a ready mark of that login does not count: yes (gh has no login of a person)
+  the dispatcher is out of reach of a session: yes (the user of the sessions cannot read its files and cannot write its binary)
+```
+
+The command ends with the same status as without them, so they never hold back an [exchange](#exchange-for-the-installed-binary). With `--strict` it ends with status 1 when one is `no` or `unknown`. The checks read and change nothing, print no token and no path of a key, take at most 10 seconds and set nothing up. A worker refuses no start because of them.
+
+Run the command as the user of the worker, from the environment the worker has: `gh` gets the [variables a session gets](#environment-of-a-session), and the third check looks at the environment of the command.
+
+| Check | How it is judged | When it is `no` or `unknown` |
+| :-- | :-- | :-- |
+| the login of `gh` is no owner or admin | `gh api` names the login and its rights on each repository of the `shares` and of each clone below `repositories`, at most 50. No login and the token of an app are `yes` | `no`: log out (`gh auth logout`) under the worker account, or take the role away from the login. `unknown`: without a clone or a share there is nothing to check, which ends with the first job; else GitHub or `gh` did not answer as the reason says |
+| a ready mark of that login does not count | the mark counts from a person with write access ([the ready mark](github-app.md#the-ready-mark)). No login of a person and no write access to any of those repositories are `yes` | `no`: the same login must have no write access, or `gh` no login. `unknown`: as above |
+| the dispatcher is out of reach | `--dispatcher-dir` names the directory of the dispatcher, laid out as in [services](services.md#the-files). Looked at: `PARTITION_DATABASE_URL` and `POSTGRES_PASSWORD` in the environment; whether `partition.yaml`, `deploy/.env`, the private keys (`*.key`, `*.pem`) there and in `~/.config/partition` of its owner and `database.env` there can be read; whether `~/.local/bin/partition` of its owner, or a `partition` in the directory, can be written or replaced. A directory the user cannot enter puts what is below it out of reach | `no`: run the worker under a user of its own, give the owner's home directory and the directory of the dispatcher mode 0700, take the variable out of the environment of the worker. `unknown`: name the directory with `--dispatcher-dir`; the reason says when it does not exist, holds no `partition.yaml` or no binary was found |
+
+The third check sees only these places: a key or a binary somewhere else is not judged.
+
+A running worker makes the same checks after its start and then every hour, with the paths and shares then in force, and sends the results with its registration ([read.md](read.md#preconditions-of-fenced-sessions)). Give it `--dispatcher-dir` as well, or the third one is `unknown`. A version of partition from before this does not know the flag: take it out of the arguments before you go back to one.
 
 ## Exchange for the installed binary
 
@@ -55,7 +84,7 @@ partition restart --pid-file worker.pid         # in another terminal
 
 `partition restart` sends SIGUSR1, only to a process of the same user that is a partition started with `--pid-file`. The new version takes new jobs at once, on the slots that are free, and the old process only ends the sessions it has. No session and no lease passes from one process to the other. The worker:
 
-1. runs the installed binary, the file it was started from, with `version` and with `worker --check` and its own arguments, which checks the flags and the files they name and contacts nobody. When one fails, the worker says why and goes on as the old version.
+1. runs the installed binary, the file it was started from, with `version` and with `worker --check` and its own arguments, which checks the flags and the files they name and contacts no dispatcher. When one fails, the worker says why and goes on as the old version.
 2. pulls no more jobs and starts the installed binary as its child, a [helper worker](../GLOSSARY.md#helper-worker), with the same arguments and environment. The helper registers and pulls jobs; from then on [`partition status`](watching.md#read-the-state) shows its version. It gets what the worker knows of its [settings](#settings-of-the-dispatcher), [accounts at their limit](#account-limits) and [kept worktrees](#what-a-session-leaves-behind).
 3. waits for its running sessions, each at most its `time_limit`; `grace` does not apply. Leases are renewed and results are sent as usual.
 4. asks the helper to pull no more and replaces itself with the installed binary (`exec`), with the same arguments and environment. Process id, terminal and service stay; it registers and, once the helper said again what it holds, pulls jobs. The helper ends its sessions and then itself.

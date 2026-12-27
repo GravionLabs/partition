@@ -26,11 +26,10 @@ var longer = map[string]int{
 	"internal/fake/fake.go":           1349,
 	"internal/flow/default.go":        1782,
 	"internal/github/tracker.go":      829,
-	"internal/protocol/read.go":       1668,
+	"internal/protocol/read.go":       1648,
 	"internal/report/report.go":       935,
 	"internal/store/jobs.go":          915,
-	"internal/store/read.go":          1153,
-	"internal/worker/worker.go":       820,
+	"internal/store/read.go":          1149,
 }
 
 // faults compares the lines of the files with the limit and the list.

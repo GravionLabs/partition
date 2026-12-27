@@ -324,7 +324,8 @@ Commands:
                                  is not changed
   worker --dispatcher <url> --token-file <file> --config <file>
     [--pid-file <file>]          run the jobs of the dispatcher until SIGINT;
-    [--check]                    with --check only check flags and files
+    [--check [--strict]]         with --check only check flags and files and
+    [--dispatcher-dir <dir>]     report the preconditions of fenced sessions
   worker kept list --config <file> [--json]
                                  list the worktrees and branches that workers
                                  kept on this machine

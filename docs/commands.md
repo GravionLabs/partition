@@ -133,7 +133,9 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--token-file <file>` | the file with the worker token, mode 0600; required |
 | `--config <file>` | [`worker.yaml`](worker.md#configuration); required |
 | `--pid-file <file>` | write the process id here, for `partition restart` |
-| `--check` | [only check](worker.md#check-the-files) the flags and the files they name, print the names of the variables that [`inherit` of `worker.yaml`](worker.md#environment-of-a-session) and the default hold back from sessions, and end |
+| `--check` | [only check](worker.md#check-the-files) the flags and the files they name, print the names of the variables that [`inherit` of `worker.yaml`](worker.md#environment-of-a-session) and the default hold back from sessions, report the [preconditions of fenced sessions](worker.md#preconditions-of-fenced-sessions), and end |
+| `--strict` | with `--check`, end with status 1 when a precondition does not hold or is unknown |
+| `--dispatcher-dir <dir>` | the directory of the dispatcher on this machine, for the [preconditions](worker.md#preconditions-of-fenced-sessions) |
 | `--logs-url <url>` | the https URL of the ingestion of the log viewer; the three `--logs-` flags go together ([send the log lines](logs.md#send-the-log-lines)) |
 | `--logs-key-file <file>` | the file with the API key of the log viewer, mode 0600 |
 | `--logs-fingerprint <sha256:...>` | the fingerprint of the certificate of the log viewer |
