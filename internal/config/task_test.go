@@ -41,7 +41,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	for entry, want := range map[string]string{
-		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [acceptance answer candidate learn observe onboard plan project-review red-base refine refine-answers release-check sync]`,
+		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [acceptance answer breakdown candidate learn observe onboard plan project-review red-base refine refine-answers release-check sync]`,
 		"answer: {budget: 0}":                "tasks.answer.budget: 0 is not from 1",
 		"answer: {prompt: prompts/no.md}":    "tasks.answer.prompt: open",
 		"answer: {prompt: prompts/empty.md}": "tasks.answer.prompt:",
@@ -106,7 +106,7 @@ func TestTheCostLimitsOfAnObservation(t *testing.T) {
 	for entry, want := range map[string]string{
 		"observe: {run_cost_usd: 0}":     "tasks.observe.run_cost_usd: is a positive amount",
 		"observe: {week_cost_usd: .inf}": "tasks.observe.week_cost_usd: is a positive amount",
-		"answer: {run_cost_usd: 1}":      "only the kinds observe, learn, project-review and onboard",
+		"answer: {run_cost_usd: 1}":      "only the kinds observe, learn, project-review, breakdown and onboard",
 	} {
 		if _, err := load("tasks:\n  " + entry + "\n"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", entry, err, want)
@@ -200,5 +200,31 @@ func TestAnOnboardTaskOfARepositoryThatIsOffAndItsCostLimits(t *testing.T) {
 	}
 	if _, err := f.TaskPolicy(f.Repos[0].Repo, flow.KindAnswer); !errors.Is(err, flow.ErrRepoNotConfigured) {
 		t.Errorf("answer: %v", err)
+	}
+}
+
+func TestTheLimitsAndTheTierOfABreakdown(t *testing.T) {
+	load := func(tasks string) *File {
+		t.Helper()
+		f, err := LoadMoved(writeFile(t, validFile+tasks), flow.Builtin())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	if run, week := load("").TaskCostLimits(flow.KindBreakdown); run != 25 || week != 100 {
+		t.Errorf("by default %v, %v", run, week)
+	}
+	f := load("tasks:\n  breakdown: {run_cost_usd: 3, week_cost_usd: 9}\n")
+	if run, week := f.TaskCostLimits(flow.KindBreakdown); run != 3 || week != 9 {
+		t.Errorf("set %v, %v", run, week)
+	}
+	p, err := load("").TaskPolicy("GravionLabs/other", flow.KindBreakdown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Tier != "strong" || p.Budget != flow.DefaultProjectReviewBudget ||
+		p.Prompt(flow.KindBreakdown) == "" || p.Prompt(flow.RoleBreakdownCheck) == "" {
+		t.Errorf("tier %s, budget %d", p.Tier, p.Budget)
 	}
 }

@@ -392,6 +392,7 @@ const elsewhere = [
   ...['refine.split_planned', 'refine.part_created'],
   ...[
     'observe.limits',
+    'breakdown.limits',
     'learn.limits',
     'project_review.limits',
     'onboard.limits',

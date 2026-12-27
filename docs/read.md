@@ -543,7 +543,7 @@ The body of `POST` is `{"role":"review","revision":0,"text":"..."}` and nothing 
 | 413 | `too_large` | the body is larger than 200 KiB |
 | 415 | `invalid` | the content type is not `application/json` |
 
-- **Placeholders.** A role needs those its default prompt holds, except the ones the flow appends by itself when a text leaves them out: `{input}` and `{findings}` of `project-review` and `project-review-check`, and `{findings}` of `check-report`.
+- **Placeholders.** A role needs those its default prompt holds, except the ones the flow appends by itself when a text leaves them out: `{input}` and `{findings}` of `project-review`, `project-review-check`, `breakdown` and `breakdown-check`, and `{findings}` of `check-report`.
 - **What cannot be edited.** What a flow appends to a prompt, such as the [check before the end](flow.md#check-before-the-end) or the request for evidence, is no role. It is appended to a stored text as to any other.
 - **Where it holds.** A stored prompt holds for the whole instance, takes precedence over the files of the configuration and the default, and applies to every job made after the change, also of items accepted before. A session that runs again gets the prompt it had. The dispatcher does not write it into the policy of an item, so removing it brings back the file or default.
 - **Versions.** Each change is the event [`setting.changed`](#settings) with the name `prompt:<role>`, the text in `old` and `new` and the user in `by`. The version of a prompt is the position of that event. A job made from a stored prompt records it as `prompt_version`, in its arguments and in its event `job.leased`; a job of a default or a file records none. A former version is brought back by sending its text again.

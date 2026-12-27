@@ -43,8 +43,8 @@ type TaskRequest struct {
 	Lines []string
 	// AllowCost starts a task past its cost limits, and Now is the clock of
 	// those limits and, of flow.KindObserve, of the day; nil is time.Now. Only
-	// the kinds flow.KindObserve, flow.KindLearn, flow.KindProjectReview and
-	// flow.KindOnboard have them.
+	// the kinds flow.KindObserve, flow.KindLearn, flow.KindProjectReview,
+	// flow.KindBreakdown and flow.KindOnboard have them.
 	AllowCost bool
 	Now       func() time.Time
 	// byRhythm says that a rhythm starts the task: its time, and not the 24
@@ -96,6 +96,8 @@ func StartTask(ctx context.Context, s *store.Store, flows *flow.Registry, reques
 		task.Check = onboardLimits(s, request.AllowCost, now())
 	case flow.KindProjectReview:
 		task.Check = projectReviewLimits(s, request.AllowCost, now())
+	case flow.KindBreakdown:
+		task.Check = breakdownLimits(s, request.AllowCost, now())
 	}
 	return s.StartTask(ctx, task)
 }

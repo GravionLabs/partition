@@ -19,8 +19,8 @@ type TaskSpec struct {
 	Harness string `yaml:"harness"`
 	// Budget is the number of sessions a task may use.
 	Budget *int `yaml:"budget"`
-	// RunCostUSD and WeekCostUSD are, of the kinds observe, learn, onboard and project-review
-	// only, the known cost
+	// RunCostUSD and WeekCostUSD are, of the kinds observe, learn, onboard, project-review and
+	// breakdown only, the known cost
 	// of one task and of those of 7 days past which no further one starts
 	// until a person allows it.
 	RunCostUSD  *float64 `yaml:"run_cost_usd"`
@@ -71,8 +71,8 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 		}{{"run_cost_usd", spec.RunCostUSD}, {"week_cost_usd", spec.WeekCostUSD}} {
 			switch v := limit.value; {
 			case v == nil:
-			case kind != flow.KindObserve && kind != flow.KindProjectReview && kind != flow.KindLearn && kind != flow.KindOnboard:
-				return fmt.Errorf("%s.%s: only the kinds %s, %s, %s and %s have this limit", key, limit.name, flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindOnboard)
+			case kind != flow.KindObserve && kind != flow.KindProjectReview && kind != flow.KindLearn && kind != flow.KindOnboard && kind != flow.KindBreakdown:
+				return fmt.Errorf("%s.%s: only the kinds %s, %s, %s, %s and %s have this limit", key, limit.name, flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindBreakdown, flow.KindOnboard)
 			case !(*v > 0) || math.IsInf(*v, 1):
 				return fmt.Errorf("%s.%s: is a positive amount", key, limit.name)
 			}
@@ -102,7 +102,7 @@ func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 }
 
 // TaskCostLimits returns the limits of the known cost of one task of a kind and
-// of those of 7 days, of the kind observe, learn, project-review or onboard.
+// of those of 7 days, of the kind observe, learn, project-review, breakdown or onboard.
 func (f *File) TaskCostLimits(kind string) (run, week float64) {
 	run, week = flow.DefaultObserveRunCostUSD, flow.DefaultObserveWeekCostUSD
 	switch kind {
@@ -112,6 +112,8 @@ func (f *File) TaskCostLimits(kind string) (run, week float64) {
 		run, week = flow.DefaultOnboardRunCostUSD, flow.DefaultOnboardWeekCostUSD
 	case flow.KindProjectReview:
 		run, week = flow.DefaultProjectReviewRunCostUSD, flow.DefaultProjectReviewWeekCostUSD
+	case flow.KindBreakdown:
+		run, week = flow.DefaultBreakdownRunCostUSD, flow.DefaultBreakdownWeekCostUSD
 	}
 	spec := f.Tasks[kind]
 	if spec.RunCostUSD != nil {
