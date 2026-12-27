@@ -187,7 +187,7 @@ func TestReadinessNamesEveryReason(t *testing.T) {
 	labels := config.DefaultLabels()
 	f := readyFake(t, body7, "ready")
 	f.writable("owner", markJSON(body7, "OWNER", "owner"))
-	reasons, _, err := newPerson(t, f).Readiness(context.Background(), item7, labels)
+	reasons, _, _, err := newPerson(t, f).Readiness(context.Background(), item7, labels)
 	if err != nil || len(reasons) != 0 {
 		t.Fatalf("reasons = %q, %v", reasons, err)
 	}
@@ -198,7 +198,7 @@ func TestReadinessNamesEveryReason(t *testing.T) {
 	f.set("/issues/7", issueJSON(7, "closed", body, "interactive"))
 	f.set("/issues/7/dependencies/blocked_by?per_page=100", []m{issueJSON(6, "open", "")})
 	f.set("/milestones?state=all&per_page=100", []m{})
-	reasons, _, err = newPerson(t, f).Readiness(context.Background(), item7, labels)
+	reasons, _, _, err = newPerson(t, f).Readiness(context.Background(), item7, labels)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestReadinessNamesTheOpenBlockers(t *testing.T) {
 	f.set("/issues/7/dependencies/blocked_by?per_page=100",
 		[]m{issueJSON(3, "open", ""), issueJSON(4, "closed", ""), other})
 
-	reasons, _, err := newPerson(t, f).Readiness(context.Background(), item7, config.DefaultLabels())
+	reasons, _, _, err := newPerson(t, f).Readiness(context.Background(), item7, config.DefaultLabels())
 	if err != nil {
 		t.Fatal(err)
 	}

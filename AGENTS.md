@@ -85,7 +85,6 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/ports.md`        | every listener and default port, written by hand and tested |
 | `docs/adr/`            | decisions                                    |
 | `GLOSSARY.md`          | the terms of partition, published on the site |
-| `docs/web-app/`        | mock-up of the web app, with pictures        |
 | `docs/STYLEGUIDE.md`   | how the web app looks; extends the guide of Helix |
 | `docs/research-log/`   | findings of the second study, one file each |
 | `docs/research-log.md` | the findings before that folder, closed      |

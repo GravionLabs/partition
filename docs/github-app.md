@@ -315,6 +315,8 @@ Both forms of the command, with and without `--check`, also name what the text o
 
 These are rules of form ([what partition reads from an issue](issues.md#lines)): a part that stands only in a code fence or an HTML comment counts as missing. They are warnings, not reasons: what is accepted or marked and the exit status stay the same, and without `--check` they are shown before the question, with `--yes` too. An issue for the [report flow](flow.md#the-report-flow) or for a [plan](flow.md#planning-an-issue) needs none of these parts; the command does not know the routes, so it cannot leave them out. They cost no further request.
 
+Both forms also hint, after the line ``` `Touches:` does not cover these paths of the `Tests:` line: ```, at the paths in backticks of a `Tests:` line that no `Touches:` line covers ([why the tests belong into `Touches:`](issues.md#why-the-tests-belong-into-touches)). The hint too refuses nothing and costs no request.
+
 Another tool may write the mark too: every comment of that form by such a person counts, whoever wrote the program.
 
 ### A mark of the app
