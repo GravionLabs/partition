@@ -1,11 +1,9 @@
 # ADR 0019: A new product starts from a template, in a repository a person created
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Issues: #526, #519
 - Builds on: [ADR 0006](0006-sessions-that-deliver-no-issue.md), [ADR 0008](0008-releases-through-tested-candidates.md), [ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md), [ADR 0015](0015-sessions-run-under-an-account-of-their-own.md)
-
-The number 0018 is taken by an ADR in an open pull request, so this one is 0019.
 
 ## Context
 
