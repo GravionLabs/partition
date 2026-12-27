@@ -33,4 +33,4 @@ Nothing: no issue, no comment, no label, no branch, no commit, no release, and n
 
 Stop everything you started before you end: processes, containers, browsers. Stop nothing you did not start.
 
-The result file has the shape the instructions of the worker name. "commit" is the commit of the candidate. "items" and "criteria" use the numbers above; add none. An item or criterion you leave out counts as untried. "faults" is empty when you saw none. The "summary" has one line per item and one for the main path.
+The result file has the shape the instructions of the worker name. "commit" is the commit of the candidate. "items" and "criteria" use the numbers above; add none. An item or criterion you leave out counts as untried. "faults" is empty when you saw none. The "summary" says in at most three sentences what came out, and whether the main path works; the points are not listed there.
