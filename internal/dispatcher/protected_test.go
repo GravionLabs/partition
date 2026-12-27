@@ -30,6 +30,10 @@ func TestTheTouchesLineCoversProtectedPaths(t *testing.T) {
 		{"open paths", []string{"docs/flow.md", "site/src/content/a.mdx"}, nil, nil},
 		{"the web app and the glossary", []string{"GLOSSARY.md", "web/src/app/item/item.ts", "web/src/index.html"}, nil, nil},
 		{"a closed file of the web app", []string{"web/src/main.ts", "web/src/app/app.ts"}, nil, []string{"web/src/main.ts"}},
+		{"the lists of long files and functions", []string{"scripts/filesize/filesize_test.go", "scripts/filesize/function_test.go"}, nil, nil},
+		{"another file beside the lists", []string{"scripts/filesize/other_test.go", "scripts/changed-paths.json"}, nil, []string{"scripts/filesize/other_test.go", "scripts/changed-paths.json"}},
+		{"what does not build the site", []string{"site/.gitignore", "site/public/social-preview.svg", "site/tests/manual-words.spec.ts"}, nil, nil},
+		{"what builds the site", []string{"site/package.json", "site/astro.config.mjs", "site/pictures.mjs"}, nil, []string{"site/package.json", "site/astro.config.mjs", "site/pictures.mjs"}},
 		{"a test below docs/", []string{"docs/a_test.go"}, nil, []string{"docs/a_test.go"}},
 		{"workflow files", []string{".github/workflows/ci.yml"}, []string{".github/"}, []string{".github/workflows/ci.yml"}},
 		{"the list", []string{"internal/dispatcher/protected.go"}, []string{"internal/dispatcher/protected.go"}, []string{"internal/dispatcher/protected.go"}},
@@ -48,6 +52,18 @@ func TestTheTouchesLineCoversProtectedPaths(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAnOpenedTestFileIsNotTakenAway(t *testing.T) {
+	for _, f := range []string{"scripts/filesize/filesize_test.go", "scripts/filesize/function_test.go", "site/tests/manual-words.spec.ts"} {
+		files := []string{f}
+		if got := protectedFiles(files, files, nil, true, nil); !slices.Equal(got, files) {
+			t.Errorf("%s removed: protected %q", f, got)
+		}
+		if got := protectedFiles(files, files, files, true, nil); len(got) != 0 {
+			t.Errorf("%s removed and named: protected %q", f, got)
+		}
 	}
 }
 
