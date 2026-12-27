@@ -130,8 +130,9 @@ interface Row {
             <div class="actions">
               <button
                 hx-button
+                severity="secondary"
+                size="small"
                 type="button"
-                variant="text"
                 [attr.data-back]="row.key"
                 [attr.aria-label]="backLabel() + ': ' + row.label"
                 (click)="back(row.key)"

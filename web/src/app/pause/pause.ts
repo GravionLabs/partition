@@ -209,7 +209,7 @@ const named = (repo?: string) => repo || 'the instance';
         </form>
       }
       <div hxDialogFooter>
-        <button hx-button type="button" variant="text" (click)="pausing.set(false)">Cancel</button>
+        <button hx-button variant="text" severity="secondary" type="button" (click)="pausing.set(false)">Cancel</button>
         <button hx-button type="button" severity="danger" (click)="confirmPause()">Pause</button>
       </div>
     </hx-dialog>
@@ -233,7 +233,7 @@ const named = (repo?: string) => repo || 'the instance';
         }
       }
       <div hxDialogFooter>
-        <button hx-button type="button" variant="text" (click)="unpausing.set(null)">Cancel</button>
+        <button hx-button variant="text" severity="secondary" type="button" (click)="unpausing.set(null)">Cancel</button>
         <button hx-button type="button" (click)="confirmUnpause()">Unpause</button>
       </div>
     </hx-dialog>

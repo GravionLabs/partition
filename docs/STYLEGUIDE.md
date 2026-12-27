@@ -43,6 +43,7 @@ An AG Grid of the app:
 ## Deviations
 
 - **The answer of a write is a `role="status"` line on the page**, not a toast when it passes and not an `hx-message` when it has to be read ([which element for what](https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#which-element-for-what)). Reason: an answer can say from when a change holds, that it was refused or that it is unknown, so it has to stay until it is read, and every outcome of a write is found in the same place.
+- **Each row under Needs you has a filled primary button** of its own, so the view has more than one ([button hierarchy](https://github.com/GravionLabs/helix/blob/main/docs/styleguide/components.md#button-hierarchy)). Reason: each row is a decision of its own, and its button is the step that solves it.
 
 ## States
 
@@ -161,7 +162,7 @@ Color judges a change or a target, never a value alone. A value keeps the color 
 - With `prefers-reduced-motion: reduce` nothing moves.
 - A link within a sentence or in a cell of a table is underlined.
 
-What Helix does not bring for this is in `web/src/app/accessibility.css`.
+What Helix does not bring for this is in `web/src/app/accessibility.css`. So is the border of a filled `secondary` button on a card, in a dialog and in a popover: in the dark theme they have its background.
 
 ## Secondary text
 
