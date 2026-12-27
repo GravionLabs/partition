@@ -27,21 +27,82 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Makes the selection once and says which parts of the gate get a runner; scripts/verify.sh knows what
+  # belongs to a part. In doubt every part runs. A failure of this job itself makes verify red.
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      parts: ${{ steps.select.outputs.parts }}
+      plan: ${{ steps.select.outputs.plan }}
+    env:
+      # A pull request into release/next and a push to it run what they reach; everything else runs
+      # everything (inputs.full is empty without workflow_call).
+      BASE: ${{ !inputs.full && (github.event_name == 'pull_request' && github.base_ref == 'release/next' && github.event.pull_request.base.sha || github.event_name == 'push' && github.ref == 'refs/heads/release/next' && github.event.before) || '' }}
+    steps:
+      # Without a base there is nothing to compare, and the job only names every part.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: env.BASE != ''
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0 # the base of a selection
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: env.BASE != ''
+        with:
+          go-version-file: go.mod
+      # The selection and its rules are those of the base commit, so that a change does not choose its own checks.
+      - name: Select
+        id: select
+        shell: bash
+        env:
+          ALL: dispatcher flow cmd containers rest
+        run: |
+          parts='' plan=''
+          if [[ -n "$BASE" ]]; then
+            selector=$(mktemp -d "${RUNNER_TEMP:-/tmp}/selector.XXXXXX")
+            if git archive "$BASE" -- scripts/select scripts/changed-paths.json | tar -x -C "$selector" &&
+              parts=$(PARTITION_GATE_SELECTOR="$selector/scripts" scripts/verify.sh --parts "$selector/plan" --changed "$BASE"); then
+              plan=$(<"$selector/plan")
+            else
+              echo "gate: there is no selection of $BASE"
+              parts=''
+            fi
+            # rest is in every selection, and a part that is not known is no answer.
+            [[ " $parts " == *' rest '* ]] || parts=''
+            for part in $parts; do
+              [[ " $ALL " == *" $part "* ]] || parts=''
+            done
+          fi
+          if [[ -z "$parts" ]]; then
+            parts=$ALL plan=''
+            echo "gate: everything runs"
+          fi
+          echo "gate: the parts $parts"
+          read -ra names <<<"$parts"
+          list=$(printf '"%s",' "${names[@]}")
+          {
+            echo "parts=[${list%,}]"
+            echo 'plan<<END_OF_PLAN'
+            echo "$plan"
+            echo END_OF_PLAN
+          } >>"$GITHUB_OUTPUT"
+
   # The gate in parts, each on a runner of its own; scripts/verify.sh says what each runs. The containers
   # of deploy and scripts are so never beside the browser tests of another part.
   gate:
     name: gate (${{ matrix.part }})
+    needs: select
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false # one run shows the findings of every part
       matrix:
-        part: [dispatcher, flow, cmd, containers, rest]
+        part: ${{ fromJSON(needs.select.outputs.parts) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref }}
-          fetch-depth: 0 # the base of a selection
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -50,15 +111,13 @@ jobs:
         with:
           node-version-file: web/.nvmrc
           package-manager-cache: false
-      # A pull request into release/next and a push to it run what they reach; everything else runs
-      # everything (inputs.full is empty without workflow_call). The selection and its rules are those of
-      # the base commit, so that a change does not choose its own checks.
+      # Of the selection of the job select; without one the whole part runs.
       - name: Gate
         shell: bash
         env:
           PART: ${{ matrix.part }}
           REF: ${{ inputs.ref }}
-          BASE: ${{ !inputs.full && (github.event_name == 'pull_request' && github.base_ref == 'release/next' && github.event.pull_request.base.sha || github.event_name == 'push' && github.ref == 'refs/heads/release/next' && github.event.before) || '' }}
+          PLAN: ${{ needs.select.outputs.plan }}
         run: |
           # A checked commit (inputs.ref) may be older than the parts: rest then runs the whole gate.
           if [[ -n "$REF" ]] && ! grep -q -e '--part' scripts/verify.sh; then
@@ -68,19 +127,17 @@ jobs:
             fi
             exec scripts/verify.sh
           fi
-          if [[ -n "$BASE" ]]; then
-            selector=$(mktemp -d "${RUNNER_TEMP:-/tmp}/selector.XXXXXX")
-            if git archive "$BASE" -- scripts/select scripts/changed-paths.json | tar -x -C "$selector"; then
-              PARTITION_GATE_SELECTOR="$selector/scripts" exec scripts/verify.sh --part "$PART" --changed "$BASE"
-            fi
-            echo "gate: there is no selection in $BASE; everything runs"
+          if [[ -n "$PLAN" ]]; then
+            plan=$(mktemp "${RUNNER_TEMP:-/tmp}/plan.XXXXXX")
+            echo "$PLAN" >"$plan"
+            exec scripts/verify.sh --part "$PART" --plan "$plan"
           fi
           exec scripts/verify.sh --part "$PART"
 
   # The check partition and the ruleset wait for. It always runs, as a required check that is skipped counts
-  # as passed, and is green only when every part ended green.
+  # as passed, and is green only when the selection and every part it started ended green.
   verify:
-    needs: gate
+    needs: [select, gate]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -88,10 +145,11 @@ jobs:
       - name: Result of the parts
         shell: bash
         env:
+          SELECT: ${{ needs.select.result }}
           GATE: ${{ needs.gate.result }}
         run: |
-          echo "the parts of the gate: $GATE"
-          [[ "$GATE" == success ]]
+          echo "the selection: $SELECT, the parts of the gate: $GATE"
+          [[ "$SELECT" == success && "$GATE" == success ]]
 
   # The two jobs below publish nothing and need no token. Each tool is a release binary at a fixed version,
   # checked against its hash: raise version and hash together. AGENTS.md says how to run them locally.

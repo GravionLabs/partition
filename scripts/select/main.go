@@ -329,6 +329,26 @@ func selection(r rules, packages map[string]pkg, files []string, local bool) pla
 	return p
 }
 
+// lines is the selection as verify.sh reads it.
+func (p plan) lines() string {
+	if p.all != "" {
+		return "all=1\n"
+	}
+	site := 0
+	if p.siteWhy != "" {
+		site = 1
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "all=0\nweb=%s\nsite=%d\n", p.web, site)
+	for _, folder := range sorted(p.tests) {
+		fmt.Fprintf(&b, "package=./%s\n", folder)
+	}
+	for _, folder := range sorted(p.only) {
+		fmt.Fprintf(&b, "only=./%s=^(%s)$\n", folder, strings.Join(sorted(p.only[folder].run), "|"))
+	}
+	return b.String()
+}
+
 func sorted[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -478,23 +498,19 @@ func run(repo, rulesFile, base string, local bool, stdout, stderr io.Writer) {
 	default:
 		fmt.Fprintf(stderr, "select: leaves out web/: %s\n", p.webWhy)
 	}
-	site := 0
 	if p.siteWhy == "" {
 		fmt.Fprintln(stderr, "select: leaves out site/: no file of it or of its sources changed")
 	} else {
-		site = 1
 		fmt.Fprintf(stderr, "select: runs tests and build of site/: %s\n", p.siteWhy)
 	}
-	fmt.Fprintf(stdout, "all=0\nweb=%s\nsite=%d\n", p.web, site)
+	fmt.Fprint(stdout, p.lines())
 	for _, folder := range sorted(p.tests) {
 		fmt.Fprintf(stderr, "select: tests ./%s: %s\n", folder, p.tests[folder])
-		fmt.Fprintf(stdout, "package=./%s\n", folder)
 	}
 	for _, folder := range sorted(p.only) {
 		names := sorted(p.only[folder].run)
 		fmt.Fprintf(stderr, "select: tests of ./%s only %s: %s\n", folder, strings.Join(names, ", "), p.only[folder].why)
 		fmt.Fprintf(stderr, "select: leaves to the checks of the pull request every other test of ./%s: %s\n", folder, p.only[folder].why)
-		fmt.Fprintf(stdout, "only=./%s=^(%s)$\n", folder, strings.Join(names, "|"))
 	}
 	for _, folder := range sorted(p.left) {
 		fmt.Fprintf(stderr, "select: leaves to the checks of the pull request ./%s: %s\n", folder, p.left[folder])

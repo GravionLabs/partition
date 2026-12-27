@@ -18,12 +18,15 @@ type job struct {
 	Needs    any
 	Strategy struct {
 		FailFast *bool `yaml:"fail-fast"`
-		Matrix   struct{ Part []string }
+		Matrix   struct{ Part string }
 	}
-	Uses  string
-	With  map[string]any
-	Steps []struct {
+	Uses    string
+	With    map[string]any
+	Env     map[string]string
+	Outputs map[string]string
+	Steps   []struct {
 		Name, Run, Shell, Uses string
+		ID, If                 string
 		With                   map[string]any
 		Env                    map[string]string
 	}
@@ -67,19 +70,7 @@ func TestCIRunsOnTheBranchesOfTrains(t *testing.T) {
 
 func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 	t.Parallel()
-	parts := workflow(t, "ci.yml")["gate"]
-	if parts.If != "" {
-		t.Errorf("the job gate has a condition: %s", parts.If)
-	}
-	var gate, base string
-	for _, step := range parts.Steps {
-		if step.Name == "Gate" {
-			gate, base = step.Run, step.Env["BASE"]
-			if step.Shell != "bash" {
-				t.Error("without shell bash a failed git archive is not seen")
-			}
-		}
-	}
+	base := workflow(t, "ci.yml")["select"].Env["BASE"]
 	for _, want := range []string{"!inputs.full", "github.base_ref == 'release/next' && github.event.pull_request.base.sha",
 		"github.ref == 'refs/heads/release/next' && github.event.before"} {
 		if !strings.Contains(base, want) {
@@ -97,7 +88,8 @@ func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 		return map[string]string{
 			"scripts/select/main.go":     name,
 			"scripts/changed-paths.json": name,
-			"scripts/verify.sh":          "#!/bin/sh\necho \"$* $(cat \"${PARTITION_GATE_SELECTOR:-none}/select/main.go\" 2>/dev/null)\"\n",
+			"scripts/verify.sh": "#!/bin/sh\n[ \"$1 $3 $4\" = \"--parts --changed $BASE\" ] || exit 2\n" +
+				"cat \"$PARTITION_GATE_SELECTOR/select/main.go\" >\"$2\"\nprintf '%s\\n' \"$SAYS\"\nexit \"$STATUS\"\n",
 		}
 	}
 	dir := repo(t, says("base's"))
@@ -109,21 +101,76 @@ func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 	without := git(t, dir, "rev-parse", "HEAD")
 	write(t, dir, says("its own"))
 
-	for name, c := range map[string]struct{ base, want string }{
-		"a selected run":      {with, "--part flow --changed " + with + " base's"},
-		"a base without it":   {without, "--part flow"},
-		"a new branch":        {strings.Repeat("0", 40), "--part flow"},
-		"everything is asked": {"", "--part flow"},
+	const all = `["dispatcher","flow","cmd","containers","rest"]`
+	for name, c := range map[string]struct{ base, says, status, parts, plan string }{
+		"a selected run":            {with, "flow rest", "0", `["flow","rest"]`, "base's"},
+		"only rest":                 {with, "rest", "0", `["rest"]`, "base's"},
+		"every part":                {with, "dispatcher flow cmd containers rest", "0", all, "base's"},
+		"a base without it":         {without, "rest", "0", all, ""},
+		"a new branch":              {strings.Repeat("0", 40), "rest", "0", all, ""},
+		"everything is asked":       {"", "rest", "0", all, ""},
+		"a selection that fails":    {with, "rest", "1", all, ""},
+		"a selection without parts": {with, "", "0", all, ""},
+		"a part that is not known":  {with, "flw rest", "0", all, ""},
+		"no rest":                   {with, "flow", "0", all, ""},
+		"another answer":            {with, "verify: * rest", "0", all, ""},
 	} {
-		cmd := exec.Command("bash", "-eo", "pipefail", "-c", gate)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "BASE="+c.base, "RUNNER_TEMP="+t.TempDir(), "PARTITION_GATE_SELECTOR=",
-			"PART=flow", "REF=")
-		out, err := cmd.Output()
-		lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
-		if got := strings.TrimSpace(lines[len(lines)-1]); err != nil || got != c.want {
-			t.Errorf("%s: %q, %v, want %q", name, got, err, c.want)
+		parts, plan, out := selectParts(t, dir, "BASE="+c.base, "SAYS="+c.says, "STATUS="+c.status)
+		if parts != c.parts || plan != c.plan {
+			t.Errorf("%s: the parts %s with the plan %q, want %s with %q: %s", name, parts, plan, c.parts, c.plan, out)
 		}
+	}
+}
+
+// selectParts runs the step of ci.yml that says which parts start, in dir, and returns its outputs.
+func selectParts(t *testing.T, dir string, env ...string) (parts, plan, out string) {
+	t.Helper()
+	steps := workflow(t, "ci.yml")["select"].Steps
+	step := steps[len(steps)-1]
+	outputs := filepath.Join(t.TempDir(), "outputs")
+	cmd := exec.Command("bash", "-eo", "pipefail", "-c", step.Run)
+	cmd.Dir = dir
+	cmd.Env = append(append(os.Environ(), "ALL="+step.Env["ALL"], "RUNNER_TEMP="+t.TempDir(), "GITHUB_OUTPUT="+outputs), env...)
+	said, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%q: %v: %s", env, err, said)
+	}
+	data, err := os.ReadFile(outputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)^parts=([^\n]*)\nplan<<END_OF_PLAN\n(.*)\nEND_OF_PLAN\n$`).FindStringSubmatch(string(data))
+	if m == nil {
+		t.Fatalf("%q: the outputs %q", env, data)
+	}
+	return m[1], m[2], string(said)
+}
+
+// The parts of the job select are the matrix, its plan is what each part runs, and nothing but a missing base
+// leaves a step of it out.
+func TestThePartsComeFromTheSelection(t *testing.T) {
+	t.Parallel()
+	jobs := workflow(t, "ci.yml")
+	from, gate := jobs["select"], jobs["gate"]
+	if from.If != "" || gate.If != "" {
+		t.Errorf("a condition: select %q, gate %q", from.If, gate.If)
+	}
+	if gate.Needs != "select" || gate.Strategy.Matrix.Part != "${{ fromJSON(needs.select.outputs.parts) }}" {
+		t.Errorf("the gate needs %v and runs the parts %q", gate.Needs, gate.Strategy.Matrix.Part)
+	}
+	for _, name := range []string{"parts", "plan"} {
+		if got, want := from.Outputs[name], "${{ steps.select.outputs."+name+" }}"; got != want {
+			t.Errorf("the output %s is %q", name, got)
+		}
+	}
+	last := len(from.Steps) - 1
+	for i, step := range from.Steps {
+		if want := map[bool]string{false: "env.BASE != ''", true: ""}[i == last]; step.If != want {
+			t.Errorf("step %d of select runs if %q, want %q", i, step.If, want)
+		}
+	}
+	if step := from.Steps[last]; step.ID != "select" || step.Shell != "bash" {
+		t.Errorf("without shell bash a failed git archive is not seen: id %q, shell %q", step.ID, step.Shell)
 	}
 }
 
