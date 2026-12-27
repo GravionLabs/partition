@@ -244,6 +244,8 @@ A release whose commit changes a file below `.github/workflows/` against `main` 
 
 The candidate workflow has to be on `main` before GitHub starts it. So the release that brings it there is made by hand.
 
+**Note of 2026-12-27, proposed** (#526, [ADR 0019](0019-a-new-product-starts-from-a-template.md#what-changes-in-other-adrs)): not so for a product started from a template, whose first commit on `main` holds the workflow.
+
 ### Without candidates
 
 | Repository | What a release does |
