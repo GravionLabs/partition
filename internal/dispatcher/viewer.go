@@ -115,6 +115,7 @@ var (
 		store.EventJobResult: viewerResultFields, store.EventJobResultRefused: viewerResultFields,
 		"item.step_changed": named("from to"), "item.resumed": named("by"),
 		"item.taken_over":    named("by"),
+		events.BaseRepair:    named("repo number phase via by"),
 		"item.paths_allowed": named("by"), "item.paths_disallowed": named("by"),
 		"item.merge_requested": mergeFields, events.MergeWaits: named("pull head behind"), "item.merge_done": named("pull head commit reason base_checks base_ref error allowed_paths allowed_by"),
 		"item.merge_refused":       named("pull head commit reason base_checks base_ref error"),

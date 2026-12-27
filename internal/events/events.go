@@ -31,6 +31,9 @@ const (
 	// check of its base branch failed, and the base is green again.
 	BaseRed   = "base.red"
 	BaseGreen = "base.green"
+	// BaseRepair is an event of a repository too, written by the dispatcher: an
+	// issue was named as the repair of a red phase (BaseRepaired).
+	BaseRepair = store.EventBaseRepair
 	// ReleaseConflicting and ReleaseClean are events of a repository, not of
 	// an item, so they wake no flow: a pull request from a release/* branch
 	// into the default branch conflicts, and no longer does.
@@ -356,6 +359,19 @@ type GreenBase struct {
 	Repo   string `json:"repo"`
 	Branch string `json:"branch"`
 	Commit string `json:"commit"`
+}
+
+// BaseRepaired is the payload of BaseRepair.
+type BaseRepaired struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	// Phase is the key of the base.red event that began the red phase.
+	Phase string `json:"phase"`
+	// Via says who knows it: the answer of a session of the role flow.KindRedBase
+	// or flow.RoleRepair, or a person (store.RepairByPerson). By is the person or
+	// the item of the session.
+	Via string `json:"via"`
+	By  string `json:"by"`
 }
 
 // ReleasePull is the payload of ReleaseConflicting and ReleaseClean: the pull

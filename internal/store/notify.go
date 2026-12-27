@@ -20,6 +20,8 @@ type NotifyCase struct {
 	Created time.Time
 	// Questions is that of a case of a collecting issue.
 	Questions int
+	// Branch is that of a case of a base.
+	Branch string
 }
 
 // NotifyScan says what CollectNotifications looks for.
@@ -45,6 +47,11 @@ type NotifyScan struct {
 	SecretScanning, SecretsOpen string
 	// Idle is that of an idle time (EventIdleStarted).
 	Idle string
+	// BaseRed and BaseGreen are the reasons of a red phase of a base and of its
+	// end. A phase is told once it began at or before RedBefore and lasts;
+	// its end only when its beginning was told.
+	BaseRed, BaseGreen string
+	RedBefore          time.Time
 }
 
 // CollectNotifications adds the new cases in one transaction, each once: the
@@ -122,6 +129,32 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
+			INSERT INTO notify_cases (key, reason, repo, number, created_at)
+			SELECT 'basered/' || e.position, $1, e.payload->>'repo', 0, $2
+			FROM events e
+			WHERE e.source = $3 AND e.type = $4 AND e.item_repo IS NULL AND e.created_at <= $5
+				AND NOT EXISTS (SELECT 1 FROM events g WHERE g.source = $3 AND g.type = $6 AND g.item_repo IS NULL
+					AND g.payload->>'repo' = e.payload->>'repo' AND g.position > e.position)
+			ORDER BY e.position
+			ON CONFLICT (key) DO NOTHING`,
+			scan.BaseRed, now, SourceGitHub, eventBaseRed, utc(scan.RedBefore), eventBaseGreen); err != nil {
+			return err
+		}
+		// A case with a message was told.
+		if _, err := tx.Exec(ctx, `
+			WITH told AS MATERIALIZED (
+				SELECT substr(key, length('basered/') + 1)::bigint AS position, repo
+				FROM notify_cases WHERE key LIKE 'basered/%' AND message IS NOT NULL)
+			INSERT INTO notify_cases (key, reason, repo, number, created_at)
+			SELECT 'basegreen/' || t.position, $1, t.repo, 0, $2
+			FROM told t
+			WHERE EXISTS (SELECT 1 FROM events g WHERE g.source = $3 AND g.type = $4 AND g.item_repo IS NULL
+				AND g.payload->>'repo' = t.repo AND g.position > t.position)
+			ON CONFLICT (key) DO NOTHING`,
+			scan.BaseGreen, now, SourceGitHub, eventBaseGreen); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
 			INSERT INTO notify_position (stream_position) VALUES ($1)
 			ON CONFLICT (only_row) DO UPDATE SET stream_position = excluded.stream_position`, end); err != nil {
 			return err
@@ -178,14 +211,18 @@ func (s *Store) OpenNotifications(ctx context.Context) ([]NotifyCase, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT c.key, c.reason, c.repo, c.number, c.created_at, coalesce((
 			SELECT (e.payload->>'questions')::integer FROM events e
-			WHERE e.position = CASE WHEN c.key LIKE 'refinement/%' THEN substr(c.key, length('refinement/') + 1)::bigint END), 0)
+			WHERE e.position = CASE WHEN c.key LIKE 'refinement/%' THEN substr(c.key, length('refinement/') + 1)::bigint END), 0),
+			coalesce((
+			SELECT e.payload->>'branch' FROM events e
+			WHERE e.position = CASE WHEN c.key LIKE 'basered/%' THEN substr(c.key, length('basered/') + 1)::bigint
+				WHEN c.key LIKE 'basegreen/%' THEN substr(c.key, length('basegreen/') + 1)::bigint END), '')
 		FROM notify_cases c WHERE c.done_at IS NULL ORDER BY c.created_at, c.key`)
 	if err != nil {
 		return nil, fmt.Errorf("store: open notifications: %w", err)
 	}
 	cases, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (NotifyCase, error) {
 		var c NotifyCase
-		err := row.Scan(&c.Key, &c.Reason, &c.Item.Repo, &c.Item.Number, &c.Created, &c.Questions)
+		err := row.Scan(&c.Key, &c.Reason, &c.Item.Repo, &c.Item.Number, &c.Created, &c.Questions, &c.Branch)
 		return c, err
 	})
 	if err != nil {

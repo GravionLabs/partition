@@ -209,6 +209,11 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			startsNothing(&d)
 		}
 	}
+	if ev.Type == store.EventJobResult {
+		if err := r.nameRepair(ctx, tx, f, item, ev); err != nil {
+			return err
+		}
+	}
 	out := flow.Apply(in, d)
 	item.Step, item.State, item.SessionsUsed = out.Step, out.State, out.SessionsUsed
 

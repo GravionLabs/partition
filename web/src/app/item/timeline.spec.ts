@@ -365,7 +365,7 @@ describe('the permission for protected paths', () => {
 const elsewhere = [
   // Of a repository, not of an item.
   ...['plan.requested', 'refine.labeled', 'refine.commented', 'check.flaky'],
-  ...['base.red', 'base.green'],
+  ...['base.red', 'base.green', 'base.repair'],
   ...['release.conflicting', 'release.clean', 'defect.reported', 'defect.withdrawn'],
   ...['issue.released', 'issue.release_marked', 'issue.release_ended'],
   // Of a release or a task, which are items of their own.

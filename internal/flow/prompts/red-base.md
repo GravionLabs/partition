@@ -44,4 +44,6 @@ When the cause is one item, and only then, put the line `Caused by: #<item>`, wi
 
 ## Answer
 
-The verdict is `changes` with one finding that says what is wrong and names the issue you opened or commented on, or `approve` with no finding when there was nothing to report. As the commit name the commit the base was seen red at. In the summary say in one or two sentences what you found.
+The verdict is `changes` with one finding that says what is wrong and names the issue you opened or commented on, or `approve` with no finding when there was nothing to report. As the commit name the commit the base was seen red at. Name the issue you opened or commented on also in `repair_issue`, as `#<number>`, when it is about the fault that turned the base red: its delivery then runs before other work. Leave it out when there is none.
+
+In the summary say in one or two sentences what you found.

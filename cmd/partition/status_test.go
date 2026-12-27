@@ -146,7 +146,7 @@ func TestPrintStatus(t *testing.T) {
 			{Repo: "o/r", Number: 9, Step: "done"},
 		},
 		WaitingJobs: []protocol.ReadWaitingJob{{Repo: "o/r", Number: 3, Role: "review", Since: *at(time.Minute),
-			Reason: protocol.WaitNoFreeSlot}},
+			Reason: protocol.WaitNoFreeSlot, RepairsRedBase: true}},
 		Leases: []protocol.ReadLease{{Repo: "o/r", Number: 2, Role: "implement", User: "owner", Worker: "server", Since: *at(5 * time.Minute)}},
 	}
 	var out bytes.Buffer
@@ -157,7 +157,7 @@ func TestPrintStatus(t *testing.T) {
 		"Dispatcher: version 0.3.0",
 		"Handed over (1)", "o/r#1", "the budget is used up", "Fix[2J it",
 		"Running (1)", "o/r#2", "implement", "owner/server", "since 2026-12-22 11:55Z (5m0s ago)", "Add the thing",
-		"Waiting (2)", "o/r#3", "review", "review session waits for a worker", ": no_free_slot", "Name the other", "o/r#4", "checks",
+		"Waiting (2)", "o/r#3", "review", "review session waits for a worker", ": no_free_slot, ahead: it repairs a red base", "Name the other", "o/r#4", "checks",
 		"Workers (3)", "owner/server", "version 0.2.0[2J  DIFFERS", "tags linux", "slots 1 used, 1 free", "(2m0s ago)", "kept worktrees: 2, 1.4 GB",
 		"owner/mac", "version 0.3.0", "SILENT", "at limit: claude/personal until 2026-12-22 13:00Z",
 		"owner/new", "version unknown", "never seen  SILENT",
