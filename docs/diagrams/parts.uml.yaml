@@ -1,0 +1,95 @@
+kind: component-diagram
+version: 1
+name: The parts
+elements:
+  - id: hosts
+    type: package
+    name: "Tracker and code host (first adapter: GitHub)"
+  - id: T
+    name: "Issues: ready mark, labels, blockers"
+    parent: hosts
+    position: { x: 420, y: 0 }
+  - id: C
+    name: "Pull requests: checks, merge"
+    parent: hosts
+    position: { x: 1240, y: 0 }
+  - id: server
+    type: package
+    name: server (Linux)
+  - id: D
+    name: "partition dispatch: reader or webhooks, flows"
+    parent: server
+    position: { x: 860, y: 500 }
+  - id: DB
+    name: "store: Postgres + River (event log, items, jobs, users, workers)"
+    stereotype: database
+    parent: server
+    position: { x: 1500, y: 500 }
+  - id: WE
+    name: partition worker, user A
+    parent: server
+    position: { x: 240, y: 320 }
+  - id: NT
+    name: notifier (in the dispatcher)
+    stereotype: optional
+    parent: server
+    position: { x: 1300, y: 760 }
+  - id: K
+    name: "sign-in: Keycloak"
+    stereotype: optional
+    parent: server
+    position: { x: 780, y: 760 }
+  - id: S
+    name: "log viewer: Seq"
+    stereotype: optional
+    parent: server
+    position: { x: 180, y: 760 }
+  - id: laptop
+    type: package
+    name: laptop (macOS)
+  - id: WM
+    name: partition worker, user A
+    parent: laptop
+    position: { x: -300, y: 320 }
+  - id: person
+    type: package
+    name: a person
+  - id: B
+    name: web app in a browser
+    stereotype: optional
+    parent: person
+    position: { x: 560, y: 1060 }
+  - id: MCP
+    name: "MCP server: partition mcp"
+    stereotype: optional
+    parent: person
+    position: { x: 1100, y: 1060 }
+  - id: X
+    name: worker of user B
+    stereotype: later
+    position: { x: 2260, y: 320 }
+  - id: P
+    name: receiver over HTTPS
+    stereotype: optional
+    position: { x: 2260, y: 760 }
+relations:
+  - { id: T-D, kind: depends-on, from: T, to: D, label: events }
+  - { id: C-D, kind: depends-on, from: C, to: D, label: events }
+  - { id: D-DB, kind: depends-on, from: D, to: DB, label: reads and writes }
+  - { id: D-T, kind: depends-on, from: D, to: T, label: "status mirror, handover note" }
+  - { id: D-C, kind: depends-on, from: D, to: C, label: merge of approved commit }
+  - { id: WE-D, kind: depends-on, from: WE, to: D, label: "HTTPS + token: pull / heartbeat / events / result" }
+  - { id: WM-D, kind: depends-on, from: WM, to: D, label: HTTPS + token }
+  - { id: X-D, kind: depends-on, from: X, to: D, label: "same protocol, own token" }
+  - { id: WE-C, kind: depends-on, from: WE, to: C, label: "push branch, open PR (user's login)" }
+  - { id: WM-C, kind: depends-on, from: WM, to: C, label: "push branch, open PR (user's login)" }
+  - { id: D-NT, kind: depends-on, from: D, to: NT }
+  - { id: NT-P, kind: depends-on, from: NT, to: P, label: short message }
+  - { id: B-D, kind: depends-on, from: B, to: D, label: "HTTPS, web listener" }
+  - { id: B-K, kind: depends-on, from: B, to: K, label: sign in }
+  - { id: D-K, kind: depends-on, from: D, to: K, label: keys of the tokens }
+  - { id: MCP-D, kind: depends-on, from: MCP, to: D, label: "read token; writes signed in" }
+  - { id: MCP-K, kind: depends-on, from: MCP, to: K, label: sign in }
+  - { id: D-S, kind: depends-on, from: D, to: S, label: "log lines, events" }
+  - { id: WE-S, kind: depends-on, from: WE, to: S, label: log lines }
+  - { id: WM-S, kind: depends-on, from: WM, to: S, label: log lines }

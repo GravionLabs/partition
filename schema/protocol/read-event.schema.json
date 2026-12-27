@@ -156,6 +156,15 @@
         "allowed_by": {
           "$ref": "#/$defs/value"
         },
+        "feature": {
+          "$ref": "#/$defs/value"
+        },
+        "issues": {
+          "$ref": "#/$defs/value"
+        },
+        "notes": {
+          "$ref": "#/$defs/value"
+        },
         "budget": {
           "$ref": "#/$defs/value"
         },

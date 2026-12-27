@@ -36,6 +36,7 @@ export interface Repository {
   /** Absent unless secret scanning alerts are notified; the web app does not set it. */
   secret_scanning?: boolean;
   proposals: boolean;
+  breakdown_issues?: boolean;
   observe_patterns?: boolean;
   /** The most open proposals of project reviews; absent or null is the default. */
   review_proposals_limit?: number | null;
@@ -115,6 +116,11 @@ export const switches = [
     key: 'proposals',
     label: 'Proposals from reports',
     says: 'partition writes proposals for improvements from the reports of its sessions.',
+  },
+  {
+    key: 'breakdown_issues',
+    label: 'Sub-issues from breakdowns',
+    says: 'partition writes the issues of a done breakdown as proposed sub-issues of its Feature.',
   },
   {
     key: 'observe_patterns',
@@ -217,6 +223,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   revertAfter: r.red_base_revert_after?.toString() ?? '',
   dependency_issues: r.dependency_issues ?? false,
   proposals: r.proposals,
+  breakdown_issues: r.breakdown_issues ?? false,
   observe_patterns: r.observe_patterns ?? false,
   plan_issues: r.plan_issues,
   planLabel: r.plan_label ?? '',
@@ -270,6 +277,7 @@ function draftValue(d: RepositoryDraft): Repository {
       d.red_base_revert && d.revertAfter.trim() ? Number(d.revertAfter) : null,
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
+    breakdown_issues: d.breakdown_issues,
     observe_patterns: d.observe_patterns,
     review_proposals_limit: d.reviewProposalsLimit.trim() ? Number(d.reviewProposalsLimit) : null,
     open_items_limit: d.openItemsLimit.trim() ? Number(d.openItemsLimit) : null,

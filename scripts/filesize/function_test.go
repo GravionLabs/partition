@@ -23,7 +23,7 @@ var longerFuncs = map[string]int{
 	"cmd/partition/kept.go keptCommand":                                     136,
 	"cmd/partition/pause.go pauseCommand":                                   103,
 	"cmd/partition/revert.go revertCommand":                                 180,
-	"cmd/partition/settingsrepo.go repoCommand":                             321,
+	"cmd/partition/settingsrepo.go repoCommand":                             318,
 	"cmd/partition/status.go printStatus":                                   253,
 	"cmd/partition/store.go storeCommand":                                   178,
 	"cmd/partition/task.go taskCommand":                                     192,

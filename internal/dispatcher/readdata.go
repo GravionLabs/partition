@@ -75,6 +75,8 @@ var (
 		// Only a request has the action, and with it the code of a handover.
 		"tracker.write": named("kind step reason code pull"), "tracker.write_done": writeFields, "tracker.write_failed": writeFields,
 		"timer.set": timerFields, "timer.fired": timerFields,
+		EventBreakdownDue: named("feature"), EventBreakdownWritten: named("feature issues notes"),
+		EventBreakdownSkipped: named("feature issues reason"),
 	}
 )
 

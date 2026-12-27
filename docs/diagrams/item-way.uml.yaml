@@ -1,0 +1,142 @@
+kind: state-diagram
+version: 1
+name: The way of an item
+states:
+  - id: start
+    type: initial
+    position: { x: 75, y: 0 }
+  - id: implement
+    name: implement
+    position: { x: 20, y: 160 }
+  - id: review
+    name: review
+    position: { x: 720, y: 160 }
+  - id: checks
+    name: checks
+    position: { x: 20, y: 1040 }
+  - id: merge
+    name: merge
+    position: { x: 1420, y: 900 }
+  - id: fix
+    name: fix
+    position: { x: 1420, y: 160 }
+  - id: merged
+    name: merged
+    position: { x: 920, y: 1220 }
+  - id: handover
+    name: handover
+    position: { x: 20, y: 1220 }
+  - id: repair
+    name: repair
+    position: { x: 520, y: 660 }
+  - id: end
+    type: final
+    position: { x: 975, y: 1360 }
+transitions:
+  - id: start-implement
+    from: start
+    to: implement
+    trigger: accepted, no open blocker
+  - id: implement-implement
+    from: implement
+    to: implement
+    trigger: no reproduction named
+  - id: implement-review
+    from: implement
+    to: review
+    trigger: pull request opened
+  - id: implement-checks
+    from: implement
+    to: checks
+    trigger: pull request opened, review is off
+  - id: review-merge
+    from: review
+    to: merge
+    trigger: approved this exact commit
+  - id: review-fix
+    from: review
+    to: fix
+    trigger: changes requested, or conflict with the base
+  - id: fix-review
+    from: fix
+    to: review
+    trigger: new commits
+  - id: merge-review
+    from: merge
+    to: review
+    trigger: new commit after the approval
+  - id: merge-fix
+    from: merge
+    to: fix
+    trigger: red check or conflict with the base
+  - id: merge-merged
+    from: merge
+    to: merged
+    trigger: checks green, merge of the approved commit
+  - id: merge-implement
+    from: merge
+    to: implement
+    trigger: accepted again, pull request closed
+  - id: merge-checks
+    from: merge
+    to: checks
+    trigger: accepted again, review is off
+  - id: checks-handover
+    from: checks
+    to: handover
+    trigger: checks ended or timed out
+  - id: implement-repair
+    from: implement
+    to: repair
+    trigger: two failed sessions
+  - id: review-repair
+    from: review
+    to: repair
+    trigger: two failed sessions, conflict budget used
+  - id: fix-repair
+    from: fix
+    to: repair
+    trigger: two failed sessions, conflict budget used
+  - id: merge-repair
+    from: merge
+    to: repair
+    trigger: red base, checks not done, merge keeps failing
+  - id: repair-implement
+    from: repair
+    to: implement
+    trigger: go on
+  - id: repair-review
+    from: repair
+    to: review
+    trigger: go on, or new head
+  - id: repair-fix
+    from: repair
+    to: fix
+    trigger: go on
+  - id: repair-merge
+    from: repair
+    to: merge
+    trigger: go on
+  - id: implement-merged
+    from: implement
+    to: merged
+    trigger: a person merged it
+  - id: review-merged
+    from: review
+    to: merged
+    trigger: a person merged it
+  - id: fix-merged
+    from: fix
+    to: merged
+    trigger: a person merged it
+  - id: checks-merged
+    from: checks
+    to: merged
+    trigger: a person merged it
+  - id: repair-merged
+    from: repair
+    to: merged
+    trigger: a person merged it
+  - id: merged-end
+    from: merged
+    to: end

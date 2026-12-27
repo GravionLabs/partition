@@ -159,6 +159,7 @@
         "refine_clears": { "$ref": "#/$defs/labels" },
         "old_labels_ended": { "type": "boolean" },
         "proposals": { "type": "boolean" },
+        "breakdown_issues": { "type": "boolean" },
         "observe_patterns": { "type": "boolean" },
         "review_proposals_limit": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 1, "maximum": 50 }] },
         "open_items_limit": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 0, "maximum": 100 }] },

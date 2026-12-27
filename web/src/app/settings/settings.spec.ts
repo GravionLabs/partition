@@ -1120,6 +1120,16 @@ describe('the repositories on the page', () => {
     expect(posts()[1]).toMatchObject({ value: { review_proposals_limit: 5 } });
   });
 
+  it('switches the sub-issues of breakdowns on', async () => {
+    await openShop('planning');
+
+    box('breakdown_issues').click();
+    await change();
+
+    expect(posts()[0]).toMatchObject({ value: { breakdown_issues: true } });
+    expect(text(sheet())).toContain('Sub-issues from breakdowns');
+  });
+
   it('switches the observation of patterns on', async () => {
     await openShop('disturbances');
 
@@ -1821,6 +1831,7 @@ describe('the values of a repository', () => {
       red_base_revert: true,
       red_base_revert_after: 90,
       dependency_issues: true,
+      breakdown_issues: false,
       code_scanning: null,
       secret_scanning: false,
       observe_patterns: false,
