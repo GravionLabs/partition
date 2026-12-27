@@ -53,11 +53,16 @@ func trainServer(t *testing.T, answers map[string]func(w http.ResponseWriter)) (
 		if r.Method != http.MethodGet {
 			writes = append(writes, key+" "+string(body))
 		}
-		for match, answer := range answers {
-			if strings.HasPrefix(key+" "+string(body), match) {
-				answer(w)
-				return
+		// Of the answers whose prefix matches, the most specific one counts.
+		best := ""
+		for match := range answers {
+			if strings.HasPrefix(key+" "+string(body), match) && len(match) > len(best) {
+				best = match
 			}
+		}
+		if answer, ok := answers[best]; ok {
+			answer(w)
+			return
 		}
 		w.WriteHeader(http.StatusNotFound)
 	}))
@@ -84,8 +89,8 @@ func TestATrainIsBuiltBesideItsBranchAndLeavesOutAConflict(t *testing.T) {
 		"POST /repos/o/r/merges {\"base": reply(http.StatusCreated, `{"sha":"`+merged+`"}`),
 		"POST /repos/o/r/merges {\"base\":\"partition/train-build/main/1\",\"commit_message\":\"Merge " + b: reply(http.StatusConflict, `{}`),
 	})
-	commit, conflicts, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a})
-	if err != nil || commit != merged || len(conflicts) != 0 {
+	commit, conflicts, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a, b})
+	if err != nil || commit != merged || !slices.Equal(conflicts, []int{1}) {
 		t.Fatalf("%q %v %v", commit, conflicts, err)
 	}
 	var refs []string

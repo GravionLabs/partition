@@ -246,10 +246,55 @@ func TestAWithdrawnIssueLeavesTheTrain(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.settle()
+	// Dropped and built anew while its checks still run.
+	if got := e.host.Builds(); len(got) != 2 || slices.Contains(got[1], headB) {
+		t.Fatalf("builds %v, want one anew without the withdrawn head", got)
+	}
 	e.host.TrainRunning(false)
 	e.settle()
 	e.wantMerged(12)
 	e.wantNoBranches()
+}
+
+// The checks are green before their event is in: the flow asks for the merge at
+// the approval and again with the event, while the first request is open.
+func TestASecondRequestForAHeadOnTheTrainEndsThePasses(t *testing.T) {
+	e := newTrainEnv(t, 3)
+	if err := e.tracker.AcceptTouching(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	job := e.take()
+	if err := e.host.Push(e.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	e.finish(job, `{"number":12,"head_commit":"`+headA+`"}`)
+	e.react()
+	if err := e.host.ChecksUnseen(repo, 12, events.ConclusionSuccess); err != nil {
+		t.Fatal(err)
+	}
+	e.approve(e.take(), headA)
+	if err := e.host.Checks(e.ctx, repo, 12, events.ConclusionSuccess); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(e.ctx, 30*time.Second)
+	defer cancel()
+	if err := e.reactor.ProcessAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.events(flow.EventMergeFailed); n != 1 {
+		t.Errorf("%d outcomes of the request before, want 1", n)
+	}
+	e.clock.Advance(10 * time.Minute)
+	e.settle()
+	e.wantMerged(12)
+	e.wantNoBranches()
+	if n := e.events(flow.EventMergeDone); n != 1 {
+		t.Errorf("%d merges recorded, want 1", n)
+	}
+	if step := e.itemState(7).Step; step != flow.StepMerged {
+		t.Errorf("item 7 in %s", step)
+	}
 }
 
 func TestAPauseStopsTheTrain(t *testing.T) {

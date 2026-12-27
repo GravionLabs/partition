@@ -232,10 +232,36 @@ func (r *Reactor) boardTrain(ctx context.Context, ref store.ItemRef, m pendingMe
 	if d.Cars == nil {
 		d.Cars = map[string]trainCar{}
 	}
-	d.Cars[carKey(m.Pull, m.Head)] = trainCar{Item: ref, Key: m.key, Request: m.mergeRequest}
+	if err := r.putAboard(ctx, d, trainCar{Item: ref, Key: m.key, Request: m.mergeRequest}); err != nil {
+		return err
+	}
 	r.apply(d, train.Event{Kind: train.EventBoard, Pull: m.Pull, Head: m.Head})
 	r.log.Info("merge boards the train", "item", ref.String(), "pull", m.Pull, "head", m.Head, "base", base)
 	return r.saveTrain(ctx, d)
+}
+
+// putAboard makes the request the car of its pull request and head. The flow
+// may ask again while the request before is still open, and a car answers one
+// request: the older one gets its outcome, or the passes of the item would
+// board the two by turns without an end. The outcome is recorded before the
+// train is saved, so a restart in between does no harm.
+func (r *Reactor) putAboard(ctx context.Context, d *trainData, car trainCar) error {
+	key := carKey(car.Request.Pull, car.Request.Head)
+	if on, ok := d.Cars[key]; ok && on.Key != car.Key {
+		older := on
+		if on.Request.Request > car.Request.Request {
+			older, car = car, on
+		}
+		// The flow takes only the outcome of the request it asked for last.
+		if err := r.recordMerge(ctx, older, flow.EventMergeFailed, flow.MergeOutcome{
+			Request: older.Request.Request, Pull: older.Request.Pull, Head: older.Request.Head,
+			Error: "a later request for the same head is on the train",
+		}); err != nil {
+			return err
+		}
+	}
+	d.Cars[key] = car
+	return nil
 }
 
 // runTrains goes on with every train.

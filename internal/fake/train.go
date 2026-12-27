@@ -217,3 +217,15 @@ func (h *CodeHost) TrainCI(context.Context, string, string) (bool, error) {
 	defer h.mu.Unlock()
 	return !h.train.noCI, nil
 }
+
+// ChecksUnseen sets the checks of a pull request without their event, as
+// before it is delivered.
+func (h *CodeHost) ChecksUnseen(repo string, number int, conclusion string) error {
+	if _, err := h.get(repo, number); err != nil {
+		return err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pulls[pullKey(repo, number)].checks = conclusion
+	return nil
+}
