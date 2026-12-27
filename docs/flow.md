@@ -33,7 +33,7 @@ type Flow interface {
 A `Description` has `Steps` and `Transitions`. `Describe` is pure: every call returns the same, in the same order. Each version of a flow has a method of its own.
 
 - A step has a `Name`, a `Kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), the `Role` of its session (only of the kind `session`), `OtherRoles` for a step whose session may have another role instead (`investigate` of `report`), and `Optional`, set for the steps a policy may switch off.
-- A transition has `From`, `To`, a `Cause` in a few words and `Disturbance`, which is false for the normal way. A step an item stays in is no transition.
+- A transition has `From`, `To`, a `Cause` in a few words, `Disturbance`, which is false for the normal way, and `Main`, set by hand for each flow on the ways of its [main way](../GLOSSARY.md#main-way): one chain from the start to an end, or to `handover` where the flow has no other end, with no disturbance in it. A step an item stays in is no transition.
 - `From` may be `*` (`AnyStep`): every step but the one it leads to and those that end an item, as for the handover of the default flow. A transition of its own between the same steps comes first. A step an item stays in is no transition, but for a disturbance that starts a further session of the step, told something new: `From` and `To` are the same, as for `implement` without a reproduction (v10).
 - The move from `handover` to `closed` is in the description, though the dispatcher makes it and no flow does.
 
