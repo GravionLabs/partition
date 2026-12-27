@@ -220,17 +220,8 @@ type WorkerState struct {
 	KeptBytes     *int64
 	// Kept are those it named, in its order.
 	Kept []KeptWorktree
-}
-
-// KeptWorktree is a kept worktree of a worker and the item of its lease.
-type KeptWorktree struct {
-	KeptLease
-	// Item is nil when no lease of a worker of the same user is this one, or
-	// the reader may not see its item.
-	Item  *ItemRef
-	Title string
-	// Ended is protocol.EndedMerged, protocol.EndedClosed or empty.
-	Ended string
+	// Preconditions are those of the last registration.
+	Preconditions []protocol.Precondition
 }
 
 // ItemState is an item the dispatcher has a state for.
@@ -426,7 +417,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
 				w.last_seen, w.accounts_at_limit, w.version, w.id,
 				w.applied_settings, coalesce(w.max_slots, 0), w.refused_settings, `+settingsRevision("u.name", "w.name")+`,
-				u.disabled_at IS NOT NULL, w.kept_worktrees, w.kept_bytes
+				u.disabled_at IS NOT NULL, w.kept_worktrees, w.kept_bytes, w.preconditions
 			FROM workers w JOIN users u ON u.id = w.user_id
 			WHERE w.revoked_at IS NULL AND ($1 OR w.user_id = $2)
 			ORDER BY u.name, w.name`, reader.All, reader.UserID)
@@ -435,11 +426,16 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		}
 		state.Workers, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (WorkerState, error) {
 			var w WorkerState
-			var raw, refused []byte
+			var raw, refused, preconditions []byte
 			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &w.id,
 				&w.Applied, &w.MaxSlots, &refused, &w.Revision, &w.UserDisabled,
-				&w.KeptWorktrees, &w.KeptBytes); err != nil {
+				&w.KeptWorktrees, &w.KeptBytes, &preconditions); err != nil {
 				return w, err
+			}
+			if preconditions != nil {
+				if err := json.Unmarshal(preconditions, &w.Preconditions); err != nil {
+					return w, fmt.Errorf("worker %s: %w", w.Name, err)
+				}
 			}
 			if refused != nil {
 				if err := json.Unmarshal(refused, &w.Refused); err != nil {

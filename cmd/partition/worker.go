@@ -10,11 +10,12 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/restart"
 	"github.com/GravionLabs/partition/internal/worker"
 )
 
-const workerUsage = "partition worker --dispatcher <url> --token-file <file> --config <file> [--pid-file <file>] [--check] " + logUsage
+const workerUsage = "partition worker --dispatcher <url> --token-file <file> --config <file> [--pid-file <file>] [--dispatcher-dir <dir>] [--check [--strict]] " + logUsage
 
 // workerCommand runs partition worker until SIGINT, SIGTERM or SIGHUP; a
 // second signal ends the grace time. With --pid-file, partition restart can
@@ -26,12 +27,14 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 	tokenFile := flags.String("token-file", "", "the file with the worker token, mode 0600 (required)")
 	configPath := flags.String("config", "", "the configuration file (required)")
 	pidFile := flags.String("pid-file", "", "write the process id here, for partition restart")
-	check := flags.Bool("check", false, "only check the flags and the files they name")
+	check := flags.Bool("check", false, "only check the flags and the files they name, and report the preconditions for fenced sessions")
+	dispatcherDir := flags.String("dispatcher-dir", "", "the directory of the dispatcher on this machine, for the preconditions")
+	strict := flags.Bool("strict", false, "with --check, end with a status other than 0 when a precondition does not hold or is unknown")
 	viewer := addLogFlags(flags)
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	if flags.NArg() != 0 || *dispatcher == "" || *tokenFile == "" || *configPath == "" {
+	if flags.NArg() != 0 || *dispatcher == "" || *tokenFile == "" || *configPath == "" || *strict && !*check {
 		fmt.Fprintln(stderr, "partition: usage: "+workerUsage)
 		return 2
 	}
@@ -64,7 +67,7 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	options := worker.Options{
 		Dispatcher: *dispatcher, Token: token, Config: config, Version: version,
-		Logger: logger,
+		Logger: logger, Fence: &worker.Fence{DispatcherDir: *dispatcherDir},
 	}
 	if !*check {
 		if options.Helps, options.From, err = worker.Inherited(); err != nil {
@@ -143,6 +146,10 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if *check {
 		printHeldBack(stdout, config.HeldBack())
+		results := config.Preconditions(context.Background(), *options.Fence)
+		if held := printPreconditions(stdout, results); *strict && !held {
+			return 1
+		}
 		return 0
 	}
 
@@ -189,4 +196,21 @@ func printHeldBack(out io.Writer, held worker.HeldBack) {
 	if len(held.Logins) > 0 {
 		fmt.Fprintf(out, "Among them %s: %s.\n", strings.Join(held.Logins, ", "), worker.LoginHint)
 	}
+}
+
+// printPreconditions writes the result and reason of each check and reports
+// whether every one holds.
+func printPreconditions(out io.Writer, results []protocol.Precondition) bool {
+	labels := map[string]string{
+		protocol.PreconditionLogin:      "the login of gh is no owner or admin of the repositories",
+		protocol.PreconditionReadyMark:  "a ready mark of that login does not count",
+		protocol.PreconditionDispatcher: "the dispatcher is out of reach of a session",
+	}
+	held := true
+	fmt.Fprintln(out, "Preconditions of fenced sessions:")
+	for _, r := range results {
+		fmt.Fprintf(out, "  %s: %s (%s)\n", labels[r.Check], r.Result, r.Reason)
+		held = held && r.Result == protocol.HoldsYes
+	}
+	return held
 }
