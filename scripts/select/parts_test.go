@@ -122,6 +122,7 @@ func TestAPartOfEverything(t *testing.T) {
 			"go test -race -timeout 60m -p 1 example.com/partition/deploy example.com/partition/scripts full=1"},
 		"rest": {"npm ci full=1", "npm run lint full=1", "npm test full=1", "npm run build full=1",
 			"npm ci full=1 in site", "npm test full=1 in site", "npm run build full=1 in site", "go vet ./... full=1",
+			"go tool -modfile=tools/go.mod govulncheck -show verbose ./... full=1",
 			"go test -race -timeout 30m example.com/partition/a example.com/partition/b example.com/partition/scripts/select full=1"},
 	} {
 		for _, args := range [][]string{{"--part", part}, {"--part", part, "--changed"}} {
