@@ -121,6 +121,7 @@ The repositories read and their labels are in the store ([configuration.md](conf
 | `settings labels --accept`, `settings repo set --accept-label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
 | `settings labels --skip`, `settings repo set --skip-labels` | the skip labels of the instance, default `interactive` and `needs-decision`, and of one repository, which replaces them |
 | `settings repo set --plan-issues`, `--plan-label` | switch [the plan label](#the-plan-label) on for a repository, and name it, default `partition:plan` |
+| `settings repo set --breakdown-issues`, `--breakdown-label` | switch [the breakdown label](#the-breakdown-label) on for a repository, and name it, default `partition:breakdown` |
 
 ## Events
 
@@ -162,6 +163,14 @@ With `--plan-issues` on for a repository, the label `partition:plan` (or that of
 `plan.requested` is an event of the repository, not of an item, with `repo`, `issue`, `label`, `text_sha256` of title and text and `label_event`. The same text asks once; a changed title or text, and the label set anew, ask again. The label set anew is known by the id of its latest `labeled` event, read with `GET /repos/{repo}/issues/{n}/events`, so it is seen also when the removal was not. The reader lists the open issues with the plan label besides those with the accept label, also with pinax from REST.
 
 Once the task is done, the dispatcher removes the label with `DELETE /repos/{repo}/issues/{n}/labels/{name}`, after it has read the issue once more and found the same title and text. The comment is written by the session, not by the app.
+
+## The breakdown label
+
+With `--breakdown-issues` on for a repository, the label `partition:breakdown` (or that of `--breakdown-label`) on an open Feature asks for its [breakdown](flow.md#starting-a-breakdown-with-a-label). It needs no accept label and no ready mark. Only a person with triage rights on the repository, or more, can set it; an issue template can set one for anyone who opens an issue, so do not put this label into one. partition creates no label: a person creates it once, and `partition repo check` names it while it is missing.
+
+`breakdown.requested` is an event of the repository, not of an item, with `repo`, `issue`, `label` and `label_event`, the id of the latest `labeled` event. One such event is one request, however often the reader and a webhook see it, also after a restart. The reader lists the open issues with the label besides those with the accept label.
+
+At the start the dispatcher reads the issue and its sub-issues with the app. Once the issues are written, it removes the label with `DELETE /repos/{repo}/issues/{n}/labels/{name}`.
 
 ## The refine label
 
@@ -435,7 +444,7 @@ An unchanged list answers with 304, which costs no quota. In the counts it is pa
 ## The two paths
 
 - **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item and checks are read again from the API, a pull request event is taken from the payload. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
-- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, and with [the plan label](#the-plan-label) on those with that label, reads the issues that have a [priority](queue.md#priority-of-an-issue) and the open blockers of the high ones, at most 100 issues, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the conflicts of release pull requests](#conflicts-of-release-pull-requests), [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
+- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, and with [the plan label](#the-plan-label) on those with that label, with `--breakdown-issues` those with [the breakdown label](#the-breakdown-label), reads the issues that have a [priority](queue.md#priority-of-an-issue) and the open blockers of the high ones, at most 100 issues, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the conflicts of release pull requests](#conflicts-of-release-pull-requests), [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
   Beside these rounds it looks after the **handed-over items** on an interval of its own. A person merges their pull requests, and without webhooks a whole round may pass before the merge is found. So at start and every 15 seconds the reader reads the pull request of each item in the step `handover` (`GET /repos/{repo}/pulls/{n}`) and records a merge as `pull_request.merged`, a close without a merge as `pull_request.closed`. A merge by a person is so seen within 15 seconds, however long a round takes. The number of the pull request is that of the state of the item, else of its last `pull_request.*` event; one the log holds as merged or closed is not read, so without a handed-over item with an open pull request nothing is read. The reads are conditional, so one without a change costs no quota. The events and their keys are those of the other paths, so a merge that several of them see is one event. During a rate limit none of these reads is made until its reset.
 
 ### The candidates from pinax
