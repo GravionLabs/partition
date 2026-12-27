@@ -2,6 +2,12 @@
 import { inForce } from './labels';
 import type { Repository } from './repository';
 
+/** What a field that may be empty says: what is stored, or what holds without it. */
+export const inForceHint = (stored: string | number | null | undefined, unset: string) =>
+  stored === null || stored === undefined || stored === ''
+    ? `In force: ${unset}, the default`
+    : `In force: ${stored}, of this repository`;
+
 /** What is missing before the repository can be switched on. */
 export const missing = (repo: string, user: string) =>
   `Before it can be switched on, ${user} needs the grant: on server, run ` +

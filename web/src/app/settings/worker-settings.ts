@@ -8,19 +8,32 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { HxButton, HxField, HxInput, HxSelectButton } from '@gravionlabs/helix-ui';
+import {
+  HxButton,
+  HxField,
+  HxForm,
+  HxInput,
+  HxInputNumber,
+  HxSelectButton,
+} from '@gravionlabs/helix-ui';
 import type { ReadSetting, ReadWorker } from '../data/read';
-import { injectInvalidFocus, rowStyles } from './setting-form';
+import { numberOf, textOf } from './controls';
+import { injectInvalidFocus, recheck, rowStyles } from './setting-form';
 import { type Refusal, SettingSave } from './setting-save';
 import { slotCount } from './slots';
 import type { FieldErrors } from './values';
 import {
+  applies,
   changed,
   type Changes,
   changesOf,
+  heldHint,
+  hiddenDefaultHint,
   type OwnValues,
   readable,
   refusedKey,
+  unsetHint,
+  unsetSlotsHint,
   type WorkerDraft,
   workerDraft,
   type WorkerKey,
@@ -50,7 +63,9 @@ interface Row {
   imports: [
     HxButton,
     HxField,
+    HxForm,
     HxInput,
+    HxInputNumber,
     HxSelectButton,
     NgTemplateOutlet,
     SettingSave,
@@ -84,7 +99,13 @@ interface Row {
       <p role="status">{{ line }}</p>
     }
     @if (mayChange()) {
-      <form [attr.aria-label]="formName()" novalidate (submit)="$event.preventDefault(); submit()">
+      <form
+        hxForm
+        [attr.aria-label]="formName()"
+        novalidate
+        (focusout)="leave()"
+        (submit)="$event.preventDefault(); submit()"
+      >
         <ng-container [ngTemplateOutlet]="fields" />
       </form>
     } @else {
@@ -121,13 +142,23 @@ interface Row {
               [value]="draft()[row.key]"
               (input)="edit(row.key, $any($event.target).value)"
             ></textarea>
+          } @else if (row.key === 'slots') {
+            <hx-input-number
+              name="slots"
+              [ariaLabel]="row.label"
+              [min]="1"
+              [max]="worker()?.max_slots || undefined"
+              [maxFractionDigits]="0"
+              [useGrouping]="false"
+              [value]="number(draft().slots)"
+              (valueChange)="edit('slots', asText($event))"
+            />
           } @else {
             <input
               hx-input
               autocomplete="off"
               [name]="row.key"
               [attr.aria-label]="row.label"
-              [attr.inputmode]="row.key === 'slots' ? 'numeric' : null"
               [value]="draft()[row.key]"
               (input)="edit(row.key, $any($event.target).value)"
             />
@@ -280,26 +311,43 @@ export class WorkerSettings {
       }),
   );
 
+  /** What is set or else in force, and where it comes from. */
   private hint(key: WorkerKey, set: boolean): string {
     if (!this.name()) {
-      return set ? 'Set for all workers' : 'Not set: each worker takes its worker.yaml';
+      return set
+        ? `Default for all workers: ${readable(key, this.own())}`
+        : 'In force: what each worker.yaml says, from worker.yaml';
     }
+    const worker = this.worker();
     if (set) {
-      return 'Own value';
+      const applied = applies(worker, key, this.own()[key]);
+      return heldHint(readable(key, this.own()), 'own value of the worker', applied);
     }
     const defaults = this.defaults();
-    if (defaults === undefined) {
-      return 'Default';
+    if (worker && key === 'slots' && defaults?.slots === undefined) {
+      return unsetSlotsHint(worker, defaults === undefined);
     }
-    return defaults?.[key] === undefined
-      ? 'Default: not set, so worker.yaml counts'
-      : `Default: ${readable(key, defaults)}`;
+    if (defaults === undefined) {
+      return hiddenDefaultHint(worker, applies(worker, key));
+    }
+    if (defaults?.[key] === undefined) {
+      return unsetHint(worker);
+    }
+    const applied = applies(worker, key, defaults[key]);
+    return heldHint(readable(key, defaults), 'from the defaults for all workers', applied);
   }
 
   private applied(key: WorkerKey): string[] {
     const worker = this.worker();
-    if (!worker?.follows_settings) {
+    if (!worker) {
       return [];
+    }
+    const set = this.own()[key] ?? this.defaults()?.[key];
+    if (!worker.follows_settings) {
+      // Beside a number that is set and does not count.
+      return key === 'slots' && set !== undefined
+        ? [`In force: ${slotCount(worker.slots)}, from worker.yaml`]
+        : [];
     }
     const refused = worker.refused_settings?.find((r) => r.key === key);
     // A refusal is of the revision the worker registered, which may no longer be the one that holds.
@@ -312,7 +360,6 @@ export class WorkerSettings {
           : `The worker refused it: ${refused.reason}. It keeps the value before.`,
       );
     }
-    const set = this.own()[key] ?? this.defaults()?.[key];
     // The state says the slots a worker applies; of the other keys only whether it is current.
     if (key === 'slots') {
       if (set !== undefined && set !== worker.slots) {
@@ -339,13 +386,27 @@ export class WorkerSettings {
   protected readonly notes = (current: unknown, next: unknown) =>
     workerNotes(current, next, this.name() ? undefined : this.workers());
 
-  protected submit(): void {
+  private readonly hxForm = viewChild(HxForm);
+  protected readonly number = numberOf;
+  protected readonly asText = textOf;
+
+  /** What is typed and differs from the setting, as values or what is wrong with it. */
+  private checked() {
     // What is as the setting has it is no change.
     const had = workerDraft(this.own());
     const typed = Object.fromEntries(
       Object.entries(this.typed()).filter(([key, value]) => value !== had[key as WorkerKey]),
     );
-    const result = changesOf(typed);
+    return changesOf(typed);
+  }
+
+  protected leave(): void {
+    const result = this.checked();
+    recheck(this.hxForm()?.submitted(), 'errors' in result ? result.errors : {}, this.errors);
+  }
+
+  protected submit(): void {
+    const result = this.checked();
     if ('errors' in result) {
       this.show(result.errors);
     } else if (!Object.keys(result.changes).length) {
@@ -386,6 +447,7 @@ export class WorkerSettings {
       Object.fromEntries(Object.entries(typed).filter(([key]) => !this.sent.includes(key))),
     );
     this.typedAt.set(this.made);
+    this.hxForm()?.reset();
   }
 
   protected refused({ field, message }: Refusal): void {

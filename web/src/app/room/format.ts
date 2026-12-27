@@ -128,6 +128,9 @@ export function example(choice: Region): string {
 
 export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
+/** The time zones the browser knows. */
+export const zoneNames = (): string[] => Intl.supportedValuesOf('timeZone');
+
 /** Whether two names mean one time zone, as `Etc/UTC` and `UTC` do. */
 export function sameZone(a: string, b: string): boolean {
   const canonical = (timeZone: string) => {
