@@ -100,17 +100,7 @@ func (r Report) Markdown(w io.Writer) error {
 		}
 	}
 
-	first := true
-	for _, i := range r.Items {
-		if i.Reason == "" || (i.handovers == 0 && i.Outcome != HandedOver) {
-			continue
-		}
-		if first {
-			b.WriteString("\n| Handed over | Reason |\n| :-- | :-- |\n")
-			first = false
-		}
-		fmt.Fprintf(&b, "| %s#%d | %s |\n", i.Repo, i.Number, cell(i.Reason))
-	}
+	r.handedOverMarkdown(&b)
 	if len(r.Tasks) > 0 {
 		b.WriteString("\n| Tasks of kind | Sessions | Cost | Lease losses | Stopped sessions | Done | Failed | Dropped | Open |\n" +
 			"| :-- | --: | --: | --: | --: | --: | --: | --: | --: |\n")
@@ -125,8 +115,24 @@ func (r Report) Markdown(w io.Writer) error {
 	r.Defects.markdown(&b)
 	r.Findings.markdown(&b)
 	r.Measured.markdown(&b)
+	r.Complexity.markdown(&b)
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// handedOverMarkdown writes the table of the items a person has and why.
+func (r Report) handedOverMarkdown(b *strings.Builder) {
+	first := true
+	for _, i := range r.Items {
+		if i.Reason == "" || (i.handovers == 0 && i.Outcome != HandedOver) {
+			continue
+		}
+		if first {
+			b.WriteString("\n| Handed over | Reason |\n| :-- | :-- |\n")
+			first = false
+		}
+		fmt.Fprintf(b, "| %s#%d | %s |\n", i.Repo, i.Number, cell(i.Reason))
+	}
 }
 
 // String says how many repair sessions there were, how many gave the item back

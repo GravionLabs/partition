@@ -48,6 +48,23 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
 - **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
 
+### Complexity
+
+`partition report` ends with the section **Complexity**: whether partition gets more complicated. Its two columns are the period and the one of the same length right before it, with `--compare` the two periods of the comparison. The dashboard and [`GET /v1/report`](read.md#report-of-a-period) do not have it.
+
+| Figure | What it is | Field in JSON |
+| :-- | :-- | :-- |
+| Flows, task kinds and flow versions with an item in 30 days | Of those the binary has, the share with an item that had an event in the 30 days before the end of the period. An item counts for the flow and version it is on when the report is made. With `--repo` only its items count. | `flows`, `task_kinds`, `flow_versions`, each with `used`, `of` and `use_not_visible` |
+| Handovers by code per merged item | The handovers of the period with a code, divided by the items merged in it, by partition or by hand; in brackets the number of handovers. `unknown` without a merged item. | `handovers_by_code`: `code`, `count`, `per_merged_item` |
+| Items of the repository of partition among all | The items, tasks and releases with an event in the period: those of the repository partition is developed in among those of every repository, also with `--repo`. | `own_items`, `all_items` |
+| Release success rate, median time from accepted to merged, conflicts per merged item | As in the rest of the report. | `release_success_rate`, `median_lead_seconds`, `conflicts_per_merged_item` |
+
+A flow, task kind or version without such an item is listed as **use not visible**, never as unused: that no event names it does not say that nobody needs it. The same holds in every period for what records no event: the commands that only read (`config check`, `db pending`, `health`, `item show`, `release status`, `repo check`, `replay check`, `replay show`, `report`, `status`, `task show`) and the pages of the web app.
+
+In JSON it is `complexity`, with `before` and `period`, each with `since`, `until` and the fields above, and `use_not_visible`, the parts that record no event.
+
+The size of partition is not in the report. A test, `scripts/complexity`, holds the lines of code without tests (`lines-go`, `lines-web`), the words of `docs/` without the research log (`words-docs`), the keys of `partition.yaml` and `worker.yaml` (`settings`) and the words of each prompt (`prompt-words/<name>`) to `numbers.txt`. A pull request that goes above a number says why in a file of `scripts/complexity/raises/`; lowering a number needs no reason.
+
 ### Rates
 
 In JSON the report has `rates`, which [`GET /v1/report`](read.md#report-of-a-period) serves too. A rate without data is `null`.
