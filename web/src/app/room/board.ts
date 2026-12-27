@@ -348,10 +348,11 @@ export const narrowBelow = "(width < 640px)";
             <a
               class="github"
               hx-button
+              variant="text"
+              severity="secondary"
+              size="small"
               hxListRowAction
               iconOnly
-              variant="text"
-              size="small"
               target="_blank"
               rel="noopener noreferrer"
               [href]="issue(card.row.repo, card.row.number)"

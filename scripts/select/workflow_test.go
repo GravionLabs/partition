@@ -127,6 +127,48 @@ func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 	}
 }
 
+// A candidate is published only behind a green gate. A pull request starts no gate here, as ci.yml runs its own.
+func TestACandidateIsPublishedOnlyAfterItsGate(t *testing.T) {
+	t.Parallel()
+	jobs := workflow(t, "candidate.yml")
+	if got, want := jobs["gate"].If, "github.event_name == 'workflow_dispatch' && needs.check.outputs.build == 'true'"; got != want {
+		t.Errorf("the gate runs if %q, want %q", got, want)
+	}
+	// Build runs on a pull request too.
+	if got, want := jobs["build"].If, "needs.check.outputs.build == 'true'"; got != want {
+		t.Errorf("the build runs if %q, want %q", got, want)
+	}
+	// A job without a status function in its condition is skipped when one it needs did not succeed.
+	publish := jobs["publish"]
+	if needs, ok := publish.Needs.([]any); !ok || !slices.Contains(needs, any("gate")) || !slices.Contains(needs, any("build")) {
+		t.Errorf("publish does not need the gate and the build: %v", publish.Needs)
+	}
+	if want := "github.event_name == 'workflow_dispatch'"; publish.If != want {
+		t.Errorf("publish runs if %q, want %q", publish.If, want)
+	}
+	for name, j := range jobs {
+		if name != "gate" && j.Uses != "" {
+			t.Errorf("the job %s calls %s", name, j.Uses)
+		}
+	}
+
+	var w struct {
+		Concurrency struct {
+			Group  string
+			Cancel string `yaml:"cancel-in-progress"`
+		}
+	}
+	if err := yaml.Unmarshal([]byte(file(t, ".github/workflows/candidate.yml")), &w); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := w.Concurrency.Cancel, "${{ github.event_name == 'pull_request' }}"; got != want {
+		t.Errorf("a run is canceled by %q, want %q", got, want)
+	}
+	if got, want := w.Concurrency.Group, "candidate-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}"; got != want {
+		t.Errorf("the group is %q, want %q", got, want)
+	}
+}
+
 func file(t *testing.T, name string) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(root, name))
@@ -138,7 +180,7 @@ func file(t *testing.T, name string) string {
 
 func TestCILintsTheWorkflowsAndScansForSecrets(t *testing.T) {
 	t.Parallel()
-	agents := file(t, "AGENTS.md")
+	agents := file(t, "docs/agents-md-refs/workflows.md")
 	pinned := regexp.MustCompile(`@[0-9a-f]{40}$`)
 	for name, c := range map[string]struct {
 		depth    any
@@ -179,7 +221,7 @@ func TestCILintsTheWorkflowsAndScansForSecrets(t *testing.T) {
 				t.Errorf("the job %s does not run %q", name, want)
 			}
 			if !strings.Contains(agents, "\n"+want+"\n") {
-				t.Errorf("AGENTS.md does not say to run %q", want)
+				t.Errorf("docs/agents-md-refs/workflows.md does not say to run %q", want)
 			}
 		}
 		if name == "secrets" && !slices.Contains(runs, "rm -f .gitleaksignore") {

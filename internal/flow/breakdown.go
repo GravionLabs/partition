@@ -178,6 +178,7 @@ func (Breakdown) job(item Item, st breakdownState, policy Policy, role, findings
 		if o.Harness != "" {
 			job.Harness = o.Harness
 		}
+		job.Model = o.Model
 	}
 	return job, true
 }

@@ -102,7 +102,7 @@ const describeLimit = (slots: number, until?: string) =>
       <div class="actions">
         <button hx-button type="submit" [loading]="sending()">Set limit</button>
         @if (limited()) {
-          <button hx-button type="button" severity="secondary" (click)="remove()">
+          <button hx-button variant="outlined" severity="danger" type="button" (click)="remove()">
             Remove limit
           </button>
         }
@@ -126,8 +126,15 @@ const describeLimit = (slots: number, until?: string) =>
         </dl>
       }
       <div hxDialogFooter>
-        <button hx-button type="button" variant="text" (click)="question.set(null)">Cancel</button>
-        <button hx-button type="button" (click)="confirm()">Change</button>
+        <button hx-button variant="text" severity="secondary" type="button" (click)="question.set(null)">Cancel</button>
+        <button
+          hx-button
+          type="button"
+          [severity]="question()?.slots === null ? 'danger' : 'primary'"
+          (click)="confirm()"
+        >
+          {{ question()?.slots === null ? 'Remove limit' : 'Change' }}
+        </button>
       </div>
     </hx-dialog>
   `,

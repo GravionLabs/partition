@@ -137,7 +137,7 @@ export function filterIssues(
               @if (mayHandOver()) {
                 <button
                   hx-button
-                  variant="outlined"
+                  severity="secondary"
                   size="small"
                   type="button"
                   class="hand-over"

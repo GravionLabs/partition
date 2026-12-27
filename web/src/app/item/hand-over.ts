@@ -82,7 +82,7 @@ export const refusals: Record<string, string> = {
         </p>
       }
       <div hxDialogFooter>
-        <button hx-button type="button" variant="text" (click)="open.set(false)">Cancel</button>
+        <button hx-button variant="text" severity="secondary" type="button" (click)="open.set(false)">Cancel</button>
         <button hx-button type="button" severity="danger" (click)="confirm()">Hand over</button>
       </div>
     </hx-dialog>

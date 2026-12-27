@@ -193,7 +193,7 @@ type Policy struct {
 	// BaseTimeoutMinutes bounds the wait for a red base to turn green; zero is
 	// the default of the flow.
 	BaseTimeoutMinutes int `json:"base_timeout_minutes,omitempty"`
-	// Roles overrides the tier and harness of the sessions of a role.
+	// Roles overrides the tier, harness and model of the sessions of a role.
 	Roles map[string]RoleOverride `json:"roles,omitempty"`
 	// Gates are gates a merge must pass on top of those of the flow.
 	Gates []string `json:"gates,omitempty"`
@@ -221,6 +221,9 @@ type RoleOverride struct {
 	// Tier replaces the tier before StrongFrom, for a review the strong tier.
 	Tier    string `json:"tier,omitempty"`
 	Harness string `json:"harness,omitempty"`
+	// Model is the model the jobs of the role name, whatever their tier;
+	// empty leaves it to the tier of the worker.
+	Model string `json:"model,omitempty"`
 }
 
 // Decision is what a flow decides for one event.
