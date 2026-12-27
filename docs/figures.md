@@ -182,7 +182,7 @@ The cards of the dashboard compare the value of the period with that of the peri
 
 ## Lease losses
 
-- **Counted:** The sessions started in the period whose worker was not heard from until the lease expired.
+- **Counted:** The sessions whose lease expired in the period because their worker was not heard from, also those started before the period, unlike [Repair sessions](#repair-sessions) and [Stopped sessions](#stopped-sessions).
 - **Better:** Fewer is better.
 - **How to read it:** It points at a machine or a network, not at the work: a worker that slept or lost its connection. What such a session cost is unknown.
 - **In `partition report`:** **Lease losses** (`lease_losses`), see [report.md](report.md#report).
