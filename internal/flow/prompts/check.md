@@ -12,4 +12,5 @@ Then look for what reviews find:
 - `test-weak`: every new test fails without the change it is meant to test.
 - `docs-outdated`: every document and comment about what you changed says what the code does now.
 - `rule-broken`: the rules the repository states, in its AGENTS.md and what that names, are followed.
+- `design`: new code stands where its responsibility is, no file or function got a second one, and the limits and boundaries the repository states are kept.
 - `security`: no secret is logged or stored, and no data or access that was protected is opened.
