@@ -13,7 +13,7 @@ import (
 )
 
 // linkedIssue is an issue with its author, of which the mark of a part counts
-// only when it is an app.
+// only when the app wrote it.
 type linkedIssue struct {
 	issue
 	User *author `json:"user"`

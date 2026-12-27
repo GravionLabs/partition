@@ -14,7 +14,7 @@ import (
 )
 
 // PublishReport writes the report as a comment of the issue, or changes the one
-// with its mark that an app wrote, and closes the issue as completed. A report
+// with its mark that the app wrote, and closes the issue as completed. A report
 // with a security flaw is withheld unless GitHub says that the repository is
 // private: the comment says only that there is one and the issue stays open. An
 // issue that is gone or transferred is left alone.

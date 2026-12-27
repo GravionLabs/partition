@@ -329,7 +329,7 @@ The dispatcher can mark an issue for a person who released its text ([ADR 0009](
 
 A comment of a bot counts only when all of this holds, else it counts for nothing and an earlier mark still decides:
 
-- the GitHub App of the dispatcher wrote it (`performed_via_github_app` names its App ID or client ID), so a mark of any other app counts for nothing, whatever its text;
+- the GitHub App of the dispatcher wrote it ([what counts as a text of partition](#what-counts-as-a-text-of-partition): `performed_via_github_app` names its App ID or client ID, or GitHub names no app and the author is the app's bot), so a mark of any other app counts for nothing, whatever its text;
 - the log holds a [release record](../GLOSSARY.md#release-record) for this repository, this issue and the hash in the comment.
 
 The last mark that counts decides, whether a person's or the app's, and a changed text ends it as for a mark of a person. A record that cannot be read is an error, not a missing one.
