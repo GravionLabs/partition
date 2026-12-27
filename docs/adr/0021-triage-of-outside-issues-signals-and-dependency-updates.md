@@ -1,6 +1,6 @@
 # ADR 0021: Triage of issues from outside, signals from operation and green dependency updates
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Issues: #535, #533
 - Builds on: [ADR 0006](0006-sessions-that-deliver-no-issue.md), [ADR 0009](0009-what-partition-may-change-about-itself.md), [ADR 0012](0012-kinds-of-work-and-the-flow-each-one-takes.md), [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md)
