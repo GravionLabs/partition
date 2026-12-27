@@ -100,6 +100,7 @@ import { inherited, missing } from './repository-texts';
             [error]="form().errors()['skip_labels']"
           >
             <hx-chips-input
+              fluid
               inputId="skip_labels"
               [ngModel]="form().draft().skipLabels"
               [ngModelOptions]="alone"

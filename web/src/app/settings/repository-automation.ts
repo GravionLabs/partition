@@ -130,6 +130,7 @@ import { inherited } from './repository-texts';
           [error]="form().errors()['refine_clears']"
         >
           <hx-chips-input
+            fluid
             inputId="refine_clears"
             [ngModel]="form().draft().refineClears"
             [ngModelOptions]="alone"

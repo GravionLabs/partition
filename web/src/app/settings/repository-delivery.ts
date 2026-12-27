@@ -94,6 +94,7 @@ import { inForceHint, inherited } from './repository-texts';
             [error]="form().errors()['test_needs']"
           >
             <hx-chips-input
+              fluid
               inputId="test_needs"
               [ngModel]="form().draft().testNeeds"
               [ngModelOptions]="alone"
