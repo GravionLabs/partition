@@ -46,6 +46,11 @@ type credential struct {
 	expires time.Time
 	// tokens are all the job ever had, to keep them out of what is sent.
 	tokens []string
+
+	// rewrites are the URLs that go over https with the token, and systemFile
+	// the system config of git (sessiontokengit.go).
+	rewrites   []rewrite
+	systemFile string
 }
 
 type credentialKey struct{}
@@ -88,6 +93,9 @@ func (r *repositories) credential(repo string, token protocol.SessionToken) (*cr
 	err = writeSecret(dir, "config.yml", "version: \"1\"\ngit_protocol: https\n")
 	if err == nil {
 		err = c.set(token)
+	}
+	if err == nil {
+		err = r.readGitConfig(c)
 	}
 	if err != nil {
 		r.drop(c)
@@ -208,20 +216,6 @@ func (c *credential) config() [][2]string {
 			[2]string{"credential." + url + ".helper", c.helper()},
 			[2]string{"http." + url + ".extraHeader", ""})
 	}
-	// Every form of the URL of the repository goes over https with the token,
-	// also where a setting of the person rewrites it to SSH.
-	to := named + "/"
-	for _, rewrite := range [][2]string{
-		{to + c.repo, base + "/" + c.repo},
-		{to + c.repo, "git@" + c.host + ":" + c.repo},
-		{to + c.repo, "ssh://git@" + c.host + "/" + c.repo},
-		{to, "git@" + c.host + ":"},
-		{to, "ssh://git@" + c.host + "/"},
-	} {
-		for _, key := range []string{".insteadOf", ".pushInsteadOf"} {
-			entries = append(entries, [2]string{"url." + rewrite[0] + key, rewrite[1]})
-		}
-	}
 	return entries
 }
 
@@ -239,17 +233,25 @@ func (c *credential) apply(env []string) []string {
 		return env
 	}
 	count := 0
+	system, noSystem := c.systemFile, ""
 	out := make([]string, 0, len(env))
 	for _, entry := range env {
 		name, value, _ := strings.Cut(entry, "=")
-		if name == "GIT_CONFIG_COUNT" {
+		switch name {
+		case "GIT_CONFIG_COUNT":
 			count, _ = strconv.Atoi(value)
 			count = max(count, 0)
-		}
-		if name != "GIT_CONFIG_COUNT" && !slices.Contains(loginNames, name) {
-			out = append(out, entry)
+		case "GIT_CONFIG_SYSTEM":
+			system = value
+		case "GIT_CONFIG_NOSYSTEM":
+			noSystem = value
+		default:
+			if !slices.Contains(loginNames, name) {
+				out = append(out, entry)
+			}
 		}
 	}
+	out = append(out, c.systemConfig(system, noSystem)...)
 	// An empty askpass asks nobody, and no key of SSH is used.
 	out = append(out, "GH_CONFIG_DIR="+c.dir, "GIT_ASKPASS=", "GIT_SSH_COMMAND=false", "GIT_TERMINAL_PROMPT=0")
 	for _, e := range c.config() {

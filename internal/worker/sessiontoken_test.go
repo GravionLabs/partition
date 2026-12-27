@@ -138,6 +138,7 @@ printf '%s\npassword=refused\n\n' "$url" | git credential reject
 printf '%s\n\n' "$url" | git credential fill > "$TRACE/again" 2>&1
 git ls-remote --get-url https://github.com/owner/repo > "$TRACE/url"
 git ls-remote --get-url git@github.com:owner/repo.git > "$TRACE/sshurl"
+git ls-remote --get-url https://github.com/other/repo > "$TRACE/otherurl"
 `
 
 func TestTheSessionGetsTheTokenInAFileAndNoLoginOfThePerson(t *testing.T) {
@@ -153,6 +154,7 @@ func TestTheSessionGetsTheTokenInAFileAndNoLoginOfThePerson(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"url": "https://x-access-token@github.com/owner/repo", "sshurl": "https://x-access-token@github.com/owner/repo.git",
+		"otherurl": "https://x-access-token@github.com/other/repo",
 	} {
 		if got := f.traced(name); got != want {
 			t.Errorf("%s: %s, want %s", name, got, want)
@@ -366,7 +368,7 @@ func TestNoTokenIsInTheLogTheResultOrTheCourse(t *testing.T) {
 while ! grep -q new-token "$GH_CONFIG_DIR/hosts.yml"; do sleep 0.02; done
 t="`+jobToken+` new-token-987654"
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"'"$t"'"},{"type":"tool_use","id":"t1","name":"'"$t"'","input":{"command":"'"$t"'"}}]}}'
-echo '{"v":1,"seq":1,"ts":"2026-12-19T10:00:00Z","run":"inner","type":"run.started","tone":"neutral","profiles":[],"host":{"x":"'"$t"'"}}' > "$AGENT_EVENTS_DIR/inner.jsonl"
+echo '{"v":1,"seq":1,"ts":"2026-12-19T10:00:00Z","run":"inner","type":"run.started","tone":"neutral","profiles":[],"host":{"a.x":"'"$t"'"}}' > "$AGENT_EVENTS_DIR/inner.jsonl"
 echo '{"branch":"b","head_commit":"0123456789012345678901234567890123456789","summary":"'"$t"'"}' > "$PARTITION_RESULT"
 exit 0`))
 	flush()
@@ -379,6 +381,9 @@ exit 0`))
 		if strings.Contains(text, jobToken) || strings.Contains(text, "new-token-987654") {
 			t.Errorf("a token is in the %s:\n%s", where, text)
 		}
+	}
+	if !strings.Contains(sent, `"a.x":"`+redactedToken) {
+		t.Errorf("the event of the session was not sent:\n%s", sent)
 	}
 	if !strings.Contains(viewer.Raw(), "session text") {
 		t.Error("no course was sent")
