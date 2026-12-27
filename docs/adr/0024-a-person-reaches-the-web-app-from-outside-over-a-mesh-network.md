@@ -1,6 +1,6 @@
 # ADR 0024: A person reaches the web app from outside the home network over a mesh network
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Issues: #548, #547
 - Changes: [ADR 0003](0003-scope-and-exit-criteria-of-the-second-study.md), [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0005](0005-go-the-dispatcher-moves-from-study-to-operation.md), [ADR 0007](0007-a-web-app-on-the-read-side-of-the-dispatcher.md), [ADR 0011](0011-dispatcher-and-workers-may-run-as-services-of-a-person.md)

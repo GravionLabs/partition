@@ -29,6 +29,8 @@ The dispatcher serves a web app. Its start page answers one question first: what
 
 **Certificate.** partition makes a small CA and signs the certificates of the web listener and of Keycloak with it. A person installs the CA once per device. The CA is limited to the name of `server`, and its key stays there with mode 0600.
 
+**Note of 2026-12-27, proposed** (#548, [ADR 0024](0024-a-person-reaches-the-web-app-from-outside-over-a-mesh-network.md#what-changes-in-other-adrs)): web app and identity provider may be reached from outside over a mesh network, under the same name and address and with the same CA and certificates. This takes Tailscale up again, named under Alternatives, for a route and not for a public certificate, and the sign-in then requires a second factor.
+
 **Sign-in** (owner, 2026-12-22: as in elysion). Keycloak is the identity provider, and partition never sees a password.
 
 - Keycloak runs on `server` beside the store, from the compose files of `deploy/`: started by hand, no restart policy, a database of its own in the same Postgres, reachable in the home LAN only. Its realm `partition` is a file in the repository without users and secrets.
@@ -65,8 +67,6 @@ Each uses the code of its command, changes nothing when refused, and its event n
 - An agent reads text of others, which could ask it to change something. So each tool changes one thing and is marked as changing, for the harness to ask the person. That question is the guard; partition cannot enforce it.
 
 **Amendment of 2026-12-25** (Proposed, issue #576): the web app also hands an issue to partition, as ready or to the refinement. Rights, the mark and what stays at the command line are in [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md).
-
-**Note of 2026-12-27, proposed** (#548, [ADR 0024](0024-a-person-reaches-the-web-app-from-outside-over-a-mesh-network.md#what-changes-in-other-adrs)): web app and identity provider may be reached from outside over a mesh network, under the same name and address and with the same CA and certificates. This takes Tailscale up again, named under Alternatives, for a route and not for a public certificate, and the sign-in then requires a second factor.
 
 ## Consequences
 
