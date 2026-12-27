@@ -13,7 +13,7 @@ interface Row {
 }
 
 /**
- * Every repository in one table, sorted and filtered by name. A row opens its dialog, by a click,
+ * Every repository in one table, sorted and filtered by name. A row opens its page, by a click,
  * Enter or Space. In a narrow window a row is a block, so nothing scrolls sideways.
  */
 @Component({
@@ -83,7 +83,6 @@ interface Row {
       filterDisplay="row"
       filterLabel="Filter by name"
       selectionMode="single"
-      [selection]="selected()"
       (selectionChange)="pick($event)"
     >
       <ng-template hxCell="repo" let-row>
@@ -124,8 +123,6 @@ interface Row {
 })
 export class RepositoryTable {
   readonly settings = input.required<ReadSetting[]>();
-  /** The repository whose dialog is open; `''` for none. */
-  readonly open = input('');
   readonly opened = output<string>();
 
   protected readonly columns: HxColumn[] = [
@@ -149,10 +146,6 @@ export class RepositoryTable {
         switched: switchedOn(value),
       };
     }),
-  );
-
-  protected readonly selected = computed(
-    () => this.rows().find((r) => r.repo === this.open()) ?? null,
   );
 
   protected pick(row: unknown): void {

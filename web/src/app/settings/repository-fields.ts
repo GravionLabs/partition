@@ -1,0 +1,85 @@
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { HxCheckbox } from '@gravionlabs/helix-ui';
+import { type RepositoryDraft, type Switch, switches } from './repository';
+import { formStyles, type injectForm } from './setting-form';
+
+/** The form of one group of the page of a repository. */
+export type RepositoryForm = ReturnType<typeof injectForm<RepositoryDraft>>;
+
+export const groupStyles = [
+  formStyles,
+  `
+    :host {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--h-space-3);
+      width: 100%;
+    }
+    .why {
+      margin: 0;
+      color: var(--h-text-muted-color);
+    }
+    hx-field,
+    input:not([type='checkbox']) {
+      width: 100%;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: var(--h-space-2);
+    }
+  `,
+];
+
+/** The switches that are no key of their own. */
+const others = {
+  instanceSkip: {
+    label: 'Skip labels of the instance',
+    says: 'partition leaves issues with a skip label of the instance alone.',
+  },
+  releases: {
+    label: 'Releases',
+    says: 'partition releases the base branch when a person starts a release.',
+  },
+  test: {
+    label: 'A session tries the candidate',
+    says: 'partition starts a session that tries the candidate before it is released.',
+  },
+};
+
+/** A checkbox of a group, with the sentence that says what partition does while it is on. */
+@Component({
+  selector: 'app-repository-switch',
+  imports: [HxCheckbox],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: groupStyles,
+  template: `
+    <label>
+      <input
+        hx-checkbox
+        type="checkbox"
+        [name]="name()"
+        [checked]="form().draft()[name()]"
+        [attr.aria-describedby]="id()"
+        (change)="change($any($event.target).checked)"
+      />
+      {{ text().label }}
+    </label>
+    <p class="why" [id]="id()">{{ text().says }}</p>
+  `,
+})
+export class RepositorySwitch {
+  readonly form = input.required<RepositoryForm>();
+  readonly name = input.required<Switch | keyof typeof others>();
+
+  protected readonly id = computed(() => `says-${this.name()}`);
+  protected readonly text = computed(() => {
+    const name = this.name();
+    return switches.find((s) => s.key === name) ?? others[name as keyof typeof others];
+  });
+
+  protected change(on: boolean): void {
+    this.form().edit({ [this.name()]: on });
+  }
+}

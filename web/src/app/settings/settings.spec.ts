@@ -21,7 +21,9 @@ import {
   type Repository,
   describeRepository,
   ownLabels,
+  switches,
 } from './repository';
+import { groups } from './repository-groups';
 import { pick } from '../../testing/select';
 import { acceptNotes, describeLabels, inForce } from './labels';
 import { saveWithin } from './setting-save';
@@ -642,9 +644,20 @@ describe('the repositories on the page', () => {
     at: '2026-12-21T10:00:00Z',
   });
   const sheet = () => document.querySelector<HTMLElement>('app-repository-settings')!;
-  const branchForm = () => form('Branch and user of acme/shop');
-  const labelsForm = () => form('Labels of acme/shop');
-  const releaseForm = () => form('Release of acme/shop');
+  const groupForm = (title: string) => form(`${title} of acme/shop`);
+  const tabs = () => [...sheet().querySelectorAll<HTMLElement>('[role="tab"]')];
+  const tab = () => text(sheet().querySelector('[role="tab"][aria-selected="true"]')!);
+  const go = async (title: string) => {
+    tabs()
+      .find((t) => text(t) === title)!
+      .click();
+    await settle(1);
+  };
+  const save = () => press('Save', sheet());
+  const change = async () => {
+    await save();
+    await press('Change', dialog()!);
+  };
   const addForm = () => form('Add repositories');
   const box = (name: string) => field(name, sheet());
   const flip = () => sheet().querySelector<HTMLInputElement>('input[role="switch"]')!;
@@ -655,10 +668,11 @@ describe('the repositories on the page', () => {
     page().querySelector(`[data-repo="${repo}"]`)!.closest<HTMLElement>('tr')!;
   const address = () => TestBed.inject(Router).url;
   const shopAddress = '/settings/repositories/acme/shop/settings';
-  const openShop = () => render('repositories/acme/shop/settings');
+  const openShop = (group = 'settings') => render(`repositories/acme/shop/${group}`);
   const switchOn = async () => {
     flip().click();
-    await settle(1);
+    await settle();
+    await save();
   };
   const openAdd = () => press('Add repositories');
   const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
@@ -681,16 +695,6 @@ describe('the repositories on the page', () => {
   const send = async () => {
     await press('Add the chosen', addForm());
     await press('Add', dialog()!);
-  };
-  const escape = async () => {
-    dialog()!.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'Escape',
-        keyCode: 27,
-        bubbles: true,
-      }),
-    );
-    await settle(1);
   };
   const closeButton = async () => {
     dialog()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click();
@@ -778,7 +782,7 @@ describe('the repositories on the page', () => {
       (tr: HTMLElement) => tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })),
     ],
     ['Space', (tr: HTMLElement) => tr.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))],
-  ])('opens the dialog of a row by %s and puts the focus back on it', async (_, activate) => {
+  ])('opens the page of a row by %s and puts the focus back on it', async (_, activate) => {
     two();
     await render('repositories');
     const tr = row('acme/shop');
@@ -787,50 +791,150 @@ describe('the repositories on the page', () => {
     activate(tr);
     await settle(1);
     expect(address()).toBe(shopAddress);
-    expect(text(dialog()!)).toContain('acme/shop');
+    expect(text(main())).toContain('acme/shop');
     expect(sheet()).not.toBeNull();
-
-    await closeButton();
     expect(dialogs()).toBe(0);
-    expect(address()).toBe('/settings/repositories');
+
+    await open('repositories');
+    expect(sheet()).toBeNull();
     expect(document.activeElement).toBe(row('acme/shop'));
 
     // The same row opens it again.
     activate(row('acme/shop'));
     await settle(1);
     expect(address()).toBe(shopAddress);
-    await escape();
-    expect(dialogs()).toBe(0);
   });
 
-  it('opens the dialog by its address, and focuses the row when it is closed', async () => {
-    two();
+  it('has a page with an address of its own for each group, one of which is seen', async () => {
     await openShop();
-
-    expect(crumb()).toBe('General › Repositories');
-    expect(text(dialog()!)).toContain('acme/shop');
-    expect([...sheet().querySelectorAll('h3')].map((h) => text(h))).toEqual([
-      'State',
-      'Branch and user',
-      'Labels',
-      'Switched on for it',
+    expect(tabs().map((t) => text(t))).toEqual([
+      'General',
+      'Intake',
+      'After the merge',
+      'Disturbances',
+      'Planning and refinement',
       'Release',
-      'Review rhythm',
+      'Project review',
       'Remove',
     ]);
-    await closeButton();
-    expect(document.activeElement).toBe(row('acme/shop'));
+    expect(tab()).toBe('General');
+    const paths = ['intake', 'merge', 'disturbances', 'planning', 'release', 'review', 'remove'];
+    for (const [index, path] of paths.entries()) {
+      await go(text(tabs()[index + 1]));
+      expect(address()).toBe(`/settings/repositories/acme/shop/${path}`);
+      expect(sheet().querySelectorAll('[role="tabpanel"]')).toHaveLength(1);
+      expect(sheet().querySelectorAll('form')).toHaveLength(path === 'remove' ? 0 : 1);
+      // One primary button: Save, and Remove where nothing is saved.
+      expect(
+        [...sheet().querySelectorAll('button.hx-button')].map((button) => text(button)),
+      ).toEqual([path === 'remove' ? 'Remove' : 'Save']);
+    }
+    await go('General');
+    expect(address()).toBe(shopAddress);
   });
 
-  it('says in the dialog that there is no such repository to see', async () => {
+  it('opens the group its address names', async () => {
+    await openShop('planning');
+
+    expect(crumb()).toBe('General › Repositories');
+    expect(tab()).toBe('Planning and refinement');
+    expect(box('plan_issues')).not.toBeNull();
+    expect(box('base')).toBeNull();
+  });
+
+  it('says that there is no such repository to see', async () => {
     await render('repositories/acme/gone/settings');
 
-    expect(text(dialog()!)).toContain('There is no repository acme/gone that you may see.');
-    await closeButton();
-    expect(address()).toBe('/settings/repositories');
+    expect(text(main())).toContain('There is no repository acme/gone that you may see.');
   });
 
-  it('closes the dialog with the back button', async () => {
+  it('says beside each switch what partition does while it is on', async () => {
+    dispatcher.settings = [
+      shop({
+        red_base_issues: true,
+        plan_issues: true,
+        refine_issues: true,
+        release: {
+          candidate_workflow: '',
+          release_workflow: '',
+          test: true,
+          test_needs: null,
+        },
+      }),
+    ];
+    await openShop();
+    const said: string[] = [];
+    for (const group of tabs().slice(0, -1).map((t) => text(t))) {
+      await go(group);
+      for (const input of sheet().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
+        expect(described(input).trim(), input.name).toMatch(/^partition .+\.$/);
+        said.push(input.name);
+      }
+    }
+    expect(said.sort()).toEqual(
+      [...switches.map((s) => s.key), 'on', 'instanceSkip', 'releases', 'test'].sort(),
+    );
+  });
+
+  it.each([
+    ['disturbances', 'red_base_issues', ['red_base_repairs']],
+    ['planning', 'plan_issues', ['plan_label']],
+    [
+      'planning',
+      'refine_issues',
+      [
+        'refine_label',
+        'refine_limit',
+        'refine_at',
+        'refine_clears',
+        'refine_on_label',
+        'refine_proposals',
+      ],
+    ],
+    [
+      'release',
+      'releases',
+      ['candidate_workflow', 'release_workflow', 'release_check', 'test', 'test_needs'],
+    ],
+  ])('shows in %s what depends on %s only while it is on', async (group, name, dependents) => {
+    await openShop(group);
+    const shown = () => dependents.filter((d) => box(d) !== null);
+    expect(shown()).toEqual([]);
+    box(name).click();
+    await settle();
+    expect(shown()).toEqual(dependents);
+    box(name).click();
+    await settle();
+    expect(shown()).toEqual([]);
+  });
+
+  it('takes with a switch that is turned off what depends on it', async () => {
+    dispatcher.settings = [
+      shop({
+        refine_issues: true,
+        refine_label: 'refine-me',
+        refine_limit: 5,
+        refine_clears: ['a'],
+        refine_proposals: true,
+        refine_at: '07:00 UTC',
+      }),
+    ];
+    await openShop('planning');
+    box('refine_issues').click();
+    await change();
+
+    expect(posts()[0].value).toMatchObject({
+      refine_issues: false,
+      refine_label: null,
+      refine_limit: null,
+      refine_clears: [],
+      refine_proposals: false,
+      // The time may stay while the runs are off.
+      refine_at: '07:00 UTC',
+    });
+  });
+
+  it('comes back to the list with the back button', async () => {
     await render('repositories');
     TestBed.inject(Router).setUpLocationChangeListener();
     row('acme/shop').click();
@@ -839,43 +943,57 @@ describe('the repositories on the page', () => {
     await settle(1);
 
     expect(address()).toBe('/settings/repositories');
-    expect(dialogs()).toBe(0);
+    expect(sheet()).toBeNull();
   });
 
+  const toTheList = () => open('repositories');
+  const toAnotherGroup = () => go('Release');
+  const toAnotherPageOfTheSettings = async () => {
+    [...page().querySelectorAll<HTMLElement>('[role="treeitem"] .hx-tree-node-label')]
+      .find((label) => text(label) === 'Labels')!
+      .click();
+    await settle(1);
+  };
+  const toAnotherPageOfTheApp = async () => {
+    void TestBed.inject(Router).navigateByUrl('/board');
+    await settle(1);
+  };
   it.each([
-    ['the close button', closeButton],
-    ['Escape', escape],
-  ])('asks before %s closes a dialog with a change that is not saved', async (_, close) => {
-    await openShop();
+    ['to another group', toAnotherGroup, '/settings/repositories/acme/shop/release'],
+    ['to the list', toTheList, '/settings/repositories'],
+    ['to another page of the settings', toAnotherPageOfTheSettings, '/settings/labels'],
+    ['to another page of the app', toAnotherPageOfTheApp, '/board'],
+  ])('asks before it goes %s with a change that is not saved', async (_, leave, there) => {
+    await openShop('intake');
     await type(box('accept_label'), 'go');
-    await close();
+    await leave();
     expect(text(dialog()!)).toContain('What you typed is not saved.');
     await press('Keep editing', dialog()!);
-    expect(dialogs()).toBe(1);
-    expect(box('accept_label').value).toBe('go');
-    expect(address()).toBe(shopAddress);
-
-    await close();
-    await press('Discard', dialog()!);
-    console.log('LEFT', dialogs(), address(), dialog()?.textContent?.slice(0, 200));
     expect(dialogs()).toBe(0);
-    expect(address()).toBe('/settings/repositories');
-    row('acme/shop').click();
-    await settle(1);
-    expect(box('accept_label').value).toBe('');
+    expect(address()).toBe('/settings/repositories/acme/shop/intake');
+    expect(tab()).toBe('Intake');
+    expect(box('accept_label').value).toBe('go');
+
+    await leave();
+    await press('Discard', dialog()!);
+    expect(dialogs()).toBe(0);
+    expect(address()).toBe(there);
     expect(posts()).toEqual([]);
+    await open('repositories/acme/shop/intake');
+    expect(box('accept_label').value).toBe('');
   });
 
   it('asks nothing when what was typed is taken back', async () => {
-    await openShop();
+    await openShop('intake');
     await type(box('accept_label'), 'go');
     await type(box('accept_label'), '');
-    await closeButton();
+    await go('General');
 
     expect(dialogs()).toBe(0);
+    expect(tab()).toBe('General');
   });
 
-  it('asks before the back button closes a dialog with a change', async () => {
+  it('asks before the back button leaves a group with a change', async () => {
     await render('repositories');
     TestBed.inject(Router).setUpLocationChangeListener();
     row('acme/shop').click();
@@ -893,59 +1011,6 @@ describe('the repositories on the page', () => {
     await press('Discard', dialog()!);
     expect(dialogs()).toBe(0);
     expect(address()).toBe('/settings/repositories');
-  });
-
-  it.each([
-    ['another page of the settings', '/settings/cost-limit'],
-    ['another page of the app', '/board'],
-  ])('goes back from an open dialog to %s', async (_, before) => {
-    await render('repositories');
-    const router = TestBed.inject(Router);
-    router.setUpLocationChangeListener();
-    void router.navigateByUrl(before);
-    await settle(1);
-    void router.navigateByUrl(shopAddress);
-    await settle(1);
-    TestBed.inject(Location).back();
-    await settle(1);
-
-    expect(address()).toBe(before);
-    expect(dialogs()).toBe(0);
-  });
-
-  it('shows the other dialog on the way back from one to another', async () => {
-    two();
-    await render('repositories');
-    const router = TestBed.inject(Router);
-    router.setUpLocationChangeListener();
-    void router.navigateByUrl(shopAddress);
-    await settle(1);
-    void router.navigateByUrl('/settings/repositories/acme/api/settings');
-    await settle(1);
-    TestBed.inject(Location).back();
-    await settle(1);
-
-    expect(address()).toBe(shopAddress);
-    expect(dialogs()).toBe(1);
-    expect(text(dialog()!)).toContain('acme/shop');
-  });
-
-  it('asks before the settings are left with a change that is not saved', async () => {
-    await openShop();
-    await type(box('accept_label'), 'go');
-    const leave = () => void TestBed.inject(Router).navigateByUrl('/board');
-    leave();
-    await settle(1);
-    expect(text(dialog()!)).toContain('What you typed is not saved.');
-    await press('Keep editing', dialog()!);
-    expect(address()).toBe(shopAddress);
-    expect(box('accept_label').value).toBe('go');
-
-    leave();
-    await settle(1);
-    await press('Discard', dialog()!);
-    expect(address()).toBe('/board');
-    expect(dialogs()).toBe(0);
   });
 
   it('asks before it closes the dialog to add with something typed', async () => {
@@ -969,92 +1034,84 @@ describe('the repositories on the page', () => {
     const stored = shop();
     delete (stored.value as Partial<Repository>).dependency_issues;
     dispatcher.settings = [stored];
-    await openShop();
+    await openShop('disturbances');
 
     const toggle = box('dependency_issues');
     expect(toggle.checked).toBe(false);
     expect(text(sheet())).toContain('Issues for red dependency updates and alerts');
     toggle.click();
-    await press('Save switches', sheet());
-    await press('Change', dialog()!);
+    await change();
 
     expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { dependency_issues: true } }]);
+    await open('repositories');
     expect(text(row('acme/shop'))).toContain('Issues for red dependency updates and alerts');
   });
 
   it('has the deletion of merged branches on until a person switches it off', async () => {
-    await openShop();
+    await openShop('merge');
 
     expect(box('delete_branches').checked).toBe(true);
     box('delete_branches').click();
-    await press('Save switches', sheet());
-    await press('Change', dialog()!);
+    await change();
 
     expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { delete_branches: false } }]);
     expect(box('delete_branches').checked).toBe(false);
-    expect(text(row('acme/shop'))).not.toContain('Delete the branch of a merged item');
   });
 
   it('switches refine runs on and saves their label and limit', async () => {
-    await openShop();
+    await openShop('planning');
 
     box('refine_issues').click();
-    await press('Save switches', sheet());
-    await press('Change', dialog()!);
+    await settle();
     await type(box('refine_label'), 'refine-me');
     await type(box('refine_limit'), '25');
-    await press('Save labels', sheet());
-    await press('Change', dialog()!);
+    await change();
 
-    expect(posts()[0]).toMatchObject({ value: { refine_issues: true } });
-    expect(posts()[1]).toMatchObject({
-      value: { refine_label: 'refine-me', refine_limit: 25 },
+    expect(posts()[0]).toMatchObject({
+      value: { refine_issues: true, refine_label: 'refine-me', refine_limit: 25 },
     });
     expect(text(sheet())).toContain('Refine label: refine-me.');
   });
 
   it('saves the limit and the refinement of the proposals of project reviews', async () => {
-    await openShop();
+    dispatcher.settings = [shop({ refine_issues: true })];
+    await openShop('planning');
 
     box('refine_proposals').click();
-    await press('Save switches', sheet());
-    await press('Change', dialog()!);
+    await change();
+    await go('Project review');
     await type(box('review_proposals_limit'), '5');
-    await press('Save labels', sheet());
-    await press('Change', dialog()!);
+    await change();
 
     expect(posts()[0]).toMatchObject({ value: { refine_proposals: true } });
     expect(posts()[1]).toMatchObject({ value: { review_proposals_limit: 5 } });
-    expect(text(sheet())).toContain('Refine proposals of project reviews');
   });
 
   it('switches the observation of patterns on', async () => {
-    await openShop();
+    await openShop('disturbances');
 
     box('observe_patterns').click();
-    await press('Save switches', sheet());
-    await press('Change', dialog()!);
+    await change();
 
     expect(posts()[0]).toMatchObject({ value: { observe_patterns: true } });
     expect(text(sheet())).toContain('Observe patterns of disturbances');
   });
 
   it('saves how many items may be in work, also none', async () => {
-    await openShop();
+    await openShop('intake');
 
     await type(box('open_items_limit'), '0');
-    await press('Save labels', sheet());
-    await press('Change', dialog()!);
+    await change();
 
     expect(posts()[0]).toMatchObject({ value: { open_items_limit: 0 } });
   });
 
   it('sets the labels a refine release takes off', async () => {
-    await openShop();
+    dispatcher.settings = [shop({ refine_issues: true })];
+    await openShop('planning');
 
     await type(box('refine_clears'), ' needs-refinement, ,needs-decision ');
-    await press('Save labels', sheet());
-    await press('Change', dialog()!);
+    await change();
 
     expect(posts()[0]).toMatchObject({
       value: { refine_clears: ['needs-refinement', 'needs-decision'] },
@@ -1067,18 +1124,15 @@ describe('the repositories on the page', () => {
   });
 
   it('sets when refine runs start by themselves, at a time and after the label', async () => {
-    await openShop();
+    dispatcher.settings = [shop({ refine_issues: true })];
+    await openShop('planning');
 
     box('refine_on_label').click();
-    await press('Save switches', sheet());
-    await press('Change', dialog()!);
     await type(box('refine_at'), '07:00 Europe/Berlin');
-    await press('Save labels', sheet());
-    await press('Change', dialog()!);
+    await change();
 
-    expect(posts()[0]).toMatchObject({ value: { refine_on_label: true } });
-    expect(posts()[1]).toMatchObject({
-      value: { refine_at: '07:00 Europe/Berlin' },
+    expect(posts()[0]).toMatchObject({
+      value: { refine_on_label: true, refine_at: '07:00 Europe/Berlin' },
     });
     expect(box('refine_at').value).toBe('07:00 Europe/Berlin');
     expect(
@@ -1089,36 +1143,28 @@ describe('the repositories on the page', () => {
     ).toContain('Refine runs start at 07:00 Europe/Berlin');
   });
 
-  it('saves the fields of one section together and keeps what is typed in another', async () => {
+  it('sends only what the group changed, one change after the other', async () => {
     await openShop();
     await type(box('base'), 'next');
+    await change();
+    await go('Intake');
     await type(box('accept_label'), 'go');
-    await type(box('plan_label'), 'plan');
-    await press('Save labels', sheet());
-    await press('Change', dialog()!);
+    await change();
 
-    expect(posts()[0]).toMatchObject({
-      value: { base: 'main', accept_label: 'go', plan_label: 'plan' },
-    });
-    expect(box('base').value).toBe('next');
+    expect(posts()[0]).toMatchObject({ value: { base: 'next', accept_label: null } });
+    expect(posts()[1]).toMatchObject({ revision: 6, value: { base: 'next', accept_label: 'go' } });
     // The person's own save is no change of someone else.
     expect(text(sheet())).not.toContain('changed while you were typing');
-    await press('Save branch and user', sheet());
-    await press('Change', dialog()!);
-    expect(posts()[1]).toMatchObject({
-      revision: 6,
-      value: { base: 'next', accept_label: 'go' },
-    });
-    await closeButton();
+    await go('General');
     expect(dialogs()).toBe(0);
   });
 
-  it('says that nothing is changed in a section', async () => {
-    await openShop();
-    await press('Save release', sheet());
+  it('says that nothing is changed in a group', async () => {
+    await openShop('release');
+    await save();
 
-    expect(text(releaseForm())).toContain('Nothing is changed yet.');
-    expect(dialogs()).toBe(1);
+    expect(text(groupForm('Release'))).toContain('Nothing is changed yet.');
+    expect(dialogs()).toBe(0);
   });
 
   it('lists the reachable repositories to search and choose, those there already marked', async () => {
@@ -1400,15 +1446,10 @@ describe('the repositories on the page', () => {
 
   it('removes a repository after it says what stays and goes, and asks', async () => {
     two();
-    await openShop();
+    await openShop('remove');
     expect(text(sheet())).toContain('partition forgets the settings of acme/shop');
     expect(text(sheet())).toContain('What stays:');
     expect(look('Remove', sheet())).toEqual(['danger', 'outlined']);
-    // The dialog of a repository has no filled primary button among its many.
-    const filledPrimary = [...sheet().querySelectorAll('button.hx-button')].filter(
-      (b) => !/hx-button-(text|outlined|link|secondary|danger)\b/.test(b.className),
-    );
-    expect(filledPrimary.map(text)).toEqual([]);
     await press('Remove', sheet());
     expect(notes().join(' ')).toContain('What stays:');
     expect(dialog()!.querySelector('dl')).toBeNull();
@@ -1429,19 +1470,18 @@ describe('the repositories on the page', () => {
   });
 
   it('shows what is still open when the removal is refused', async () => {
-    await openShop();
+    await openShop('remove');
     const message = 'repository acme/shop is not removed: it is switched on, item 12 is in work';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     await press('Remove', sheet());
     await press('Remove repository', dialog()!);
 
-    expect(dialogs()).toBe(1);
+    expect(dialogs()).toBe(0);
     expect(text(sheet().querySelector('[role="alert"]')!)).toBe(message);
-    expect(names()).toEqual(['acme/shop']);
   });
 
   it('asks again when the repository changed before the removal', async () => {
-    await openShop();
+    await openShop('remove');
     const theirs = shop({ on: true }, 6, 'carol');
     dispatcher.changes.push(answered({ error: 'changed_since', setting: theirs }, 409));
     dispatcher.settings = [theirs];
@@ -1455,7 +1495,7 @@ describe('the repositories on the page', () => {
   });
 
   it('takes a repository that someone else removed out of the list', async () => {
-    await openShop();
+    await openShop('remove');
     const gone = {
       name: 'repository',
       repo: 'acme/shop',
@@ -1473,11 +1513,14 @@ describe('the repositories on the page', () => {
 
   it('offers neither adding nor removing without the admin role', async () => {
     dispatcher.me = { user: 'alice', roles: ['operator'] };
-    await openShop();
+    await openShop('remove');
 
-    expect(button('Add repositories')).toBeUndefined();
+    expect(tabs().map((t) => text(t))).not.toContain('Remove');
+    expect(tab()).toBe('General');
     expect(sheet().querySelector('button[name="remove"]')).toBeNull();
     expect(text(sheet())).not.toContain('What stays:');
+    await open('repositories');
+    expect(button('Add repositories')).toBeUndefined();
   });
 
   it('says what follows and asks before base or user change', async () => {
@@ -1485,7 +1528,7 @@ describe('the repositories on the page', () => {
     await openShop();
     await type(box('base'), 'release/next');
     await type(box('user'), 'bob');
-    await press('Save branch and user', sheet());
+    await save();
 
     expect(notes().join(' ')).toContain('merged into release/next');
     expect(notes().join(' ')).toContain('keep the base main');
@@ -1495,8 +1538,7 @@ describe('the repositories on the page', () => {
     expect(posts()).toEqual([]);
     expect(box('base').value).toBe('release/next');
 
-    await press('Save branch and user', sheet());
-    await press('Change', dialog()!);
+    await change();
     expect(posts()[0]).toMatchObject({
       name: 'repository',
       repo: 'acme/shop',
@@ -1524,42 +1566,44 @@ describe('the repositories on the page', () => {
       value: { on: true, close_issues: true },
     });
     expect(flip().checked).toBe(true);
-    expect(text(row('acme/shop'))).toContain('Switched on');
 
     flip().click();
-    await settle(1);
+    await settle();
+    await save();
     expect(notes()[0]).toContain('accepts no new item');
     await press('Cancel', dialog()!);
-    expect(flip().checked).toBe(true);
     expect(posts()).toHaveLength(1);
   });
 
-  it('shows a refusal to switch on beside the switch', async () => {
+  it('shows a refusal to switch on in the group', async () => {
     await openShop();
     const message = 'repository acme/shop: it is not switched on before its user has the grant';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     await switchOn();
     await press('Change', dialog()!);
 
-    expect(text(sheet().querySelector('section [role="alert"]')!)).toBe(message);
-    expect(flip().checked).toBe(false);
+    expect(text(groupForm('General').querySelector('[role="alert"]')!)).toBe(message);
   });
 
-  it('shows the label names in force in the dialog', async () => {
+  it('shows the label names in force in their groups', async () => {
     dispatcher.settings = [
       shop({ accept_label: 'agent:auto', plan_issues: true }),
       ...dispatcher.settings.filter((s) => s.repo !== 'acme/shop'),
     ];
-    await openShop();
-    expect(text(labelsForm())).toContain(
-      'In force: Accept label: partition:auto or agent:auto. Plan label: partition:plan or agent:plan.',
+    await openShop('intake');
+    expect(text(groupForm('Intake'))).toContain(
+      'In force: Accept label: partition:auto or agent:auto.',
+    );
+    await go('Planning and refinement');
+    expect(text(groupForm('Planning and refinement'))).toContain(
+      'In force: Plan label: partition:plan or agent:plan.',
     );
   });
 
   it('keeps what someone else changed and asks again', async () => {
-    await openShop();
+    await openShop('intake');
     await type(box('accept_label'), 'go');
-    await press('Save labels', sheet());
+    await save();
     const theirs = shop({ close_issues: false, base: 'next' }, 6, 'carol');
     dispatcher.changes.push(answered({ error: 'changed_since', version: 1, setting: theirs }, 409));
     dispatcher.settings = [theirs];
@@ -1574,14 +1618,13 @@ describe('the repositories on the page', () => {
   });
 
   it('sends only what the person changed over what holds now', async () => {
-    await openShop();
+    await openShop('intake');
     await type(box('accept_label'), 'go');
     dispatcher.settings = [shop({ base: 'next' }, 6, 'carol')];
     await settle(15_000);
-    expect(text(labelsForm())).toContain('changed while you were typing');
-    expect(text(labelsForm())).toContain('Base next');
-    await press('Save labels', sheet());
-    await press('Change', dialog()!);
+    expect(text(groupForm('Intake'))).toContain('changed while you were typing');
+    expect(text(groupForm('Intake'))).toContain('Base next');
+    await change();
 
     expect(posts()[0]).toMatchObject({
       revision: 6,
@@ -1590,17 +1633,17 @@ describe('the repositories on the page', () => {
   });
 
   it('puts a refusal at its field', async () => {
-    await openShop();
+    await openShop('release');
     const message = 'repos[0].release.release_workflow: "x" is not the name of a workflow file';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     box('releases').click();
     await settle();
     await type(box('release_workflow'), 'x');
-    await press('Save release', sheet());
-    await press('Change', dialog()!);
+    await change();
 
     expect(box('release_workflow').getAttribute('aria-invalid')).toBe('true');
     expect(described(box('release_workflow'))).toContain(message);
+    expect(document.activeElement).toBe(box('release_workflow'));
   });
 
   it('sets the review rhythm and says when the next one is due and why none starts', async () => {
@@ -1619,7 +1662,7 @@ describe('the repositories on the page', () => {
         },
       ],
     });
-    await openShop();
+    await openShop('review');
     expect(text(sheet())).toContain('Next review due');
     expect(text(sheet())).toContain('None starts: the instance is paused.');
     expect(text(sheet())).toContain('The last one was skipped: main has no commit since');
@@ -1630,22 +1673,20 @@ describe('the repositories on the page', () => {
     const message =
       'repository acme/shop.rhythms.project-review.time_zone: unknown time zone Europe/Berlin';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
-    await press('Save rhythm', sheet());
-    await press('Change', dialog()!);
+    await change();
 
     expect(box('time_zone').getAttribute('aria-invalid')).toBe('true');
     expect(described(box('time_zone'))).toContain(message);
   });
 
-  it('keeps the other rhythms when the dialog saves that of the reviews', async () => {
+  it('keeps the other rhythms when the page saves that of the reviews', async () => {
     const observe = { every_days: 1, at: '02:00', time_zone: 'UTC' };
     dispatcher.settings = [shop({ rhythms: { observe } })];
-    await openShop();
+    await openShop('review');
     await type(box('every_weeks'), '4');
     await type(box('at'), '03:00');
     await type(box('time_zone'), 'UTC');
-    await press('Save rhythm', sheet());
-    await press('Change', dialog()!);
+    await change();
 
     expect(posts().at(-1).value.rhythms).toEqual({
       observe,
@@ -1653,36 +1694,41 @@ describe('the repositories on the page', () => {
     });
   });
 
-  it('focuses the field refused last, not one of an earlier section', async () => {
-    await openShop();
-    const refuse = (message: string) =>
-      dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
-    refuse('repos[0].accept_label: is not a label');
+  it('says a refusal that came after the person went to another group', async () => {
+    await openShop('intake');
+    let answer!: (response: Response) => void;
+    dispatcher.changes.push(new Promise<Response>((resolve) => (answer = resolve)));
     await type(box('accept_label'), 'x');
-    await press('Save labels', sheet());
-    await press('Change', dialog()!);
-    expect(document.activeElement).toBe(box('accept_label'));
+    await change();
+    await go('General');
+    expect(dialogs()).toBe(0);
+    answer(
+      answered({ error: 'invalid_value', message: 'repos[0].accept_label: is not a label' }, 400),
+    );
+    await settle(1);
 
-    refuse('repos[0].release.release_workflow: "x" is not the name of a workflow file');
-    box('releases').click();
-    await settle();
-    await type(box('release_workflow'), 'x');
-    await press('Save release', sheet());
-    await press('Change', dialog()!);
-    expect(document.activeElement).toBe(box('release_workflow'));
+    expect(text(sheet())).toContain(
+      'The change of Intake was refused: repos[0].accept_label: is not a label',
+    );
   });
 
   it('lets an operator change their own repository, not base and user', async () => {
     dispatcher.me = { user: 'alice', roles: ['operator'] };
     await openShop();
 
-    expect(button('Add a repository')).toBeUndefined();
     expect(box('base')).toBeNull();
     expect(box('user')).toBeNull();
-    expect(box('accept_label')).not.toBeNull();
-    expect(branchForm()).toBeNull();
+    expect(flip()).not.toBeNull();
     expect(text(sheet())).toContain('Base main');
     expect(text(sheet())).toContain('Only an admin changes the base and the user.');
+    await go('Intake');
+    await type(box('accept_label'), 'go');
+    await change();
+    expect(posts()).toHaveLength(1);
+    await go('General');
+    await switchOn();
+    await press('Change', dialog()!);
+    expect(posts()[1]).toMatchObject({ value: { on: true, base: 'main', user: 'alice' } });
   });
 
   it('is read-only without a role', async () => {
@@ -1696,23 +1742,55 @@ describe('the repositories on the page', () => {
 
   it('gives every control a name and keeps them in the order of the Tab key', async () => {
     await openShop();
-    const controls = [
-      ...main().querySelectorAll<HTMLElement>('input, button'),
-      ...dialog()!.querySelectorAll<HTMLElement>('input, button'),
-    ];
-    expect(controls.length).toBeGreaterThan(15);
-    for (const control of controls) {
-      const name =
-        control.getAttribute('aria-label') ||
-        [...((control as HTMLInputElement).labels ?? [])].map((l) => text(l)).join(' ') ||
-        text(control);
-      expect(name, control.outerHTML).not.toBe('');
-      expect(control.getAttribute('tabindex')).not.toBe('-1');
+    for (const group of tabs().map((t) => text(t))) {
+      await go(group);
+      const controls = [...sheet().querySelectorAll<HTMLElement>('input, button:not([role="tab"])')];
+      expect(controls.length).toBeGreaterThan(0);
+      for (const control of controls) {
+        const name =
+          control.getAttribute('aria-label') ||
+          [...((control as HTMLInputElement).labels ?? [])].map((l) => text(l)).join(' ') ||
+          text(control);
+        expect(name, control.outerHTML).not.toBe('');
+        expect(control.getAttribute('tabindex')).not.toBe('-1');
+      }
     }
   });
 });
 
 describe('the values of a repository', () => {
+  it('has each key of the setting in exactly one group', () => {
+    // Every key, so that a new one does not compile without a place here.
+    const all: Required<Repository> = {
+      ...newRepository('main', 'alice'),
+      delete_branches: true,
+      red_base_repairs: true,
+      dependency_issues: true,
+      code_scanning: null,
+      secret_scanning: false,
+      observe_patterns: false,
+      review_proposals_limit: null,
+      open_items_limit: null,
+      refine_proposals: false,
+      refine_issues: false,
+      refine_label: null,
+      refine_limit: null,
+      refine_at: null,
+      refine_on_label: false,
+      refine_clears: null,
+      old_labels_ended: false,
+      rhythms: null,
+    };
+    // The web app sets none of these.
+    const unset = ['code_scanning', 'secret_scanning', 'old_labels_ended'];
+    const grouped = groups.flatMap((g) => [...g.keys]);
+    expect([...grouped].sort()).toEqual(
+      Object.keys(all)
+        .filter((key) => !unset.includes(key))
+        .sort(),
+    );
+  });
+
   it('sends no key that was not changed', () => {
     const from: Repository = {
       ...newRepository('main', 'alice'),
