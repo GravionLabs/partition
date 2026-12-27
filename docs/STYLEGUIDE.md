@@ -204,6 +204,7 @@ A section that follows another one has `--h-space-6` above its heading.
 The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a style of `app.ts` adds what the layout has no place for and changes none of these.
 
 - The top bar has the breadcrumb at its left: home, the entry of the navigation, then the thing the page shows (`trail.ts`). Every entry but the last is a link that keeps the query of the address. It is one line: a long name is shortened.
+- An action of the whole app is in the top bar, left of the theme button: **Pause**, an `hx-button` with `severity="secondary"`, filled and `small`, below 640 px its icon alone with an `aria-label` and a tooltip. An action of one page is in its [header](#header-of-a-page).
 - The search of the app is at the top of the navigation, also when it is collapsed or a drawer.
 - The entries of the navigation are in sections that close: Work, Factory, Insight. Control room on top and Settings at the end stand alone. A new page gets its section in `palette/pages.ts`.
 

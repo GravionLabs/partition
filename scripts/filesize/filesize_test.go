@@ -1,5 +1,5 @@
-// Package filesize_test keeps the Go files of the repository and the
-// TypeScript files of the web app from growing into files that hold
+// Package filesize_test keeps the Go files and functions of the repository and
+// the TypeScript files of the web app from growing into ones that hold
 // everything.
 package filesize_test
 
@@ -116,6 +116,17 @@ func check(t *testing.T, k kind) {
 // count returns the lines of the files of k in the repository at root.
 func (k kind) count(t *testing.T, root string) map[string]int {
 	t.Helper()
+	files := map[string]int{}
+	for name, data := range k.sources(t, root) {
+		files[name] = bytes.Count(data, []byte("\n"))
+	}
+	return files
+}
+
+// sources returns the files of k that are no test, by their path from the
+// repository at root.
+func (k kind) sources(t *testing.T, root string) map[string][]byte {
+	t.Helper()
 	// Also a new file that is not added yet, but none git ignores.
 	cmd := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", k.pattern)
 	cmd.Dir = root
@@ -123,7 +134,7 @@ func (k kind) count(t *testing.T, root string) map[string]int {
 	if err != nil {
 		t.Fatalf("git ls-files: %v", err)
 	}
-	files := map[string]int{}
+	files := map[string][]byte{}
 	for name := range strings.SplitSeq(strings.TrimRight(string(names), "\x00"), "\x00") {
 		if name == "" || strings.HasSuffix(name, k.test) {
 			continue
@@ -135,7 +146,7 @@ func (k kind) count(t *testing.T, root string) map[string]int {
 		if err != nil {
 			t.Fatal(err)
 		}
-		files[name] = bytes.Count(data, []byte("\n"))
+		files[name] = data
 	}
 	return files
 }
