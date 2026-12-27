@@ -22,10 +22,8 @@ BROWSER="partition browser"
 FORMS="$BROWSER forms"
 DENY="partition no password for provider accounts"
 
-fail() {
-	echo "$1" >&2
-	exit 1
-}
+# shellcheck source=deploy/keycloak/admin.sh
+. "${ADMIN:-/admin.sh}"
 
 sh "$CHECK" provider
 aliases=()
@@ -57,51 +55,6 @@ hidden() {
 	printf '%s\n' "$text"
 }
 
-# kc runs kcadm.sh and prints its output; on a failure without the secrets.
-kc() {
-	local out
-	if ! out=$("$KCADM" "$@" --config "$work/kcadm.config" 2>"$work/errors"); then
-		hidden "$out$(cat "$work/errors")" >&2
-		return 1
-	fi
-	printf '%s\n' "$out"
-}
-
-# rows <path> <fields>: the entries as lines of comma-separated values.
-rows() {
-	kc get "$1" -r "$REALM" --fields "$2" --format csv --noquotes
-}
-
-# lookup <path> <name field> <name>: the id of the entry with that name.
-lookup() {
-	local list id name
-	list=$(rows "$1" "id,$2")
-	while IFS=, read -r id name; do
-		if [ "$name" = "$3" ]; then
-			printf '%s' "$id"
-			return
-		fi
-	done <<<"$list"
-}
-
-# has <path> <field> <value>: an entry has that value.
-has() {
-	local list
-	list=$(rows "$1" "$2")
-	grep -qxF -- "$3" <<<"$list"
-}
-
-encoded() {
-	printf '%s' "${1// /%20}"
-}
-
-# require <flow> <execution id> <requirement>
-require() {
-	kc update "authentication/flows/$(encoded "$1")/executions" -r "$REALM" -n -f - >/dev/null <<-END
-		{"id": "$2", "requirement": "$3"}
-	END
-}
-
 # The first sign-in through a provider makes an account or is refused: nothing
 # is joined with an account that has the same email or user name.
 first_sign_in() {
@@ -115,8 +68,9 @@ first_sign_in() {
 	require "$FIRST" "$id" REQUIRED
 }
 
-# A copy of the browser sign-in that denies a provider account after the form of
-# user name and password. Without this, a person could set a password on the
+# The flow "partition browser" of the realm file, or in an older realm a copy of
+# the browser sign-in, gets a step that denies a provider account after the form
+# of user name and password. Without this, a person could set a password on the
 # account page and keep their roles after they left the organization.
 no_password() {
 	local all="authentication/flows/$(encoded "$BROWSER")/executions"
