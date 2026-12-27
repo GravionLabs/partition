@@ -482,7 +482,7 @@ func TestALineOfAFlowIsChosenWithThePointer(t *testing.T) {
 	}
 	// The middle of the line, along it: its box may be empty there.
 	line := `(() => {
-		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label^="new to implement,"] .f-connection-path');
+		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label="new to implement"] .f-connection-path');
 		const at = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
 		return at.x + ' ' + at.y;
 	})()`
@@ -499,7 +499,7 @@ func TestALineOfAFlowIsChosenWithThePointer(t *testing.T) {
 	// The connection is in the page before its path is drawn, and the graph is
 	// fitted after that: wait until the line has a length and keeps its place.
 	b.Until("the line drawn and at rest", `(() => {
-		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label^="new to implement,"] .f-connection-path');
+		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label="new to implement"] .f-connection-path');
 		if (!path || !(path.getTotalLength() > 0)) return false;
 		const at = `+line+`;
 		if (window.lineAt !== at) {
