@@ -345,10 +345,14 @@ func TestMentionsAndClosingKeywordsOfAProposalHaveNoEffect(t *testing.T) {
 	p := protocol.BreakdownIssue{
 		Title: "[PBI] @owner fixes #4",
 		Body: "Ask @someone and @org/team.\nCloses #1, fixes: o/r#2, Resolved GH-3 and " +
-			"close https://github.com/o/r/issues/4\n**Fixes** #5\n<!-- hidden -->",
+			"close https://github.com/o/r/issues/4\n**Fixes** #5\n<!-- hidden -->\n" +
+			"Ask &#64;dec, &#x40;hex, &commat;named, @&#111;ctocat and <div>&#64bare</div>\n" +
+			"closes &#35;6, closes &num;7, closes \\#8, fix GH\\-9, resolves o/r\\#10 and " +
+			"close https\\://github\\.com/o/r/issues/11",
 	}
 	got := breakdownProposal("<!-- mark -->", 5, p)
-	for _, effect := range []string{"@owner", "@someone", "@org", "#1", "#2", "GH-3", "issues/4", "** #5", "<!-- hidden", "#4"} {
+	for _, effect := range []string{"@owner", "@someone", "@org", "#1", "#2", "GH-3", "issues/4", "** #5", "<!-- hidden", "#4",
+		"&#", "&commat;", "&num;", "\\#8", "\\-9", "\\#10", "issues/11"} {
 		if strings.Contains(got.Title, effect) || strings.Contains(got.Body, effect) {
 			t.Errorf("%q in %q and %q", effect, got.Title, got.Body)
 		}

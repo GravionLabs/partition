@@ -9,6 +9,7 @@
 package dispatcher
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -435,8 +436,13 @@ func breakdownFingerprint(repo string, feature int, title string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// asciiPunctuation is what a backslash escapes in Markdown.
+const asciiPunctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+
 var (
-	anyMention = regexp.MustCompile(`@([A-Za-z0-9])`)
+	anyMention       = regexp.MustCompile(`@([A-Za-z0-9])`)
+	numericReference = regexp.MustCompile(`&#`)
+	namedReference   = regexp.MustCompile(`&([A-Za-z][A-Za-z0-9]*;)`)
 	// closingReference is a keyword of GitHub with the issue it would close,
 	// in the forms a body may give it.
 	closingReference = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\b[\s:*_]*` +
@@ -445,14 +451,41 @@ var (
 
 // harmless breaks what GitHub acts on in a text of a session with a character
 // nobody sees: a mention, a closing keyword with its issue, and a comment,
-// which would hide text from the person who reads the proposal.
+// which would hide text from the person who reads the proposal. GitHub decodes
+// character references and backslash escapes before it looks for the first two,
+// so the references are broken too and the escapes are seen through.
 func harmless(text string) string {
+	// First, so that no reference is left to decode to what is broken below.
+	// HTML takes a numeric one without its semicolon.
+	text = numericReference.ReplaceAllString(text, "&\u200b#\u200b")
+	text = namedReference.ReplaceAllString(text, "&\u200b$1")
 	text = anyMention.ReplaceAllString(text, "@\u200b$1")
-	text = closingReference.ReplaceAllStringFunc(text, func(found string) string {
-		at := len(strings.TrimRight(found, "0123456789"))
-		return found[:at] + "\u200b" + found[at:]
-	})
+	text = withoutClosing(text)
 	return strings.ReplaceAll(text, "<!--", "<\u200b!--")
+}
+
+// withoutClosing puts the character before the number of each issue a closing
+// keyword names, as the text reads without its backslash escapes.
+func withoutClosing(text string) string {
+	// at holds the place in text of each byte of read.
+	var read []byte
+	var at []int
+	for i := 0; i < len(text); i++ {
+		if text[i] == '\\' && i+1 < len(text) && strings.IndexByte(asciiPunctuation, text[i+1]) >= 0 {
+			i++
+		}
+		read, at = append(read, text[i]), append(at, i)
+	}
+	var out strings.Builder
+	done := 0
+	for _, found := range closingReference.FindAllIndex(read, -1) {
+		number := at[len(bytes.TrimRight(read[:found[1]], "0123456789"))]
+		out.WriteString(text[done:number])
+		out.WriteString("\u200b")
+		done = number
+	}
+	out.WriteString(text[done:])
+	return out.String()
 }
 
 func shortened(text string, n int) string {
