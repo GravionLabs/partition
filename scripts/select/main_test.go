@@ -174,6 +174,8 @@ func TestInDoubtEverythingRuns(t *testing.T) {
 		"a Go file of no package":  "internal/gone/gone.go",
 		"go.mod":                   "go.mod",
 		"go.sum":                   "go.sum",
+		"the tools of the gate":    "tools/go.mod",
+		"the sums of the tools":    "tools/go.sum",
 		"the Node.js version":      "web/.nvmrc",
 		"a workflow":               ".github/workflows/ci.yml",
 		"verify.sh":                "scripts/verify.sh",
@@ -445,7 +447,8 @@ func fake(t *testing.T) (dir string, env []string) {
 		"for p; do echo \"example.com/partition/${p#./}\"; done; exit; fi\n" + strings.TrimPrefix(script, "#!/bin/sh\n") +
 		"[ \"$1 $2\" != \"run ./scripts/leftovers\" ] || exit \"${LEFTOVERS_STATUS:-0}\"\n" +
 		"if [ \"$1\" = run ]; then printf '%s' \"$PLAN\"; exit \"${PLAN_STATUS:-0}\"; fi\n" +
-		"[ \"$1\" != test ] || exit \"${TEST_STATUS:-0}\"\n"
+		"[ \"$1\" != test ] || exit \"${TEST_STATUS:-0}\"\n" +
+		"if [ \"$1\" = tool ]; then printf '%s\\n' \"$VULN_REPORT\"; exit \"${VULN_STATUS:-0}\"; fi\n"
 	// Without Docker: no database is started.
 	files["bin/docker"] = "#!/bin/sh\nexit 1\n"
 	write(t, dir, files)
@@ -472,7 +475,8 @@ func TestVerify(t *testing.T) {
 	alone := func(packages ...string) string { return "go test -race -timeout 60m -p 1" + named(packages) }
 	// The containers of deploy and scripts take the network from the browsers
 	// of the others.
-	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", tested("a", "b", "scripts/select") + "1", alone("deploy", "scripts") + "1"})
+	vulncheck := "go tool -modfile=tools/go.mod govulncheck -show verbose ./... full=1"
+	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", vulncheck, tested("a", "b", "scripts/select") + "1", alone("deploy", "scripts") + "1"})
 	for _, c := range []struct {
 		name, plan, status string
 		args               []string
@@ -612,6 +616,31 @@ func TestVerify(t *testing.T) {
 		cmd.Env = env
 		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "usage:") {
 			t.Errorf("%q: %v, %s", args, err, out)
+		}
+	}
+
+	// govulncheck prints what it found, and fails the gate only when the code reaches a
+	// vulnerability or it did not check, with a message that says which.
+	for _, c := range []struct {
+		name, report, status, said string
+	}{
+		{name: "a module the code does not reach", report: "your code doesn't appear to call these vulnerabilities", status: "0"},
+		{name: "a reached vulnerability", report: "Vulnerability #1: GO-0000-0000", status: "3", said: "the code reaches a known vulnerability"},
+		{name: "no database", report: "govulncheck: fetching vulnerabilities: connection refused", status: "1", said: "could not load its vulnerability database"},
+		{name: "an unreadable database", report: "creating client: unrecognized vulndb format", status: "1", said: "could not load its vulnerability database"},
+		{name: "another failure", report: "govulncheck: loading packages", status: "1", said: "govulncheck failed with status 1"},
+	} {
+		dir, env := fake(t)
+		write(t, dir, map[string]string{"scripts/verify.sh": string(script), "web/x": "", "site/x": ""})
+		git(t, dir, "init", "--quiet")
+		cmd := exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"))
+		cmd.Env = append(env, "VULN_REPORT="+c.report, "VULN_STATUS="+c.status)
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != (c.said == "") || !strings.Contains(string(out), c.report) || !strings.Contains(string(out), c.said) {
+			t.Errorf("%s: %v, %s", c.name, err, out)
+		}
+		if blamed := strings.Contains(string(out), "could not load its vulnerability database"); blamed != strings.Contains(c.said, "vulnerability database") {
+			t.Errorf("%s: the database is blamed: %v: %s", c.name, blamed, out)
 		}
 	}
 }

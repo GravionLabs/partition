@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The gate of this repository (.agents/config.json): the web app, the site, format, vet, tests
-# with the race detector, which needs cgo and a C compiler.
+# with the race detector, which needs cgo and a C compiler. With everything selected it also
+# runs govulncheck (tools/go.mod), which needs the network for its vulnerability database.
 # With Docker the tests get a throwaway Postgres (deploy/compose.test.yaml).
 # Usage: verify.sh                      everything, with PARTITION_TEST_FULL=1
 #        verify.sh --changed [<base>]   what the difference to <base> reaches,
@@ -15,7 +16,7 @@
 #                                       (internal/dispatcher), flow (internal/flow),
 #                                       cmd (cmd/partition), containers (deploy and
 #                                       scripts) or rest (every other package, the web
-#                                       app, the site, format and vet). The parts
+#                                       app, the site, format, vet and govulncheck). The parts
 #                                       together run what the gate without one runs;
 #                                       CI runs each on a runner of its own.
 # The selection is scripts/select with the rules of scripts/changed-paths.json.
@@ -147,6 +148,26 @@ if [[ -z "$part" || "$part" == rest ]]; then
 		exit 1
 	fi
 	go vet ./...
+	# A known vulnerability the code reaches stops a release. Only with everything selected,
+	# as one can appear without any change. -show verbose also prints those the code does
+	# not reach; they do not fail it. It ends with 3 for a reached one.
+	if ((all)); then
+		status=0
+		report=$(go tool -modfile=tools/go.mod govulncheck -show verbose ./... 2>&1) || status=$?
+		printf '%s\n' "$report"
+		if ((status == 3)); then
+			echo "verify: govulncheck: the code reaches a known vulnerability (above)" >&2
+			exit 1
+		elif ((status != 0)); then
+			case $report in
+			*'fetching vulnerabilities'* | *'creating client'*)
+				echo "verify: govulncheck could not load its vulnerability database, so the module is not checked" >&2
+				;;
+			*) echo "verify: govulncheck failed with status $status, so the module is not checked" >&2 ;;
+			esac
+			exit 1
+		fi
+	fi
 fi
 
 listed=''
