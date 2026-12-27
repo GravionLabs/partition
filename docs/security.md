@@ -86,6 +86,7 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 ### Enforced
 
 - Each session runs in a git worktree of its own and is stopped after the time limit of the worker ([a job](worker.md#a-job)).
+- A session starts with git settings under which the hooks of the clone and the programs its config names do not run, those an earlier session left there included, apart from what the item on the shared clone below names ([what a session runs of the clone](worker.md#what-a-session-runs-of-the-clone)).
 - A session inherits only a named list of variables from the worker's environment: a default without a name that looks like a secret, and the names `inherit` of `worker.yaml` adds ([environment of a session](worker.md#environment-of-a-session)). `PARTITION_DATABASE_URL` and the variable of the service never reach it.
 
 ### Not enforced
@@ -95,7 +96,7 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 - **The network of a session**: partition limits no connection; a session can send what it can read to any host.
 - **Fencing is not checked at a start**: [`partition worker --check`](worker.md#preconditions-of-fenced-sessions) says which preconditions of fenced sessions hold on a machine ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)); a worker runs either way.
 - A worktree is no sandbox. Which commands the agent may run is what the harness and the `args` of the [worker configuration](worker.md#configuration) allow; partition adds no limit.
-- **The shared clone**: a later session of the same repository still runs the hooks and settings an earlier one left in the clone. The worker only logs that they changed ([what the worker runs in the clone](worker.md#what-the-worker-runs-in-the-clone)).
+- **The shared clone**: hooks of a repository do not run in a session, nor the programs its config names, but a session can switch them on for itself, and a session that runs at the same time can still write a program into the config, and in a push into a repository on this machine, the clone included (`git push .`), every program the config of the receiving repository names can run, those an earlier session left there included, such as a hook of its `core.hooksPath` or `hook.<name>.command`, `core.alternateRefsCommand`, `core.fsmonitor` or a filter ([what a session runs of the clone](worker.md#what-a-session-runs-of-the-clone)). Files, such as those of another worktree, stay writable.
 - A process that drops the [session mark](worker.md#what-a-session-leaves-behind) from its environment and leaves the process group of its session is not stopped with it. Neither is a container the session started outside Compose or with a working directory outside its worktree, nor a process whose environment macOS does not show.
 - Text of others can instruct an agent. Some prompts, such as those of [planning](../internal/flow/prompts/plan.md) and [repair](../internal/flow/prompts/repair.md), tell the session that such text is data and no instruction; those of implement, review and fix do not. In either case it is a request to a model that nothing checks.
 

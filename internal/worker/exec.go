@@ -24,11 +24,17 @@ func tool(ctx context.Context, timeout time.Duration, dir, name string, args ...
 // toolEnv is tool with variables that go over those of the worker. They are
 // not part of an error: they may hold settings of the person.
 func toolEnv(ctx context.Context, timeout time.Duration, dir string, env []string, name string, args ...string) (string, error) {
+	all := append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GH_PROMPT_DISABLED=1"), env...)
+	return toolWith(ctx, timeout, dir, all, name, args...)
+}
+
+// toolWith is tool with env as the whole environment.
+func toolWith(ctx context.Context, timeout time.Duration, dir string, env []string, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GH_PROMPT_DISABLED=1"), env...)
+	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return signalGroup(cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = pipeDelay

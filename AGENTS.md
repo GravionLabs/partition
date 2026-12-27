@@ -66,7 +66,8 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/logs.md`         | the log server Seq                           |
 | `docs/releases.md`     | releases and candidates                      |
 | `docs/gate.md`         | the gate, its turn and what stopped runs leave |
-| `docs/web-app.md`      | the web app, its certificates and sign-in    |
+| `docs/web-app.md`      | the web app                                  |
+| `docs/web-setup.md`    | its certificates, sign-in and listener       |
 | `docs/tasks.md`        | tasks: sessions that deliver no issue        |
 | `docs/refinement.md`   | guide: refinement and project reviews; a test reads the lines of its example |
 | `docs/report.md`       | the report of a period and its figures       |
@@ -83,7 +84,6 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/ports.md`        | every listener and default port, written by hand and tested |
 | `docs/adr/`            | decisions                                    |
 | `GLOSSARY.md`          | the terms of partition, published on the site |
-| `docs/web-app/`        | mock-up of the web app, with pictures        |
 | `docs/STYLEGUIDE.md`   | how the web app looks; extends the guide of Helix |
 | `docs/research-log/`   | findings of the second study, one file each |
 | `docs/research-log.md` | the findings before that folder, closed      |
