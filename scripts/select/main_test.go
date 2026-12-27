@@ -297,7 +297,7 @@ func TestWithoutABaseOrRulesEverythingRuns(t *testing.T) {
 		"a field not known":      {unknown, "HEAD"},
 	} {
 		var stdout, stderr bytes.Buffer
-		run(dir, c.rules, c.base, false, &stdout, &stderr)
+		run(dir, c.rules, c.base, full, &stdout, &stderr)
 		if stdout.String() != "all=1\n" || !strings.Contains(stderr.String(), "everything runs: ") {
 			t.Errorf("%s: %q, %q", name, stdout.String(), stderr.String())
 		}
@@ -306,7 +306,7 @@ func TestWithoutABaseOrRulesEverythingRuns(t *testing.T) {
 	sites := filepath.Join(t.TempDir(), "site.json")
 	write(t, filepath.Dir(sites), map[string]string{"site.json": `{"rules": [{"paths": ["docs/"], "site": true, "why": "published"}]}`})
 	write(t, dir, map[string]string{"docs/x.md": ""})
-	run(dir, sites, "HEAD", false, &stdout, &stderr)
+	run(dir, sites, "HEAD", full, &stdout, &stderr)
 	if stdout.String() != "all=0\nweb=none\nsite=1\n" || !strings.Contains(stderr.String(), "runs tests and build of site/: docs/x.md changed: published") {
 		t.Errorf("a document: %q, %q", stdout.String(), stderr.String())
 	}
@@ -316,7 +316,7 @@ func TestWithoutABaseOrRulesEverythingRuns(t *testing.T) {
 	stdout.Reset()
 	stderr.Reset()
 	write(t, dir, map[string]string{"a/a.go": "package a // changed\n"})
-	run(dir, good, "HEAD", false, &stdout, &stderr)
+	run(dir, good, "HEAD", full, &stdout, &stderr)
 	if stdout.String() != "all=0\nweb=none\nsite=0\npackage=./a\n" {
 		t.Errorf("a change: %q, %q", stdout.String(), stderr.String())
 	}
@@ -424,6 +424,15 @@ func TestEveryPathOfTheRulesIsThere(t *testing.T) {
 	for _, s := range r.Starts {
 		names = append(names, s.Package, s.Runs)
 	}
+	for _, a := range r.AfterMerge {
+		names = append(names, a.Package)
+		for _, n := range a.Needs {
+			patterns = append(patterns, n.Paths...)
+			if a.Why == "" || n.Why == "" {
+				t.Errorf("%s, %v has no reason", a.Package, n.Paths)
+			}
+		}
+	}
 	for _, p := range patterns {
 		if !slices.ContainsFunc(files, func(f string) bool { return match(p, f) }) {
 			t.Errorf("no file matches %s", p)
@@ -526,6 +535,8 @@ func TestVerify(t *testing.T) {
 				"go test -race -timeout 60m -run ^(TestZ)$ ./deploy full=")},
 		{name: "some tests only", args: []string{"--changed", "--local", "abc"}, plan: "all=0\nweb=none\nsite=0\nonly=./b=^(TestX)$\n",
 			want: append(checked(""), "go test -race -timeout 30m -run ^(TestX)$ ./b full=")},
+		{name: "a pull request", args: []string{"--changed", "--pull", "abc"}, plan: "all=0\nweb=none\nsite=0\npackage=./a\n",
+			want: append(checked(""), tested("a"))},
 		{name: "everything with --local", args: []string{"--changed", "--local"}, plan: "all=1\n", want: everything},
 	} {
 		dir, env := fake(t)
@@ -547,8 +558,10 @@ func TestVerify(t *testing.T) {
 				if last := c.args[len(c.args)-1]; !strings.HasPrefix(last, "--") && !strings.Contains(line, "--base "+last) {
 					t.Errorf("%s: the base is not passed: %s", c.name, line)
 				}
-				if strings.Contains(line, " --local ") != slices.Contains(c.args, "--local") {
-					t.Errorf("%s: --local is not passed as given: %s", c.name, line)
+				for _, narrower := range []string{"--local", "--pull"} {
+					if strings.Contains(line+" ", " "+narrower+" ") != slices.Contains(c.args, narrower) {
+						t.Errorf("%s: %s is not passed as given: %s", c.name, narrower, line)
+					}
 				}
 			} else if !strings.HasPrefix(line, "gofmt ") {
 				got = append(got, line)
@@ -639,7 +652,7 @@ func TestVerify(t *testing.T) {
 
 	dir, env = fake(t)
 	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
-	for _, args := range [][]string{{"--change"}, {"--local"}, {"--changed", "abc", "--local"}, {"--changed", "--loca"}} {
+	for _, args := range [][]string{{"--change"}, {"--local"}, {"--changed", "abc", "--local"}, {"--changed", "--loca"}, {"--changed", "--pull", "--local"}, {"--pull"}} {
 		cmd = exec.Command("bash", append([]string{filepath.Join(dir, "scripts/verify.sh")}, args...)...)
 		cmd.Env = env
 		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "usage:") {
