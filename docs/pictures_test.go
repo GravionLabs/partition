@@ -45,9 +45,7 @@ func committedPictures(tracked, taken []string) []string {
 	var out []string
 	for _, file := range tracked {
 		name := file[strings.LastIndex(file, "/")+1:]
-		// docs/web-app/ holds the mock-up of the app, drawn pictures that have
-		// some of the names.
-		if strings.HasPrefix(file, "docs/images/") || !strings.HasPrefix(file, "docs/web-app/") && slices.Contains(taken, name) {
+		if strings.HasPrefix(file, "docs/images/") || slices.Contains(taken, name) {
 			out = append(out, file)
 		}
 	}
@@ -64,7 +62,7 @@ func TestNoPictureOfTheWebAppIsCommitted(t *testing.T) {
 	if got := committedPictures(strings.Split(string(out), "\x00"), taken); len(got) != 0 {
 		t.Errorf("committed pictures, which a release takes: %v", got)
 	}
-	added := []string{"docs/images/any.png", "site/public/board-light.png", "docs/web-app/board-light.png"}
+	added := []string{"docs/images/any.png", "site/public/board-light.png", "site/public/favicon.svg"}
 	if got := committedPictures(added, taken); !slices.Equal(got, added[:2]) {
 		t.Errorf("of %v found %v", added, got)
 	}
