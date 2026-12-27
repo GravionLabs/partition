@@ -20,6 +20,9 @@ partition item show <owner/repo#n>
 | a session failed or was cancelled repeatedly | find the cause on the worker (its terminal, its account, the worktree) before giving back |
 | checks timed out, or the base is red | repair the checks or the base first |
 | workflow files | a person merges the pull request on GitHub; nothing to give back |
+| changes protected paths | a person reads the change and merges the pull request; giving back leads to the same handover. A path that `Touches:` should have named: change the issue and mark it as ready anew |
+| the cost limit of the issue is reached | read what the sessions found; the limit of an item cannot be raised, so the rest goes into a new issue with its own `Cost limit:` line |
+| a repair session looked at it and a person has to decide | read its diagnosis at the end of the reason, do what it asks, then give back, merge or close |
 | closed, accept label, skip label or changed text | the issue was taken back: accept it again, do not give it back |
 | `taken over by` | the person who took it says when it goes back |
 | a person decides on the merge, review is off | a person reviews and merges; nothing to give back |

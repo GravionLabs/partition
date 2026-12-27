@@ -533,6 +533,9 @@ func planRelease(run *refineRun, log refineShown, entries []refineEntry, c relea
 			reason = "it is released already"
 		case e.result == nil:
 			reason = "it has no version, since its task gave no result"
+		// It may be open again, with a text nobody checked.
+		case e.result.Verdict == protocol.RefinementClosed:
+			reason = "it was closed when its task read it, so it was not refined"
 		case shown == 0:
 			reason = "no version of it was shown when the comment was written"
 		case log.versions[n].Version > shown:

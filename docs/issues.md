@@ -60,9 +60,9 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 | `Caused by:` | `Caused by: #<n>`, one issue a line | `Caused by: #41` | in a bug issue: the delivered issue that brought the fault in, counted by the [report](github-app.md#bug-issues) |
 | `Cost limit:` | `Cost limit: <amount> USD`, an amount above zero; lines that name different amounts do not parse | `Cost limit: 5 USD` | in a research or review issue: once the known cost of its sessions reaches it, [no further session starts](flow.md#the-report-flow) |
 | `Tier:` | `Tier: fast`, `standard` or `strong`; a remark may follow | `Tier: fast` | the [tier](../GLOSSARY.md#tier) of the sessions that write the code, until the strong tier [takes over](flow.md#the-tier-of-an-issue). Without the line, with another value and with lines that name different ones it is `standard`. A tier [set for the role](configuration.md#limits-of-a-flow) wins |
-| `Tests:` | `Tests:`, then paths or a sentence; only what stands in backticks counts here | ``Tests: `internal/export/` `` | the tests of the change, for the session. It decides nothing: `partition issue ready` [hints](#why-the-tests-belong-into-touches) at its paths that `Touches:` does not cover |
+| `Tests:` | `Tests:`, then paths or a sentence; only what stands in backticks counts here | ``Tests: `internal/export/` `` | the tests of the change, for the session. It decides nothing: `partition issue ready` [warns](github-app.md#the-ready-mark) when it is missing and [hints](#why-the-tests-belong-into-touches) at its paths that `Touches:` does not cover |
 | `Level:` | `Level: low`, `medium` or `high`; a remark may follow | `Level: medium` | the risk of the change. It decides nothing: `partition issue ready` [warns](github-app.md#the-ready-mark) when it is missing |
-| `Size:` | `Size: S`, `M` or `L`; a remark may follow | `Size: S` | how large the change is. It decides nothing: `partition issue ready` warns when it is missing |
+| `Size:` | `Size: S`, `M` or `L`; a remark may follow | `Size: S` | how large the change is. Voluntary; it decides nothing, but a [breakdown](flow.md#breaking-a-feature-down) refuses a proposal with `L` |
 | Acceptance criteria | a heading `Acceptance criteria` with a list below it | `## Acceptance criteria` | each entry is one criterion that the [test of a release candidate](flow.md#the-test-of-a-candidate) tries; without the heading the issue is one criterion. `partition issue ready` warns when there is no list, or no `Touches:` line with a path |
 | Title | `[Feature]`, `[PBI]` or `[Bug]` at its start | `[PBI] fix: the export drops a row` | the kind of an issue for a `Requires:` line, as the labels `feature`, `pbi` and `bug` |
 | Closing keyword | in the body of a pull request: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, then `#<n>`, with or without a colon | `Closes #7` | the pull request [delivers](github-app.md#events) the item `#<n>`; the first one counts, also in a code fence; none counts from the branch `agent/task-<n>` of a [task](flow.md#tasks) |
@@ -130,6 +130,7 @@ The export of a table holds one row less than the table.
 1. The export holds every row.
 2. The export of an empty table holds the header only.
 
+Tests: `internal/export/`
 Touches: `internal/export/`, docs/export.md
 Requires: acme/tables@M2 released
 Caused by: #41
