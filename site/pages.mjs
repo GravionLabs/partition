@@ -10,6 +10,7 @@ const repository = 'https://github.com/GravionLabs/partition';
 export const pages = {
   architecture: 'How partition is designed: why, the parts, events and reactions, jobs, leases, the default flow and its seams.',
   glossary: 'The words of partition: what each term means, the names it has and the words to avoid.',
+  'quick-start': 'A checklist from nothing to the first merged issue, with an optional part for the web app.',
   running: 'From nothing to a running instance: install, database, certificate, user, configuration, start, stop and remove.',
   handover: 'What a person does with an item that is handed to them.',
   updating: 'Back up the database, update the dispatcher and the workers, go back and move a worker.',
@@ -49,7 +50,7 @@ export const pages = {
  */
 export const groups = [
   { label: 'Concepts', items: ['software-factory', 'overview', 'architecture', 'flow', 'security', 'glossary'] },
-  { label: 'Start', items: ['running', 'github-app', 'web-setup'] },
+  { label: 'Start', items: ['quick-start', 'running', 'github-app', 'web-setup'] },
   {
     label: 'Operation',
     items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'report', 'updating', 'services', 'container', 'logs', 'worker'],

@@ -56,6 +56,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/store.md`        | the store and its guarantees                 |
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |
+| `docs/quick-start.md`  | checklist from nothing to the first merged issue, the way to run partition; a test reads its commands |
 | `docs/running.md`      | from nothing to a running instance, stop and remove, links to the pages below |
 | `docs/updating.md`     | backup, update, the way back, moving a worker |
 | `docs/items.md`        | a person and an item: ready mark, findings, take over, give back, take a merge back |
