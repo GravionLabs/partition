@@ -340,7 +340,7 @@ A `partition.quota` only measures: the dispatcher stores it like every event of 
 
 ## result
 
-Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has the shape named by `result_schema` of the job; it is required when the outcome is `succeeded` and may be left out otherwise. `summary` has at most three sentences; a sentence ends at `.`, `!` or `?` followed by white space or the end of the text.
+Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has the shape named by `result_schema` of the job; it is required when the outcome is `succeeded` and may be left out otherwise. `summary` has at most three sentences; a sentence ends at `.`, `!` or `?` followed by white space or the end of the text. A worker sends the first three sentences of a longer one, and a fixed sentence instead of one that is still refused.
 
 `usage` is optional and says what the session used. A worker that does not send it is accepted, and a value it does not know is left out, never estimated. It holds no content of the session.
 
@@ -396,7 +396,8 @@ A session that was stopped has no final figures. It then reports the duration, t
   "result": {
     "verdict": "changes",
     "commit": "bcaf42d19b8a11dc86e3bee085f1db4e51448d2d",
-    "findings": [{ "text": "The token is logged.", "path": "internal/worker/run.go", "line": 40, "kind": "security" }]
+    "findings": [{ "text": "The token is logged.", "path": "internal/worker/run.go", "line": 40, "kind": "security" }],
+    "notes": [{ "text": "The helper could have a shorter name.", "path": "internal/worker/run.go" }]
   },
   "summary": "One finding."
 }
@@ -497,7 +498,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | Shape | Fields |
 | :-- | :-- |
 | `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) and [`conflict_files`](#files-that-conflicted) |
-| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence`, [`faults`](#faults-of-a-repair-session), [`repair_issue` and `red_cause`](#the-repair-of-a-red-base) |
+| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional [`evidence`](#evidence), [`notes`](#notes-of-a-review), [`items` and `main_path`](#what-an-acceptance-tried), [`faults`](#faults-of-a-repair-session), [`repair_issue` and `red_cause`](#the-repair-of-a-red-base) |
 | `commits` | `branch`, `head_commit`, optional [`conflict_files`](#files-that-conflicted) |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
@@ -567,6 +568,16 @@ The field is additive, and the protocol version stays 1: a dispatcher and a work
 | `pictures` | the pictures the review looked at, as links or paths on `partition/pictures`; asked for when the policy needs [pictures](flow.md#pictures-of-a-change) |
 
 The field is additive: a result without it stays valid, and the protocol version stays 1. The shape is in `$defs/evidence` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: a dispatcher takes a result whose evidence has another shape and stores it as it is, and a worker sends it unchanged. A worker drops a refused result, so a check here would lose the verdict; what the evidence is worth is for the flow to say.
+
+### Notes of a review
+
+`notes` is a list of what a review saw that does not block. Each entry has a `text` and, when it is about a file, its `path`. Notes never change the verdict, count as no findings and are no input of a fix session.
+
+The field is additive: a result without it stays valid, and the protocol version stays 1. A worker of an earlier version passes it on unchanged. The shape is in `$defs/notes` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and, like that of the evidence, is **not enforced**; whoever reads the notes leaves out an entry without a text.
+
+### What an acceptance tried
+
+An [`acceptance`](tasks.md#try-out-the-merged-result) task reports each point it tried beside its verdict. `items` has the shape it has in `candidate_report`: per item its `criteria`, each with `criterion` (counted from 1 in the issue), `result` (`works`, `fails` for does not work or `untried` for could not be tried) and `done`. `main_path` has `result` and `done` for the main path of the product. Both fields are additive and **not enforced**, as the notes are.
 
 ### The repair of a red base
 
@@ -736,7 +747,8 @@ The findings of an item: the reviews, the oldest first. `path`, `line` and [`kin
     "job": "job-16", "time": "2026-12-19T09:55:00Z", "verdict": "changes",
     "commit": "0123456789abcdef0123456789abcdef01234567",
     "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27, "kind": "wrong-behavior" }],
-    "evidence": [{ "criterion": "1 the total counts the discount", "met": false, "test": "TestDiscount", "path": "basket.go", "symbol": "Total", "note": "Fails." }]
+    "evidence": [{ "criterion": "1 the total counts the discount", "met": false, "test": "TestDiscount", "path": "basket.go", "symbol": "Total", "note": "Fails." }],
+    "notes": [{ "text": "The name of the helper could be shorter.", "path": "basket.go" }]
   }]
 }
 ```

@@ -34,7 +34,10 @@ var shapes = map[string]string{
 		`(only when the task asks for evidence), ` +
 		`"repair_issue": "#<number>" (only when the task asks for it), ` +
 		`"faults": [{"title": "...", "check": "...", "run": "...", "error": "...", "issue": <number, optional>}] (only when the task asks for it), ` +
-		`"red_cause": "merge", "flaky" or "runner" (only when the task asks for it)}`,
+		`"red_cause": "merge", "flaky" or "runner" (only when the task asks for it), ` +
+		`"notes": [{"text": "...", "path": "optional"}] (optional: what a review saw that does not block), ` +
+		`"items": [{"item": <number of the item>, "criteria": [{"criterion": <number>, "result": "works", "fails" or "untried", "done": "what was done"}]}] and ` +
+		`"main_path": {"result": "works", "fails" or "untried", "done": "what was done"} (both only when the task asks for them)}`,
 	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>"}`,
 	protocol.ResultReport: `{"entries": [{"kind": "fault" or "improvement", "subject": "at most 200 characters", ` +
 		`"events": [<positions of events, at least one>], "figure": "at most 100 characters", "direction": "up" or "down", ` +

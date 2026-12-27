@@ -33,9 +33,65 @@
     },
     "evidence": {
       "description": "What a review shows for each acceptance criterion, in the shape of $defs/evidence. That shape is not enforced: a worker drops a result that is refused, so a result is never refused for its evidence. The flow takes evidence of another shape as missing."
+    },
+    "notes": {
+      "description": "What a review saw that does not block, in the shape of $defs/notes. It never changes the verdict. The shape is not enforced, so a result is never refused for its notes; a reader leaves out a note it cannot read."
+    },
+    "items": {
+      "description": "What an acceptance found for each acceptance criterion it tried, in the shape of $defs/items, which is that of a candidate report. The shape is not enforced, so a result is never refused for it."
+    },
+    "main_path": {
+      "description": "What an acceptance found on the main path of the product, in the shape of $defs/main_path. The shape is not enforced, so a result is never refused for it."
     }
   },
   "$defs": {
+    "number": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": ["item", "criteria"],
+        "additionalProperties": false,
+        "properties": {
+          "item": { "$ref": "#/$defs/number" },
+          "criteria": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": ["criterion", "result", "done"],
+              "additionalProperties": false,
+              "properties": {
+                "criterion": { "$ref": "#/$defs/number" },
+                "result": { "enum": ["works", "fails", "untried"] },
+                "done": { "type": "string", "minLength": 1, "maxLength": 2000 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "main_path": {
+      "type": "object",
+      "required": ["result", "done"],
+      "additionalProperties": false,
+      "properties": {
+        "result": { "enum": ["works", "fails", "untried"] },
+        "done": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      }
+    },
     "kind": {
       "description": "The kinds of a finding; a review takes the first that fits.",
       "enum": [

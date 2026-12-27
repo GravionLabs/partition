@@ -459,6 +459,19 @@ type VerdictResult struct {
 	// Faults are what a repair session reports. No result is refused for them
 	// either.
 	Faults []RepairFault `json:"faults,omitempty"`
+	// Notes are what a review saw that does not block.
+	Notes Notes `json:"notes,omitempty"`
+	// Items and MainPath are what an acceptance tried, in the shape of a
+	// candidate report. No result is refused for them, so they may have
+	// another shape on the wire.
+	Items    json.RawMessage `json:"items,omitempty"`
+	MainPath json.RawMessage `json:"main_path,omitempty"`
+}
+
+// TriedPath is what an acceptance found on the main path of the product.
+type TriedPath struct {
+	Result string `json:"result"`
+	Done   string `json:"done"`
 }
 
 // Evidence says whether a criterion is met, and by which test or place.

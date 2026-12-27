@@ -249,6 +249,10 @@ The default prompt of `review` ([`review.md`](../internal/flow/prompts/review.md
 
 So a fault that only a wider run shows is found by the checks or not at all: what the checks of a repository do not run, no review makes up for. In the two cases of [the rule on the gate](#the-default-flow) the review runs it once. A policy with a review prompt of its own has to say these things itself; the evidence asks for the tests only. No flow version changes with this. To go back, name a file with the former text as the `prompt` of the role ([configuration.md](configuration.md#example)).
 
+### Notes of a review
+
+The prompt of `review` sends everything that does not block into the list [`notes`](protocol.md#notes-of-a-review) of the result, and asks for a `summary` of at most three sentences that says what came out. No decision of a flow depends on the notes: a verdict with them is followed as one without. The session that fixes is told the findings only, and so is the [review after a fix](#the-review-after-a-fix). A person reads the notes on the [page of the item](web-app.md#the-page-of-an-item). No flow version changes with this; a policy with a review prompt of its own has to ask for the notes itself.
+
 ### Design of a change
 
 The skill `code-review` holds the rules on the design of a change; the prompt of `review` repeats none of them. What the flow adds to every review says what the [kind](#kind-of-a-finding) `design` is. Design blocks, so that the verdict is `changes`, in two cases only:
@@ -256,7 +260,7 @@ The skill `code-review` holds the rules on the design of a change; the prompt of
 - A limit or boundary that the repository states is broken.
 - The change adds a second responsibility to a file, type or function.
 
-Everything else on design goes into the note of the review, the `summary` of its result, and does not block. So a matter of taste starts no round of fixes. The [review after a fix](#the-review-after-a-fix) that a policy narrows is told the commit it follows and raises no new finding of this kind on what did not change since. A full later review is not told its round by the flow.
+Everything else on design goes into the [notes of the review](#notes-of-a-review) and does not block. So a matter of taste starts no round of fixes. The [review after a fix](#the-review-after-a-fix) that a policy narrows is told the commit it follows and raises no new finding of this kind on what did not change since. A full later review is not told its round by the flow.
 
 The sessions before and after have their part: the [check before the end](#check-before-the-end) sends the implementing session to the design rules of the skill `implementation`, and the prompts of [`plan`](#planning-an-issue) and [`refine`](#refining-an-issue) ask for a line `Design:` in the text of an issue that adds more than a few lines. A policy with a review prompt of its own, and a stored prompt, stay as they are. No flow version changes with this.
 
@@ -540,7 +544,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`onboard`](#onboarding-a-repository) | reads the repository and the lines of the repository check it lacks, and writes a gate script and an `AGENTS.md`; only a person starts it | the branch of the session and one pull request, which no flow reviews or merges |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
 
-An `acceptance` task runs only when a person [starts it](tasks.md#try-out-the-merged-result). It changes no code and pushes nothing, and what it started is stopped with it.
+An `acceptance` task runs only when a person [starts it](tasks.md#try-out-the-merged-result). It changes no code and pushes nothing, and what it started is stopped with it. Its result is a verdict with [one entry per point it tried](protocol.md#what-an-acceptance-tried).
 
 <!-- flow-diagram: tasks -->
 ```mermaid

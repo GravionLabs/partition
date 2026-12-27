@@ -168,16 +168,39 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 			}
 		}
 	case item.FlowName != flow.KindObserve && len(result) > 0:
-		var verdict protocol.VerdictResult
-		if json.Unmarshal(result, &verdict) == nil && verdict.Verdict != "" {
-			fmt.Fprintf(&b, "Verdict: %s\n", oneLine(verdict.Verdict))
-			for _, f := range verdict.Findings {
-				b.WriteString(findingLine(f))
-			}
-		}
+		showVerdict(&b, result)
 	}
 	_, err = io.WriteString(w, b.String())
 	return err
+}
+
+// showVerdict writes a verdict with its findings and, of an acceptance, what it
+// says of each point it tried.
+func showVerdict(b *strings.Builder, result json.RawMessage) {
+	var verdict protocol.VerdictResult
+	if json.Unmarshal(result, &verdict) != nil || verdict.Verdict == "" {
+		return
+	}
+	fmt.Fprintf(b, "Verdict: %s\n", oneLine(verdict.Verdict))
+	for _, f := range verdict.Findings {
+		b.WriteString(findingLine(f))
+	}
+	tried := func(point, result, done string) {
+		fmt.Fprintf(b, "%s: %s: %s\n", point, oneLine(result), strings.Join(strings.Fields(clean(done)), " "))
+	}
+	// Points of another shape are left out: no result is refused for them.
+	var items []protocol.CandidateItem
+	if json.Unmarshal(verdict.Items, &items) == nil {
+		for _, item := range items {
+			for _, c := range item.Criteria {
+				tried(fmt.Sprintf("#%d, criterion %d", item.Item, c.Criterion), c.Result, c.Done)
+			}
+		}
+	}
+	var path protocol.TriedPath
+	if json.Unmarshal(verdict.MainPath, &path) == nil && path.Result != "" {
+		tried("Main path", path.Result, path.Done)
+	}
 }
 
 // showBreakdownIssues says what became of the issues of a breakdown.
