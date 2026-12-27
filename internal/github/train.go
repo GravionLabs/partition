@@ -89,7 +89,8 @@ func (c *Client) BuildTrain(ctx context.Context, repo, branch, base string, head
 			conflicts = append(conflicts, i)
 			continue
 		case err != nil:
-			return "", nil, err
+			// A later build has another number, so nothing would replace it.
+			return "", nil, errors.Join(err, c.deleteRef(ctx, repo, build))
 		}
 		// 204, no content: the head is merged already.
 		if len(a.body) == 0 {

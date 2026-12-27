@@ -1,6 +1,7 @@
 package dispatcher
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/train"
 )
 
 func trainOptions(size int) ReactorOptions {
@@ -317,6 +319,45 @@ func TestATrainGoesOnAfterARestartInEveryState(t *testing.T) {
 	}
 	e.wantMerged(12)
 	e.wantNoBranches()
+}
+
+// A build and a merge that fail keep the train in that phase over a restart.
+func TestATrainGoesOnAfterARestartWhileItBuildsAndWhileItMerges(t *testing.T) {
+	e := newTrainEnv(t, 3)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.host.FailBuilds(errors.New("host down"))
+	e.clock.Advance(11 * time.Minute)
+	e.reactOnceMore()
+	e.wantPhase(train.PhaseBuilding)
+	e.trainRestart(3)
+	e.host.FailBuilds(nil)
+	e.host.FailMerges(errors.New("host down"), false)
+	e.reactOnceMore()
+	e.wantPhase(train.PhaseMerging)
+	e.trainRestart(3)
+	e.host.FailMerges(nil, false)
+	e.settle()
+	for _, number := range []int{7, 8} {
+		if step := e.itemState(number).Step; step != flow.StepMerged {
+			t.Errorf("item %d in %s", number, step)
+		}
+	}
+	e.wantNoBranches()
+}
+
+// reactOnceMore is one pass whose failures, those of the host, are expected.
+func (e *reactEnv) reactOnceMore() {
+	e.t.Helper()
+	_ = e.reactor.ProcessAll(e.ctx)
+}
+
+func (e *reactEnv) wantPhase(want string) {
+	e.t.Helper()
+	trains, err := e.reactor.loadTrains(e.ctx)
+	if err != nil || len(trains) != 1 || trains[0].State.Train == nil || trains[0].State.Train.Phase != want {
+		e.t.Fatalf("trains %d, %v; want one in %s", len(trains), err, want)
+	}
 }
 
 func TestWithoutCIForTrainsNothingIsMerged(t *testing.T) {

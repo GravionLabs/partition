@@ -103,6 +103,19 @@ func (r *Reactor) apply(d *trainData, ev train.Event) {
 	state, decisions := train.Decide(d.State, ev)
 	d.State, d.Time = state, ev.Time
 	d.Queue = append(d.Queue, decisions...)
+	// What only says what became of something goes first: an outcome left
+	// behind a running check could meet a newer request of the same head.
+	slices.SortStableFunc(d.Queue, func(a, b train.Decision) int { return waits(a) - waits(b) })
+}
+
+// waits is 1 for a decision that asks the host for something and may take a
+// while, else 0.
+func waits(d train.Decision) int {
+	switch d.Kind {
+	case train.DecisionBuild, train.DecisionCheck, train.DecisionMerge:
+		return 1
+	}
+	return 0
 }
 
 func (d *trainData) record(typ string, p events.Train) {
@@ -394,7 +407,11 @@ func (r *Reactor) carryOut(ctx context.Context, d *trainData, q train.Decision) 
 		switch {
 		case checks.Green:
 			d.Tested, d.Flaky = q.Commit, q.Attempt > 1
-			d.record(events.TrainPassed, events.Train{Train: q.Train, Commit: q.Commit, Pulls: pullsOf(d), Flaky: d.Flaky})
+			passed := events.Train{Train: q.Train, Commit: q.Commit, Pulls: pullsOf(d), Flaky: d.Flaky}
+			if d.Flaky {
+				passed.Checks = slices.Clone(d.State.Train.Failed)
+			}
+			d.record(events.TrainPassed, passed)
 		case q.Attempt > 1:
 			d.record(events.TrainFailed, events.Train{Train: q.Train, Commit: q.Commit, Pulls: pullsOf(d), Checks: checks.Failed})
 		}

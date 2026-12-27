@@ -30,6 +30,7 @@ type trains struct {
 	moveOnGreen string
 	extra       bool
 	runs        map[string]events.TrainChecks
+	buildFails  error
 }
 
 const trainBase = "main"
@@ -71,6 +72,9 @@ func (h *CodeHost) TrainRunning(running bool) { h.set(func(t *trains) { t.runnin
 func (h *CodeHost) TrainConflict(head string) {
 	h.set(func(t *trains) { t.conflict = append(t.conflict, head) })
 }
+
+// FailBuilds lets every build fail with err, or none with nil.
+func (h *CodeHost) FailBuilds(err error) { h.set(func(t *trains) { t.buildFails = err }) }
 
 // MoveBaseAsChecksPass moves the base once, right when checks pass.
 func (h *CodeHost) MoveBaseAsChecksPass(repo string) {
@@ -135,7 +139,11 @@ func (h *CodeHost) BranchHead(_ context.Context, repo, branch string) (string, e
 func (h *CodeHost) BuildTrain(_ context.Context, _, branch, base string, heads []string) (string, []int, error) {
 	var commit string
 	var conflicts []int
+	var failed error
 	h.set(func(t *trains) {
+		if failed = t.buildFails; failed != nil {
+			return
+		}
 		t.builds = append(t.builds, slices.Clone(heads))
 		tree := slices.Clone(t.trees[base])
 		for i, head := range heads {
@@ -151,7 +159,7 @@ func (h *CodeHost) BuildTrain(_ context.Context, _, branch, base string, heads [
 			delete(t.runs, commit)
 		}
 	})
-	return commit, conflicts, nil
+	return commit, conflicts, failed
 }
 
 // TrainChecks fails a tree as TrainRed and TrainFlaky say. The answer of a run
