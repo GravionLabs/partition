@@ -18,6 +18,8 @@ var subjects = map[string][]string{
 	"logs.md":      {"logs-seq-on-server", "send-the-log-lines"},
 	"releases.md":  {"releases", "withdraw-a-release", "a-release-candidate", "try-a-candidate"},
 	"gate.md":      {"the-gate", "heavy-tests-take-turns"},
+	"web-app.md":   {"the-control-room", "the-board"},
+	"web-setup.md": {"certificates-for-browsers", "install-the-ca-on-a-device", "sign-in-keycloak-on-server", "web-listener", "open-the-app"},
 }
 
 func TestEachSubjectHasAPageOfItsOwn(t *testing.T) {
@@ -53,5 +55,26 @@ func TestEachSubjectHasAPageOfItsOwn(t *testing.T) {
 	}
 	if !strings.Contains(agents, "A feature documents itself on the page of its subject") {
 		t.Error("AGENTS.md does not say where a feature documents itself")
+	}
+}
+
+// The certificates and the sign-in have a page of their own, in the order of
+// the installation; web-app.md keeps the app.
+func TestTheSetupOfTheWebAppHasAPageOfItsOwn(t *testing.T) {
+	t.Parallel()
+	setup := anchorsOf(read(t, "web-setup.md"))
+	last := -1
+	for _, section := range []string{"certificates-for-browsers", "sign-in-keycloak-on-server", "web-listener", "open-the-app"} {
+		at := slices.Index(setup, section)
+		if at <= last {
+			t.Errorf("web-setup.md has no section %s after the one before", section)
+		}
+		last = at
+	}
+	app := anchorsOf(read(t, "web-app.md"))
+	for _, section := range setup {
+		if slices.Contains(app, section) {
+			t.Errorf("web-app.md has the section %s of web-setup.md too", section)
+		}
 	}
 }
