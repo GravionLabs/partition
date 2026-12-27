@@ -191,6 +191,69 @@ describe('the dashboard', () => {
     vi.useRealTimers();
   });
 
+  const status = () => page().querySelector('app-status-section')!;
+  const tag = () => clean(status().querySelector('[role="status"]')!);
+  const red = { repo: 'acme/shop', branch: 'main', commit: 'abcdef012', since: '2026-12-20T10:00:00Z' };
+
+  it('begins with the status, which follows the state without a reload', async () => {
+    await render();
+    const first = page().querySelector('hx-page-header')!.nextElementSibling!;
+    expect(first).toBe(status());
+    expect(tag()).toBe('Runs well');
+    expect(clean(status())).toContain('No target is set: only what waits now is judged.');
+    expect(clean(status().querySelector('.now')!)).toBe('0 sessions run, 0 jobs wait, 0 slots are free.');
+    expect(status().querySelector('ul')).toBeNull();
+    // Only the judgment is announced.
+    expect(page().querySelector('app-status-section [role="status"]')!.querySelector('li, .now')).toBeNull();
+
+    dispatcher.snapshot = state(11, {
+      items: [item(1)],
+      red_bases: [red],
+      read_at: '2026-12-22T10:00:15Z',
+    });
+    await settle(15_000);
+    expect(tag()).toBe('Disturbed');
+    const link = status().querySelector<HTMLAnchorElement>('li a')!;
+    expect(clean(link)).toBe('1 red base, for 2 days');
+    expect(link.href).toBe('https://github.com/acme/shop/commit/abcdef012');
+  });
+
+  it('leads from several rows of a kind to the control room, with the repository kept', async () => {
+    dispatcher.snapshot = state(10, {
+      items: [item(1, 'handover'), item(2, 'handover')],
+    });
+    await render('/dashboard?repo=acme/shop&days=30');
+    const link = status().querySelector<HTMLAnchorElement>('li a')!;
+    expect(clean(link)).toBe('2 handovers');
+    link.click();
+    // The code of the control room is loaded first.
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/?repo=acme%2Fshop'));
+  });
+
+  it('leads from a missed target to its card, also after a change of the period', async () => {
+    dispatcher.report = report({
+      targets: [{ figure: 'handover_rate', target: 0.2, value: 0.5, result: 'missed' }],
+    });
+    await render();
+    expect(tag()).toBe('Needs attention');
+    const link = status().querySelector<HTMLAnchorElement>('li a')!;
+    expect(clean(link)).toBe('Target missed: Handover rate is 50%; target: at most 20%');
+    link.click();
+    await settle(1);
+    expect(document.activeElement!.id).toBe('target-handover-rate');
+    expect(TestBed.inject(Router).url).toContain('#target-handover-rate');
+    await select('days', 'Last 30 days');
+    expect(tag()).toBe('Needs attention');
+  });
+
+  it('is unknown while the report cannot be read', async () => {
+    dispatcher.reportAnswers.push(new Error('down'));
+    await render();
+    expect(tag()).toBe('Unknown');
+    expect(clean(status())).toContain('The targets could not be read.');
+    expect(clean(status())).not.toContain('No target is set');
+  });
+
   it('is in the navigation', async () => {
     await render('/');
     const link = [...element.querySelectorAll<HTMLAnchorElement>('hx-nav-rail a')].find((a) =>

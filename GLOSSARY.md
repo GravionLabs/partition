@@ -424,6 +424,14 @@ Names: command line none; protocol none; labels none; web app none.
 
 _Avoid_: stage, step (of a flow)
 
+### Status
+
+The status is the judgment of the dashboard on the instance now: disturbed, needs attention, runs well or unknown ([how it is judged](docs/web-app.md#the-dashboard)).
+
+Names: command line none; protocol none, the web app works it out; labels none; web app "Status".
+
+_Avoid_: health (that of a worker), state (what the dispatcher sends)
+
 ### Step
 
 A step is the place an item has in its flow.
