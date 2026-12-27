@@ -66,6 +66,8 @@ Each uses the code of its command, changes nothing when refused, and its event n
 
 **Amendment of 2026-12-25** (Proposed, issue #576): the web app also hands an issue to partition, as ready or to the refinement. Rights, the mark and what stays at the command line are in [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md).
 
+**Note of 2026-12-27, proposed** (#548, [ADR 0024](0024-a-person-reaches-the-web-app-from-outside-over-a-mesh-network.md#what-changes-in-other-adrs)): web app and identity provider may be reached from outside over a mesh network, under the same name and address and with the same CA and certificates. This takes Tailscale up again, named under Alternatives, for a route and not for a public certificate, and the sign-in then requires a second factor.
+
 ## Consequences
 
 - One browser tab answers what `psql` answers today.

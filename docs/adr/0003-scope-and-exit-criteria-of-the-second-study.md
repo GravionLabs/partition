@@ -78,6 +78,8 @@ In both cases the owner accepts the go or stop ADR.
 
 **Out of scope.** Operation with more than one user, a web interface, access to the dispatcher from outside the home LAN (only the webhook ingress is treated in ADR 0004), a declarative workflow language (ADR 0002), changes to GravionLabs/skills. The caching proxy is parked (#51) and comes back only if the measurement asks for it.
 
+**Note of 2026-12-27, proposed** (#548, [ADR 0024](0024-a-person-reaches-the-web-app-from-outside-over-a-mesh-network.md#what-changes-in-other-adrs)): the dispatcher goes on listening in the home LAN only, but a signed-in person may reach its web listener, and the identity provider, from outside over a mesh network.
+
 ## Consequences
 
 - The dispatcher is built first; no proxy stands in front of GitHub.
