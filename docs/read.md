@@ -493,7 +493,7 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
 
 ```json
 {"on":false,"base":"main","user":"alice","accept_label":null,"skip_labels":null,
- "close_issues":false,"flaky_issues":false,"red_base_issues":false,"dependency_issues":false,"proposals":false,
+ "close_issues":false,"flaky_issues":false,"red_base_issues":false,"red_base_repairs":false,"dependency_issues":false,"proposals":false,
  "plan_issues":false,"plan_label":null,
  "rhythms":{"project-review":{"every_weeks":4,"at":"02:00","time_zone":"Europe/Berlin"}},
  "release":{"candidate_workflow":"","release_workflow":"release.yml","test":null,"test_needs":null}}

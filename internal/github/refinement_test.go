@@ -16,7 +16,7 @@ func TestACollectingIssueIsThatOfAnAppWithTheMarkAtTheStart(t *testing.T) {
 	f := newFake(t)
 	mark := events.RefinementMark(1, "abc")
 	issue := func(number int, body, user string) m {
-		return m{"number": number, "body": body, "user": m{"type": user}}
+		return byApp(m{"number": number, "body": body, "user": m{"type": user}})
 	}
 	f.set("/issues?state=all&since=2026-12-24T00%3A00%3A00Z&per_page=100", []m{
 		issue(1, mark+"\ntext", "User"),
@@ -53,7 +53,7 @@ func TestTheBodyAndTheCommentsOfACollectingIssueAreWritten(t *testing.T) {
 	second := events.RefinementCommentMark(1, "issue=3 version=1", 2, 2)
 	// The mark of a person counts for nothing.
 	f.set("/issues/30/comments?per_page=100", []m{
-		{"id": 1, "body": first + "\nx", "user": m{"type": "Bot", "login": "app"}},
+		byApp(m{"id": 1, "body": first + "\nx", "user": m{"type": "Bot", "login": "app"}}),
 		{"id": 2, "body": second + "\nx", "user": m{"type": "User", "login": "someone"}},
 	})
 	var sent []string

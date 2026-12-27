@@ -368,8 +368,9 @@ type BaseRepaired struct {
 	// Phase is the key of the base.red event that began the red phase.
 	Phase string `json:"phase"`
 	// Via says who knows it: the answer of a session of the role flow.KindRedBase
-	// or flow.RoleRepair, or a person (store.RepairByPerson). By is the person or
-	// the item of the session.
+	// or flow.RoleRepair, a person (store.RepairByPerson) or the release of the
+	// dispatcher (ReleaseKindRedRepair). By is the person, the item of the
+	// session or partition.
 	Via string `json:"via"`
 	By  string `json:"by"`
 }

@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"strconv"
-	"strings"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
@@ -50,7 +49,7 @@ func refusedMark(bodySHA256, reason string) string {
 	return "<!-- partition: refused " + hex.EncodeToString(sum[:8]) + " -->"
 }
 
-// sayRefused comments on an issue why it is not accepted, unless an app did for
+// sayRefused comments on an issue why it is not accepted, unless the app did for
 // this text and reason.
 func (c *Client) sayRefused(ctx context.Context, repo string, number int, bodySHA256, reason string) error {
 	mark := refusedMark(bodySHA256, reason)
@@ -58,11 +57,9 @@ func (c *Client) sayRefused(ctx context.Context, repo string, number int, bodySH
 	if err != nil {
 		return err
 	}
-	for _, co := range comments {
-		// Anyone can write the mark; only that of an app counts.
-		if strings.HasPrefix(co.Body, mark) && co.User != nil && co.User.Type == "Bot" {
-			return nil
-		}
+	// Anyone can write the mark; only that of the app counts.
+	if said, err := c.ownComment(ctx, comments, mark); err != nil || said {
+		return err
 	}
 	return c.post(ctx, repo, "/issues/{n}/comments", "/issues/"+strconv.Itoa(number)+"/comments", map[string]any{
 		"body": mark + "\nThe partition dispatcher does not accept this issue: " + reason + ".",

@@ -76,6 +76,7 @@
      "TestReleaseArchiveHoldsTheVersionedBinary",
      "TestReleaseArchivesNeedTheWebApp"]},
     {"package": "internal/dispatcher", "run": [
+     "TestALineOfAFlowIsChosenWithThePointer",
      "TestAPersonReadsWhatTheyMaySee",
      "TestAStepOfTheDiagramHasATooltip",
      "TestAStreamOfAPersonEndsAndGoesOnWithoutALoss",
@@ -92,6 +93,7 @@
      "TestTheDiagramFillsTheItemPage",
      "TestTheFrameInABrowser",
      "TestTheGraphOfAFlowFillsThePage",
+     "TestTheHelpOfAFigureOpensByKeyboard",
      "TestTheItemsInABrowser",
      "TestTheOpenStreamsOfAPersonAreLimited",
      "TestWebHandlerServesTheEmbeddedFiles"]}

@@ -199,9 +199,9 @@ func (c *Client) CloseRelease(ctx context.Context, repo, branch, reason string) 
 		if err != nil {
 			return err
 		}
-		said := false
-		for _, co := range comments {
-			said = said || strings.HasPrefix(co.Body, releaseMark) && co.User != nil && co.User.Type == "Bot"
+		said, err := c.ownComment(ctx, comments, releaseMark)
+		if err != nil {
+			return err
 		}
 		if !said {
 			if _, err := c.writeRelease(ctx, http.MethodPost, repo, "/issues/{n}/comments", "/issues/"+n+"/comments",

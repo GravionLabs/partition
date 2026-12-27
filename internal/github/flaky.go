@@ -70,7 +70,14 @@ func (c *Client) ReportFlaky(ctx context.Context, repo, check string, cases []ev
 	}
 	named, last := open.Body, time.Time{}
 	for _, co := range comments {
-		if co.User == nil || co.User.Type != "Bot" || !strings.Contains(co.Body, mark) {
+		if !strings.Contains(co.Body, mark) {
+			continue
+		}
+		own, err := c.own(ctx, co.User, co.App)
+		if err != nil {
+			return none, err
+		}
+		if !own {
 			continue
 		}
 		named += co.Body
@@ -96,21 +103,25 @@ type markedIssue struct {
 	Body        string    `json:"body"`
 	State       string    `json:"state"`
 	PullRequest *struct{} `json:"pull_request"`
-	User        *struct {
-		Type string `json:"type"`
-	} `json:"user"`
+	User        *author   `json:"user"`
+	App         *viaApp   `json:"performed_via_github_app"`
 }
 
-// flakyIssue returns the oldest open issue of an app with the mark, or nil.
-// Anybody can write the mark into an issue of their own, so only that of a bot
-// counts. The label is not asked for: a person may change it.
+// flakyIssue returns the oldest open issue of the app with the mark, or nil.
+// Anybody can write the mark into an issue of their own, so only that of the
+// app counts. The label is not asked for: a person may change it.
 func (c *Client) flakyIssue(ctx context.Context, repo, mark string) (*markedIssue, error) {
 	issues, err := list[markedIssue](ctx, c, repo, "/issues", "/issues?state=open&sort=created&direction=asc&per_page=100")
 	if err != nil {
 		return nil, err
 	}
 	for _, i := range issues {
-		if i.PullRequest == nil && i.User != nil && i.User.Type == "Bot" && strings.Contains(i.Body, mark) {
+		if i.PullRequest != nil || !strings.Contains(i.Body, mark) {
+			continue
+		}
+		if own, err := c.own(ctx, i.User, i.App); err != nil {
+			return nil, err
+		} else if own {
 			return &i, nil
 		}
 	}

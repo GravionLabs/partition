@@ -81,9 +81,8 @@ func (c *Client) labelEvent(ctx context.Context, repo string, number int, names 
 		Event     string    `json:"event"`
 		Label     *label    `json:"label"`
 		CreatedAt time.Time `json:"created_at"`
-		Actor     *struct {
-			Type string `json:"type"`
-		} `json:"actor"`
+		Actor     *author   `json:"actor"`
+		App       *viaApp   `json:"performed_via_github_app"`
 	}
 	all, err := list[event](ctx, c, repo, "/issues/{n}/events", "/issues/"+strconv.Itoa(number)+"/events?per_page=100")
 	if err != nil {
@@ -120,8 +119,14 @@ func (c *Client) labelEvent(ctx context.Context, repo string, number int, names 
 			// partition takes the label off once it has planned: what comes
 			// after asks anew.
 			gone = ""
-			if len(on) == 0 && (e.Actor == nil || e.Actor.Type != "Bot") {
-				gone, goneAt = name, e.CreatedAt
+			if len(on) == 0 {
+				own, err := c.own(ctx, e.Actor, e.App)
+				if err != nil {
+					return 0, time.Time{}, err
+				}
+				if !own {
+					gone, goneAt = name, e.CreatedAt
+				}
 			}
 		}
 	}

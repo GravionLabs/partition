@@ -77,6 +77,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/endpoints.md`                    | reference of HTTP routes; a test compares it with the routes |
 | `docs/mcp-tools.md`                    | reference of MCP tools; a test compares it with the tools |
 | `docs/flow.md`         | flows and the reaction loop                  |
+| `docs/figures.md`      | what each figure of Today and the dashboard says; the web app links to it |
 | `docs/handover.md`     | what a person does with a handed-over item   |
 | `docs/issues.md`       | what partition reads from an issue; tests compare it with the code |
 | `docs/images/`         | pictures of `scripts/screenshots.sh`, ignored by git |

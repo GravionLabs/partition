@@ -93,6 +93,9 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case uri == "/app":
+		fmt.Fprint(w, `{"slug":"partition","html_url":"https://github.com/apps/partition"}`)
+		return
 	case strings.HasSuffix(uri, "/installation"):
 		fmt.Fprint(w, `{"id":5,"permissions":{"issues":"write","contents":"write","pull_requests":"write","checks":"read","members":"read"}}`)
 		return
@@ -175,6 +178,17 @@ func issueJSON(number int, state, body string, labels ...string) m {
 func markJSON(body, association, login string) m {
 	return m{"body": "<!-- ready: sha256=" + bodyHash(body) + " -->\nReady.", "author_association": association,
 		"user": m{"login": login}}
+}
+
+// byApp makes what is given the work of the app of the test client, when a bot
+// did it.
+func byApp(v m) m {
+	for _, key := range []string{"user", "actor"} {
+		if who, ok := v[key].(m); ok && who["type"] == "Bot" {
+			v["performed_via_github_app"] = m{"id": 1}
+		}
+	}
+	return v
 }
 
 func pullJSON(number int, state, head string) m {

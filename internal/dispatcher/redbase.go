@@ -47,7 +47,7 @@ func (r *Reactor) redBase(ctx context.Context, repo string) error {
 		// The key of the event names one red phase: only a change of the
 		// state of a base is written.
 		ref, started, err := StartTask(ctx, r.store, r.flows, TaskRequest{
-			Kind: flow.KindRedBase, Repo: repo, Cause: last.Key, Input: redBaseInput(red),
+			Kind: flow.KindRedBase, Repo: repo, Cause: last.Key, Input: r.redBaseTaskInput(set, repo, red),
 		})
 		if err != nil {
 			return err

@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 const noText: Record<string, string> = {
   '2 kept worktrees, 1.4 GB on disk': 'an example of a line the app puts together from the numbers',
   'A document the app names': 'the lead of a point of the help, not a text of the app',
+  'A figure': 'the lead of a point of the help, not a text of the app',
+  'About lead time': 'the name of a help button, which the app puts together from the name of the figure',
   Checks: 'the tag of a step, which the app writes from the name of the step',
   'Cmd K': 'keys of the keyboard',
   'Ctrl K': 'keys of the keyboard',

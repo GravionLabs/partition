@@ -13,14 +13,14 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { HxFlow, type HxFlowNode } from '@gravionlabs/helix-flow';
+import { HxFlow, type HxFlowConnection, type HxFlowNode } from '@gravionlabs/helix-flow';
 import { HxButton, HxPageHeader, HxSelect, HxSwitch } from '@gravionlabs/helix-ui';
 import { injectFlowsPolled } from '../data/flows';
 import { described } from './catalog';
 import { ChangedIn } from './changed-in';
-import { choiceKey, choiceQuery, readFlowChoice } from './choice';
+import { choiceKey, choiceQuery, readFlowChoice, type FlowChoice } from './choice';
 import { FlowPanel } from './flow-panel';
-import { graph } from './graph';
+import { graph, marked } from './graph';
 import { RouteList } from './route-list';
 
 /**
@@ -76,6 +76,17 @@ import { RouteList } from './route-list';
     hx-flow {
       display: block;
       height: 100%;
+    }
+    /* Helix 23.19 shows the focus of a line by a faint band alone, under 3 to 1. */
+    :host ::ng-deep .hx-flow-connection:focus-visible .f-connection-selection {
+      stroke: var(--h-primary-color);
+      stroke-opacity: 1;
+      stroke-width: 8;
+    }
+    @media (forced-colors: active) {
+      :host ::ng-deep .hx-flow-connection:focus-visible .f-connection-selection {
+        stroke: Highlight;
+      }
     }
     /* Its content gives the page no height: it scrolls by itself. */
     aside {
@@ -155,9 +166,12 @@ import { RouteList } from './route-list';
               <hx-flow
                 [label]="'Flow ' + entry.name + ', version ' + version.version"
                 [nodes]="drawn().nodes"
-                [connections]="drawn().connections"
+                [connections]="marks().connections"
+                [chosen]="marks().chosen"
                 [nodeSize]="size"
                 (nodeChosen)="chooseStep($event)"
+                (connectionChosen)="chooseLine($event)"
+                (nothingChosen)="chooseNothing()"
               />
             }
           </div>
@@ -229,12 +243,18 @@ export class FlowPage {
     const version = this.version();
     return version ? graph(version, this.all()) : { nodes: [], connections: [] };
   });
+  protected readonly marks = computed(() => {
+    const version = this.version();
+    return version
+      ? marked(version, this.drawn(), this.choice(), this.all())
+      : { connections: [], chosen: null };
+  });
   protected readonly routes = computed(() =>
     (this.flows.value()?.routes ?? []).filter((r) => r.flow === this.name()),
   );
 
   constructor() {
-    // hx-flow fits no new size: it is asked to when the panel opens or closes.
+    // hx-flow fits a new height, but no new width: it is asked to when the panel opens or closes.
     let shown: boolean | undefined;
     effect(() => {
       const open = this.open();
@@ -249,9 +269,24 @@ export class FlowPage {
 
   protected chooseStep(node: HxFlowNode): void {
     this.open.set(true);
+    this.show({ step: node.id });
+  }
+
+  protected chooseLine({ from, to }: HxFlowConnection): void {
+    this.open.set(true);
+    this.show({ from, to });
+  }
+
+  protected chooseNothing(): void {
+    if (this.choice()) {
+      this.show(null);
+    }
+  }
+
+  private show(choice: FlowChoice | null): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: choiceQuery({ step: node.id }),
+      queryParams: choiceQuery(choice),
       queryParamsHandling: 'merge',
     });
   }

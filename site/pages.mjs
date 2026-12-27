@@ -23,6 +23,7 @@ export const pages = {
   releases: 'Start, approve and withdraw a release of a repository, and try a candidate.',
   'web-setup': 'Set up the web app: the certificates for browsers, the sign-in with Keycloak and the web listener.',
   'web-app': 'The web app of the dispatcher: its pages and what a person does there.',
+  figures: 'Every figure of Today and of the dashboard: what it counts, which way is better and how to read it.',
   tasks: 'Start a task, a session that delivers no issue: observe, learn, refine, review and try out.',
   refinement: 'A guide to refinement and project reviews: what to switch on, what partition does, where it waits for you and how to release.',
   report: 'The figures of a period from the event log, by flow or model and compared with another period.',
@@ -53,7 +54,7 @@ export const groups = [
   { label: 'Start', items: ['quick-start', 'running', 'github-app', 'web-setup'] },
   {
     label: 'Operation',
-    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'report', 'updating', 'services', 'container', 'logs', 'worker'],
+    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'report', 'figures', 'updating', 'services', 'container', 'logs', 'worker'],
   },
   { label: 'Contributing', items: ['gate', 'protocol', 'read', 'store'] },
   { label: 'Reference', items: ['commands', 'configuration', 'environment', 'ports', 'issues', 'events', 'endpoints', 'mcp-tools'] },

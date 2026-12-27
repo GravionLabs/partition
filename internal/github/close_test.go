@@ -37,7 +37,7 @@ func closable(f *fake, fail int) *[]string {
 				Body string `json:"body"`
 			}
 			_ = json.Unmarshal(data, &c)
-			comments = append(comments, m{"body": c.Body})
+			comments = append(comments, byApp(m{"body": c.Body, "user": m{"type": "Bot"}}))
 			put(path+"/comments?per_page=100", comments)
 		case http.MethodPatch:
 			if fail > 0 {

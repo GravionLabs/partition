@@ -71,7 +71,7 @@ type ReactorOptions struct {
 	Route func(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
 	// Repositories gives the current repositories and their settings; with it
 	// Route, TaskPolicy, ReleasePolicy, CloseIssues, FlakyIssues,
-	// ProtectedPaths, RedBaseRepos, ProposalRepos and LearnRepos are not used. A decision, and
+	// ProtectedPaths, RedBaseRepos, RedRepairRepos, ProposalRepos and LearnRepos are not used. A decision, and
 	// each other piece of work of a pass, asks once.
 	Repositories func() ReactorRepositories
 	// TaskPolicy gives the policy of a task of a kind in a repository,
@@ -136,6 +136,11 @@ type ReactorOptions struct {
 	// RedBaseRepos are the repositories whose base, when it turns red, gets
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
+	// RedRepairRepos are those of RedBaseRepos whose repair the dispatcher
+	// releases itself; it needs Marks and RedRepairs.
+	RedRepairRepos []string
+	// RedRepairs writes the issues of those repairs.
+	RedRepairs RedRepairTracker
 	// ProposalRepos are the repositories for which the report of a watching
 	// session and the findings of published reports and of project reviews are
 	// written as issues, which Proposals does; nil writes none.
@@ -248,6 +253,8 @@ type Reactor struct {
 	secretRepos       []string
 	dependencyBase    func(repo string) string
 	redBaseRepos      []string
+	redRepairRepos    []string
+	redRepairs        RedRepairTracker
 	syncHost          SyncHost
 	onboardHost       OnboardHost
 	// syncRetries holds the calls of the sync of releases that failed, by the
@@ -315,8 +322,8 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, protectedPaths: opts.ProtectedPaths, requiredChecksOnly: opts.RequiredChecksOnly, deleteBranches: opts.DeleteBranches, closed: opts.Closed, retries: map[timedWrite]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
-		redBaseRepos: opts.RedBaseRepos,
-		syncHost:     opts.Sync, onboardHost: opts.Onboard, syncRetries: map[string]retry{},
+		redBaseRepos: opts.RedBaseRepos, redRepairRepos: opts.RedRepairRepos, redRepairs: opts.RedRepairs,
+		syncHost: opts.Sync, onboardHost: opts.Onboard, syncRetries: map[string]retry{},
 		dependencyRepos: opts.DependencyRepos, dependencyBase: opts.DependencyBase,
 		dependencies: opts.Dependencies, dependencyRetries: map[dependencyPull]retry{},
 		alertsMissing: map[string]bool{},
@@ -454,7 +461,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

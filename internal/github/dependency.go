@@ -202,7 +202,14 @@ func (c *Client) ReportDependency(ctx context.Context, repo string, r events.Dep
 	}
 	last := time.Time{}
 	for _, co := range comments {
-		if co.User == nil || co.User.Type != events.AuthorBot || !strings.HasPrefix(co.Body, dependencyMark(r.Pull)) {
+		if !strings.HasPrefix(co.Body, dependencyMark(r.Pull)) {
+			continue
+		}
+		own, err := c.own(ctx, co.User, co.App)
+		if err != nil {
+			return none, err
+		}
+		if !own {
 			continue
 		}
 		ended := strings.HasPrefix(co.Body, dependencyMark(r.Pull)+"end=")
@@ -276,7 +283,7 @@ func (c *Client) createDependencyIssue(ctx context.Context, repo string, p depen
 	return events.DependencyIssue{Number: created.Number}, nil
 }
 
-// dependencyIssue returns the oldest issue of an app, open or closed, whose
+// dependencyIssue returns the oldest issue of the app, open or closed, whose
 // first line marks it as that of the pull request, or nil. since bounds the
 // list: the issue is not older than the pull request.
 func (c *Client) dependencyIssue(ctx context.Context, repo string, pull int, since time.Time) (*markedIssue, error) {
@@ -286,8 +293,12 @@ func (c *Client) dependencyIssue(ctx context.Context, repo string, pull int, sin
 		return nil, err
 	}
 	for _, i := range issues {
-		if i.PullRequest == nil && i.User != nil && i.User.Type == events.AuthorBot &&
-			strings.HasPrefix(i.Body, dependencyMark(pull)) {
+		if i.PullRequest != nil || !strings.HasPrefix(i.Body, dependencyMark(pull)) {
+			continue
+		}
+		if own, err := c.own(ctx, i.User, i.App); err != nil {
+			return nil, err
+		} else if own {
 			return &i, nil
 		}
 	}

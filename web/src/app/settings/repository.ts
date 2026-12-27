@@ -26,6 +26,7 @@ export interface Repository {
   delete_branches?: boolean | null;
   flaky_issues: boolean;
   red_base_issues: boolean;
+  red_base_repairs?: boolean;
   /** Absent in a setting stored before the key, which is off. */
   dependency_issues?: boolean;
   /** Absent or null without issues of code scanning alerts; the dialog does not set it. */
@@ -75,6 +76,7 @@ export const switches = [
   { key: 'delete_branches', label: 'Delete the branch of a merged item' },
   { key: 'flaky_issues', label: 'Issues for flaky checks' },
   { key: 'red_base_issues', label: 'Bug issues for a red base' },
+  { key: 'red_base_repairs', label: 'Release the repair of a red base without a person' },
   {
     key: 'dependency_issues',
     label: 'Issues for red dependency updates and alerts',
@@ -126,6 +128,7 @@ export const newRepository = (base: string, user: string): Repository => ({
   close_issues: false,
   flaky_issues: false,
   red_base_issues: false,
+  red_base_repairs: false,
   dependency_issues: false,
   proposals: false,
   observe_patterns: false,
@@ -144,6 +147,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   delete_branches: r.delete_branches ?? true,
   flaky_issues: r.flaky_issues,
   red_base_issues: r.red_base_issues,
+  red_base_repairs: r.red_base_repairs ?? false,
   dependency_issues: r.dependency_issues ?? false,
   proposals: r.proposals,
   observe_patterns: r.observe_patterns ?? false,
@@ -187,6 +191,7 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     delete_branches: d.delete_branches,
     flaky_issues: d.flaky_issues,
     red_base_issues: d.red_base_issues,
+    red_base_repairs: d.red_base_repairs,
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
     observe_patterns: d.observe_patterns,

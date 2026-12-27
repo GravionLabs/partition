@@ -131,3 +131,38 @@ func (t *Tracker) ReopenProposal(number int) {
 	}
 	panic("fake: no proposal #" + strconv.Itoa(number))
 }
+
+// FindRedRepair returns the created issue whose body starts with mark.
+func (t *Tracker) FindRedRepair(_ context.Context, repo, mark string) (int, bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return 0, false, t.fail
+	}
+	for _, p := range t.proposals {
+		if p.Repo == repo && strings.HasPrefix(p.Body, mark+"\n") {
+			return p.Number, p.Open, nil
+		}
+	}
+	return 0, false, nil
+}
+
+// WithdrawRedRepair closes the created issue as not planned and keeps the
+// comment.
+func (t *Tracker) WithdrawRedRepair(_ context.Context, repo string, number int, comment string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	for i := range t.proposals {
+		if p := &t.proposals[i]; p.Repo == repo && p.Number == number && p.Open {
+			p.Open, p.StateReason = false, "not_planned"
+			if t.comments == nil {
+				t.comments = map[int][]string{}
+			}
+			t.comments[number] = append(t.comments[number], comment)
+		}
+	}
+	return nil
+}
