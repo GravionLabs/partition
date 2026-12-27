@@ -46,6 +46,8 @@ A person keeps the goals, the list of protected paths, the choice of the step, t
 | Installation | a person, one command per machine (#224) | the checks of the new version (#230 to #232); nothing installs itself |
 | Comparison | the dispatcher computes it with the report; a person judges and takes back | too few merged items say nothing; a worse figure switches self-release off |
 
+**Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): the dispatcher may release the repair of a red base before step 2, by a setting of its own per repository. Every other release by the dispatcher follows the steps below.
+
 ### The steps to the aim
 
 `partition.yaml` says per repository `self_release: off` (default), `faults` or `improvements`. Only a person raises it, by editing the file and restarting the dispatcher. The dispatcher may lower it to `off`, never raise it. The numbers below are recommendations.
@@ -77,6 +79,8 @@ It records the release with the SHA-256 of the text. The reader accepts a mark o
 **Note of 2026-12-24, proposed** (#507, [ADR 0013](0013-issues-are-refined-together.md#what-changes-in-other-adrs)): the list above holds for a release by the dispatcher itself. After a person released a refined version, the dispatcher sets the mark in every step, whatever `self_release` says, and the reader accepts it with the record of that release. The template of [Text from logs, findings and issues is data](#text-from-logs-findings-and-issues-is-data) holds for the issues of the watching session, not for a released version.
 
 **Note of 2026-12-25, proposed** (#576, [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md#what-changes-in-other-adrs)): the same holds after a person handed an issue over in the web app.
+
+**Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): for the repair of a red base the dispatcher sets the mark when the setting of the repository is on, whatever `self_release` says, with the record of the release as above.
 
 ### Protected paths
 
@@ -117,6 +121,8 @@ The rule of ADR 0003 stays beside it: an issue that changes what is merged witho
 - The log records each permission, and the item and the report name the protected paths that were merged by it.
 - **The risk:** with the permission only the review stands before a change of a limit or a rule of the merge. What runs on the machines changes only with an update a person starts.
 
+**Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): repairs of a red base are also released in a repository that names no protected paths; workflow files stay with a person.
+
 **Preconditions for sessions.** The path rule binds what the dispatcher does. Before step 2:
 
 - workers use a login that is not the owner's; a ruleset lets only the app and the owner update the base and `main`, and that login cannot change the ruleset,
@@ -126,6 +132,8 @@ The rule of ADR 0003 stays beside it: an issue that changes what is merged witho
 Until all three hold, `self_release` stays `off`.
 
 **Note of 2026-12-26** (#504): [ADR 0015](0015-sessions-run-under-an-account-of-their-own.md) decides how they are met: a user of the system for the worker and its sessions, and a token of a second GitHub App for each session instead of a login.
+
+**Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): the repair of a red base does not wait for these preconditions.
 
 ### Text from logs, findings and issues is data
 
@@ -182,6 +190,8 @@ Issues of red bases (#140), acceptance (#141) and candidates (ADR 0008) keep the
 | a release | marked as faulty, the version before is the latest again (#254), then a new release with the fix | a published release was downloaded and stays where it is; packages in registries and caches of a site remain |
 
 A change that brings a migration is never merged without a person, since the migrations are protected, but the dispatcher may have released its item. Its take-back is a revert of the code that keeps the migration, as migrations only go forward; the database is then corrected forward by a new migration, or restored from the backup. A secret that was exposed is replaced, not taken back. The event log is only appended to: a take-back is a new event.
+
+**Note of 2026-12-27, proposed** (#941, [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md#what-changes-in-other-adrs)): #252 takes back a merge that is proven to break the base, without a person and without a review, when its checks are green.
 
 ## Consequences
 
