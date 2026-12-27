@@ -18,6 +18,17 @@ All of them run the Go tests with the race detector (`go test -race`), which nee
 
 The packages whose tests start or stop containers, `deploy` and `scripts`, run after all others and one after the other, with and without `--changed`: on Linux each container changes the networks of the machine, and Chrome then gives up every request that is open (`ERR_NETWORK_CHANGED`), which fails a browser test. A test of `scripts/select` fails when a test file names Docker, or runs a script that does, and `verify.sh` does not run its package apart; a file that only names it is listed there with its reason. This holds within one run of the gate, and CI runs the two packages as a [part](#the-parts) of their own, on a machine where no other test runs. Containers of another run or program on the same machine still change its networks.
 
+### The linter
+
+[golangci-lint](https://golangci-lint.run) finds what `go vet` does not report, such as unchecked errors and unused code. It is a tool of Go in a module of its own, [`tools/go.mod`](../tools/go.mod), so every machine with Go has the same version without an installation by hand, and the module of the binary gets no dependency by it. The first run builds it, which takes a while; Renovate keeps the version current. [`.golangci.yml`](../.golangci.yml) names what it checks: its standard linters. Two things are left out, as nearly every change here has them and they say little: an unchecked `fmt.Fprint`, `Fprintf` or `Fprintln`, and shadowed variables, which `govet` reports only when it is told to.
+
+```sh
+go run ./scripts/lint           # alone, the whole module
+go run ./scripts/lint --prune   # also remove the lines of fixed findings from the baseline
+```
+
+[`scripts/lint-baseline.txt`](../scripts/lint-baseline.txt) lists the findings there were when the gate took the linter in, one line each with linter, file and message, without line numbers. The gate fails on a finding that the list does not name, and on a line whose finding is gone, so the list only shrinks: fix a new finding, and remove the line of a fixed one. `--prune` never adds a line. A file that is renamed takes its lines along by hand, and a new version of the linter or of Go that finds more needs those findings fixed, or listed, in the same pull request.
+
 ### Known vulnerabilities
 
 A known vulnerability the code reaches stops a release: when everything runs, the gate checks the module of the binary with [govulncheck](https://go.dev/doc/security/vuln/), the standard library of the Go that builds it included.
@@ -56,7 +67,7 @@ The heavy tests of `deploy` start containers and a browser and load a machine fo
 
 The others wait and say for whom: the test or script, its process and its directory. A test gives up with that name before the time limit of `go test` would end it (15 minutes before for the demo test, 5 for the image test, at most half of what is left); the script waits until it is its turn. All other tests run beside them. The turn is a lock of the kernel on `/tmp/partition-deploy.lock`, so it is free again when its holder ends or dies; the file stays and need not be removed.
 
-`--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet` and `gofmt` always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
+`--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet`, `gofmt` and [the linter](#the-linter) always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
 
 The gate of a session is `--changed --local`, as [`.agents/config.json`](../.agents/config.json) names it. It takes the same difference and leaves what a change only reaches indirectly to the checks of the pull request:
 
@@ -80,7 +91,7 @@ CI runs the gate in parts, one job each, beside each other on runners of their o
 | `flow` | the tests of `internal/flow` |
 | `cmd` | the tests of `cmd/partition` |
 | `containers` | the tests of `deploy` and `scripts`, the packages that start containers |
-| `rest` | the tests of every other package, a new one among them; lint and tests of `web/`; the site; `gofmt` and `go vet` of the whole repository; [govulncheck](#known-vulnerabilities) when everything runs |
+| `rest` | the tests of every other package, a new one among them; lint and tests of `web/`; the site; `gofmt`, `go vet` and [the linter](#the-linter) of the whole repository; [govulncheck](#known-vulnerabilities) when everything runs |
 
 A part runs what of this the selection reaches, and passes when that is nothing. The selection is the same in every part and still that of the base commit; `verify.sh` of the change takes the part out of it. A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums the parts up: it always runs and is green only when every part ended green. A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
 

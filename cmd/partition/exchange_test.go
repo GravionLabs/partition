@@ -419,8 +419,8 @@ func TestDispatcherRefusesAnotherSchema(t *testing.T) {
 	if code, stdout, _ := call("db", "pending"); code != 0 || !strings.Contains(stdout, "missing store 1\n") {
 		t.Errorf("db pending: %d %q", code, stdout)
 	}
-	if code, _, stderr := call("db", "migrate"); code != 0 {
-		t.Fatal(stderr)
+	if code, _, errOut := call("db", "migrate"); code != 0 {
+		t.Fatal(errOut)
 	}
 	if code, stdout, _ := call("db", "pending"); code != 0 || stdout != "" {
 		t.Errorf("db pending after db migrate: %d %q", code, stdout)

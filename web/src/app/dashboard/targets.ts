@@ -8,6 +8,8 @@ import type { FigureName } from '../room/figure-help';
 import { decimal, number, percent } from '../room/format';
 
 export interface TargetCard {
+  /** The id of its card on the page, which the status leads to. */
+  id: string;
   label: FigureName;
   value: string;
   /** "At most 20%". */
@@ -50,6 +52,7 @@ export function targetCards(report: ReadReport): TargetCard[] {
   return (report.targets ?? []).map((t) => {
     const figure = figures[t.figure];
     return {
+      id: `target-${t.figure.replaceAll('_', '-')}`,
       label: figure.label,
       value: t.value === null ? 'No data' : figure.text(t.value),
       target: `${figure.bound} ${figure.text(t.target)}`,

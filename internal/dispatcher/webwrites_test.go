@@ -202,9 +202,9 @@ func TestTheSlotLimitHasAnEndAndTheChecksOfTheCommand(t *testing.T) {
 		"too many":    {at(3, until), "at most 2 slots"},
 		"in the past": {at(1, e.clock.Now().Add(-time.Hour)), "not in the future"},
 	} {
-		status, body := e.write(token, protocol.PathSlots, tc.body)
-		if status != http.StatusBadRequest || !strings.HasPrefix(body, `{"error":"invalid_value",`) || !strings.Contains(body, tc.want) {
-			t.Errorf("%s: %d %s", name, status, body)
+		status, got := e.write(token, protocol.PathSlots, tc.body)
+		if status != http.StatusBadRequest || !strings.HasPrefix(got, `{"error":"invalid_value",`) || !strings.Contains(got, tc.want) {
+			t.Errorf("%s: %d %s", name, status, got)
 		}
 	}
 	status, body = e.write(token, protocol.PathSlots, `{"user":"owner","worker":"none","slots":1}`)
