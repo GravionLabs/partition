@@ -48,6 +48,11 @@ type GitHub struct {
 	// instead, {"app": {"appId": ..., "keyFile": ...}}; it excludes AppID and
 	// AppKeyFile.
 	AppConfig string `yaml:"app_config"`
+	// SessionAppID and SessionAppKeyFile are the id of the session app, the
+	// second GitHub App whose tokens the sessions get (ADR 0015), and the file
+	// with its private key, mode 0600. Both or neither.
+	SessionAppID      string `yaml:"session_app_id"`
+	SessionAppKeyFile string `yaml:"session_app_key_file"`
 	// WebhookSecretFile holds the webhook secret, mode 0600. Without it the
 	// dispatcher runs reader-only and serves no webhook endpoint.
 	WebhookSecretFile string `yaml:"webhook_secret_file"`
@@ -177,13 +182,36 @@ func LoadApp(getenv func(string) string, home string, c GitHub) (App, error) {
 		return App{}, fmt.Errorf("config: no GitHub App: set github.app_id and github.app_key_file in partition.yaml, "+
 			"or %s and %s, or github.app_config", EnvAppID, EnvAppKeyFile)
 	}
+	if err := app.resolveKeyFile(home); err != nil {
+		return App{}, err
+	}
+	return app, nil
+}
+
+// resolveKeyFile refuses a key in place of its path and resolves a leading ~/.
+func (a *App) resolveKeyFile(home string) error {
 	// A key pasted in place of its path must not appear in the error of a file
 	// that does not exist.
-	if strings.Contains(app.KeyFile, "-----BEGIN") || strings.ContainsAny(app.KeyFile, "\r\n") {
-		return App{}, fmt.Errorf("config: %s: holds a key, not the path of the key file", app.KeySource)
+	if strings.Contains(a.KeyFile, "-----BEGIN") || strings.ContainsAny(a.KeyFile, "\r\n") {
+		return fmt.Errorf("config: %s: holds a key, not the path of the key file", a.KeySource)
 	}
-	if rest, ok := strings.CutPrefix(app.KeyFile, "~/"); ok {
-		app.KeyFile = filepath.Join(home, rest)
+	if rest, ok := strings.CutPrefix(a.KeyFile, "~/"); ok {
+		a.KeyFile = filepath.Join(home, rest)
+	}
+	return nil
+}
+
+// LoadSessionApp finds the session app of a github section; nil without one.
+func LoadSessionApp(home string, c GitHub) (*App, error) {
+	if c.SessionAppID == "" && c.SessionAppKeyFile == "" {
+		return nil, nil
+	}
+	if c.SessionAppID == "" || c.SessionAppKeyFile == "" {
+		return nil, fmt.Errorf("config: github.session_app_id and github.session_app_key_file: set both or neither")
+	}
+	app := &App{ID: c.SessionAppID, KeyFile: c.SessionAppKeyFile, KeySource: "github.session_app_key_file"}
+	if err := app.resolveKeyFile(home); err != nil {
+		return nil, err
 	}
 	return app, nil
 }

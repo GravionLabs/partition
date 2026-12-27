@@ -33,6 +33,8 @@ Every change goes through a pull request with green required checks and a review
 
 #944 builds it, with the further limits of that issue: a check that turns red again within 7 days of the repair leads to a proposal only, and two repairs taken back within 30 days switch the setting off.
 
+**Note of 2026-12-27, proposed** (#529, [ADR 0020](0020-held-back-scenarios-and-acceptance-by-itself.md#what-changes-in-other-adrs)): a second thing may start without a person, the acceptance of a Feature that is done. It is switched on per repository, off by default, and releases no issue.
+
 ### 3. After the merge three things secure it
 
 | What | Issue |

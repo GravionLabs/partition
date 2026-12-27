@@ -153,18 +153,6 @@ func needsMet(tags string) string {
 // more.
 func hasFreeSlot(live, slots int) bool { return live < slots }
 
-// Capabilities is what a worker reports when it asks for a job.
-type Capabilities struct {
-	FreeSlots int
-	Accounts  []protocol.Account
-	// Work tells which items are in work and how many may be. The zero value
-	// compares no paths and has no limit.
-	Work InWork
-	// Repos restricts the claim to jobs of these repositories, compared
-	// without case; nil is every repository.
-	Repos []string
-}
-
 // HasOpenJobTx reports whether a job of the item waits or runs, in the
 // caller's transaction.
 func (s *Store) HasOpenJobTx(ctx context.Context, tx Tx, item ItemRef) (bool, error) {
@@ -303,7 +291,7 @@ type ClaimedJob struct {
 // hour is ordered as priority 3. The priority of an issue (priority.go) orders
 // its implement jobs only: those of a high one come after fixes and reviews and
 // before all others, those of a low one after tasks, however long each waited.
-// No match is nil.
+// No match is nil. A job Capabilities.Admit refuses is passed over.
 func (s *Store) ClaimJob(ctx context.Context, workerID int64, caps Capabilities) (*ClaimedJob, error) {
 	for range claimAttempts {
 		var job *ClaimedJob
@@ -452,28 +440,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		return nil, err
 	}
 
-	var jobID int64
-	var rawArgs []byte
-	for _, c := range candidates {
-		// Another claim may hold the job or have taken it: the next one then.
-		err = tx.QueryRow(ctx, `
-			SELECT j.id, j.args FROM river_job j
-			WHERE j.id = $1 AND j.state = 'available'
-			  AND NOT `+jobItemLeased+`
-			FOR UPDATE OF j SKIP LOCKED`, c.job).Scan(&jobID, &rawArgs)
-		if !errors.Is(err, pgx.ErrNoRows) {
-			break
-		}
-	}
-	if len(candidates) == 0 || errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
+	jobID, args, found, err := pickJob(ctx, tx, candidates, caps.Admit)
+	if err != nil || !found {
 		return nil, err
-	}
-	var args SessionArgs
-	if err := json.Unmarshal(rawArgs, &args); err != nil {
-		return nil, fmt.Errorf("store: job %d: %w", jobID, err)
 	}
 	item := ItemRef{Repo: args.Repo, Number: args.Number, Kind: args.ItemKind}
 	expires := now.Add(s.leaseDuration)
