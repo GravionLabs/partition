@@ -22,7 +22,7 @@ import type { TargetCard } from './targets';
     :host {
       display: block;
       min-width: 0;
-      margin-bottom: var(--h-space-6);
+      margin-bottom: var(--h-space-4);
       overflow-wrap: anywhere;
     }
     h2 {
@@ -37,13 +37,14 @@ import type { TargetCard } from './targets';
     }
     p,
     ul {
-      margin: var(--h-space-3) 0 0;
+      margin: var(--h-space-2) 0 0;
     }
+    /* The reasons stand beside each other where there is room, so that the figures stay high. */
     ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--h-space-1) var(--h-space-6);
       padding-left: var(--h-space-4);
-    }
-    li + li {
-      margin-top: var(--h-space-1);
     }
     a {
       color: var(--h-primary-color);
