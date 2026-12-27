@@ -85,8 +85,11 @@ func TestATaskRunsOneSessionAndIsDone(t *testing.T) {
 	e.react()
 	job := e.take()
 	s := job.Session
+	// The prompt has braces of its own, in its example of the result.
+	unfilled := slices.ContainsFunc([]string{"{repo}", "{item}", "{base}", "{ref}", "{input}"},
+		func(p string) bool { return strings.Contains(s.Prompt, p) })
 	if job.Item != ref || s.Item != ref.Name() || s.Role != "acceptance" || s.Ref != "agent/"+ref.Name() || s.Base != "main" ||
-		s.ResultSchema != protocol.ResultVerdict || !strings.Contains(s.Prompt, repo) || strings.Contains(s.Prompt, "{") {
+		s.ResultSchema != protocol.ResultVerdict || !strings.Contains(s.Prompt, repo) || unfilled {
 		t.Errorf("claimed %+v", job)
 	}
 	if got := e.task(ref); got.Step != flow.StepRunning || got.SessionsUsed != 1 || got.Owner != "owner" || len(got.Policy) == 0 {

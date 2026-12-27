@@ -66,7 +66,8 @@ const tier = ({ tier, issueTier }: Session): string =>
         font-size: var(--h-font-size-md);
       }
       .findings li,
-      .criteria li {
+      .criteria li,
+      .notes li {
         margin-bottom: var(--h-space-2);
       }
     `,
@@ -170,6 +171,26 @@ const tier = ({ tier, issueTier }: Session): string =>
       } @else {
         <p class="more">This review gave no evidence for the criteria.</p>
       }
+      @if (review.notes.length) {
+        <h4>Notes</h4>
+        <p class="more">These do not block the merge.</p>
+        <ul class="notes">
+          @for (note of review.notes; track $index) {
+            <li>
+              {{ note.text }}
+              @if (note.path) {
+                @if (file(session(), note); as href) {
+                  <a [href]="href" target="_blank" rel="noopener noreferrer"
+                    ><code>{{ note.path }}</code></a
+                  >
+                } @else {
+                  <code>{{ note.path }}</code>
+                }
+              }
+            </li>
+          }
+        </ul>
+      }
     }
     @for (other of session().others; track $index) {
       <p class="more">{{ other }}</p>
@@ -186,7 +207,7 @@ export class SessionDetails {
     return commitUrl(this.repo(), commit);
   }
 
-  protected file(session: Session, { path, line }: ReviewFinding): string | undefined {
+  protected file(session: Session, { path, line }: Pick<ReviewFinding, 'path' | 'line'>): string | undefined {
     const commit = session.review?.commit;
     return commit && path ? fileUrl(this.repo(), commit, path, line) : undefined;
   }

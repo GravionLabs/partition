@@ -8,5 +8,5 @@ The other references: [endpoints](endpoints.md) and [events](events.md).
 | :-- | :-- | :-- |
 | `state` | what needs a person, runs and waits | `GET /v1/state` |
 | `workers` | the workers with their slots, limits, kept worktrees, version and last heartbeat | `GET /v1/state` |
-| `item` | one item with its step, the findings and evidence of its reviews and its events | `GET /v1/findings`, `GET /v1/state`, `GET /v1/item-events` |
+| `item` | one item with its step, the findings, evidence and notes of its reviews and its events | `GET /v1/findings`, `GET /v1/state`, `GET /v1/item-events` |
 | `figures` | the figures of a period of at most 90 days | `GET /v1/totals` |

@@ -344,6 +344,14 @@ Names: command line `--pictures` of `partition settings flow`; protocol `picture
 
 _Avoid_: screenshot (those of `scripts/screenshots.sh` are of the web app for the site), attachment
 
+### Note of a review
+
+A note of a review is a point the review saw that does not block; it is no finding, never changes the verdict and is no input of a fix session.
+
+Names: command line none; protocol `notes` in the result shape `verdict` and in the answer of the findings; labels none; web app "Notes".
+
+_Avoid_: remark, minor finding
+
 ### Place
 
 A place is the turn of a waiting job among the jobs of its user that a free slot is all they wait for, in the order the claim would take them.
