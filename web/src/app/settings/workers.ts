@@ -1,10 +1,17 @@
 import { DocLink } from '../doc-link';
-import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
-import { HxButton, HxDialog, HxField, HxInput } from '@gravionlabs/helix-ui';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { HxButton, HxDialog, HxField, HxForm, HxInput } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import { Follower } from '../data/follower';
 import { saveWithin } from './setting-save';
-import { formStyles, injectInvalidFocus } from './setting-form';
+import { formStyles, injectInvalidFocus, recheck } from './setting-form';
 import type { FieldErrors } from './values';
 
 export interface WorkerName {
@@ -48,6 +55,18 @@ export const workerRefusals: Record<string, string> = {
     'The dispatcher does not know how a worker reaches it, so no token was made. Restart it with a certificate.',
 };
 
+/** What the form to add a worker does not take, by field. */
+function missingNames({ user, worker }: WorkerName): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!user.trim()) {
+    errors['user'] = 'Name the user.';
+  }
+  if (!worker.trim()) {
+    errors['worker'] = 'Name the worker.';
+  }
+  return errors;
+}
+
 /**
  * The dialogs that add a worker, give it a new token and remove it (docs/read.md), and what became
  * of the last of these. The settings page holds it once, outside its pages, so that what it says
@@ -55,7 +74,7 @@ export const workerRefusals: Record<string, string> = {
  */
 @Component({
   selector: 'app-workers',
-  imports: [DocLink, HxButton, HxDialog, HxField, HxInput],
+  imports: [HxForm, DocLink, HxButton, HxDialog, HxField, HxInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     formStyles,
@@ -91,7 +110,13 @@ export const workerRefusals: Record<string, string> = {
       [canClose]="notSending"
     >
       @if (adding(); as draft) {
-        <form aria-label="Add a worker" novalidate (submit)="$event.preventDefault(); add()">
+        <form
+          hxForm
+          aria-label="Add a worker"
+          novalidate
+          (focusout)="leave()"
+          (submit)="$event.preventDefault(); add()"
+        >
           <hx-field label="User" hint="Whose jobs the worker takes" [error]="errors()['user']">
             <input
               hx-input
@@ -143,7 +168,9 @@ export const workerRefusals: Record<string, string> = {
         </p>
       }
       <div hxDialogFooter>
-        <button hx-button variant="text" severity="secondary" type="button" (click)="cancel()">Cancel</button>
+        <button hx-button variant="text" severity="secondary" type="button" (click)="cancel()">
+          Cancel
+        </button>
         <button
           hx-button
           type="button"
@@ -180,15 +207,18 @@ export const workerRefusals: Record<string, string> = {
         </p>
         <pre class="token">{{ s.token }}</pre>
         <p>
-          2. Save this as <code>worker.yaml</code> and adjust it (<app-doc-link name="docs/worker.md" />). A
-          machine that has one keeps it.
+          2. Save this as <code>worker.yaml</code> and adjust it (<app-doc-link
+            name="docs/worker.md"
+          />). A machine that has one keeps it.
         </p>
         <pre class="config">{{ s.config }}</pre>
         <p>3. Start the worker.</p>
         <pre class="command">{{ s.command }}</pre>
       }
       <div hxDialogFooter>
-        <button hx-button variant="text" severity="secondary" type="button" (click)="done()">Done</button>
+        <button hx-button variant="text" severity="secondary" type="button" (click)="done()">
+          Done
+        </button>
       </div>
     </hx-dialog>
   `,
@@ -197,6 +227,7 @@ export class Workers {
   private readonly api = inject(Api);
   private readonly follower = inject(Follower);
   private readonly focusInvalid = injectInvalidFocus();
+  private readonly hxForm = viewChild(HxForm);
   /** A worker was removed. */
   readonly removed = output<WorkerName>();
 
@@ -241,6 +272,13 @@ export class Workers {
     }
   }
 
+  protected leave(): void {
+    const draft = this.adding();
+    if (draft) {
+      recheck(this.hxForm()?.submitted(), missingNames(draft), this.errors);
+    }
+  }
+
   protected edit(change: Partial<WorkerName>): void {
     this.adding.update((d) => d && { ...d, ...change });
     this.errors.set({});
@@ -253,13 +291,7 @@ export class Workers {
     }
     const user = draft.user.trim();
     const worker = draft.worker.trim();
-    const errors: FieldErrors = {};
-    if (!user) {
-      errors['user'] = 'Name the user.';
-    }
-    if (!worker) {
-      errors['worker'] = 'Name the worker.';
-    }
+    const errors = missingNames(draft);
     this.show(errors);
     if (!Object.keys(errors).length) {
       void this.send('add', user, worker);

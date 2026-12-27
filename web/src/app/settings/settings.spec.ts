@@ -24,9 +24,10 @@ import {
   switches,
 } from './repository';
 import { groups } from './repository-groups';
-import { pick } from '../../testing/select';
+import { chosen, pick } from '../../testing/select';
 import { acceptNotes, describeLabels, inForce } from './labels';
 import { saveWithin } from './setting-save';
+import { browserZone } from '../room/format';
 import { nowAndNext } from './slots';
 import { narrowBelow } from './settings-page';
 import { costValue, refusedField, scheduleValue, type ScheduleEntry } from './values';
@@ -111,11 +112,20 @@ const text = (e: Element = page()) => e.textContent!.replace(/\s+/g, ' ').trim()
 const form = (label: string) =>
   document.querySelector<HTMLFormElement>(`form[aria-label="${label}"]`)!;
 const costForm = () => form('Cost limit of the day');
+// A number input and a time picker have the name on their element, around the field.
 const field = (name: string, of: Element = costForm()) =>
-  of.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  of.querySelector<HTMLInputElement>(`input[name="${name}"], [name="${name}"] input`)!;
 const type = async (input: HTMLInputElement, value: string) => {
   input.value = value;
-  input.dispatchEvent(new Event('input'));
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  // A number input shows the number it holds once the field is left.
+  if (input.closest('hx-input-number')) {
+    input.dispatchEvent(new FocusEvent('blur'));
+  }
+  // A time picker takes what is typed at Enter or when the field is left.
+  if (input.closest('hx-time-picker')) {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  }
   await settle();
 };
 const button = (label: string, of: ParentNode = page()) =>
@@ -134,6 +144,8 @@ const press = async (label: string, of?: ParentNode) => {
 const dialog = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1) ?? null;
 const values = (which: 'old' | 'new') =>
   [...dialog()!.querySelectorAll(`dd.${which}`)].map((e) => text(e));
+/** Picks a time zone in the select with this id. */
+const zone = (id: string, name: string) => pick(id, name, () => settle());
 const posts = () =>
   dispatcher.requests
     .filter((r) => r.init.method === 'POST')
@@ -340,8 +352,8 @@ describe('SettingsPage', () => {
     expect(main().querySelectorAll('table')).toHaveLength(1);
     expect([...main().querySelectorAll('th')].map((h) => text(h))).toEqual([
       'Days',
-      'From (HH:MM)',
-      'To (or 24:00)',
+      'From',
+      'To (00:00 ends the day)',
       'Slots',
       'Remove',
     ]);
@@ -350,23 +362,23 @@ describe('SettingsPage', () => {
 
   it('does not take what was typed for one worker to another', async () => {
     await render(mac);
-    await type(field('timeZone', form('Schedule of alice / mac')), 'Mars/Base');
+    await zone('schedule-zone-alice / mac', 'Europe/Paris');
     await open(server);
     await press('Add entry');
 
-    expect(field('timeZone', form('Schedule of bob / server')).value).not.toBe('Mars/Base');
+    expect(chosen('schedule-zone-bob / server')).not.toContain('Europe/Paris');
   });
 
   it('keeps what was typed when another worker appears', async () => {
     await render(mac);
-    await type(field('timeZone', form('Schedule of alice / mac')), 'Mars/Base');
+    await zone('schedule-zone-alice / mac', 'Europe/Paris');
     dispatcher.snapshot = state(11, {
       workers: [worker('alice', 'mac'), worker('bob', 'server'), worker('carol', 'pi')],
     });
     await settle(15_000);
 
     expect(tree()).toContain('carol / pi');
-    expect(field('timeZone', form('Schedule of alice / mac')).value).toBe('Mars/Base');
+    expect(chosen('schedule-zone-alice / mac')).toBe('Europe/Paris');
   });
 
   it('keeps what became of a change for a page that was left before the answer came', async () => {
@@ -509,35 +521,76 @@ describe('SettingsPage', () => {
     }
   });
 
+  it('shows no other amount than the typed one where it refuses it', async () => {
+    await render();
+    for (const amount of ['1,000.50', '12,5', '12,5', '1e3']) {
+      // A browser renders between the typing and leaving the field.
+      const usd = field('usd');
+      usd.value = amount;
+      usd.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+      usd.dispatchEvent(new FocusEvent('blur'));
+      await settle();
+      expect(usd.value, amount).toBe('');
+      await press('Change limit');
+      expect(dialog()).toBeNull();
+      expect(field('usd').getAttribute('aria-invalid')).toBe('true');
+    }
+    await type(field('usd'), '12.50');
+    expect(field('usd').value).toBe('12.50');
+  });
+
+  it('says what is wrong after the first submit, then on leaving a field', async () => {
+    await render();
+    const leave = async () => {
+      field('usd').dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await settle();
+    };
+    const invalid = () => field('usd').getAttribute('aria-invalid') === 'true';
+    expect(costForm().hasAttribute('hxform')).toBe(true);
+
+    await type(field('usd'), '');
+    await leave();
+    expect(invalid()).toBe(false);
+
+    await press('Change limit');
+    expect(invalid()).toBe(true);
+    await type(field('usd'), '5');
+    await type(field('usd'), '');
+    expect(invalid()).toBe(false);
+    await leave();
+    expect(invalid()).toBe(true);
+  });
+
   it('puts a refusal at its field and keeps the input', async () => {
     await render();
     const message = 'daily_cost_limit.time_zone: unknown time zone Mars/Base';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
-    await type(field('timeZone'), 'Mars/Base');
+    await zone('cost-zone', 'Europe/Paris');
     await press('Change limit');
     await press('Change', dialog()!);
 
-    const zone = field('timeZone');
-    expect(zone.value).toBe('Mars/Base');
-    expect(zone.getAttribute('aria-invalid')).toBe('true');
-    expect(described(zone)).toContain(message);
-    expect(document.activeElement).toBe(zone);
+    const select = document.getElementById('cost-zone')!;
+    expect(chosen('cost-zone')).toBe('Europe/Paris');
+    expect(select.getAttribute('aria-invalid')).toBe('true');
+    expect(described(select)).toContain(message);
+    expect(document.activeElement).toBe(select);
     expect(field('usd').getAttribute('aria-invalid')).not.toBe('true');
 
-    await type(zone, 'UTC');
-    expect(zone.getAttribute('aria-invalid')).not.toBe('true');
+    await zone('cost-zone', 'UTC');
+    expect(select.getAttribute('aria-invalid')).not.toBe('true');
   });
 
   it('puts a refusal of a schedule at the entry and field it names', async () => {
     await render(mac);
     const schedule = () => form('Schedule of alice / mac');
-    const message = 'schedule[0].to: "25:00" is not a time HH:MM';
+    const message = 'schedule[0].to: "23:00" is refused';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
-    await type(field('to', schedule()), '25:00');
+    await type(field('to', schedule()), '23:00');
     await press('Change schedule', schedule());
     await press('Change', dialog()!);
 
-    expect(field('to', schedule()).value).toBe('25:00');
+    expect(field('to', schedule()).value).toBe('23:00');
     expect(described(field('to', schedule()))).toContain(message);
   });
 
@@ -545,7 +598,7 @@ describe('SettingsPage', () => {
     await render(server);
     const schedule = () => form('Schedule of bob / server');
     await press('Add entry', schedule());
-    await type(field('timeZone', schedule()), 'UTC');
+    await zone('schedule-zone-bob / server', 'UTC');
     schedule().querySelector<HTMLInputElement>('[data-day="sun"]')!.click();
     schedule().querySelector<HTMLInputElement>('[data-day="sat"]')!.click();
     await type(field('from', schedule()), '00:00');
@@ -600,7 +653,7 @@ describe('SettingsPage', () => {
 
     expect(text()).toContain('$15.00 a day');
     expect(text()).toContain('changed while you were typing');
-    expect(field('usd').value).toBe('20');
+    expect(field('usd').value).toBe('20.00');
   });
 
   it('says that the outcome is unknown when no answer comes, and sends nothing again', async () => {
@@ -864,7 +917,9 @@ describe('the repositories on the page', () => {
     ];
     await openShop();
     const said: string[] = [];
-    for (const group of tabs().slice(0, -1).map((t) => text(t))) {
+    for (const group of tabs()
+      .slice(0, -1)
+      .map((t) => text(t))) {
       await go(group);
       for (const input of sheet().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
         expect(described(input).trim(), input.name).toMatch(/^partition .+\.$/);
@@ -934,7 +989,7 @@ describe('the repositories on the page', () => {
     dispatcher.settings = [shop({ refine_issues: true, refine_at: '07:00 UTC' })];
     await openShop('planning');
 
-    await type(box('refine_at'), 'soon');
+    await type(box('refine_at'), '08:00');
     box('refine_issues').click();
     await change();
 
@@ -1103,7 +1158,7 @@ describe('the repositories on the page', () => {
     expect(posts()[0]).toMatchObject({
       value: { refine_issues: true, refine_label: 'refine-me', refine_limit: 25 },
     });
-    expect(text(sheet())).toContain('Refine label: refine-me.');
+    expect(text(sheet())).toContain('In force: refine-me, of this repository.');
   });
 
   it('saves the limit and the refinement of the proposals of project reviews', async () => {
@@ -1210,13 +1265,15 @@ describe('the repositories on the page', () => {
     await openShop('planning');
 
     box('refine_on_label').click();
-    await type(box('refine_at'), '07:00 Europe/Berlin');
+    await type(box('refine_at'), '07:00');
+    await zone('refine-zone', 'Europe/Berlin');
     await change();
 
     expect(posts()[0]).toMatchObject({
       value: { refine_on_label: true, refine_at: '07:00 Europe/Berlin' },
     });
-    expect(box('refine_at').value).toBe('07:00 Europe/Berlin');
+    expect(box('refine_at').value).toBe('07:00');
+    expect(chosen('refine-zone')).toBe('Europe/Berlin');
     expect(
       describeRepository({
         ...newRepository('main', 'alice'),
@@ -1479,6 +1536,26 @@ describe('the repositories on the page', () => {
     expect(option('acme/new').getAttribute('aria-selected')).toBe('false');
   });
 
+  it('counts a typed name when a field is left after the first send', async () => {
+    dispatcher.reachable = reachable(['acme/new']);
+    await render('repositories');
+    await openAdd();
+    await press('Add the chosen', addForm());
+    const leave = async () => {
+      field('repo', addForm()).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await settle();
+    };
+
+    await type(field('repo', addForm()), 'acme/other');
+    await leave();
+    expect(text(addForm())).not.toContain('Choose a repository or type a name.');
+
+    await type(field('repo', addForm()), 'other');
+    await leave();
+    expect(text(addForm())).toContain('as owner/name');
+    expect(text(addForm())).not.toContain('Choose a repository or type a name.');
+  });
+
   /** Asks for two additions and holds the answer of the first until the function is called. */
   async function addUnanswered(): Promise<(response: Response) => void> {
     dispatcher.settings = [];
@@ -1667,6 +1744,60 @@ describe('the repositories on the page', () => {
     expect(text(groupForm('General').querySelector('[role="alert"]')!)).toBe(message);
   });
 
+  it('says at an empty field what is in force and where it comes from', async () => {
+    await openShop('intake');
+    expect(described(box('open_items_limit'))).toContain('In force: no limit, the default');
+    expect(described(box('accept_label'))).toContain('In force: ready, from the instance');
+    if (box('instanceSkip').checked) {
+      box('instanceSkip').click();
+      await settle();
+    }
+    expect(described(box('skip_labels'))).toContain(
+      'In force: interactive, needs-decision, from the instance',
+    );
+    // Taken back, so that nothing is asked before the group is left.
+    box('instanceSkip').click();
+    await settle();
+    await go('Project review');
+    expect(described(box('review_proposals_limit'))).toContain('In force: 10, the default');
+  });
+
+  it('has a number input with its bounds, a time picker and a zone of the browser', async () => {
+    await openShop('review');
+    const weeks = box('every_weeks');
+    expect(weeks.closest('hx-input-number')).not.toBeNull();
+    expect([weeks.getAttribute('aria-valuemin'), weeks.getAttribute('aria-valuemax')]).toEqual([
+      '1',
+      '26',
+    ]);
+    expect(box('at').closest('hx-time-picker')).not.toBeNull();
+    expect(box('at').getAttribute('role')).toBe('combobox');
+    expect(chosen('review-zone')).toBe(browserZone());
+    document.getElementById('review-zone')!.click();
+    await settle();
+    expect(document.querySelector('.hx-select-overlay input')).not.toBeNull();
+  });
+
+  it('sends the rhythm with the zone of the browser when no other is picked', async () => {
+    await openShop('review');
+    await type(box('every_weeks'), '4');
+    await type(box('at'), '02:00');
+    await change();
+
+    expect(posts()[0].value.rhythms).toEqual({
+      'project-review': { every_weeks: 4, at: '02:00', time_zone: browserZone() },
+    });
+  });
+
+  it('sends no value for a number that is emptied', async () => {
+    dispatcher.settings = [shop({ open_items_limit: 3, review_proposals_limit: 4 })];
+    await openShop('intake');
+    await type(box('open_items_limit'), '');
+    await change();
+
+    expect(posts()[0].value).toMatchObject({ open_items_limit: null, review_proposals_limit: 4 });
+  });
+
   it('shows the label names in force in their groups', async () => {
     dispatcher.settings = [
       shop({ accept_label: 'agent:auto', plan_issues: true }),
@@ -1674,11 +1805,11 @@ describe('the repositories on the page', () => {
     ];
     await openShop('intake');
     expect(text(groupForm('Intake'))).toContain(
-      'In force: Accept label: partition:auto or agent:auto.',
+      'In force: partition:auto or agent:auto, of this repository.',
     );
     await go('Planning and refinement');
     expect(text(groupForm('Planning and refinement'))).toContain(
-      'In force: Plan label: partition:plan or agent:plan.',
+      'In force: partition:plan or agent:plan, the default.',
     );
   });
 
@@ -1751,14 +1882,15 @@ describe('the repositories on the page', () => {
 
     await type(box('every_weeks'), '4');
     await type(box('at'), '02:00');
-    await type(box('time_zone'), 'Europe/Berlin');
+    await zone('review-zone', 'Europe/Berlin');
     const message =
       'repository acme/shop.rhythms.project-review.time_zone: unknown time zone Europe/Berlin';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     await change();
 
-    expect(box('time_zone').getAttribute('aria-invalid')).toBe('true');
-    expect(described(box('time_zone'))).toContain(message);
+    const select = document.getElementById('review-zone')!;
+    expect(select.getAttribute('aria-invalid')).toBe('true');
+    expect(described(select)).toContain(message);
   });
 
   it('keeps the other rhythms when the page saves that of the reviews', async () => {
@@ -1767,7 +1899,7 @@ describe('the repositories on the page', () => {
     await openShop('review');
     await type(box('every_weeks'), '4');
     await type(box('at'), '03:00');
-    await type(box('time_zone'), 'UTC');
+    await zone('review-zone', 'UTC');
     await change();
 
     expect(posts().at(-1).value.rhythms).toEqual({
@@ -1802,7 +1934,9 @@ describe('the repositories on the page', () => {
     expect(box('user')).toBeNull();
     expect(flip()).not.toBeNull();
     expect(text(sheet())).toContain('Base main');
-    expect(text(sheet())).toContain('Only an admin changes the base, the user and the sandbox mark.');
+    expect(text(sheet())).toContain(
+      'Only an admin changes the base, the user and the sandbox mark.',
+    );
     await go('Intake');
     await type(box('accept_label'), 'go');
     await change();
@@ -1826,7 +1960,9 @@ describe('the repositories on the page', () => {
     await openShop();
     for (const group of tabs().map((t) => text(t))) {
       await go(group);
-      const controls = [...sheet().querySelectorAll<HTMLElement>('input, button:not([role="tab"])')];
+      const controls = [
+        ...sheet().querySelectorAll<HTMLElement>('input, button:not([role="tab"])'),
+      ];
       expect(controls.length).toBeGreaterThan(0);
       for (const control of controls) {
         const name =
@@ -2109,13 +2245,24 @@ describe('SettingsPage, the slots of a worker', () => {
     expect(shown()).toContain('The limit is removed.');
   });
 
-  it.each(['', '-1', '1.5', 'two'])('sends no limit of "%s"', async (slots) => {
+  it.each(['', 'two'])('sends no limit of "%s"', async (slots) => {
     await render(mac);
     await type(input('slots'), slots);
     await press('Set limit', limit());
 
     expect(dialog()).toBeNull();
     expect(input('slots').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it.each([
+    ['-1', '0'],
+    ['1.5', '2'],
+    ['7', '2'],
+  ])('holds a limit of "%s" to the bounds and whole numbers: %s', async (typed, held) => {
+    await render(mac);
+    await type(input('slots'), typed);
+
+    expect(input('slots').value).toBe(held);
   });
 
   it('does not take a time filled in only in part for no end', async () => {
@@ -2136,14 +2283,14 @@ describe('SettingsPage, the slots of a worker', () => {
   ])('puts a refusal at the field %s and keeps the input', async (name, message) => {
     await render(mac);
     dispatcher.slots.push(Dispatcher.answer({ error: 'invalid_value', message }, 400));
-    await type(input('slots'), '3');
+    await type(input('slots'), '2');
     await press('Set limit', limit());
     await press('Change', dialog()!);
 
     expect(input(name).getAttribute('aria-invalid')).toBe('true');
     expect(described(input(name))).toContain(message);
     expect(document.activeElement).toBe(input(name));
-    expect(input('slots').value).toBe('3');
+    expect(input('slots').value).toBe('2');
   });
 
   it.each([
@@ -2613,6 +2760,12 @@ describe('SettingsPage, adding and removing workers', () => {
     await press('Add worker', addForm());
     expect(text(addForm())).toContain('Name the worker.');
     expect(posts()).toEqual([]);
+    // After the first submit, leaving a field says again what is missing.
+    await type(field('worker', addForm()), 'x');
+    await type(field('worker', addForm()), '');
+    field('worker', addForm()).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+    expect(field('worker', addForm()).getAttribute('aria-invalid')).toBe('true');
     await type(field('worker', addForm()), ' laptop ');
     await press('Add worker', addForm());
 
@@ -2762,7 +2915,9 @@ describe('the settings of the workers', () => {
       (f) => text(f.querySelector('.hx-field-label')!) === label,
     )!;
   const input = (name: string, of: Element = settingsForm()) =>
-    of.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+    of.querySelector<HTMLInputElement>(
+      `input[name="${name}"], textarea[name="${name}"], [name="${name}"] input`,
+    )!;
   const notes = () => [...dialog()!.querySelectorAll('.follows')].map((e) => text(e));
   const start = async (path = mac, more: Partial<ReadWorker> = {}) => {
     dispatcher.snapshot = state(10, {
@@ -2805,8 +2960,8 @@ describe('the settings of the workers', () => {
     expect(cells[0][4]).toContain('30 s ago');
     expect(cells[1][4]).toBe('Last heartbeat never');
     expect(input('time_limit', form(all)).value).toBe('1h');
-    expect(text(row('Time limit'))).toContain('Set for all workers');
-    expect(text(row('Grace time'))).toContain('Not set');
+    expect(text(row('Time limit'))).toContain('Default for all workers: 1h');
+    expect(text(row('Grace time'))).toContain('from worker.yaml');
     // Shares are a setting of one worker.
     expect(row('Shares')).toBeUndefined();
   });
@@ -2825,12 +2980,87 @@ describe('the settings of the workers', () => {
       expect(row(label), label).toBeDefined();
     }
     expect(input('repositories').value).toBe('src/{owner}/{repo}');
-    expect(text(row('Path of the clones'))).toContain('Own value');
-    expect(text(row('Maximum of the slots'))).toContain('Own value');
-    expect(text(row('Time limit'))).toContain('Default: 1h');
-    expect(text(row('Grace time'))).toContain('Default: not set');
+    expect(text(row('Path of the clones'))).toContain(', own value of the worker');
+    expect(text(row('Maximum of the slots'))).toContain(', own value of the worker');
+    expect(text(row('Time limit'))).toContain('In force: 1h, from the defaults for all workers');
+    expect(text(row('Grace time'))).toContain('from worker.yaml');
     expect(text(row('Bound of the machine'))).toContain('8 slots');
     expect(button('Use the default', row('Time limit'))).toBeUndefined();
+  });
+
+  it('does not call a refused value in force', async () => {
+    await start(mac, {
+      slots: 2,
+      refused_settings: [
+        { key: 'slots', reason: 'above max_slots of worker.yaml' },
+        { key: 'repositories', reason: 'the path does not lie below root' },
+      ],
+    });
+
+    expect(text(row('Maximum of the slots'))).toContain(
+      'Set, but not in force: 3, own value of the worker',
+    );
+    expect(text(row('Path of the clones'))).toContain(
+      'Set, but not in force: src/{owner}/{repo}, own value of the worker',
+    );
+    expect(text(row('Time limit'))).toContain('In force: 1h, from the defaults for all workers');
+  });
+
+  it('calls nothing of the dispatcher in force for a worker that does not follow it', async () => {
+    await start(mac, { follows_settings: false });
+
+    expect(text(row('Maximum of the slots'))).toContain('Set, but not in force: 3');
+    expect(text(row('Maximum of the slots'))).toContain('In force: 2 slots, from worker.yaml');
+    expect(text(row('Time limit'))).toContain(
+      'Set, but not in force: 1h, from the defaults for all workers',
+    );
+    expect(text(row('Grace time'))).toContain('In force: what its worker.yaml says');
+    expect(text(main())).not.toMatch(/In force: (3|1h)/);
+  });
+
+  it.each<[string, string[], Partial<ReadWorker>, string]>([
+    ['from its file', ['admin'], {}, 'In force: 2 slots, from worker.yaml'],
+    [
+      'of a worker that does not follow settings',
+      ['operator'],
+      { follows_settings: false },
+      'In force: 2 slots, from worker.yaml',
+    ],
+    [
+      'of earlier settings',
+      ['admin'],
+      { settings_current: false },
+      'In force: 2 slots, until the worker applies the latest settings',
+    ],
+    [
+      'to an operator, who is not shown the defaults',
+      ['operator'],
+      {},
+      'In force: 2 slots, from the defaults for all workers or worker.yaml',
+    ],
+    [
+      'to an operator, after a refused default',
+      ['operator'],
+      { refused_settings: [{ key: 'slots', reason: 'above max_slots of worker.yaml' }] },
+      'In force: 2 slots, as before the value the worker refused',
+    ],
+  ])('names the slots in force where none are set: %s', async (_, roles, more, hint) => {
+    dispatcher.me = { user: 'alice', roles };
+    dispatcher.settings = [
+      ...(roles.includes('admin') ? [setting('worker_defaults', { time_limit: '1h' })] : []),
+      setting('worker', { grace: '5m' }),
+    ];
+    await start(mac, { slots: 2, ...more });
+
+    expect(input('slots').value).toBe('');
+    expect(text(row('Maximum of the slots'))).toContain(`${hint}.`);
+  });
+
+  it('bounds the number of slots by that of the machine', async () => {
+    await start();
+
+    await type(input('slots'), '9');
+    expect(input('slots').value).toBe('8');
   });
 
   it('puts one value back to the default and keeps the others and what is typed', async () => {
@@ -2863,9 +3093,9 @@ describe('the settings of the workers', () => {
     await press('Change settings', settingsForm());
     expect(text(settingsForm())).toContain('Nothing is changed yet.');
 
-    await type(input('slots'), 'many');
-    await press('Change settings', settingsForm());
-    expect(described(input('slots'))).toContain('Write a whole number of at least 1.');
+    // The number input holds its lower bound.
+    await type(input('slots'), '0');
+    expect(input('slots').value).toBe('1');
     await type(input('slots'), '4');
     await type(input('shares'), 'acme/shop 2\nacme/app 1');
     button('Off', row('Lending')).click();
@@ -3196,9 +3426,7 @@ describe('the page of the prompts', () => {
 });
 
 describe('the models of the workers', () => {
-  const harnesses = [
-    { harness: 'claude', models: ['opus', 'sonnet'], efforts: ['low', 'high'] },
-  ];
+  const harnesses = [{ harness: 'claude', models: ['opus', 'sonnet'], efforts: ['low', 'high'] }];
   const models = () => form('Models of alice / mac');
   const start = async (more: Partial<ReadWorker> = {}, path = mac) => {
     dispatcher.snapshot = state(10, {
@@ -3230,7 +3458,11 @@ describe('the models of the workers', () => {
     dispatcher = new Dispatcher();
     dispatcher.me = { user: 'alice', roles: ['admin'] };
     dispatcher.settings = [
-      { name: 'worker_defaults', revision: 4, value: { tiers: { claude: { strong: { effort: 'high' } } } } },
+      {
+        name: 'worker_defaults',
+        revision: 4,
+        value: { tiers: { claude: { strong: { effort: 'high' } } } },
+      },
       { name: 'worker', user: 'alice', worker: 'mac', revision: 4, value: { slots: 3 } },
     ];
   });
@@ -3242,7 +3474,7 @@ describe('the models of the workers', () => {
 
     expect(await options('model-claude-standard')).toEqual(['Default', 'opus', 'sonnet']);
     expect(await options('effort-claude-standard')).toEqual(['Default', 'low', 'high']);
-    expect(text(models())).toContain('Default: effort high');
+    expect(text(models())).toContain('In force: effort high, from the defaults for all workers');
   });
 
   it('asks before it changes them and keeps the other settings', async () => {
@@ -3256,6 +3488,41 @@ describe('the models of the workers', () => {
     expect(posts().map((p) => p.value)).toEqual([
       { slots: 3, tiers: { claude: { standard: { model: 'sonnet' } } } },
     ]);
+  });
+
+  const refusal = (reason: string) => ({ key: 'tiers', reason });
+  const inForce = 'In force: effort high, from the defaults for all workers';
+
+  it('does not call an effort in force that the worker refused', async () => {
+    await start({
+      refused_settings: [refusal('claude, tier strong: args of worker.yaml name the effort')],
+    });
+
+    expect(text(models())).toContain(
+      'Set, but not in force: effort high, from the defaults for all workers',
+    );
+    expect(text(models())).not.toContain(inForce);
+  });
+
+  it('calls a value in force beside a refusal of another tier, harness or field', async () => {
+    await start({
+      refused_settings: [
+        refusal('codex, tier strong: worker.yaml has no such harness'),
+        refusal('claude, tier standard: args of worker.yaml name the effort'),
+        refusal('claude, tier strong: the model is not in models of worker.yaml'),
+      ],
+    });
+
+    expect(text(models())).toContain(inForce);
+    expect(text(models())).not.toContain('Set, but not in force');
+  });
+
+  it('says only that it is set when the worker may have left a refusal out', async () => {
+    const other = refusal('codex, tier strong: worker.yaml has no such harness');
+    await start({ refused_settings: Array.from({ length: 16 }, () => other) });
+
+    expect(text(models())).toContain('Set: effort high, from the defaults for all workers');
+    expect(text(models())).not.toContain(inForce);
   });
 
   it('says why the worker refused one', async () => {
@@ -3282,6 +3549,6 @@ describe('the models of the workers', () => {
     await start({}, 'all-workers');
 
     expect(await options('model-claude-standard')).toEqual(['Default', 'opus', 'sonnet']);
-    expect(text(form('Models of all workers'))).toContain('Set for all workers: high');
+    expect(text(form('Models of all workers'))).toContain('Default for all workers: high');
   });
 });

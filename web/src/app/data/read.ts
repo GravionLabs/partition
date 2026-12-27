@@ -4,9 +4,13 @@
  */
 import type { ReadEventData, ReadValue } from './read-event-data';
 import type { ReadKept } from './read-kept';
+import type { ReadMe } from './read-me';
+import type { ReadItemTrain, ReadTrain } from './read-train';
 import type { SettingName } from './setting-name';
 
 export type { ReadEventData, ReadKept, ReadValue };
+export type { ReadMe };
+export type { ReadItemTrain, ReadTrain };
 
 export interface ReadWorker {
   user: string;
@@ -86,9 +90,9 @@ export interface ReadItem {
    * waits only for them; `blocked_issues` lists it too.
    */
   waits_for_blockers?: string[];
+  /** Where it stands with the merge trains; only for an item that merges through one. */
+  train?: ReadItemTrain;
 }
-
-export type { ReadMe } from './read-me';
 
 export interface ReadWaitingJob {
   job: string;
@@ -130,6 +134,8 @@ export interface ReadRedBase {
 }
 
 export interface ReadState {
+  /** The trains of the reader's repositories that run or wait; left out without one. */
+  trains?: ReadTrain[];
   version: number;
   position: number;
   read_at: string;

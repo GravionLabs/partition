@@ -48,14 +48,6 @@ var reviewQuery = store.ReviewQuery{
 	PullTypes: []string{events.PullOpened, events.PullHeadChanged, events.PullMerged, flow.EventPullRead},
 }
 
-// Seconds is a duration, in JSON as whole seconds.
-type Seconds time.Duration
-
-// MarshalJSON implements json.Marshaler.
-func (s Seconds) MarshalJSON() ([]byte, error) {
-	return json.Marshal(int64(time.Duration(s).Round(time.Second) / time.Second))
-}
-
 // Cost is the cost of sessions that ended. A session whose cost is not known,
 // because it was stopped, lost or ran before the worker reported it, counts as
 // Unknown and is never taken for free.
@@ -327,6 +319,9 @@ type Report struct {
 	// Merges are the figures of the merged items by the way they were merged,
 	// directly or through a merge train.
 	Merges []MergeMode `json:"merges,omitempty"`
+	// Trains are the figures of the merge trains of the period, absent without
+	// one.
+	Trains *TrainFigures `json:"trains,omitempty"`
 	Measured
 
 	grouped grouped
@@ -584,7 +579,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	if out.Findings, err = buildFindings(records.Reviews, period, out.Items); err != nil {
 		return Report{}, err
 	}
-	if out.Merges, err = buildMerges(records, out.Items); err != nil {
+	if out.Merges, out.Trains, err = buildMergeFigures(records, period, out.Items); err != nil {
 		return Report{}, err
 	}
 	out.Totals.average(out.Items, leads, firstWaits, deliveries, mergedConflicts)

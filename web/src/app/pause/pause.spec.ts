@@ -205,6 +205,34 @@ describe('pauses', () => {
     expect(text(answer())).toContain('Paused new items of the instance.');
   });
 
+  it('has the choices in a group and says what is missing on leaving a field', async () => {
+    await render();
+    await askPause();
+    const form = dialog()!.querySelector('form')!;
+    expect(form.hasAttribute('hxform')).toBe(true);
+    expect(form.querySelector('fieldset')).toBeNull();
+    const group = form.querySelector('[role="radiogroup"]')!;
+    expect(group.querySelectorAll('input[type="radio"]').length).toBe(2);
+
+    const reason = dialog()!.querySelector<HTMLInputElement>('input[name="reason"]')!;
+    const leave = async () => {
+      reason.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await settle(1);
+    };
+    await leave();
+    expect(reason.getAttribute('aria-invalid')).not.toBe('true');
+
+    button('Pause', dialog()!)!.click();
+    await settle(1);
+    expect(reason.getAttribute('aria-invalid')).toBe('true');
+    await type('x');
+    await type('');
+    expect(reason.getAttribute('aria-invalid')).not.toBe('true');
+    await leave();
+    expect(reason.getAttribute('aria-invalid')).toBe('true');
+    expect(sent()).toEqual([]);
+  });
+
   it('does not send without a scope and a reason', async () => {
     await render();
     await askPause();

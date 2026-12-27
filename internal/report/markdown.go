@@ -60,7 +60,7 @@ func (r Report) Markdown(w io.Writer) error {
 	}
 
 	r.workersMarkdown(&b)
-	r.mergesMarkdown(&b)
+	r.mergeFiguresMarkdown(&b)
 	t.partsMarkdown(&b)
 	r.commandMarkdown(&b)
 

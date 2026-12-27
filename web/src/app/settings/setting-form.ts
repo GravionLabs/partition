@@ -27,6 +27,20 @@ export function injectInvalidFocus(): () => void {
 }
 
 /**
+ * After the first submit, leaving a field says what is wrong with what the fields hold (forms.md of
+ * Helix). What the dispatcher said stays until the person types. Bind the result to `focusout`.
+ */
+export function recheck(
+  submitted: boolean | undefined,
+  found: FieldErrors,
+  errors: { update(change: (all: FieldErrors) => FieldErrors): void },
+): void {
+  if (submitted && Object.keys(found).length) {
+    errors.update((all) => ({ ...all, ...found }));
+  }
+}
+
+/**
  * What the forms of the page share: the draft, which follows the setting until the person types,
  * and the errors at the fields. Call it in an injection context.
  */
@@ -35,7 +49,10 @@ export function injectForm<D>(setting: () => ReadSetting, fromValue: (value: unk
   const edited = signal<{ draft: D; revision: number; from: unknown } | null>(null);
   const draft = computed(() => edited()?.draft ?? fromValue(setting().value));
   /** The errors belong to what was sent; typing takes them away. */
-  const errors = linkedSignal({ source: edited, computation: (): FieldErrors => ({}) });
+  const errors = linkedSignal({
+    source: edited,
+    computation: (): FieldErrors => ({}),
+  });
 
   const show = (found: FieldErrors) => {
     errors.set(found);
@@ -82,7 +99,7 @@ export const formStyles = `
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.75rem;
+    gap: var(--h-space-4);
   }
   hx-field {
     max-width: 100%;
@@ -113,14 +130,23 @@ export const rowStyles = `
     min-width: 0;
     font-size: var(--h-font-size-sm);
   }
-  hx-field {
-    padding: var(--h-space-1) 0;
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--h-space-4);
+  }
+  /* A block that only says something stands apart from what follows; a form has its own gap. */
+  hx-field[group] {
+    display: block;
+    margin-bottom: var(--h-space-4);
+  }
+  form hx-field[group] {
+    margin-bottom: 0;
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--h-space-2);
-    margin-top: var(--h-space-2);
   }
   .error {
     margin: var(--h-space-1) 0;
