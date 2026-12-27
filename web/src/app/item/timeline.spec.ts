@@ -371,6 +371,8 @@ const elsewhere = [
   ...['train.created', 'train.passed', 'train.failed', 'train.merged'],
   ...['release.conflicting', 'release.clean', 'defect.reported', 'defect.withdrawn'],
   ...['issue.released', 'issue.release_marked', 'issue.release_ended'],
+  // Of a replay run, which is no item.
+  ...['replay.started', 'replay.finished', 'replay.stopped'],
   // Of a release or a task, which are items of their own.
   ...['release.merged', 'task.sync_left', 'release.requested', 'release.stop_requested'],
   ...['release.continue_requested', 'release.approve_requested', 'release.read_requested'],
