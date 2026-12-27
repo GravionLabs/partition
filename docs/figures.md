@@ -12,7 +12,7 @@ The medians of [Wait time](#wait-time) and [Delivery time](#delivery-time) do no
 
 ## Better, Worse and Little change
 
-The cards of the dashboard compare the value of the period with that of the period before, of the same length. **Better** and **Worse** say which way the value moved, judged by what is better for that figure; an arrow says whether it went up or down. A change of less than 10 % of the value before says **Little change** with both values; a change from 0 is never little. The words have [no color](STYLEGUIDE.md#figures) where one of the two periods has fewer than 10 merged items, and for figures that depend on how much work there was. A value that reads the same is neither better nor worse, and without data in one period there is no comparison. None of this judges whether a change is chance.
+The cards of the dashboard compare the value of the period with that of the period before, of the same length. **Better** and **Worse** say which way the value moved, judged by what is better for that figure; an arrow says whether it went up or down. A change of less than 10 % of the value before says **Little change** with both values; a change from 0 is never little. Where one of the two periods has fewer than 10 merged items (those merged by hand count), a change is not judged: the card has no **Better** or **Worse** and no arrow, and says **Too few items to compare** with both values. The words have [no color](STYLEGUIDE.md#figures) for figures that depend on how much work there was. A value that reads the same is neither better nor worse, a change of less than 10 % stays **Little change**, and without data in one period there is no comparison: these sentences come before **Too few items to compare**. None of this judges whether a change is chance.
 
 ## Figures that are easily confused
 
@@ -207,7 +207,7 @@ The cards of the dashboard compare the value of the period with that of the peri
 ## Releases released
 
 - **Counted:** The releases that ended in the period as released.
-- **Better:** Neither: more releases are not better, so the card says only that it changed.
+- **Better:** Neither: more releases are not better, so the card says only that it changed, and with too few merged items [only both values](#better-worse-and-little-change).
 - **How to read it:** Read it beside [Release success rate](#release-success-rate). A release still open at the end of the period is not counted.
 - **In `partition report`:** **Releases released** (`release_figures.released`), see [report.md](report.md#report).
 - **Term:** [Releases released](../GLOSSARY.md#releases-released)

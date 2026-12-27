@@ -14,7 +14,7 @@ export type Way = 'up' | 'down';
 const littleShare = 0.1;
 
 /**
- * With fewer merged items in one of two periods no change has a color; as in the report, which
+ * With fewer merged items in one of two periods no change is judged; as in the report, which
  * counts those merged by hand too.
  */
 const fewMerged = 10;
@@ -24,10 +24,21 @@ export type Tone = 'better' | 'worse';
 
 type Merged = Pick<ReadTotals, 'merged' | 'merged_by_hand'>;
 
-/** Whether two periods with these merged items are enough for a color. */
-export function enoughMerged(now: Merged, before: Merged): boolean {
+/**
+ * The sentence of a change between periods of which one says too little to judge, in place of
+ * Better, Worse or Changed, and without an arrow; none where both say enough.
+ */
+export function tooFew(
+  merged: Merged,
+  mergedBefore: Merged,
+  now: string,
+  then: string,
+  past: string,
+): string | undefined {
   const items = (m: Merged) => m.merged + m.merged_by_hand;
-  return items(now) >= fewMerged && items(before) >= fewMerged;
+  return items(merged) >= fewMerged && items(mergedBefore) >= fewMerged
+    ? undefined
+    : `Too few items to compare: ${now} now, ${then} in ${past}.`;
 }
 
 /** A change from 0 is never little. */
@@ -42,8 +53,8 @@ export function littleChange(now: string, then: string, past: string): string {
 }
 
 /**
- * Which way a value that differs went, and whether that is good. It has a color only where
- * `colored` says that the figure may be judged by one.
+ * Which way a value that differs went, and whether that is good; only for periods that say enough
+ * (`tooFew`). It has a color only where `colored` says that the figure may be judged by one.
  */
 export function judge(value: number, then: number, better: Better, colored = false) {
   const way: Way = value > then ? 'up' : 'down';
