@@ -58,7 +58,8 @@
     "cost_per_merged_item_coverage": {
       "known_sessions": 12,
       "sessions": 12
-    }
+    },
+    "conflicts_per_merged_item": 0
   },
   "median_waited_for_first_session_seconds": 360,
   "wait_reasons": [
