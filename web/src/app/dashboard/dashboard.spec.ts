@@ -1243,6 +1243,21 @@ describe('the dashboard', () => {
     dispatcher.earlier = totals();
     await render();
     expect(cards()[0]).toContain('No change to show: no data for the 7 days before.');
+
+    // The cards of the report order their sentences on their own.
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    measured();
+    dispatcher.report = { ...dispatcher.report, merged: 9, merged_by_hand: 0 };
+    dispatcher.report.rates.cost_usd_per_merged_item = 0.95;
+    await render();
+    const all = { ...section('Quality'), ...section('Disturbances') };
+    expect(all['Conflicts'].change).toBe(
+      'Neither better nor worse: the same as in the 7 days before.',
+    );
+    expect(all['Cost per item'].change).toContain(
+      'Little change: $0.95 now, $1.00 in the 7 days before.',
+    );
   });
 
   it('calls a change of less than a tenth little, with both values and no color', async () => {
