@@ -178,3 +178,17 @@ func TestTheVersionBeforeRunsWithTheGitHubLogins(t *testing.T) {
 		t.Errorf("keys %q", keys)
 	}
 }
+
+// Nothing uses a link: without one a job is handed out as before, and no event
+// of a GitHub login is in the log.
+func TestAnInstanceWithoutAGitHubLoginBehavesAsBefore(t *testing.T) {
+	e := newEnv(t)
+	alice := e.worker("alice", "box", []string{"acme/shop"}, claude(1))
+	e.enqueueFor("alice", "acme/shop", 1)
+	if job, err := e.store.ClaimJob(e.ctx, alice.WorkerID, free(1)); err != nil || job == nil || job.Item.Number != 1 {
+		t.Fatalf("claim: %+v, %v", job, err)
+	}
+	if got, events := e.logins(), e.loginEvents(); len(got)+len(events) != 0 {
+		t.Errorf("links %q, events %q", got, events)
+	}
+}
