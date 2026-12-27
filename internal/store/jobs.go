@@ -270,6 +270,9 @@ type ClaimedJob struct {
 	User      string
 	Item      ItemRef
 	Session   protocol.Session
+	// FellBack says that the worker has no tier fast, which the job asked for:
+	// Session has the tier standard instead.
+	FellBack bool
 }
 
 // ClaimJob gives out no job to a worker of a user who is switched off, none while the instance is paused or the cost of the day
@@ -439,6 +442,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if err != nil {
 		return nil, err
 	}
+	if err := fallBackTx(ctx, tx, job, harnesses); err != nil {
+		return nil, err
+	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE river_job SET state = 'running', attempt = attempt + 1, attempted_at = $2,
 			attempted_by = array_append(coalesce(attempted_by, '{}'), $3)
@@ -450,14 +456,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 			return nil, err
 		}
 	}
-	leased := map[string]any{
-		"job": jobID, "lease": job.LeaseRef.LeaseID, "fencing_token": job.LeaseRef.FencingToken,
-		"user": userName, "worker": worker, "expires_at": expires,
-	}
-	if args.PromptVersion != 0 {
-		leased["prompt_version"] = args.PromptVersion
-	}
-	payload, err := json.Marshal(leased)
+	payload, err := leasedPayload(job, worker, args.PromptVersion)
 	if err != nil {
 		return nil, err
 	}

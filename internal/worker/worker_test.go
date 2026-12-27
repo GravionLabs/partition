@@ -753,6 +753,9 @@ func TestConfig(t *testing.T) {
 	if example.Slots != 2 || example.Harnesses[0].Command != "claude" || time.Duration(example.TimeLimit) != time.Hour {
 		t.Errorf("%+v", example)
 	}
+	if fast := example.Harnesses[0].Tiers["fast"]; fast.Model != "haiku" || fast.Effort != "low" {
+		t.Errorf("tier fast: %+v", fast)
+	}
 	if strings.HasPrefix(example.Repositories, "~") {
 		t.Errorf("repositories: %s", example.Repositories)
 	}
@@ -824,7 +827,7 @@ func TestConfigRefusesTwoEfforts(t *testing.T) {
 		changes []string
 	}{
 		"args of the tier":    {"strong", []string{"effort: high", "effort: high\n        args: [--effort, low]"}},
-		"args of the harness": {"standard", []string{harnessArgs, "args: [--effort, low]"}},
+		"args of the harness": {"fast", []string{harnessArgs, "args: [--effort, low]"}},
 		"value in one":        {"strong", []string{"effort: high", "effort: high\n        args: [--effort=low]"}},
 	} {
 		_, err := load(test.changes...)
@@ -833,7 +836,7 @@ func TestConfigRefusesTwoEfforts(t *testing.T) {
 		}
 	}
 	// Without the key the argument stays allowed.
-	if _, err := load("effort: medium", "args: [--effort, low]", "effort: high", "args: [--effort=max]"); err != nil {
+	if _, err := load("effort: low", "args: [--effort, low]", "effort: medium", "args: [--effort, medium]", "effort: high", "args: [--effort=max]"); err != nil {
 		t.Error(err)
 	}
 }

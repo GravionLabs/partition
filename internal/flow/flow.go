@@ -159,8 +159,8 @@ type Policy struct {
 	// Base is the branch the work is meant for.
 	Base    string `json:"base"`
 	Harness string `json:"harness"`
-	// Tier is the tier of a session before StrongFrom, StrongTier the one
-	// from then on and of every review.
+	// Tier is the tier of a session before StrongFrom unless the issue names
+	// one, StrongTier the one from then on and of every review.
 	Tier       string `json:"tier"`
 	StrongTier string `json:"strong_tier"`
 	// Budget is the number of worker sessions an item may use.

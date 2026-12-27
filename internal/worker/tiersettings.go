@@ -125,19 +125,18 @@ func (in inForce) tune(h Harness) Harness {
 	return h
 }
 
-// announced is what a registration says about a harness. Only one with models
-// names what the store may set.
-func (w *Worker) announced(h Harness) protocol.Harness {
+// announced is what a registration says about a harness: the tiers it has with
+// in, and, only for one with models, what the store may set.
+func (w *Worker) announced(h Harness, in inForce) protocol.Harness {
 	out := protocol.Harness{Harness: h.Harness, Accounts: h.Accounts}
 	_, out.NoTools = w.agents[h.Harness].(toollessAgent)
-	if len(h.Models) == 0 {
-		return out
-	}
-	out.Models, out.Efforts = h.Models, w.agents[h.Harness].efforts()
-	for _, name := range slices.Sorted(maps.Keys(h.Tiers)) {
+	for _, name := range slices.Sorted(maps.Keys(in.tune(h).Tiers)) {
 		if config.CheckName(name, config.MaxTierNameLength) {
 			out.Tiers = append(out.Tiers, name)
 		}
+	}
+	if len(h.Models) > 0 {
+		out.Models, out.Efforts = h.Models, w.agents[h.Harness].efforts()
 	}
 	return out
 }

@@ -143,7 +143,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `harnesses[].command` | string | the harness name | the binary |
 | `harnesses[].args` | list of strings | none | added to every session, for example the permission mode |
 | `harnesses[].models` | list of strings | none | the models the [store may choose](#model-and-effort) for a tier; without it the store changes neither model nor effort of this harness |
-| `harnesses[].tiers` | map | none | what a tier of a job stands for, by name of the tier |
+| `harnesses[].tiers` | map | none | what a tier of a job stands for, by name of the tier: `standard`, `strong`, [`fast`](#the-tier-fast) or one a policy names |
 | `harnesses[].tiers.<tier>` | section | none | one tier |
 | `harnesses[].tiers.<tier>.model` | string | none | the model, used when the job names none; a job names one when the [policy](configuration.md) of the dispatcher sets `roles.<role>.model` for its role, and the harness here has to know it |
 | `harnesses[].tiers.<tier>.effort` | string | none | passed as `--effort` and [reported](protocol.md#result) with the usage; without it nothing is passed, and the settings of the harness of the user on the machine decide, which can differ per machine and per model; with it, `--effort` in the `args` of the tier or the harness is refused |
@@ -243,7 +243,26 @@ harnesses:
 - A model the job names still wins over that of the tier.
 - The store cannot set the arguments or the command of a harness.
 
-At its registration the worker names, for each harness with `models`, those models, the tiers of its file and the efforts of the harness.
+At its registration the worker names the tiers each harness has, those of its file and those it took from the settings, and for one with `models` also those models and the efforts of the harness.
+
+### The tier fast
+
+An issue with the line [`Tier: fast`](issues.md#lines) gets sessions on the tier `fast`. The [example file](../deploy/worker.example.yaml) maps it to Haiku with the effort `low`:
+
+```yaml
+slots: 1
+repositories: ~/Source/{owner}/{repo}
+dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000
+harnesses:
+  - harness: claude
+    accounts: [personal]
+    tiers:
+      fast: {model: haiku, effort: low}
+      standard: {model: sonnet, effort: medium}
+      strong: {model: opus, effort: high}
+```
+
+No job waits for a worker with `fast`. When the worker that takes the job named no such tier at its registration, the session runs on `standard`: the dispatcher logs `the worker has no tier fast, the session runs on standard` with the item, the job and the worker, and the job, its event `job.leased` and the report name `standard`. So add the tier to the file of every worker. A worker of a version before this names its tiers only for a harness with `models`.
 
 ### Paths
 
