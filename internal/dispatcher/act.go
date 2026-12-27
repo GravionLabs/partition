@@ -598,7 +598,6 @@ type boarder struct {
 
 // guarded is a merge request with what is asked right before its merge call.
 func (r *Reactor) guarded(held store.Held, ref store.ItemRef, m pendingMerge) pendingMerge {
-	m.allowed = func(ctx context.Context) (*flow.PathsAllowed, error) { return r.pathsAllowed(ctx, held, ref) }
 	m.withdrawn = func(ctx context.Context) (bool, error) { return r.withdrawnSince(ctx, held, ref, m.Request) }
 	m.paused = func(ctx context.Context) (bool, error) {
 		pauses, err := r.store.Pauses(ctx)

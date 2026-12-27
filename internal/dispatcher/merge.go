@@ -184,9 +184,6 @@ type mergeRequest struct {
 	listed []string
 	// requiredOnly makes the merge wait only for the checks the base requires.
 	requiredOnly bool
-	// allowed, when set, returns the permission of an admin that holds for the
-	// item; it is asked for a pull request that changes protected paths.
-	allowed func(ctx context.Context) (*flow.PathsAllowed, error)
 	// withdrawn, when set, is asked right before the merge call; a withdrawal
 	// since the request refuses the merge.
 	withdrawn func(ctx context.Context) (bool, error)
@@ -379,8 +376,6 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 		o.Reason, o.Error = reason, why
 		return flow.EventMergeRefused, o
 	}
-	var byPermission []string
-	var allowedBy string
 	if own := strings.EqualFold(ref.Repo, ownRepo); m.Protected != nil && (own || len(m.listed) > 0) {
 		files, gone, why, err := r.host.PullFiles(ctx, ref.Repo, m.Pull, state)
 		if err != nil {
@@ -388,18 +383,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 			return flow.EventMergeFailed, o
 		}
 		if why == "" {
-			found := protectedFiles(files, gone, m.Protected.Touches, own, m.listed)
-			if own && m.allowed != nil && len(found) > 0 && !slices.ContainsFunc(found, neverMerged) {
-				permission, err := m.allowed(ctx)
-				if err != nil {
-					o.Error = err.Error()
-					return flow.EventMergeFailed, o
-				}
-				if permission != nil {
-					byPermission, allowedBy, found = found, permission.By, nil
-				}
-			}
-			why = protectedChanges(m.Pull, found, own)
+			why = protectedChanges(m.Pull, protectedFiles(files, gone, m.Protected.Touches, own, m.listed), own)
 		}
 		if why != "" {
 			o.Reason, o.Error = flow.RefusedProtectedPath, why
@@ -414,15 +398,13 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	}
 	commit, err := r.host.Merge(ctx, ref.Repo, m.Pull, m.Head, m.Method)
 	if err == nil {
-		o.Head, o.Commit, o.Allowed, o.AllowedBy = m.Head, commit, byPermission, allowedBy
+		o.Head, o.Commit = m.Head, commit
 		return flow.EventMergeDone, o
 	}
 	failure := err.Error()
 	if again, err := r.mergeFacts(ctx, ref.Repo, m); err == nil {
 		if typ, decided := r.judgeMerge(ctx, ref.Repo, again, m, &o); decided {
-			if typ == flow.EventMergeDone {
-				o.Allowed, o.AllowedBy = byPermission, allowedBy
-			} else if o.Error == "" {
+			if typ != flow.EventMergeDone && o.Error == "" {
 				o.Error = failure
 			}
 			return typ, o

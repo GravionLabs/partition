@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -163,16 +161,7 @@ func (h harnessRun) start() (agentSession, *exec.Cmd) {
 		prompt: h.session.Prompt, instructions: instructions(h.session, h.resultFile, h.deadline, h.named()),
 	})
 	cmd := session.command()
-	env, _ := h.inherit.split(os.Environ())
-	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
-	// The last value of a name counts, so these go over the inherited ones.
-	cmd.Env = append(cmd.Env, h.git...)
-	if h.mark != "" {
-		marks := append(marksIn(os.Environ()), h.mark)
-		cmd.Env = append(cmd.Env, markVariable+"="+strings.Join(marks, ","))
-	}
-	// Last: it goes over the inherited logins and the git settings above.
-	cmd.Env = h.token.apply(cmd.Env)
+	cmd.Env = h.environment()
 	return session, cmd
 }
 
