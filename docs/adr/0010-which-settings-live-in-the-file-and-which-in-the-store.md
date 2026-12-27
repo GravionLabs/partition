@@ -151,3 +151,7 @@ The settings of a worker, adding and removing a worker, and removing a repositor
 ### Consequences of the note
 
 - Worse: who can write the database can now move the checkouts below `root` and change how much a machine does.
+
+## Note of 2026-12-27
+
+**Status: Proposed.** It holds once the owner accepts it. [ADR 0022](0022-a-release-is-brought-to-an-environment-by-a-workflow.md) adds `deploy_workflow` and `environments` to the `release` section of a repository. Both are in the store, since nothing is deployed without the approval of a person.

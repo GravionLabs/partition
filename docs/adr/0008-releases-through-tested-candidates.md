@@ -406,3 +406,7 @@ They are two ways to the same start, and neither needs the other. `start: milest
 It stays with a person. A label starts a release as `release start` does: the candidate, the test, the faults and their limits are the same, and nothing is merged into `main` without `partition release approve` or a merge by a person.
 
 *Not taken:* a release by label that is merged when its candidate passes, for the reasons in [Approval](#approval).
+
+## Note of 2026-12-27
+
+**Status: Proposed.** It holds once the owner accepts it. [ADR 0022](0022-a-release-is-brought-to-an-environment-by-a-workflow.md) adds what may follow the end of a release: a person has a workflow of the repository bring the published release into an environment. That deployment is a run of its own; the release still ends as described here.
