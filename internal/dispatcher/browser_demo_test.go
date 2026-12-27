@@ -249,6 +249,37 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 	}
 }
 
+// The help button of a figure opens with Enter and with Space, as the keys of a
+// browser press it, and Escape gives it the focus back.
+func TestTheHelpOfAFigureOpensByKeyboard(t *testing.T) {
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	for _, p := range demoPages {
+		if p.path != "/" && p.path != "/dashboard" {
+			continue
+		}
+		path := b.open(p, "light")
+		for _, press := range []struct {
+			key, code, text string
+			virtual         int
+		}{{"Enter", "Enter", "\r", 13}, {" ", "Space", " ", 32}} {
+			b.Eval(`document.querySelector('button[aria-label="About lead time"]').focus()`)
+			for _, kind := range []string{"keyDown", "keyUp"} {
+				b.Call("Input.dispatchKeyEvent", map[string]any{
+					"type": kind, "key": press.key, "code": press.code, "text": press.text, "windowsVirtualKeyCode": press.virtual,
+				})
+			}
+			b.Until(path+": the popover opens with "+press.code, `document.querySelector('.hx-popover p') !== null`, 5*time.Second)
+			b.Press("Escape", 27)
+			// The panel is gone before the app has drawn that it is closed: a key in between would
+			// be faster than a person.
+			b.Until(path+": Escape gives the focus back", `document.querySelector('.hx-popover') === null
+				&& document.activeElement.getAttribute('aria-label') === 'About lead time'
+				&& document.activeElement.getAttribute('aria-expanded') === 'false'`, 5*time.Second)
+		}
+	}
+}
+
 // A linked figure in a table of the dashboard is told from a plain one by more
 // than its color.
 func TestLinksInTheTablesOfTheDashboardAreUnderlined(t *testing.T) {

@@ -371,14 +371,6 @@ describe('the dashboard', () => {
     expect(since).toBe(Date.parse(ranges(Date.now(), 90).current.since));
   });
 
-  it('explains the three times', async () => {
-    await render();
-    const explained = page().querySelector('app-times-explained')!;
-    expect(clean(explained)).toContain('Time behind a blocker is before the acceptance');
-    expect(clean(explained)).toContain('Medians do not add up');
-    expect(explained.querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
-  });
-
   it('shows the present time only with a dispatcher that does not split it', async () => {
     const older = <T extends object>(figures: T): T => {
       const out: Record<string, unknown> = { ...figures } as Record<string, unknown>;
@@ -399,7 +391,7 @@ describe('the dashboard', () => {
     ]);
     expect(page().textContent).not.toContain('Wait time');
     expect(page().textContent).not.toContain('Delivery time');
-    expect(page().querySelector('app-times-explained')).toBeNull();
+    expect(page().querySelector('button[aria-label="About wait time"]')).toBeNull();
   });
 
   it('says where a period lacks data instead of a change', async () => {

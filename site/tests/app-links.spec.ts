@@ -1,5 +1,5 @@
 // The links of the web app into the documentation lead to pages and sections the site has.
-// The app makes them with `app-doc-link`, `app-handover-help` and the entry "Help".
+// The app makes them with `app-doc-link`, `app-handover-help`, `app-figure-help` and the entry "Help".
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { page, pages, source } from '../pages.mjs';
@@ -72,6 +72,24 @@ describe('the links of the web app into the documentation', () => {
     expect(codes.map((code) => broken('handover', code)).filter(Boolean)).toEqual([]);
   });
 
+  it('has a section for every figure of the app, and no section without one', () => {
+    const list = /export const figureHelp = \{([\s\S]*?)\n\} as const;/.exec(
+      read('../../web/src/app/room/figure-help.ts'),
+    )?.[1];
+    const entries = [...(list ?? '').matchAll(/^ {2}'([^']+)': \{\s+sentence:\s+'[^']+',\s+section: '([^']+)',/gm)];
+    // Every entry is read: one written otherwise would not be held.
+    expect(entries.length).toBe([...(list ?? '').matchAll(/^ {2}'/gm)].length);
+    expect(entries.length).toBeGreaterThan(20);
+    expect(entries.map(([, , section]) => broken('figures', section)).filter(Boolean)).toEqual([]);
+    const general = ['median-and-85th-percentile', 'better-worse-and-little-change', 'figures-that-are-easily-confused'];
+    expect(sections('figures').filter((s) => !general.includes(s)).sort()).toEqual(
+      entries.map(([, , section]) => section!).sort(),
+    );
+    // The heading of a section is the name the app shows.
+    const headings = [...read('../../docs/figures.md').matchAll(/^## (.+)$/gm)].map(([, h]) => h);
+    expect(headings).toEqual(expect.arrayContaining(entries.map(([, name]) => name)));
+  });
+
   it('makes no other link that this test does not know', () => {
     const calls = app.flatMap(({ file, text }) => [...text.matchAll(/\bdocs\.url\(\s*('[^']*'|[^)\s,]*)/g)].map(([, first]) => `${file} ${first}`));
     expect(calls.sort()).toEqual([
@@ -80,6 +98,8 @@ describe('the links of the web app into the documentation', () => {
       // `app-doc-link`, held above.
       'doc-link.ts this.name(',
       "handover-help.ts 'handover'",
+      // The sections of the figures, held above.
+      "room/figure-help.ts 'figures'",
     ]);
     expect(broken('handover')).toBe('');
   });

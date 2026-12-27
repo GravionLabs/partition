@@ -127,6 +127,8 @@ A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `s
 
 A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**. The card says what it counts and what it is divided by.
 
+Each figure of **Today** and of the cards of the dashboard has a help button beside its name, an `app-figure-help`: a tooltip with one sentence, and a popover with the sentence and **Read more**, the section of [figures.md](figures.md). A new figure gets its entry in the list of `web/src/app/room/figure-help.ts` and its section there. `hx-stat-card` takes its label as text and has no slot beside it, so the button is moved there (`inCard`).
+
 Color judges a change or a target, never a value alone. A value keeps the color of the text.
 
 - **A change** against the period before: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.

@@ -1,5 +1,7 @@
 # The report
 
+[figures.md](figures.md) says how to read the figures that the web app shows.
+
 ## Report
 
 On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:

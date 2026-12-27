@@ -834,28 +834,6 @@ describe('ControlRoom', () => {
     ]);
   });
 
-  it('explains the three times, opened by a button', async () => {
-    await render(full());
-
-    const explained = element.querySelector('app-today app-times-explained')!;
-    const text = explained.textContent!.replace(/\s+/g, ' ');
-    for (const part of [
-      'Lead timeFrom when partition accepted an issue to its merge.',
-      'Wait timeFrom that acceptance to the start of the first session',
-      'Delivery timeFrom the start of that session to the merge.',
-      'Time behind a blocker is before the acceptance and in none of them.',
-      'Medians do not add up',
-    ]) {
-      expect(text).toContain(part);
-    }
-    // A button is reached with the keyboard and by touch.
-    const button = explained.querySelector<HTMLButtonElement>('button')!;
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    button.click();
-    await settle();
-    expect(button.getAttribute('aria-expanded')).toBe('true');
-  });
-
   it('shows skeletons until the figures of today are read, and not while they are read again', async () => {
     // An answer that never comes.
     dispatcher.totalsAnswers.push(new Promise<Response>(() => {}) as unknown as Response);
@@ -886,7 +864,7 @@ describe('ControlRoom', () => {
     expect(figures()).toContain('Lead time: 20 min');
     expect(today()).not.toContain('Wait time');
     expect(today()).not.toContain('Delivery time');
-    expect(element.querySelector('app-times-explained')).toBeNull();
+    expect(element.querySelector('button[aria-label="About wait time"]')).toBeNull();
   });
 
   it('reads the figures of the repository of the filter, and anew after a while', async () => {

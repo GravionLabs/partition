@@ -93,6 +93,7 @@
      "TestTheDiagramFillsTheItemPage",
      "TestTheFrameInABrowser",
      "TestTheGraphOfAFlowFillsThePage",
+     "TestTheHelpOfAFigureOpensByKeyboard",
      "TestTheItemsInABrowser",
      "TestTheOpenStreamsOfAPersonAreLimited",
      "TestWebHandlerServesTheEmbeddedFiles"]}
