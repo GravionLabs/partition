@@ -575,7 +575,7 @@ A task of the kind `onboard` gives a repository that is not ready to be delivere
 
 ### Breaking a Feature down
 
-A task of the kind `breakdown` reads an open Feature and the code and proposes the issues that finish it. A person [starts it](tasks.md#break-a-feature-down). It writes nothing to GitHub: the proposals stay in the state of the task and in the log, `partition task show` prints them, and none is released by it.
+A task of the kind `breakdown` reads an open Feature and the code and proposes the issues that finish it. A person [starts it](tasks.md#break-a-feature-down). Its sessions write nothing to GitHub: the proposals stay in the state of the task and in the log, and `partition task show` prints them. With `--breakdown-issues` the dispatcher [writes them as sub-issues](#the-sub-issues-of-a-breakdown). None is released by it.
 
 The flow `breakdown` v1 ([`breakdown.go`](../internal/flow/breakdown.go)):
 
@@ -611,6 +611,16 @@ stateDiagram-v2
 - **Start.** The command refuses an issue that is closed, a pull request or not a Feature (title `[Feature]` or the label `feature`). Both prompts get the text of the Feature and the list of its sub-issues as data between two marked lines.
 - **Result.** The shape [`breakdown`](protocol.md#result): 0 to 10 issues, each with title, body and blockers. A result that does not fit ends the task as `failed`, with the reason.
 - **Budget and cost.** 5 sessions. Lost, failed and cancelled sessions follow the rules of a task. One breakdown of a repository runs at a time; its [cost limits](configuration.md#tasks) are 25 USD a run and 100 USD a week. A pause and a switched-off repository start no session; a task whose repository is switched off between two sessions ends as `failed`.
+
+#### The sub-issues of a breakdown
+
+With [`--breakdown-issues`](configuration.md#settings-in-the-store) on for a repository (default off), the dispatcher writes each issue of a breakdown that ended `done` as a native sub-issue of the Feature, with the labels `partition:proposal` and `pbi` and nothing else: no accept label, no refine label and no ready mark, so nothing releases it. They are [proposals](#proposals-from-a-report) that `partition status` and the web app list, but they count for none of the limits of open proposals.
+
+- **Text.** The first line is a [mark](issues.md#marks), then `Parent Feature: #<n>` and the body of the session. A mention, a closing keyword with its issue and an HTML comment are broken with a character that is not shown.
+- **Links.** First each issue is created and linked as a sub-issue, then the blockers, on proposed and existing issues, become blocked-by links. A blocker that is not found, or a link GitHub refuses, is left out and named by `partition task show`.
+- **Once.** An issue is told by the Feature and its title, without case and spacing. A later breakdown of the Feature writes only those with a new title, also when a person closed the earlier one. A stopped or failed write is finished later: an issue is found by the log or by its mark, and a failed write is tried again after 1 minute, doubling up to 1 hour.
+- **Held back.** A pause and a switched-off repository hold the writes back; they follow later. A Feature that was closed or deleted before the write gets nothing, and the task says so.
+- **Which tasks.** Those that ended within the last 7 days when the setting is on, so switching it on writes no old breakdowns.
 
 ### Reviewing a project
 

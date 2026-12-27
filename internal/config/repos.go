@@ -75,6 +75,9 @@ type Repo struct {
 	// report of a watching session and each confirmed finding of a published
 	// report, without releasing it.
 	Proposals bool `yaml:"proposals" json:"proposals"`
+	// BreakdownIssues makes the dispatcher write the issues of a done
+	// breakdown as sub-issues of its Feature, proposals that nothing releases.
+	BreakdownIssues bool `yaml:"breakdown_issues" json:"breakdown_issues,omitempty"`
 	// ObservePatterns makes the dispatcher notice a pattern of conflicts, red
 	// bases and idle times, start one observe task about it and write one
 	// proposal from its report.
@@ -157,6 +160,9 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, fmt.Errorf("%s: the plan label %q is the label of a proposal", key, r.planLabel())
 		}
 		if err := cmp.Or(r.checkRefine(key, labels), r.checkRefineClears(key, labels)); err != nil {
+			return nil, err
+		}
+		if err := r.checkBreakdownIssues(key, labels); err != nil {
 			return nil, err
 		}
 		if err := r.checkReviewProposals(key, labels); err != nil {
@@ -320,6 +326,12 @@ func (f *File) PatternRepositories() []string {
 		}
 	}
 	return names
+}
+
+// BreakdownIssues reports whether the dispatcher writes the issues of a
+// breakdown of the repository.
+func (f *File) BreakdownIssues(repo string) bool {
+	return slices.ContainsFunc(f.Repos, func(r Repo) bool { return r.BreakdownIssues && strings.EqualFold(r.Repo, repo) })
 }
 
 // ProposalRepositories returns the names of the repositories with proposals.

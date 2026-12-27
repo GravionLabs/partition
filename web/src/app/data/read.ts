@@ -2,9 +2,10 @@
  * The messages of the read side (docs/protocol.md, "Read side"). read-types.spec.ts holds these
  * types to the schemas in schema/protocol/: a property of a schema without a field here fails it.
  */
+import type { ReadEventData, ReadValue } from './read-event-data';
 import type { ReadKept } from './read-kept';
 
-export type { ReadKept };
+export type { ReadEventData, ReadKept, ReadValue };
 
 export interface ReadWorker {
   user: string;
@@ -589,83 +590,6 @@ export interface ReadEvent {
   worker?: { user: string; name: string };
   data: ReadEventData;
 }
-
-/** A plain value of the data of an event. */
-export type ReadValue = string | number | boolean | null | (string | number | boolean | null)[];
-
-/** What the data of an event can hold; which fields it has depends on its type. */
-export type ReadEventData = {
-  number?: ReadValue;
-  role?: ReadValue;
-  required_tags?: ReadValue;
-  waiting?: ReadValue;
-  pull?: ReadValue;
-  head?: ReadValue;
-  head_ref?: ReadValue;
-  base_ref?: ReadValue;
-  conclusion?: ReadValue;
-  job?: ReadValue;
-  lease?: ReadValue;
-  worker?: ReadValue;
-  expires_at?: ReadValue;
-  outcome?: ReadValue;
-  summary?: ReadValue;
-  from?: ReadValue;
-  to?: ReadValue;
-  commit?: ReadValue;
-  reason?: ReadValue;
-  code?: ReadValue;
-  conflict?: ReadValue;
-  conflicts?: ReadValue;
-  repairs?: ReadValue;
-  budget?: ReadValue;
-  behind?: ReadValue;
-  allowed_paths?: ReadValue;
-  allowed_by?: ReadValue;
-  cause?: ReadValue;
-  name?: ReadValue;
-  repo?: ReadValue;
-  user?: ReadValue;
-  by?: ReadValue;
-  old?: ReadValue;
-  new?: ReadValue;
-  until?: ReadValue;
-  limit?: number;
-  removed?: boolean;
-  kind?: ReadValue;
-  step?: ReadValue | { name?: ReadValue; n?: ReadValue; total?: ReadValue };
-  at?: ReadValue;
-  v?: ReadValue;
-  seq?: ReadValue;
-  ts?: ReadValue;
-  run?: ReadValue;
-  tone?: ReadValue;
-  needsYou?: ReadValue;
-  done?: ReadValue;
-  total?: ReadValue;
-  result?: {
-    number?: ReadValue;
-    head_commit?: ReadValue;
-    branch?: ReadValue;
-    commit?: ReadValue;
-    verdict?: ReadValue;
-  } | null;
-  usage?: {
-    duration_ms?: ReadValue;
-    turns?: ReadValue;
-    cost_usd?: ReadValue;
-    models?: {
-      model?: ReadValue;
-      input_tokens?: ReadValue;
-      output_tokens?: ReadValue;
-      cache_read_tokens?: ReadValue;
-      cache_write_tokens?: ReadValue;
-      cost_usd?: ReadValue;
-    }[];
-  };
-  agent?: { harness?: ReadValue; model?: ReadValue };
-  partition?: { job?: ReadValue; lease?: ReadValue; item?: ReadValue };
-};
 
 /** A part of the events of one item, the oldest first. */
 export interface ReadItemEvents {

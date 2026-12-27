@@ -137,7 +137,7 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 	review := found.review != nil
 	open := 0
 	for _, e := range existing {
-		if e.Open && ofReview(e.Mark) == review {
+		if e.Open && !ofBreakdown(e.Mark) && ofReview(e.Mark) == review {
 			open++
 		}
 		if !slices.Contains(e.Mark.Fingerprints, print) {

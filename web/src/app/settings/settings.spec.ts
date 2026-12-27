@@ -1028,6 +1028,17 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('Refine proposals of project reviews');
   });
 
+  it('switches the sub-issues of breakdowns on', async () => {
+    await openShop();
+
+    box('breakdown_issues').click();
+    await press('Save switches', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({ value: { breakdown_issues: true } });
+    expect(text(sheet())).toContain('Sub-issues from breakdowns');
+  });
+
   it('switches the observation of patterns on', async () => {
     await openShop();
 

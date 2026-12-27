@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
@@ -41,6 +42,8 @@ type ReactorRepositories interface {
 	// SecretScanningRepositories is that of *config.File.
 	SecretScanningRepositories() []string
 	ProposalRepositories() []string
+	// BreakdownIssues is that of *config.File.
+	BreakdownIssues(repo string) bool
 	// PatternRepositories is that of *config.File.
 	PatternRepositories() []string
 	// Labels are the accept and skip labels of a repository.
@@ -162,7 +165,10 @@ func (f fixedReactor) RedBaseRepairs(repo string) bool {
 	return slices.Contains(f.r.redRepairRepos, repo)
 }
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
-func (f fixedReactor) PatternRepositories() []string  { return f.r.patternRepos }
+func (f fixedReactor) BreakdownIssues(repo string) bool {
+	return slices.ContainsFunc(f.r.breakdownRepos, func(on string) bool { return strings.EqualFold(on, repo) })
+}
+func (f fixedReactor) PatternRepositories() []string { return f.r.patternRepos }
 func (f fixedReactor) ProposalLabels(string) []string {
 	return config.LabelNames(config.ProposalLabel, false)
 }
