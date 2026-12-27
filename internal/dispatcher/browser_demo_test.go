@@ -110,6 +110,8 @@ var demoPages = []demoPage{
 	{"settingsPages", "/settings/labels", `document.querySelector('app-settings-page app-label-form, app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/workers", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/cost-limit", `document.querySelector('app-settings-page app-cost-limit-form, app-settings-page hx-settings-view') !== null`, false},
+	{"settingsPages", "/settings/flows", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
+	{"settingsPages", "/settings/tasks", `document.querySelector('app-limits-page form hx-input-number') !== null`, false},
 	{"items/:owner/:name/:number", "/items/acme/mobile/44", itemReady + ` && document.querySelector('app-item .needs') !== null`, false},
 	{"items/:owner/:name/:number", "/items/acme/shop/103", itemReady, false},
 	// The diagram is behind a tab, which is opened as soon as it is there.
@@ -199,6 +201,12 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 		t.Fatal(err)
 	}
 
+	// The policies of the pages of the limits come from the file.
+	repositories, err := dispatcher.NewStoredRepositories(ctx, s, settings, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	signer := webauthtest.New(t)
 	idp := dispatcher.NewBrowserIssuer(t, signer, account, func() string { return "boss hand" }, time.Now)
 	verifier, err := webauth.New(webauth.Options{
@@ -210,6 +218,7 @@ func newDemoBrowser(t *testing.T) *demoBrowser {
 	}
 	server, err := dispatcher.New(dispatcher.Options{
 		Store:          s,
+		Repositories:   func() dispatcher.ReadRepositories { return repositories.Current() },
 		RepoUsers:      map[string]string{demo.Shop: demo.User, demo.Mobile: demo.User},
 		ReleaseRepos:   []string{demo.Shop, demo.Mobile},
 		OpenIssues:     intake,

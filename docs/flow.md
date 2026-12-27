@@ -402,9 +402,9 @@ A person who closes the issue of a handed-over item ends it. No flow decides tha
 
 ### A merge that is taken back
 
-A merged item is at its end: no flow moves it again. `partition item revert` ([items.md](items.md#take-a-merge-back)) records `item.reverted`, and the reaction loop, not the flow, takes the item back to `new`: no sessions used, no state and no policy. The next acceptance then starts it anew, with new budgets and on the flow version of its route. Items of every flow and version are treated alike.
+A merged item is at its end: no flow moves it again. `partition item revert` ([items.md](items.md#take-a-merge-back)) records `item.reverted`, as does the dispatcher when it [takes a merge back](#the-revert-of-a-red-base), and the reaction loop, not the flow, takes the item back to `new`: no sessions used, no state and no policy. The next acceptance then starts it anew, with new budgets and on the flow version of its route. Items of every flow and version are treated alike.
 
-Repair or take back: a repair is a new change on top, for a fault that is small; a revert removes the whole change, when it is wrong as a whole or the base has to be good again at once. partition takes nothing back by itself.
+Repair or take back: a repair is a new change on top, for a fault that is small; a revert removes the whole change, when it is wrong as a whole or the base has to be good again at once. partition takes nothing back by itself, unless a repository switches on [the take-back of a merge that turned the base red](#the-revert-of-a-red-base).
 
 ## The draft flow
 
@@ -765,6 +765,17 @@ With [`--red-base-repairs`](configuration.md#repositories-and-labels), off by de
 - **Again within 7 days.** When one of the checks turns red again within 7 days of the merge of a repair, or of its release when it was not merged, the next issue has the label `partition:proposal` and nothing releases it.
 - **It stops itself.** Two repairs [taken back](github-app.md#taking-a-merge-back) within 30 days switch the setting off, recorded as `red_repair.stopped`; a person switches it on again, and the same two reverts do not switch it off a second time.
 - **Report.** The [report](report.md) counts these repairs.
+
+### The revert of a red base
+
+With [`--red-base-revert`](configuration.md#repositories-and-labels), off by default, the dispatcher takes back the merge that turned the base red when the repair takes too long, so the other items go on. It does not need `--red-base-issues`.
+
+- **Time.** The repair has 60 minutes after [`base.red`](github-app.md#the-base), or `--red-base-revert-after` minutes. While the pull request of a [repair](queue.md#the-repair-of-a-red-base) of the phase waits only for its checks, or is merged and the base not green yet, the revert waits at most 30 minutes longer.
+- **Proof.** The dispatcher reads the checks of the last green commit and of each commit after it, the oldest first, and never takes what a session said. The cause is the first red commit, when every commit before it finished green and a check that the base is red with fails on it and passed on the commit right before it. A commit without a finished run before the red one, no known green commit, or only checks known as [flaky](github-app.md#flaky-checks) leave the cause unknown, and nothing is taken back.
+- **The revert** is a pull request of its own. The dispatcher merges it once its [required checks](github-app.md#the-required-checks) are green, without a review, as it restores a state that was merged before. The repository's rules hold: a ruleset that requires a review refuses the merge.
+- **The issue** of the merge is open again, loses the accept label and `ready`, and is handed over with the failed check ([handover.md](handover.md#a-merge-that-was-taken-back)). The item then starts anew as after [`partition item revert`](items.md#take-a-merge-back), and the owner gets the message [`merge_taken_back`](configuration.md#notifications).
+- **A person is asked**, with the message `revert_asks` and `red_revert.asked`, instead of a merge when: the cause is a commit without a pull request or a pull request of no item; the cause is itself a revert; the event log has no standing merge of it; the merge brought a migration (a file in a folder `migrations`, `migration` or `migrate`), changed a workflow file or a [protected path](#protected-paths), for which the `Touches:` line of the item does not count here; the revert conflicts, GitHub refuses it or its merge, its checks are red, its branch was changed or it was closed; the base is green again before the merge; or the base stays red after the merge of the revert.
+- **One revert per red phase.** A pause of the repository or the instance holds it back. When a person merges the revert within 14 days of the question, the issue is put back as above.
 
 ### Planning an issue
 

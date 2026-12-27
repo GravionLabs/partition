@@ -20,6 +20,7 @@ const noText: Record<string, string> = {
   'In force: 10 (default)': 'hx-field of Helix writes it, for the inherited state',
   Implement: 'the tag of a step, which the app writes from the name of the step',
   'In force: … (instance)': 'hx-field of Helix writes it, for the inherited state',
+  'In force: … (default)': 'hx-field of Helix writes it, for the inherited state',
   Merge: 'the tag of a step, which the app writes from the name of the step',
   Overridden: 'hx-field of Helix writes it, for the inherited state',
   'Overridden, instead of …': 'hx-field of Helix writes it, for the inherited state',

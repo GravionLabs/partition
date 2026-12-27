@@ -125,7 +125,7 @@ The medians of [Wait time](#wait-time) and [Delivery time](#delivery-time) do no
 
 ## Reverted merges
 
-- **Counted:** The items whose merge a person took back in the period.
+- **Counted:** The items whose merge a person, or [the dispatcher](flow.md#the-revert-of-a-red-base), took back in the period.
 - **Better:** Fewer is better.
 - **How to read it:** Only a merge taken back [in partition](items.md) counts. The merge itself may be of an earlier period.
 - **In `partition report`:** **Taken back in the period** (`reverted`), see [report.md](report.md#report).
