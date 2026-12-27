@@ -11,7 +11,7 @@ What the worker needs from a coding agent is an [interface](#what-a-harness-has-
 ```sh
 partition token create <user> <worker>          # on server; put the token into a file
 chmod 600 worker.token
-cp deploy/worker.example.yaml worker.yaml       # set the fingerprint, tags and slots
+cp deploy/worker.example.yaml worker.yaml       # set the fingerprint, tags and paths
 partition worker --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml
 ```
 
@@ -124,34 +124,42 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | :-- | :-- | :-- | :-- |
 | `name` | string | `worker` | sent with `register`, informational |
 | `tags` | list of strings | none | matched against the `needs:<tag>` labels; `browser` also against the jobs of a policy with [pictures](flow.md#pictures-of-a-change) |
-| `slots` | integer | required | sessions at once |
-| `max_slots` | integer | none | the most `slots` the [dispatcher](#settings-of-the-dispatcher) may send; `slots` may not be above it |
-| `root` | string | none | the folder below which [paths of the dispatcher](#paths) must lie; `~/` is the home directory; without it every such path is refused |
 | `inherit` | list of strings or `all` | none | names of variables a session takes over [beyond the default](#environment-of-a-session), or `all` of them |
-| `shares` | list | none | [divides the slots](#shares) among repositories |
-| `shares[].repo` | string | required | `owner/repo`, each once |
-| `shares[].slots` | integer | required | at least 1; the sum of all is at most `slots` |
-| `lend` | boolean | `true` | whether a slot of an idle share goes to another repository; only with `shares` |
 | `repositories` | string | required | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory |
 | `worktree_dir` | string | `.worktrees` | worktree directory inside a clone |
 | `dispatcher_fingerprint` | string | required | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted |
-| `time_limit` | duration | `1h` | a longer session is stopped and reported `failed`; the session is told the time ([a job](#a-job)); only a [session without tools](#a-session-without-tools) has a limit of its own in its job |
-| `grace` | duration | `10m` | time running sessions get after SIGINT |
 | `harnesses` | list | required | the coding agents of the machine |
 | `harnesses[].harness` | string | required | a [registered kind](#what-a-harness-has-to-provide): `claude`; another is refused with the list of the known ones |
 | `harnesses[].accounts` | list of strings | required | exactly one: a job names none |
 | `harnesses[].command` | string | the harness name | the binary |
 | `harnesses[].args` | list of strings | none | added to every session, for example the permission mode |
-| `harnesses[].models` | list of strings | none | the models the [store may choose](#model-and-effort) for a tier; without it the store changes neither model nor effort of this harness |
 | `harnesses[].tiers` | map | none | what a tier of a job stands for, by name of the tier: `standard`, `strong`, [`fast`](#the-tier-fast) or one a policy names |
 | `harnesses[].tiers.<tier>` | section | none | one tier |
-| `harnesses[].tiers.<tier>.model` | string | none | the model, used when the job names none; a job names one when the [policy](configuration.md) of the dispatcher sets `roles.<role>.model` for its role, and the harness here has to know it |
-| `harnesses[].tiers.<tier>.effort` | string | none | passed as `--effort` and [reported](protocol.md#result) with the usage; without it nothing is passed, and the settings of the harness of the user on the machine decide, which can differ per machine and per model; with it, `--effort` in the `args` of the tier or the harness is refused |
 | `harnesses[].tiers.<tier>.args` | list of strings | none | more arguments |
 | `session_logs` | string | `on` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer |
 | `session_logs_except` | list of strings | none | repositories, `owner/repo`, whose sessions are not sent; compared without case |
+| `slots` | integer | `1` | [moved](#keys-that-moved): sessions at once |
+| `shares` | list | none | [moved](#keys-that-moved): [divides the slots](#shares) among repositories |
+| `shares[].repo` | string | required | `owner/repo`, each once |
+| `shares[].slots` | integer | required | at least 1; the sum of all is at most `slots` |
+| `lend` | boolean | `true` | [moved](#keys-that-moved): whether a slot of an idle share goes to another repository; only with `shares` |
+| `time_limit` | duration | `1h` | [moved](#keys-that-moved): a longer session is stopped and reported `failed` |
+| `grace` | duration | `10m` | [moved](#keys-that-moved): time running sessions get after SIGINT |
+| `harnesses[].tiers.<tier>.model` | string | none | [moved](#keys-that-moved): the model of the tier |
+| `harnesses[].tiers.<tier>.effort` | string | none | [moved](#keys-that-moved): its effort; with it, `--effort` in the `args` of the tier or the harness is refused |
 
-`slots`, `shares`, `lend`, `time_limit`, `grace`, `repositories` and `worktree_dir` hold only as long as the dispatcher sends no value for them: see [settings of the dispatcher](#settings-of-the-dispatcher). So do `model` and `effort` of a tier, within [`models`](#model-and-effort). `max_slots`, `root` and `inherit` are only in the file.
+The file holds what belongs to the machine: who the worker is and which dispatcher it trusts, its paths, its harnesses with their command and login, its tags, what a session inherits and what leaves the machine. What belongs to the operation is in the store: see [settings of the dispatcher](#settings-of-the-dispatcher). The store takes no path, command or argument.
+
+### Keys that moved
+
+`slots`, `shares`, `lend`, `time_limit`, `grace` and the `model` and `effort` of a tier moved to the [settings of the store](configuration.md#settings-of-the-workers). For one release the file may still have them:
+
+- A key for which the store has a value, for this worker or as a default, is ignored, and the log warns with the names and the new place (`keys of worker.yaml are ignored`).
+- A key for which the store has none still holds.
+
+[`partition settings worker <user> <worker> --from <worker.yaml>`](updating.md#take-the-settings-of-a-worker-over) takes the values over. Then delete the keys: the next release no longer reads them.
+
+`max_slots`, `root` and `harnesses[].models` bounded what the store could set. They are gone: for one release a file with them still loads, they do nothing, and the log names them.
 
 ## What a harness has to provide
 
@@ -214,65 +222,58 @@ At its start the worker logs the names it holds back (`variables held back from 
 
 ## Settings of the dispatcher
 
-The store of the dispatcher can hold [settings of workers](configuration.md#settings-of-the-workers), for all workers and for one, which the dispatcher sends with its answers to `register`, `pull` and `heartbeat`. The worker applies them while it runs, without a restart.
+Slots, shares and lending, the time limit, the grace and the model and effort of each tier are [settings in the store](configuration.md#settings-of-the-workers), for all workers and for one. You change them in the [web app](web-app.md#all-workers-and-the-settings-of-a-worker) or with `partition settings`. The dispatcher sends them with its answers to `register`, `pull` and `heartbeat`, and the worker applies them while it runs, without a restart.
 
-- **One place.** A key the dispatcher sends a value for does not count in `worker.yaml`; the log names those (`keys of worker.yaml do not count`). A key it sends no value for has that of the file, also after the value was removed. A dispatcher that sends no settings changes nothing.
-- **From the next session on.** A session keeps what was in force at its start: its paths, its time limit, its grace and its model and effort. New `shares` and `lend` hold for the next pull. With more `slots` the worker pulls more; with fewer the running sessions end and no new one starts until there is room. `grace` is that of each running session when the worker [stops](#stop).
-- **The worker checks each value.** A value it cannot use is refused, the one before stays and the other keys still apply: `slots` above `max_slots`, `shares` whose sum is above the slots, a path without `root`, one that does not lie below `root` after symbolic links are resolved, or one that cannot be written to; for `repositories` this holds too for the folders of owners and the clones of the path that are already there. The log names it, and `refused_settings` of the [state](read.md#settings-of-the-workers) says why. A refused value is checked again with the next change or start. Shares that were in force stay as they are when `slots` get fewer than their sum: they never lead to more sessions than the slots.
+Without a value in the store the worker has the built-in ones:
+
+| Setting | Built in |
+| :-- | :-- |
+| slots | 1 |
+| shares | none |
+| lending | on |
+| time limit of a session | 1 hour |
+| grace after SIGINT | 10 minutes |
+| tier `fast` of `claude` | `haiku` with the effort `low` |
+| tier `standard` of `claude` | `sonnet` |
+| tier `strong` of `claude` | `opus` |
+
+- **From the next session on.** A session keeps what was in force at its start: its time limit, its grace and its model and effort. New `shares` and `lend` hold for the next pull. With more `slots` the worker pulls more; with fewer the running sessions end and no new one starts until there is room. `grace` is that of each running session when the worker [stops](#stop).
+- **Without the dispatcher** the worker keeps the last values. So does one that gets an answer without settings.
+- **The worker checks each value.** A value it cannot use is refused, the one before stays and the other keys still apply, for example `shares` whose sum is above the slots. The log names it, and `refused_settings` of the [state](read.md#settings-of-the-workers) says why. A refused value is checked again with the next change or start. Shares that were in force stay as they are when `slots` get fewer than their sum: they never lead to more sessions than the slots.
 - **It registers again** after a change, with its slots, the applied revision, what it refused and its [kept worktrees](#kept-branches). Its leases stay. A registration that fails is tried again; sessions and pulls go on.
 
 ### Model and effort
 
-The settings of the store may name a model and an effort per harness and tier ([`tiers`](configuration.md#settings-of-the-workers)). The worker takes them only for a harness whose entry has `models`:
+The settings name a model and an effort per harness and tier ([`tiers`](configuration.md#settings-of-the-workers)):
 
 ```yaml
-slots: 1
-repositories: ~/Source/{owner}/{repo}
-dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000
-harnesses:
-  - harness: claude
-    accounts: [personal]
-    models: [sonnet, opus]   # what the store may choose
-    tiers:
-      standard: {model: sonnet, effort: medium}
+tiers:
+  claude:
+    standard: {model: sonnet, effort: medium}
+    strong: {model: opus, effort: high}
 ```
 
-- A model must be in `models`, and an effort one the harness knows: `low`, `medium`, `high`, `xhigh` or `max` for `claude`.
-- A value is refused too when the `args` of the harness or of the tier already name `--model` or `--effort`, or when `worker.yaml` has no such harness or no `models` for it. The value before stays, and the reason is reported under the key `tiers`, at most 16 of them.
-- A tier the file does not name can be set.
-- A model the job names still wins over that of the tier.
-- The store cannot set the arguments or the command of a harness.
+- A model is one plain name, such as `opus` or `claude-sonnet-4-5[1m]`, and an effort one the harness knows: `low`, `medium`, `high`, `xhigh` or `max` for `claude`. Anything else is refused where you change it, with the reason. Whether your login may use the model shows only when a session runs.
+- A tier without a model has the built-in one. The built-in effort goes with the built-in model: a tier with a model of its own and no effort passes none, and the settings of the harness of the user on the machine decide, which can differ per machine and per model.
+- The effort is passed as `--effort` and [reported](protocol.md#result) with the usage.
+- A model the job names wins over that of the tier. A job names one when the [policy](configuration.md) of the dispatcher sets `roles.<role>.model` for its role.
+- The worker refuses a value when the `args` of the harness or of the tier in `worker.yaml` already name `--model` or `--effort`, or when the file has no such harness. The value before stays, and the reason is reported under the key `tiers`, at most 16 of them. Beside such `args` the built-in value does not hold either.
 
-At its registration the worker names the tiers each harness has, those of its file and those it took from the settings, and for one with `models` also those models and the efforts of the harness.
+At its registration the worker names the tiers and the efforts of each harness.
 
 ### The tier fast
 
-An issue with the line [`Tier: fast`](issues.md#lines) gets sessions on the tier `fast`. The [example file](../deploy/worker.example.yaml) maps it to Haiku with the effort `low`:
+An issue with the line [`Tier: fast`](issues.md#lines) gets sessions on the tier `fast`, which is Haiku with the effort `low` unless the settings say otherwise.
 
-```yaml
-slots: 1
-repositories: ~/Source/{owner}/{repo}
-dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000
-harnesses:
-  - harness: claude
-    accounts: [personal]
-    tiers:
-      fast: {model: haiku, effort: low}
-      standard: {model: sonnet, effort: medium}
-      strong: {model: opus, effort: high}
-```
-
-No job waits for a worker with `fast`. When the worker that takes the job named no such tier at its registration, the session runs on `standard`: the dispatcher logs `the worker has no tier fast, the session runs on standard` with the item, the job and the worker, and the job, its event `job.leased` and the report name `standard`. So add the tier to the file of every worker. A worker of a version before this names its tiers only for a harness with `models`.
+No job waits for a worker with `fast`. When the worker that takes the job named no such tier at its registration, the session runs on `standard`: the dispatcher logs `the worker has no tier fast, the session runs on standard` with the item, the job and the worker, and the job, its event `job.leased` and the report name `standard`. A worker of this version always has the tier with `claude`; one of the version before has it only when its file names it.
 
 ### Paths
 
-`repositories` of the dispatcher is relative to `root`, `worktree_dir` relative to a clone. Without `root` both are refused. A `worktree_dir` of the dispatcher is taken only when the clones lie below `root`, also those `repositories` of the file names. A job whose clone or worktree directory left `root` through a link in the meantime fails, and the cleanup does not follow it.
-
-After a change of a path, new sessions use the new one. Nothing at the old one is moved or deleted: clones, worktrees and kept branches stay, and the log names the worktrees and kept branches left there (`left at a former path`), at the change and at each start. For that the worker keeps the paths that were in force in `<config file>.paths` beside `worker.yaml`, and drops one at a start when nothing is left there.
+Where the clones and worktrees are is only in `worker.yaml`: `repositories` and `worktree_dir`. A change holds from the next start or [exchange](#exchange-for-the-installed-binary). Nothing at the old path is moved or deleted: clones, worktrees and kept branches stay there. Look for them before the change with [`partition worker kept list`](#kept-branches).
 
 ## Fewer slots for a while
 
-The registered `slots`, of the file or of the [dispatcher](#settings-of-the-dispatcher), are the maximum. [`partition slots`](queue.md#limit-the-slots-of-a-worker) on `server` lets a running worker use fewer of them, from 0, without a restart; the worker needs no change and goes on pulling.
+The registered `slots`, those of the [settings](#settings-of-the-dispatcher), are the maximum. [`partition slots`](queue.md#limit-the-slots-of-a-worker) on `server` lets a running worker use fewer of them, from 0, without a restart; the worker needs no change and goes on pulling.
 
 For times that repeat, give the worker a [schedule](configuration.md#schedule-of-the-slots) on `server`, for example one slot by day and all at night:
 
@@ -290,7 +291,7 @@ schedule:
 
 ## Shares
 
-Without `shares` a free slot takes the next job of any repository, so the busiest one gets all of them. `shares` divides the slots of this worker:
+Without `shares` a free slot takes the next job of any repository, so the busiest one gets all of them. `shares` in the [settings](#settings-of-the-dispatcher) divides the slots of a worker:
 
 ```yaml
 slots: 4
@@ -309,7 +310,7 @@ lend: true
 
 Shares need a dispatcher that knows them ([order of an update](updating.md#update)). An older dispatcher ignores `repos` and may hand out a job of another repository. The worker runs it, so no lease is lost, and logs a warning once; the shares do not hold until the dispatcher is updated.
 
-Two workers on one machine need `repositories` folders of their own, also with paths of the dispatcher: each removes the leftover worktrees it finds there.
+Two workers on one machine need `repositories` folders of their own: each removes the leftover worktrees it finds there.
 
 ## A job
 

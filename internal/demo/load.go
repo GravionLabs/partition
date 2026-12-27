@@ -164,9 +164,9 @@ func (d *loader) register(ctx context.Context, w *worker) error {
 
 func (w *worker) registration() store.Registration {
 	harness := protocol.Harness{Harness: "claude", Accounts: []string{"team"}}
-	// One machine lets the settings choose its models, so that a page shows it.
+	// One machine names its tiers and efforts, so that a page shows them.
 	if w.name == "atlas" {
-		harness.Models, harness.Tiers = []string{"sonnet", "opus"}, []string{"standard", "strong"}
+		harness.Tiers = []string{"fast", "standard", "strong"}
 		harness.Efforts = []string{"low", "medium", "high", "xhigh", "max"}
 	}
 	return store.Registration{

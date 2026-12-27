@@ -271,17 +271,17 @@ partition config check partition.yaml
 Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml` on its machine and edited:
 
 - `name`: the role, `server` or `laptop`;
-- `slots`, `tags`, `repositories`: as the machine has them;
+- `tags`, `repositories`: as the machine has them;
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
 - `inherit` (optional): the variables a session takes over beyond the [default](worker.md#environment-of-a-session), such as `CARGO_HOME` or `GH_TOKEN`; `partition worker --check` prints those held back.
-- `max_slots`, `root` (both optional): the bounds of this machine for the [settings of the store](worker.md#settings-of-the-dispatcher). Without `root` no path of the store is taken.
 
-Slots, shares, time limits and paths can also be set on `server` with [`partition settings worker`](configuration.md#settings-of-the-workers); a running worker applies them without a restart, and its file holds for the rest.
+Without more, a worker runs one session at a time, with the [built-in models](worker.md#settings-of-the-dispatcher). Slots, shares, the time limit and the model and effort of each tier are settings in the store: change them on the [page of the worker](web-app.md#all-workers-and-the-settings-of-a-worker) or on `server` with [`partition settings worker`](configuration.md#settings-of-the-workers). A running worker applies them without a restart.
 
-To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); the dispatcher has to be new enough to know them ([update](updating.md#update)):
+To divide the slots of a worker among repositories, set `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)):
 
 ```yaml
+# laptop.yaml, for: partition settings worker alice laptop laptop.yaml --by alice
 slots: 4
 shares:
   - {repo: acme/shop, slots: 2}

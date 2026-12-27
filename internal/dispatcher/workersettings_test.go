@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -100,7 +101,7 @@ func TestAWorkerRegistersAgainAndTheStateShowsWhatItApplies(t *testing.T) {
 		return state.Workers[0]
 	}
 	sent := e.exchanges(token, protocol.RegisterRequest{Slots: 3})[0]
-	if w := worker(); w.FollowsSettings || w.SettingsRevision != nil || w.SettingsCurrent != nil || w.MaxSlots != 0 || w.RefusedSettings != nil {
+	if w := worker(); w.FollowsSettings || w.SettingsRevision != nil || w.SettingsCurrent != nil || w.RefusedSettings != nil {
 		t.Errorf("an older worker: %+v", w)
 	}
 	// The store says 1 slot; the worker ignores it and keeps its 3.
@@ -115,7 +116,7 @@ func TestAWorkerRegistersAgainAndTheStateShowsWhatItApplies(t *testing.T) {
 	}
 
 	req := protocol.RegisterRequest{
-		Header: header, Name: "box", Tags: []string{}, Slots: 3, MaxSlots: 4, Revision: &sent.Revision,
+		Header: header, Name: "box", Tags: []string{}, Slots: 3, Revision: &sent.Revision,
 		Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"personal"}}},
 		Refused:   []protocol.RefusedSetting{{Key: "slots", Reason: "no"}},
 	}
@@ -124,7 +125,7 @@ func TestAWorkerRegistersAgainAndTheStateShowsWhatItApplies(t *testing.T) {
 		t.Fatalf("register: %d %+v", status, resp)
 	}
 	w := worker()
-	if !w.FollowsSettings || *w.SettingsRevision != sent.Revision || !*w.SettingsCurrent || w.MaxSlots != 4 ||
+	if !w.FollowsSettings || *w.SettingsRevision != sent.Revision || !*w.SettingsCurrent ||
 		!slices.Equal(w.RefusedSettings, req.Refused) || w.Used != 3 {
 		t.Errorf("a follower with its leases: %+v", w)
 	}
@@ -172,8 +173,16 @@ func TestSettingsOfWorkersOnTheWebListener(t *testing.T) {
 			t.Errorf("seen %v, want %v", seen, want)
 		}
 	}
-	if status, out := e.change(admin, changeBody(protocol.SettingWorker, "guest", got.Revision, `{"repositories":"/{owner}/{repo}"}`)); status != http.StatusBadRequest {
-		t.Errorf("an absolute path: %d %s", status, out)
+	if status, out := e.change(admin, changeBody(protocol.SettingWorker, "guest", got.Revision, `{"repositories":"{owner}/{repo}"}`)); status != http.StatusBadRequest {
+		t.Errorf("a path: %d %s", status, out)
+	}
+	for value, why := range map[string]string{
+		`{"tiers":{"claude":{"standard":{"model":"opus --verbose"}}}}`: "not one plain name",
+		`{"tiers":{"claude":{"standard":{"effort":"enormous"}}}}`:      "does not know the effort",
+	} {
+		if status, out := e.change(admin, changeBody(protocol.SettingWorker, "guest", got.Revision, value)); status != http.StatusBadRequest || !strings.Contains(string(out), why) {
+			t.Errorf("%s: %d %s", value, status, out)
+		}
 	}
 	removed := e.changed(admin, changeBody(protocol.SettingWorker, "guest", got.Revision, `null`))
 	if string(removed.Value) != "null" {
@@ -198,7 +207,7 @@ func TestTheModelAndEffortOfTheWorkerWinOverTheDefaults(t *testing.T) {
 	}
 }
 
-func TestTheStateNamesTheModelsAWorkerRegisteredAndASettingTakesNoArguments(t *testing.T) {
+func TestTheStateNamesTheEffortsAWorkerRegisteredAndASettingTakesNoArguments(t *testing.T) {
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")
 	for _, value := range []string{`{"args":["x"]}`, `{"command":"x"}`,
@@ -218,16 +227,65 @@ func TestTheStateNamesTheModelsAWorkerRegisteredAndASettingTakesNoArguments(t *t
 		t.Fatal(err)
 	}
 	req := protocol.RegisterRequest{Header: header, Name: "modelled", Tags: []string{}, Slots: 1,
-		Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"personal"}, Models: []string{"opus"},
+		Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"personal"},
 			Tiers: []string{"standard"}, Efforts: []string{"high"}}}}
 	var resp protocol.RegisterResponse
 	if status := e.call(protocol.PathRegister, token, req, &resp); status != http.StatusOK || !resp.Accepted {
 		t.Fatalf("register: %d %+v", status, resp)
 	}
-	want := []protocol.ReadHarness{{Harness: "claude", Models: []string{"opus"}, Tiers: []string{"standard"}, Efforts: []string{"high"}}}
+	want := []protocol.ReadHarness{{Harness: "claude", Tiers: []string{"standard"}, Efforts: []string{"high"}}}
 	for _, w := range e.state(read).Workers {
 		if w.Name == "modelled" && !reflect.DeepEqual(w.Harnesses, want) || w.Name != "modelled" && w.Harnesses != nil {
 			t.Errorf("%s: %+v", w.Name, w.Harnesses)
 		}
+	}
+}
+
+// The store may still hold a path that the release before took: it is neither
+// sent nor shown, and the other values hold.
+func TestAPathInTheStoreIsLeftOut(t *testing.T) {
+	e := settingsEnv(t)
+	admin := e.access("owner", "boss")
+	token := e.token("owner", "box", repo)
+	e.setting(store.SettingScope{User: "owner", Worker: "box"}, protocol.SettingWorker, `{"slots":2,"repositories":"a/{owner}/{repo}","worktree_dir":"w"}`)
+	for i, sent := range e.exchanges(token, protocol.RegisterRequest{Slots: 1}) {
+		raw, _ := json.Marshal(sent)
+		if sent == nil || sent.Slots == nil || *sent.Slots != 2 || strings.Contains(string(raw), "{repo}") {
+			t.Errorf("answer %d: %s", i, raw)
+		}
+	}
+	if seen := e.seen(admin); !slices.Contains(seen, "worker owner") {
+		t.Errorf("seen %v", seen)
+	}
+}
+
+// A worker of the release before names models and max_slots, and refuses by
+// them. It registers, is sent the settings and gets jobs.
+func TestTheWorkerOfTheReleaseBeforeWorksWithThisDispatcher(t *testing.T) {
+	e := newEnv(t, Options{})
+	token := e.token("owner", "box", repo)
+	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults, `{"slots":9,"shares":[],"tiers":{"claude":{"fast":{"model":"haiku"}}}}`)
+	read, err := e.store.CreateReadToken(e.ctx, "owner", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := json.RawMessage(`{"protocol_version":1,"name":"box","tags":[],"slots":2,"version":"0.3.0","max_slots":4,"revision":1,` +
+		`"harnesses":[{"harness":"claude","accounts":["personal"],"models":["sonnet"],"tiers":["standard"],"efforts":["low","high"]}],` +
+		`"refused":[{"key":"slots","reason":"above max_slots of worker.yaml"},` +
+		`{"key":"tiers","reason":"claude, tier fast: the model is not in models of worker.yaml"}]}`)
+	var registered protocol.RegisterResponse
+	if status := e.call(protocol.PathRegister, token, body, &registered); status != http.StatusOK || !registered.Accepted {
+		t.Fatalf("register: %d %+v", status, registered)
+	}
+	if s := registered.Settings; s == nil || *s.Slots != 9 || s.Tiers["claude"]["fast"].Model != "haiku" {
+		t.Errorf("settings %+v", s)
+	}
+	w := e.state(read).Workers[0]
+	if !w.FollowsSettings || w.Slots != 2 || len(w.RefusedSettings) != 2 || len(w.Harnesses) != 1 || len(w.Harnesses[0].Efforts) != 2 {
+		t.Errorf("%+v", w)
+	}
+	e.enqueue(1)
+	if e.pull(token, 1) == nil {
+		t.Error("no job")
 	}
 }

@@ -524,7 +524,7 @@ _Avoid_: bare session, sandboxed session
 
 A share is the number of slots of a worker that are kept for one repository.
 
-Names: command line `shares` in `worker.yaml` and in the settings of a worker; protocol `shares` of the settings and `repos` of a pull; labels none; web app none.
+Names: command line `shares` in the settings of a worker; protocol `shares` of the settings and `repos` of a pull; labels none; web app none.
 
 _Avoid_: quota, limit
 
@@ -892,7 +892,7 @@ _Avoid_: level, model (a harness names a model per tier)
 
 Effort is how much a session is to think, as the harness names it, such as `medium` or `high`; a worker may set it per tier.
 
-Names: command line `harnesses[].tiers.<tier>.effort` in `worker.yaml`; protocol `usage.effort`; labels none; web app none.
+Names: command line `tiers.<harness>.<tier>.effort` in the settings of a worker; protocol `usage.effort`; labels none; web app none.
 
 _Avoid_: thinking budget, reasoning level
 

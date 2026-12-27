@@ -38,6 +38,7 @@ Exceptions:
 - **From a version without the second factor.** The update changes nothing in the realm of Keycloak that exists. Take the new [files of `deploy/`](running.md#the-files-of-deploy), set `KEYCLOAK_BACKUP_DIR` and [switch it on](web-setup.md#a-realm-that-exists). Every account is then asked to set up a one-time password at its next sign-in. Going back needs the dump the step made, or `kc update realms/partition -s browserFlow=browser`, which asks a second factor only of who set one up; with [further identity providers](web-setup.md#further-identity-providers), use the dump.
 - **From 0.10.0 or before.** A worker of such a version waits for its sessions once more, and its free slots stay empty until the last one ended. From the next update on, the new version [takes new jobs at once](worker.md#exchange-for-the-installed-binary).
 - **From a version without `inherit`.** After the update a session no longer gets the whole environment of the worker, only a [default list](worker.md#environment-of-a-session), so a build or a login that needs another variable fails until you name it in `inherit` of `worker.yaml`. After you installed the new version, run `partition worker --check` with the arguments of the worker to see what is held back. An older worker refuses the key, so it cannot be started with it: add it once the new version is installed. A worker reads the file only at its start or exchange, so after a change of a running new worker, run `partition restart --pid-file worker.pid` or stop and start it. Remove the key before you go back.
+- **From a version whose workers have slots and models in `worker.yaml`.** They moved to the store. An older worker and this dispatcher work together, and a file with the old keys still holds where the store has no value, so nothing has to happen at the update itself. [Take the settings of each worker over](#take-the-settings-of-a-worker-over) before the next release. Two things change without it: a tier for which the file names no model now has the [built-in one](worker.md#settings-of-the-dispatcher), and so an issue with `Tier: fast` runs on Haiku also with a worker whose file has no `fast`. Set them in the store to have it otherwise.
 - **From a version without the kind of an item (before migration `0008`).** The dispatcher must be stopped (step 2) and the database dumped before step 4. An older binary does not run on the new schema, so the dump is the only way back. Dump while Postgres runs, from the directory of `deploy/`, into a file with mode 0600 outside the repository:
 
   ```sh
@@ -168,6 +169,20 @@ Commits a session had not pushed stay on the old machine, on [kept branches](wor
 An admin does the same in the [web app](web-app.md#add-and-remove-workers).
 
 `token create` with the name of an existing worker replaces its token. The running worker is refused at its next request: it drops its sessions without reporting them, and ends.
+
+## Take the settings of a worker over
+
+The slots, shares, lending, time limit, grace, models and efforts of a worker [moved](worker.md#keys-that-moved) from its `worker.yaml` into the store. For one release the file still holds where the store has no value. Take them over once per worker, on `server`, with `PARTITION_DATABASE_URL` set and, for a worker on another machine, a copy of its file:
+
+```sh
+partition settings worker alice laptop --from worker.yaml --by alice
+```
+
+- It takes all values or none and prints the settings the worker then has. The worker applies them with its next exchange, and as they are those of its file, nothing changes in operation.
+- A value the store has already, of the worker or as a default, counted before the file and stays; the command names it. A second run changes nothing.
+- A value the store does not take is refused with the reason, such as a model that is not one plain name.
+
+Then delete the keys from `worker.yaml`; the worker names them in its log until you do. `max_slots`, `root` and `models` do nothing any more and go too. The way back to the version before needs the file with its keys, so keep a copy until then. The dispatcher of that version sends the same settings from the store, but its worker takes a model only when `models` of its file lists it.
 
 ## Take the settings over into the store
 

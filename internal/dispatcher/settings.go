@@ -93,6 +93,9 @@ func ownerOf(set store.Setting) (string, error) {
 }
 
 func asSetting(set store.ChangedSetting) protocol.Setting {
+	if set.Name == protocol.SettingWorkerDefaults || set.Name == protocol.SettingWorker {
+		set.Value = knownWorkerValues(set.Value)
+	}
 	return protocol.Setting{
 		Name: set.Name, Repo: set.Scope.Repo, User: set.Scope.User, Worker: set.Scope.Worker,
 		Revision: set.Revision, Value: set.Value, By: set.By, At: &set.At,
@@ -177,7 +180,7 @@ func settingValue(name string, raw json.RawMessage) (json.RawMessage, error) {
 		if v == nil {
 			return null, nil
 		}
-		if err := config.CheckWorkerValues(*v, name == protocol.SettingWorkerDefaults); err != nil {
+		if err := config.CheckWorkerValues(*v); err != nil {
 			return nil, err
 		}
 		return json.Marshal(v)

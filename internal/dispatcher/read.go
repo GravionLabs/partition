@@ -305,7 +305,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		if w.Applied != nil {
 			current := *w.Applied == w.Revision
 			worker.FollowsSettings, worker.SettingsRevision, worker.SettingsCurrent = true, w.Applied, &current
-			worker.MaxSlots, worker.RefusedSettings = w.MaxSlots, w.Refused
+			worker.RefusedSettings = w.Refused
 		}
 		if !w.Until.IsZero() {
 			until := w.Until.UTC()

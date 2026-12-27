@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -50,10 +49,9 @@ func CheckShares(shares []protocol.Share, slots *int) error {
 	return nil
 }
 
-// CheckWorkerValues checks the settings of one worker, or with defaults those
-// of all workers, as worker.yaml checks its keys. A path is relative and has no
-// "..".
-func CheckWorkerValues(v protocol.WorkerValues, defaults bool) error {
+// CheckWorkerValues checks the settings of one worker or the defaults of all.
+// A path, a command and an argument have no key among them.
+func CheckWorkerValues(v protocol.WorkerValues) error {
 	if v.Slots != nil {
 		if *v.Slots < 1 {
 			return errors.New("slots must be at least 1")
@@ -62,18 +60,10 @@ func CheckWorkerValues(v protocol.WorkerValues, defaults bool) error {
 			return errors.New("slots is too large")
 		}
 	}
-	if defaults && v.Shares != nil {
-		return errors.New("shares are a setting of one worker, not a default")
-	}
-	// Defaults have no shares, so their lend is for the workers that have.
-	if !defaults {
-		if v.Lend != nil && (v.Shares == nil || len(*v.Shares) == 0) {
-			return errors.New("lend needs shares")
-		}
-		if v.Shares != nil {
-			if err := CheckShares(*v.Shares, v.Slots); err != nil {
-				return err
-			}
+	// lend may stand alone: the shares may be those of the defaults.
+	if v.Shares != nil {
+		if err := CheckShares(*v.Shares, v.Slots); err != nil {
+			return err
 		}
 	}
 	for _, d := range []struct {
@@ -87,14 +77,6 @@ func CheckWorkerValues(v protocol.WorkerValues, defaults bool) error {
 			return fmt.Errorf("%s: %q is not a positive duration such as 30s", d.key, *d.value)
 		}
 	}
-	if p := v.Repositories; p != nil {
-		if !relativePath(*p) || !strings.Contains(*p, "{owner}") || !strings.Contains(*p, "{repo}") {
-			return errors.New("repositories must be a path relative to the root of the worker, without .., and name {owner} and {repo}")
-		}
-	}
-	if p := v.WorktreeDir; p != nil && !relativePath(*p) {
-		return errors.New("worktree_dir must be a relative path inside the clone, without ..")
-	}
 	return checkTiers(v.Tiers)
 }
 
@@ -104,6 +86,23 @@ const (
 	MaxModelLength    = 200
 )
 
+// modelToken is one plain word: it has no space, and no dash in front that a
+// harness would read as an option.
+var modelToken = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]*$`)
+
+// CheckModel reports whether name can be the model of a tier in the settings.
+func CheckModel(name string) bool {
+	return len(name) <= MaxModelLength && modelToken.MatchString(name)
+}
+
+// harnessEfforts are the efforts each registered kind of harness knows, the
+// lowest first.
+var harnessEfforts = map[string][]string{"claude": {"low", "medium", "high", "xhigh", "max"}}
+
+// HarnessEfforts returns the efforts the harness knows; none for one that is not
+// registered.
+func HarnessEfforts(harness string) []string { return slices.Clone(harnessEfforts[harness]) }
+
 // CheckName checks the name of a harness, a tier, a model or an effort: not
 // empty, without control characters and at most limit characters.
 func CheckName(name string, limit int) bool {
@@ -111,29 +110,29 @@ func CheckName(name string, limit int) bool {
 		!strings.ContainsFunc(name, unicode.IsControl)
 }
 
-// checkTiers checks the model and effort of the tiers. Whether a worker takes
-// them, it decides itself.
+// checkTiers checks the model and effort of the tiers.
 func checkTiers(tiers map[string]map[string]protocol.TierValues) error {
 	for _, harness := range slices.Sorted(maps.Keys(tiers)) {
 		if !CheckName(harness, MaxTierNameLength) || len(tiers[harness]) == 0 {
 			return fmt.Errorf("tiers: harness %q needs a name and at least one tier", harness)
+		}
+		efforts := harnessEfforts[harness]
+		if efforts == nil {
+			known := strings.Join(slices.Sorted(maps.Keys(harnessEfforts)), ", ")
+			return fmt.Errorf("tiers: %q is not a registered harness, known: %s", harness, known)
 		}
 		for _, tier := range slices.Sorted(maps.Keys(tiers[harness])) {
 			v := tiers[harness][tier]
 			if !CheckName(tier, MaxTierNameLength) || v == (protocol.TierValues{}) {
 				return fmt.Errorf("tiers: tier %q of %s needs a name and a model or an effort", tier, harness)
 			}
-			if v.Model != "" && !CheckName(v.Model, MaxModelLength) || v.Effort != "" && !CheckName(v.Effort, MaxTierNameLength) {
-				return fmt.Errorf("tiers: tier %q of %s: a model or effort is a short text without control characters", tier, harness)
+			if v.Model != "" && !CheckModel(v.Model) {
+				return fmt.Errorf("tiers: tier %q of %s: the model %q is not one plain name such as opus: letters, digits and . _ : / @ [ ] -, at most %d", tier, harness, v.Model, MaxModelLength)
+			}
+			if v.Effort != "" && !slices.Contains(efforts, v.Effort) {
+				return fmt.Errorf("tiers: tier %q of %s: the harness does not know the effort %q, known: %s", tier, harness, v.Effort, strings.Join(efforts, ", "))
 			}
 		}
 	}
 	return nil
-}
-
-// relativePath reports whether p is a path below the folder it is relative to
-// that never goes up.
-func relativePath(p string) bool {
-	return filepath.IsLocal(p) && !strings.HasPrefix(p, "~") && !strings.ContainsFunc(p, unicode.IsControl) &&
-		!slices.Contains(strings.Split(filepath.ToSlash(p), "/"), "..")
 }

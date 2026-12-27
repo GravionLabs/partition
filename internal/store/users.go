@@ -241,8 +241,6 @@ type Registration struct {
 	// Revision is that of the settings the worker applies; nil is a worker that
 	// does not follow settings.
 	Revision *int64
-	// MaxSlots is the bound of the machine for the slots; 0 is none.
-	MaxSlots int
 	// Refused are the settings the worker did not apply.
 	Refused []protocol.RefusedSetting
 	// KeptWorktrees and KeptBytes are the number and size of the kept
@@ -272,16 +270,9 @@ func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registra
 	if reg.Slots < 0 {
 		return errors.New("store: slots must not be negative")
 	}
-	if reg.MaxSlots < 0 {
-		return errors.New("store: max slots must not be negative")
-	}
 	// NULL for a worker that does not follow settings and for none refused.
-	var maxSlots *int
 	var refused []byte
 	if reg.Revision != nil {
-		if reg.MaxSlots > 0 {
-			maxSlots = &reg.MaxSlots
-		}
 		if len(reg.Refused) > 0 {
 			var err error
 			if refused, err = json.Marshal(reg.Refused); err != nil {
@@ -331,14 +322,14 @@ func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registra
 		// The lock makes two registrations at once record a change once.
 		err := tx.QueryRow(ctx, `
 			UPDATE workers w SET tags = $2, harnesses = $3, slots = $4, last_seen = $5, version = $6,
-				applied_settings = $7, max_slots = $8, refused_settings = $9,
-				kept_worktrees = $10, kept_bytes = $11, kept_leases = $12, preconditions = $13,
+				applied_settings = $7, max_slots = NULL, refused_settings = $8,
+				kept_worktrees = $9, kept_bytes = $10, kept_leases = $11, preconditions = $12,
 				version_changes = w.version_changes + (old.version <> $6)::integer
 			FROM (SELECT id, version FROM workers WHERE id = $1 FOR UPDATE) old, users u
 			WHERE w.id = old.id AND u.id = w.user_id AND w.revoked_at IS NULL
 			RETURNING old.version, w.version_changes, u.name, w.name`,
 			workerID, tags, raw, reg.Slots, utc(s.now()), reg.Version,
-			reg.Revision, maxSlots, refused, keptWorktrees, keptBytes, keptLeases,
+			reg.Revision, refused, keptWorktrees, keptBytes, keptLeases,
 			preconditions).Scan(&before, &change, &user, &name)
 		if err != nil || before == reg.Version {
 			return err

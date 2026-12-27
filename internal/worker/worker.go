@@ -266,6 +266,7 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		now = both
 	}
 	w.logInherited()
+	w.logGone()
 	if err := w.register(ctx); err != nil {
 		if ctx.Err() != nil {
 			return nil
@@ -291,13 +292,12 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	// swept is closed when the cleanup at the start has ended: an exchange
 	// must not leave its git behind.
 	swept := make(chan struct{})
-	start := w.inForce().places
+	start := w.config.places()
 	running.Go(func() {
 		defer close(swept)
 		// Processes first: they may hold the worktrees and start containers.
 		w.sweepProcesses(start)
 		w.repos.sweep(sessions, start)
-		w.logLeft(sessions, start, true)
 	})
 	// The announcer and the count say what this process knows. They rest while
 	// another one registers in its place.
@@ -310,8 +310,7 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		speaking = true
 		announcing, stop := context.WithCancel(ctx)
 		var announcer sync.WaitGroup
-		logged := w.inForce().places
-		announcer.Go(func() { w.announce(announcing, logged) })
+		announcer.Go(func() { w.announce(announcing) })
 		stopAnnouncing = func() {
 			stop()
 			announcer.Wait()

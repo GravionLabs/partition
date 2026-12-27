@@ -203,13 +203,6 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places)
 	}
 	clone := at.clone(owner, repo)
 	defer r.lock(clone)()
-	const outside = "The clone or its worktree directory does not lie below the root of the worker."
-	if err := at.within(clone); err != nil {
-		return nil, because(outside, err)
-	}
-	if err := at.within(filepath.Join(clone, at.WorktreeDir)); err != nil {
-		return nil, because(outside, err)
-	}
 
 	if err := r.ensureClone(ctx, clone, s.Repo); err != nil {
 		return nil, err
@@ -390,12 +383,7 @@ func (r *repositories) sweep(ctx context.Context, at places) {
 	var silent bool
 	for _, clone := range clones {
 		unlock := r.lock(clone)
-		// Nothing is removed through a link that leaves the root.
-		if err := at.within(filepath.Join(clone, at.WorktreeDir)); err != nil {
-			r.log.Warn("leftover worktrees not looked for", "clone", clone, "error", err)
-		} else {
-			r.sweepLocked(ctx, clone, at, &silent)
-		}
+		r.sweepLocked(ctx, clone, at, &silent)
 		unlock()
 	}
 }

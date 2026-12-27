@@ -161,7 +161,6 @@ interface Row {
               name="slots"
               [ariaLabel]="row.label"
               [min]="1"
-              [max]="worker()?.max_slots || undefined"
               [maxFractionDigits]="0"
               [useGrouping]="false"
               [ngModel]="number(draft().slots)"
@@ -184,11 +183,6 @@ interface Row {
           @for (line of row.applied; track $index) {
             <p class="applied">{{ line }}</p>
           }
-        </hx-field>
-      }
-      @if (name()) {
-        <hx-field label="Bound of the machine" hint="max_slots of worker.yaml" group>
-          <p class="value bound">{{ bound() }}</p>
         </hx-field>
       }
       @if (errors()['']; as message) {
@@ -270,13 +264,6 @@ export class WorkerSettings {
   protected readonly formName = computed(() =>
     this.name() ? `Settings of ${this.name()}` : 'Defaults of all workers',
   );
-  protected readonly bound = computed(() => {
-    const max = this.worker()?.max_slots;
-    if (max) {
-      return slotCount(max);
-    }
-    return this.worker()?.follows_settings ? 'None set' : 'Not reported by the worker';
-  });
 
   /** What holds for the whole worker. */
   protected readonly general = computed(() => {
@@ -295,10 +282,7 @@ export class WorkerSettings {
   });
 
   protected readonly rows = computed<Row[]>(() =>
-    // Shares are a setting of one worker.
-    workerKeys
-      .filter(({ key }) => this.name() || key !== 'shares')
-      .map(({ key, label, help }) => {
+    workerKeys.map(({ key, label, help }) => {
         const set = this.own()[key] !== undefined;
         return {
           key,
@@ -314,10 +298,11 @@ export class WorkerSettings {
 
   /** What is set or else in force, and where it comes from. */
   private hint(key: WorkerKey, set: boolean): string {
+    const { value: builtIn } = inheritedOf(key, '', undefined);
     if (!this.name()) {
       return set
         ? `Default for all workers: ${readable(key, this.own())}`
-        : 'In force: what each worker.yaml says, from worker.yaml';
+        : unsetHint(undefined, builtIn);
     }
     const worker = this.worker();
     if (set) {
@@ -332,7 +317,7 @@ export class WorkerSettings {
       return hiddenDefaultHint(worker, applies(worker, key));
     }
     if (defaults?.[key] === undefined) {
-      return unsetHint(worker);
+      return unsetHint(worker, builtIn);
     }
     const applied = applies(worker, key, defaults[key]);
     return heldHint(readable(key, defaults), 'from the defaults for all workers', applied);

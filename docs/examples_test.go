@@ -62,7 +62,7 @@ func loadSettings(text string) error {
 	if err := known(text, &values); err != nil {
 		return err
 	}
-	return config.CheckWorkerValues(values, false)
+	return config.CheckWorkerValues(values)
 }
 
 func known(text string, into any) error {

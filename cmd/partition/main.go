@@ -186,9 +186,11 @@ Commands:
   settings schedule <user> <worker> [(<file> | --clear) --by <user>]
                                  show, set from a file or clear the schedule of
                                  a worker; it applies from the next claim on
-  settings worker <user> <worker> [(<file> | --clear) --by <user>]
-                                 show, set from a file or clear the settings of
-                                 a worker: slots, shares, time limits, paths
+  settings worker <user> <worker>
+    [(<file> | --from <worker.yaml> | --clear) --by <user>]
+                                 show, set from a file, take over from its
+                                 worker.yaml or clear the settings of a worker:
+                                 slots, shares, models, time limits
   settings worker-defaults [(<file> | --clear) --by <user>]
                                  the same for the defaults of all workers
   settings flow <policy> [--budget <n>] [--conflict-budget <n>]

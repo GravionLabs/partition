@@ -54,9 +54,8 @@ export interface ReadWorker {
   follows_settings?: boolean;
   settings_revision?: number;
   settings_current?: boolean;
-  max_slots?: number;
-  /** Those whose model and effort the store may choose; absent when the worker named none. */
-  harnesses?: { harness: string; models: string[]; tiers?: string[]; efforts?: string[] }[];
+  /** Those whose model and effort the settings choose; absent when the worker named none. */
+  harnesses?: { harness: string; tiers?: string[]; efforts?: string[] }[];
   refused_settings?: { key: string; reason: string }[];
   last_seen?: string;
   accounts_at_limit: { harness: string; account: string; resets_at?: string }[];

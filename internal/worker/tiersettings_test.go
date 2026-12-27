@@ -3,8 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,12 +19,10 @@ func standard(model, effort string) protocol.WorkerValues {
 	return protocol.WorkerValues{Tiers: tierValues{"claude": {"standard": {Model: model, Effort: effort}}}}
 }
 
-// models lists what the store may choose for claude in the fixture.
-func (f *fixture) models(models ...string) { f.worker.config.Harnesses[0].Models = models }
-
-func (f *fixture) tier(name string) Tier {
+func (f *fixture) tier(name string) protocol.TierValues {
 	h, _ := f.worker.harness("claude")
-	return f.worker.inForce().tune(h).Tiers[name]
+	tier := f.worker.tune(h, f.worker.inForce()).Tiers[name]
+	return protocol.TierValues{Model: tier.Model, Effort: tier.Effort}
 }
 
 func reasons(in inForce) []string {
@@ -36,64 +33,18 @@ func reasons(in inForce) []string {
 	return out
 }
 
-func TestTheModelsOfAHarnessAreRead(t *testing.T) {
-	base := "slots: 1\nrepositories: /src/{owner}/{repo}\ndispatcher_fingerprint: sha256:" + strings.Repeat("0", 64) + "\n"
-	load := func(models string) (Config, error) {
-		path := filepath.Join(t.TempDir(), "worker.yaml")
-		text := base + "harnesses: [{harness: claude, accounts: [a]" + models + "}]\n"
-		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return LoadConfig(path)
-	}
-	if c, err := load(""); err != nil || c.Harnesses[0].Models != nil {
-		t.Errorf("without the key: %+v, %v", c, err)
-	}
-	if c, err := load(", models: [opus, sonnet]"); err != nil || !slices.Equal(c.Harnesses[0].Models, []string{"opus", "sonnet"}) {
-		t.Errorf("with it: %+v, %v", c, err)
-	}
-	many := make([]string, maxAllowedModels+1)
-	for i := range many {
-		many[i] = "m" + strconv.Itoa(i)
-	}
-	for models, want := range map[string]string{
-		`, models: [""]`: "no name of a model",
-		", models: [" + strings.Join(many, ",") + "]": "more than",
-	} {
-		if _, err := load(models); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%.40s: %v", models, err)
-		}
-	}
-}
-
-func TestWithoutModelsTheStoreChangesNothingForAHarness(t *testing.T) {
-	f := newFixture(t)
-	in := f.apply(1, standard("opus", "high"))
-	if got := f.tier("standard"); got.Model != "tier-model" || got.Effort != "" {
-		t.Errorf("tier %+v", got)
-	}
-	want := []string{
-		"tiers: claude, tier standard: worker.yaml sets no models for this harness",
-		"tiers: claude, tier standard: worker.yaml sets no models for this harness",
-	}
-	if !slices.Equal(reasons(in), want) {
-		t.Errorf("refused %v", reasons(in))
-	}
-}
-
 func TestARefusedModelOrEffortKeepsTheValueBefore(t *testing.T) {
 	f := newFixture(t)
-	f.models("opus", "sonnet")
 	in := f.apply(1, standard("opus", "high"))
 	if got := f.tier("standard"); got.Model != "opus" || got.Effort != "high" || in.refused != nil {
 		t.Fatalf("taken: %+v, %v", got, reasons(in))
 	}
 	// Each on its own: the effort applies while the model is refused.
-	in = f.apply(2, standard("other", "low"))
+	in = f.apply(2, standard("--other", "low"))
 	if got := f.tier("standard"); got.Model != "opus" || got.Effort != "low" {
 		t.Errorf("after a refused model: %+v", got)
 	}
-	if !slices.Equal(reasons(in), []string{"tiers: claude, tier standard: the model is not in models of worker.yaml"}) {
+	if !slices.Equal(reasons(in), []string{"tiers: claude, tier standard: the model is not one plain name"}) {
 		t.Errorf("refused %v", reasons(in))
 	}
 	in = f.apply(3, standard("sonnet", "enormous"))
@@ -116,14 +67,13 @@ func TestARefusedModelOrEffortKeepsTheValueBefore(t *testing.T) {
 	if !slices.Equal(reasons(in), []string{"tiers: absent, tier strong: worker.yaml has no such harness"}) {
 		t.Errorf("refused %v", reasons(in))
 	}
-	if h, _ := f.worker.harness("claude"); h.Tiers["strong"].Model != "" || h.Tiers["standard"].Model != "tier-model" {
+	if h, _ := f.worker.harness("claude"); len(h.Tiers) != 1 || h.Tiers["standard"].Model != "tier-model" {
 		t.Errorf("the configuration changed: %+v", h.Tiers)
 	}
 }
 
 func TestAValueThatArgsAlreadyNameIsRefused(t *testing.T) {
 	f := newFixture(t)
-	f.models("opus")
 	f.worker.config.Harnesses[0].Args = []string{"--model=x", "--effort", "low"}
 	in := f.apply(1, standard("opus", "high"))
 	if got := f.tier("standard"); got.Model != "tier-model" || got.Effort != "" {
@@ -156,7 +106,6 @@ func TestTheRefusalsOfTiersFitARegistration(t *testing.T) {
 
 func TestANewModelHoldsFromTheNextSessionOn(t *testing.T) {
 	f := newFixture(t)
-	f.models("opus", "sonnet")
 	f.apply(1, standard("opus", "high"))
 	before := f.worker.inForce()
 	f.apply(2, standard("sonnet", "low"))
@@ -173,7 +122,6 @@ func TestANewModelHoldsFromTheNextSessionOn(t *testing.T) {
 
 func TestTheStoreCannotSetArgumentsOrACommand(t *testing.T) {
 	f := newFixture(t)
-	f.models("opus")
 	var values protocol.WorkerValues
 	raw := `{"tiers":{"claude":{"standard":{"model":"opus","args":["--evil"],"command":"/bin/evil"}}}}`
 	if err := json.Unmarshal([]byte(raw), &values); err != nil {
@@ -181,7 +129,7 @@ func TestTheStoreCannotSetArgumentsOrACommand(t *testing.T) {
 	}
 	f.apply(1, values)
 	h, _ := f.worker.harness("claude")
-	tuned := f.worker.inForce().tune(h)
+	tuned := f.worker.tune(h, f.worker.inForce())
 	if tuned.Command != h.Command || !slices.Equal(tuned.Args, h.Args) || tuned.Tiers["standard"].Args != nil {
 		t.Errorf("%+v", tuned)
 	}
@@ -191,24 +139,44 @@ func TestTheStoreCannotSetArgumentsOrACommand(t *testing.T) {
 	}
 }
 
-func TestARegistrationNamesTheModelsOfAHarness(t *testing.T) {
+func TestARegistrationNamesTheTiersAndEffortsOfAHarness(t *testing.T) {
 	f := newFixture(t)
-	if h := f.worker.registration().Harnesses[0]; h.Models != nil || h.Efforts != nil || !slices.Equal(h.Tiers, []string{"standard"}) {
-		t.Errorf("without models: %+v", h)
-	}
-	f.models("opus")
 	h := f.worker.registration().Harnesses[0]
-	if !slices.Equal(h.Models, []string{"opus"}) || !slices.Equal(h.Tiers, []string{"standard"}) || !slices.Contains(h.Efforts, "xhigh") {
-		t.Errorf("with models: %+v", h)
+	if !slices.Equal(h.Tiers, []string{"fast", "standard", "strong"}) || !slices.Equal(h.Efforts, []string{"low", "medium", "high", "xhigh", "max"}) {
+		t.Errorf("%+v", h)
+	}
+	f.apply(1, protocol.WorkerValues{Tiers: tierValues{"claude": {"deep": {Model: "opus"}, "refused": {Model: "two words"}}}})
+	if h := f.worker.registration().Harnesses[0]; !slices.Equal(h.Tiers, []string{"deep", "fast", "standard", "strong"}) {
+		t.Errorf("tiers %q", h.Tiers)
 	}
 }
 
-func TestARegistrationNamesTheTiersTheWorkerTookFromTheSettings(t *testing.T) {
-	f := newFixture(t)
-	f.models("haiku")
-	f.apply(1, protocol.WorkerValues{Tiers: tierValues{"claude": {"fast": {Model: "haiku"}, "strong": {Model: "opus"}}}})
-	// opus is not in models: the worker refused it and has no tier strong.
-	if h := f.worker.registration().Harnesses[0]; !slices.Equal(h.Tiers, []string{"fast", "standard"}) {
-		t.Errorf("tiers %q", h.Tiers)
+func TestATierWithoutAModelHasTheBuiltInOne(t *testing.T) {
+	low := Tier{Model: "haiku", Effort: "low"}
+	for name, tt := range map[string]struct {
+		file  map[string]Tier
+		args  []string
+		store map[string]protocol.TierValues
+		want  map[string]Tier
+	}{
+		"nothing set": {want: map[string]Tier{"fast": low, "standard": {Model: "sonnet"}, "strong": {Model: "opus"}}},
+		"the file": {file: map[string]Tier{"fast": {Model: "x"}, "standard": {Effort: "max"}},
+			want: map[string]Tier{"fast": {Model: "x"}, "standard": {Model: "sonnet", Effort: "max"}, "strong": {Model: "opus"}}},
+		"the store over the file": {file: map[string]Tier{"fast": {Model: "x", Effort: "high"}},
+			store: map[string]protocol.TierValues{"fast": {Model: "y"}, "strong": {Effort: "max"}},
+			want:  map[string]Tier{"fast": {Model: "y", Effort: "high"}, "standard": {Model: "sonnet"}, "strong": {Model: "opus", Effort: "max"}}},
+		"args that name the model": {args: []string{"--model", "x"}, want: map[string]Tier{"fast": {}, "standard": {}, "strong": {}}},
+		"args that name the effort": {args: []string{"--effort", "max"},
+			want: map[string]Tier{"fast": {Model: "haiku"}, "standard": {Model: "sonnet"}, "strong": {Model: "opus"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.worker.config.Harnesses[0].Tiers, f.worker.config.Harnesses[0].Args = tt.file, tt.args
+			in := f.apply(1, protocol.WorkerValues{Tiers: tierValues{"claude": tt.store}})
+			h, _ := f.worker.harness("claude")
+			if got := f.worker.tune(h, in).Tiers; !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("%+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }
