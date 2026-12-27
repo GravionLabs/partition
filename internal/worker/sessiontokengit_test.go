@@ -89,6 +89,44 @@ func TestTheNetrcOfThePersonIsNotUsed(t *testing.T) {
 	}
 }
 
+func TestTheNetrcIsNotUsedForAUsualSpellingOfTheHost(t *testing.T) {
+	f, _ := tokenFixture(t)
+	server, logins := loginServer(t, http.StatusForbidden)
+	address, port, _ := strings.Cut(strings.TrimPrefix(server, "https://"), ":")
+	t.Setenv("GH_HOST", "github.com:"+port)
+	// The name leads to the server of the test, never to GitHub.
+	config := "[http]\n\tcurloptResolve = github.com:" + port + ":" + address + "\n"
+	if err := os.WriteFile(os.Getenv("GIT_CONFIG_GLOBAL"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	netrc := "# GitHub login\nmachine github.com login person password netrc-password\n" +
+		"machine github.com login \"two words\" password netrc-password\n"
+	if err := os.WriteFile(filepath.Join(home, ".netrc"), []byte(netrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"github.com:" + port, "GitHub.com:" + port} {
+		onlyTheToken(t, f, logins, "https://"+host+"/other/repo", "https://"+host+"/owner/repo",
+			"http://"+host+"/other/repo", "https://person@"+host+"/other/repo",
+			"https://two%20words@"+host+"/other/repo")
+	}
+}
+
+func TestSpellings(t *testing.T) {
+	for host, want := range map[string][]string{
+		"github.com":         {"github.com", "GitHub.com"},
+		"GitHub.com":         {"GitHub.com", "github.com"},
+		"github.com:443":     {"github.com:443", "GitHub.com:443"},
+		"github.com.example": {"github.com.example"},
+		"Git.Example":        {"Git.Example", "git.example"},
+	} {
+		if got := spellings(host); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", host, got, want)
+		}
+	}
+}
+
 func TestARewriteOfThePersonToALoginIsNotUsed(t *testing.T) {
 	f, _ := tokenFixture(t)
 	server, logins := loginServer(t, http.StatusForbidden)
@@ -104,11 +142,35 @@ func TestARewriteOfThePersonToALoginIsNotUsed(t *testing.T) {
 	onlyTheToken(t, f, logins, server+"/other/repo", server+"/org/module", "git@"+host+":other/repo")
 }
 
+func TestLoginsInNetrc(t *testing.T) {
+	const entry = "machine github.com login person password pw\n"
+	for name, test := range map[string]struct {
+		netrc string
+		want  []string
+	}{
+		"comment that ends in a keyword": {"# GitHub login\n" + entry, []string{"person"}},
+		"indented comment":               {" \t# the password\n" + entry, []string{"person"}},
+		"entry in a comment":             {"#" + entry, nil},
+		"hash in a value":                {"machine github.com password #a login #b\n", []string{"#b"}},
+		"macro that ends in a keyword":   {"macdef init\ncd login\n\n" + entry, []string{"person"}},
+		"keywords in upper case":         {strings.ToUpper(entry), []string{"PERSON"}},
+		"quoted login with a space":      {`machine github.com login "a \"b\" \\c" password "x login y"`, []string{`a "b" \c`}},
+		"no login":                       {"machine github.com password pw\n", nil},
+		"no value":                       {"machine github.com login", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := loginsIn(netrcWords(test.netrc), "github.com"); !slices.Equal(got, test.want) {
+				t.Errorf("logins %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestNetrcLogins(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	netrc := "machine other.example login no password p\n" +
+	netrc := "# GitHub login\nmachine other.example login no password p\n" +
 		"machine GitHub.com\n  login first@example.com\n  password login\n" +
 		"machine github.com login \"second\" password p\ndefault login anyone password p\n"
 	if err := os.WriteFile(filepath.Join(home, ".netrc"), []byte(netrc), 0o600); err != nil {

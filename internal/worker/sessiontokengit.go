@@ -30,14 +30,16 @@ type rewrite struct{ to, from string }
 // as a longer one of the person would go before that of the host.
 func rewritesFor(host, repo string, logins, theirs []string) []rewrite {
 	named := "https://" + tokenUser + "@" + host + "/"
-	prefixes := []string{
-		"https://" + host + "/", named, "http://" + host + "/",
-		"git@" + host + ":", "ssh://git@" + host + "/",
-	}
-	for _, login := range logins {
-		// A URL can hold a login as it is or encoded.
-		for _, user := range slices.Compact([]string{login, url.User(login).String()}) {
-			prefixes = append(prefixes, "https://"+user+"@"+host+"/", "http://"+user+"@"+host+"/")
+	var prefixes []string
+	for _, host := range spellings(host) {
+		prefixes = append(prefixes,
+			"https://"+host+"/", "https://"+tokenUser+"@"+host+"/", "http://"+host+"/",
+			"git@"+host+":", "ssh://git@"+host+"/")
+		for _, login := range logins {
+			// A URL can hold a login as it is or encoded.
+			for _, user := range slices.Compact([]string{login, url.User(login).String()}) {
+				prefixes = append(prefixes, "https://"+user+"@"+host+"/", "http://"+user+"@"+host+"/")
+			}
 		}
 	}
 	var all []rewrite
@@ -49,6 +51,24 @@ func rewritesFor(host, repo string, logins, theirs []string) []rewrite {
 			if path, ok := strings.CutPrefix(from, prefix); ok {
 				all = append(all, rewrite{named + path, from})
 			}
+		}
+	}
+	return all
+}
+
+// spellings are the ways a URL usually spells host. Git compares the start of a
+// URL by its exact text, but curl finds the machine of ~/.netrc in any case.
+func spellings(host string) []string {
+	all := []string{host}
+	const github = "github.com"
+	lower := strings.ToLower(host)
+	others := []string{lower}
+	if port, ok := strings.CutPrefix(lower, github); ok && (port == "" || port[0] == ':') {
+		others = append(others, "GitHub.com"+port)
+	}
+	for _, other := range others {
+		if !slices.Contains(all, other) {
+			all = append(all, other)
 		}
 	}
 	return all
@@ -71,28 +91,95 @@ func netrcLogins(host string) []string {
 		if err != nil {
 			continue
 		}
-		words := strings.Fields(string(content))
-		applies := false
-		for i := 0; i < len(words); i++ {
-			switch words[i] {
-			case "default":
-				applies = true
-			case "machine", "login", "password", "account":
-				if i+1 == len(words) {
-					break
-				}
-				i++
-				switch value := strings.Trim(words[i], `"`); {
-				case words[i-1] == "machine":
-					applies = strings.EqualFold(value, host)
-				case words[i-1] == "login" && applies && !slices.Contains(logins, value):
-					logins = append(logins, value)
-				}
+		for _, login := range loginsIn(netrcWords(string(content)), host) {
+			if !slices.Contains(logins, login) {
+				logins = append(logins, login)
 			}
 		}
 	}
 	return logins
 }
+
+// loginsIn are the logins the words of a netrc file have for host.
+func loginsIn(words []string, host string) []string {
+	var logins []string
+	applies := false
+	for i := 0; i < len(words); i++ {
+		keyword := strings.ToLower(words[i])
+		switch keyword {
+		case "default":
+			applies = true
+		case "machine", "login", "password", "account":
+			i++
+			if i == len(words) {
+				return logins
+			}
+			if keyword == "machine" {
+				applies = strings.EqualFold(words[i], host)
+			}
+			if keyword == "login" && applies {
+				logins = append(logins, words[i])
+			}
+		}
+	}
+	return logins
+}
+
+// netrcWords splits a netrc file as curl does: without the lines that start
+// with # and the macros, which end at an empty line.
+func netrcWords(content string) []string {
+	var words []string
+	macro := false
+	for line := range strings.Lines(content) {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			macro = false
+		}
+		if macro || strings.HasPrefix(line, "#") {
+			continue
+		}
+		for line != "" {
+			var word string
+			word, line = netrcWord(line)
+			if strings.EqualFold(word, "macdef") {
+				macro = true
+				break
+			}
+			words = append(words, word)
+			line = strings.TrimSpace(line)
+		}
+	}
+	return words
+}
+
+// netrcWord takes the first word of a line. One in double quotes can hold
+// spaces, and a backslash there escapes the next character.
+func netrcWord(line string) (word, rest string) {
+	if line[0] != '"' {
+		end := strings.IndexAny(line, " \t")
+		if end < 0 {
+			return line, ""
+		}
+		return line[:end], line[end:]
+	}
+	var b strings.Builder
+	for i := 1; i < len(line); i++ {
+		switch line[i] {
+		case '"':
+			return b.String(), line[i+1:]
+		case '\\':
+			if i++; i < len(line) {
+				b.WriteString(netrcEscapes.Replace(line[i-1 : i+1]))
+			}
+		default:
+			b.WriteByte(line[i])
+		}
+	}
+	return b.String(), ""
+}
+
+// netrcEscapes are the escapes of curl; any other character stands for itself.
+var netrcEscapes = strings.NewReplacer(`\n`, "\n", `\r`, "\r", `\t`, "\t", `\\`, `\`, `\`, "")
 
 // readGitConfig takes from git what the file of c needs: where the system
 // config is, and which URLs the person rewrites.
@@ -123,7 +210,7 @@ func (r *repositories) readGitConfig(c *credential) error {
 
 // quoteConfig quotes a value or a subsection for a config file of git.
 func quoteConfig(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(s) + `"`
 }
 
 // systemConfig writes the file with the rewrites, which then includes the
