@@ -604,6 +604,22 @@ An item whose merge waits for the red base of its repository has `waits_for_red_
 
 The two events belong to no item, so only a token with `--all` gets them on the stream; the others see the change with the next read of the state.
 
+## Merge trains
+
+`trains` of the state lists the [merge trains](flow.md#merge-train) of the reader's repositories that run or wait. A reader sees those of the repositories of its user, with `--all` every one. Each has `repo`, `base`, `state`, `pulls` (the numbers of its pull requests) and, for a train that runs, `number` and, once a run of CI is there, `ci_url`. The `state` is `building`, `testing` or `merging` of the train that runs, whose `pulls` include the halves of a split that follow, and `waiting` of the pull requests that got on and wait for the next train. The field is left out when no train runs or waits, and by a dispatcher of an older version of partition.
+
+An item with a pull request that merges through a train has `train` when it is in the step `merge`, on a train, or a train has said something about it. An item of `merge: direct` never has it. Its fields are all optional:
+
+| Field | Meaning |
+| :-- | :-- |
+| `base` | the base of the train; absent when no train has said anything |
+| `number` | the train it is on or left |
+| `state` | as above, of the train it is on or waits for; absent when it is on none |
+| `reason` | why it waits, or why it is on none, in the words of the train: left out (a conflict, failed checks, a changed head, a withdrawal), a base that changed, a refused merge, no CI for trains, or merged |
+| `ci_url` | the run of CI of that train, a failed one if it has one |
+
+A train keeps the reasons of the newest 200 pull requests of its base. The events `train.*` belong to no item, so only a token with `--all` gets them on the stream; the others see a change with the next read of the state.
+
 ## Secret scanning alerts
 
 `secret_alerts` of the state counts the open [secret scanning alerts](github-app.md#secret-scanning-alerts) of the reader's repositories that have the setting on and are switched on: each entry has `repo` and `open`, at least 1. A reader sees those of the repositories of its user, with `--all` every one. It says nothing of an alert: no secret, type, place or number. The field is absent when no alert is open, and from a dispatcher of an older version of partition. The count is that of the last read that succeeded, at most an hour old while the reads succeed.

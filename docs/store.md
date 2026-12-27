@@ -118,7 +118,7 @@ Two branches built side by side can take the same number, and git sees no confli
 | `notify_position` | one row: the stream position up to which the log was read for handovers (migration `0007`) |
 | `wait_judged` | one row: when the dispatcher last judged [why the jobs wait](#why-jobs-wait) (migration `0022`) |
 | `wait_gaps` | the times in which it did not: `since`, `until` (migration `0022`) |
-| `trains` | per repository and base the [merge train](flow.md#merge-train): its state, the decisions that are not carried out yet and the merge requests on it, as JSON (migration `0024`, compatible from release 0.13.0: a version before does not read it) |
+| `trains` | per repository and base the [merge train](flow.md#merge-train): its state, the decisions that are not carried out yet, the merge requests on it and why pull requests are on none (the newest 200), as JSON (migration `0024`, compatible from release 0.13.0: a version before does not read it) |
 | `settings` | the current [settings](#settings): repository or user and worker (none for the instance), name, JSON value (migration `0014`) |
 
 How the tables relate. A solid line is a foreign key; a dashed line names a row by a repository and a number, which no constraint holds. `partition_migrations`, `settings`, `viewer_position`, `notify_position`, `expiry_runs`, `wait_judged`, `wait_gaps` and `trains` stand alone: a setting names its user and worker by name.

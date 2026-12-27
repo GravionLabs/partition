@@ -82,6 +82,13 @@ type trainData struct {
 	// Tries counts the failed calls of the merge under way.
 	Tries int `json:"tries,omitempty"`
 
+	// Built is the number of the newest build. RunURL is the run of CI of
+	// build RunTrain.
+	RunTrain int    `json:"run_train,omitempty"`
+	RunURL   string `json:"run_url,omitempty"`
+	// Notes are why pull requests are on no train, or left it, by number.
+	Notes map[int]trainNote `json:"notes,omitempty"`
+
 	repo string
 	// news are the train events of the step under way.
 	news []trainNews
@@ -100,12 +107,29 @@ func (r *Reactor) apply(d *trainData, ev train.Event) {
 	if !ev.Time.After(d.Time) {
 		ev.Time = d.Time.Add(time.Microsecond)
 	}
+	before := d.State
 	state, decisions := train.Decide(d.State, ev)
+	// The rules name no train for what became of a pull request: it is the
+	// one the pull request was on until this event.
+	for i, q := range decisions {
+		switch q.Kind {
+		case train.DecisionMerged, train.DecisionLeftOut, train.DecisionWithdrawn:
+			if t := before.Train; t != nil && onCars(t, q.Pull) {
+				decisions[i].Train = t.Number
+			}
+		}
+	}
 	d.State, d.Time = state, ev.Time
 	d.Queue = append(d.Queue, decisions...)
 	// What only says what became of something goes first: an outcome left
 	// behind a running check could meet a newer request of the same head.
 	slices.SortStableFunc(d.Queue, func(a, b train.Decision) int { return waits(a) - waits(b) })
+}
+
+func onCars(t *train.Train, pull int) bool {
+	return slices.ContainsFunc(t.Groups, func(g []train.Car) bool {
+		return slices.ContainsFunc(g, func(c train.Car) bool { return c.Pull == pull })
+	})
 }
 
 // waits is 1 for a decision that asks the host for something and may take a
@@ -261,6 +285,7 @@ func (r *Reactor) putAboard(ctx context.Context, d *trainData, car trainCar) err
 		}
 	}
 	d.Cars[key] = car
+	delete(d.Notes, car.Request.Pull)
 	return nil
 }
 
@@ -383,6 +408,11 @@ func (r *Reactor) watchTrain(ctx context.Context, d *trainData) error {
 					return err
 				}
 			}
+			number := 0
+			if t := d.State.Train; t != nil && onCars(t, c.Pull) {
+				number = t.Number
+			}
+			d.note(c.Pull, c.Head, number, "Another hand merged or closed the pull request.", r.now())
 			delete(d.Cars, carKey(c.Pull, c.Head))
 			r.apply(d, train.Event{Kind: train.EventWithdraw, Pull: c.Pull})
 		case retargeted(state, d.State.Base):
@@ -407,12 +437,18 @@ func retargeted(state events.PullState, base string) bool {
 // branch now, so that it is not merged there untested. The flow asks again, and
 // the pull request then gets on the train of its new base.
 func (r *Reactor) offRetargeted(ctx context.Context, d *trainData, car trainCar, base string) error {
+	why := fmt.Sprintf("the base of pull request #%d is now %s, not %s of its train", car.Request.Pull, base, d.State.Base)
 	if err := r.recordMerge(ctx, car, flow.EventMergeFailed, flow.MergeOutcome{
 		Request: car.Request.Request, Pull: car.Request.Pull, Head: car.Request.Head, BaseRef: base,
-		Error: fmt.Sprintf("the base of pull request #%d is now %s, not %s of its train", car.Request.Pull, base, d.State.Base),
+		Error: why,
 	}); err != nil {
 		return err
 	}
+	number := 0
+	if t := d.State.Train; t != nil && onCars(t, car.Request.Pull) {
+		number = t.Number
+	}
+	d.note(car.Request.Pull, car.Request.Head, number, why, r.now())
 	delete(d.Cars, carKey(car.Request.Pull, car.Request.Head))
 	return nil
 }
@@ -453,8 +489,14 @@ func (r *Reactor) carryOut(ctx context.Context, d *trainData, q train.Decision) 
 			return true, nil, nil
 		}
 		checks, err := r.trains.TrainChecks(ctx, d.repo, q.Branch, q.Commit, q.Attempt)
-		if err != nil || !checks.Done {
+		if err != nil {
 			return false, nil, err
+		}
+		if checks.URL != "" {
+			d.RunTrain, d.RunURL = q.Train, checks.URL
+		}
+		if !checks.Done {
+			return false, nil, nil
 		}
 		switch {
 		case checks.Green:
@@ -480,6 +522,7 @@ func (r *Reactor) carryOut(ctx context.Context, d *trainData, q train.Decision) 
 		return r.closeTrain(ctx, d, q)
 	case train.DecisionMerged:
 		delete(d.Cars, carKey(q.Pull, q.Head))
+		d.note(q.Pull, q.Head, q.Train, q.Reason, r.now())
 	case train.DecisionLeftOut, train.DecisionWithdrawn:
 		if err := r.leftOut(ctx, d, q); err != nil {
 			return false, nil, err
@@ -514,8 +557,28 @@ func (r *Reactor) buildTrain(ctx context.Context, d *trainData, q train.Decision
 		conflicts = append(conflicts, pulls[i])
 	}
 	d.First, d.Tested, d.Last, d.Flaky, d.Tries = pulls[0], "", "", false, 0
-	d.record(events.TrainCreated, events.Train{Train: q.Train, Commit: commit, Pulls: pulls})
+	created := events.Train{Train: q.Train, Commit: commit, Pulls: pulls}
+	// Only a departure ends a wait: a build anew or a half has left before.
+	if q.Code == train.CodeFull || q.Code == train.CodeWaited {
+		created.Waited = d.waited(q.Cars, r.now())
+	}
+	d.record(events.TrainCreated, created)
 	return true, []train.Event{{Kind: train.EventBuilt, Train: q.Train, Commit: commit, Conflicts: conflicts}}, nil
+}
+
+// waited is how long each of the cars of the build under way has waited.
+func (d *trainData) waited(cars []train.Head, now time.Time) []int64 {
+	out := make([]int64, len(cars))
+	if t := d.State.Train; t != nil && len(t.Groups) > 0 {
+		for i, c := range cars {
+			for _, on := range t.Groups[0] {
+				if on.Pull == c.Pull {
+					out[i] = int64(max(now.Sub(on.Boarded), 0).Round(time.Second) / time.Second)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // mergeCar merges a pull request of a train that passed, with every check of a
@@ -635,8 +698,14 @@ func (r *Reactor) leftOut(ctx context.Context, d *trainData, q train.Decision) e
 	key := carKey(q.Pull, q.Head)
 	car, ok := d.Cars[key]
 	if !ok {
+		// A merge that was refused has its outcome already. Why it was taken off
+		// otherwise is noted where that happened.
+		if n, noted := d.Notes[q.Pull]; q.Code == train.CodeRefused && (!noted || n.Head != q.Head) {
+			d.note(q.Pull, q.Head, q.Train, q.Reason, r.now())
+		}
 		return nil
 	}
+	d.note(q.Pull, q.Head, q.Train, q.Reason, r.now())
 	o := flow.MergeOutcome{Request: car.Request.Request, Pull: q.Pull, Head: q.Head, BaseRef: d.State.Base}
 	switch q.Code {
 	case train.CodeWithdrawn:
