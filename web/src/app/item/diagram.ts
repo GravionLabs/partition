@@ -1,5 +1,6 @@
 import type { HxFlowConnection, HxFlowNode, HxFlowState } from '@gravionlabs/helix-flow';
 import type { ReadEvent, ReadFlowVersion } from '../data/read';
+import { kindOf } from '../flows/kinds';
 import { timeline, type Session } from './timeline';
 
 /** A step of the diagram. Its note says the passes and sessions of a step the item was in. */
@@ -39,6 +40,8 @@ interface Way {
   visited: Set<string>;
   /** The transitions the item took, also those into the step it was in, and how often. */
   taken: Map<string, { from: string; to: string; times: number }>;
+  /** The step the item last came from into a step, by that step. */
+  cameFrom: Map<string, string>;
   /** The steps whose last session, or merge, did not come through. */
   failed: Set<string>;
 }
@@ -49,12 +52,14 @@ function way(current: string, events: ReadEvent[], stays: Set<string>): Way {
     sessions: new Map(),
     visited: new Set(),
     taken: new Map(),
+    cameFrom: new Map(),
     failed: new Set(),
   };
   const count = (of: Map<string, number>, name: string) => of.set(name, (of.get(name) ?? 0) + 1);
   const take = (from: string, to: string) => {
     const times = (found.taken.get(pair(from, to))?.times ?? 0) + 1;
     found.taken.set(pair(from, to), { from, to, times });
+    found.cameFrom.set(to, from);
   };
   let sorted = [...events].sort((a, b) => a.position - b.position);
   // An item whose merge was taken back starts anew.
@@ -168,6 +173,7 @@ export function diagram(
     return {
       id: s.name,
       label: s.name,
+      ...kindOf(s),
       state: state(s.name, s.kind),
       passes,
       note: passes
@@ -176,6 +182,19 @@ export function diagram(
     };
   });
 
+  // The way the item last took to the step it is in moves while it is in it: not where it ended,
+  // and not where it waits for a person.
+  const runs = !['end', 'person'].includes(known.get(current)!.kind);
+  const running = runs ? went.cameFrom.get(current) : undefined;
+  const skipped = new Set(nodes.filter((n) => n.state === 'skipped').map((n) => n.id));
+  const main = new Set(flow.transitions.filter((t) => t.main).map((t) => pair(t.from, t.to)));
+  const wayState = (from: string, to: string): HxFlowState => {
+    if (went.taken.has(pair(from, to))) {
+      return to === current && from === running ? 'current' : 'done';
+    }
+    return skipped.has(from) || skipped.has(to) ? 'skipped' : 'open';
+  };
+
   const ways = new Map<string, HxFlowConnection>();
   const add = (from: string, to: string) => {
     if (ids.has(from) && ids.has(to) && !ways.has(pair(from, to))) {
@@ -183,8 +202,9 @@ export function diagram(
       ways.set(pair(from, to), {
         from,
         to,
-        state: times ? 'done' : 'open',
+        state: wayState(from, to),
         label: times ? `${times}×` : undefined,
+        ...(main.has(pair(from, to)) && { main: true }),
       });
     }
   };

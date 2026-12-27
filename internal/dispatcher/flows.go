@@ -60,7 +60,7 @@ func readFlows(flows *flow.Registry) []protocol.ReadFlowEntry {
 			}
 			for _, t := range description.Transitions {
 				version.Transitions = append(version.Transitions, protocol.ReadFlowTransition{
-					From: t.From, To: t.To, Cause: t.Cause, Disturbance: t.Disturbance,
+					From: t.From, To: t.To, Cause: t.Cause, Disturbance: t.Disturbance, Main: t.Main,
 				})
 			}
 		}

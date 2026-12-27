@@ -227,7 +227,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
     "versions": [{
       "version": 1,
       "steps": [{"name": "new", "kind": "start"}, {"name": "implement", "kind": "session", "role": "implement"}],
-      "transitions": [{"from": "new", "to": "implement", "cause": "the item is accepted"}]
+      "transitions": [{"from": "new", "to": "implement", "cause": "the item is accepted", "main": true}]
     }]
   }],
   "routes": [
@@ -237,7 +237,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
 }
 ```
 
-- **`flows`** are all registered flows, those of tasks and releases too, by name. `versions` are ascending, `latest` is the highest. Each has its `steps` and `transitions`; a step has a `kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), a `role` when a session runs in it, `other_roles` when that session may have another role instead, and `optional` when a policy may switch it off. A transition from `*` leads there from every step but that one and those that end an item. `disturbance` marks what is not the normal way.
+- **`flows`** are all registered flows, those of tasks and releases too, by name. `versions` are ascending, `latest` is the highest. Each has its `steps` and `transitions`; a step has a `kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), a `role` when a session runs in it, `other_roles` when that session may have another role instead, and `optional` when a policy may switch it off. A transition from `*` leads there from every step but that one and those that end an item. `disturbance` marks what is not the normal way. `main` marks the ways of the main way, one chain from the `start` of the flow to an end, or to `handover` where the flow leads to no other end; no disturbance is one, and a dispatcher of an older version sends none.
 - **`routes`** are those of `partition.yaml`, in the order they are tried: the first that matches applies. Each names its `repo` or `label` (both absent for the default route), the `policy`, the `flow`, the `version` new items start on, the steps switched off (`steps_off`) and the additional `gates`. An item keeps the version it started on, so it can differ from that of its route.
 - A route by repository is in the answer only for a reader who may see that repository: the user of the repository, or a reader of every user. One of a repository that is not configured is shown to the latter only. A route without a repository, so also the default route, is shown to every reader.
 - Prompts, paths of files and secrets are not part of the answer.

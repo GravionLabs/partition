@@ -3,10 +3,13 @@
  * types to the schemas in schema/protocol/: a property of a schema without a field here fails it.
  */
 import type { ReadEventData, ReadValue } from './read-event-data';
+import type { ReadFlows, ReadFlowVersion, ReadRoute } from './read-flows';
 import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
 import type { ReadItemTrain, ReadTrain } from './read-train';
 import type { SettingName } from './setting-name';
+
+export type { ReadFlows, ReadFlowVersion, ReadRoute };
 
 export type { ReadEventData, ReadKept, ReadValue };
 export type { ReadMe };
@@ -727,44 +730,6 @@ export interface ReadRepositoryCheck {
     doc?: string;
   }[];
   read_at: string;
-}
-
-/** The answer of GET /v1/flows: the registered flows and the routes that lead to them. */
-export interface ReadFlows {
-  version: number;
-  flows: { name: string; latest: number; versions: ReadFlowVersion[] }[];
-  /** Those the reader may see, in the order they are tried. */
-  routes: ReadRoute[];
-}
-
-export interface ReadFlowVersion {
-  version: number;
-  steps: {
-    name: string;
-    kind: 'start' | 'session' | 'wait' | 'merge' | 'person' | 'end';
-    role?: string;
-    other_roles?: string[];
-    /** A policy may switch the step off. */
-    optional?: boolean;
-  }[];
-  /** `from` is `*` for every step but the one it leads to and those that end an item. */
-  transitions: {
-    from: string;
-    to: string;
-    cause: string;
-    disturbance?: boolean;
-  }[];
-}
-
-export interface ReadRoute {
-  /** Both absent for the default route. */
-  repo?: string;
-  label?: string;
-  policy: string;
-  flow: string;
-  version: number;
-  steps_off: string[];
-  gates: string[];
 }
 
 /** The permission of an issue to change protected paths, `GET /v1/allowed-paths`. */

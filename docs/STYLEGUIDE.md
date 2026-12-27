@@ -144,6 +144,24 @@ The rows under **Running** and **Waiting** of the control room have the tag of t
 
 A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `secondary`, except "High priority", which is `warn`.
 
+### Kind of a step
+
+The graphs of a flow, on the page of a flow and on the tab **Flow** of an item, tell the kind of each step by color, icon and word, never by color alone. The colors are the node tones of `hx-flow`, and `web/src/app/flows/kinds.ts` holds this table.
+
+| Kind      | Color (`tone`) | Icon                | Shape                    |
+| :-------- | :------------- | :------------------ | :----------------------- |
+| `start`   | `neutral`      | `pi pi-play`        | pill                     |
+| `session` | `blue`         | by the step, below  | card                     |
+| `wait`    | `amber`        | `pi pi-hourglass`   | card                     |
+| `merge`   | `violet`       | `pi pi-code-branch` | card                     |
+| `person`  | `orange`       | `pi pi-user`        | card                     |
+| `end`     | `teal`         | `pi pi-flag`        | pill with thicker border |
+| any other | `neutral`      | `pi pi-circle`      | card                     |
+
+The sessions share the blue and differ by their icon: **implement** `pi pi-code`, **review** `pi pi-eye`, **fix** `pi pi-wrench`, **repair** `pi pi-hammer`, any other `pi pi-sparkles`.
+
+The color is that of the kind, so it means the same in every flow. Green, red and the primary color are left to the states of an item. The main way is drawn stronger, ways back are dashed, and a step a policy may switch off has a dashed border and the word **optional**.
+
 ## Figures
 
 A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**.

@@ -66,10 +66,19 @@ type Transition struct {
 	Cause string `json:"cause"`
 	// Disturbance says that this is not the normal way of the flow.
 	Disturbance bool `json:"disturbance,omitempty"`
+	// Main says that this is a way of the main way: the one chain from the
+	// start of the flow to where an item usually gets, for a display to draw
+	// stronger. It is set by hand for each flow.
+	Main bool `json:"main,omitempty"`
 }
 
 // way is a transition of the normal way.
 func way(from, to, cause string) Transition { return Transition{From: from, To: to, Cause: cause} }
+
+// mainWay is a transition of the normal way that is part of the main way.
+func mainWay(from, to, cause string) Transition {
+	return Transition{From: from, To: to, Cause: cause, Main: true}
+}
 
 // trouble is a transition of a disturbance.
 func trouble(from, to, cause string) Transition {
@@ -176,14 +185,14 @@ func describeDefault(version int) Description {
 		reviewedAgain += ", or its approval does not name every picture"
 	}
 	t := []Transition{
-		way(StepNew, StepImplement, "the item is accepted"),
-		way(StepImplement, StepReview, "the session opened a pull request"),
+		mainWay(StepNew, StepImplement, "the item is accepted"),
+		mainWay(StepImplement, StepReview, "the session opened a pull request"),
 		way(StepImplement, StepChecks, "the session opened a pull request and review is off"),
-		way(StepReview, StepMerge, "the review approved the head"),
+		mainWay(StepReview, StepMerge, "the review approved the head"),
 		way(StepReview, StepFix, fixAfterReview),
 		way(StepFix, StepReview, fixed),
 		way(StepChecks, StepHandover, "the checks ended or timed out; a person decides on the merge"),
-		way(StepMerge, StepMerged, "the pull request is merged"),
+		mainWay(StepMerge, StepMerged, "the pull request is merged"),
 		trouble(StepReview, StepMerged, personMerged),
 		trouble(StepFix, StepMerged, personMerged),
 		trouble(StepChecks, StepMerged, personMerged),
@@ -276,8 +285,8 @@ func (Draft) Describe() Description {
 			stepClosed,
 		},
 		Transitions: []Transition{
-			way(StepNew, StepImplement, "the item is accepted"),
-			way(StepImplement, StepHandover, "the session opened a pull request; a person reviews and merges it"),
+			mainWay(StepNew, StepImplement, "the item is accepted"),
+			mainWay(StepImplement, StepHandover, "the session opened a pull request; a person reviews and merges it"),
 			trouble(AnyStep, StepHandover, "the flow cannot go on"),
 			handoverClosed,
 		},
@@ -295,8 +304,8 @@ func (t Task) Describe() Description {
 			{Name: StepDropped, Kind: StepKindEnd},
 		},
 		Transitions: []Transition{
-			way(StepNew, StepRunning, "the task is requested"),
-			way(StepRunning, StepDone, "the session gave its result"),
+			mainWay(StepNew, StepRunning, "the task is requested"),
+			mainWay(StepRunning, StepDone, "the session gave its result"),
 			trouble(StepNew, StepFailed, "the task cannot be started"),
 			trouble(StepRunning, StepFailed, "the session failed, gave no result or ran out of tries"),
 			trouble(StepRunning, StepDropped, "the task was taken back"),
@@ -307,18 +316,18 @@ func (t Task) Describe() Description {
 // Describe implements Describer.
 func (Release) Describe() Description {
 	t := []Transition{
-		way(StepNew, StepChoosing, "the release is requested"),
-		way(StepChoosing, StepBuilding, "a commit of the base has green checks"),
+		mainWay(StepNew, StepChoosing, "the release is requested"),
+		mainWay(StepChoosing, StepBuilding, "a commit of the base has green checks"),
 		way(StepChoosing, StepTesting, "the commit is the candidate"),
 		way(StepChoosing, StepPreparing, "the commit is the candidate and nothing is tried"),
-		way(StepBuilding, StepTesting, "the run built the candidate"),
+		mainWay(StepBuilding, StepTesting, "the run built the candidate"),
 		way(StepBuilding, StepPreparing, "the run built the candidate and nothing is tried"),
-		way(StepTesting, StepPreparing, "the candidate passed the test"),
-		way(StepPreparing, StepApproval, "the checks of the release pull request are green"),
-		way(StepApproval, StepMerging, "a person approved the candidate"),
-		way(StepMerging, StepReleasing, "merged; the release workflow is followed"),
+		mainWay(StepTesting, StepPreparing, "the candidate passed the test"),
+		mainWay(StepPreparing, StepApproval, "the checks of the release pull request are green"),
+		mainWay(StepApproval, StepMerging, "a person approved the candidate"),
+		mainWay(StepMerging, StepReleasing, "merged; the release workflow is followed"),
 		way(StepMerging, StepReleased, "merged into the default branch"),
-		way(StepReleasing, StepReleased, "the release run succeeded"),
+		mainWay(StepReleasing, StepReleased, "the release run succeeded"),
 		way(StepPreparing, StepMerging, "the checks are green and the candidate was approved already"),
 
 		trouble(StepNew, StepFailed, "the repository has no release section"),

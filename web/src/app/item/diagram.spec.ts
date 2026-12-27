@@ -77,11 +77,53 @@ describe('diagram', () => {
       merge: 'open',
       merged: 'open',
     });
-    const taken = draw('fix', past).connections.filter((c) => c.state === 'done');
+    const taken = draw('fix', past).connections.filter((c) => c.state !== 'open');
     expect(taken.map((c) => `${c.from}>${c.to}`).sort()).toEqual([
       'implement>review',
       'new>implement',
       'review>fix',
+    ]);
+  });
+
+  const state = (current: string, events: ReadEvent[], from: string, to: string) =>
+    draw(current, events).connections.find((c) => c.from === from && c.to === to)!.state;
+
+  it('moves the last way into the step the item is in, and only that one', () => {
+    const past = way('new', 'implement', 'review', 'fix', 'review');
+    expect(state('review', past, 'fix', 'review')).toBe('current');
+    expect(state('review', past, 'implement', 'review')).toBe('done');
+    const moving = draw('review', past).connections.filter((c) => c.state === 'current');
+    expect(moving).toHaveLength(1);
+  });
+
+  it('moves the way that stays in a step after a further session', () => {
+    const past = [...way('new', 'implement'), ...session(1, 'implement', 'succeeded')];
+    past.push(...session(2, 'implement'));
+    expect(state('implement', past, 'implement', 'implement')).toBe('current');
+    expect(state('implement', past, 'new', 'implement')).toBe('done');
+  });
+
+  it.each([
+    ['handover', way('new', 'implement', 'handover')],
+    ['merged', way('new', 'implement', 'review', 'merge', 'merged')],
+    ['new', []],
+  ])('moves no way of an item in %s', (current, past) => {
+    position = 100;
+    expect(draw(current, past).connections.filter((c) => c.state === 'current')).toEqual([]);
+  });
+
+  it('says skipped for a way of a skipped step, and marks the main way', () => {
+    const past = way('new', 'implement', 'checks');
+    expect(state('checks', past, 'implement', 'review')).toBe('skipped');
+    expect(state('checks', past, 'review', 'merge')).toBe('skipped');
+    expect(state('checks', past, 'merge', 'merged')).toBe('open');
+    expect(state('checks', past, 'implement', 'checks')).toBe('current');
+    const main = draw('checks', past).connections.filter((c) => c.main);
+    expect(main.map((c) => `${c.from}>${c.to}`)).toEqual([
+      'new>implement',
+      'implement>review',
+      'review>merge',
+      'merge>merged',
     ]);
   });
 
