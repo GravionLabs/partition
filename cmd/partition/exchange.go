@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/restart"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -206,8 +207,17 @@ func (e *dispatcherExchange) prepare(ctx context.Context, plan *exchangePlan) (m
 		return false, nil
 	}
 	e.report(restart.State{Phase: restart.PhaseMigrating, Migrations: plan.missing})
+	// Held over the migration, so that no backup runs beside it: the one of the
+	// day was ended when serving stopped, one by hand is waited for.
+	lockCtx, cancel := context.WithTimeout(ctx, backupTimeout)
+	release, err := e.store.HoldBackup(lockCtx, true)
+	cancel()
+	if err != nil {
+		return false, fmt.Errorf("nothing is migrated: waiting for another backup: %w", err)
+	}
+	defer release()
 	begin := time.Now()
-	if err := recordedBackup(ctx, e.store, backupTimeout, e.dir, e.backup, nil, nil); err != nil {
+	if err := recordedBackup(ctx, e.store, "backup/", backupTimeout, e.dir, e.backup, nil, nil); err != nil {
 		return false, fmt.Errorf("nothing is migrated: backup.command: %w", err)
 	}
 	e.logger.Info("backed up", "duration", time.Since(begin).Round(time.Millisecond))
@@ -246,12 +256,13 @@ func (t *tail) Write(p []byte) (int, error) {
 }
 
 // recordedBackup is runBackup between the events backup.started and
-// backup.finished. It fails when one of them cannot be recorded; without the
-// first the command does not run.
-func recordedBackup(ctx context.Context, s *store.Store, timeout time.Duration, dir, command string, stdout, stderr io.Writer) error {
+// backup.finished, whose keys start with keyPrefix. It fails when one of them
+// cannot be recorded; without the first the command does not run, and the error
+// wraps dispatcher.ErrBackupNotRun. The caller holds the lock of the backups.
+func recordedBackup(ctx context.Context, s *store.Store, keyPrefix string, timeout time.Duration, dir, command string, stdout, stderr io.Writer) error {
 	// Also an interrupted run has its start and its end in the log.
 	recording := context.WithoutCancel(ctx)
-	key := "backup/" + rand.Text() + "/"
+	key := keyPrefix + rand.Text() + "/"
 	record := func(typ, part string, payload any) error {
 		data, err := json.Marshal(payload)
 		if err != nil {
@@ -261,7 +272,7 @@ func recordedBackup(ctx context.Context, s *store.Store, timeout time.Duration, 
 		return err
 	}
 	if err := record(store.EventBackupStarted, "started", struct{}{}); err != nil {
-		return fmt.Errorf("the start of the backup cannot be recorded, so it did not run: %w", err)
+		return fmt.Errorf("the start of the backup cannot be recorded, so %w: %w", dispatcher.ErrBackupNotRun, err)
 	}
 	begin := time.Now()
 	err := runBackup(ctx, timeout, dir, command, stdout, stderr)
