@@ -1,11 +1,11 @@
 # The size of partition on the day of #1134: "<name> <number>" (complexity_test.go).
-lines-go 105686
-lines-web 29616
-prompt-words/acceptance 559
+lines-go 105796
+lines-web 29649
+prompt-words/acceptance 666
 prompt-words/answer 83
 prompt-words/breakdown 326
 prompt-words/breakdown-check 211
-prompt-words/candidate 538
+prompt-words/candidate 548
 prompt-words/check 181
 prompt-words/check-report 198
 prompt-words/conflict 372
@@ -30,9 +30,9 @@ prompt-words/repeat-review 293
 prompt-words/reproduction 144
 prompt-words/reproduction-review 135
 prompt-words/research 222
-prompt-words/review 308
+prompt-words/review 370
 prompt-words/review-app 231
 prompt-words/sync 403
 prompt-words/sync-review 222
 settings 163
-words-docs 269323
+words-docs 269827

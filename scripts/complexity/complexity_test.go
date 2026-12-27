@@ -162,7 +162,7 @@ func TestWhatIsCounted(t *testing.T) {
 	for name, content := range map[string]string{
 		"cmd/a.go": two, "cmd/a_test.go": two, "internal/a/testdata/b.go": two,
 		"internal/config/c.go": "A int `yaml:\"a\"`\nB int `yaml:\"-\"`\nC int `json:\"c\" yaml:\"c,omitempty\"`\n",
-		"web/src/app/a.ts": two, "web/src/app/a.html": two, "web/src/app/a.spec.ts": two, "web/src/testing/b.ts": two,
+		"web/src/app/a.ts":     two, "web/src/app/a.html": two, "web/src/app/a.spec.ts": two, "web/src/testing/b.ts": two,
 		"docs/a.md": two, "docs/adr/1.md": two, "docs/research-log/x.md": two, "docs/a.svg": two, "README.md": two,
 		"internal/flow/prompts/review.md": two,
 	} {

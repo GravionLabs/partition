@@ -23,10 +23,11 @@ const OwnRepo = "GravionLabs/partition"
 // of its flow.
 const usedWithin = 30 * 24 * time.Hour
 
-// readOnlyCommands only read, so nothing records that they ran.
-var readOnlyCommands = []string{
-	"config check", "db pending", "health", "item show", "release status", "repo check", "replay check", "replay show",
-	"report", "status", "task show",
+// ReadOnlyCommands only read, so nothing records that they ran. A test of
+// cmd/partition holds them to the commands of the binary and to docs/report.md.
+var ReadOnlyCommands = []string{
+	"config check", "db pending", "health", "help", "item show", "refine show", "release status", "repo check",
+	"replay check", "report", "settings repo show", "settings show", "status", "task show", "version", "worker kept list",
 }
 
 // Complexity puts the figures of a period beside those of the one before.
@@ -112,8 +113,8 @@ func readComplexity(ctx context.Context, s *store.Store, before, period Report) 
 }
 
 func notRecorded() []string {
-	out := make([]string, 0, len(readOnlyCommands)+1)
-	for _, command := range readOnlyCommands {
+	out := make([]string, 0, len(ReadOnlyCommands)+1)
+	for _, command := range ReadOnlyCommands {
 		out = append(out, "partition "+command)
 	}
 	return append(out, "pages of the web app")
