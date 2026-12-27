@@ -88,6 +88,24 @@ func (s FlowSpec) train(key string, p *flow.Policy) error {
 	return nil
 }
 
+// timeouts reads checks_timeout_minutes and base_timeout_minutes into the
+// policy.
+func (s FlowSpec) timeouts(key string, p *flow.Policy) error {
+	if m := s.ChecksTimeoutMinutes; m != nil {
+		if *m < 1 || *m > maxTimeout {
+			return fmt.Errorf("%s.checks_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
+		}
+		p.ChecksTimeoutMinutes = *m
+	}
+	if m := s.BaseTimeoutMinutes; m != nil {
+		if *m < 1 || *m > maxTimeout {
+			return fmt.Errorf("%s.base_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
+		}
+		p.BaseTimeoutMinutes = *m
+	}
+	return nil
+}
+
 // Role is one role of a flows entry; what it leaves out stays as the flow has
 // it.
 type Role struct {
@@ -208,17 +226,8 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 	if err := spec.train(key, &p); err != nil {
 		return none, err
 	}
-	if m := spec.ChecksTimeoutMinutes; m != nil {
-		if *m < 1 || *m > maxTimeout {
-			return none, fmt.Errorf("%s.checks_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
-		}
-		p.ChecksTimeoutMinutes = *m
-	}
-	if m := spec.BaseTimeoutMinutes; m != nil {
-		if *m < 1 || *m > maxTimeout {
-			return none, fmt.Errorf("%s.base_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
-		}
-		p.BaseTimeoutMinutes = *m
+	if err := spec.timeouts(key, &p); err != nil {
+		return none, err
 	}
 	var policyGates []string
 	if g, ok := fl.(flow.PolicyGates); ok {

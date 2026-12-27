@@ -587,14 +587,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	if out.Merges, err = buildMerges(records, out.Items); err != nil {
 		return Report{}, err
 	}
-	out.Totals.MedianLead = median(leads)
-	out.Totals.MedianWait, out.Totals.MedianDelivery = median(firstWaits), median(deliveries)
-	out.Totals.P85Lead, out.Totals.P85Wait, out.Totals.P85Delivery = p85(leads), p85(firstWaits), p85(deliveries)
-	out.Totals.addParts(out.Items)
-	if n := out.Totals.Merged + out.Totals.MergedByHand; n > 0 {
-		per := float64(mergedConflicts) / float64(n)
-		out.Totals.ConflictsPerMerged = &per
-	}
+	out.Totals.average(out.Items, leads, firstWaits, deliveries, mergedConflicts)
 
 	slots := map[string]int{}
 	for _, w := range records.Workers {
@@ -814,13 +807,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			item.Cost.add(s)
 		}
 	}
-	var total time.Duration
-	for _, o := range open {
-		total += o.length()
-	}
-	item.Working = Seconds(union(working))
-	item.Waiting = Seconds(total) - item.Working
-	item.open, item.working = open, working
+	item.spend(open, working)
 	return item, nil
 }
 

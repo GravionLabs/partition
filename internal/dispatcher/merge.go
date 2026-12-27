@@ -403,45 +403,8 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	if m.waits != nil && m.waits(ctx, state) {
 		return "", o
 	}
-	// The read comes first: a merge that happened is done, also when the issue
-	// was taken back after it.
-	if m.withdrawn != nil {
-		switch withdrawn, err := m.withdrawn(ctx); {
-		case err != nil:
-			o.Error = err.Error()
-			return flow.EventMergeFailed, o
-		case withdrawn:
-			o.Reason = flow.RefusedWithdrawn
-			return flow.EventMergeRefused, o
-		}
-	}
-	if m.paused != nil {
-		switch paused, err := m.paused(ctx); {
-		case err != nil:
-			o.Error = err.Error()
-			return flow.EventMergeFailed, o
-		case paused:
-			return "", o
-		}
-	}
-	if m.board != nil {
-		switch err := r.trainRefused(ctx, ref.Repo, state.BaseRef); {
-		case err != nil:
-			o.Error = err.Error()
-			return flow.EventMergeFailed, o
-		default:
-			m.board(state.BaseRef)
-			return "", o
-		}
-	}
-	if m.moved != nil {
-		switch moved, err := m.moved(ctx); {
-		case err != nil:
-			o.Error = err.Error()
-			return flow.EventMergeFailed, o
-		case moved:
-			return "", o
-		}
+	if typ, decided := r.askLast(ctx, ref.Repo, state, m, &o); decided {
+		return typ, o
 	}
 	commit, err := r.host.Merge(ctx, ref.Repo, m.Pull, m.Head, m.Method)
 	if err == nil {
@@ -461,6 +424,54 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	}
 	o.Error = failure
 	return flow.EventMergeFailed, o
+}
+
+// askLast asks what may have changed since the request, right before the merge
+// call: a withdrawal, a pause, the train of the base and a base that moved. It
+// reports false when the merge may go ahead; decided without a type leaves the
+// request without an outcome.
+func (r *Reactor) askLast(ctx context.Context, repo string, state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string, bool) {
+	// The read comes first: a merge that happened is done, also when the issue
+	// was taken back after it.
+	if m.withdrawn != nil {
+		switch withdrawn, err := m.withdrawn(ctx); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, true
+		case withdrawn:
+			o.Reason = flow.RefusedWithdrawn
+			return flow.EventMergeRefused, true
+		}
+	}
+	if m.paused != nil {
+		switch paused, err := m.paused(ctx); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, true
+		case paused:
+			return "", true
+		}
+	}
+	if m.board != nil {
+		switch err := r.trainRefused(ctx, repo, state.BaseRef); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, true
+		default:
+			m.board(state.BaseRef)
+			return "", true
+		}
+	}
+	if m.moved != nil {
+		switch moved, err := m.moved(ctx); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, true
+		case moved:
+			return "", true
+		}
+	}
+	return "", false
 }
 
 // judge decides a merge request by a read of the pull request: done when it

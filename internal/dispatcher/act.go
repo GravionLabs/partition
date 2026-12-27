@@ -113,26 +113,13 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		if err != nil {
 			return err
 		}
-		// A pass by time does the writes that are tried by time, and a
-		// handover that a removal of its label waits for.
-		unmarking := slices.ContainsFunc(writes, func(w write) bool { return w.Action.Kind == writeUnmark })
-		writes = slices.DeleteFunc(writes, func(w write) bool {
-			switch {
-			case writesDue:
-				return false
-			case !closeDue:
-				return true
-			case timed(w.Action.Kind):
-				return r.writeWaits(ref, w.Action.Kind)
-			}
-			return !unmarking || w.Action.Kind != flow.ActionHandover
-		})
-		// A merge that waits for another one is no work of this pass, or the
-		// passes of the item would not end.
+		writes = r.dueWrites(ref, writes, writesDue, closeDue)
 		merges, err = r.onTrain(ctx, ref, merges)
 		if err != nil {
 			return err
 		}
+		// A merge that waits for another one is no work of this pass, or the
+		// passes of the item would not end.
 		merges, first, err := r.dueMerges(ctx, held, ref, merges)
 		if err != nil {
 			return err
@@ -584,6 +571,25 @@ func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) e
 		return r.tracker.Close(ctx, ref, a.Pull)
 	}
 	return fmt.Errorf("unknown tracker write %q", a.Kind)
+}
+
+// dueWrites are the tracker writes this pass does: all of them when writes are
+// due, only a close and those tried by time when only a close is due.
+func (r *Reactor) dueWrites(ref store.ItemRef, writes []write, writesDue, closeDue bool) []write {
+	// A pass by time does the writes that are tried by time, and a
+	// handover that a removal of its label waits for.
+	unmarking := slices.ContainsFunc(writes, func(w write) bool { return w.Action.Kind == writeUnmark })
+	return slices.DeleteFunc(writes, func(w write) bool {
+		switch {
+		case writesDue:
+			return false
+		case !closeDue:
+			return true
+		case timed(w.Action.Kind):
+			return r.writeWaits(ref, w.Action.Kind)
+		}
+		return !unmarking || w.Action.Kind != flow.ActionHandover
+	})
 }
 
 // boarder is a merge that passed its checks and gets on the train of its base.
