@@ -186,6 +186,12 @@ Commands:
                                  a worker: slots, shares, time limits, paths
   settings worker-defaults [(<file> | --clear) --by <user>]
                                  the same for the defaults of all workers
+  settings flow <policy> [--budget <n>] [--conflict-budget <n>]
+    [--checks-timeout-minutes <n>] [--base-timeout-minutes <n>]
+    [--repeat-review changes] [--reproduction required] [--pictures <a,b>]
+    [--tier <role>=<tier>] [--default <key,...>] [--config <file>]
+    [--by <user>]                show or change the limits of a policy of flows;
+                                 they apply to items accepted from then on
   settings repo add <owner/repo> --base <branch> --user <name> [keys]
     --by <user>                  add a repository; it starts switched off
   settings repo set <owner/repo> [keys] --by <user>

@@ -8,7 +8,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +18,7 @@ import (
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 	"go.yaml.in/yaml/v3"
 )
@@ -88,6 +91,8 @@ func settingsCommand(args []string, stdout, stderr io.Writer) int {
 	switch {
 	case len(args) == 1 && args[0] == "show":
 		return withStore(stderr, func(ctx context.Context, s *store.Store) error { return showSettings(ctx, s, stdout) })
+	case len(args) > 0 && args[0] == "flow":
+		return flowSettingsCommand(args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "schedule":
 		return scheduleSettingCommand(args[1:], stdout, stderr)
 	case len(args) > 0 && (args[0] == "worker" || args[0] == "worker-defaults"):
@@ -100,7 +105,7 @@ func settingsCommand(args []string, stdout, stderr io.Writer) int {
 	case len(args) > 0 && args[0] == "labels":
 		return labelsCommand(args[1:], stdout, stderr)
 	default:
-		return usageError(strings.Join([]string{settingsShowUsage, settingsLimitUsage, settingsTargetUsage, settingsSchedUsage, settingsWorkerUsage, settingsDfltUsage, settingsRepoUsage, settingsLabelsUsage}, "\n       "))
+		return usageError(strings.Join([]string{settingsShowUsage, settingsLimitUsage, settingsTargetUsage, settingsSchedUsage, settingsWorkerUsage, settingsDfltUsage, settingsRepoUsage, settingsLabelsUsage, settingsFlowUsage}, "\n       "))
 	}
 
 	flags := flag.NewFlagSet("settings cost-limit", flag.ContinueOnError)
@@ -180,6 +185,10 @@ func showSettings(ctx context.Context, s *store.Store, stdout io.Writer) error {
 	}
 	for _, set := range settings {
 		name := set.Name
+		// The limits of the flows are printed key by key below.
+		if _, ok := protocol.FlowSettingPolicy(name); ok {
+			continue
+		}
 		switch {
 		case set.Scope.Repo != "":
 			name = set.Scope.Repo + " " + name
@@ -189,6 +198,15 @@ func showSettings(ctx context.Context, s *store.Store, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "%s: %s, changed by %s at %s\n",
 			clean(name), clean(string(set.Value)), clean(set.By), set.At.Format(time.RFC3339))
 	}
+	for _, set := range settings {
+		if policy, ok := protocol.FlowSettingPolicy(set.Name); ok {
+			if err := showFlowLimits(ctx, s, policy, stdout); err != nil {
+				return err
+			}
+		}
+	}
+	fmt.Fprintln(stdout, "A policy the store holds no limit for has the defaults:")
+	printDefaults(stdout, "flows.<policy>")
 	return nil
 }
 
@@ -343,53 +361,9 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	keys := strings.Join(file.MovedKeys(), ", ")
-	var moved []store.Setting
-	var values []string
-	if l := file.DailyCostLimit; l != nil {
-		value, err := store.CostLimitValue(l.USD, l.Location.String())
-		if err != nil {
-			return fail(err)
-		}
-		moved = append(moved, store.Setting{Name: store.SettingCostLimit, Value: value})
-		values = append(values, store.SettingCostLimit+": "+costLimitText(l.USD, l.Location))
-	}
-	for _, w := range file.Workers {
-		value, err := store.ScheduleValue(w.WorkerSchedule)
-		if err != nil {
-			return fail(err)
-		}
-		moved = append(moved, store.Setting{
-			Scope: store.SettingScope{User: w.User, Worker: w.Worker}, Name: store.SettingSchedule, Value: value,
-		})
-		values = append(values, store.SettingSchedule+" of "+w.User+"/"+w.Worker)
-	}
-	if g := file.GitHub; g != nil {
-		for _, l := range []struct {
-			name  string
-			value any
-			set   bool
-		}{
-			{dispatcher.SettingAcceptLabel, g.AcceptLabel, g.AcceptLabel != nil},
-			{dispatcher.SettingSkipLabels, g.SkipLabels, g.SkipLabels != nil},
-		} {
-			if !l.set {
-				continue
-			}
-			value, err := json.Marshal(l.value)
-			if err != nil {
-				return fail(err)
-			}
-			moved = append(moved, store.Setting{Name: l.name, Value: value})
-			values = append(values, l.name+": "+string(value))
-		}
-	}
-	for _, r := range file.Repos {
-		set, err := dispatcher.RepositorySetting(r)
-		if err != nil {
-			return fail(err)
-		}
-		moved = append(moved, set)
-		values = append(values, "repository "+r.Repo+", switched on")
+	moved, values, err := movedSettings(file)
+	if err != nil {
+		return fail(err)
 	}
 	if len(moved) == 0 {
 		fmt.Fprintf(stdout, "%s has no setting to import.\n", path)
@@ -431,4 +405,65 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 			"Then run partition restart --pid-file <file> of the dispatcher.\n", path, keys)
 		return nil
 	})
+}
+
+// movedSettings are the settings a file holds for the store, each with what the
+// import says of it.
+func movedSettings(file *config.File) (moved []store.Setting, values []string, err error) {
+	if l := file.DailyCostLimit; l != nil {
+		value, err := store.CostLimitValue(l.USD, l.Location.String())
+		if err != nil {
+			return nil, nil, err
+		}
+		moved = append(moved, store.Setting{Name: store.SettingCostLimit, Value: value})
+		values = append(values, store.SettingCostLimit+": "+costLimitText(l.USD, l.Location))
+	}
+	for _, w := range file.Workers {
+		value, err := store.ScheduleValue(w.WorkerSchedule)
+		if err != nil {
+			return nil, nil, err
+		}
+		moved = append(moved, store.Setting{
+			Scope: store.SettingScope{User: w.User, Worker: w.Worker}, Name: store.SettingSchedule, Value: value,
+		})
+		values = append(values, store.SettingSchedule+" of "+w.User+"/"+w.Worker)
+	}
+	if g := file.GitHub; g != nil {
+		for _, l := range []struct {
+			name  string
+			value any
+			set   bool
+		}{
+			{dispatcher.SettingAcceptLabel, g.AcceptLabel, g.AcceptLabel != nil},
+			{dispatcher.SettingSkipLabels, g.SkipLabels, g.SkipLabels != nil},
+		} {
+			if !l.set {
+				continue
+			}
+			value, err := json.Marshal(l.value)
+			if err != nil {
+				return nil, nil, err
+			}
+			moved = append(moved, store.Setting{Name: l.name, Value: value})
+			values = append(values, l.name+": "+string(value))
+		}
+	}
+	limits := file.FlowLimits()
+	for _, policy := range slices.Sorted(maps.Keys(limits)) {
+		value, err := json.Marshal(limits[policy])
+		if err != nil {
+			return nil, nil, err
+		}
+		moved = append(moved, store.Setting{Name: protocol.FlowSetting(policy), Value: value})
+		values = append(values, "flows."+policy+": "+string(value))
+	}
+	for _, r := range file.Repos {
+		set, err := dispatcher.RepositorySetting(r)
+		if err != nil {
+			return nil, nil, err
+		}
+		moved = append(moved, set)
+		values = append(values, "repository "+r.Repo+", switched on")
+	}
+	return moved, values, nil
 }
