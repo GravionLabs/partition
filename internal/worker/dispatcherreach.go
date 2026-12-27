@@ -12,6 +12,7 @@ import (
 	"os"
 	osuser "os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -173,6 +174,17 @@ func (s system) ownerHome(path string) string {
 	}
 }
 
+// enters reports whether the user can open a file in dir by its name, at once or
+// after giving themselves the right.
+func (s system) enters(dir string) bool {
+	info, err := s.stat(dir)
+	return err == nil && (info.owner == s.uid || s.access(dir, accessExecute) == nil)
+}
+
+// keyNames are the names the documents give to files with a private key. They
+// are looked at also where the directory cannot be listed.
+var keyNames = []string{"app.pem", "ca.key", "dispatcher.key", "keycloak.key", "seq.key", "server.key", "web.key"}
+
 // databaseVariables hold the address of the database or its password.
 var databaseVariables = []string{"PARTITION_DATABASE_URL", "POSTGRES_PASSWORD"}
 
@@ -207,12 +219,15 @@ func checkDispatcher(s system, dir string, lookup func(string) (string, bool)) p
 		{path: filepath.Join(dir, "dispatcher.key"), what: "a key of the dispatcher"},
 		{path: filepath.Join(dir, "web.key"), what: "a key of the dispatcher"},
 	}
+	unlisted := false
 	keys := func(in string) {
 		names, err := s.names(in)
-		if err != nil {
-			return
+		// A directory that can be entered but not listed still gives out a
+		// file whose name is known.
+		if err != nil && s.enters(in) {
+			unlisted = true
 		}
-		for _, name := range names {
+		for _, name := range slices.Concat(keyNames, names) {
 			if strings.HasSuffix(name, ".key") || strings.HasSuffix(name, ".pem") {
 				secrets = append(secrets, secret{path: filepath.Join(in, name), what: "a key of the dispatcher", ifKey: true})
 			}
@@ -260,6 +275,8 @@ func checkDispatcher(s system, dir string, lookup func(string) (string, bool)) p
 		return result(protocol.HoldsUnknown, "the directory of --dispatcher-dir holds no partition.yaml")
 	case !beside.present && !installed.present && !installed.blocked:
 		return result(protocol.HoldsUnknown, "the binary of the dispatcher was not found")
+	case unlisted:
+		return result(protocol.HoldsUnknown, "a directory of the dispatcher cannot be listed, so not every key in it could be looked for")
 	}
 	return result(protocol.HoldsYes, "the user of the sessions cannot read its files and cannot write its binary")
 }

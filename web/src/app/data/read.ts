@@ -21,7 +21,7 @@ export interface ReadWorker {
   limit_until?: string;
   /** Why the number holds and when that changes by itself (docs/read.md, "Slot limits"). A
    * dispatcher of an older release sends neither. */
-  slots_by?: "maximum" | "schedule" | "by_hand";
+  slots_by?: 'maximum' | 'schedule' | 'by_hand';
   slots_until?: string;
   /** The kept worktrees on the machine of the worker and their size in bytes (docs/read.md,
    * "Kept worktrees"). Absent when it did not report them. */
@@ -31,11 +31,7 @@ export interface ReadWorker {
   kept?: ReadKept[];
   /** The preconditions for fenced sessions on the machine of the worker (docs/read.md,
    * "Preconditions of fenced sessions"). Absent when it reported none. */
-  preconditions?: {
-    check: string;
-    result: "yes" | "no" | "unknown";
-    reason: string;
-  }[];
+  preconditions?: { check: string; result: 'yes' | 'no' | 'unknown'; reason: string }[];
   /** What the worker says about the settings of the store (docs/read.md, "Settings of the
    * workers"). A dispatcher of an older release sends none of it. */
   follows_settings?: boolean;
@@ -55,14 +51,14 @@ export interface ReadKept {
   repo?: string;
   number?: number;
   /** Of an item that is no issue. */
-  kind?: "task" | "release";
+  kind?: 'task' | 'release';
   title?: string;
   /** Set when the kept commits are of no use: its item is merged or ended with its issue closed. */
-  ended?: "merged" | "closed";
+  ended?: 'merged' | 'closed';
 }
 
 /** The priority of an issue (docs/queue.md). */
-export type Priority = "high" | "normal" | "low";
+export type Priority = 'high' | 'normal' | 'low';
 
 export interface ReadItem {
   repo: string;
@@ -86,7 +82,7 @@ export interface ReadItem {
   can_take_over?: boolean;
   can_give_back?: boolean;
   /** Absent for a normal one, and from an older dispatcher. */
-  priority?: "high" | "low";
+  priority?: 'high' | 'low';
   /** The high issue that makes this one count as high, as `owner/repo#n`. */
   raised_by?: string;
   /** Its merge waits for the red base of its repository. */
@@ -208,7 +204,7 @@ export interface ReadIdleHolder {
   number: number;
   /** Absent when the dispatcher does not know it. */
   title?: string;
-  reason: "handed_over" | "not_released" | "merged_open";
+  reason: 'handed_over' | 'not_released' | 'merged_open';
   /** How many released issues it holds up, over any number of steps. */
   holds: number;
 }
@@ -220,7 +216,7 @@ export interface ReadCostLimit {
   limit_usd: number;
   /** The sum of the known costs, so a lower bound. */
   spent_usd: number;
-  state: "below" | "near" | "reached";
+  state: 'below' | 'near' | 'reached';
   sessions_without_cost: number;
   /** Those of the reader's repositories. */
   without_cost: string[];
@@ -248,7 +244,7 @@ export interface ReadPause {
   /** Absent for a pause of the instance. */
   repo?: string;
   /** Absent for a pause of everything. */
-  kind?: "new_items";
+  kind?: 'new_items';
   reason?: string;
   by: string;
   since: string;
@@ -281,11 +277,11 @@ export interface ReadTask {
    */
   overtaken_by?: number;
   dismissed_by?: string;
-  settled?: "pull_merged" | "pull_closed" | "pull_clean";
+  settled?: 'pull_merged' | 'pull_closed' | 'pull_clean';
 }
 
 export interface ReadWritten {
-  type: "issue" | "pull";
+  type: 'issue' | 'pull';
   number: number;
 }
 
@@ -313,14 +309,13 @@ export interface ReadRelease {
   /** The version the release run published, where known; the candidate's can be another one. */
   released_version?: string;
   /** The commands of `partition release` that apply to an open release now. */
-  commands?: ("approve" | "continue" | "stop")[];
+  commands?: ('approve' | 'continue' | 'stop')[];
 }
 
 /** A repository the reader of GitHub cannot read. */
 export interface ReadUnreadableRepo {
   repo: string;
-  code:
-    "base_branch_missing" | "not_reachable" | "no_permission" | "read_failed";
+  code: 'base_branch_missing' | 'not_reachable' | 'no_permission' | 'read_failed';
   reason: string;
   /** The missing base branch, only of `base_branch_missing`. */
   branch?: string;
@@ -337,7 +332,7 @@ export interface ReadBlockedIssue {
   blockers: string[];
   read_at: string;
   /** As on an item. */
-  priority?: "high" | "low";
+  priority?: 'high' | 'low';
   raised_by?: string;
 }
 
@@ -358,14 +353,7 @@ export interface ReadIntakeIssue {
   title?: string;
   created_at?: string;
   read_at: string;
-  code:
-    | "proposal"
-    | "skip_label"
-    | "no_mark"
-    | "mark_outdated"
-    | "blocked"
-    | "requires"
-    | "kind_refused";
+  code: 'proposal' | 'skip_label' | 'no_mark' | 'mark_outdated' | 'blocked' | 'requires' | 'kind_refused';
 }
 
 /** The open issues of a repository that partition does not have yet. */
@@ -435,13 +423,7 @@ export interface ReadReportBug {
 export interface ReadReportItem {
   repo: string;
   number: number;
-  outcome:
-    | "merged"
-    | "merged by hand"
-    | "handed over"
-    | "open"
-    | "closed"
-    | "reverted";
+  outcome: 'merged' | 'merged by hand' | 'handed over' | 'open' | 'closed' | 'reverted';
   lead_seconds: number | null;
   /** The sessions started in the period by role. */
   sessions: Record<string, number>;
@@ -464,8 +446,7 @@ export interface ReadReportRates {
   first_round_approvals: number;
   first_round_approval_share: number | null;
   review_rounds_per_item: number | null;
-  new_findings_per_merged_item:
-    { kind: string; findings_per_merged_item: number }[] | null;
+  new_findings_per_merged_item: { kind: string; findings_per_merged_item: number }[] | null;
   handover_rate: number | null;
   handover_codes: { code: string; count: number }[];
   faults_per_merged_item: number | null;
@@ -475,7 +456,7 @@ export interface ReadReportRates {
 
 /** The time merged items waited for one reason (docs/report.md). */
 export interface ReadReportWait {
-  part: "waited_for_first_session" | "waited_for_worker";
+  part: 'waited_for_first_session' | 'waited_for_worker';
   /** A code of why a job waits, or unknown. */
   reason: string;
   mean_seconds: number;
@@ -513,14 +494,10 @@ export interface ReadReportRelease {
 
 /** A figure with its target; the value is null without data. */
 export interface ReadReportTarget {
-  figure:
-    | "lead_p85"
-    | "handover_rate"
-    | "conflicts_per_merged_item"
-    | "release_success_rate";
+  figure: 'lead_p85' | 'handover_rate' | 'conflicts_per_merged_item' | 'release_success_rate';
   target: number;
   value: number | null;
-  result: "met" | "missed" | "no_data" | "too_few_items";
+  result: 'met' | 'missed' | 'no_data' | 'too_few_items';
   /** The releases behind the success rate. */
   releases?: number;
 }
@@ -584,7 +561,7 @@ export interface ReadTrendFigures {
   p85_lead_seconds?: number | null;
   p85_waited_for_start_seconds?: number | null;
   p85_start_to_merged_seconds?: number | null;
-  cost: ReadTotals["cost"];
+  cost: ReadTotals['cost'];
   working_seconds: number | null;
   waiting_seconds: number | null;
 }
@@ -620,8 +597,7 @@ export interface ReadEvent {
 }
 
 /** A plain value of the data of an event. */
-export type ReadValue =
-  string | number | boolean | null | (string | number | boolean | null)[];
+export type ReadValue = string | number | boolean | null | (string | number | boolean | null)[];
 
 /** What the data of an event can hold; which fields it has depends on its type. */
 export type ReadEventData = {
@@ -746,13 +722,13 @@ export interface ReadFindings {
 /** One setting of GET /v1/settings. `revision` names its state; 0 is never set. */
 export interface ReadSetting {
   name:
-    | "daily_cost_limit"
-    | "schedule"
-    | "repository"
-    | "accept_label"
-    | "skip_labels"
-    | "worker_defaults"
-    | "worker";
+    | 'daily_cost_limit'
+    | 'schedule'
+    | 'repository'
+    | 'accept_label'
+    | 'skip_labels'
+    | 'worker_defaults'
+    | 'worker';
   repo?: string;
   user?: string;
   worker?: string;
@@ -764,7 +740,7 @@ export interface ReadSetting {
 
 /** One text of a prompt in force. */
 export interface ReadPromptText {
-  source: "default" | "file" | "stored";
+  source: 'default' | 'file' | 'stored';
   /** The entries of the configuration that name a file with it. */
   where?: string[];
   text: string;
@@ -782,7 +758,7 @@ export interface ReadPromptVersion {
 export interface ReadPrompt {
   role: string;
   placeholders: string[];
-  source: "default" | "file" | "stored";
+  source: 'default' | 'file' | 'stored';
   texts: ReadPromptText[];
   /** What a removal of the stored text brings back. */
   otherwise?: ReadPromptText[];
@@ -833,7 +809,7 @@ export interface ReadRepositoryCheck {
     requirement: string;
     /** Delivery needs it; else the line is advice. */
     required: boolean;
-    state: "yes" | "no" | "unknown";
+    state: 'yes' | 'no' | 'unknown';
     /** Why the state is not `yes`, what to do and the link; absent on `yes`. */
     reason?: string;
     do?: string;
@@ -854,7 +830,7 @@ export interface ReadFlowVersion {
   version: number;
   steps: {
     name: string;
-    kind: "start" | "session" | "wait" | "merge" | "person" | "end";
+    kind: 'start' | 'session' | 'wait' | 'merge' | 'person' | 'end';
     role?: string;
     other_roles?: string[];
     /** A policy may switch the step off. */

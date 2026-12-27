@@ -255,6 +255,15 @@ func TestPreconditionsOfTheDispatcher(t *testing.T) {
 	}
 	writableDir := fakeFile{owner: owner, rights: accessRead | accessWrite | accessExecute, mode: fs.ModeDir | 0o777}
 	none := func(fakeMachine) {}
+	const config = "/home/o/.config/partition"
+	// Entered but not listed, as with mode 0711.
+	unlisted := fakeFile{owner: owner, rights: accessExecute, mode: fs.ModeDir | 0o711}
+	unlistedWith := func(dir, name string) func(fakeMachine) {
+		return func(m fakeMachine) {
+			m.files[dir] = unlisted
+			m.files[filepath.Join(dir, name)] = readable
+		}
+	}
 	for name, tc := range map[string]struct {
 		change func(fakeMachine)
 		dir    string
@@ -274,15 +283,20 @@ func TestPreconditionsOfTheDispatcher(t *testing.T) {
 			m.files["/home/o/partition/deploy"] = writableDir
 			m.files["/home/o/partition/deploy/.env"] = readable
 		}, want: no, why: "database password"},
-		"database.env":       {change: set("/home/o/.config/partition/database.env", readable), want: no, why: "database address"},
-		"the key of the app": {change: set("/home/o/.config/partition/app.pem", readable), want: no, why: "a key"},
-		"a key of TLS":       {change: set("/home/o/partition/dispatcher.key", readable), want: no, why: "a key"},
-		"files of its own":   {change: set("/home/o/partition/partition.yaml", fakeFile{owner: me}), want: no, why: "partition.yaml"},
-		"a writable binary":  {change: set("/home/o/.local/bin/partition", fakeFile{owner: owner, rights: accessWrite}), want: no, why: "write the binary"},
-		"a writable bin":     {change: set("/home/o/.local/bin", writableDir), want: no, why: "write the binary"},
-		"a writable home":    {change: set("/home/o", writableDir), want: no, why: "write the binary"},
-		"a binary beside":    {change: set("/home/o/partition/partition", fakeFile{owner: me}), want: no, why: "write the binary"},
-		"a sticky home":      {change: set("/home/o", fakeFile{owner: owner, rights: accessRead | accessWrite | accessExecute, mode: fs.ModeDir | fs.ModeSticky | 0o777}), want: yes, why: "cannot read"},
+		"database.env":                   {change: set("/home/o/.config/partition/database.env", readable), want: no, why: "database address"},
+		"the key of the app":             {change: set("/home/o/.config/partition/app.pem", readable), want: no, why: "a key"},
+		"a key of TLS":                   {change: set("/home/o/partition/dispatcher.key", readable), want: no, why: "a key"},
+		"files of its own":               {change: set("/home/o/partition/partition.yaml", fakeFile{owner: me}), want: no, why: "partition.yaml"},
+		"a writable binary":              {change: set("/home/o/.local/bin/partition", fakeFile{owner: owner, rights: accessWrite}), want: no, why: "write the binary"},
+		"a writable bin":                 {change: set("/home/o/.local/bin", writableDir), want: no, why: "write the binary"},
+		"a writable home":                {change: set("/home/o", writableDir), want: no, why: "write the binary"},
+		"a binary beside":                {change: set("/home/o/partition/partition", fakeFile{owner: me}), want: no, why: "write the binary"},
+		"a sticky home":                  {change: set("/home/o", fakeFile{owner: owner, rights: accessRead | accessWrite | accessExecute, mode: fs.ModeDir | fs.ModeSticky | 0o777}), want: yes, why: "cannot read"},
+		"the config cannot be listed":    {change: set(config, unlisted), want: unknown, why: "cannot be listed"},
+		"the directory cannot be listed": {change: set("/home/o/partition", unlisted), want: unknown, why: "cannot be listed"},
+		"the config is closed":           {change: set(config, fakeFile{owner: owner, mode: fs.ModeDir | 0o700}), want: yes, why: "cannot read"},
+		"the key of the app unlisted":    {change: unlistedWith(config, "app.pem"), want: no, why: "a key"},
+		"the key of the CA unlisted":     {change: unlistedWith("/home/o/partition", "ca.key"), want: no, why: "a key"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := installed()
