@@ -312,6 +312,14 @@ Names: command line `issue ready`; protocol none; labels none, it goes with the 
 
 _Avoid_: release (of an issue), approval
 
+### Red base
+
+A red base is a base of a repository on whose head a check has failed, and the red phase is the time from then until it is green again.
+
+Names: command line none; protocol `red_bases` and the events `base.red` and `base.green`; labels none; web app "Red base".
+
+_Avoid_: broken build, red main
+
 ### Release check
 
 A release check is the task that tries what a release published and reports for each point of the instructions of the repository whether it holds.
