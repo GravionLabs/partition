@@ -1,0 +1,308 @@
+kind: class-diagram
+version: 1
+name: The seams of the tracker
+classes:
+  - id: Tracker
+    name: Tracker
+    stereotype: interface
+    methods:
+      - visibility: +
+        name: Handover
+        params: item, reason
+      - visibility: +
+        name: Mark
+        params: item
+      - visibility: +
+        name: Resume
+        params: item
+      - visibility: +
+        name: Mirror
+        params: item, step
+      - visibility: +
+        name: Close
+        params: item, pull
+      - visibility: +
+        name: PublishReport
+        params: item, report
+    position: { x: 420, y: 120 }
+  - id: IssueTracker
+    name: IssueTracker
+    stereotype: interface
+    methods:
+      - visibility: +
+        name: ReportFlaky
+        params: repo, check, cases, create
+    position: { x: 800, y: 160 }
+  - id: CodeHost
+    name: CodeHost
+    stereotype: interface
+    methods:
+      - visibility: +
+        name: PullFacts
+        params: repo, number
+      - visibility: +
+        name: RequiredChecks
+        params: repo, number, head
+      - visibility: +
+        name: NeedsPerson
+        params: repo, number, facts
+      - visibility: +
+        name: PullFiles
+        params: repo, number, facts
+      - visibility: +
+        name: SyncNeedsPerson
+        params: repo, number, facts, sync
+      - visibility: +
+        name: CarriesPictures
+        params: repo, number, facts
+      - visibility: +
+        name: MissingPictures
+        params: repo, number, facts, paths, looked
+      - visibility: +
+        name: Merge
+        params: repo, number, head, method
+      - visibility: +
+        name: DeleteMergedBranch
+        params: repo, number, base
+    position: { x: 1220, y: 0 }
+  - id: Log
+    name: Log
+    stereotype: interface
+    methods:
+      - visibility: +
+        name: AppendEvent
+        params: event
+      - visibility: +
+        name: LatestPerSubject
+        params: source, repo, types
+      - visibility: +
+        name: EventByKey
+        params: source, key
+      - visibility: +
+        name: RepoEventsSince
+        params: source, type, since
+    position: { x: 0, y: 180 }
+  - id: PlanTracker
+    name: PlanTracker
+    stereotype: interface
+    methods:
+      - visibility: +
+        name: RemovePlanLabel
+        params: item, label, textHash
+    position: { x: 1720, y: 200 }
+  - id: ProposalTracker
+    name: ProposalTracker
+    stereotype: interface
+    methods:
+      - visibility: +
+        name: Proposals
+        params: repo, known
+      - visibility: +
+        name: CreateProposal
+        params: repo, proposal
+      - visibility: +
+        name: CommentProposal
+        params: repo, number, mark, body
+    position: { x: 0, y: 780 }
+  - id: DependencyTracker
+    name: DependencyTracker
+    stereotype: interface
+    methods:
+      - visibility: +
+        name: ReportDependency
+        params: repo, report
+      - visibility: +
+        name: DependencyAlerts
+        params: repo
+      - visibility: +
+        name: ReportAlerts
+        params: repo, report
+    position: { x: 420, y: 780 }
+  - id: CodeScanningTracker
+    name: CodeScanningTracker
+    stereotype: interface
+    methods:
+      - visibility: +
+        name: CodeScanningAlerts
+        params: repo
+      - visibility: +
+        name: CodeScanningIssues
+        params: repo, since
+      - visibility: +
+        name: ReportCodeScanning
+        params: repo, report
+    position: { x: 840, y: 780 }
+  - id: ReleaseHost
+    name: ReleaseHost
+    stereotype: interface
+    methods:
+      - visibility: +
+        name: ReleaseCommits
+        params: repo, base, since
+      - visibility: +
+        name: FindRun
+        params: repo, workflow, request, since
+      - visibility: +
+        name: StartRun
+        params: repo, workflow, ref, inputs
+      - visibility: +
+        name: ReadRun
+        params: repo, id
+      - visibility: +
+        name: ReadReleaseRun
+        params: repo, workflow, commit
+      - visibility: +
+        name: FindCandidate
+        params: repo, commit, run
+      - visibility: +
+        name: IssueText
+        params: repo, number
+      - visibility: +
+        name: FaultIssues
+        params: repo, release, since, known
+      - visibility: +
+        name: CreateFault
+        params: repo, issue
+      - visibility: +
+        name: CommentFault
+        params: repo, number, mark, body
+      - visibility: +
+        name: OpenRelease
+        params: repo, branch, commit, title, body
+      - visibility: +
+        name: ReadRelease
+        params: repo, pull, commit
+      - visibility: +
+        name: CloseRelease
+        params: repo, branch, reason
+      - visibility: +
+        name: Milestones
+        params: repo, base
+      - visibility: +
+        name: Milestone
+        params: repo, base, number
+      - visibility: +
+        name: CloseMilestone
+        params: repo, number
+      - visibility: +
+        name: Lacking
+        params: repo, ref, commits
+    position: { x: 1280, y: 780 }
+  - id: SyncHost
+    name: SyncHost
+    stereotype: interface
+    methods:
+      - visibility: +
+        name: CommentRelease
+        params: repo, pull, mark, body
+      - visibility: +
+        name: Contains
+        params: repo, commit, head
+      - visibility: +
+        name: PullOpen
+        params: repo, pull
+    position: { x: 1760, y: 780 }
+  - id: Store
+    name: Store
+    stereotype: Postgres
+    position: { x: 0, y: 0 }
+  - id: Source
+    name: Source
+    stereotype: GitHub reader and webhook
+    position: { x: 0, y: 520 }
+  - id: Client
+    name: Client
+    stereotype: GitHub API
+    position: { x: 680, y: 520 }
+  - id: Fake
+    name: Fake
+    position: { x: 1250, y: 520 }
+relations:
+  - id: Client-Tracker
+    kind: realization
+    from: Client
+    to: Tracker
+  - id: Client-IssueTracker
+    kind: realization
+    from: Client
+    to: IssueTracker
+  - id: Client-CodeHost
+    kind: realization
+    from: Client
+    to: CodeHost
+  - id: Fake-Tracker
+    kind: realization
+    from: Fake
+    to: Tracker
+  - id: Fake-IssueTracker
+    kind: realization
+    from: Fake
+    to: IssueTracker
+  - id: Fake-CodeHost
+    kind: realization
+    from: Fake
+    to: CodeHost
+  - id: Client-PlanTracker
+    kind: realization
+    from: Client
+    to: PlanTracker
+  - id: Client-ProposalTracker
+    kind: realization
+    from: Client
+    to: ProposalTracker
+  - id: Client-DependencyTracker
+    kind: realization
+    from: Client
+    to: DependencyTracker
+  - id: Client-CodeScanningTracker
+    kind: realization
+    from: Client
+    to: CodeScanningTracker
+  - id: Client-ReleaseHost
+    kind: realization
+    from: Client
+    to: ReleaseHost
+  - id: Client-SyncHost
+    kind: realization
+    from: Client
+    to: SyncHost
+  - id: Fake-PlanTracker
+    kind: realization
+    from: Fake
+    to: PlanTracker
+  - id: Fake-ProposalTracker
+    kind: realization
+    from: Fake
+    to: ProposalTracker
+  - id: Fake-DependencyTracker
+    kind: realization
+    from: Fake
+    to: DependencyTracker
+  - id: Fake-CodeScanningTracker
+    kind: realization
+    from: Fake
+    to: CodeScanningTracker
+  - id: Fake-ReleaseHost
+    kind: realization
+    from: Fake
+    to: ReleaseHost
+  - id: Fake-SyncHost
+    kind: realization
+    from: Fake
+    to: SyncHost
+  - id: Store-Log
+    kind: realization
+    from: Store
+    to: Log
+  - id: Source-Log
+    kind: association
+    from: Source
+    to: Log
+    navigable: to
+    label: writes
+  - id: Source-Client
+    kind: association
+    from: Source
+    to: Client
+    navigable: to
+    label: reads with
