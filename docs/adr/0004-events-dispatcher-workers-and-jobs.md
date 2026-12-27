@@ -213,3 +213,5 @@ The user of an item is the owner the dispatcher stored for it and, before it has
 
 - **Writes from a display**, such as cancelling a job or handing an item over or back.
 - **Webhook ingress.** The read side is served in the LAN only; nothing of it is reachable from outside, and this amendment decides nothing about the ingress above.
+
+**Note of 2026-12-27, proposed** (#548, [ADR 0024](0024-a-person-reaches-the-web-app-from-outside-over-a-mesh-network.md#what-changes-in-other-adrs)): the read side for tokens stays in the LAN. The same reads for a signed-in person on the web listener may be reached from outside over a mesh network.
