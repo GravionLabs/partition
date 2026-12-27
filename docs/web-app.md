@@ -444,7 +444,7 @@ What your roles allow has a form, the rest is read-only and says which role is m
 
 The limit is an amount in USD written with a point, such as `12.50`, and the time zone of the day. A schedule is its time zone and a table of entries, each with days, from, to (`HH:MM`, `to` also `24:00`) and slots; **Add entry** and **Remove** change their number. **Remove limit** and **Remove schedule** take the setting away. What takes something away, a limit, a schedule, a repository, a worker or a stored prompt, is red, and the button that confirms it names it. A new setting starts with the time zone of your browser. Where a schedule has another time zone than your browser, what comes next names both.
 
-Before anything is sent the app shows the current and the new value and asks, for a limit too. A value the dispatcher refuses is said at its field, and your input stays. What you typed and did not send is gone when you go to another page; the dialogs of the repositories ask first. When you leave a page while a change is on its way, the page says what became of it when you come back to it, as long as you stayed in the settings. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. A limit by hand has no such check: the last one counts. When no answer comes within 30 s, the app sends nothing again by itself and reads anew.
+Before anything is sent the app shows the current and the new value and asks, for a limit too. A value the dispatcher refuses is said at its field, and your input stays. What you typed and did not send is gone when you go to another page; the page of a repository and the dialog to add repositories ask first. When you leave a page while a change is on its way, the page says what became of it when you come back to it, as long as you stayed in the settings. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. A limit by hand has no such check: the last one counts. When no answer comes within 30 s, the app sends nothing again by itself and reads anew.
 
 ![The settings of the demo at the page Repositories: the search and the tree of pages on the left, and on the right the table of the repositories with state, base, user and what is switched on.](https://gravionlabs.github.io/partition/pictures/settings-light.png)
 
@@ -490,7 +490,22 @@ Only `partition-admin` sees and does this, for the workers of every user ([read.
 
 The page **Repositories** lists those you may see in one table: name, switched on or off, base, user, the labels that are not those of the instance, and what is switched on. The name sorts the table, and the field below it filters by name. In a window of 640 px or less each repository is a block of its own. [Rights](read.md#read-and-change-settings) are those above, and only `partition-admin` adds a repository, changes its base and user and [marks it as a sandbox](replay.md#mark-a-sandbox). Settings that stay in the file, such as routes, flows and who marks the issues of faults as ready, are not offered ([configuration](configuration.md#settings-in-the-store)).
 
-A row opens the dialog of its repository, by a click, Enter or Space, and closing it puts the focus back on the row. The dialog has an address, such as `/settings/repositories/alice/shop/settings`, so a link and a reload open it. It has the sections **State** with the switch, **Branch and user**, **Labels** (accept, skip and plan label), **Switched on for it** and **Release**. Each section after **State** has its own button and saves its fields together; what you typed in another section stays. When you close a dialog with something typed that is not saved, by its button, Escape, the back button or a link away from the settings, the app asks before it discards it. When a change is still on its way as you close the dialog, the dialog says what became of it when you open it again.
+A row opens the page of its repository, by a click, Enter or Space. The breadcrumb of the top bar leads back: **Settings** › **Repositories** › `owner/name`; back on the list, the focus is on the row. The page has an address for each group, so a link and a reload open it: `/settings/repositories/alice/shop/settings` for **General**, and the same with `intake`, `merge`, `disturbances`, `planning`, `release`, `review` or `remove` in place of `settings`.
+
+One group is seen at a time. Each has one **Save**, which sends only what the group changed, and each switch has a sentence that says what partition then does. What depends on a switch is shown only while the switch is on; turning a switch off and saving also removes the plan label, the refine label, the size of a refine run, the labels a release takes off and the refinement of proposals that belong to it, or the release of the repair of a red base. The time of refine runs stays as it is stored. The tags of the worker are shown while a session tries the candidate or a check after the release is set.
+
+| Group | Settings |
+| :--- | :--- |
+| **General** | switched on, base branch, user, [sandbox of replays](replay.md#mark-a-sandbox) |
+| **Intake** | accept label, skip labels, items in work |
+| **After the merge** | close the issue, delete the branch |
+| **Disturbances** | flaky checks, red base, its repair, dependencies, patterns, proposals from reports |
+| **Planning and refinement** | planning sessions and their label; refine runs with label, size, time, labels taken off, start after the label and proposals of project reviews |
+| **Release** | releases, their workflows, the check after a release, the try of the candidate, the tags of the worker for both |
+| **Project review** | rhythm, open proposals |
+| **Remove** | for an admin: removes the repository |
+
+An operator changes their own repositories, but not base, user and the sandbox mark, and removes none; without either role the page only lists what holds. When you leave a group with something typed that is not saved, for another group, the list, another page or with the back button, the app asks before it discards it. When a change is still on its way as you leave, the page says what became of it when you come back.
 
 Only `partition-admin` is offered adding and removing.
 
@@ -500,9 +515,9 @@ To add repositories from the web app:
 2. Give the user whose workers take the jobs, once for all chosen ones; that user has to exist ([step 3](running.md#3-the-user-the-repository-and-the-tokens)). The base branch of each starts with its default branch and can be changed. For a typed name that is not listed, write it.
 3. Press **Add the chosen** and confirm. They are added one after the other, and the dialog says what became of each beside its name: added, or why not. A refusal does not stop the others, and what was not added stays chosen. Closing the dialog meanwhile does not stop them either; open it again to see the result.
 4. Every added repository starts switched off. On `server`, give the user the grant: `partition user grant <user> <owner/repo>`. For a repository on GitHub, [install your app](github-app.md#create-your-app) on it.
-5. In its dialog, change labels, switches and release, and switch it on.
+5. On its page, change what you want in each group, and switch it on in **General**.
 
-To remove one, open its dialog and press **Remove** at its end. The app says what goes, its [settings](configuration.md#repositories-and-labels), and what stays, such as the repository on GitHub, the events, merged items and figures and the grants, and asks. The dispatcher refuses while the repository is switched on or has an issue, a task or a release in work, and the dialog shows what is still open.
+To remove one, open the group **Remove** of its page and press **Remove**. The app says what goes, its [settings](configuration.md#repositories-and-labels), and what stays, such as the repository on GitHub, the events, merged items and figures and the grants, and asks. The dispatcher refuses while the repository is switched on or has an issue, a task or a release in work, and the page shows what is still open.
 
 Before a change of user or base, and before switching on or off, the app says what follows and asks. When someone else changed another key meanwhile, your change keeps theirs.
 

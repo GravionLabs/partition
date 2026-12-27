@@ -10,7 +10,7 @@ export interface Release {
   release_check?: string;
   test: boolean | null;
   test_needs: string[] | null;
-  /** Who starts a release; absent is a person. The dialog does not set it. */
+  /** Who starts a release; absent is a person. The web app does not set it. */
   release_start?: string;
 }
 
@@ -29,9 +29,9 @@ export interface Repository {
   red_base_repairs?: boolean;
   /** Absent in a setting stored before the key, which is off. */
   dependency_issues?: boolean;
-  /** Absent or null without issues of code scanning alerts; the dialog does not set it. */
+  /** Absent or null without issues of code scanning alerts; the web app does not set it. */
   code_scanning?: { severity?: string; days?: number; label?: string } | null;
-  /** Absent unless secret scanning alerts are notified; the dialog does not set it. */
+  /** Absent unless secret scanning alerts are notified; the web app does not set it. */
   secret_scanning?: boolean;
   proposals: boolean;
   observe_patterns?: boolean;
@@ -70,31 +70,81 @@ export interface Rhythm {
   time_zone: string;
 }
 
-/** The kind of task whose rhythm the dialog sets. */
+/** The kind of task whose rhythm the page sets. */
 export const reviewKind = 'project-review';
 
 export const switches = [
-  { key: 'close_issues', label: 'Close the issue of a merged item' },
-  { key: 'delete_branches', label: 'Delete the branch of a merged item' },
-  { key: 'flaky_issues', label: 'Issues for flaky checks' },
-  { key: 'red_base_issues', label: 'Bug issues for a red base' },
-  { key: 'red_base_repairs', label: 'Release the repair of a red base without a person' },
+  {
+    key: 'close_issues',
+    label: 'Close the issue of a merged item',
+    says: 'partition closes the issue when its item is merged.',
+  },
+  {
+    key: 'delete_branches',
+    label: 'Delete the branch of a merged item',
+    says: 'partition deletes the branch of an item after its merge.',
+  },
+  {
+    key: 'flaky_issues',
+    label: 'Issues for flaky checks',
+    says: 'partition writes an issue for a check that fails and passes on the same commit.',
+  },
+  {
+    key: 'red_base_issues',
+    label: 'Bug issues for a red base',
+    says: 'partition writes a bug issue when a check of the base branch fails.',
+  },
+  {
+    key: 'red_base_repairs',
+    label: 'Release the repair of a red base without a person',
+    says: 'partition releases the issue that repairs a red base itself, and nobody has to accept it.',
+  },
   {
     key: 'dependency_issues',
     label: 'Issues for red dependency updates and alerts',
+    says: 'partition writes an issue for a dependency update with a red check and for an alert.',
   },
-  { key: 'proposals', label: 'Proposals from reports' },
-  { key: 'observe_patterns', label: 'Observe patterns of disturbances' },
-  { key: 'plan_issues', label: 'Planning sessions' },
-  { key: 'refine_issues', label: 'Refine runs' },
-  { key: 'refine_proposals', label: 'Refine proposals of project reviews' },
-  { key: 'refine_on_label', label: 'Refine runs shortly after the label' },
-  { key: 'sandbox', label: 'Sandbox of replays, set by an admin' },
+  {
+    key: 'proposals',
+    label: 'Proposals from reports',
+    says: 'partition writes proposals for improvements from the reports of its sessions.',
+  },
+  {
+    key: 'observe_patterns',
+    label: 'Observe patterns of disturbances',
+    says: 'partition looks for disturbances that come back and reports the pattern.',
+  },
+  {
+    key: 'plan_issues',
+    label: 'Planning sessions',
+    says: 'partition plans an issue with the plan label and writes its sub-issues.',
+  },
+  {
+    key: 'refine_issues',
+    label: 'Refine runs',
+    says: 'partition starts a session that refines the issues with the refine label.',
+  },
+  {
+    key: 'refine_proposals',
+    label: 'Refine proposals of project reviews',
+    says: 'partition gives the proposals of a project review the refine label, so a refine run takes them.',
+  },
+  {
+    key: 'refine_on_label',
+    label: 'Refine runs shortly after the label',
+    says: 'partition starts a refine run shortly after an issue gets the refine label.',
+  },
+  {
+    key: 'sandbox',
+    label: 'Sandbox of replays',
+    says: 'partition takes the repository as one in which closed issues may be delivered again.',
+  },
 ] as const;
 
 export type Switch = (typeof switches)[number]['key'];
 
 export type RepositoryDraft = Record<Switch, boolean> & {
+  on: boolean;
   base: string;
   user: string;
   acceptLabel: string;
@@ -142,6 +192,7 @@ export const newRepository = (base: string, user: string): Repository => ({
 });
 
 export const repositoryDraft = (r: Repository): RepositoryDraft => ({
+  on: r.on,
   base: r.base,
   user: r.user,
   acceptLabel: r.accept_label ?? '',
@@ -185,9 +236,14 @@ const list = (text: string) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
+/**
+ * The value a draft stands for. What depends on a switch that is off is not shown, so it is not
+ * part of the value: the dispatcher would refuse it (docs/configuration.md).
+ */
+function draftValue(d: RepositoryDraft): Repository {
   const needs = list(d.testNeeds);
   return {
+    on: d.on,
     base: d.base.trim(),
     user: d.user.trim(),
     accept_label: d.acceptLabel.trim() || null,
@@ -196,22 +252,22 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     delete_branches: d.delete_branches,
     flaky_issues: d.flaky_issues,
     red_base_issues: d.red_base_issues,
-    red_base_repairs: d.red_base_repairs,
+    red_base_repairs: d.red_base_issues && d.red_base_repairs,
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
     observe_patterns: d.observe_patterns,
     review_proposals_limit: d.reviewProposalsLimit.trim() ? Number(d.reviewProposalsLimit) : null,
     open_items_limit: d.openItemsLimit.trim() ? Number(d.openItemsLimit) : null,
-    refine_proposals: d.refine_proposals,
+    refine_proposals: d.refine_issues && d.refine_proposals,
     plan_issues: d.plan_issues,
-    plan_label: d.planLabel.trim() || null,
+    plan_label: (d.plan_issues && d.planLabel.trim()) || null,
     refine_issues: d.refine_issues,
-    refine_label: d.refineLabel.trim() || null,
-    refine_limit: d.refineLimit.trim() ? Number(d.refineLimit) : null,
+    refine_label: (d.refine_issues && d.refineLabel.trim()) || null,
+    refine_limit: d.refine_issues && d.refineLimit.trim() ? Number(d.refineLimit) : null,
     refine_at: d.refineAt.trim() || null,
     refine_on_label: d.refine_on_label,
     sandbox: d.sandbox,
-    refine_clears: list(d.refineClears),
+    refine_clears: d.refine_issues ? list(d.refineClears) : [],
     release: d.releases
       ? {
           candidate_workflow: d.candidateWorkflow.trim(),
@@ -240,12 +296,18 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
  */
 export function repositoryChanges(from: Repository, draft: RepositoryDraft): Partial<Repository> {
   const before = draftValue(repositoryDraft(from));
-  return Object.fromEntries(
+  const changes: Partial<Repository> = Object.fromEntries(
     Object.entries(draftValue(draft)).filter(
       ([key, value]) =>
         JSON.stringify(value) !== JSON.stringify(before[key as keyof typeof before]),
     ),
   );
+  // The time stays while refine runs are off, but its field is not shown: what was typed there
+  // is not sent, as a refusal of it could be said nowhere.
+  if (!draft.refine_issues) {
+    delete changes.refine_at;
+  }
+  return changes;
 }
 
 /**
@@ -254,6 +316,17 @@ export function repositoryChanges(from: Repository, draft: RepositoryDraft): Par
  */
 export function withChanges(current: Repository, changes: Partial<Repository>): Repository {
   const next = { ...current, ...changes };
+  // What someone else set meanwhile for a switch that is turned off goes with the switch.
+  if (changes.red_base_issues === false) {
+    next.red_base_repairs = false;
+  }
+  if (changes.plan_issues === false) {
+    next.plan_label = null;
+  }
+  if (changes.refine_issues === false) {
+    Object.assign(next, { refine_label: null, refine_limit: null, refine_clears: [] });
+    next.refine_proposals = false;
+  }
   if ('rhythms' in changes) {
     const rhythms = { ...current.rhythms, ...changes.rhythms };
     if (!changes.rhythms?.[reviewKind]) {
@@ -348,50 +421,6 @@ export function rhythmStatus(status: ReadRhythm | undefined): string[] {
   return lines;
 }
 
-/** The keys of a repository that each form of its dialog saves together. */
-export const sections = {
-  branch: ['base', 'user'],
-  labels: [
-    'accept_label',
-    'skip_labels',
-    'plan_label',
-    'refine_label',
-    'refine_limit',
-    'refine_clears',
-    'refine_at',
-    'review_proposals_limit',
-    'open_items_limit',
-  ],
-  switched: switches.map((s) => s.key),
-  release: ['release'],
-  rhythm: ['rhythms'],
-} as const satisfies Record<string, readonly (keyof Repository)[]>;
-
-export type Section = keyof typeof sections;
-
-/** What the person changed of one form. */
-export function sectionChanges(
-  section: Section,
-  from: Repository,
-  draft: RepositoryDraft,
-): Partial<Repository> {
-  const keys: readonly string[] = sections[section];
-  return Object.fromEntries(
-    Object.entries(repositoryChanges(from, draft)).filter(([key]) => keys.includes(key)),
-  );
-}
-
-/** The fields of the release section, which the dispatcher names one by one. */
-const releaseFields = ['candidate_workflow', 'release_workflow', 'release_check', 'test_needs'];
-const rhythmFields = ['every_weeks', 'at', 'time_zone'];
-
-/** The field of a form a refusal is shown at; none when that form does not have it. */
-export function sectionField(section: Section, field: string): string {
-  const fields: readonly string[] =
-    section === 'release' ? releaseFields : section === 'rhythm' ? rhythmFields : sections[section];
-  return fields.includes(field) ? field : '';
-}
-
 /** What is switched on for a repository. */
 export function switchedOn(r: Repository): string[] {
   // The draft knows which switches are on also where the value leaves a key out.
@@ -420,49 +449,6 @@ export function ownLabels(r: Repository): string[] {
   return own;
 }
 
-/** What is missing before the repository can be switched on. */
-export const missing = (repo: string, user: string) =>
-  `Before it can be switched on, ${user} needs the grant: on server, run ` +
-  `partition user grant ${user} ${repo}. For a repository on GitHub the app has to be ` +
-  `installed on it.`;
-
-/** What follows from a change of the user or the base, and from switching on or off. */
-export function consequences(
-  repo: string,
-  instanceAccept: string | null,
-  current: Repository,
-  next: Repository,
-): string[] {
-  const notes: string[] = [];
-  if (next.base !== current.base) {
-    notes.push(
-      `New items are merged into ${next.base}. Items accepted before keep the base ${current.base}.`,
-    );
-  }
-  if (next.user !== current.user) {
-    notes.push(
-      `The workers of ${next.user} take the jobs of new items, and ${current.user} manages the ` +
-        `repository no more. Items accepted before stay with ${current.user}.`,
-    );
-    if (next.on) {
-      notes.push(`It stays on only if ${next.user} has the grant.`);
-    }
-  }
-  if (next.on && !current.on) {
-    const label = next.accept_label ?? instanceAccept;
-    notes.push(
-      `partition accepts issues ` +
-        `${label ? `with the label ${inForce(label, next.old_labels_ended)}` : 'with the accept label'} ` +
-        `and starts agents on the workers of ${next.user}; their work is merged into ` +
-        `${next.base} as the flow says.`,
-    );
-  }
-  if (!next.on && current.on) {
-    notes.push('It accepts no new item and starts no new task. Items in work go on.');
-  }
-  return notes;
-}
-
 /** The field a refusal of the check of the dispatcher is about; none for the whole form. */
 export function repositoryField(message: string): string {
   if (/there is no user/.test(message)) {
@@ -481,9 +467,3 @@ export function repositoryField(message: string): string {
 
 /** Whether this is the name of a repository. */
 export const validName = (repo: string) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo);
-
-/** What goes and what stays when a repository is removed (docs/configuration.md). */
-export const removal = (repo: string) => [
-  `partition forgets the settings of ${repo}: base, user, labels, switches and release. It accepts no issue of it and starts no task.`,
-  'What stays: the repository on GitHub with its issues and pull requests, the events, merged items and figures partition recorded, the grants of its users and the clones of the workers. It can be added again and starts switched off.',
-];
