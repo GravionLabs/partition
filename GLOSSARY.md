@@ -648,6 +648,14 @@ Names: command line `report`, "Waiting for the first session"; protocol `median_
 
 _Avoid_: queue time
 
+### Handover by rule
+
+A handover by rule is one that leaves a merge to a person by design, with the code `protected_path`, `workflow_files`, `person_merges`, `review_off` or `switched_off` ([how to read it](docs/figures.md#handover-rate)).
+
+Names: command line none; protocol `handover_codes`; labels none; web app "by rule".
+
+_Avoid_: expected handover
+
 ### Handover rate
 
 The handover rate is the share of the items in work in a period that were handed over ([how to read it](docs/figures.md#handover-rate)).
@@ -690,7 +698,7 @@ _Avoid_: timeouts
 
 ### Time a base was red
 
-The time a base was red is how long the base branches of the repositories were seen red in a period, added up ([how to read it](docs/figures.md#time-a-base-was-red)).
+The time a base was red is the longest time the base branch of one repository was seen red in a period ([how to read it](docs/figures.md#time-a-base-was-red)).
 
 Names: command line `report`, "Red bases"; protocol `red_seconds`; labels none; web app "Time a base was red".
 

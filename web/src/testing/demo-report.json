@@ -55,6 +55,7 @@
     ],
     "faults_per_merged_item": 0,
     "cost_usd_per_merged_item": 2.3500000000000005,
+    "conflicts_per_merged_item": 0,
     "cost_per_merged_item_coverage": {
       "known_sessions": 12,
       "sessions": 12

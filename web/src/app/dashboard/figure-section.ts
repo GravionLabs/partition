@@ -57,6 +57,25 @@ import type { Figure } from './quality';
               }
             </ul>
           }
+          @if (figure.byRule; as rules) {
+            <p>By rule:</p>
+            <ul>
+              @for (reason of rules; track $index) {
+                <li>{{ reason }}</li>
+              }
+            </ul>
+          }
+          @if (figure.bases; as bases) {
+            <p>Repositories with the most time:</p>
+            <ul>
+              @for (base of bases; track $index) {
+                <li>{{ base }}</li>
+              }
+            </ul>
+          }
+          @if (figure.moreBases) {
+            <p>{{ figure.moreBases }}</p>
+          }
           @if (figure.kinds?.length) {
             <p>By kind:</p>
             <ul class="kinds">

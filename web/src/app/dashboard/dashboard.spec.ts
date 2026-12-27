@@ -892,6 +892,7 @@ describe('the dashboard', () => {
             value: part('.hx-stat-card-value'),
             change: part('.change'),
             counts: part('.counts'),
+            text: clean(card),
             reasons: [...card.querySelectorAll('li')].map(clean),
           },
         ];
@@ -1088,7 +1089,7 @@ describe('the dashboard', () => {
       ['Repair sessions', '1', `Worse: up from 0 ${before}`],
       ['Stopped sessions', '2', `Worse: up from 0 ${before}`],
       ['Lease losses', '0', `Better: down from 1 ${before}`],
-      ['Time a base was red', '1.5 h', `Worse: none was seen ${before}`],
+      ['Time a base was red', '1 h', `Worse: none was seen ${before}`],
       ['Flaky checks', '1', `Worse: none was seen ${before}`],
     ]);
     expect(found['Handover rate'].reasons).toEqual([
@@ -1125,6 +1126,142 @@ describe('the dashboard', () => {
     expect(all['Conflicts'].change).toBe(
       'No comparison: no data for the 7 days before.',
     );
+  });
+
+  const handedOver = (codes: [string, number][]) => {
+    measured();
+    dispatcher.report.rates.handover_codes = codes.map(([code, count]) => ({ code, count }));
+  };
+
+  it('says how many handovers were by rule and names those after the others', async () => {
+    handedOver([
+      ['protected_path', 50],
+      ['session_failed', 40],
+      ['workflow_files', 20],
+      ['unknown', 30],
+      ['person_merges', 3],
+      ['a_new_code', 8],
+      ['review_off', 1],
+      ['base_red', 5],
+      ['switched_off', 1],
+    ]);
+    await render();
+    const card = section('Disturbances')['Handover rate'];
+    expect(card.counts).toContain('75 by rule, 83 for another reason.');
+    const reasons = card.reasons.map((r) => r.slice(r.lastIndexOf('(')));
+    // Three of those not by rule, then all by rule.
+    expect(reasons).toEqual(['(40)', '(30)', '(8)', '(50)', '(20)', '(3)', '(1)', '(1)']);
+    expect(card.reasons.slice(0, 3)).toEqual([
+      'A session failed. (40)',
+      'No reason code was recorded. (30)',
+      'a_new_code (8)',
+    ]);
+    expect(card.text).toMatch(/Most frequent reasons:.*By rule:.*protected path/);
+    // The rate and its comparison are of all handovers.
+    expect([card.value, card.change]).toEqual(['30%', 'Better: down from 50% in the 7 days before.']);
+  });
+
+  it('has no list of other reasons where every handover was by rule', async () => {
+    handedOver([['workflow_files', 2]]);
+    await render();
+    const card = section('Disturbances')['Handover rate'];
+    expect(card.counts).toContain('2 by rule, 0 for another reason.');
+    expect(card.text).toContain('By rule:');
+    expect(card.text).not.toContain('Most frequent reasons:');
+  });
+
+  const conflictsOf = (now: number | null, then: number | null) => {
+    measured();
+    dispatcher.report.conflicts = 296;
+    dispatcher.report.items = [reportItem({ repo: 'acme/app', number: 1, conflicts: 2 })];
+    dispatcher.report.rates.conflicts_per_merged_item = now;
+    dispatcher.earlierReport!.rates.conflicts_per_merged_item = then;
+  };
+
+  const conflictsCard = () => section('Disturbances')['Conflicts per merged item'];
+
+  it('shows the conflicts per merged item, with the number and its items below', async () => {
+    conflictsOf(0.29, 0.5);
+    await render();
+    const card = conflictsCard();
+    expect([card.value, card.change]).toEqual([
+      '0.29',
+      'Better: down from 0.5 in the 7 days before.',
+    ]);
+    expect(card.counts).toContain('found before a review or at a merge: 296.');
+    expect(card.text).toContain('Show 1 item');
+    expect(section('Disturbances')['Conflicts']).toBeUndefined();
+  });
+
+  it('has no conflicts per merged item without a merged item, but their number', async () => {
+    conflictsOf(null, 0.5);
+    await render();
+    expect(conflictsCard().value).toBe('No data');
+    expect(conflictsCard().counts).toContain(': 296.');
+  });
+
+  it('does not compare the conflicts with a period that lacks the figure', async () => {
+    conflictsOf(0.29, null);
+    delete dispatcher.earlierReport!.rates.conflicts_per_merged_item;
+    await render();
+    expect(conflictsCard().change).toBe('No comparison: no data for the 7 days before.');
+  });
+
+  it('shows the number of conflicts where the dispatcher does not send the figure', async () => {
+    measured();
+    await render();
+    const found = section('Disturbances');
+    expect(found['Conflicts'].value).toBe('2');
+    expect(found['Conflicts'].counts).toBe(
+      'Conflicts with the base, found before a review or at a merge.',
+    );
+    expect(found['Conflicts per merged item']).toBeUndefined();
+  });
+
+  const redBase = (repo: string, red_seconds: number, red_at_end = false) => ({
+    repo,
+    red_times: 1,
+    red_seconds,
+    red_at_end,
+  });
+
+  it('shows the longest time of one red base and the repositories with the most', async () => {
+    measured();
+    dispatcher.report.bases = [
+      redBase('acme/a', 600),
+      redBase('acme/b', 7200, true),
+      redBase('acme/c', 3600),
+      redBase('acme/d', 60),
+    ];
+    dispatcher.earlierReport!.bases = [redBase('acme/a', 3600), redBase('acme/b', 5400)];
+    await render();
+    const card = section('Disturbances')['Time a base was red'];
+    expect([card.value, card.change]).toEqual([
+      '2 h',
+      'Worse: up from 1.5 h in the 7 days before.',
+    ]);
+    expect(card.reasons).toEqual(['acme/b: 2 h, still red', 'acme/c: 1 h', 'acme/a: 10 min']);
+    expect(card.text).toContain('1 more repository.');
+  });
+
+  it('shows the red base of the repository of the filter', async () => {
+    measured();
+    dispatcher.report.bases = [redBase('acme/shop', 1800, true)];
+    await render('/dashboard?repo=acme/shop');
+    expect(asked('/v1/report').map((q) => q.get('repo'))).toEqual(['acme/shop', 'acme/shop']);
+    const card = section('Disturbances')['Time a base was red'];
+    expect(card.value).toBe('30 min');
+    expect(card.reasons).toEqual(['acme/shop: 30 min, still red']);
+    expect(card.text).not.toContain('more repositor');
+  });
+
+  it('says that no red base was seen where there is none', async () => {
+    measured();
+    dispatcher.report.bases = [];
+    await render();
+    const card = section('Disturbances')['Time a base was red'];
+    expect(card.value).toBe('None seen');
+    expect(card.reasons).toEqual([]);
   });
 
   const ended = (number: number, step: string, more = {}) => ({

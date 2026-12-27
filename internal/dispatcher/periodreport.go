@@ -109,6 +109,8 @@ func readReport(r report.Report, out protocol.ReadReport) protocol.ReadReport {
 		HandoverRate: rates.HandoverRate, HandoverCodes: []protocol.ReadReportCode{},
 		FaultsPerMergedItem: rates.FaultsPerMergedItem, CostPerMergedItemUSD: rates.CostPerMergedItemUSD,
 		CostSessions: protocol.ReadCoverage{Known: rates.CostSessions.Known, Sessions: rates.CostSessions.Sessions},
+		// The figure of `partition report`, which has it among the totals.
+		ConflictsPerMerged: t.ConflictsPerMerged,
 	}
 	if rates.NewFindings != nil {
 		out.Rates.NewFindings = []protocol.ReadReportKind{}

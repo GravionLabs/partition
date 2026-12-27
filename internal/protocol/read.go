@@ -1362,6 +1362,8 @@ type ReadReportRates struct {
 	FaultsPerMergedItem  *float64         `json:"faults_per_merged_item"`
 	CostPerMergedItemUSD *float64         `json:"cost_usd_per_merged_item"`
 	CostSessions         ReadCoverage     `json:"cost_per_merged_item_coverage"`
+	// ConflictsPerMerged is null when no item was merged.
+	ConflictsPerMerged *float64 `json:"conflicts_per_merged_item"`
 }
 
 // ReadReportKind is the new findings of one kind per merged item.
