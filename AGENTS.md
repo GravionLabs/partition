@@ -136,7 +136,7 @@ gitleaks git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow 
 
 An exception has its reason in `.github/zizmor.yml`, `.github/actionlint.yaml` or `.gitleaks.toml`; a `gitleaks:allow` comment and a `.gitleaksignore` count for nothing in CI.
 
-CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request, in [parts](docs/gate.md#the-parts) beside each other (`verify.sh --part`); the deliver loop merges only after the check `verify`, which sums them up, passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a pull request into `main`, `release.yml` and `candidate.yml` run everything. CI never uses `--local`.
+CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request, in [parts](docs/gate.md#the-parts) beside each other (`verify.sh --part`); the deliver loop merges only after the check `verify`, which sums them up, passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a push to `partition/train/**`, a pull request into `main`, `release.yml` and `candidate.yml` run everything. CI never uses `--local`.
 
 ## Rules
 
