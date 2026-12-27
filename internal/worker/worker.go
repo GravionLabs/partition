@@ -90,6 +90,8 @@ type timing struct {
 	helperStart time.Duration
 	// recheck is the time between the checks of the preconditions.
 	recheck time.Duration
+	// tokenMargin is how long before its end a token of a job is renewed.
+	tokenMargin time.Duration
 }
 
 var defaultTiming = timing{
@@ -103,6 +105,7 @@ var defaultTiming = timing{
 	recount:      15 * time.Minute,
 	helperStart:  30 * time.Second,
 	recheck:      time.Hour,
+	tokenMargin:  15 * time.Minute,
 }
 
 // Worker pulls and runs jobs.

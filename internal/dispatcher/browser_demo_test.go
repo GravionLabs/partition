@@ -49,6 +49,8 @@ type demoPage struct {
 
 const itemReady = `document.querySelectorAll('app-item [data-entry]').length > 3`
 
+const repositoryReady = `document.querySelector('app-repository-settings [role="tabpanel"]') !== null`
+
 const dashboardReady = `document.querySelector('app-dashboard-page canvas') !== null && document.querySelector('app-dashboard-page table') !== null
 	&& document.querySelectorAll('app-dashboard-page app-figure-section hx-stat-card').length > 12`
 
@@ -84,6 +86,14 @@ var demoPages = []demoPage{
 		&& document.querySelector('app-dashboard-page app-figure-section .counts') !== null`, false},
 	{"settingsPages", "/settings", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/repositories", `document.querySelector('app-repository-table [data-repo]') !== null`, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/settings", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/intake", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/merge", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/disturbances", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/planning", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/release", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/review", repositoryReady, false},
+	{"settingsPages", "/settings/repositories/" + demo.Shop + "/remove", repositoryReady, false},
 	{"settingsPages", "/settings/labels", `document.querySelector('app-settings-page app-label-form, app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/workers", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/cost-limit", `document.querySelector('app-settings-page app-cost-limit-form, app-settings-page hx-settings-view') !== null`, false},
