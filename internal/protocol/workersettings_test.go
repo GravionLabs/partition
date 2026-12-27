@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -85,5 +86,33 @@ func TestTheSettingsOfWorkersHaveASchema(t *testing.T) {
 		if _, err := DecodeSettingChange([]byte(body)); err == nil {
 			t.Errorf("%s is taken", name)
 		}
+	}
+}
+
+// The schemas of the version before have none of these properties and close no
+// object they are in, and its types have no field for them.
+func TestTheVersionBeforeIgnoresTheModels(t *testing.T) {
+	var req RegisterRequest
+	body := `{"protocol_version":1,"name":"w","tags":[],"harnesses":[{"harness":"claude","accounts":["a"],` +
+		`"models":["opus"],"tiers":["standard"],"efforts":["high"],"later":1}],"slots":1}`
+	if err := Decode([]byte(body), &req); err != nil {
+		t.Fatalf("an unknown field of a harness is refused: %v", err)
+	}
+	var resp PullResponse
+	body = `{"protocol_version":1,"job":null,"settings":{"revision":1,"later":1,` +
+		`"tiers":{"claude":{"standard":{"model":"opus","effort":"high","later":1}}}}}`
+	if err := Decode([]byte(body), &resp); err != nil {
+		t.Fatalf("an unknown field of the settings is refused: %v", err)
+	}
+	sent, err := json.Marshal(req.Harnesses[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before struct {
+		Harness  string   `json:"harness"`
+		Accounts []string `json:"accounts"`
+	}
+	if err := json.Unmarshal(sent, &before); err != nil || before.Harness != "claude" || len(before.Accounts) != 1 {
+		t.Errorf("%+v, %v", before, err)
 	}
 }

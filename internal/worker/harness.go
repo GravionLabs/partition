@@ -16,6 +16,11 @@ import (
 type codingAgent interface {
 	// check refuses a configuration of a harness the agent cannot run.
 	check(h Harness) error
+	// efforts are the efforts it knows.
+	efforts() []string
+	// fixes says whether the arguments of h for a tier already name the model
+	// or the effort, so that a value of the store would not hold.
+	fixes(h Harness, tier string) (model, effort bool)
 	// start prepares one session with its prompt, model and directory. Nothing
 	// runs before the worker starts its command.
 	start(s sessionStart) agentSession

@@ -22,6 +22,7 @@ import {
   describeRepository,
   ownLabels,
 } from './repository';
+import { pick } from '../../testing/select';
 import { acceptNotes, describeLabels, inForce } from './labels';
 import { saveWithin } from './setting-save';
 import { nowAndNext } from './slots';
@@ -3028,5 +3029,96 @@ describe('the page of the prompts', () => {
       { role: 'implement', revision: 7, text: null },
       { role: 'implement', revision: 7, text: 'Former {item}' },
     ]);
+  });
+});
+
+describe('the models of the workers', () => {
+  const harnesses = [
+    { harness: 'claude', models: ['opus', 'sonnet'], efforts: ['low', 'high'] },
+  ];
+  const models = () => form('Models of alice / mac');
+  const start = async (more: Partial<ReadWorker> = {}, path = mac) => {
+    dispatcher.snapshot = state(10, {
+      workers: [
+        {
+          ...worker('alice', 'mac'),
+          follows_settings: true,
+          settings_revision: 5,
+          settings_current: true,
+          harnesses,
+          ...more,
+        },
+      ],
+    });
+    await render(path);
+  };
+  const options = async (id: string) => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+    document.getElementById(id)!.click();
+    await settle();
+    const all = [...document.querySelectorAll('[role="option"]')].map((o) => text(o));
+    document.getElementById(id)!.click();
+    await settle();
+    return all;
+  };
+
+  beforeEach(() => {
+    fakeBrowser();
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    dispatcher.settings = [
+      { name: 'worker_defaults', revision: 4, value: { tiers: { claude: { strong: { effort: 'high' } } } } },
+      { name: 'worker', user: 'alice', worker: 'mac', revision: 4, value: { slots: 3 } },
+    ];
+  });
+
+  afterEach(tearDown);
+
+  it('offers only the models and efforts the worker named, with the default', async () => {
+    await start();
+
+    expect(await options('model-claude-standard')).toEqual(['Default', 'opus', 'sonnet']);
+    expect(await options('effort-claude-standard')).toEqual(['Default', 'low', 'high']);
+    expect(text(models())).toContain('Default: effort high');
+  });
+
+  it('asks before it changes them and keeps the other settings', async () => {
+    await start();
+
+    await pick('model-claude-standard', 'sonnet', () => settle());
+    await press('Change models', models());
+
+    expect(text(dialog()!)).toContain('claude, tier standard: model sonnet');
+    await press('Change', dialog()!);
+    expect(posts().map((p) => p.value)).toEqual([
+      { slots: 3, tiers: { claude: { standard: { model: 'sonnet' } } } },
+    ]);
+  });
+
+  it('says why the worker refused one', async () => {
+    await start({ refused_settings: [{ key: 'tiers', reason: 'not in models' }] });
+
+    expect(text(main())).toContain('The worker refused: not in models.');
+  });
+
+  it('says that a worker without models takes none', async () => {
+    dispatcher.settings = [];
+    await start({ harnesses: undefined });
+
+    expect(text(main())).toContain('no models, so the settings change neither model nor effort');
+    expect(document.getElementById('model-claude-strong')).toBeNull();
+  });
+
+  it('offers only the default for a value set that the worker offers no model for', async () => {
+    await start({ harnesses: undefined });
+
+    expect(await options('effort-claude-strong')).toEqual(['Default']);
+  });
+
+  it('offers the models of every worker for the defaults', async () => {
+    await start({}, 'all-workers');
+
+    expect(await options('model-claude-standard')).toEqual(['Default', 'opus', 'sonnet']);
+    expect(text(form('Models of all workers'))).toContain('Set for all workers: high');
   });
 });
