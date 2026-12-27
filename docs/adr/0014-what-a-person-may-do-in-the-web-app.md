@@ -28,6 +28,8 @@ The web app hands an issue to partition in two ways: **as ready**, or **to the r
 | `partition item revert` | no | it uses the `gh` login of the person by design |
 | users, grants and tokens | not decided here | #546 |
 
+**Note of 2026-12-27** (Proposed): what the web app writes of users, grants and tokens is proposed in [ADR 0023](0023-users-grants-and-budgets-in-the-web-app.md).
+
 ### Who writes the ready mark
 
 | Option | For | Against |

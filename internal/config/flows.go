@@ -1,13 +1,16 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/GravionLabs/partition/internal/flow"
+	"go.yaml.in/yaml/v3"
 )
 
 // Limits of a flows entry, those of schema/flow/policy.schema.json.
@@ -23,7 +26,7 @@ type FlowSpec struct {
 	// Version is the version of the flow new items start on; nil is the
 	// latest one. An item keeps the version it started on.
 	Version *int `yaml:"version"`
-	// Roles sets the prompt, tier and harness of the sessions of a role.
+	// Roles sets the prompt, tier, harness and model of the sessions of a role.
 	Roles map[string]Role `yaml:"roles"`
 	// Budget is the number of worker sessions an item may use.
 	Budget *int `yaml:"budget"`
@@ -61,6 +64,25 @@ type Role struct {
 	Prompt  string `yaml:"prompt"`
 	Tier    string `yaml:"tier"`
 	Harness string `yaml:"harness"`
+	// Model is a node, as a missing key and an empty value differ.
+	Model yaml.Node `yaml:"model"`
+}
+
+// model reads the key model of a role: empty without the key. A key without a
+// usable name is refused.
+func (r Role) model() (string, error) {
+	n := r.Model
+	if n.Kind == 0 {
+		return "", nil
+	}
+	if n.Kind == yaml.AliasNode {
+		n = *n.Alias
+	}
+	if n.Kind != yaml.ScalarNode || n.Tag == "!!null" || n.Value == "" ||
+		strings.ContainsFunc(n.Value, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) }) {
+		return "", errors.New("is not the name of a model: it is empty, or has a space or a control character")
+	}
+	return n.Value, nil
 }
 
 // Route is one entry of routes. The first route that matches applies.
@@ -157,28 +179,41 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 		}
 	}
 	p.Gates = spec.Gates
-	for _, name := range slices.Sorted(maps.Keys(spec.Roles)) {
-		role, roleKey := spec.Roles[name], key+".roles."+name
+	if err := f.resolveRoles(key, spec.Roles, &p); err != nil {
+		return none, err
+	}
+	return resolved{flow: spec.Flow, version: version, latest: latest, fl: fl, named: named, policy: p}, nil
+}
+
+// resolveRoles puts what the file sets for the roles of a flows entry into the
+// policy; their names are checked before.
+func (f *File) resolveRoles(key string, roles map[string]Role, p *flow.Policy) error {
+	for _, name := range slices.Sorted(maps.Keys(roles)) {
+		role, roleKey := roles[name], key+".roles."+name
 		if role.Prompt != "" {
 			text, err := os.ReadFile(f.abs(role.Prompt))
 			if err != nil {
-				return none, fmt.Errorf("%s.prompt: %w", roleKey, err)
+				return fmt.Errorf("%s.prompt: %w", roleKey, err)
 			}
 			if strings.TrimSpace(string(text)) == "" {
-				return none, fmt.Errorf("%s.prompt: %s is empty", roleKey, f.abs(role.Prompt))
+				return fmt.Errorf("%s.prompt: %s is empty", roleKey, f.abs(role.Prompt))
 			}
 			p.Prompts[name] = string(text)
 		}
-		if role.Harness != "" {
+		model, err := role.model()
+		if err != nil {
+			return fmt.Errorf("%s.model: %w", roleKey, err)
+		}
+		if role.Harness != "" || model != "" {
 			if p.Roles == nil {
 				p.Roles = map[string]flow.RoleOverride{}
 			}
 			override := p.Roles[name]
-			override.Harness = role.Harness
+			override.Harness, override.Model = role.Harness, model
 			p.Roles[name] = override
 		}
 	}
-	return resolved{flow: spec.Flow, version: version, latest: latest, fl: fl, named: named, policy: p}, nil
+	return nil
 }
 
 // Route returns the flow and the policy of an item of a repository, whose issue

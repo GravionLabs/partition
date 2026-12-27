@@ -1149,7 +1149,7 @@ An approved head can wait in the step `merge` for its checks for a long time, an
 
 ## Configuration
 
-`partition.yaml` names per repository which flow runs with which policy ([configuration.md](configuration.md)). A policy may override, per role, the harness of the sessions (`roles`) and, as a [limit in the store](configuration.md#limits-of-a-flow), their tier: the role's tier replaces `tier`, for `review` and `repair` `strong_tier`; from `strong_from` on a counted session still runs on `strong_tier`. The policy also holds the limits of the store as they are at the acceptance. An item is decided with the policy stored with it at its `item.accepted` event, on the flow of that policy.
+`partition.yaml` names per repository which flow runs with which policy ([configuration.md](configuration.md)). A policy may override, per role, the harness of the sessions and name their model (`roles`) and, as a [limit in the store](configuration.md#limits-of-a-flow), set their tier: the role's tier replaces `tier`, for `review` and `repair` `strong_tier`; from `strong_from` on a counted session still runs on `strong_tier`. A job of a role with a `model` names it, whatever its tier; without one the worker takes the model of the tier. The policy also holds the limits of the store as they are at the acceptance. An item is decided with the policy stored with it at its `item.accepted` event, on the flow of that policy.
 
 Without a `github` section, every tracker write and every merge is recorded as failed.
 

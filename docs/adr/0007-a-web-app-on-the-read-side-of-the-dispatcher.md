@@ -66,6 +66,8 @@ Each uses the code of its command, changes nothing when refused, and its event n
 
 **Amendment of 2026-12-25** (Proposed, issue #576): the web app also hands an issue to partition, as ready or to the refinement. Rights, the mark and what stays at the command line are in [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md).
 
+**Note of 2026-12-27** (Proposed, issue #546): an admin also links the first account of a user in the web app; [ADR 0023](0023-users-grants-and-budgets-in-the-web-app.md).
+
 ## Consequences
 
 - One browser tab answers what `psql` answers today.
