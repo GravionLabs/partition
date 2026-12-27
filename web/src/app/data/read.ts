@@ -3,6 +3,7 @@
  * types to the schemas in schema/protocol/: a property of a schema without a field here fails it.
  */
 import type { ReadEventData, ReadValue } from './read-event-data';
+import type { ReadEvidence, ReadFinding, ReadFindings, ReadNote } from './read-findings';
 import type { ReadFlows, ReadFlowVersion, ReadRoute } from './read-flows';
 import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
@@ -10,6 +11,7 @@ import type { ReadRedBase, ReadRefusedBreakdown } from './read-repos';
 import type { ReadItemTrain, ReadTrain } from './read-train';
 import type { SettingName } from './setting-name';
 
+export type { ReadEvidence, ReadFinding, ReadFindings, ReadNote };
 export type { ReadFlows, ReadFlowVersion, ReadRoute };
 
 export type { ReadEventData, ReadKept, ReadValue };
@@ -589,41 +591,6 @@ export interface ReadItemEvents {
   /** Where the next part, and then the stream, goes on. */
   position: number;
   more: boolean;
-}
-
-export interface ReadFinding {
-  text: string;
-  path?: string;
-  line?: number;
-  /** What it is about, absent when the review named no kind. */
-  kind?: string;
-}
-
-/** What a review shows for one acceptance criterion. */
-export interface ReadEvidence {
-  criterion: string;
-  met: boolean;
-  test?: string;
-  path?: string;
-  symbol?: string;
-  note?: string;
-  pictures?: string[];
-}
-
-/** The reviews of one item. */
-export interface ReadFindings {
-  version: number;
-  repo: string;
-  number: number;
-  reviews: {
-    job: string;
-    time: string;
-    verdict: string;
-    commit: string;
-    findings: ReadFinding[];
-    /** Absent when the review gave none that can be read. */
-    evidence?: ReadEvidence[];
-  }[];
 }
 
 /** One setting of GET /v1/settings. `revision` names its state; 0 is never set. */
