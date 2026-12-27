@@ -23,9 +23,6 @@ import (
 )
 
 const (
-	// EventOnboardLimits records the cost limits of onboard tasks in
-	// partition.yaml, as EventObserveLimits does those of observations.
-	EventOnboardLimits = "onboard.limits"
 	// EventOnboardChecked records what the pull request of a done onboard task
 	// lacks or may not hold.
 	EventOnboardChecked = "onboard.checked"

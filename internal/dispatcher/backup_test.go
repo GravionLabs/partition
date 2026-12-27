@@ -2,6 +2,7 @@ package dispatcher
 
 import (
 	"encoding/json"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"testing"
 	"time"
 
@@ -21,10 +22,16 @@ func TestTheStateSaysHowOldTheLastBackupIs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			opts := readOptions()
-			opts.BackupWarnAfter = tc.warnAfter
 			e := newEnv(t, opts)
 			if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
 				t.Fatal(err)
+			}
+			// Set while the dispatcher serves.
+			if tc.warnAfter != 0 {
+				value := json.RawMessage(`{"warn_after":"` + tc.warnAfter.String() + `"}`)
+				if _, err := e.store.SetSetting(e.ctx, store.SettingScope{}, protocol.SettingBackup, value, "owner", nil); err != nil {
+					t.Fatal(err)
+				}
 			}
 			token := e.readToken("owner", false)
 			if b := e.state(token).Backup; b == nil || b.At != nil || b.TooOld {

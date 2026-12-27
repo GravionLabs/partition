@@ -408,7 +408,7 @@ func TestStatusShowsTheLastBackup(t *testing.T) {
 	}{
 		"none":    {&protocol.ReadBackup{}, "Last backup: none recorded\n\n"},
 		"a good":  {&protocol.ReadBackup{At: &at}, "Last backup: 2030-01-02 08:00Z (2h0m0s ago)\n\n"},
-		"too old": {&protocol.ReadBackup{At: &at, TooOld: true}, "Last backup: 2030-01-02 08:00Z (2h0m0s ago)  WARNING: older than backup.warn_after\n\n"},
+		"too old": {&protocol.ReadBackup{At: &at, TooOld: true}, "Last backup: 2030-01-02 08:00Z (2h0m0s ago)  WARNING: older than warn_after of settings backup\n\n"},
 		// A dispatcher of an older release.
 		"nothing said": {nil, ""},
 	} {

@@ -10,16 +10,13 @@ request_timeout: 30s
 # the new version. It has to write the backup itself and fail when it fails.
 # The way back after a migration is this backup; see
 # docs/updating.md#exchange-the-running-dispatcher.
-# `partition db backup` runs it by hand, for at most 1 hour. With warn_after,
-# `partition status` warns when the last good backup is older than that; see
-# docs/updating.md#back-up-the-database. With at and time_zone the dispatcher
-# runs the command once a day at that time, for at most 1 hour; see
-# docs/configuration.md#backup.
+# `partition db backup` runs it by hand, for at most 1 hour. When the
+# dispatcher runs it once a day and when `partition status` warns about the last
+# good one is in the store, changed without a restart:
+#   partition settings backup --at 03:00 --time-zone Europe/Berlin --warn-after 26h --by alice
+# See docs/configuration.md#backup.
 # backup:
 #   command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition.dump
-#   warn_after: 26h
-#   at: "03:00"
-#   time_zone: Europe/Berlin
 
 # The limit for the cost of a day is not in this file but in the store, changed
 # without a restart:
@@ -113,20 +110,15 @@ github:
 #     required_checks_only: true
 #     release: {faults: propose}
 
-# Project reviews of one or several repositories start with
-#   partition task start project-review acme/website acme/shop
-# one task each, one at a time per repository. After a review whose known cost
-# passed run_cost_usd, or while those of 7 days passed week_cost_usd, a start in
-# that repository needs --allow-cost. The values here are the defaults; observe
-# has the same two keys, by default 5 and 20. Both are read at the start of the
-# dispatcher.
+# The tier, budget and cost limits of a kind of task are not in this file but in
+# the store, changed without a restart:
+#   partition settings task project-review --run-cost-usd 25 --by alice
+# A file that still has them, or backup.at, backup.time_zone or
+# backup.warn_after, is refused and taken over with `partition config import`.
+# Only the prompt and harness of a kind stay here:
 # tasks:
-#   breakdown:
-#     run_cost_usd: 25
-#     week_cost_usd: 100
 #   project-review:
-#     run_cost_usd: 25
-#     week_cost_usd: 100
+#     prompt: prompts/project-review.md
 
 flows:
   standard:

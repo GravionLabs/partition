@@ -203,7 +203,12 @@ func (s *Store) refuseRemoved(ctx context.Context, tx Tx, repo string) error {
 }
 
 // HeldError refuses an import of settings the store holds already.
-type HeldError struct{ Names []string }
+type HeldError struct {
+	// Names say which, with the repository or the worker of each.
+	Names []string
+	// Settings are the refused ones of the import, in the order of Names.
+	Settings []Setting
+}
 
 func (e *HeldError) Error() string {
 	return "store: the store holds " + strings.Join(e.Names, ", ") + " already"
@@ -226,7 +231,7 @@ func (s *Store) ImportSettings(ctx context.Context, settings []Setting, by strin
 		if err := lockSettings(ctx, tx, by); err != nil {
 			return err
 		}
-		var held []string
+		var held HeldError
 		for _, set := range settings {
 			var exists bool
 			if err := tx.QueryRow(ctx, `
@@ -243,11 +248,12 @@ func (s *Store) ImportSettings(ctx context.Context, settings []Setting, by strin
 				case set.Scope.Worker != "":
 					name = set.Scope.User + "/" + set.Scope.Worker + " " + name
 				}
-				held = append(held, name)
+				held.Names = append(held.Names, name)
+				held.Settings = append(held.Settings, set)
 			}
 		}
-		if len(held) != 0 {
-			return &HeldError{Names: held}
+		if len(held.Names) != 0 {
+			return &held
 		}
 		for _, set := range settings {
 			if _, err := s.setSettingTx(ctx, tx, set, by, nil); err != nil {

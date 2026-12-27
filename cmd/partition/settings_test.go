@@ -129,7 +129,8 @@ func TestConfigImport(t *testing.T) {
 		t.Fatalf("day %+v, %v", day, err)
 	}
 	ran(t, 1, []string{"config", "import", path, "--by", "alice"},
-		"nothing is imported", "daily_cost_limit, accept_label, owner/repo repository already", "delete these keys")
+		"nothing is imported", "daily_cost_limit, accept_label, owner/repo repository already",
+		"delete only these keys from "+path+": daily_cost_limit, github.accept_label, the entry of owner/repo in repos\n")
 	unchanged()
 
 	write(exchangeConfig)
@@ -400,7 +401,7 @@ func TestConfigImportOfSchedules(t *testing.T) {
 		t.Fatalf("settings %+v, %v", settings, err)
 	}
 	ran(t, 0, []string{"settings", "schedule", "alice", "mac"}, "time_zone: UTC", "08:00")
-	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "nothing is imported", "alice/mac schedule")
+	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "nothing is imported", "alice/mac schedule", "the entry of alice/mac in workers")
 }
 
 func TestTheCheckAfterAReleaseOfARepository(t *testing.T) {

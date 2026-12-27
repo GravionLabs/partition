@@ -31,9 +31,6 @@ const (
 	EventRulesAccepted = "rules.accepted"
 	// EventRuleRefused records a proposal that is not kept, and why.
 	EventRuleRefused = "rules.proposal_refused"
-	// EventLearnLimits records the cost limits of learn tasks in
-	// partition.yaml, as EventObserveLimits does those of observations.
-	EventLearnLimits = "learn.limits"
 )
 
 const (

@@ -93,6 +93,10 @@ func settingsCommand(args []string, stdout, stderr io.Writer) int {
 		return withStore(stderr, func(ctx context.Context, s *store.Store) error { return showSettings(ctx, s, stdout) })
 	case len(args) > 0 && args[0] == "flow":
 		return flowSettingsCommand(args[1:], stdout, stderr)
+	case len(args) > 0 && args[0] == "task":
+		return taskSettingsCommand(args[1:], stdout, stderr)
+	case len(args) > 0 && args[0] == "backup":
+		return backupSettingsCommand(args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "schedule":
 		return scheduleSettingCommand(args[1:], stdout, stderr)
 	case len(args) > 0 && (args[0] == "worker" || args[0] == "worker-defaults"):
@@ -105,7 +109,7 @@ func settingsCommand(args []string, stdout, stderr io.Writer) int {
 	case len(args) > 0 && args[0] == "labels":
 		return labelsCommand(args[1:], stdout, stderr)
 	default:
-		return usageError(strings.Join([]string{settingsShowUsage, settingsLimitUsage, settingsTargetUsage, settingsSchedUsage, settingsWorkerUsage, settingsDfltUsage, settingsRepoUsage, settingsLabelsUsage, settingsFlowUsage}, "\n       "))
+		return usageError(strings.Join([]string{settingsShowUsage, settingsLimitUsage, settingsTargetUsage, settingsSchedUsage, settingsWorkerUsage, settingsDfltUsage, settingsRepoUsage, settingsLabelsUsage, settingsFlowUsage, settingsTaskUsage, settingsBackupUsage}, "\n       "))
 	}
 
 	flags := flag.NewFlagSet("settings cost-limit", flag.ContinueOnError)
@@ -392,8 +396,7 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 		err := dispatcher.ImportRepositories(ctx, s, moved, *by)
 		var held *store.HeldError
 		if errors.As(err, &held) {
-			return fmt.Errorf("nothing is imported: the store holds %s already, see `%s`; delete these keys from %s: %s",
-				strings.Join(held.Names, ", "), settingsShowUsage, path, keys)
+			return heldRefusal(path, file, held, len(moved))
 		}
 		if err != nil {
 			return err
@@ -447,6 +450,9 @@ func movedSettings(file *config.File) (moved []store.Setting, values []string, e
 			moved = append(moved, store.Setting{Name: l.name, Value: value})
 			values = append(values, l.name+": "+string(value))
 		}
+	}
+	if err := addInstanceLimits(file, &moved, &values); err != nil {
+		return nil, nil, err
 	}
 	limits := file.FlowLimits()
 	for _, policy := range slices.Sorted(maps.Keys(limits)) {

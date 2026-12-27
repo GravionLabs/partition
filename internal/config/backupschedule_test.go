@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/GravionLabs/partition/internal/protocol"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,7 @@ func TestBackupAtAndTimeZone(t *testing.T) {
 		if err := os.WriteFile(path, []byte(valid+tc.section), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		f, err := Load(path, flow.Builtin())
+		f, err := LoadMoved(path, flow.Builtin())
 		switch {
 		case tc.want != "":
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -43,7 +44,7 @@ func TestBackupAtAndTimeZone(t *testing.T) {
 }
 
 func TestBackupLastDue(t *testing.T) {
-	b := &Backup{At: "02:30", TimeZone: "Europe/Berlin"}
+	b := protocol.BackupTimes{At: "02:30", TimeZone: "Europe/Berlin"}
 	at := func(s string) time.Time {
 		v, err := time.Parse(time.RFC3339, s)
 		if err != nil {
@@ -58,7 +59,7 @@ func TestBackupLastDue(t *testing.T) {
 		// 2030-03-31 skips from 02:00 to 03:00.
 		"the skipped hour": {"2030-03-31T12:00:00Z", "2030-03-31T01:30:00Z"},
 	} {
-		if got := b.LastDue(at(tc.now)); !got.Equal(at(tc.want)) {
+		if got := LastBackupDue(b, at(tc.now)); !got.Equal(at(tc.want)) {
 			t.Errorf("%s: %s, want %s", name, got, tc.want)
 		}
 	}

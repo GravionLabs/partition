@@ -5,15 +5,15 @@ package dispatcher
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -27,66 +27,31 @@ type CostLimits struct {
 	WeekCostUSD float64 `json:"week_cost_usd"`
 }
 
-// costKind is what tells the limits of one kind from those of another.
-type costKind struct {
-	// event records the limits, key is the start of its key.
-	event, key string
-	defaults   CostLimits
-}
-
-var costKinds = map[string]costKind{
-	flow.KindObserve: {EventObserveLimits, "observe-limits/", CostLimits{
-		RunCostUSD: flow.DefaultObserveRunCostUSD, WeekCostUSD: flow.DefaultObserveWeekCostUSD}},
-	flow.KindLearn: {EventLearnLimits, "learn-limits/", CostLimits{
-		RunCostUSD: flow.DefaultLearnRunCostUSD, WeekCostUSD: flow.DefaultLearnWeekCostUSD}},
-	flow.KindProjectReview: {EventProjectReviewLimits, "project-review-limits/", CostLimits{
-		RunCostUSD: flow.DefaultProjectReviewRunCostUSD, WeekCostUSD: flow.DefaultProjectReviewWeekCostUSD}},
-	flow.KindBreakdown: {EventBreakdownLimits, "breakdown-limits/", CostLimits{
-		RunCostUSD: flow.DefaultBreakdownRunCostUSD, WeekCostUSD: flow.DefaultBreakdownWeekCostUSD}},
-	flow.KindOnboard: {EventOnboardLimits, "onboard-limits/", CostLimits{
-		RunCostUSD: flow.DefaultOnboardRunCostUSD, WeekCostUSD: flow.DefaultOnboardWeekCostUSD}},
-}
-
 // DefaultCostLimits are the limits of a kind without a setting.
 func DefaultCostLimits(kind string) CostLimits {
-	return costKinds[kind].defaults
+	run, week := config.DefaultTaskCostLimits(kind)
+	return CostLimits{RunCostUSD: run, WeekCostUSD: week}
 }
 
-// lastCostLimits returns the last recorded limits of a kind and the position of
-// their event, the defaults and zero without one.
-func lastCostLimits(ctx context.Context, s *store.Store, kind string) (CostLimits, int64, error) {
-	all, err := s.RepoEventsSince(ctx, store.SourceDispatcher, costKinds[kind].event, time.Time{})
-	if err != nil || len(all) == 0 {
-		return DefaultCostLimits(kind), 0, err
+// costLimitsOf are the limits of a kind: those of its setting, and the defaults
+// for what the setting leaves out.
+func costLimitsOf(ctx context.Context, s *store.Store, kind string) (CostLimits, error) {
+	limits := DefaultCostLimits(kind)
+	value, err := instanceSetting(ctx, s, protocol.TaskSetting(kind))
+	if err != nil || value == nil {
+		return limits, err
 	}
-	last := all[len(all)-1]
-	var limits CostLimits
-	if err := json.Unmarshal(last.Payload, &limits); err != nil {
-		return CostLimits{}, 0, fmt.Errorf("event %d: %w", last.Position, err)
-	}
-	return limits, last.Position, nil
-}
-
-// RecordCostLimits writes the limits of a kind to the log when they differ from
-// the ones that hold.
-func RecordCostLimits(ctx context.Context, s *store.Store, kind string, limits CostLimits) error {
-	of, ok := costKinds[kind]
-	if !ok {
-		return fmt.Errorf("the kind %s has no cost limits", kind)
-	}
-	held, position, err := lastCostLimits(ctx, s, kind)
-	if err != nil || held == limits {
-		return err
-	}
-	payload, err := json.Marshal(limits)
+	stored, err := config.ParseTaskLimits(value)
 	if err != nil {
-		return err
+		return CostLimits{}, fmt.Errorf("setting %s: %w", protocol.TaskSetting(kind), err)
 	}
-	_, _, err = s.AppendEvent(ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Key: of.key + strconv.FormatInt(position, 10),
-		Type: of.event, Payload: payload,
-	})
-	return err
+	if stored != nil && stored.RunCostUSD != nil {
+		limits.RunCostUSD = *stored.RunCostUSD
+	}
+	if stored != nil && stored.WeekCostUSD != nil {
+		limits.WeekCostUSD = *stored.WeekCostUSD
+	}
+	return limits, nil
 }
 
 // taskRuns returns the runs of a kind in a repository that started within the
@@ -118,9 +83,9 @@ func costPassed(ctx context.Context, s *store.Store, kind string, runs []store.T
 
 // costsPassed says which limits of a kind are passed, empty when none is.
 func costsPassed(ctx context.Context, s *store.Store, kind string, runs []store.TaskRun, week float64) (string, error) {
-	// Read outside the transaction: the limits change only when the dispatcher
-	// starts.
-	limits, _, err := lastCostLimits(ctx, s, kind)
+	// Read outside the transaction: a change that is made meanwhile holds for
+	// the next start.
+	limits, err := costLimitsOf(ctx, s, kind)
 	if err != nil {
 		return "", err
 	}

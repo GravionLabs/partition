@@ -410,7 +410,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		case b.At == nil:
 			out.WriteString("Last backup: none recorded\n")
 		case b.TooOld:
-			fmt.Fprintf(&out, "Last backup: %s  WARNING: older than backup.warn_after\n", since(*b.At))
+			fmt.Fprintf(&out, "Last backup: %s  WARNING: older than warn_after of settings backup\n", since(*b.At))
 		default:
 			fmt.Fprintf(&out, "Last backup: %s\n", since(*b.At))
 		}
