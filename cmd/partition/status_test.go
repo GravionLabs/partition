@@ -200,9 +200,9 @@ func TestStatusAgainstTheDispatcher(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(s.CreateUser(ctx, "owner"))
+	must(s.CreateUser(ctx, "owner", store.OnServer("")))
 	for _, repo := range []string{"GravionLabs/partition", "GravionLabs/other"} {
-		must(s.GrantRepo(ctx, "owner", repo))
+		must(s.GrantRepo(ctx, "owner", repo, store.OnServer("")))
 	}
 	workerToken, err := s.CreateToken(ctx, "owner", "server")
 	must(err)

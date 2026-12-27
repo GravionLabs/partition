@@ -35,7 +35,8 @@ func (w *world) quota(at time.Time, core, limit int, reset time.Time) {
 
 func TestWhatAPeriodWithoutDataShowsIsMissing(t *testing.T) {
 	w := newWorld(t)
-	r := w.report(0, 60, "")
+	// Setting up the world, at minute 0, writes the events of its user.
+	r := w.report(1, 60, "")
 	data, err := json.Marshal(r)
 	w.must(err)
 	for _, want := range []string{

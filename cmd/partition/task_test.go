@@ -529,10 +529,10 @@ func TestTaskDismissDismissesAFailedTaskOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateUser(ctx, "alice"); err != nil {
+	if err := s.CreateUser(ctx, "alice", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.GrantRepo(ctx, "alice", "o/r"); err != nil {
+	if err := s.GrantRepo(ctx, "alice", "o/r", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	ref, _, err := s.StartTask(ctx, store.NewTask{

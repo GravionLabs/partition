@@ -483,7 +483,7 @@ func TestReadTokensAndWorkerTokensDoNotStandInForEachOther(t *testing.T) {
 	replaced := e.readToken("owner", false)
 	read := e.readToken("owner", false)
 	revoked := func() string {
-		if err := e.store.CreateUser(e.ctx, "guest"); err != nil {
+		if err := e.store.CreateUser(e.ctx, "guest", store.OnServer("")); err != nil {
 			t.Fatal(err)
 		}
 		token := e.readToken("guest", true)

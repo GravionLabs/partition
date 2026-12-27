@@ -343,7 +343,7 @@ func TestEmptyKeepsTheSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateUser(ctx, "operation"); err != nil {
+	if err := s.CreateUser(ctx, "operation", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	statement, err := os.ReadFile("candidate/empty.sql")

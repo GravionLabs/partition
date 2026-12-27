@@ -93,7 +93,7 @@ func TestExchangesRefuseAMissingUnknownOrRevokedToken(t *testing.T) {
 			}
 		}
 	}
-	if n := e.count(`SELECT count(*) FROM events`); n != 0 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type NOT LIKE 'user.%'`); n != 0 {
 		t.Errorf("refused requests left %d events", n)
 	}
 }

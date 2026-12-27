@@ -112,7 +112,7 @@ func TestReleaseStartStatusAndStop(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.GrantRepo(ctx, "owner", "o/r"); err != nil {
+	if err := s.GrantRepo(ctx, "owner", "o/r", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "  waits for: a worker for the test of the candidate by o/r#task-3: no_worker\n") {

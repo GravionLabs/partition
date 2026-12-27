@@ -1,14 +1,12 @@
 // The rights of a user that are taken away: a grant, and the user as a whole.
-// A change and its event are one transaction.
+// A change and its event are one transaction (see userChange).
 
 package store
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -27,14 +25,14 @@ var ErrUserDisabled = errors.New("the user is switched off")
 type rightPayload struct {
 	User string `json:"user"`
 	Repo string `json:"repo,omitempty"`
-	By   string `json:"by"`
+	origin
 }
 
 // RevokeGrant takes the grant of a repository away from a user, compared
 // without case. Jobs of it are handed out no more; sessions that run go on.
 // changed is false when it was revoked before. An unknown user, and a grant
 // that never was, is ErrNotFound.
-func (s *Store) RevokeGrant(ctx context.Context, user, repo, by string) (changed bool, err error) {
+func (s *Store) RevokeGrant(ctx context.Context, user, repo string, by Asker) (changed bool, err error) {
 	err = s.rightsChange(ctx, user, by, func(ctx context.Context, tx pgx.Tx, id int64, _ bool) error {
 		changed = false
 		tag, err := tx.Exec(ctx, `DELETE FROM user_repos WHERE user_id = $1 AND lower(repo) = lower($2)`, id, repo)
@@ -55,7 +53,7 @@ func (s *Store) RevokeGrant(ctx context.Context, user, repo, by string) (changed
 			return nil
 		}
 		changed = true
-		return s.appendRight(ctx, tx, EventGrantRevoked, rightPayload{User: user, Repo: repo, By: by})
+		return s.appendRight(ctx, tx, EventGrantRevoked, rightPayload{User: user, Repo: repo, origin: by.origin()})
 	})
 	return changed && err == nil, err
 }
@@ -63,16 +61,24 @@ func (s *Store) RevokeGrant(ctx context.Context, user, repo, by string) (changed
 // DisableUser switches a user off: their workers get no new job and nobody
 // reads or changes anything as this user. Sessions that run go on. changed is
 // false when they were switched off already; an unknown user is ErrNotFound.
-func (s *Store) DisableUser(ctx context.Context, user, by string) (changed bool, err error) {
+// In the web app nobody switches off their own user.
+func (s *Store) DisableUser(ctx context.Context, user string, by Asker) (changed bool, err error) {
+	if !by.server && user == by.by {
+		return false, fmt.Errorf("switching off the own user %q: %w", user, ErrOnServerOnly)
+	}
 	return s.setDisabled(ctx, EventUserDisabled, user, by, true)
 }
 
-// EnableUser undoes DisableUser. A token that was revoked stays revoked.
-func (s *Store) EnableUser(ctx context.Context, user, by string) (changed bool, err error) {
+// EnableUser undoes DisableUser. A token that was revoked stays revoked. A web
+// write is ErrOnServerOnly.
+func (s *Store) EnableUser(ctx context.Context, user string, by Asker) (changed bool, err error) {
+	if err := by.serverOnly("switching a user on"); err != nil {
+		return false, err
+	}
 	return s.setDisabled(ctx, EventUserEnabled, user, by, false)
 }
 
-func (s *Store) setDisabled(ctx context.Context, typ, user, by string, off bool) (changed bool, err error) {
+func (s *Store) setDisabled(ctx context.Context, typ, user string, by Asker, off bool) (changed bool, err error) {
 	err = s.rightsChange(ctx, user, by, func(ctx context.Context, tx pgx.Tx, id int64, disabled bool) error {
 		changed = false
 		if disabled == off {
@@ -86,32 +92,20 @@ func (s *Store) setDisabled(ctx context.Context, typ, user, by string, off bool)
 			return err
 		}
 		changed = true
-		return s.appendRight(ctx, tx, typ, rightPayload{User: user, By: by})
+		return s.appendRight(ctx, tx, typ, rightPayload{User: user, origin: by.origin()})
 	})
 	return changed && err == nil, err
 }
 
-// rightsChange runs one change of the rights of a user. It takes the lock of
-// the settings, which checks who asks, and the lock of the pauses alone, so no
-// claim leases a job of the user after the change returned.
-func (s *Store) rightsChange(ctx context.Context, user, by string,
+// rightsChange runs one change of the rights of a user under userChange. It
+// needs who asks for it.
+func (s *Store) rightsChange(ctx context.Context, user string, by Asker,
 	change func(ctx context.Context, tx pgx.Tx, id int64, disabled bool) error) error {
-	if by == "" {
+	if by.by == "" {
 		return errors.New("store: a change of the rights of a user needs who asks for it")
 	}
-	return s.InTx(ctx, func(ctx context.Context, tx Tx) error {
-		if err := lockSettings(ctx, tx, by); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+pauseLock+`)`); err != nil {
-			return err
-		}
-		var id int64
-		var disabled bool
-		err := tx.QueryRow(ctx, `SELECT id, disabled_at IS NOT NULL FROM users WHERE name = $1`, user).Scan(&id, &disabled)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("user %q: %w", user, ErrNotFound)
-		}
+	return s.userChange(ctx, by, func(ctx context.Context, tx pgx.Tx) error {
+		id, disabled, err := userID(ctx, tx, user)
 		if err != nil {
 			return err
 		}
@@ -121,24 +115,8 @@ func (s *Store) rightsChange(ctx context.Context, user, by string,
 
 // appendRight appends the event of a change under rightsChange.
 func (s *Store) appendRight(ctx context.Context, tx pgx.Tx, typ string, p rightPayload) error {
-	payload, err := json.Marshal(p)
-	if err != nil {
-		return err
-	}
-	// The lock makes the last position of these events stable.
-	var last int64
-	if err := tx.QueryRow(ctx, `
-		SELECT coalesce(max(position), 0) FROM events WHERE type = ANY($1)`,
-		[]string{EventGrantRevoked, EventUserDisabled, EventUserEnabled}).Scan(&last); err != nil {
-		return err
-	}
-	_, duplicate, err := s.appendEvent(ctx, tx, NewEvent{
-		Source: SourceDispatcher, Key: "rights/" + p.User + "/" + strconv.FormatInt(last, 10), Type: typ, Payload: payload,
-	})
-	if err == nil && duplicate {
-		err = errors.New("store: the event of the change is in the log already")
-	}
-	return err
+	return s.appendChange(ctx, tx, typ, "rights/"+p.User,
+		[]string{EventGrantRevoked, EventUserDisabled, EventUserEnabled}, p)
 }
 
 // UserDisabledTx reports whether the user is switched off, in the caller's

@@ -41,32 +41,32 @@ func TestAGitHubLoginBelongsToOneUserWithoutCase(t *testing.T) {
 	e := newEnv(t)
 	e.users("alice", "bob", "boss")
 
-	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "alice", "Octo-Cat", "boss"))
-	e.mustChange(false)(e.store.LinkGitHubLogin(e.ctx, "alice", "octo-cat", "boss"))
-	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "alice", "mona_acme", "boss"))
-	changed, err := e.store.LinkGitHubLogin(e.ctx, "bob", "OCTO-CAT", "boss")
+	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "alice", "Octo-Cat", OnServer("boss")))
+	e.mustChange(false)(e.store.LinkGitHubLogin(e.ctx, "alice", "octo-cat", OnServer("boss")))
+	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "alice", "mona_acme", OnServer("boss")))
+	changed, err := e.store.LinkGitHubLogin(e.ctx, "bob", "OCTO-CAT", OnServer("boss"))
 	if changed || !errors.Is(err, ErrExists) || !strings.Contains(err.Error(), `user "alice"`) {
 		t.Errorf("a second user: %v, %v", changed, err)
 	}
 	// The unlink of a link of another user is of one that is not there.
-	e.mustChange(false)(e.store.UnlinkGitHubLogin(e.ctx, "bob", "octo-cat", "boss"))
+	e.mustChange(false)(e.store.UnlinkGitHubLogin(e.ctx, "bob", "octo-cat", OnServer("boss")))
 	if got, want := e.logins(), []string{"mona_acme alice", "octo-cat alice"}; !slices.Equal(got, want) {
 		t.Errorf("links %q, want %q", got, want)
 	}
 
-	e.mustChange(true)(e.store.UnlinkGitHubLogin(e.ctx, "alice", "OCTO-cat", "boss"))
-	e.mustChange(false)(e.store.UnlinkGitHubLogin(e.ctx, "alice", "octo-cat", "boss"))
-	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "bob", "octo-cat", "boss"))
-	e.mustChange(true)(e.store.UnlinkGitHubLogin(e.ctx, "bob", "octo-cat", "boss"))
-	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "bob", "octo-cat", "boss"))
+	e.mustChange(true)(e.store.UnlinkGitHubLogin(e.ctx, "alice", "OCTO-cat", OnServer("boss")))
+	e.mustChange(false)(e.store.UnlinkGitHubLogin(e.ctx, "alice", "octo-cat", OnServer("boss")))
+	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "bob", "octo-cat", OnServer("boss")))
+	e.mustChange(true)(e.store.UnlinkGitHubLogin(e.ctx, "bob", "octo-cat", OnServer("boss")))
+	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "bob", "octo-cat", OnServer("boss")))
 
 	want := []string{
-		`user.github_linked {"by": "boss", "user": "alice", "login": "octo-cat"}`,
-		`user.github_linked {"by": "boss", "user": "alice", "login": "mona_acme"}`,
-		`user.github_unlinked {"by": "boss", "user": "alice", "login": "octo-cat"}`,
-		`user.github_linked {"by": "boss", "user": "bob", "login": "octo-cat"}`,
-		`user.github_unlinked {"by": "boss", "user": "bob", "login": "octo-cat"}`,
-		`user.github_linked {"by": "boss", "user": "bob", "login": "octo-cat"}`,
+		`user.github_linked {"by": "boss", "via": "server", "user": "alice", "login": "octo-cat"}`,
+		`user.github_linked {"by": "boss", "via": "server", "user": "alice", "login": "mona_acme"}`,
+		`user.github_unlinked {"by": "boss", "via": "server", "user": "alice", "login": "octo-cat"}`,
+		`user.github_linked {"by": "boss", "via": "server", "user": "bob", "login": "octo-cat"}`,
+		`user.github_unlinked {"by": "boss", "via": "server", "user": "bob", "login": "octo-cat"}`,
+		`user.github_linked {"by": "boss", "via": "server", "user": "bob", "login": "octo-cat"}`,
 	}
 	if got := e.loginEvents(); !slices.Equal(got, want) {
 		t.Errorf("events %q, want %q", got, want)
@@ -76,21 +76,21 @@ func TestAGitHubLoginBelongsToOneUserWithoutCase(t *testing.T) {
 func TestAGitHubLoginIsNotChangedForWhatIsUnknownOrNoLogin(t *testing.T) {
 	e := newEnv(t)
 	e.users("alice")
-	for name, change := range map[string]func(context.Context, string, string, string) (bool, error){
+	for name, change := range map[string]func(context.Context, string, string, Asker) (bool, error){
 		"link": e.store.LinkGitHubLogin, "unlink": e.store.UnlinkGitHubLogin,
 	} {
 		for _, who := range [][2]string{{"nobody", "alice"}, {"alice", "nobody"}} {
-			if changed, err := change(e.ctx, who[0], "octocat", who[1]); changed || !errors.Is(err, ErrNotFound) {
+			if changed, err := change(e.ctx, who[0], "octocat", OnServer(who[1])); changed || !errors.Is(err, ErrNotFound) {
 				t.Errorf("%s of %v: %v, %v", name, who, changed, err)
 			}
 		}
-		if _, err := change(e.ctx, "alice", "octocat", ""); err == nil {
+		if _, err := change(e.ctx, "alice", "octocat", OnServer("")); err == nil {
 			t.Errorf("%s without who asks", name)
 		}
 		// The last is a Kelvin sign, which lowers to "k".
 		for _, login := range []string{"", " ", "-cat", "_cat", "octo cat", "@octocat", "octo.cat", "app[bot]",
 			"a/b", "octocat\n", "mona_", strings.Repeat("a", 40), "\u212A"} {
-			if changed, err := change(e.ctx, "alice", login, "alice"); changed || err == nil || !strings.Contains(err.Error(), "no GitHub login") {
+			if changed, err := change(e.ctx, "alice", login, OnServer("alice")); changed || err == nil || !strings.Contains(err.Error(), "no GitHub login") {
 				t.Errorf("%s of %q: %v, %v", name, login, changed, err)
 			}
 		}
@@ -98,7 +98,7 @@ func TestAGitHubLoginIsNotChangedForWhatIsUnknownOrNoLogin(t *testing.T) {
 	if got, events := e.logins(), e.loginEvents(); len(got)+len(events) != 0 {
 		t.Errorf("links %q, events %q", got, events)
 	}
-	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "alice", strings.Repeat("a", 39), "alice"))
+	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "alice", strings.Repeat("a", 39), OnServer("alice")))
 }
 
 func TestAGitHubLoginAndItsEventAreOneTransaction(t *testing.T) {
@@ -107,7 +107,7 @@ func TestAGitHubLoginAndItsEventAreOneTransaction(t *testing.T) {
 	if _, err := e.pool.Exec(e.ctx, `ALTER TABLE events ADD CONSTRAINT refused CHECK (type NOT LIKE 'user.github%') NOT VALID`); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := e.store.LinkGitHubLogin(e.ctx, "alice", "octocat", "alice"); changed || err == nil {
+	if changed, err := e.store.LinkGitHubLogin(e.ctx, "alice", "octocat", OnServer("alice")); changed || err == nil {
 		t.Errorf("link: %v, %v", changed, err)
 	}
 	if got := e.logins(); len(got) != 0 {
@@ -116,11 +116,11 @@ func TestAGitHubLoginAndItsEventAreOneTransaction(t *testing.T) {
 	if _, err := e.pool.Exec(e.ctx, `ALTER TABLE events DROP CONSTRAINT refused`); err != nil {
 		t.Fatal(err)
 	}
-	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "alice", "octocat", "alice"))
+	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "alice", "octocat", OnServer("alice")))
 	if _, err := e.pool.Exec(e.ctx, `ALTER TABLE events ADD CONSTRAINT refused CHECK (type NOT LIKE 'user.github%') NOT VALID`); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := e.store.UnlinkGitHubLogin(e.ctx, "alice", "octocat", "alice"); changed || err == nil {
+	if changed, err := e.store.UnlinkGitHubLogin(e.ctx, "alice", "octocat", OnServer("alice")); changed || err == nil {
 		t.Errorf("unlink: %v, %v", changed, err)
 	}
 	if got := e.logins(); len(got) != 1 {
@@ -134,7 +134,7 @@ func TestOneOfTwoUsersGetsAGitHubLoginLinkedAtTheSameTime(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
 	for i, user := range []string{"alice", "bob"} {
-		wg.Go(func() { _, errs[i] = e.store.LinkGitHubLogin(e.ctx, user, "octocat", user) })
+		wg.Go(func() { _, errs[i] = e.store.LinkGitHubLogin(e.ctx, user, "octocat", OnServer(user)) })
 	}
 	wg.Wait()
 	if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(errors.Join(errs...), ErrExists) {
@@ -171,9 +171,9 @@ func TestTheVersionBeforeRunsWithTheGitHubLogins(t *testing.T) {
 	}
 
 	e.users("alice")
-	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "alice", "octocat", "alice"))
+	e.mustChange(true)(e.store.LinkGitHubLogin(e.ctx, "alice", "octocat", OnServer("alice")))
 	// "rights/alice/0" is the key the version before gives this change.
-	e.mustChange(true)(e.store.DisableUser(e.ctx, "alice", "alice"))
+	e.mustChange(true)(e.store.DisableUser(e.ctx, "alice", OnServer("alice")))
 	if keys := e.texts(`SELECT key AS t FROM events WHERE type = 'user.disabled'`); !slices.Equal(keys, []string{"rights/alice/0"}) {
 		t.Errorf("keys %q", keys)
 	}

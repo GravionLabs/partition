@@ -428,7 +428,7 @@ func (e *releaseEnv) readSide() *env {
 func TestTheReadSideShowsTheReleaseOfARepository(t *testing.T) {
 	e := building(t)
 	for _, user := range []string{"owner", "guest"} {
-		if err := e.store.CreateUser(e.ctx, user); err != nil && !errors.Is(err, store.ErrExists) {
+		if err := e.store.CreateUser(e.ctx, user, store.OnServer("")); err != nil && !errors.Is(err, store.ErrExists) {
 			t.Fatal(err)
 		}
 	}

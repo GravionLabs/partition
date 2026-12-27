@@ -10,39 +10,52 @@ import (
 )
 
 // LinkAccount links an account of the identity provider, named by its sub, to
-// a user. Linking it again to the same user is no error; to another one it is
-// ErrExists. An unknown user is ErrNotFound.
-func (s *Store) LinkAccount(ctx context.Context, user, sub string) error {
+// a user. Linking it again to the same user is no error and changes nothing; to
+// another one it is ErrExists. An unknown user is ErrNotFound. A web write links
+// an account only to a user who has none; a further one is ErrOnServerOnly.
+func (s *Store) LinkAccount(ctx context.Context, user, sub string, by Asker) error {
 	if strings.TrimSpace(sub) == "" {
 		return errors.New("store: an account needs a sub")
 	}
-	ctx, cancel := s.bound(ctx)
-	defer cancel()
-	tag, err := s.pool.Exec(ctx, `
-		INSERT INTO user_accounts (sub, user_id, created_at)
-		SELECT $2, id, $3 FROM users WHERE name = $1
-		ON CONFLICT (sub) DO NOTHING`, user, sub, utc(s.now()))
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() > 0 {
-		return nil
-	}
-	linked, err := s.AccountUser(ctx, sub)
-	switch {
-	case errors.Is(err, ErrNotFound):
-		return fmt.Errorf("user %q: %w", user, ErrNotFound)
-	case err != nil:
-		return err
-	case linked == user:
-		return nil
-	}
-	return fmt.Errorf("account %q is linked to user %q: %w", sub, linked, ErrExists)
+	return s.userChange(ctx, by, func(ctx context.Context, tx pgx.Tx) error {
+		id, _, err := userID(ctx, tx, user)
+		if err != nil {
+			return err
+		}
+		var linked string
+		err = tx.QueryRow(ctx, `
+			SELECT u.name FROM user_accounts a JOIN users u ON u.id = a.user_id WHERE a.sub = $1`, sub).Scan(&linked)
+		switch {
+		case err == nil && linked == user:
+			return nil
+		case err == nil:
+			return fmt.Errorf("account %q is linked to user %q: %w", sub, linked, ErrExists)
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
+		if !by.server {
+			var has bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_accounts WHERE user_id = $1)`, id).Scan(&has); err != nil {
+				return err
+			}
+			if has {
+				return fmt.Errorf("user %q has a linked account, a further one: %w", user, ErrOnServerOnly)
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO user_accounts (sub, user_id, created_at) VALUES ($1, $2, $3)`,
+			sub, id, utc(s.now())); err != nil {
+			return err
+		}
+		return s.appendUser(ctx, tx, EventUserAccountLinked, userPayload{User: user, Account: sub, origin: by.origin()})
+	})
 }
 
 // UnlinkAccount ends the link of an account to a user; without one it is
-// ErrNotFound.
-func (s *Store) UnlinkAccount(ctx context.Context, user, sub string) error {
+// ErrNotFound. A web write is ErrOnServerOnly.
+func (s *Store) UnlinkAccount(ctx context.Context, user, sub string, by Asker) error {
+	if err := by.serverOnly("unlinking an account"); err != nil {
+		return err
+	}
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	tag, err := s.pool.Exec(ctx, `

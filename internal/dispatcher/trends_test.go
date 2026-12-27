@@ -42,7 +42,7 @@ func decodeTrends(t *testing.T, resp *http.Response) protocol.ReadTrends {
 func TestTheTrendsAreOfWhatTheReaderMaySeeAndAreKept(t *testing.T) {
 	e := newEnv(t, readOptions())
 	for _, user := range []string{"owner", "guest"} {
-		if err := e.store.CreateUser(e.ctx, user); err != nil {
+		if err := e.store.CreateUser(e.ctx, user, store.OnServer("")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -106,7 +106,7 @@ func TestTheTrendsAreOfWhatTheReaderMaySeeAndAreKept(t *testing.T) {
 
 func TestARequestForTheTrendsIsChecked(t *testing.T) {
 	e := newEnv(t, readOptions())
-	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "owner", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	token := e.readToken("owner", false)
@@ -141,10 +141,10 @@ func TestARequestForTheTrendsIsChecked(t *testing.T) {
 
 func TestASignedInPersonReadsTheirTrends(t *testing.T) {
 	e := newWebEnv(t)
-	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "alice", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.LinkAccount(e.ctx, "alice", "account-1"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "alice", "account-1", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	path := trendsPath(start, start.Add(time.Hour), "UTC", "")

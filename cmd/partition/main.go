@@ -116,9 +116,13 @@ Commands:
                                  or this version does not know
   db backup [--config <file>]    run backup.command of partition.yaml and
                                  record the run
-  user create <name>             add a user
-  user grant <name> <owner/repo> let the workers of a user take jobs of a repository
-  user link <user> <account>     link an account of the identity provider, by
+  user create <name> [--by <user>]
+                                 add a user
+  user grant <name> <owner/repo> [--by <user>]
+                                 let the workers of a user take jobs of a
+                                 repository
+  user link <user> <account> [--by <user>]
+                                 link an account of the identity provider, by
                                  its sub, to a user for the web app
   user unlink <user> <account>   end that link
   user link-github <user> <login> --by <user>

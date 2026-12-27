@@ -70,7 +70,8 @@ func TestTheReadMigrationKeepsWorkerTokensAndNumbersTheLog(t *testing.T) {
 		DELETE FROM partition_migrations WHERE version = 4`); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
+	// Put in by hand, so the log holds only the events below.
+	if _, err := e.pool.Exec(e.ctx, `INSERT INTO users (name, created_at) VALUES ('owner', now())`); err != nil {
 		t.Fatal(err)
 	}
 	token, err := e.store.CreateToken(e.ctx, "owner", "mac")

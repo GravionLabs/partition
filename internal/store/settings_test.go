@@ -24,7 +24,7 @@ func (e *env) set(scope SettingScope, name, value, by string) bool {
 func (e *env) users(names ...string) {
 	e.t.Helper()
 	for _, name := range names {
-		if err := e.store.CreateUser(e.ctx, name); err != nil {
+		if err := e.store.CreateUser(e.ctx, name, OnServer("")); err != nil {
 			e.t.Fatal(err)
 		}
 	}
@@ -227,7 +227,7 @@ func TestTheSettingsAreRebuiltFromTheEvents(t *testing.T) {
 
 func TestAnImportWritesAllSettingsOrNone(t *testing.T) {
 	e := newEnv(t)
-	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "alice", OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	held := Setting{Name: "held", Value: json.RawMessage(`1`)}

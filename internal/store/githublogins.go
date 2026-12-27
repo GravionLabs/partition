@@ -1,14 +1,13 @@
-// The GitHub logins of a user. A change and its event are one transaction.
+// The GitHub logins of a user. A change and its event are one transaction (see
+// userChange).
 
 package store
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -33,13 +32,14 @@ const maxGitHubLogin = 39
 type githubLoginPayload struct {
 	User  string `json:"user"`
 	Login string `json:"login"`
-	By    string `json:"by"`
+	origin
 }
 
 // LinkGitHubLogin links a GitHub login to a user; it is stored in lower case.
 // changed is false when it was linked to this user before. A login of another
-// user is ErrExists, an unknown user ErrNotFound.
-func (s *Store) LinkGitHubLogin(ctx context.Context, user, login, by string) (changed bool, err error) {
+// user is ErrExists, an unknown user ErrNotFound. A web write links a login
+// only to a user who has none; a further one is ErrOnServerOnly.
+func (s *Store) LinkGitHubLogin(ctx context.Context, user, login string, by Asker) (changed bool, err error) {
 	return s.changeGitHubLogin(ctx, EventGitHubLinked, user, login, by, func(ctx context.Context, tx pgx.Tx, id int64, login string) (bool, error) {
 		var owner string
 		err := tx.QueryRow(ctx, `
@@ -52,6 +52,15 @@ func (s *Store) LinkGitHubLogin(ctx context.Context, user, login, by string) (ch
 		case !errors.Is(err, pgx.ErrNoRows):
 			return false, err
 		}
+		if !by.server {
+			var has bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_github_logins WHERE user_id = $1)`, id).Scan(&has); err != nil {
+				return false, err
+			}
+			if has {
+				return false, fmt.Errorf("user %q has a GitHub login, a further one: %w", user, ErrOnServerOnly)
+			}
+		}
 		_, err = tx.Exec(ctx, `INSERT INTO user_github_logins (login, user_id, created_at) VALUES ($1, $2, $3)`,
 			login, id, utc(s.now()))
 		return true, err
@@ -59,8 +68,12 @@ func (s *Store) LinkGitHubLogin(ctx context.Context, user, login, by string) (ch
 }
 
 // UnlinkGitHubLogin ends the link of a GitHub login to a user. changed is
-// false when the user has no such link; an unknown user is ErrNotFound.
-func (s *Store) UnlinkGitHubLogin(ctx context.Context, user, login, by string) (changed bool, err error) {
+// false when the user has no such link; an unknown user is ErrNotFound. A web
+// write is ErrOnServerOnly.
+func (s *Store) UnlinkGitHubLogin(ctx context.Context, user, login string, by Asker) (changed bool, err error) {
+	if err := by.serverOnly("unlinking a GitHub login"); err != nil {
+		return false, err
+	}
 	return s.changeGitHubLogin(ctx, EventGitHubUnlinked, user, login, by, func(ctx context.Context, tx pgx.Tx, id int64, login string) (bool, error) {
 		tag, err := tx.Exec(ctx, `DELETE FROM user_github_logins WHERE login = $1 AND user_id = $2`, login, id)
 		return err == nil && tag.RowsAffected() > 0, err
@@ -70,7 +83,7 @@ func (s *Store) UnlinkGitHubLogin(ctx context.Context, user, login, by string) (
 // changeGitHubLogin runs one change of a login under rightsChange, whose lock
 // lets one change at a time pass. change reports whether it changed anything;
 // typ is the event of that.
-func (s *Store) changeGitHubLogin(ctx context.Context, typ, user, login, by string,
+func (s *Store) changeGitHubLogin(ctx context.Context, typ, user, login string, by Asker,
 	change func(ctx context.Context, tx pgx.Tx, id int64, login string) (bool, error)) (changed bool, err error) {
 	// Checked before it is lowered: some other letters lower to ASCII ones.
 	if len(login) > maxGitHubLogin || !githubLogin.MatchString(login) {
@@ -82,31 +95,16 @@ func (s *Store) changeGitHubLogin(ctx context.Context, typ, user, login, by stri
 		if changed, err = change(ctx, tx, id, login); err != nil || !changed {
 			return err
 		}
-		return s.appendGitHubLogin(ctx, tx, typ, githubLoginPayload{User: user, Login: login, By: by})
+		return s.appendGitHubLogin(ctx, tx, typ, githubLoginPayload{User: user, Login: login, origin: by.origin()})
 	})
 	return changed && err == nil, err
 }
 
 // appendGitHubLogin appends the event of a change under rightsChange.
 func (s *Store) appendGitHubLogin(ctx context.Context, tx pgx.Tx, typ string, p githubLoginPayload) error {
-	payload, err := json.Marshal(p)
-	if err != nil {
-		return err
-	}
-	// The lock makes the last position of these events stable. The keys are
-	// apart from those of the rights: a version before, which does not know
-	// these events, counts only its own and would take one of these again.
-	var last int64
-	if err := tx.QueryRow(ctx, `
-		SELECT coalesce(max(position), 0) FROM events WHERE type = ANY($1)`,
-		[]string{EventGitHubLinked, EventGitHubUnlinked}).Scan(&last); err != nil {
-		return err
-	}
-	_, duplicate, err := s.appendEvent(ctx, tx, NewEvent{
-		Source: SourceDispatcher, Key: "github_login/" + p.Login + "/" + strconv.FormatInt(last, 10), Type: typ, Payload: payload,
-	})
-	if err == nil && duplicate {
-		err = errors.New("store: the event of the change is in the log already")
-	}
-	return err
+	// The keys are apart from those of the rights: a version before, which does
+	// not know these events, counts only its own and would take one of these
+	// again.
+	return s.appendChange(ctx, tx, typ, "github_login/"+p.Login,
+		[]string{EventGitHubLinked, EventGitHubUnlinked}, p)
 }

@@ -28,7 +28,7 @@ func (e *reactEnv) limit(usd float64) {
 
 func (e *reactEnv) setLimit(usd float64) {
 	e.t.Helper()
-	if err := e.store.CreateUser(e.ctx, "admin"); err != nil && !errors.Is(err, store.ErrExists) {
+	if err := e.store.CreateUser(e.ctx, "admin", store.OnServer("")); err != nil && !errors.Is(err, store.ErrExists) {
 		e.t.Fatal(err)
 	}
 	value, err := store.CostLimitValue(usd, "")

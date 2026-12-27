@@ -21,9 +21,9 @@ partition db migrate
 | :-- | :-- |
 | `partition db migrate` | applies River's migrations and the store's embedded ones (`internal/store/migrations/`), in one transaction |
 | `partition db pending` | prints the migrations the database is missing or this version does not know |
-| `partition user create <name>` | adds a user |
-| `partition user grant <name> <owner/repo>` | lets the workers of the user take the user's jobs of the repository |
-| `partition user link <user> <account>` | links an account of the identity provider, by its `sub`, to the user for the web app; an account linked to another user is refused |
+| `partition user create <name> [--by <user>]` | adds a user |
+| `partition user grant <name> <owner/repo> [--by <user>]` | lets the workers of the user take the user's jobs of the repository |
+| `partition user link <user> <account> [--by <user>]` | links an account of the identity provider, by its `sub`, to the user for the web app; an account linked to another user is refused |
 | `partition user unlink <user> <account>` | ends that link |
 | `partition user link-github <user> <login> --by <user>` | links a [GitHub login](running.md#github-logins-of-a-user) to the user; a login linked to another user is refused |
 | `partition user unlink-github <user> <login> --by <user>` | ends that link |
@@ -41,7 +41,18 @@ partition db migrate
 | `partition slots <user> <worker> [<n>]` | limits the slots a worker uses ([queue.md](queue.md#limit-the-slots-of-a-worker)) |
 | `partition report --since <time>` | prints the figures of a period, reads only ([report.md](report.md#report)) |
 
-An admin also adds a worker, replaces its token and removes it on the [web listener](read.md#add-and-remove-workers). There the change and its event (`worker.added`, `worker.token_replaced`, `worker.removed`) are one transaction, under the lock of the settings and of the row of the worker, which the claim locks too: no job is leased between the check for running sessions and the revocation. `user revoke`, `disable` and `enable` write one event each, in the transaction of the change; they take the lock of the settings and that of the pauses alone, which a claim shares, so no claim leases a job of the user after they returned. `user link-github` and `unlink-github` write their event and take their locks in the same way, so of two changes of one login at once, one sees what the other did. The other commands above write no event.
+An admin also adds a worker, replaces its token and removes it on the [web listener](read.md#add-and-remove-workers). There the change and its event (`worker.added`, `worker.token_replaced`, `worker.removed`) are one transaction, under the lock of the settings and of the row of the worker, which the claim locks too: no job is leased between the check for running sessions and the revocation.
+
+### Changes of users
+
+`user create`, `grant` and `link`, `revoke`, `disable` and `enable`, `link-github` and `unlink-github` write one [event](events.md#the-instance-its-users-and-workers) each, in the transaction of the change; `user unlink` writes none. They take the lock of the settings and that of the pauses alone, which a claim shares, so no claim leases a job of the user after they returned, and of two changes at once one sees what the other did. A refused change writes nothing, and doing one a second time changes nothing; a second `user create` of a name is refused. With `--by`, the user named must exist. `create`, `grant` and `link` can do without it, so the first user can be created.
+
+The store says who asks with each change: a command on `server`, or the signed-in user in the web app ([ADR 0023](adr/0023-users-grants-and-budgets-in-the-web-app.md); nothing in the web app calls it yet). It holds a change in the web app to these rules, which no caller can leave out, and a command is not held to them:
+
+- the user who asks exists and is switched on, checked in the transaction of the change;
+- nobody switches off their own user, so of two who switch each other off at once the second is refused;
+- an account, and a GitHub login, is linked only to a user who has none of that kind; a further one and a move are refused;
+- switching a user on and ending a link are refused.
 
 All of them read the database URL from `PARTITION_DATABASE_URL`.
 

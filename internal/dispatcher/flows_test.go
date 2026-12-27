@@ -13,6 +13,7 @@ import (
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 // flowsFile is a partition.yaml with a prompt file, secret files and routes of
@@ -97,7 +98,7 @@ func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
 	file := flowsFile(t)
 	e := newWebEnvWith(t, Options{Repositories: func() ReadRepositories { return file }})
 	for _, user := range []string{"owner", "guest", "other"} {
-		if err := e.store.CreateUser(e.ctx, user); err != nil {
+		if err := e.store.CreateUser(e.ctx, user, store.OnServer("")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -118,7 +119,7 @@ func TestFlowsNameEveryVersionAndTheRoutesAReaderMaySee(t *testing.T) {
 		return flowsOf(t, resp.StatusCode, body)
 	}
 	for account, user := range map[string]string{"account-1": "owner", "account-2": "guest"} {
-		if err := e.store.LinkAccount(e.ctx, user, account); err != nil {
+		if err := e.store.LinkAccount(e.ctx, user, account, store.OnServer("")); err != nil {
 			t.Fatal(err)
 		}
 	}

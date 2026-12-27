@@ -23,9 +23,9 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 	usageOf := map[string]string{
 		"db migrate":        "db migrate",
 		"db pending":        "db pending",
-		"user create":       "user create <name>",
-		"user grant":        "user grant <name> <owner/repo>",
-		"user link":         "user link <user> <account>",
+		"user create":       "user create <name> [--by <user>]",
+		"user grant":        "user grant <name> <owner/repo> [--by <user>]",
+		"user link":         "user link <user> <account> [--by <user>]",
 		"user unlink":       "user unlink <user> <account>",
 		"token create":      "token create <user> <worker>",
 		"token revoke":      "token revoke <user> <worker>",
@@ -57,6 +57,11 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	rest := args[2:]
+	rest, by, ok := cutBy(name, rest, stderr)
+	if !ok {
+		fmt.Fprintf(stderr, "partition: usage: partition %s\n", usageOf[name])
+		return 2
+	}
 	readAll := false
 	if name == "token create-read" {
 		if i := slices.Index(rest, "--all"); i >= 0 {
@@ -118,26 +123,8 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	switch name {
-	case "user create":
-		err = s.CreateUser(ctx, rest[0])
-		if err == nil {
-			fmt.Fprintf(stdout, "Created user %s.\n", rest[0])
-		}
-	case "user grant":
-		err = s.GrantRepo(ctx, rest[0], rest[1])
-		if err == nil {
-			fmt.Fprintf(stdout, "Granted %s to user %s.\n", rest[1], rest[0])
-		}
-	case "user link":
-		err = s.LinkAccount(ctx, rest[0], rest[1])
-		if err == nil {
-			fmt.Fprintf(stdout, "Linked account %s to user %s.\n", rest[1], rest[0])
-		}
-	case "user unlink":
-		err = s.UnlinkAccount(ctx, rest[0], rest[1])
-		if err == nil {
-			fmt.Fprintf(stdout, "Unlinked account %s from user %s.\n", rest[1], rest[0])
-		}
+	case "user create", "user grant", "user link", "user unlink":
+		err = userCommand(ctx, s, name, rest, by, stdout)
 	case "item show":
 		var item store.ItemRef
 		if item, err = store.ParseItemRef(rest[0]); err == nil {
@@ -228,30 +215,30 @@ func rightsCommand(name string, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "partition: usage: partition "+rightsUsage[name])
 		return 2
 	}
-	user := words[0]
+	user, asker := words[0], store.OnServer(*by)
 	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
 		var changed bool
 		var err error
 		var done, already string
 		switch name {
 		case "user revoke":
-			changed, err = s.RevokeGrant(ctx, user, words[1], *by)
+			changed, err = s.RevokeGrant(ctx, user, words[1], asker)
 			done = fmt.Sprintf("Revoked the grant of %s from user %s.", words[1], user)
 			already = fmt.Sprintf("The grant of %s of user %s was revoked already; nothing changed.", words[1], user)
 		case "user disable":
-			changed, err = s.DisableUser(ctx, user, *by)
+			changed, err = s.DisableUser(ctx, user, asker)
 			done = fmt.Sprintf("Switched user %s off. Sessions that run go on; partition token revoke stops a worker at once.", user)
 			already = fmt.Sprintf("User %s is switched off already; nothing changed.", user)
 		case "user enable":
-			changed, err = s.EnableUser(ctx, user, *by)
+			changed, err = s.EnableUser(ctx, user, asker)
 			done = fmt.Sprintf("Switched user %s on.", user)
 			already = fmt.Sprintf("User %s is switched on already; nothing changed.", user)
 		case "user link-github":
-			changed, err = s.LinkGitHubLogin(ctx, user, words[1], *by)
+			changed, err = s.LinkGitHubLogin(ctx, user, words[1], asker)
 			done = fmt.Sprintf("Linked GitHub login %s to user %s.", strings.ToLower(words[1]), user)
 			already = fmt.Sprintf("GitHub login %s is linked to user %s already; nothing changed.", strings.ToLower(words[1]), user)
 		case "user unlink-github":
-			changed, err = s.UnlinkGitHubLogin(ctx, user, words[1], *by)
+			changed, err = s.UnlinkGitHubLogin(ctx, user, words[1], asker)
 			done = fmt.Sprintf("Unlinked GitHub login %s from user %s.", strings.ToLower(words[1]), user)
 			already = fmt.Sprintf("GitHub login %s is not linked to user %s; nothing changed.", strings.ToLower(words[1]), user)
 		}

@@ -294,7 +294,7 @@ func TestTheStateSaysWhatTheFlowOfAnItemAllows(t *testing.T) {
 func TestATakeOverFromTheWebAppHandsTheItemOver(t *testing.T) {
 	w := newWebEnvWith(t, Options{RepoUsers: map[string]string{repo: "owner"}})
 	e := newReactOn(t, w.env, repairOff())
-	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	job := e.implementing()

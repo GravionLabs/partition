@@ -223,7 +223,7 @@ func TestADecisionOfATaskThatWritesIsRefused(t *testing.T) {
 			if got := e.task(ref); got.Step != flow.StepNew || got.ProcessedPosition != 0 {
 				t.Errorf("task %+v", got)
 			}
-			if n := e.count(`SELECT count(*) FROM events WHERE type <> 'task.requested'`); n != 0 || len(e.tracker.Writes()) != 0 {
+			if n := e.count(`SELECT count(*) FROM events WHERE type <> 'task.requested' AND type NOT LIKE 'user.%'`); n != 0 || len(e.tracker.Writes()) != 0 {
 				t.Errorf("%d events, writes %+v", n, e.tracker.Writes())
 			}
 		})

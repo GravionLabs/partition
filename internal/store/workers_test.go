@@ -14,7 +14,7 @@ const night = `{"time_zone":"UTC","schedule":[{"days":["mon"],"from":"22:00","to
 
 func (e *env) user(user string) {
 	e.t.Helper()
-	if err := e.store.CreateUser(e.ctx, user); err != nil && !errors.Is(err, ErrExists) {
+	if err := e.store.CreateUser(e.ctx, user, OnServer("")); err != nil && !errors.Is(err, ErrExists) {
 		e.t.Fatal(err)
 	}
 }

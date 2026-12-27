@@ -64,7 +64,7 @@ func (e *env) mergedItem(ref store.ItemRef) {
 func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
 	e := newEnv(t, readOptions())
 	for _, user := range []string{"owner", "guest"} {
-		if err := e.store.CreateUser(e.ctx, user); err != nil {
+		if err := e.store.CreateUser(e.ctx, user, store.OnServer("")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -127,7 +127,7 @@ func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
 
 func TestAPeriodOfTheTotalsIsAtMost90Days(t *testing.T) {
 	e := newEnv(t, readOptions())
-	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "owner", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	token := e.readToken("owner", false)
@@ -154,10 +154,10 @@ func TestAPeriodOfTheTotalsIsAtMost90Days(t *testing.T) {
 
 func TestASignedInPersonReadsTheirTotals(t *testing.T) {
 	e := newWebEnv(t)
-	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "alice", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.LinkAccount(e.ctx, "alice", "account-1"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "alice", "account-1", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	token := e.issuer.Token("account-1", e.clock.Now(), nil)

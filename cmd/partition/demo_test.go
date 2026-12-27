@@ -349,7 +349,7 @@ func TestDemoLoadRefusesADatabaseThatHoldsAnything(t *testing.T) {
 				return s.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: flow.StepNew})
 			})
 		},
-		"a user": func(ctx context.Context, s *store.Store) error { return s.CreateUser(ctx, "alice") },
+		"a user": func(ctx context.Context, s *store.Store) error { return s.CreateUser(ctx, "alice", store.OnServer("")) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			pool, s := demoStore(t)

@@ -33,17 +33,20 @@ type Identity struct {
 }
 
 // CreateUser adds a user. A second user with the same name is ErrExists.
-func (s *Store) CreateUser(ctx context.Context, name string) error {
+func (s *Store) CreateUser(ctx context.Context, name string, by Asker) error {
 	if name == "" {
 		return errors.New("store: a user needs a name")
 	}
-	ctx, cancel := s.bound(ctx)
-	defer cancel()
-	_, err := s.pool.Exec(ctx, `INSERT INTO users (name, created_at) VALUES ($1, $2)`, name, utc(s.now()))
-	if isUniqueViolation(err) {
-		return fmt.Errorf("user %q: %w", name, ErrExists)
-	}
-	return err
+	return s.userChange(ctx, by, func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO users (name, created_at) VALUES ($1, $2)`, name, utc(s.now()))
+		if isUniqueViolation(err) {
+			return fmt.Errorf("user %q: %w", name, ErrExists)
+		}
+		if err != nil {
+			return err
+		}
+		return s.appendUser(ctx, tx, EventUserCreated, userPayload{User: name, origin: by.origin()})
+	})
 }
 
 // UserExists reports whether there is a user with the name.
@@ -124,30 +127,22 @@ func (s *Store) Granted(ctx context.Context, user, repo string) (bool, error) {
 }
 
 // GrantRepo lets the workers of a user take jobs of a repository (owner/name).
-// Granting twice is no error.
-func (s *Store) GrantRepo(ctx context.Context, user, repo string) error {
+// Granting twice is no error and changes nothing.
+func (s *Store) GrantRepo(ctx context.Context, user, repo string, by Asker) error {
 	if !repoPattern.MatchString(repo) {
 		return fmt.Errorf("store: repository %q is not owner/name", repo)
 	}
-	ctx, cancel := s.bound(ctx)
-	defer cancel()
-	tag, err := s.pool.Exec(ctx, `
-		INSERT INTO user_repos (user_id, repo)
-		SELECT id, $2 FROM users WHERE name = $1
-		ON CONFLICT DO NOTHING`, user, repo)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		var exists bool
-		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name = $1)`, user).Scan(&exists); err != nil {
+	return s.userChange(ctx, by, func(ctx context.Context, tx pgx.Tx) error {
+		id, _, err := userID(ctx, tx, user)
+		if err != nil {
 			return err
 		}
-		if !exists {
-			return fmt.Errorf("user %q: %w", user, ErrNotFound)
+		tag, err := tx.Exec(ctx, `INSERT INTO user_repos (user_id, repo) VALUES ($1, $2) ON CONFLICT DO NOTHING`, id, repo)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
 		}
-	}
-	return nil
+		return s.appendUser(ctx, tx, EventUserGranted, userPayload{User: user, Repo: repo, origin: by.origin()})
+	})
 }
 
 // CreateToken creates a new token for a worker of a user and returns it. Only

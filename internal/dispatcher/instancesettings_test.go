@@ -20,7 +20,7 @@ import (
 // setCostLimits stores the limits of a kind as its setting, made by a user of
 // its own.
 func setCostLimits(ctx context.Context, s *store.Store, kind string, limits CostLimits) error {
-	if err := s.CreateUser(ctx, "limits"); err != nil && !errors.Is(err, store.ErrExists) {
+	if err := s.CreateUser(ctx, "limits", store.OnServer("")); err != nil && !errors.Is(err, store.ErrExists) {
 		return err
 	}
 	value, err := json.Marshal(protocol.TaskLimits{RunCostUSD: &limits.RunCostUSD, WeekCostUSD: &limits.WeekCostUSD})

@@ -92,11 +92,11 @@ func (d *loader) today(before time.Duration) time.Duration {
 func (d *loader) react(ctx context.Context) error { return d.reactor.ProcessAll(ctx) }
 
 func (d *loader) load(ctx context.Context) error {
-	if err := d.store.CreateUser(ctx, User); err != nil {
+	if err := d.store.CreateUser(ctx, User, store.OnServer("")); err != nil {
 		return err
 	}
 	for _, repo := range []string{Shop, Mobile} {
-		if err := d.store.GrantRepo(ctx, User, repo); err != nil {
+		if err := d.store.GrantRepo(ctx, User, repo, store.OnServer("")); err != nil {
 			return err
 		}
 	}
@@ -107,7 +107,7 @@ func (d *loader) load(ctx context.Context) error {
 		return err
 	}
 	if d.opts.Account != "" {
-		if err := d.store.LinkAccount(ctx, User, d.opts.Account); err != nil {
+		if err := d.store.LinkAccount(ctx, User, d.opts.Account, store.OnServer("")); err != nil {
 			return err
 		}
 	}

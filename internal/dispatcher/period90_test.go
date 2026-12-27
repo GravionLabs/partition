@@ -17,7 +17,7 @@ import (
 // long each read of such a log takes (go test -v).
 func TestAPeriodOf90DaysIsAnswered(t *testing.T) {
 	e := newEnv(t, readOptions())
-	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "owner", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	const days, perDay = 90, 10

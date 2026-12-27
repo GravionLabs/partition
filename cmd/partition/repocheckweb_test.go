@@ -15,6 +15,7 @@ import (
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/webauth"
 	"github.com/GravionLabs/partition/internal/webauth/webauthtest"
 )
@@ -49,7 +50,7 @@ func TestTheWebListenerGivesTheLinesOfRepoCheck(t *testing.T) {
 	}
 	web := httptest.NewTLSServer(server.WebHandler())
 	t.Cleanup(web.Close)
-	if err := s.LinkAccount(context.Background(), "alice", "a-alice"); err != nil {
+	if err := s.LinkAccount(context.Background(), "alice", "a-alice", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 

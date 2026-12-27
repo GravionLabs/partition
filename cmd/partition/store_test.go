@@ -14,6 +14,44 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+func TestUserCreateGrantAndLinkNameWhoAsks(t *testing.T) {
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
+	t.Setenv(envDatabaseURL, url)
+	cmd := func(wantCode int, args ...string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode {
+			t.Fatalf("partition %s = %d, want %d; stderr %q", strings.Join(args, " "), code, wantCode, stderr.String())
+		}
+	}
+	cmd(0, "user", "create", "boss")
+	cmd(0, "user", "create", "--by", "boss", "alice")
+	cmd(0, "user", "grant", "alice", "acme/shop", "--by=boss")
+	cmd(0, "user", "link", "alice", "account-1", "--by", "boss")
+	cmd(1, "user", "create", "carol", "--by", "nobody")
+	// An empty variable of a script is not the option left out.
+	cmd(2, "user", "create", "carol", "--by", "")
+	cmd(2, "user", "grant", "alice", "acme/site", "--by")
+	cmd(2, "user", "unlink", "alice", "account-1", "--by", "boss")
+
+	pool, err := store.Connect(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	var got string
+	if err := pool.QueryRow(context.Background(), `
+		SELECT string_agg(type || ' ' || (payload->>'user') || ' ' || coalesce(payload->>'by', '-') || ' ' || (payload->>'via'),
+			', ' ORDER BY position) FROM events`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	want := "user.created boss - server, user.created alice boss server, " +
+		"user.granted alice boss server, user.account_linked alice boss server"
+	if got != want {
+		t.Errorf("events %q, want %q", got, want)
+	}
+}
+
 func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	tests := []struct {

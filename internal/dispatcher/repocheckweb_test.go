@@ -15,6 +15,7 @@ import (
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 // checkedGitHub stands in for GitHub: every read is counted.
@@ -295,7 +296,7 @@ func TestWhatTheStoreHoldsIsAskedForEachCheck(t *testing.T) {
 	all := g.count("")
 
 	// The grant and the user count at once, without a read of GitHub.
-	if err := e.store.GrantRepo(e.ctx, "owner", "acme/api"); err != nil {
+	if err := e.store.GrantRepo(e.ctx, "owner", "acme/api", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	if l := checkLine(t, e.checked("?repo=acme/api"), userRequirement); l.State != CheckYes || l.Reason != "" {

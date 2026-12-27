@@ -10,6 +10,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 // implementText and reviewText are prompts that hold what their role needs.
@@ -190,7 +191,7 @@ func TestAStoredPromptReachesTheNextJob(t *testing.T) {
 	policy := flow.DefaultPolicy("owner", "main")
 	policy.PromptsAtJob, policy.Prompts = false, flow.DefaultPrompts()
 	loop := newReactOn(t, e.env, ReactorOptions{Route: fixedRoute("default", policy)})
-	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	editor := e.access("owner", "quill")

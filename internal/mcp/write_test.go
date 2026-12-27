@@ -90,9 +90,9 @@ func TestTheToolsChangeWhatThePersonMayChange(t *testing.T) {
 	web := httptest.NewTLSServer(server.WebHandler())
 	t.Cleanup(web.Close)
 
-	must(s.CreateUser(ctx, "alice"))
-	must(s.LinkAccount(ctx, "alice", "account-1"))
-	must(s.GrantRepo(ctx, "alice", "o/r"))
+	must(s.CreateUser(ctx, "alice", store.OnServer("")))
+	must(s.LinkAccount(ctx, "alice", "account-1", store.OnServer("")))
+	must(s.GrantRepo(ctx, "alice", "o/r", store.OnServer("")))
 	_, err = s.CreateToken(ctx, "alice", "laptop")
 	must(err)
 

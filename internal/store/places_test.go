@@ -116,7 +116,7 @@ func TestAnOverlapThatMovesNoJobIsNotNamed(t *testing.T) {
 func TestAnOverlappedItemTheReaderMayNotSeeIsNotNamed(t *testing.T) {
 	e := newEnv(t)
 	w := e.worker("owner", "mac", []string{repo}, claude(20))
-	if err := e.store.CreateUser(e.ctx, "other"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "other", OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	busy(e, w, 100, "review", "a/")

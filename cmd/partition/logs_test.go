@@ -136,7 +136,7 @@ func TestDispatcherAndWorkerSendTheirLogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.GrantRepo(ctx, "owner", "a/b"); err != nil {
+	if err := s.GrantRepo(ctx, "owner", "a/b", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	set, err := dispatcher.RepositorySetting(config.Repo{Repo: "a/b", Base: "main", User: "owner"})

@@ -228,6 +228,12 @@ It takes the file of a [replay set](replay.md). All flags are required.
 | `--cost-limit <usd>` | above 0 and at most 10; see [the limit](replay.md#one-session-at-a-time-up-to-the-limit) |
 | `--by <user>` | who starts the run and releases the texts |
 
+### `partition user create`, `partition user grant`, `partition user link`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--by <user>` | the user who makes the change, who must exist; without it the [event](events.md#the-instance-its-users-and-workers) names nobody and says that the change was made on `server` |
+
 ### `partition user revoke`, `partition user disable`, `partition user enable`, `partition user link-github`, `partition user unlink-github`
 
 | Flag | Meaning |

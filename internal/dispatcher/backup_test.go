@@ -23,7 +23,7 @@ func TestTheStateSaysHowOldTheLastBackupIs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			opts := readOptions()
 			e := newEnv(t, opts)
-			if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
+			if err := e.store.CreateUser(e.ctx, "owner", store.OnServer("")); err != nil {
 				t.Fatal(err)
 			}
 			// Set while the dispatcher serves.

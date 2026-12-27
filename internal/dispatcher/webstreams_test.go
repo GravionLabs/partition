@@ -12,6 +12,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 // newPeopleEnv is a web listener with the data of twoUsers and the accounts
@@ -24,7 +25,7 @@ func newPeopleEnv(t *testing.T, opts Options) *webEnv {
 	runStream(t, e.env)
 	twoUsers(e.env)
 	for _, user := range []string{"owner", "guest"} {
-		if err := e.store.LinkAccount(e.ctx, user, "a-"+user); err != nil {
+		if err := e.store.LinkAccount(e.ctx, user, "a-"+user, store.OnServer("")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -176,7 +177,7 @@ func TestAStreamOfAPersonEndsAndGoesOnWithoutALoss(t *testing.T) {
 			e.clock.Advance(6 * time.Minute)
 		}},
 		{name: "link ends", outcome: "link_ended", end: func(e *webEnv) {
-			if err := e.store.UnlinkAccount(e.ctx, "owner", "a-owner"); err != nil {
+			if err := e.store.UnlinkAccount(e.ctx, "owner", "a-owner", store.OnServer("")); err != nil {
 				e.t.Fatal(err)
 			}
 		}},
@@ -205,7 +206,7 @@ func TestAStreamOfAPersonEndsAndGoesOnWithoutALoss(t *testing.T) {
 
 			e.append(events.SourceGitHub, "two", "checks.completed", repo, 1, `{"pull":2}`)
 			if tt.outcome == "link_ended" {
-				if err := e.store.LinkAccount(e.ctx, "owner", "a-owner"); err != nil {
+				if err := e.store.LinkAccount(e.ctx, "owner", "a-owner", store.OnServer("")); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -239,7 +240,7 @@ func TestAnOlderTokenDoesNotBringARoleBack(t *testing.T) {
 func TestTheOpenStreamsOfAPersonAreLimited(t *testing.T) {
 	e := newPeopleEnv(t, Options{PersonStreams: 2})
 	// A second account of the same person counts with the first one.
-	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner-2"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "owner", "a-owner-2", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	first := e.open(e.access("owner"), 0)

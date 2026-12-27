@@ -21,7 +21,7 @@ import (
 // target sets a target of the instance.
 func (e *env) target(name, value string) {
 	e.t.Helper()
-	if err := e.store.CreateUser(e.ctx, "admin"); err != nil && !errors.Is(err, store.ErrExists) {
+	if err := e.store.CreateUser(e.ctx, "admin", store.OnServer("")); err != nil && !errors.Is(err, store.ErrExists) {
 		e.t.Fatal(err)
 	}
 	if _, err := e.store.SetSetting(e.ctx, store.SettingScope{}, name, json.RawMessage(value), "admin", nil); err != nil {

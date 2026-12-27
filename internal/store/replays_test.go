@@ -40,7 +40,7 @@ func replayRun(e *env, limit float64, needs ...string) Identity {
 
 func (e *env) markSandbox(on bool) {
 	e.t.Helper()
-	if err := e.store.CreateUser(e.ctx, "admin"); err != nil && !errors.Is(err, ErrExists) {
+	if err := e.store.CreateUser(e.ctx, "admin", OnServer("")); err != nil && !errors.Is(err, ErrExists) {
 		e.t.Fatal(err)
 	}
 	value := json.RawMessage(`{"sandbox": true}`)

@@ -53,7 +53,7 @@ func TestAWaitingJobNamesWhyNoWorkerTakesIt(t *testing.T) {
 		want  string
 	}{
 		{"no worker", func(user string) []Identity {
-			if err := e.store.GrantRepo(e.ctx, user, "o/r"); err != nil {
+			if err := e.store.GrantRepo(e.ctx, user, "o/r", OnServer("")); err != nil {
 				e.t.Fatal(err)
 			}
 			return nil
@@ -119,7 +119,7 @@ func TestAWaitingJobNamesWhyNoWorkerTakesIt(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			e.t = t
 			user := "user" + string(rune('a'+number))
-			if err := e.store.CreateUser(e.ctx, user); err != nil {
+			if err := e.store.CreateUser(e.ctx, user, OnServer("")); err != nil {
 				t.Fatal(err)
 			}
 			workers := tt.setup(user)

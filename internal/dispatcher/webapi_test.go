@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/webauth"
 	"github.com/GravionLabs/partition/internal/webauth/webauthtest"
 	"github.com/go-jose/go-jose/v4"
@@ -97,7 +98,7 @@ func (e *webEnv) me(token string) (int, string) {
 
 func TestASignedInPersonIsRecognized(t *testing.T) {
 	e := newWebEnv(t)
-	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "alice", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	token := e.issuer.Token("account-1", e.clock.Now(), map[string]any{"roles": []string{"boss"}})
@@ -112,7 +113,7 @@ func TestASignedInPersonIsRecognized(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM users`); n != 1 {
 		t.Errorf("a sign-in made a user: %d users", n)
 	}
-	if err := e.store.LinkAccount(e.ctx, "alice", "account-1"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "alice", "account-1", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	status, body = e.me(token)
@@ -260,7 +261,7 @@ func TestTheListenersAreApart(t *testing.T) {
 	}
 
 	// An access token is nothing on the worker listener, also of an admin.
-	if err := e.store.LinkAccount(e.ctx, "alice", "account-1"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "alice", "account-1", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	token := e.issuer.Token("account-1", e.clock.Now(), map[string]any{"roles": []string{"boss"}})
@@ -368,10 +369,10 @@ func TestTheConfigNamesTheDocumentationUnlessTheLinksAreOff(t *testing.T) {
 func TestOnlyASignedInPersonIsToldTheLogViewer(t *testing.T) {
 	const address = "https://logs.example:8444"
 	e := newWebEnvWith(t, Options{Web: &WebOptions{LogViewerURL: address}})
-	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "alice", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.LinkAccount(e.ctx, "alice", "account-1"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "alice", "account-1", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	status, body := e.me(e.issuer.Token("account-1", e.clock.Now(), nil))

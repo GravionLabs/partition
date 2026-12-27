@@ -272,7 +272,7 @@ func TestATakeOverIsRefusedWithAReason(t *testing.T) {
 		e.takeRefused("nobody", "is not granted to user")
 		e.token("guest", "laptop", "guest/own")
 		e.takeRefused("guest", "is not granted to user")
-		if err := e.store.GrantRepo(e.ctx, "guest", repo); err != nil {
+		if err := e.store.GrantRepo(e.ctx, "guest", repo, store.OnServer("")); err != nil {
 			t.Fatal(err)
 		}
 		e.takeRefused("guest", `is an item of user "owner"`)

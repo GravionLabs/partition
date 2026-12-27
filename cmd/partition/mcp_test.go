@@ -99,9 +99,9 @@ func TestMCPAgainstTheDispatcher(t *testing.T) {
 	}
 
 	for number, owner := range []string{"owner", "other"} {
-		must(s.CreateUser(ctx, owner))
+		must(s.CreateUser(ctx, owner, store.OnServer("")))
 		ref := store.ItemRef{Repo: "GravionLabs/" + owner, Number: number + 1}
-		must(s.GrantRepo(ctx, owner, ref.Repo))
+		must(s.GrantRepo(ctx, owner, ref.Repo, store.OnServer("")))
 		must(s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 			return s.PutItem(ctx, tx, store.Item{Ref: ref, Owner: owner, FlowName: "default", FlowVersion: 1,
 				Step: "checks", State: json.RawMessage(`{}`)})

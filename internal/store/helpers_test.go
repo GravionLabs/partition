@@ -65,11 +65,11 @@ func newEnv(t *testing.T) *env {
 // worker creates a user (if new) with grants and a registered worker.
 func (e *env) worker(user, name string, repos []string, reg Registration) Identity {
 	e.t.Helper()
-	if err := e.store.CreateUser(e.ctx, user); err != nil && !isExists(err) {
+	if err := e.store.CreateUser(e.ctx, user, OnServer("")); err != nil && !isExists(err) {
 		e.t.Fatal(err)
 	}
 	for _, r := range repos {
-		if err := e.store.GrantRepo(e.ctx, user, r); err != nil {
+		if err := e.store.GrantRepo(e.ctx, user, r, OnServer("")); err != nil {
 			e.t.Fatal(err)
 		}
 	}

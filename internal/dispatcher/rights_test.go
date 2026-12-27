@@ -10,18 +10,19 @@ import (
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 func (e *env) disable(user string) {
 	e.t.Helper()
-	if _, err := e.store.DisableUser(e.ctx, user, user); err != nil {
+	if _, err := e.store.DisableUser(e.ctx, user, store.OnServer(user)); err != nil {
 		e.t.Fatal(err)
 	}
 }
 
 func (e *env) revoke(user, r string) {
 	e.t.Helper()
-	if _, err := e.store.RevokeGrant(e.ctx, user, r, user); err != nil {
+	if _, err := e.store.RevokeGrant(e.ctx, user, r, store.OnServer(user)); err != nil {
 		e.t.Fatal(err)
 	}
 }

@@ -26,7 +26,7 @@ func (e *env) limited(usd float64, location *time.Location) {
 
 func (e *env) setLimit(value json.RawMessage) {
 	e.t.Helper()
-	if err := e.store.CreateUser(e.ctx, "admin"); err != nil && !errors.Is(err, ErrExists) {
+	if err := e.store.CreateUser(e.ctx, "admin", OnServer("")); err != nil && !errors.Is(err, ErrExists) {
 		e.t.Fatal(err)
 	}
 	if _, err := e.store.SetSetting(e.ctx, SettingScope{}, SettingCostLimit, value, "admin", nil); err != nil {

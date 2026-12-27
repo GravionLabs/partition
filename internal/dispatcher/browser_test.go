@@ -47,7 +47,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	})
 
 	worker := e.worker("owner", "mac", 2, repo, otherRepo)
-	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	// 199 items wait, the last one in another repository; one needs a person,
@@ -990,7 +990,7 @@ func TestTheItemsInABrowser(t *testing.T) {
 	e, app, _ := newBrowserApp(t, nil)
 	// The worker makes the user and its repository.
 	e.worker("owner", "mac", 2, repo, otherRepo)
-	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	// In several transactions: each has 10 seconds, too few for all on a loaded machine.
@@ -1128,7 +1128,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 	now := time.Now()
 	at(now.Add(-6 * 24 * time.Hour))
 	worker := e.worker("owner", "mac", 2, repo, otherRepo)
-	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	item := func(ref store.ItemRef, step string) {
@@ -1298,7 +1298,7 @@ func TestTheFrameInABrowser(t *testing.T) {
 	chrome := browsertest.Chrome(t)
 	e, app, _ := newBrowserApp(t, nil)
 	e.worker("owner", "mac", 1, repo, otherRepo)
-	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 

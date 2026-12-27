@@ -262,16 +262,21 @@ Source `dispatcher`, events of no item: they wake no flow.
 
 Source `dispatcher`, events of no item.
 
+In the events of a user (`user.*`), `via` is `server` for a command and `web` for a change in the web app, which [has its own rules](store.md#changes-of-users); `by` is the user named with `--by` or signed in, and is absent when a command names nobody. Events written by a version before have no `via`.
+
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `backup.started` | `dispatcher` | `backup/<random>/started`; for the backup of the day `backup/daily/<unix time it is for>/<random>/started` | none | [`partition db backup`](updating.md#back-up-the-database), the dispatcher [once a day](configuration.md#the-backup-of-the-day) with `at` of the setting `backup` and the dispatcher in an [exchange](updating.md#exchange-the-running-dispatcher) with missing migrations, before [`backup.command`](configuration.md#backup) runs | nothing, it is only shown |
 | `backup.finished` | `dispatcher` | that of the start, ending in `finished` | `result` (`done` or `failed`), `why` (`timed_out` or `interrupted`), `duration_ms` | as `backup.started`, at every end of the command | the store, for the last good backup of the [state](read.md#backups); the dispatcher, to decide whether the backup of the day is still to run |
 | `backup_command.configured` | `dispatcher` | `backup-configured/<position>` | `command` (whether there is one, never the command) | the dispatcher at its start, when that changed | [`partition settings backup`](configuration.md#backup) |
 | `dispatcher.started` | `dispatcher` | `dispatcher_started/<random>` | `version`, `release_repos` | every start of a dispatcher, and a change of the repositories with a release section | the dispatcher itself, proposals, `partition release start` |
-| `user.grant_revoked` | `dispatcher` | `rights/<user>/<position of the event of a right before>` | `user`, `repo`, `by` | [`partition user revoke`](running.md#take-a-right-away) | the store, to say that a grant was revoked already |
-| `user.disabled` | `dispatcher` | as `user.grant_revoked` | `user`, `by` | [`partition user disable`](running.md#take-a-right-away) | the store, for the key of the next one |
-| `user.enabled` | `dispatcher` | as `user.grant_revoked` | `user`, `by` | [`partition user enable`](running.md#take-a-right-away) | the store, for the key of the next one |
-| `user.github_linked` | `dispatcher` | `github_login/<login>/<position of the event of a GitHub login before>` | `user`, `login`, `by` | [`partition user link-github`](running.md#github-logins-of-a-user) | the store, for the key of the next one |
+| `user.created` | `dispatcher` | `users/<user>/<position of the event before of these three types>` | `user`, `by` (absent for a command without `--by`), `via` | [`partition user create`](commands.md#set-up), [the demo](running.md#a-demo) | the store, for the key of the next one |
+| `user.granted` | `dispatcher` | as `user.created` | `user`, `repo`, `by`, `via` | [`partition user grant`](commands.md#set-up), the demo | the store, for the key of the next one |
+| `user.account_linked` | `dispatcher` | as `user.created` | `user`, `account` (the `sub`), `by`, `via` | [`partition user link`](commands.md#set-up), the demo | the store, for the key of the next one |
+| `user.grant_revoked` | `dispatcher` | `rights/<user>/<position of the event of a right before>` | `user`, `repo`, `by`, `via` | [`partition user revoke`](running.md#take-a-right-away) | the store, to say that a grant was revoked already |
+| `user.disabled` | `dispatcher` | as `user.grant_revoked` | `user`, `by`, `via` | [`partition user disable`](running.md#take-a-right-away) | the store, for the key of the next one |
+| `user.enabled` | `dispatcher` | as `user.grant_revoked` | `user`, `by`, `via` | [`partition user enable`](running.md#take-a-right-away) | the store, for the key of the next one |
+| `user.github_linked` | `dispatcher` | `github_login/<login>/<position of the event of a GitHub login before>` | `user`, `login`, `by`, `via` | [`partition user link-github`](running.md#github-logins-of-a-user) | the store, for the key of the next one |
 | `user.github_unlinked` | `dispatcher` | as `user.github_linked` | as `user.github_linked` | [`partition user unlink-github`](running.md#github-logins-of-a-user) | the store, for the key of the next one |
 | `worker.version` | `dispatcher` | `worker_version/<worker id>/<count>` | `user`, `worker`, `worker_id`, `version` | the store, when a worker registers with another version | nothing, it is only shown |
 | `worker.added` | `dispatcher` | `worker/<worker id>/<position>` | `user`, `worker`, `worker_id`, `by`, `via` | [`POST /v1/workers`](read.md#add-and-remove-workers) of the web listener | the store, for the key of the next one |

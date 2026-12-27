@@ -11,19 +11,19 @@ import (
 
 func TestUsersAndGrants(t *testing.T) {
 	e := newEnv(t)
-	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "owner", OnServer("")); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.CreateUser(e.ctx, "owner"); !errors.Is(err, ErrExists) {
+	if err := e.store.CreateUser(e.ctx, "owner", OnServer("")); !errors.Is(err, ErrExists) {
 		t.Errorf("second CreateUser = %v, want ErrExists", err)
 	}
-	if err := e.store.CreateUser(e.ctx, ""); err == nil {
+	if err := e.store.CreateUser(e.ctx, "", OnServer("")); err == nil {
 		t.Error("CreateUser without a name succeeded")
 	}
-	if err := e.store.GrantRepo(e.ctx, "owner", "GravionLabs/partition"); err != nil {
+	if err := e.store.GrantRepo(e.ctx, "owner", "GravionLabs/partition", OnServer("")); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.GrantRepo(e.ctx, "owner", "GravionLabs/partition"); err != nil {
+	if err := e.store.GrantRepo(e.ctx, "owner", "GravionLabs/partition", OnServer("")); err != nil {
 		t.Errorf("second grant = %v, want no error", err)
 	}
 	if n := e.count(`SELECT count(*) FROM user_repos`); n != 1 {
@@ -39,11 +39,11 @@ func TestUsersAndGrants(t *testing.T) {
 			t.Errorf("Granted(%s, %s) = %v, %v, want %v", c.user, c.repo, got, err, c.want)
 		}
 	}
-	if err := e.store.GrantRepo(e.ctx, "nobody", "GravionLabs/partition"); !errors.Is(err, ErrNotFound) {
+	if err := e.store.GrantRepo(e.ctx, "nobody", "GravionLabs/partition", OnServer("")); !errors.Is(err, ErrNotFound) {
 		t.Errorf("grant to an unknown user = %v, want ErrNotFound", err)
 	}
 	for _, repo := range []string{"", "partition", "a/b/c", "a/ b"} {
-		if err := e.store.GrantRepo(e.ctx, "owner", repo); err == nil {
+		if err := e.store.GrantRepo(e.ctx, "owner", repo, OnServer("")); err == nil {
 			t.Errorf("grant of %q succeeded", repo)
 		}
 	}
@@ -51,7 +51,7 @@ func TestUsersAndGrants(t *testing.T) {
 
 func TestTokensStoreOnlyTheirHash(t *testing.T) {
 	e := newEnv(t)
-	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "owner", OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	token, err := e.store.CreateToken(e.ctx, "owner", "mac")
@@ -90,7 +90,7 @@ func TestTokensStoreOnlyTheirHash(t *testing.T) {
 
 func TestRevokeAndRenewAToken(t *testing.T) {
 	e := newEnv(t)
-	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "owner", OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	old, err := e.store.CreateToken(e.ctx, "owner", "mac")

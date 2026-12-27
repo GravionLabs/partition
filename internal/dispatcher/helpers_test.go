@@ -121,11 +121,11 @@ func newEnv(t *testing.T, opts Options) *env {
 // token creates a user (if new) with grants and a token of a worker.
 func (e *env) token(user, worker string, repos ...string) string {
 	e.t.Helper()
-	if err := e.store.CreateUser(e.ctx, user); err != nil && !strings.Contains(err.Error(), "exists") {
+	if err := e.store.CreateUser(e.ctx, user, store.OnServer("")); err != nil && !strings.Contains(err.Error(), "exists") {
 		e.t.Fatal(err)
 	}
 	for _, r := range repos {
-		if err := e.store.GrantRepo(e.ctx, user, r); err != nil {
+		if err := e.store.GrantRepo(e.ctx, user, r, store.OnServer("")); err != nil {
 			e.t.Fatal(err)
 		}
 	}

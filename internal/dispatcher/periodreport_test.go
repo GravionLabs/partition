@@ -47,8 +47,8 @@ func newReportWorld(t *testing.T) *reportWorld {
 	t.Helper()
 	w := &reportWorld{env: newEnv(t, readOptions()), workers: map[string]int64{}}
 	for user, name := range map[string]string{"owner": repo, "guest": otherRepo} {
-		w.must(w.store.CreateUser(w.ctx, user))
-		w.must(w.store.GrantRepo(w.ctx, user, name))
+		w.must(w.store.CreateUser(w.ctx, user, store.OnServer("")))
+		w.must(w.store.GrantRepo(w.ctx, user, name, store.OnServer("")))
 		token, err := w.store.CreateToken(w.ctx, user, "laptop")
 		w.must(err)
 		id, err := w.store.Authenticate(w.ctx, token)
@@ -501,10 +501,10 @@ func TestAPeriodOfTheReportIsAtMost31Days(t *testing.T) {
 
 func TestALinkedPersonReadsTheirReport(t *testing.T) {
 	e := newWebEnv(t)
-	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "alice", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.LinkAccount(e.ctx, "alice", "account-1"); err != nil {
+	if err := e.store.LinkAccount(e.ctx, "alice", "account-1", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	path := reportPath(start, start.Add(time.Hour), "")

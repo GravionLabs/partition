@@ -46,7 +46,7 @@ func (h *replayHost) CreateReplayIssue(_ context.Context, _, mark, title, body s
 
 func (e *reactEnv) sandbox(on bool) {
 	e.t.Helper()
-	if err := e.store.CreateUser(e.ctx, "admin"); err != nil && !errors.Is(err, store.ErrExists) {
+	if err := e.store.CreateUser(e.ctx, "admin", store.OnServer("")); err != nil && !errors.Is(err, store.ErrExists) {
 		e.t.Fatal(err)
 	}
 	value := json.RawMessage(fmt.Sprintf(`{"on": true, "base": "main", "user": "owner", "sandbox": %t}`, on))

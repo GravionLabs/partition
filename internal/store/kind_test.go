@@ -591,6 +591,14 @@ func TestTheMigrationOfTheKindKeepsWorkInProgress(t *testing.T) {
 	if _, err := pool.Exec(ctx, `ALTER TABLE users ADD COLUMN disabled_at timestamptz`); err != nil {
 		t.Fatal(err)
 	}
+	// Put in by hand: the event of a change has columns of a later migration,
+	// and the worker below finds its user and grant there already.
+	if _, err := pool.Exec(ctx, `INSERT INTO users (name, created_at) VALUES ('owner', now())`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO user_repos (user_id, repo) SELECT id, $1 FROM users`, repo); err != nil {
+		t.Fatal(err)
+	}
 	w := e.worker("owner", "mac", []string{repo}, claude(4))
 	if _, err := pool.Exec(ctx, `ALTER TABLE workers DROP COLUMN version, DROP COLUMN version_changes,
 		DROP COLUMN applied_settings, DROP COLUMN max_slots, DROP COLUMN refused_settings,

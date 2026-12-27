@@ -165,7 +165,7 @@ func TestARunThatIsNotTheOneOfTheDayDoesNotCount(t *testing.T) {
 
 func TestAPauseDoesNotHoldTheDailyBackupBack(t *testing.T) {
 	e := newEnv(t, Options{})
-	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "owner", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := e.store.Pause(e.ctx, "", "a test", "owner"); err != nil {

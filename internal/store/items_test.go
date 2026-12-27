@@ -303,7 +303,7 @@ func TestPutItemKeepsTheStoredPolicyAndUserExists(t *testing.T) {
 	if ok, err := e.store.UserExists(e.ctx, "nobody"); err != nil || ok {
 		t.Errorf("nobody exists: %v, %v", ok, err)
 	}
-	if err := e.store.CreateUser(e.ctx, "somebody"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "somebody", OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := e.store.UserExists(e.ctx, "somebody"); err != nil || !ok {

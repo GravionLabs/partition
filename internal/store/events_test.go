@@ -236,7 +236,7 @@ func TestMarkProcessedAdvancesWithTheCallersTransaction(t *testing.T) {
 	e := newEnv(t)
 	ref := ItemRef{Repo: "o/r", Number: 5}
 	item := Item{Ref: ref, Owner: "owner", FlowName: "deliver", FlowVersion: 1, Step: "implement", State: json.RawMessage(`{"a":1}`)}
-	if err := e.store.CreateUser(e.ctx, "owner"); err != nil {
+	if err := e.store.CreateUser(e.ctx, "owner", OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error { return e.store.PutItem(ctx, tx, item) }); err != nil {

@@ -358,7 +358,7 @@ func ghostRepository(t *testing.T, url string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateUser(ctx, "admin"); err != nil {
+	if err := s.CreateUser(ctx, "admin", store.OnServer("")); err != nil {
 		t.Fatal(err)
 	}
 	set, err := dispatcher.RepositorySetting(config.Repo{Repo: "a/b", Base: "main", User: "owner"})

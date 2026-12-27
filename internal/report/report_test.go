@@ -45,9 +45,9 @@ func newWorld(t *testing.T) *world {
 	if w.store, err = store.New(pool, store.Options{Now: func() time.Time { return w.now }}); err != nil {
 		t.Fatal(err)
 	}
-	w.must(w.store.CreateUser(w.ctx, "owner"))
-	w.must(w.store.GrantRepo(w.ctx, "owner", repo))
-	w.must(w.store.GrantRepo(w.ctx, "owner", "GravionLabs/other"))
+	w.must(w.store.CreateUser(w.ctx, "owner", store.OnServer("")))
+	w.must(w.store.GrantRepo(w.ctx, "owner", repo, store.OnServer("")))
+	w.must(w.store.GrantRepo(w.ctx, "owner", "GravionLabs/other", store.OnServer("")))
 	token, err := w.store.CreateToken(w.ctx, "owner", "mac")
 	w.must(err)
 	id, err := w.store.Authenticate(w.ctx, token)
