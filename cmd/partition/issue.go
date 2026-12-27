@@ -166,9 +166,9 @@ func printMissing(stdout io.Writer, missing []string) {
 	if len(missing) == 0 {
 		return
 	}
-	fmt.Fprintln(stdout, "A session that delivers code will miss:")
+	_, _ = fmt.Fprintln(stdout, "A session that delivers code will miss:")
 	for _, m := range missing {
-		fmt.Fprintf(stdout, "  %s\n", m)
+		_, _ = fmt.Fprintf(stdout, "  %s\n", m)
 	}
 }
 

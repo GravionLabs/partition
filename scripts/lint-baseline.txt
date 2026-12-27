@@ -785,7 +785,6 @@ govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows de
 govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
 govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
 govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
-govet	internal/dispatcher/refinesplit.go	shadow: declaration of "open" shadows declaration
 govet	internal/dispatcher/refinetext.go	shadow: declaration of "i" shadows declaration
 govet	internal/dispatcher/refinetext.go	shadow: declaration of "j" shadows declaration
 govet	internal/dispatcher/release.go	shadow: declaration of "err" shadows declaration
@@ -853,7 +852,6 @@ govet	internal/dispatcher/webissue.go	shadow: declaration of "err" shadows decla
 govet	internal/dispatcher/webissue.go	shadow: declaration of "err" shadows declaration
 govet	internal/dispatcher/webworkers_test.go	shadow: declaration of "err" shadows declaration
 govet	internal/dispatcher/webworkers_test.go	shadow: declaration of "err" shadows declaration
-govet	internal/dispatcher/webworkers_test.go	shadow: declaration of "status" shadows declaration
 govet	internal/dispatcher/webwrites_test.go	shadow: declaration of "status" shadows declaration
 govet	internal/dispatcher/workerfollows_test.go	shadow: declaration of "err" shadows declaration
 govet	internal/github/base.go	shadow: declaration of "err" shadows declaration

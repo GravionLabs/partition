@@ -12,6 +12,8 @@ issues:
   # The baseline holds every finding: none may be left out of a run.
   max-issues-per-linter: 0
   max-same-issues: 0
+  # Two findings on one line are two findings.
+  uniq-by-line: false
 run:
   # Sessions of a worker run the gate beside each other.
   allow-parallel-runners: true

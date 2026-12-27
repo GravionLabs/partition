@@ -262,8 +262,8 @@ func TestAWorkerWithARunningSessionStaysAndARemovedOneKeepsItsHistory(t *testing
 	}
 	admin = e.access("owner", "boss")
 	history := e.count(`SELECT count(*) FROM events`)
-	if status, out := e.workerChange(admin, "remove", "owner", "laptop"); status != http.StatusOK {
-		t.Fatalf("remove: %d %s", status, out)
+	if code, got := e.workerChange(admin, "remove", "owner", "laptop"); code != http.StatusOK {
+		t.Fatalf("remove: %d %s", code, got)
 	}
 	_, state := e.request(http.MethodGet, protocol.PathState, "Bearer "+admin)
 	if strings.Contains(state, `"laptop"`) {

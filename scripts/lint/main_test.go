@@ -149,3 +149,17 @@ func TestPruneOnlyRemoves(t *testing.T) {
 		t.Errorf("the baseline: %q, %v", data, err)
 	}
 }
+
+// golangci-lint leaves findings out of a report unless it is told not to, and
+// one that is left out passes the gate.
+func TestNoFindingIsLeftOutOfARun(t *testing.T) {
+	data, err := os.ReadFile("../../.golangci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"max-issues-per-linter: 0", "max-same-issues: 0", "uniq-by-line: false"} {
+		if !strings.Contains(string(data), "\n  "+want+"\n") {
+			t.Errorf(".golangci.yml does not set %q", want)
+		}
+	}
+}

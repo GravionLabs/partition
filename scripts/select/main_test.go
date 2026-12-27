@@ -77,7 +77,7 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "the image", files: []string{"Dockerfile"}, web: "build", tests: []string{"deploy"}, exactlyTests: true},
 		{name: "test data of a package", files: []string{"internal/github/testdata/issues_labeled.json"}, web: "none",
 			tests: []string{"internal/github"}, exactlyTests: true},
-		{name: "the linter", files: []string{".golangci.yml", "tools/go.mod", "tools/go.sum"}, web: "none", exactlyTests: true},
+		{name: "the linter", files: []string{".golangci.yml", "tools/go.mod", "tools/go.sum"}, web: "none", tests: []string{"scripts/lint"}, exactlyTests: true},
 		// scripts/ is compared with the reference of environment variables.
 		{name: "the baseline of the linter", files: []string{"scripts/lint-baseline.txt"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "fixtures", files: []string{"testdata/flow/one.json"}, web: "none",
