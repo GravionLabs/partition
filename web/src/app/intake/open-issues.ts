@@ -235,8 +235,8 @@ export class OpenIssues {
     filterIssues(this.list()?.issues ?? [], this.text(), this.label()),
   );
   /**
-   * A person who is no admin sees the repositories of their own user only, so the role of the
-   * operator is enough for every list they see.
+   * A person who is no admin sees the lists of the repositories of their own user and of those
+   * granted to an operator, so the role of the operator is enough for every list they see.
    */
   protected readonly mayHandOver = computed(() => this.me.changes(this.me.me()?.user));
 

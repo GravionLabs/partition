@@ -163,6 +163,11 @@ func TestAReleaseWritesTextBlockersReleaseAndLabelsInOrder(t *testing.T) {
 	if e.events(EventRefineReleaseAsked) != 1 || e.events(events.IssueReleaseMarked) != 1 {
 		t.Error("no record")
 	}
+	// The record names the GitHub login of who commented, not a user.
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'by_kind' = $2`,
+		events.IssueReleased, events.ByGitHub); n != 1 {
+		t.Errorf("%d records of a GitHub login", n)
+	}
 }
 
 func TestAFineIssueIsReleasedWithItsTextUnchangedAndTheRunEnds(t *testing.T) {
