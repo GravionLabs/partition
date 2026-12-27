@@ -7,8 +7,8 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | Variable | Read by | What it is |
 | :-- | :-- | :-- |
 | `PARTITION_DATABASE_URL` | `dispatch` and the commands that use the database: [`store.go`](../cmd/partition/store.go); a worker looks only whether it is set, for the [preconditions of fenced sessions](worker.md#preconditions-of-fenced-sessions): [`dispatcherreach.go`](../internal/worker/dispatcherreach.go) | the URL of the database; [commands](commands.md) lists who needs it |
-| `PARTITION_GITHUB_APP_ID` | `dispatch` and `repo check`: [`config.go`](../internal/config/config.go) | the App ID of the GitHub App; comes before `github.app_id` |
-| `PARTITION_GITHUB_APP_KEY_FILE` | `dispatch` and `repo check`: [`config.go`](../internal/config/config.go) | the file of the private key; comes before `github.app_key_file` |
+| `PARTITION_GITHUB_APP_ID` | `dispatch`, `repo check` and `replay check`: [`config.go`](../internal/config/config.go) | the App ID of the GitHub App; comes before `github.app_id` |
+| `PARTITION_GITHUB_APP_KEY_FILE` | `dispatch`, `repo check` and `replay check`: [`config.go`](../internal/config/config.go) | the file of the private key; comes before `github.app_key_file` |
 | `PARTITION_SERVICE` | `dispatch` and `worker`: [`service.go`](../internal/restart/service.go) | the service a unit runs them as, set in the [unit files](services.md#run-as-services) |
 | `PARTITION_WORKER_HELPER` | `worker`: [`helper.go`](../internal/worker/helper.go) | set by a worker for the [helper](worker.md#exchange-for-the-installed-binary) it starts; not for a person |
 | `PARTITION_WORKER_EXCHANGE` | `worker`: [`helper.go`](../internal/worker/helper.go) | what a worker hands to the binary it [replaces itself](worker.md#exchange-for-the-installed-binary) with; not for a person |

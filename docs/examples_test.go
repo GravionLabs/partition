@@ -96,6 +96,9 @@ func loadExample(t *testing.T, dir, text string) (string, error) {
 		return path
 	}
 	switch {
+	case has("issues"):
+		_, err := config.LoadReplaySet(write("set.yaml", text))
+		return "replay set", err
 	case has("on"):
 		return "workflow", nil // of GitHub, which partition does not load
 	case has("harnesses", "dispatcher_fingerprint"):
@@ -161,7 +164,7 @@ func TestEveryYAMLExampleOfThePublishedPagesLoads(t *testing.T) {
 		}
 		found[kind]++
 	}
-	for _, kind := range []string{"partition.yaml", "schedule", "worker settings"} {
+	for _, kind := range []string{"partition.yaml", "replay set", "schedule", "worker settings"} {
 		if found[kind] == 0 {
 			t.Errorf("no example of %s was found", kind)
 		}

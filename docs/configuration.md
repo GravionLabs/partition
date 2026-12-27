@@ -160,6 +160,7 @@ A repository that is switched off accepts no new item and starts no new task, bu
 | `--review-proposals-limit` | the most open proposals of [project reviews](flow.md#findings-of-a-project-review), 1 to 50, default 10. They count neither for the 10 open proposals of the other sources nor against the start of an observation |
 | `--open-items-limit` | how many items may be in work before [no new one is started](queue.md#limit-the-items-in-work), 0 to 100; `0` starts none; default no limit |
 | `--refine-proposals` | the proposals of project reviews also get the refine label and `pbi`, so that the next [refine run](flow.md#refine-runs) takes them; default `false`. Refused without `--refine-issues`, and when `pbi` is the accept label, or the plan label with `--plan-issues` |
+| `--sandbox` | `on` marks the repository as a sandbox, whose closed issues may be delivered again as a [replay](replay.md), `off` ends it; default `off`. In the store it is the key `sandbox`. In the web app only an admin changes it |
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `--plan-label` | that label, default `partition:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
 | `--refine-issues` | open issues with the refine label can be refined together in a [refine run](flow.md#refine-runs), started by a person or [by itself](flow.md#runs-that-start-by-themselves); default `false` |
