@@ -22,16 +22,11 @@ github:
 flows:
   standard:
     flow: default
-    budget: 5
     merge_method: squash
-    checks_timeout_minutes: 60
-    base_timeout_minutes: 120
     roles:
       implement:
         prompt: prompts/implement.md
-        tier: standard
       review:
-        tier: strong
         harness: claude
 
 routes:
@@ -44,56 +39,13 @@ A route by label applies to an item whose issue has that label when it is accept
 flows:
   bug:
     flow: default
-    budget: 3
 
 routes:
   - {label: bug, policy: bug}
   - policy: standard
 ```
 
-A bug fix can be asked to show that its test fails without the fix. `reproduction: required` asks for it, and a label route gives that policy to the issues with the label `flow:bug`:
-
-```yaml
-flows:
-  bug:
-    flow: default
-    reproduction: required
-
-routes:
-  - {label: "flow:bug", policy: bug}
-  - policy: standard
-```
-
-The key is known by `default` from v10 on; with `draft`, or with an older `version`, it is refused. What it changes is in [flow.md](flow.md#reproduction-of-a-bug). A binary from before the key refuses it.
-
-The review after a fix can be narrowed to the findings and what changed since. It costs less and can miss a fault the first review overlooked, so try it on one repository first:
-
-```yaml
-flows:
-  narrow:
-    flow: default
-    repeat_review: changes
-
-routes:
-  - {repo: acme/shop, policy: narrow}
-  - policy: standard
-```
-
-The key is known by `default` from v11 on and refused like the one before. What the review is told, and how much it can miss, is in [flow.md](flow.md#the-review-after-a-fix). A binary from before the key refuses it.
-
-A change of a page can be asked to come with a picture of it. `pictures` names the folders and files whose change needs one; [`deploy/partition.example.yaml`](../deploy/partition.example.yaml) switches it on for `web/`:
-
-```yaml
-flows:
-  standard:
-    flow: default
-    pictures: [web/]
-
-routes:
-  - policy: standard
-```
-
-A pull request that changes a file below `web/` is then merged only when its description links a picture on the branch `partition/pictures`. From v13 on the key also holds for work that touches none of these paths: every implement, review and fix job of the policy requires a worker with the tag `browser` ([`tags` of `worker.yaml`](worker.md#configuration)) and waits while none is connected. So give a repository without such pages a policy of its own without the key, with a route before the default. The key is known by `default` from v12 on and refused like the ones before; v12 only judges the merge, and the sessions are told about the pictures from v13 on. The rule as a whole is in [flow.md](flow.md#pictures-of-a-change).
+The limits of such a policy, such as its budget or whether a bug fix shows that its test fails without the fix, are [in the store](#limits-of-a-flow).
 
 The policies may run different flows. `draft` opens a pull request and hands it over to a person at once, without a review, a fix or a merge ([flow.md](flow.md)):
 
@@ -162,7 +114,7 @@ New items of acme/shop: flow default v17 (flows.trial).
 New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v17).
 ```
 
-To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
+To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` of the [limits](#limits-of-a-flow) have no effect on a version from before them. A binary from before `version` refuses the key.
 
 ## Repositories and labels
 
@@ -358,17 +310,9 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.roles` | map | none | what changes for the sessions of a role |
 | `flows.<name>.roles.<role>` | section | none | one role |
 | `flows.<name>.roles.<role>.prompt` | string | of the flow | a prompt file. The placeholders are in [flow.md](flow.md). An item keeps the text it was accepted with; without the key a job reads the default of the running version ([flow.md](flow.md)) |
-| `flows.<name>.roles.<role>.tier` | string | of the flow | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
 | `flows.<name>.roles.<role>.harness` | string | `claude` | the harness of the sessions of the role |
-| `flows.<name>.budget` | integer | `5` | worker sessions per item |
-| `flows.<name>.conflict_budget` | integer | `5` | sessions per item that solve conflicts with the base; they do not count against `budget`. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
-| `flows.<name>.reproduction` | string | none | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |
-| `flows.<name>.repeat_review` | string | none | `changes`: the review after a fix looks at the findings of the review before and at what the branch changed since ([the review after a fix](flow.md#the-review-after-a-fix)); left out it is a full review. `default` from v11 on; refused for another flow and version |
-| `flows.<name>.pictures` | list of strings | none | the folders and files, such as `web/`, whose change needs a picture linked in the pull request; without one the merge is refused and a session is told why; from v13 on the implement, review and fix jobs then require a worker with the tag `browser`, and an approval has to name the pictures ([pictures of a change](flow.md#pictures-of-a-change)); no patterns. `default` from v12 on; refused for another flow and version, and when empty |
 | `flows.<name>.gates` | list of strings | none | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | string | `squash` | `merge`, `squash` or `rebase`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
-| `flows.<name>.checks_timeout_minutes` | integer | `60` | the wait for the checks of an approved head, with review off of the head of the pull request |
-| `flows.<name>.base_timeout_minutes` | integer | `120` | how long an approved head with red checks waits while the checks of the base are red too, at most 10080; then it is handed over. `default` from v4 on, from v17 on only when no check failed on the head alone ([flow.md](flow.md#the-default-flow)); from v5 on also how long no other item repairs a base a repair session has looked at |
 | `flows.<name>.steps` | map | none | switches optional steps of the flow |
 | `flows.<name>.steps.<step>` | string | `on` | `on` or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
@@ -434,9 +378,37 @@ To stop it, remove `backup.at` and restart the dispatcher. A version before `bac
 
 ## Settings in the store
 
-A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit), the [targets](#targets), the [schedule of the slots](#schedule-of-the-slots) of each worker and the [settings of the workers](#settings-of-the-workers). The old keys of the repositories and labels, the cost limit and the schedule, `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`, are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](updating.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](updating.md#take-the-settings-over-into-the-store) with `partition config import`.
+A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit), the [targets](#targets), the [schedule of the slots](#schedule-of-the-slots) of each worker, the [settings of the workers](#settings-of-the-workers) and the [limits of the policies of flows](#limits-of-a-flow). The old keys of the repositories and labels, the cost limit and the schedule, `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`, and the [limits of a flow](#limits-of-a-flow) below `flows`, are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](updating.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](updating.md#take-the-settings-over-into-the-store) with `partition config import`.
 
 Every change is an event with the user, the time, the old and the new value. `partition settings show` prints the settings with who changed each and when. Only an admin changes a setting of the instance; a schedule and the settings of one worker are settings of that worker, the defaults of the workers one of the instance: on `server` whoever can write the database counts as one, and `--by` names the user of the event. A change applies without a restart.
+
+## Limits of a flow
+
+The limits of a policy of `flows` are in the store, one setting per name of a policy. The file names the policy, its flow and its routes; a key that is not set has the default of partition.
+
+```sh
+partition settings flow standard
+partition settings flow standard --budget 8 --tier review=strong --by alice
+partition settings flow bug --reproduction required --by alice
+partition settings flow standard --default budget,roles.review.tier --by alice
+```
+
+Without a flag the command prints every key with its value and `default` or who set it; `partition settings show` does that for every policy the store holds a limit of.
+
+| Key of the setting | Flag | Default | What it does |
+| :-- | :-- | :-- | :-- |
+| `budget` | `--budget` | `5` | worker sessions per item, 1 to 1000 |
+| `conflict_budget` | `--conflict-budget` | `5` | sessions per item that solve conflicts with the base, 1 to 1000; they do not count against the budget. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
+| `checks_timeout_minutes` | `--checks-timeout-minutes` | `60` | the wait for the checks of an approved head, with review off of the head of the pull request, 1 to 10080 |
+| `base_timeout_minutes` | `--base-timeout-minutes` | `120` | how long an approved head with red checks waits while the checks of the base are red too, 1 to 10080; then it is handed over. `default` from v4 on, from v17 on only when no check failed on the head alone ([flow.md](flow.md#the-default-flow)); from v5 on also how long no other item repairs a base a repair session has looked at |
+| `reproduction` | `--reproduction` | none | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)). `default` from v10 on |
+| `repeat_review` | `--repeat-review` | a full review | `changes`: the review after a fix looks at the findings of the review before and at what the branch changed since ([the review after a fix](flow.md#the-review-after-a-fix)). It costs less and can miss a fault the first review overlooked, so try it on one repository first. `default` from v11 on |
+| `pictures` | `--pictures` | none | the folders and files, such as `web/`, whose change needs a picture linked in the pull request; without one the merge is refused and a session is told why; from v13 on every implement, review and fix job of the policy then requires a worker with the tag `browser` ([`tags` of `worker.yaml`](worker.md#configuration)), also for work that touches none of these paths ([pictures of a change](flow.md#pictures-of-a-change)). No patterns. `default` from v12 on |
+| `roles.<role>.tier` | `--tier <role>=<tier>` | of the flow | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
+
+A value is checked as it was in the file, and a refused change writes nothing and names the key. A change applies without a restart to the items accepted after it; an item in work keeps the policy of its acceptance. The store does not know the file: with `--config partition.yaml` the command also refuses what the flow and version of the policy do not know. Without it such a value, like one for a policy the file does not name, has no effect, and the dispatcher and `config check` say so.
+
+The web listener reads the settings for an admin and an operator and takes a change from an admin ([read.md](read.md#read-and-change-settings)).
 
 ## Daily cost limit
 

@@ -55,7 +55,7 @@ var webFiles = kind{
 	longer: map[string]int{
 		"web/src/app/dashboard/dashboard-page.ts":     725,
 		"web/src/app/dashboard/quality.ts":            511,
-		"web/src/app/data/read.ts":                    878,
+		"web/src/app/data/read.ts":                    873,
 		"web/src/app/item/item.ts":                    513,
 		"web/src/app/item/timeline.ts":                501,
 		"web/src/app/room/view.ts":                    626,

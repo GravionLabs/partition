@@ -8,6 +8,7 @@ partition slots <user> <worker>
 partition settings schedule <user> <worker>
 partition settings worker <user> <worker>
 partition settings worker-defaults
+partition settings flow <policy>
 ```
 
 With the [write tools](../SKILL.md#mcp-tools) a signed-in person's agent can do a part of this from elsewhere: `pause`, `unpause`, `set_slots`, `set_cost_limit` and `set_schedule`. They need the same yes.
@@ -23,6 +24,15 @@ partition slots <user> <worker> --clear
 ```
 
 The maximum itself is `slots` in the configuration of the worker, which only the person changes, followed by a restart of the worker.
+
+## Limits of a flow
+
+Budget, conflict budget, the two timeouts, `repeat_review`, `reproduction`, `pictures` and the tier of a role, per policy of `partition.yaml` ([limits of a flow](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#limits-of-a-flow)). A change holds for items accepted after it. Show the values first and ask for a yes.
+
+```sh
+partition settings flow <policy> --budget <n> --by <user>
+partition settings flow <policy> --default budget --by <user>
+```
 
 ## Schedule
 

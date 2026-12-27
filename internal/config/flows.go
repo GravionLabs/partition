@@ -82,7 +82,10 @@ type resolved struct {
 	// highest registered.
 	version int
 	latest  int
-	policy  flow.Policy
+	// fl is the flow of that version, named as the errors name it.
+	fl     flow.Flow
+	named  string
+	policy flow.Policy
 }
 
 // resolve checks a flows entry and builds its policy from the defaults of the
@@ -126,62 +129,20 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 			return none, fmt.Errorf("%s: %q is not on or off; the optional steps are %v", stepKey, value, optional)
 		}
 	}
-	if r := spec.Reproduction; r != nil {
-		if _, ok := fl.(flow.PolicyReproduction); !ok {
-			return none, fmt.Errorf("%s.reproduction: flow %s does not know it", key, named)
+	// Before the limits, which name a role too.
+	for _, name := range slices.Sorted(maps.Keys(spec.Roles)) {
+		if !slices.Contains(fl.Roles(), name) {
+			return none, fmt.Errorf("%s.roles.%s: flow %s has no role %q; its roles are %v", key, name, named, name, fl.Roles())
 		}
-		if *r != flow.ReproductionRequired {
-			return none, fmt.Errorf("%s.reproduction: %q is not %s; leave the key out to ask for nothing", key, *r, flow.ReproductionRequired)
-		}
-		p.Reproduction = *r
 	}
-	if r := spec.RepeatReview; r != nil {
-		if _, ok := fl.(flow.PolicyRepeatReview); !ok {
-			return none, fmt.Errorf("%s.repeat_review: flow %s does not know it", key, named)
-		}
-		if *r != flow.RepeatReviewChanges {
-			return none, fmt.Errorf("%s.repeat_review: %q is not %s; leave the key out for a full review", key, *r, flow.RepeatReviewChanges)
-		}
-		p.RepeatReview = *r
-	}
-	if spec.Pictures != nil {
-		if _, ok := fl.(flow.PolicyPictures); !ok {
-			return none, fmt.Errorf("%s.pictures: flow %s does not know it", key, named)
-		}
-		if err := checkPaths(key+".pictures", spec.Pictures, "ask for no pictures"); err != nil {
-			return none, err
-		}
-		p.Pictures = slices.Clone(spec.Pictures)
-	}
-	if spec.Budget != nil {
-		if *spec.Budget < 1 || *spec.Budget > maxBudget {
-			return none, fmt.Errorf("%s.budget: %d is not from 1 to %d", key, *spec.Budget, maxBudget)
-		}
-		p.Budget = *spec.Budget
-	}
-	if b := spec.ConflictBudget; b != nil {
-		if *b < 1 || *b > maxBudget {
-			return none, fmt.Errorf("%s.conflict_budget: %d is not from 1 to %d", key, *b, maxBudget)
-		}
-		p.ConflictBudget = *b
+	if err := applyLimits(key, named, fl, limitsOf(spec), &p); err != nil {
+		return none, err
 	}
 	if spec.MergeMethod != "" {
 		if !slices.Contains(flow.MergeMethods, spec.MergeMethod) {
 			return none, fmt.Errorf("%s.merge_method: %q is not one of %v", key, spec.MergeMethod, flow.MergeMethods)
 		}
 		p.MergeMethod = spec.MergeMethod
-	}
-	if m := spec.ChecksTimeoutMinutes; m != nil {
-		if *m < 1 || *m > maxTimeout {
-			return none, fmt.Errorf("%s.checks_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
-		}
-		p.ChecksTimeoutMinutes = *m
-	}
-	if m := spec.BaseTimeoutMinutes; m != nil {
-		if *m < 1 || *m > maxTimeout {
-			return none, fmt.Errorf("%s.base_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
-		}
-		p.BaseTimeoutMinutes = *m
 	}
 	var policyGates []string
 	if g, ok := fl.(flow.PolicyGates); ok {
@@ -198,9 +159,6 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 	p.Gates = spec.Gates
 	for _, name := range slices.Sorted(maps.Keys(spec.Roles)) {
 		role, roleKey := spec.Roles[name], key+".roles."+name
-		if !slices.Contains(fl.Roles(), name) {
-			return none, fmt.Errorf("%s: flow %s has no role %q; its roles are %v", roleKey, named, name, fl.Roles())
-		}
 		if role.Prompt != "" {
 			text, err := os.ReadFile(f.abs(role.Prompt))
 			if err != nil {
@@ -211,14 +169,16 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 			}
 			p.Prompts[name] = string(text)
 		}
-		if role.Tier != "" || role.Harness != "" {
+		if role.Harness != "" {
 			if p.Roles == nil {
 				p.Roles = map[string]flow.RoleOverride{}
 			}
-			p.Roles[name] = flow.RoleOverride{Tier: role.Tier, Harness: role.Harness}
+			override := p.Roles[name]
+			override.Harness = role.Harness
+			p.Roles[name] = override
 		}
 	}
-	return resolved{flow: spec.Flow, version: version, latest: latest, policy: p}, nil
+	return resolved{flow: spec.Flow, version: version, latest: latest, fl: fl, named: named, policy: p}, nil
 }
 
 // Route returns the flow and the policy of an item of a repository, whose issue
@@ -233,7 +193,7 @@ func (f *File) Route(repo string, labels []string) (string, int, flow.Policy, er
 	}
 	if route := f.routeOf(repo, strictest(labels)); route != nil {
 		r := f.policies[route.Policy]
-		p := r.policy
+		p := f.withLimits(route.Policy, r)
 		p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
 		return r.flow, r.version, p, nil
 	}

@@ -2,6 +2,8 @@
  * The messages of the read side (docs/protocol.md, "Read side"). read-types.spec.ts holds these
  * types to the schemas in schema/protocol/: a property of a schema without a field here fails it.
  */
+import type { SettingName } from './setting-name';
+
 export interface ReadWorker {
   user: string;
   name: string;
@@ -723,14 +725,7 @@ export interface ReadFindings {
 
 /** One setting of GET /v1/settings. `revision` names its state; 0 is never set. */
 export interface ReadSetting {
-  name:
-    | 'daily_cost_limit'
-    | 'schedule'
-    | 'repository'
-    | 'accept_label'
-    | 'skip_labels'
-    | 'worker_defaults'
-    | 'worker';
+  name: SettingName;
   repo?: string;
   user?: string;
   worker?: string;

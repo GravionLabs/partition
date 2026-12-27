@@ -5,15 +5,19 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 // Stored is what the store holds of the settings of partition.yaml that moved
-// there (ADR 0010): the labels of the instance and the repositories. A nil
-// label is the default.
+// there (ADR 0010, ADR 0018): the labels of the instance, the repositories and
+// the limits of the policies of flows. A nil label is the default.
 type Stored struct {
 	AcceptLabel *string
 	SkipLabels  []string
 	Repos       []Repo
+	// Limits are by policy.
+	Limits map[string]protocol.FlowLimits
 }
 
 // RepoFile is one entry of the section repositories of partition.yaml: what
@@ -78,11 +82,12 @@ func (f *File) ProtectedPaths(repo string) []string {
 	return nil
 }
 
-// WithStored is the file with the labels and repositories of the store, checked
-// as those of a file are. The file itself is not changed.
+// WithStored is the file with the labels, repositories and limits of the store,
+// the first two checked as those of a file are. The file itself is not changed.
 func (f *File) WithStored(stored Stored) (*File, error) {
 	next := *f
 	next.stored = true
+	next.limits = maps.Clone(stored.Limits)
 	next.accept, next.skip = clonePointer(stored.AcceptLabel), slices.Clone(stored.SkipLabels)
 	next.Repos = make([]Repo, len(stored.Repos))
 	for i, r := range stored.Repos {
@@ -95,7 +100,7 @@ func (f *File) WithStored(stored Stored) (*File, error) {
 }
 
 // UnknownNames says, per name of routes and repositories that no repository of
-// f has, that the file names it. It is a warning, not an error: a change in the
+// f has, that the file names it, and which limits of the store have no effect. It is a warning, not an error: a change in the
 // store must not keep the dispatcher from starting.
 func (f *File) UnknownNames() []string {
 	var warnings []string
@@ -112,5 +117,5 @@ func (f *File) UnknownNames() []string {
 	for _, name := range slices.Sorted(maps.Keys(f.PerRepo)) {
 		unknown("repositories", name)
 	}
-	return warnings
+	return append(warnings, f.idleLimits()...)
 }

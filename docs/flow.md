@@ -265,7 +265,7 @@ From v9 on an implement session is asked to check its work before it ends, so it
 
 ### Reproduction of a bug
 
-A session that fixes a bug may write a test that passes with and without the fix. From v10 on a policy can ask for the proof with `reproduction: required` ([configuration.md](configuration.md#example)); without the key v10 decides like v9, with the same prompts.
+A session that fixes a bug may write a test that passes with and without the fix. From v10 on a policy can ask for the proof with `reproduction` set to `required` ([limits of a flow](configuration.md#limits-of-a-flow)); without the key v10 decides like v9, with the same prompts.
 
 - **The implement session** is asked to write the test first, see it fail, then fix, and to name in its result either the test, the command that runs it and the failing line of its output without the fix, or why the bug cannot be shown by a test ([protocol.md](protocol.md#reproduction)). v10 adds [`reproduction.md`](../internal/flow/prompts/reproduction.md) to the implement prompt, also to one of the policy's own.
 - **A result without either** starts one more implement session on the same branch, told what is missing and which pull request is open. A second such result in a row hands the item over with both reasons. Both sessions count against `budget`; with the budget used the item is handed over at once. A lost, cancelled or failed session in between runs again as ever, also after a repair, and does not start the count anew. An item given back or accepted again does.
@@ -276,7 +276,7 @@ A session that fixes a bug may write a test that passes with and without the fix
 
 ### The review after a fix
 
-A review after a fix goes through the whole pull request again and is not told what the one before it found. From v11 on a policy can narrow it with `repeat_review: changes` ([configuration.md](configuration.md#example)); without the key v11 decides like v10, with the same prompts.
+A review after a fix goes through the whole pull request again and is not told what the one before it found. From v11 on a policy can narrow it with `repeat_review` set to `changes` ([limits of a flow](configuration.md#limits-of-a-flow)); without the key v11 decides like v10, with the same prompts.
 
 - **What the review is told.** The commit the latest review with the verdict `changes` looked at, and its findings, quoted as data of a session. v11 adds [`repeat-review.md`](../internal/flow/prompts/repeat-review.md) to the end of the review prompt, also to one of the policy's own.
 - **What it looks at.** Whether each finding is fixed, what the branch changed since that commit and does not come from the base, and the code these changes reach. A fault it sees anywhere else is still a finding, except one of the kind `design` on what did not change since that commit ([Design of a change](#design-of-a-change)).
@@ -322,7 +322,7 @@ The merge of the solution of a [conflicting release pull request](#a-conflicting
 
 ### Pictures of a change
 
-Tests of behavior do not show how a page looks. From v12 on a policy can name the paths whose change needs pictures, with `pictures` ([configuration.md](configuration.md#keys)); without the key no merge asks for pictures. [`deploy/partition.example.yaml`](../deploy/partition.example.yaml) switches it on with `pictures: [web/]`. The [protected paths](#protected-paths) are the other rule of v12.
+Tests of behavior do not show how a page looks. From v12 on a policy can name the paths whose change needs pictures, with `pictures` ([limits of a flow](configuration.md#limits-of-a-flow)); without the key no merge asks for pictures. `partition settings flow standard --pictures web/ --by <user>` switches it on. The [protected paths](#protected-paths) are the other rule of v12.
 
 - **The paths** are folders and files of the repository; `web/` stands for every file below it. Patterns are not read. A pull request changes a path when it changes, adds or removes a file of it, or renames one into or out of it.
 - **The picture** is a link in the description of the pull request to a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` file on the branch `partition/pictures` of the same repository, at `github.com/<repo>/blob/` or `/raw/`, or at `raw.githubusercontent.com/<repo>/`. The link names the branch, not a commit of it. A link in an HTML comment does not count. Whether the file is there, and what it shows, is not read: the rule makes sure that somebody looked, and a person can see.
@@ -1149,7 +1149,7 @@ An approved head can wait in the step `merge` for its checks for a long time, an
 
 ## Configuration
 
-`partition.yaml` names per repository which flow runs with which policy ([configuration.md](configuration.md)). A policy may override, per role, the tier and the harness of the sessions (`roles`): the role's tier replaces `tier`, for `review` and `repair` `strong_tier`; from `strong_from` on a counted session still runs on `strong_tier`. An item is decided with the policy stored with it at its `item.accepted` event, on the flow of that policy.
+`partition.yaml` names per repository which flow runs with which policy ([configuration.md](configuration.md)). A policy may override, per role, the harness of the sessions (`roles`) and, as a [limit in the store](configuration.md#limits-of-a-flow), their tier: the role's tier replaces `tier`, for `review` and `repair` `strong_tier`; from `strong_from` on a counted session still runs on `strong_tier`. The policy also holds the limits of the store as they are at the acceptance. An item is decided with the policy stored with it at its `item.accepted` event, on the flow of that policy.
 
 Without a `github` section, every tracker write and every merge is recorded as failed.
 
