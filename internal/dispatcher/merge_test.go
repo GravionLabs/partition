@@ -34,6 +34,15 @@ type stubHost struct {
 	gone     []string
 	filesCut string
 	filesErr error
+	// required and requiredErr answer RequiredChecks, requiredAsked counts its calls.
+	required      string
+	requiredErr   error
+	requiredAsked int
+}
+
+func (h *stubHost) RequiredChecks(context.Context, string, int, string) (string, error) {
+	h.requiredAsked++
+	return h.required, h.requiredErr
 }
 
 func (h *stubHost) PullFiles(context.Context, string, int, events.PullState) ([]string, []string, string, error) {

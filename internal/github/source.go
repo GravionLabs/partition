@@ -576,7 +576,9 @@ var passing = map[string]bool{"success": true, "neutral": true, "skipped": true}
 
 // observeChecks appends checks.completed once every check suite of the head
 // with check runs has completed. A suite without runs never completes: GitHub
-// creates one for every app that may write checks.
+// creates one for every app that may write checks. For the pull request of an
+// item in a repository whose merges wait only for the required checks, success
+// is appended once those have passed, see requiredPassed, and not before.
 func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number int, head string) error {
 	defer s.lock(repo, number)()
 	type suite struct {
@@ -597,25 +599,34 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 	if err != nil {
 		return err
 	}
-	ran, conclusion := false, events.ConclusionSuccess
+	ran, running, conclusion := false, false, events.ConclusionSuccess
 	for _, su := range suites {
-		if su.Runs == 0 {
-			continue
-		}
-		if su.Status != "completed" {
-			return nil
-		}
-		ran = true
-		if !passing[su.Conclusion] {
-			conclusion = events.ConclusionFailure
+		switch {
+		case su.Runs == 0:
+		case su.Status != "completed":
+			running = true
+		default:
+			ran = true
+			if !passing[su.Conclusion] {
+				conclusion = events.ConclusionFailure
+			}
 		}
 	}
-	if !ran {
+	_, set := s.pin(ctx)
+	requiredOnly := set.RequiredChecksOnly(repo) && conclusion == events.ConclusionSuccess
+	if !ran || (running && !requiredOnly) {
 		return nil
 	}
 	heads, err := s.heads(ctx, repo)
 	if err != nil {
 		return err
+	}
+	if requiredOnly && heads[number].Item != nil {
+		if passed, err := s.requiredPassed(ctx, repo, number, head, running); err != nil || !passed {
+			return err
+		}
+	} else if running {
+		return nil
 	}
 	checks := events.Checks{Pull: number, Head: head, Conclusion: conclusion}
 	// The names only say more about a failure: a failed read does not hold the
@@ -639,10 +650,24 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 	if limit != nil {
 		return limit
 	}
-	if conclusion != events.ConclusionSuccess {
+	// A check that failed and runs again has not passed yet.
+	if conclusion != events.ConclusionSuccess || running {
 		return nil
 	}
 	return s.observeFlaky(ctx, via, repo, number, head, item)
+}
+
+// requiredPassed reports whether the required checks of the head have passed and
+// no other one has failed, as the merge judges them: a success the merge does
+// not see yet would not be told again. Nothing is read when the log has the
+// success already; while a check still runs there is nothing to say then.
+func (s *Source) requiredPassed(ctx context.Context, repo string, number int, head string, running bool) (bool, error) {
+	logged, err := s.log.EventByKey(ctx, events.SourceGitHub, events.ChecksKey(repo, number, head, events.ConclusionSuccess))
+	if err != nil || logged != nil {
+		return logged != nil && !running, err
+	}
+	conclusion, err := s.client.RequiredChecks(ctx, repo, number, head)
+	return conclusion == events.ConclusionSuccess, err
 }
 
 // observeFlaky appends check.flaky for each check the log says failed on the

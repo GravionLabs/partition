@@ -87,9 +87,11 @@ type Side struct {
 	SaysLittle bool `json:"says_little"`
 	Figures
 	// HandoverReasons is nil when the period is not known.
-	HandoverReasons     []ReasonCount `json:"handover_reasons"`
-	CostSessions        *Coverage     `json:"cost_coverage"`
-	CostPerItemSessions *Coverage     `json:"cost_per_merged_item_coverage"`
+	HandoverReasons []ReasonCount `json:"handover_reasons"`
+	// Bases are the red bases of the period, nil when the period is not known.
+	Bases               []Base    `json:"bases"`
+	CostSessions        *Coverage `json:"cost_coverage"`
+	CostPerItemSessions *Coverage `json:"cost_per_merged_item_coverage"`
 	// Findings are those by kind, nil when the period is not known. A kind that
 	// is not in it was not found in the period.
 	Findings []KindFindings `json:"findings"`
@@ -201,6 +203,7 @@ func side(r Report) Side {
 	merged := t.Merged + t.MergedByHand
 	out.SaysLittle = merged < fewMerged
 	out.Findings, out.found = r.Findings.Kinds, r.Findings.found
+	out.Bases = r.Bases
 
 	sessions, rounds := 0, 0
 	var cost Cost
@@ -368,10 +371,43 @@ func (c Comparison) Markdown(w io.Writer) error {
 			fmt.Fprintf(&b, "| %s | %s | %s |\n", cell(reason), of(x, before[reason]), of(y, after[reason]))
 		}
 	}
+	c.basesMarkdown(&b)
 	c.groupsMarkdown(&b)
 	c.findingsMarkdown(&b)
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// basesMarkdown writes how often and how long the base of each repository was
+// red in both periods: of those that were in either one and, in a comparison of
+// one repository, always of that one, so that a base that was never red says so.
+func (c Comparison) basesMarkdown(b *strings.Builder) {
+	repos := map[string]bool{}
+	if c.Repo != "" {
+		repos[c.Repo] = true
+	}
+	for _, base := range slices.Concat(c.Before.Bases, c.After.Bases) {
+		repos[base.Repo] = true
+	}
+	if len(repos) == 0 {
+		return
+	}
+	of := func(s Side, repo string) (string, string) {
+		if s.Bases == nil {
+			return unknown, unknown
+		}
+		var base Base
+		if i := slices.IndexFunc(s.Bases, func(k Base) bool { return k.Repo == repo }); i >= 0 {
+			base = s.Bases[i]
+		}
+		return fmt.Sprint(base.Times), length(base.Red)
+	}
+	b.WriteString("\n| Red base | Times before | Times after | Red for before | Red for after |\n| :-- | --: | --: | --: | --: |\n")
+	for _, repo := range slices.Sorted(maps.Keys(repos)) {
+		timesBefore, redBefore := of(c.Before, repo)
+		timesAfter, redAfter := of(c.After, repo)
+		fmt.Fprintf(b, "| %s | %s | %s | %s | %s |\n", repo, timesBefore, timesAfter, redBefore, redAfter)
+	}
 }
 
 // known formats a figure, or says that it is not known.

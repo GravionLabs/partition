@@ -299,7 +299,7 @@ partition settings repo set acme/shop --old-labels-ended --by alice
 
 An open issue that still has only the old accept label is then withdrawn, so rename the labels first. [`partition labels rename`](updating.md#the-old-names-of-the-labels) renames them, and with `--end` ends the changeover after it has looked for such issues.
 
-In the file, `repositories` is a section per repository for what stays there: the [protected paths](#protected-paths) and who marks the issues of faults as ready. Without an entry the [faults](flow.md#faults-and-the-loop) of a release are only proposed:
+In the file, `repositories` is a section per repository for what stays there: the [protected paths](#protected-paths), whether a merge waits [only for the required checks](#merges-that-wait-only-for-the-required-checks) and who marks the issues of faults as ready. Without an entry the [faults](flow.md#faults-and-the-loop) of a release are only proposed:
 
 ```yaml
 repositories:
@@ -345,6 +345,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `repositories` | map | none | what stays in the file of a repository the store holds, by `owner/repo` |
 | `repositories.<owner/repo>` | section | none | one repository |
 | `repositories.<owner/repo>.protected_paths` | list of strings | none | the folders and files of the repository, such as `secret/` or `Makefile`, that the dispatcher merges a change of only when the accepted text names them ([protected paths](#protected-paths)); no patterns; refused when empty |
+| `repositories.<owner/repo>.required_checks_only` | boolean | none | whether the merge of the pull request of an item waits only for the checks the rulesets of its base require, see [below](#merges-that-wait-only-for-the-required-checks); left out, it waits for every check |
 | `repositories.<owner/repo>.release` | section | none | what stays in the file of its [releases](#releases) |
 | `repositories.<owner/repo>.release.faults` | string | `propose` | who marks the issues of faults as ready; only `propose` |
 | `flows` | map | required | the policies, by name |
@@ -560,6 +561,23 @@ repositories:
 - The setting protects more, never less. Without it a repository has the rule it had before: none, and for the repository of partition the list of the binary, to which the setting adds.
 - It holds for items on `default` v12 or later, also for those already in work, and the proposals of partition that name such a path say so.
 - It is read from the file only, never from the head or the base of a pull request. A change applies at the next start or [exchange](updating.md#exchange-the-running-dispatcher) of the dispatcher.
+
+## Merges that wait only for the required checks
+
+By default the dispatcher merges once every check of the approved head has ended and passed, also one that no ruleset requires. With `required_checks_only` it waits only for those that the rulesets of the base require:
+
+```yaml
+repositories:
+  acme/shop:
+    required_checks_only: true
+```
+
+- It pays off in a repository whose slowest checks are not required, such as builds for further platforms. **What only such a check shows is then found after the merge and turns the base red**, so these checks have to run on the base too. The [comparison of two periods](report.md#compare-two-periods) shows how often and how long the base was red before and after.
+- A required check that has not reported yet counts as running.
+- A check that is not required and has already failed still holds the merge, as before.
+- When the rulesets cannot be read, or require no check, every check counts. Only active rulesets are read, not the older branch protection ([github-app.md](github-app.md#the-required-checks)).
+- It holds for the pull requests of items, with every flow and also for those already in work. A [task](flow.md#tasks) and a [release](flow.md#releases) wait for every check.
+- It decides what is merged without a person, so it is read from the file only ([ADR 0010](adr/0010-which-settings-live-in-the-file-and-which-in-the-store.md)). A change applies at the next start or [exchange](updating.md#exchange-the-running-dispatcher) of the dispatcher.
 
 ## Releases
 

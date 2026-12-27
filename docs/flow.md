@@ -137,7 +137,7 @@ stateDiagram-v2
 | `review` | verdict `approve` of the head, its checks completed | `merge`, with the action `merge` of the approved head, the gates `checks-green`, `approved-commit` and the method of the policy |
 | `review` | verdict `approve` of an older commit | `review` of the head |
 | `review` | verdict `approve` without evidence, or with a criterion that is not met (v6) | `review` of the head once more; the second one in a row gives `handover` with both reasons, see [Evidence of a review](#evidence-of-a-review) |
-| `merge` | `checks.completed` of the head | the action `merge`: the read before it merges green checks and judges red ones |
+| `merge` | `checks.completed` of the head | the action `merge`: the read before it merges green checks and judges red ones. In a repository with [`required_checks_only`](configuration.md#merges-that-wait-only-for-the-required-checks) only the required ones have to be there and green |
 | `merge` | `item.base_moved` while the approved head waits for its checks (v16) | the action `read_pull` of that head; the deadline of the checks stays, see [When the base moves](#when-the-base-moves) |
 | `merge` | `item.pull_read` with a conflict of the approved head (v16) | `fix`: the session that solves the conflict, as for a conflict the merge finds; it counts against the conflict budget |
 | `merge` | `item.pull_read` without a conflict or without an answer (v16) | `merge`: the item waits for its checks as before |

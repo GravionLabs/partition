@@ -155,6 +155,9 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 				return behind != nil
 			}
 			m.listed = r.repositories().ProtectedPaths(ref.Repo)
+			// The merge of a task, the solution of a conflict of a release, waits
+			// for every check.
+			m.requiredOnly = ref.Kind == store.KindIssue && r.repositories().RequiredChecksOnly(ref.Repo)
 			typ, outcome := r.merge(ctx, ref, m.mergeRequest)
 			if behind != nil && typ == "" {
 				r.log.Info("merge waits", "item", ref.String(), "pull", m.Pull, "behind", behind.Item.String())

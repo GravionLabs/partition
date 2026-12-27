@@ -19,6 +19,8 @@ type ReactorRepositories interface {
 	StartsByMilestone(repo string) bool
 	CloseIssues(repo string) bool
 	DeleteBranches(repo string) bool
+	// RequiredChecksOnly is that of *config.File.
+	RequiredChecksOnly(repo string) bool
 	FlakyIssues(repo string) bool
 	// ProtectedPaths is that of *config.File.
 	ProtectedPaths(repo string) []string
@@ -103,6 +105,9 @@ func (f fixedReactor) StartsByMilestone(repo string) bool {
 func (f fixedReactor) CloseIssues(repo string) bool { return f.r.closeIssues(repo) }
 func (f fixedReactor) DeleteBranches(repo string) bool {
 	return f.r.deleteBranches != nil && f.r.deleteBranches(repo)
+}
+func (f fixedReactor) RequiredChecksOnly(repo string) bool {
+	return f.r.requiredChecksOnly != nil && f.r.requiredChecksOnly(repo)
 }
 func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
