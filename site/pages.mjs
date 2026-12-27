@@ -6,7 +6,7 @@ import { posix } from 'node:path';
 
 const repository = 'https://github.com/GravionLabs/partition';
 
-/** The published pages and their descriptions, in the order of the sidebar. */
+/** The published pages and their descriptions. */
 export const pages = {
   architecture: 'How partition is designed: why, the parts, events and reactions, jobs, leases, the default flow and its seams.',
   glossary: 'The words of partition: what each term means, the names it has and the words to avoid.',
@@ -20,7 +20,8 @@ export const pages = {
   container: 'Build the image of the dispatcher, run it with Docker Compose and update it.',
   logs: 'Set up Seq as the log viewer and send it the log lines and events.',
   releases: 'Start, approve and withdraw a release of a repository, and try a candidate.',
-  'web-app': 'The web app of the dispatcher, the certificates for browsers and the sign-in with Keycloak.',
+  'web-setup': 'Set up the web app: the certificates for browsers, the sign-in with Keycloak and the web listener.',
+  'web-app': 'The web app of the dispatcher: its pages and what a person does there.',
   tasks: 'Start a task, a session that delivers no issue: observe, learn, refine, review and try out.',
   refinement: 'A guide to refinement and project reviews: what to switch on, what partition does, where it waits for you and how to release.',
   report: 'The figures of a period from the event log, by flow or model and compared with another period.',
@@ -42,8 +43,20 @@ export const pages = {
   'mcp-tools': 'The tools of partition mcp, whether each reads or writes and what it calls.',
 };
 
-/** The pages the sidebar groups as reference. */
-export const references = ['events', 'endpoints', 'mcp-tools'];
+/**
+ * The groups of the sidebar, by reader and moment. Every published page is in one of them, and so
+ * are the own pages of the site but the start page.
+ */
+export const groups = [
+  { label: 'Concepts', items: ['software-factory', 'overview', 'architecture', 'flow', 'security', 'glossary'] },
+  { label: 'Start', items: ['running', 'github-app', 'web-setup'] },
+  {
+    label: 'Operation',
+    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'report', 'updating', 'services', 'container', 'logs', 'worker'],
+  },
+  { label: 'Contributing', items: ['gate', 'protocol', 'read', 'store'] },
+  { label: 'Reference', items: ['commands', 'configuration', 'environment', 'ports', 'issues', 'events', 'endpoints', 'mcp-tools'] },
+];
 
 /** The pages whose file is not docs/<name>.md, from the root of the repository. */
 export const sources = { glossary: 'GLOSSARY.md' };
