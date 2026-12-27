@@ -124,6 +124,8 @@ With the setup of [the guide](worker-account.md), a [worker account](worker-acco
 - It can replace the binary of the worker and the files and units of the account, and what it puts there stays after the session.
 - The network is not limited: it reaches the internet, the LAN and what listens on the machine, such as the database, Keycloak and Seq, which only their passwords and keys protect. It sees the processes and command lines of other users, and shares `/tmp` with them.
 - A session can delete or change branches of its repository that the ruleset does not name.
+- The ruleset names branches only. With the right to write contents, a session can also create and delete tags and releases of its repository.
+- Where the session app may write workflow files, a session can push a workflow to a branch of its own, which runs with the secrets of the repository that no environment protects.
 - The account is one for all repositories of the worker: a session can read the clones of the others, also those the token of its job does not cover.
 - Sessions that you start by hand run as you. A kernel or Docker fault that gives root ends the separation.
 
