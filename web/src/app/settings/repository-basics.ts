@@ -1,15 +1,26 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { HxField, HxInput, HxInputNumber, HxSwitch } from '@gravionlabs/helix-ui';
+import { FormsModule } from '@angular/forms';
+import { alone, FieldError } from './field-error';
+import { HxChipsInput, HxField, HxInput, HxInputNumber, HxSwitch } from '@gravionlabs/helix-ui';
 import { numberOf, textOf } from './controls';
 import { inForce } from './labels';
 import type { Repository } from './repository';
 import { groupStyles, type RepositoryForm, RepositorySwitch } from './repository-fields';
-import { inForceHint, missing } from './repository-texts';
+import { inherited, missing } from './repository-texts';
 
 /** The fields of General, Intake and After the merge. */
 @Component({
   selector: 'app-repository-basics',
-  imports: [HxField, HxInput, HxInputNumber, HxSwitch, RepositorySwitch],
+  imports: [
+    FormsModule,
+    FieldError,
+    HxChipsInput,
+    HxField,
+    HxInput,
+    HxInputNumber,
+    HxSwitch,
+    RepositorySwitch,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: groupStyles,
   template: `
@@ -66,39 +77,42 @@ import { inForceHint, missing } from './repository-texts';
       @case ('intake') {
         <hx-field
           label="Accept label"
-          [hint]="acceptHint() + '. Empty is that of the instance'"
+          [hint]="acceptHint()"
+          [inherited]="acceptInherited()"
           [error]="form().errors()['accept_label']"
         >
           <input
             hx-input
             name="accept_label"
             autocomplete="off"
-            [value]="form().draft().acceptLabel"
-            (input)="form().edit({ acceptLabel: $any($event.target).value })"
+            [ngModel]="form().draft().acceptLabel"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['accept_label']"
+            (ngModelChange)="form().edit({ acceptLabel: $event })"
           />
         </hx-field>
-        <app-repository-switch [form]="form()" name="instanceSkip" />
-        @if (!form().draft().instanceSkip) {
+        <app-repository-switch [form]="form()" name="noSkip" />
+        @if (!form().draft().noSkip) {
           <hx-field
             label="Skip labels"
-            [hint]="skipHint() + '. Separated by commas; empty skips nothing'"
+            hint="An issue with one of them is not accepted"
+            [inherited]="skipInherited()"
             [error]="form().errors()['skip_labels']"
           >
-            <input
-              hx-input
-              name="skip_labels"
-              autocomplete="off"
-              [value]="form().draft().skipLabels"
-              (input)="form().edit({ skipLabels: $any($event.target).value })"
+            <hx-chips-input
+              fluid
+              inputId="skip_labels"
+              [ngModel]="form().draft().skipLabels"
+              [ngModelOptions]="alone"
+              [appFieldError]="form().errors()['skip_labels']"
+              (ngModelChange)="form().edit({ skipLabels: $event })"
             />
           </hx-field>
         }
         <hx-field
           label="Items in work"
-          [hint]="
-            limitHint() +
-            '. 0 to 100; with this many in work no new one is started, 0 starts none; empty is no limit'
-          "
+          hint="0 to 100; with this many in work no new one is started, 0 starts none"
+          [inherited]="noLimit"
           [error]="form().errors()['open_items_limit']"
         >
           <hx-input-number
@@ -106,8 +120,10 @@ import { inForceHint, missing } from './repository-texts';
             [min]="0"
             [max]="100"
             [maxFractionDigits]="0"
-            [value]="number(form().draft().openItemsLimit)"
-            (valueChange)="form().edit({ openItemsLimit: text($event) })"
+            [ngModel]="number(form().draft().openItemsLimit)"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['open_items_limit']"
+            (ngModelChange)="form().edit({ openItemsLimit: text($event) })"
           />
         </hx-field>
       }
@@ -133,27 +149,29 @@ export class RepositoryBasics {
 
   protected readonly number = numberOf;
   protected readonly text = textOf;
-  /** That of the instance is named to an admin only. */
+  protected readonly alone = alone;
+  protected readonly noLimit = inherited('no limit');
+  /** An own label that also counts under an older name is said so. */
   protected readonly acceptHint = computed(() => {
-    const { accept_label, old_labels_ended } = this.value();
-    if (accept_label !== null) {
-      return `In force: ${inForce(accept_label, old_labels_ended)}, of this repository`;
-    }
-    const accept = this.instanceAccept();
-    return accept === null
-      ? 'In force: the accept label, from the instance'
-      : `In force: ${inForce(accept, old_labels_ended)}, from the instance`;
+    const { accept_label: own, old_labels_ended } = this.value();
+    const named = own === null ? '' : inForce(own, old_labels_ended);
+    return named === own || own === null ? undefined : `Counts as ${named}`;
   });
-  protected readonly skipHint = computed(() => {
-    const { skip_labels: own, old_labels_ended } = this.value();
-    const labels = own ?? this.instanceSkip();
+  /** That of the instance is named to an admin only. */
+  protected readonly acceptInherited = computed(() => {
+    const accept = this.instanceAccept();
+    return inherited(
+      accept === null ? 'the accept label' : inForce(accept, this.value().old_labels_ended),
+      'instance',
+    );
+  });
+  protected readonly skipInherited = computed(() => {
+    const ended = this.value().old_labels_ended;
+    const labels = this.instanceSkip();
     const named =
       labels === null
         ? 'the skip labels'
-        : labels.map((l) => inForce(l, old_labels_ended)).join(', ') || 'no skip label';
-    return `In force: ${named}, ${own === null ? 'from the instance' : 'of this repository'}`;
+        : labels.map((l) => inForce(l, ended)).join(', ') || 'no skip label';
+    return inherited(named, 'instance');
   });
-  protected readonly limitHint = computed(() =>
-    inForceHint(this.value().open_items_limit, 'no limit'),
-  );
 }
