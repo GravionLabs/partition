@@ -70,6 +70,16 @@ In JSON the report has `rates`, which [`GET /v1/report`](read.md#report-of-a-per
 | Median time to merge | from the first request of the merge to the merge |
 | CI runs per item | one per head of the pull requests of the item, one for the push of the merge, and of a train its share of each run of checks of the trains it was on: a run of three pull requests counts a third for each, checks that were repeated count twice |
 
+With a [merge train](flow.md#merge-train) the report also has a table of the trains of the period, in JSON `trains`, so that a person sees whether a train is worth its waiting time. It counts the events of the period, of every repository or of that of `--repo`; without one there is no table and no `trains`.
+
+| Figure | `trains` in JSON | What it is |
+| :-- | :-- | :-- |
+| Trains | `trains` | the builds of a train, also those built anew after a train was dropped and the halves of a split |
+| Repeats | `repeats` | the builds whose checks ran a second time, whether they then passed or failed |
+| Splits | `splits` | the builds of several pull requests whose checks failed twice |
+| Pull requests at fault | `pulls_at_fault` | the pull requests whose checks failed twice with them alone |
+| Median wait for a train | `median_wait_seconds` | from getting on to the build of the train that leaves; `null` when no train left |
+
 ### Targets
 
 A person can set a target for four figures, with [`partition settings targets`](configuration.md#targets). They are those that say whether the deliveries are good enough; throughput and cost are context without a target.

@@ -156,6 +156,31 @@ func TestTheBuildBranchIsDeletedOnEveryWayOut(t *testing.T) {
 	}
 }
 
+func TestTheChecksOfATrainNameARunAFailedOneFirst(t *testing.T) {
+	run := func(id, status, conclusion string) string {
+		return `{"id":` + id + `,"name":"ci` + id + `","status":"` + status + `","conclusion":"` + conclusion +
+			`","run_attempt":1,"html_url":"https://github.com/o/r/actions/runs/` + id + `"}`
+	}
+	for name, c := range map[string]struct{ runs, want string }{
+		"running":    {run("1", "in_progress", ""), "1"},
+		"a red one":  {run("1", "completed", "success") + "," + run("2", "completed", "failure") + "," + run("3", "completed", "failure"), "2"},
+		"all green":  {run("4", "completed", "success") + "," + run("5", "completed", "success"), "4"},
+		"no run yet": {"", ""},
+	} {
+		client, _ := trainServer(t, map[string]func(http.ResponseWriter){
+			"GET /repos/o/r/actions/runs": reply(http.StatusOK, `{"total_count":0,"workflow_runs":[`+c.runs+`]}`),
+		})
+		got, err := client.TrainChecks(context.Background(), "o/r", "partition/train/main/1", "abc", 1)
+		want := ""
+		if c.want != "" {
+			want = "https://github.com/o/r/actions/runs/" + c.want
+		}
+		if err != nil || got.URL != want {
+			t.Errorf("%s: %q, %v, want %q", name, got.URL, err, want)
+		}
+	}
+}
+
 func TestTheChecksOfATrainAreTheRunsOfItsPush(t *testing.T) {
 	run := func(status, conclusion, attempt string) string {
 		return `{"total_count":1,"workflow_runs":[{"id":9,"name":"ci","status":"` + status + `","conclusion":"` + conclusion + `","run_attempt":` + attempt + `}]}`

@@ -26,6 +26,9 @@ type Train struct {
 	Flaky bool `json:"flaky,omitempty"`
 	// Mismatch says that the tree of the base is not the tree that was tested.
 	Mismatch bool `json:"mismatch,omitempty"`
+	// Waited is, of a train.created that starts a departure, how many seconds
+	// each pull request in Pulls waited for it, in their order.
+	Waited []int64 `json:"waited,omitempty"`
 }
 
 // TrainChecks is how the checks of a build of a train stand.
@@ -35,4 +38,7 @@ type TrainChecks struct {
 	Green bool
 	// Failed names the runs that failed.
 	Failed []string
+	// URL is that of the run of CI, of a failed one if there is one; empty
+	// before a run is there.
+	URL string
 }

@@ -130,7 +130,7 @@ Source `dispatcher`, of no item; written while a [merge train](flow.md#merge-tra
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `train.created` | `dispatcher` | `<repo>#0/<base>/<train>/train.created` | `repo`, `base`, `train`, `pulls`, `commit` | the reactor, after a build | nothing, it is only shown |
+| `train.created` | `dispatcher` | `<repo>#0/<base>/<train>/train.created` | `repo`, `base`, `train`, `pulls`, `commit`; when the build starts a departure also `waited`, the seconds each of the `pulls` waited for it | the reactor, after a build | report |
 | `train.passed` | `dispatcher` | `<repo>#0/<base>/<train>/train.passed` | as `train.created`, with `flaky` and the `checks` that failed first when the checks passed only when repeated | the reactor | report |
 | `train.failed` | `dispatcher` | `<repo>#0/<base>/<train>/train.failed` | `repo`, `base`, `train`, `pulls` and `checks` of checks that failed twice; `commit` and `mismatch` when the base does not have the tested tree | the reactor | report |
 | `train.merged` | `dispatcher` | `<repo>#0/<base>/<train>/train.merged` | `repo`, `base`, `train`, `commit` | the reactor, when all of a build is merged and the base has the tested tree | nothing, it is only shown |
