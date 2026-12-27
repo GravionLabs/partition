@@ -49,6 +49,7 @@ export const handoverSentences: Record<string, string> = {
   nothing_fixed: 'Two fix sessions in a row changed nothing.',
   repair_escalated: 'A repair session says that a person has to decide.',
   checks_timeout: 'The checks did not finish in time.',
+  checks_not_started: 'GitHub did not start the checks.',
   base_red: 'The checks of the pull request and of its base are red.',
   pull_closed: 'The pull request was closed without a merge.',
   withdrawn: 'The issue was taken back.',

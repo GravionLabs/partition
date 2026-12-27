@@ -1,0 +1,1 @@
+{"id":102,"run_id":7,"name":"lint","status":"completed","conclusion":"failure","labels":["ubuntu-latest"],"runner_id":3,"runner_name":"GitHub Actions 3","steps":[{"name":"Set up job","status":"completed","conclusion":"success","number":1},{"name":"Lint","status":"completed","conclusion":"failure","number":2}]}
