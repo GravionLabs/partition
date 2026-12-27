@@ -431,7 +431,7 @@ An issue the dispatcher closed stays closed and gets no second comment of the di
 
 An issue that is reopened while the pull request that names it is merged into `release/next` and not into `main` is closed again by the next push. Take the line out of the body of that pull request; a line in a commit message stays until the branch is merged into `main`.
 
-Runs go one after the other and none is canceled (`queue: max`, at most 100 waiting). It can be started by hand, by default with `dry-run`, which only prints what it would close: `gh workflow run release-branch.yml --ref release/next`. GitHub offers that once the file is on `main`.
+Runs go one after the other and none is canceled (`queue: max`, at most 100 waiting). It can be started by hand, by default with `dry-run`, which only prints what it would close and which branches it would delete: `gh workflow run release-branch.yml --ref release/next`. GitHub offers that once the file is on `main`.
 
 ## The branch of a merged pull request
 
@@ -446,6 +446,12 @@ After the pull request of an item is merged, by the dispatcher or by a person, t
 - or no longer at the head that was merged.
 
 Else it deletes the ref (`DELETE /repos/{repo}/git/refs/heads/{branch}`) with the token of the merge, so no token gets a new right. GitHub deletes a ref without a condition on its commit, so the ref is read right before. A branch that is gone already counts as done. GitHub restores a deleted branch from the page of its pull request.
+
+### Branches of other pull requests
+
+The dispatcher deletes only the branches of its items. In partition's own repository the job `prune-branches` of [`release-branch.yml`](../.github/workflows/release-branch.yml) deletes the others on every push to `release/next`, with [`scripts/prune-branches.sh --remote`](../scripts/prune-branches.sh) and the `GITHUB_TOKEN` of the run. It deletes a branch when a pull request from it is merged and the branch is still at the merged commit. It keeps `main`, `release/next`, the head and the base of an open pull request, and every branch without a merged pull request.
+
+git never deletes a local branch by itself. `scripts/prune-branches.sh` does it in a clone by the same rule, and keeps a branch that a worktree has checked out. `--dry-run` only prints what would go. Each line of the output names the commit, so `git branch <name> <commit>` brings a branch back.
 
 ## The code host
 

@@ -8,8 +8,9 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// The workflow closes issues and does nothing else: no other step, right or secret comes in unseen.
-func TestAPushToReleaseNextOnlyClosesTheMergedIssues(t *testing.T) {
+// The workflow closes issues, deletes merged branches and does nothing else: no other step, right or secret comes
+// in unseen.
+func TestAPushToReleaseNextOnlyClosesIssuesAndDeletesBranches(t *testing.T) {
 	t.Parallel()
 	const name = ".github/workflows/release-branch.yml"
 	text := file(t, name)
@@ -26,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       dry-run:
-        description: Only print the issues that would be closed
+        description: Only print the issues that would be closed and the branches that would be deleted
         type: boolean
         default: true
 permissions: {}
@@ -47,6 +48,22 @@ jobs:
         with:
           token: ${{ github.token }}
           dry-run: ${{ inputs.dry-run == true }}
+  prune-branches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry-run == true && '--dry-run' || '' }}
+        run: |
+          gh auth setup-git
+          scripts/prune-branches.sh --remote ${DRY_RUN:+"$DRY_RUN"}
 `), &want); err != nil {
 		t.Fatal(err)
 	}
