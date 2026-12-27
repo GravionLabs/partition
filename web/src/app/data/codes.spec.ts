@@ -1,5 +1,6 @@
 // Holds the sentences of the app to the codes of the dispatcher: why a job waits, why a merge is
 // refused, why an item was handed over, why an issue is not accepted, why a repository cannot be read and why a write is refused. A new code of the Go side without a sentence fails here.
+import { limitsRefused } from "../settings/limits-page";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { handoverRefusals } from "../intake/handover";
@@ -272,6 +273,11 @@ const writes: Record<string, Write> = {
     sentences: workerRefusals,
   },
   // A read that is refused in words too.
+  "/v1/limits": {
+    from: ["readlimits.go:limitsHandler"],
+    app: "settings/limits-page.ts",
+    sentences: limitsRefused,
+  },
   "/v1/github/repositories": {
     from: ["reachable.go:repositoriesHandler"],
     app: "settings/repository-add-form.ts",

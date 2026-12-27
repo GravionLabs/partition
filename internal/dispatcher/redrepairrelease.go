@@ -122,6 +122,25 @@ func (r *Reactor) redRepair(ctx context.Context, repo string) error {
 	return r.writeRedRepair(ctx, repo, last, records)
 }
 
+// flakyChecks are the names of the checks known as flaky in the repository.
+func (r *Reactor) flakyChecks(ctx context.Context, repo string) (map[string]bool, error) {
+	flaky, err := r.store.RepoEventsSince(ctx, events.SourceGitHub, events.CheckFlaky, r.now().Add(-flakyWindow))
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]bool{}
+	for _, ev := range flaky {
+		var p events.FlakyCheck
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		if strings.EqualFold(p.Repo, repo) {
+			known[p.Check] = true
+		}
+	}
+	return known, nil
+}
+
 type redRepairRecord struct {
 	events.RedRepair
 	at        time.Time
@@ -258,19 +277,9 @@ func (r *Reactor) writeRedRepair(ctx context.Context, repo string, red store.Eve
 	if found.cause == "flaky" || found.cause == "runner" {
 		return nil
 	}
-	flaky, err := r.store.RepoEventsSince(ctx, events.SourceGitHub, events.CheckFlaky, r.now().Add(-flakyWindow))
+	known, err := r.flakyChecks(ctx, repo)
 	if err != nil {
 		return err
-	}
-	known := map[string]bool{}
-	for _, ev := range flaky {
-		var p events.FlakyCheck
-		if err := json.Unmarshal(ev.Payload, &p); err != nil {
-			return fmt.Errorf("event %d: %w", ev.Position, err)
-		}
-		if strings.EqualFold(p.Repo, repo) {
-			known[p.Check] = true
-		}
 	}
 	failed := slices.DeleteFunc(slices.Clone(base.Failed), func(c events.FailedCheck) bool { return known[c.Name] })
 	if len(failed) == 0 {

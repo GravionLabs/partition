@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { HxCheckbox } from '@gravionlabs/helix-ui';
-import { type RepositoryDraft, type Switch, switches } from './repository';
+import type { RepositoryDraft } from './repository';
+import { type Switch, switches } from './repository-switches';
 import { formStyles, type injectForm } from './setting-form';
 
 /** The form of one group of the page of a repository. */

@@ -449,6 +449,20 @@ func TestWhoStartsAReleaseOfARepository(t *testing.T) {
 	shows(`"release_start": "person"`, true)
 }
 
+func TestTheRevertOfARedBaseOfARepository(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"}, "switched off")
+	set := func(code int, want string, flags ...string) {
+		t.Helper()
+		ran(t, code, append([]string{"settings", "repo", "set", "o/r", "--by", "alice"}, flags...), want)
+	}
+	set(1, "has no effect without red_base_revert: true", "--red-base-revert-after", "90")
+	set(0, "", "--red-base-revert", "--red-base-revert-after", "90")
+	ran(t, 0, []string{"settings", "repo", "show", "o/r"}, `"red_base_revert_after":90`)
+	// Switching it off takes its time limit along.
+	set(0, "", "--red-base-revert=false")
+}
+
 func TestTheBreakdownIssuesOfARepository(t *testing.T) {
 	database(t)
 	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})

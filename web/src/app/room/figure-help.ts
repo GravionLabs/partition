@@ -76,7 +76,7 @@ export const figureHelp = {
     section: 'escaped-faults',
   },
   'Reverted merges': {
-    sentence: 'The items whose merge a person took back in the period.',
+    sentence: 'The items whose merge was taken back in the period.',
     section: 'reverted-merges',
   },
   'Cost per item': {

@@ -31,7 +31,7 @@ chmod 600 ~/.config/partition/database.env                        # then set the
 cp deploy/partition-dispatcher.service deploy/partition-worker@.service ~/.config/systemd/user/
 ```
 
-`command -v gh claude git` in your terminal shows which directories the `PATH` needs. No unit holds a secret. The services use your logins of `gh` and the harness; a login that only a desktop session can unlock does not work after a restart without one. Web app and log viewer are further flags of the dispatcher, in `PARTITION_DISPATCH_FLAGS`, such as `--web-listen 192.168.1.10:8446 --web-cert web.crt --web-key web.key`.
+`command -v gh claude git` in your terminal shows which directories the `PATH` needs. No unit holds a secret. The services use your logins of `gh` and the harness (a worker can run [under an account of its own](worker-account.md) instead); a login that only a desktop session can unlock does not work after a restart without one. Web app and log viewer are further flags of the dispatcher, in `PARTITION_DISPATCH_FLAGS`, such as `--web-listen 192.168.1.10:8446 --web-cert web.crt --web-key web.key`.
 
 `service.env` has these variables; [the example](../deploy/service.env.example) says more about each:
 

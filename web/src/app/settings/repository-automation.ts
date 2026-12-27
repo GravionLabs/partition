@@ -40,6 +40,26 @@ import { inherited } from './repository-texts';
       @if (form().draft().red_base_issues) {
         <app-repository-switch [form]="form()" name="red_base_repairs" />
       }
+      <app-repository-switch [form]="form()" name="red_base_revert" />
+      @if (form().draft().red_base_revert) {
+        <hx-field
+          label="Minutes before a merge is taken back"
+          hint="1 to 10080 after the base turned red"
+          [inherited]="defaults().revertAfter"
+          [error]="form().errors()['red_base_revert_after']"
+        >
+          <hx-input-number
+            name="red_base_revert_after"
+            [min]="1"
+            [max]="10080"
+            [maxFractionDigits]="0"
+            [ngModel]="number(form().draft().revertAfter)"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['red_base_revert_after']"
+            (ngModelChange)="form().edit({ revertAfter: text($event) })"
+          />
+        </hx-field>
+      }
       <app-repository-switch [form]="form()" name="dependency_issues" />
       <app-repository-switch [form]="form()" name="observe_patterns" />
       <app-repository-switch [form]="form()" name="proposals" />
@@ -179,6 +199,7 @@ export class RepositoryAutomation {
     return named && named !== own ? `Counts as ${named}` : undefined;
   });
   protected readonly defaults = computed(() => ({
+    revertAfter: inherited(60),
     planLabel: inherited(inForce('partition:plan', this.value().old_labels_ended)),
     breakdownLabel: inherited('partition:breakdown'),
     refineLabel: inherited('partition:refine'),
