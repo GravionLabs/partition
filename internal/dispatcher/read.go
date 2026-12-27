@@ -298,7 +298,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		worker := protocol.ReadWorker{
 			User: w.User, Name: w.Name, UserDisabled: w.UserDisabled, Version: w.Version, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
-			KeptWorktrees: w.KeptWorktrees, KeptBytes: w.KeptBytes,
+			KeptWorktrees: w.KeptWorktrees, KeptBytes: w.KeptBytes, Preconditions: w.Preconditions,
 		}
 		for _, k := range w.Kept {
 			kept := protocol.ReadKept{

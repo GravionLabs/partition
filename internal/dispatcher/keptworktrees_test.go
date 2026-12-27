@@ -59,3 +59,30 @@ func TestTheStateNamesTheJobAndLeaseOfAKeptWorktree(t *testing.T) {
 		t.Errorf("%+v, want %+v", got, want)
 	}
 }
+
+func TestTheStateCarriesThePreconditionsAWorkerRegistered(t *testing.T) {
+	e := newEnv(t, Options{})
+	token := e.token("owner", "box", repo)
+	read, err := e.store.CreateReadToken(e.ctx, "owner", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	register := func(fields string) protocol.ReadWorker {
+		t.Helper()
+		status, body := e.post(protocol.PathRegister, token,
+			`{"protocol_version":1,"name":"box","tags":[],"harnesses":[{"harness":"claude","accounts":["a"]}],"slots":1`+fields+`}`)
+		if status != http.StatusOK {
+			t.Fatalf("%d %s", status, body)
+		}
+		return e.state(read).Workers[0]
+	}
+	got := register(`,"preconditions":[{"check":"login_not_admin","result":"no","reason":"ann is an admin of o/r"}]`)
+	want := []protocol.Precondition{{Check: protocol.PreconditionLogin, Result: protocol.HoldsNo, Reason: "ann is an admin of o/r"}}
+	if !slices.Equal(got.Preconditions, want) {
+		t.Errorf("%+v, want %+v", got.Preconditions, want)
+	}
+	// What a registration leaves out is none.
+	if w := register(``); w.Preconditions != nil {
+		t.Errorf("no report: %+v", w.Preconditions)
+	}
+}

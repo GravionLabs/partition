@@ -11,6 +11,15 @@
     "timestamp": { "type": "string", "format": "date-time" },
     "commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
     "leaseStatus": { "enum": ["ok", "lease_lost"] },
+    "precondition": {
+      "type": "object",
+      "required": ["check", "result", "reason"],
+      "properties": {
+        "check": { "$ref": "#/$defs/name" },
+        "result": { "enum": ["yes", "no", "unknown"] },
+        "reason": { "type": "string", "maxLength": 300, "pattern": "^\\P{Cc}*$" }
+      }
+    },
     "sentSettings": {
       "type": "object",
       "required": ["revision"],
