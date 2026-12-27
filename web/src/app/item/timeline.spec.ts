@@ -407,6 +407,7 @@ const elsewhere = [
   ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
   ...['worker.added', 'worker.token_replaced'],
   ...['user.grant_revoked', 'user.disabled', 'user.enabled'],
+  ...['user.github_linked', 'user.github_unlinked'],
   // Of the instance.
   ...['instance.idle_started', 'instance.idle_ended', 'job.waiting'],
   ...['worker.removed', 'worker.slots_limited', 'worker.slots_unlimited', 'dispatch.paused'],
