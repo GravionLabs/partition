@@ -38,6 +38,21 @@ import { groupStyles, type RepositoryForm, RepositorySwitch } from './repository
         </hx-field>
       }
       <app-repository-switch [form]="form()" name="breakdown_issues" />
+      @if (form().draft().breakdown_issues) {
+        <hx-field
+          label="Breakdown label"
+          hint="Empty is partition:breakdown"
+          [error]="form().errors()['breakdown_label']"
+        >
+          <input
+            hx-input
+            name="breakdown_label"
+            autocomplete="off"
+            [value]="form().draft().breakdownLabel"
+            (input)="form().edit({ breakdownLabel: $any($event.target).value })"
+          />
+        </hx-field>
+      }
       <app-repository-switch [form]="form()" name="refine_issues" />
       @if (form().draft().refine_issues) {
         <hx-field
@@ -109,10 +124,15 @@ export class RepositoryAutomation {
   readonly value = input.required<Repository>();
 
   protected readonly labelsInForce = computed(() => {
-    const { plan_issues, plan_label, refine_issues, refine_label, old_labels_ended } = this.value();
+    const value = this.value();
+    const { plan_issues, plan_label, breakdown_issues, breakdown_label } = value;
+    const { refine_issues, refine_label, old_labels_ended } = value;
     const lines: string[] = [];
     if (plan_issues) {
       lines.push(`Plan label: ${inForce(plan_label ?? 'partition:plan', old_labels_ended)}.`);
+    }
+    if (breakdown_issues) {
+      lines.push(`Breakdown label: ${breakdown_label ?? 'partition:breakdown'}.`);
     }
     if (refine_issues) {
       lines.push(`Refine label: ${refine_label ?? 'partition:refine'}.`);

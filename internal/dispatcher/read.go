@@ -132,6 +132,7 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 		s.internal(w, r, err)
 		return
 	}
+	s.addRefusedBreakdowns(&out, reader, users)
 	out.Backup = readBackup(state.LastBackup, s.backupWarn, s.now())
 	// After the database: an issue accepted in between shows as an event after
 	// the position of the state.
@@ -180,15 +181,6 @@ func priorityOf(priorities []store.IssuePriority, repo string, number int) (prio
 		}
 	}
 	return "", ""
-}
-
-// addVersions names the version of the dispatcher and marks the workers with
-// another one. A worker of an unknown version is not marked.
-func addVersions(out *protocol.ReadState, version string) {
-	out.DispatcherVersion = version
-	for i, w := range out.Workers {
-		out.Workers[i].VersionDiffers = version != "" && w.Version != "" && w.Version != version
-	}
 }
 
 // readBackup is the last good backup as the state names it. It is too old when

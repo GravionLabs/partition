@@ -1,5 +1,6 @@
 // What the state says of a repository and of the store beside its items: a red
-// base, secret scanning alerts and the last backup.
+// base, secret scanning alerts, a repository that cannot be read, a breakdown
+// label that starts nothing and the last backup.
 
 package protocol
 
@@ -21,6 +22,26 @@ type ReadRedBase struct {
 type ReadSecretAlerts struct {
 	Repo string `json:"repo"`
 	Open int    `json:"open"`
+}
+
+// ReadUnreadableRepo is a repository whose last read by the reader of GitHub
+// failed.
+type ReadUnreadableRepo struct {
+	Repo string `json:"repo"`
+	Code string `json:"code"`
+	// Reason is the fixed sentence of the code.
+	Reason string `json:"reason"`
+	// Branch is the missing base branch, only of base_branch_missing.
+	Branch string `json:"branch,omitempty"`
+	// Since is the first failure in a row.
+	Since time.Time `json:"since"`
+}
+
+// ReadRefusedBreakdown is an issue whose breakdown label starts nothing.
+type ReadRefusedBreakdown struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Reason string `json:"reason"`
 }
 
 // ReadBackup is the last good backup of the store.

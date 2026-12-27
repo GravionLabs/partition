@@ -879,6 +879,7 @@ describe('the repositories on the page', () => {
   it.each([
     ['disturbances', 'red_base_issues', ['red_base_repairs']],
     ['planning', 'plan_issues', ['plan_label']],
+    ['planning', 'breakdown_issues', ['breakdown_label']],
     [
       'planning',
       'refine_issues',
@@ -1128,6 +1129,20 @@ describe('the repositories on the page', () => {
 
     expect(posts()[0]).toMatchObject({ value: { breakdown_issues: true } });
     expect(text(sheet())).toContain('Sub-issues from breakdowns');
+  });
+
+  it('shows and changes the breakdown label', async () => {
+    await openShop('planning');
+    expect(box('breakdown_label')).toBeNull();
+    box('breakdown_issues').click();
+    await settle();
+    await type(box('breakdown_label'), 'team:break');
+    await change();
+
+    expect(posts()[0]).toMatchObject({
+      value: { breakdown_issues: true, breakdown_label: 'team:break' },
+    });
+    expect(text(sheet())).toContain('Breakdown label: team:break');
   });
 
   it('switches the observation of patterns on', async () => {
@@ -1830,6 +1845,7 @@ describe('the values of a repository', () => {
       red_base_repairs: true,
       dependency_issues: true,
       breakdown_issues: false,
+      breakdown_label: null,
       code_scanning: null,
       secret_scanning: false,
       observe_patterns: false,

@@ -78,6 +78,9 @@ type Repo struct {
 	// BreakdownIssues makes the dispatcher write the issues of a done
 	// breakdown as sub-issues of its Feature, proposals that nothing releases.
 	BreakdownIssues bool `yaml:"breakdown_issues" json:"breakdown_issues,omitempty"`
+	// BreakdownLabel is the label that starts the breakdown of a Feature where
+	// BreakdownIssues is on; nil is DefaultBreakdownLabel.
+	BreakdownLabel *string `yaml:"breakdown_label" json:"breakdown_label,omitempty"`
 	// ObservePatterns makes the dispatcher notice a pattern of conflicts, red
 	// bases and idle times, start one observe task about it and write one
 	// proposal from its report.
@@ -113,6 +116,9 @@ const ProposalLabel = "partition:proposal"
 
 // DefaultPlanLabel is the plan label when a repository names none.
 const DefaultPlanLabel = "partition:plan"
+
+// DefaultBreakdownLabel is the breakdown label when a repository names none.
+const DefaultBreakdownLabel = "partition:breakdown"
 
 // checkRepos checks repos and returns the lower-case names it lists.
 func (f *File) checkRepos() (map[string]bool, error) {
@@ -346,6 +352,24 @@ func (f *File) ProposalRepositories() []string {
 		}
 	}
 	return names
+}
+
+func (r Repo) breakdownLabel() string {
+	if r.BreakdownLabel != nil {
+		return *r.BreakdownLabel
+	}
+	return DefaultBreakdownLabel
+}
+
+// BreakdownLabel is the label that starts the breakdown of a Feature of a
+// repository; empty when it has breakdown_issues off, is switched off or is not
+// listed.
+func (f *File) BreakdownLabel(repo string) string {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 || !f.Repos[i].BreakdownIssues || f.Repos[i].Off {
+		return ""
+	}
+	return f.Repos[i].breakdownLabel()
 }
 
 func (r Repo) planLabel() string {

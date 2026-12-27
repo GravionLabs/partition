@@ -164,6 +164,7 @@ func newSource(gh *githubSettings, s *store.Store, repos *dispatcher.StoredRepos
 type intakeReaders struct {
 	blocked      func() ([]store.BlockedIssue, []string)
 	blockedOf    func([]string) ([]store.BlockedIssue, []string)
+	notFeatures  func() []github.NotFeature
 	held         func([]string) ([]store.HeldIssue, []string)
 	unreadableOf func([]string) []store.UnreadableRepo
 	// seenProposal is nil when the reactor knows the proposals.
@@ -177,6 +178,7 @@ func newIntakeReaders(ctx context.Context, gh *githubSettings, source *github.So
 	r := intakeReaders{openIssues: openIssues(gh)}
 	if source != nil {
 		r.blockedOf, r.held, r.unreadableOf = source.BlockedOf, source.HeldOf, source.UnreadableOf
+		r.notFeatures = source.NotFeatures
 	}
 	if !s.demoed {
 		return r, nil
@@ -208,6 +210,7 @@ func newDispatchReactor(gh *githubSettings, source *github.Source, s *dispatchSt
 		opts.Dependencies, opts.CodeScanning, opts.SecretScanning = gh.client, gh.client, gh.client
 		opts.Releases, opts.Sync, opts.Onboard = gh.client, gh.client, gh.client
 		opts.Marks, opts.Refine, opts.Refinements = gh.client, gh.client, gh.client
+		opts.Breakdowns = gh.client
 		opts.RedRepairs = gh.client
 		opts.Rhythms, opts.Writes = gh.client, gh.client
 	}

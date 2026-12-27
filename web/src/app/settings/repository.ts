@@ -35,6 +35,7 @@ export interface Repository {
   secret_scanning?: boolean;
   proposals: boolean;
   breakdown_issues?: boolean;
+  breakdown_label?: string | null;
   observe_patterns?: boolean;
   /** The most open proposals of project reviews; absent or null is the default. */
   review_proposals_limit?: number | null;
@@ -157,6 +158,7 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   instanceSkip: boolean;
   skipLabels: string;
   planLabel: string;
+  breakdownLabel: string;
   refineLabel: string;
   refineLimit: string;
   /** Separated by commas. */
@@ -215,6 +217,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   observe_patterns: r.observe_patterns ?? false,
   plan_issues: r.plan_issues,
   planLabel: r.plan_label ?? '',
+  breakdownLabel: r.breakdown_label ?? '',
   refine_issues: r.refine_issues ?? false,
   refineLabel: r.refine_label ?? '',
   refineLimit: r.refine_limit?.toString() ?? '',
@@ -263,6 +266,7 @@ function draftValue(d: RepositoryDraft): Repository {
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
     breakdown_issues: d.breakdown_issues,
+    breakdown_label: (d.breakdown_issues && d.breakdownLabel.trim()) || null,
     observe_patterns: d.observe_patterns,
     review_proposals_limit: d.reviewProposalsLimit.trim() ? Number(d.reviewProposalsLimit) : null,
     open_items_limit: d.openItemsLimit.trim() ? Number(d.openItemsLimit) : null,
@@ -331,6 +335,9 @@ export function withChanges(current: Repository, changes: Partial<Repository>): 
   if (changes.plan_issues === false) {
     next.plan_label = null;
   }
+  if (changes.breakdown_issues === false) {
+    next.breakdown_label = null;
+  }
   if (changes.refine_issues === false) {
     Object.assign(next, { refine_label: null, refine_limit: null, refine_clears: [] });
     next.refine_proposals = false;
@@ -362,6 +369,9 @@ export function describeRepository(r: Repository | null): string[] {
   ];
   if (r.plan_label !== null) {
     lines.push(`Plan label ${inForce(r.plan_label, r.old_labels_ended)}`);
+  }
+  if (r.breakdown_label != null) {
+    lines.push(`Breakdown label ${r.breakdown_label}`);
   }
   if (r.refine_label != null) {
     lines.push(`Refine label ${r.refine_label}`);
@@ -451,6 +461,9 @@ export function ownLabels(r: Repository): string[] {
   if (r.plan_label !== null) {
     own.push(`Plan ${inForce(r.plan_label, r.old_labels_ended)}`);
   }
+  if (r.breakdown_label != null) {
+    own.push(`Breakdown ${r.breakdown_label}`);
+  }
   if (r.refine_label != null) {
     own.push(`Refine ${r.refine_label}`);
   }
@@ -467,7 +480,7 @@ export function repositoryField(message: string): string {
     return rhythm[1];
   }
   const key =
-    /\b(candidate_workflow|release_workflow|release_check|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|refine_clears|review_proposals_limit|open_items_limit|base|user)\b(?=:)/.exec(
+    /\b(candidate_workflow|release_workflow|release_check|test_needs|accept_label|skip_labels|plan_label|breakdown_label|refine_label|refine_limit|refine_at|refine_clears|review_proposals_limit|open_items_limit|base|user)\b(?=:)/.exec(
       message,
     );
   return key ? key[1] : '';

@@ -173,7 +173,7 @@ func (d *dispatchService) newServer(resumed bool) (*dispatcher.Server, error) {
 	opts := dispatcher.Options{
 		SessionTokens: sessionTokens(gh),
 		Store:         d.store.Store, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
-		Logger: d.logger, Blocked: d.intake.blocked, BlockedOf: d.intake.blockedOf, Web: d.files.web,
+		Logger: d.logger, Blocked: d.intake.blocked, BlockedOf: d.intake.blockedOf, NotFeatures: d.intake.notFeatures, Web: d.files.web,
 		UnreadableOf: d.intake.unreadableOf,
 		Held:         d.intake.held, SeenProposal: d.intake.seenProposal,
 		Repositories:          func() dispatcher.ReadRepositories { return d.repos.Current() },

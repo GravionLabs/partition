@@ -36,7 +36,7 @@ Text and events come from GitHub into partition, and partition writes there with
 
 - The ready mark covers the body only. The title and the comments of an issue are not hashed, can change after the mark, and a session may read them.
 - Who may set the ready mark is what GitHub says about write access, not a list of partition users.
-- The [plan label](github-app.md#the-plan-label) asks for a session without a ready mark.
+- The [plan label](github-app.md#the-plan-label) asks for a session without a ready mark, as the [breakdown label](github-app.md#the-breakdown-label) does.
 - partition sets up no ruleset and no branch protection. They are the only thing on GitHub that holds a session or a person back from merging.
 
 ## Dispatcher

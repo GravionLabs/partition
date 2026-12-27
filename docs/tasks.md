@@ -81,6 +81,8 @@ A [`breakdown`](flow.md#breaking-a-feature-down) task reads an open Feature, its
 
 The command reads the Feature with your login, as `partition issue ready` does, and refuses an issue that is closed, a pull request or not a Feature. One breakdown runs per repository at a time. After a run that cost more than 25 USD, or while the runs of 7 days cost more than 100 USD in a repository, a start there needs `--allow-cost` ([settings](configuration.md#tasks)).
 
+With `--breakdown-issues` on, you can instead set the label `partition:breakdown` on the Feature on GitHub: see [starting a breakdown with a label](flow.md#starting-a-breakdown-with-a-label).
+
 ### Review a project
 
 ```sh
