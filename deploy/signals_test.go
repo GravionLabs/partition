@@ -339,7 +339,27 @@ func TestSignalsKeepASecurityFlawOutOfAPublicRepository(t *testing.T) {
 	placed := signalError("Login.authenticate", "1.0.0")
 	said := signalError("sum", "1.0.0")
 	said["message"] = "You have an error in your SQL syntax near 'x'"
-	for name, e := range map[string]reportError{"marked": marked, "type": typed, "place": placed, "message": said} {
+	cases := map[string]reportError{"marked": marked, "type": typed, "place": placed, "message": said}
+	// Each holds one word of signing in, or of the message, and no other.
+	for _, typ := range []string{"SignInError", "LoginFailedException", "LogonError", "JwtExpiredError", "SamlError", "SsoError"} {
+		e := signalError("sum", "1.0.0")
+		e["type"] = typ
+		cases[typ] = e
+	}
+	for _, function := range []string{"LoginForm.submit", "signIn", "log_in", "loginInfo", "sign_on"} {
+		cases[function] = signalError(function, "1.0.0")
+	}
+	for _, file := range []string{"src/login/form.ts", "src/sign-in/form.ts", "src/log-in/form.ts"} {
+		e := signalError("sum", "1.0.0")
+		e["frames"] = []any{map[string]any{"file": file}}
+		cases[file] = e
+	}
+	for _, message := range []string{"AddressSanitizer: heap-buffer-overflow", "invalid password"} {
+		e := signalError("sum", "1.0.0")
+		e["message"] = message
+		cases[message] = e
+	}
+	for name, e := range cases {
 		public := &signalsRepo{}
 		out, err := public.run(t, report(e))
 		if err != nil || len(public.writes) != 0 {
@@ -351,6 +371,12 @@ func TestSignalsKeepASecurityFlawOutOfAPublicRepository(t *testing.T) {
 		private := &signalsRepo{private: true}
 		if n := private.write(t, report(e)); n != 1 {
 			t.Errorf("%s: wrote %d into a private repository", name, n)
+		}
+	}
+	for _, function := range []string{"logInfo", "logInput", "logOnce", "Dialog.logIndex", "assignIn", "designIndex", "processOrder"} {
+		public := &signalsRepo{}
+		if n := public.write(t, report(signalError(function, "1.0.0"))); n != 1 {
+			t.Errorf("%s: wrote %d, it is no sign-in", function, n)
 		}
 	}
 	// One report of the two that says so is enough.

@@ -66,15 +66,18 @@ function cleanFrame(frame) {
 
 // Errors of these kinds, in these places or with these words may be a security
 // flaw. Too many is the safe side: the error stays in the error tracker.
+// Signing in: "login", "log-in", "signIn", "sign-on". The words that only start
+// so are left out, such as logInfo, logInput, dialogIndex or assignIn.
+const signInName = /log[-_ ]?(in(?!fo(?!rm)|dex|put|it(?!em)|ter(?!m)|sert|stan|stall|val|voc)|on(?!ce|ly))|(?<!as|de)sign[-_ ]?(in(?!fo(?!rm)|dex|put|it|ter|sert|stan|stall|val|voc)|on(?!ce|ly))|(?<![a-z])sso|jwt|saml|oidc|passwd|passkey/i;
 const securityName = /secur|auth(?!or(?!i))|permission|forbidden|access.?(denied|control)|privilege|injection|xss|csrf|ssrf|traversal|crypt|certificate|signature|credential|password|secret|token(?!i[sz])|session.?(fixation|hijack)|saniti[sz]|deseriali[sz]|buffer.?overflow|out.?of.?bounds|segmentation|sigsegv/i;
-const securityWords = /permission denied|access denied|unauthori[sz]ed|forbidden|sql syntax|sql injection|<script|\.\.[/\\]\.\.|certificate|invalid signature|signature verification|(invalid|expired|missing) (token|credential|session)|csrf|cross-site|buffer overflow/i;
+const securityWords = /permission denied|access denied|unauthori[sz]ed|forbidden|sql syntax|sql injection|<script|\.\.[/\\]\.\.|certificate|invalid signature|signature verification|(invalid|expired|missing|wrong|incorrect) (token|credential|session|password)|csrf|cross-site|buffer[- _]?overflow/i;
 
 // The message is read for this only and never written.
 function looksLikeSecurity(error) {
   if (error.security === true) return true;
   const frames = Array.isArray(error.frames) ? error.frames : [];
   const names = [error.type, ...frames.flatMap((f) => [f?.file, f?.function])];
-  return names.some((n) => securityName.test(String(n ?? ''))) || securityWords.test(String(error.message ?? ''));
+  return names.some((n) => [securityName, signInName].some((r) => r.test(String(n ?? '')))) || securityWords.test(String(error.message ?? ''));
 }
 
 // The type and the places. A line moves with every edit above it, so it counts
