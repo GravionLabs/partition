@@ -8,6 +8,9 @@
 | :--- | :--- |
 | `cmd/{{.Name}}/` | the command and its tests |
 | `scripts/verify.sh` | format, vet and tests |
+| `.github/workflows/candidate.yml`, `scripts/candidate.sh` | a release candidate of one commit of `release/next` |
+| `.github/workflows/release.yml`, `scripts/release-archives.sh` | the release on a push to `main` |
+| `GitVersion.yml`, `cliff.toml` | the versions and the release notes |
 
 ## Build and start
 
@@ -20,6 +23,7 @@ go build ./cmd/{{.Name}}
 
 - The gate is `scripts/verify.sh`: a change is done when it passes.
 - Every code change ships with tests.
+- Commits follow Conventional Commits: they give the version and the release notes.
 
 ## Rules
 

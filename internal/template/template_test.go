@@ -1,6 +1,7 @@
 package template
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -17,13 +18,6 @@ var input = Input{Repo: "acme/greet-tool", Idea: "\nGreets {{.Name}} by name.\n\
 
 // adr has the table of the files of the template.
 const adr = "../../docs/adr/0019-a-new-product-starts-from-a-template.md"
-
-// later are the files of the table that the candidate and release workflows
-// bring.
-var later = []string{
-	".github/workflows/candidate.yml", "scripts/candidate.sh", ".github/workflows/release.yml",
-	"scripts/release-archives.sh", "GitVersion.yml", "cliff.toml",
-}
 
 func rendered(t *testing.T, in Input) map[string]File {
 	t.Helper()
@@ -55,9 +49,8 @@ func TestTheTemplateHasTheFilesOfTheTableOfTheADR(t *testing.T) {
 			continue
 		}
 		for _, m := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(cells[1], -1) {
-			if path := strings.ReplaceAll(m[1], "<name>", "greet-tool"); !slices.Contains(later, path) {
-				want = append(want, path)
-			}
+			path := strings.ReplaceAll(m[1], "<name>", "greet-tool")
+			want = append(want, path)
 		}
 	}
 	var got []string
@@ -78,7 +71,12 @@ func TestNoPlaceholderIsLeft(t *testing.T) {
 	// ${{ }} is an expression of GitHub.
 	placeholder := regexp.MustCompile(`(^|[^$])\{\{|<name>|cmd/name\b`)
 	for path, f := range rendered(t, in) {
-		if placeholder.Match(f.Data) || placeholder.MatchString(path) || strings.HasSuffix(path, ".tmpl") {
+		data := f.Data
+		// The braces of cliff.toml are those of the template of git-cliff.
+		if path == "cliff.toml" {
+			data = bytes.ReplaceAll(data, []byte("{{"), nil)
+		}
+		if placeholder.Match(data) || placeholder.MatchString(path) || strings.HasSuffix(path, ".tmpl") {
 			t.Errorf("%s has a placeholder:\n%s", path, f.Data)
 		}
 	}

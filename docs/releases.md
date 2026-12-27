@@ -53,6 +53,10 @@ It does not remove the release, its files or its tag, does not change installed 
 2. if it was made a pre-release, clear "Set as a pre-release"; if it is to be the latest again, select "Set as the latest release";
 3. close the issue.
 
+### The release of a product from a template
+
+A product made from the [template of a command-line tool](../templates/cli) holds the [candidate workflow](configuration.md#the-candidate-workflow) and a `release.yml`. On a push to `main` the latter runs the gate, builds the archives for Linux and macOS with their `.sha256` files and publishes them as the release `v<version>`. The first commit of the repository releases nothing. There is no signing, image or site. Both workflows take their versions with shared actions at a major tag, not at a commit.
+
 ### The release of partition itself
 
 [`release.yml`](../.github/workflows/release.yml) releases partition on a push to `main`: the gate, the archives, a draft with them, the [image of the dispatcher](container.md#get-the-image-of-a-release), and only then is the release published. A failed push of the image leaves the release a draft; run the failed jobs again and it is completed. `latest` of the image moves only to the highest stable version, never to a pre-release, and a run of a release that is published already pushes nothing. A pull request that changes the image or the release files builds the image of both platforms, runs `partition version` in each and pushes nothing. A candidate has no image.

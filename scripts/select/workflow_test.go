@@ -281,7 +281,12 @@ func TestCILintsTheWorkflowsAndScansForSecrets(t *testing.T) {
 		depth    any
 		commands []string
 	}{
-		"lint-workflows": {nil, []string{"actionlint", "zizmor --offline --config .github/zizmor.yml .github/workflows"}},
+		"lint-workflows": {nil, []string{
+			"actionlint", "zizmor --offline --config .github/zizmor.yml .github/workflows",
+			// The workflows of the templates, linted as a product gets them.
+			`go run ./scripts/render-template "$product"`, `(cd "$product" && actionlint) || status=1`,
+			`zizmor --offline --config .github/zizmor.yml "$product/.github/workflows" || status=1`,
+		}},
 		"secrets": {0, []string{`gitleaks git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow ` +
 			`--log-opts="--diff-merges=first-parent HEAD" .`}},
 	} {
@@ -312,10 +317,12 @@ func TestCILintsTheWorkflowsAndScansForSecrets(t *testing.T) {
 			t.Errorf("%s: no checkout", name)
 		}
 		for _, want := range c.commands {
-			if !slices.Contains(runs, want) {
+			trimmed := func(run string) bool { return strings.TrimSpace(run) == want }
+			if !slices.ContainsFunc(runs, trimmed) {
 				t.Errorf("the job %s does not run %q", name, want)
 			}
-			if !strings.Contains(agents, "\n"+want+"\n") {
+			// The reference names them without what keeps the job going.
+			if want = strings.TrimSuffix(want, " || status=1"); !strings.Contains(agents, want) {
 				t.Errorf("docs/agents-md-refs/workflows.md does not say to run %q", want)
 			}
 		}

@@ -59,7 +59,7 @@
     {"paths": ["deploy/demo/partition.yaml"], "tests": ["cmd/partition"], "why": "loaded by its tests"},
     {"paths": ["Dockerfile", "scripts/build-image.sh", "scripts/publish-image.sh", "scripts/demo.sh", "scripts/screenshots.sh", "scripts/diagrams.sh"], "tests": ["deploy"], "why": "the image, the demo and its pictures"},
     {"paths": ["scripts/release-archives.sh"], "tests": ["deploy", "cmd/partition"], "why": "builds the archives of the image and of the update tests"},
-    {"paths": ["scripts/candidate.sh"], "tests": ["cmd/partition"], "why": "run by its tests"},
+    {"paths": ["scripts/candidate.sh"], "tests": ["cmd/partition", "internal/template"], "why": "run by the tests of cmd/partition; the script of the template is compared with it"},
     {"paths": ["scripts/try-candidate.sh", "scripts/candidate/"], "tests": ["scripts"], "why": "run by the tests of scripts/"},
     {"paths": ["**/*.sh"], "tests": ["scripts/select"], "why": "a test looks which scripts run docker, to keep their tests apart from the browser tests"},
     {"paths": ["scripts/prune-branches.sh"], "tests": ["scripts"], "why": "run by the tests of scripts/"},

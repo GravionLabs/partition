@@ -166,6 +166,10 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - name: Install actionlint and zizmor
         shell: bash
         run: |
@@ -194,6 +198,24 @@ jobs:
             exit 0
           fi
           zizmor --offline --config .github/zizmor.yml .github/workflows
+      # The workflows of a template have no folder of their own here: they are linted as a product gets them.
+      - name: Lint the workflows of the templates
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          if [[ -n "$REF" && ! -d scripts/render-template ]]; then
+            echo "::notice::the templates are not linted: $REF has no scripts/render-template"
+            exit 0
+          fi
+          product=$(mktemp -d "$RUNNER_TEMP/product.XXXXXX")
+          go run ./scripts/render-template "$product"
+          git init -q "$product" # actionlint finds the workflow a workflow calls from the root of a repository
+          status=0
+          (cd "$product" && actionlint) || status=1
+          zizmor --offline --config .github/zizmor.yml "$product/.github/workflows" || status=1
+          exit "$status"
 
   secrets:
     runs-on: ubuntu-latest

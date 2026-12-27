@@ -81,7 +81,7 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		// scripts/ is compared with the reference of environment variables.
 		{name: "the baseline of the linter", files: []string{"scripts/lint-baseline.txt"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "a file of a template", files: []string{"templates/cli/go.mod.tmpl"}, web: "none",
-			tests: []string{"internal/template", "templates"}, exactlyTests: true},
+			tests: []string{"internal/template", "scripts/render-template", "templates"}, exactlyTests: true},
 		{name: "a removed file of a template", files: []string{"templates/cli/gone.tmpl"}, web: "none",
 			tests: []string{"internal/template"}, exactlyTests: true},
 		{name: "the ADR with the files of a template", files: []string{"docs/adr/0019-a-new-product-starts-from-a-template.md"}, web: "none",
