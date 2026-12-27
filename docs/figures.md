@@ -12,12 +12,11 @@ The medians of [Wait time](#wait-time) and [Delivery time](#delivery-time) do no
 
 ## Better, Worse and Little change
 
-The cards of the dashboard compare the value of the period with that of the period before, of the same length. **Better** and **Worse** say which way the value moved, judged by what is better for that figure; an arrow says whether it went up or down. A change of less than 10 % of the value before says **Little change** with both values; a change from 0 is never little. Where one of the two periods has fewer than 10 merged items (those merged by hand count), a change is not judged: the card has no **Better** or **Worse** and no arrow, and says **Too few items to compare** with both values. The words have [no color](STYLEGUIDE.md#figures) for figures that depend on how much work there was. A value that reads the same is neither better nor worse, a change of less than 10 % stays **Little change**, and without data in one period there is no comparison: these sentences come before **Too few items to compare**. None of this judges whether a change is chance.
+**Details** in the header of the [dashboard](web-app.md#the-dashboard) shows on each card what its figure counts; without it the card has the value and the change. The cards of the dashboard compare the value of the period with that of the period before, of the same length. **Better** and **Worse** say which way the value moved, judged by what is better for that figure; an arrow says whether it went up or down. A change of less than 10 % of the value before says **Little change** with both values; a change from 0 is never little. Where one of the two periods has fewer than 10 merged items (those merged by hand count), a change is not judged: the card has no **Better** or **Worse** and no arrow, and says **Too few items to compare** with both values. The words have [no color](STYLEGUIDE.md#figures) for figures that depend on how much work there was. A value that reads the same is neither better nor worse, a change of less than 10 % stays **Little change**, and without data in one period there is no comparison: these sentences come before **Too few items to compare**. None of this judges whether a change is chance.
 
 ## Figures that are easily confused
 
 - [Handed over](#handed-over) and [Conflicts](#conflicts) count events. **Show … items** under them counts the items, so its number can be lower.
-- [Wait time](#wait-time) and [Median wait for the first session](#median-wait-for-the-first-session) are both the time from acceptance to the first session. The first stands beside the other times; the second stands under **Disturbances**, names the reasons of the wait, and says `No data` when no reason was recorded. The two are read at different moments.
 - [Known cost](#known-cost) is the cost of all sessions of the period; [Cost per item](#cost-per-item) is that of the merged items only, divided by their number. Both are a lower bound, as a session with an unknown cost adds nothing.
 
 ## Merged
@@ -56,7 +55,7 @@ The cards of the dashboard compare the value of the period with that of the peri
 
 - **Counted:** The median, over the items partition merged in the period, of the time from the acceptance of an issue to the start of the first session for it.
 - **Better:** Shorter is better.
-- **How to read it:** Marking many issues as ready at once makes it longer, not the delivery. An item merged without a session does not count. It is missing with a dispatcher of an older version.
+- **How to read it:** Marking many issues as ready at once makes it longer, not the delivery. An item merged without a session does not count. It is missing with a dispatcher of an older version. With **Details** on, the card of the dashboard names the three reasons with the most of the wait for the first session, each with its share; time without a recorded reason is `unknown`. The reasons are of the [report of the period](read.md#report-of-a-period), read apart from the value.
 - **In `partition report`:** **Median time waited for start** (`median_waited_for_start_seconds`), see [report.md](report.md#report).
 - **Term:** [Wait time](../GLOSSARY.md#wait-time)
 
@@ -112,7 +111,7 @@ The cards of the dashboard compare the value of the period with that of the peri
 
 - **Counted:** The new review findings of all kinds of the items merged in the period, divided by the number of these items. A finding the review before had too, with the same path and kind, is not new.
 - **Better:** Fewer is better.
-- **How to read it:** It depends on how strict the reviews are and on how large the issues are. The card lists the figure of each [kind](protocol.md#kind-of-a-finding) below, `unknown` last.
+- **How to read it:** It depends on how strict the reviews are and on how large the issues are. With **Details** on, the card lists the figure of each [kind](protocol.md#kind-of-a-finding), `unknown` last, and says which share of the findings has no kind.
 - **In `partition report`:** **Review findings by kind** (`rates.new_findings_per_merged_item`), see [report.md](report.md#rates).
 - **Term:** [Findings per item](../GLOSSARY.md#findings-per-item)
 
@@ -136,17 +135,9 @@ The cards of the dashboard compare the value of the period with that of the peri
 
 - **Counted:** The known cost of the sessions in the period of the items merged in it, divided by the number of these items.
 - **Better:** Less is better.
-- **How to read it:** It is a lower bound where the card says that it is known for fewer sessions than there were. Sessions of the same items before the period are not in it, and those of items that were not merged neither.
+- **How to read it:** It is a lower bound where the card says **Lower bound**; with **Details** on, it says for how many sessions the cost is known. Sessions of the same items before the period are not in it, and those of items that were not merged neither.
 - **In `partition report`:** **Cost per merged item** (`rates.cost_usd_per_merged_item`), see [report.md](report.md#rates).
 - **Term:** [Cost per item](../GLOSSARY.md#cost-per-item)
-
-## Median wait for the first session
-
-- **Counted:** The median, over the merged items with a session after their acceptance, of the time from the acceptance to the first session. The card names the three reasons with the most of this time.
-- **Better:** Shorter is better.
-- **How to read it:** It says `No data` when nothing was recorded of why jobs waited, also when [Wait time](#wait-time) has a value. Time without a recorded reason is `unknown`.
-- **In `partition report`:** **Waiting for the first session** of the parts (`median_waited_for_first_session_seconds` of the report of the dashboard), see [report.md](report.md#report).
-- **Term:** [Median wait for the first session](../GLOSSARY.md#median-wait-for-the-first-session)
 
 ## Handover rate
 
