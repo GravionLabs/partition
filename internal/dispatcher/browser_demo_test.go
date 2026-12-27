@@ -249,6 +249,56 @@ func TestEveryPagePassesTheAccessibilityCheck(t *testing.T) {
 	}
 }
 
+// Pause stands in the top bar of every page, left of the theme button, takes no
+// line above the header of a page, and at 400 px has its icon alone.
+func TestPauseIsAButtonOfTheTopBar(t *testing.T) {
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	const button = `document.querySelector('hx-topbar button.pause-action')`
+	for _, width := range []int{1280, 400} {
+		b.viewport(width)
+		for _, theme := range []string{"light", "dark"} {
+			b.media(theme, "reduce")
+			for _, p := range demoPages {
+				if p.path != "/" && p.path != "/dashboard" {
+					continue
+				}
+				path := b.open(p, theme)
+				at := fmt.Sprintf("%s at %d px, %s", path, width, theme)
+				b.Until(at+": the button", button+` !== null`, 5*time.Second)
+				b.Screenshot(fmt.Sprintf("pause-%s-%d-%s.png", map[string]string{"/": "room", "/dashboard": "dashboard"}[p.path], width, theme))
+				b.Expect(at+": left of the theme button", button+`.getBoundingClientRect().right
+					<= document.querySelector('hx-topbar hx-dark-mode-action').getBoundingClientRect().left`)
+				// The demo holds a pause of one repository or none: only the
+				// banners and the answer may take room.
+				b.Expect(at+": no line of its own", `document.querySelector('app-pause hx-message') !== null
+					|| document.querySelector('app-pause').getBoundingClientRect().height === 0`)
+				b.Expect(at+": one line, nothing sideways", `(() => {
+					const bar = document.querySelector('.layout-topbar');
+					const box = bar.getBoundingClientRect();
+					return document.documentElement.scrollWidth <= window.innerWidth && bar.scrollWidth <= bar.clientWidth
+						&& [...bar.querySelectorAll('button')].every((c) => {
+							const r = c.getBoundingClientRect();
+							// A button that is not shown, such as that of the menu when
+							// wide, has no size.
+							return r.width === 0 || r.top >= box.top && r.bottom <= box.bottom && r.right <= box.right;
+						});
+				})()`)
+				if width > 400 {
+					b.Expect(at+": the word", button+`.textContent.trim() === 'Pause'`)
+					continue
+				}
+				b.Expect(at+": the icon alone, with a name", button+`.textContent.trim() === ''
+					&& `+button+`.querySelector('i.pi-pause') !== null
+					&& `+button+`.getAttribute('aria-label') === 'Pause'`)
+				b.Eval(button + `.focus()`)
+				b.Until(at+": the tooltip", `document.querySelector('.hx-tooltip-overlay')?.textContent.trim() === 'Pause'`, 5*time.Second)
+				b.Eval(button + `.blur()`)
+			}
+		}
+	}
+}
+
 // The help button of a figure opens with Enter and with Space, as the keys of a
 // browser press it, and Escape gives it the focus back.
 func TestTheHelpOfAFigureOpensByKeyboard(t *testing.T) {
