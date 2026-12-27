@@ -177,7 +177,7 @@ stateDiagram-v2
 
 An outcome of a merge names the position of the event whose decision asked for it; an outcome of an older request than the one in flight is skipped, a merge done never is.
 
-- **Budget.** At most 5 worker sessions per item; reviews are not counted. From the 4th session on, a session runs on the strong tier. The 6th is never started: the item is handed over instead.
+- **Budget.** At most 5 worker sessions per item; reviews are not counted. Until the 4th session, `implement` and `fix` run on the [tier of the issue](#the-tier-of-an-issue); from it on, a session runs on the strong tier. The 6th is never started: the item is handed over instead.
 - **Conflicts** (v2) have a budget of their own, `conflict_budget` (default 5): other merges cause them, not the work. A lost lease of such a session counts there too. Each such session appends `item.conflict_session` with their number so far. Past the budget the item is handed over with a reason that starts with `conflict`. When an approved head could not be merged because of a conflict, the next review gets the approved commit and looks only at what the branch changed since then and at the solution. It is a review like any other: only the commit it approves is merged. Every review is told that a conflict is no finding.
 - **A lost lease** enqueues the same session again, as a new job that counts. Lease expiry discards the job, so only the flow decides whether a session runs again.
 - **A cancelled session** (v2) runs again as a new job that does not count: the worker was stopped or the account of the session was at its limit, the work was not wrong. A lost lease of that job counts. A session that succeeds starts the count of cancelled ones anew.
@@ -410,6 +410,16 @@ A merged item is at its end: no flow moves it again. `partition item revert` ([i
 
 Repair or take back: a repair is a new change on top, for a fault that is small; a revert removes the whole change, when it is wrong as a whole or the base has to be good again at once. partition takes nothing back by itself, unless a repository switches on [the take-back of a merge that turned the base red](#the-revert-of-a-red-base).
 
+### The tier of an issue
+
+The line [`Tier:`](issues.md#lines) of an issue, `fast`, `standard` or `strong`, names the [tier](../GLOSSARY.md#tier) of the sessions that write its code, in `default` and `draft`.
+
+- **Which sessions.** `implement` and `fix`, also a `fix` that solves a conflict, run on it. From `strong_from` on (the 4th session by default) a session that counts against the budget runs on the strong tier. `review`, `repair` and the check of a [report](#the-report-flow) have the strong tier, whatever the line says.
+- **What wins.** A tier [set for a role](configuration.md#limits-of-a-flow) counts before that of the issue.
+- **It belongs to the accepted text.** `item.accepted` carries it as `tier`, and the item keeps it. An edit takes the issue back; the tier of the new text counts from its next acceptance on.
+- **Every version of the flows follows it.** An item accepted before the event carried a tier has none and runs as before.
+- **A worker without `fast`** runs such a session on `standard`, see [the tier `fast`](worker.md#the-tier-fast).
+
 ## The draft flow
 
 `draft` v2 opens a pull request and leaves the rest to a person: one role, `implement`, no optional step, no review, no fix, no merge and no gates. It reacts to `item.accepted`, `job.result`, `job.lease_lost` and (v2) `job.dropped`; v1 stays for the items that started on it. A route by repository or label chooses it ([configuration.md](configuration.md)).
@@ -442,7 +452,7 @@ stateDiagram-v2
 | `implement` | a failed session or a lost lease with the budget used | `handover` |
 | `implement` | an unreadable result or one without a pull request | `handover` |
 
-The strong tier takes over from `strong_from` on, as in `default`. The handover does not wait for the checks of the pull request; whoever reviews it sees them. It is final: what happens to the pull request afterwards moves nothing. `draft` and `default` before v4 do not react to `item.withdrawn`: a session that runs is finished, and `default` merges.
+The sessions run on the [tier of the issue](#the-tier-of-an-issue), and the strong tier takes over from `strong_from` on, as in `default`. The handover does not wait for the checks of the pull request; whoever reviews it sees them. It is final: what happens to the pull request afterwards moves nothing. `draft` and `default` before v4 do not react to `item.withdrawn`: a session that runs is finished, and `default` merges.
 
 ## The report flow
 
@@ -1250,7 +1260,7 @@ An approved head can wait in the step `merge` for its checks for a long time, an
 
 ## Configuration
 
-`partition.yaml` names per repository which flow runs with which policy ([configuration.md](configuration.md)). A policy may override, per role, the harness of the sessions and name their model (`roles`) and, as a [limit in the store](configuration.md#limits-of-a-flow), set their tier: the role's tier replaces `tier`, for `review` and `repair` `strong_tier`; from `strong_from` on a counted session still runs on `strong_tier`. A job of a role with a `model` names it, whatever its tier; without one the worker takes the model of the tier. The policy also holds the limits of the store as they are at the acceptance. An item is decided with the policy stored with it at its `item.accepted` event, on the flow of that policy.
+`partition.yaml` names per repository which flow runs with which policy ([configuration.md](configuration.md)). A policy may override, per role, the harness of the sessions and name their model (`roles`) and, as a [limit in the store](configuration.md#limits-of-a-flow), set their tier: the role's tier replaces `tier` and the [tier of the issue](#the-tier-of-an-issue), for `review` and `repair` `strong_tier`; from `strong_from` on a counted session still runs on `strong_tier`. A job of a role with a `model` names it, whatever its tier; without one the worker takes the model of the tier. The policy also holds the limits of the store as they are at the acceptance. An item is decided with the policy stored with it at its `item.accepted` event, on the flow of that policy.
 
 Without a `github` section, every tracker write and every merge is recorded as failed.
 

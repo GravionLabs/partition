@@ -470,6 +470,7 @@ func (s *Source) emitAccepted(ctx context.Context, via Via, set Repositories, ke
 	accepted := events.Item{
 		Number: item.Number, BodySHA256: bodyHash(i.Body), Title: i.Title, RequiredTags: i.requiredTags(), Labels: i.labelNames(),
 		Waiting: waiting, Paths: parseTouches(i.Body), CostLimitUSD: parseCostLimit(i.Body),
+		Tier: parseTier(i.Body),
 	}
 	if err := s.releaser(ctx, set, item.Repo, accepted.BodySHA256, mark, &accepted); err != nil {
 		return err

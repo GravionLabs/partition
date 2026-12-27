@@ -850,7 +850,7 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 
 | Type | Fields of `data` |
 | :-- | :-- |
-| `job.leased`, `job.lease_lost`, `job.dropped` | `job`, `lease`, `worker`, `expires_at` |
+| `job.leased`, `job.lease_lost`, `job.dropped` | `job`, `lease`, `worker`, `expires_at`, `tier`; the last only of a lease |
 | `job.result`, `job.result_refused` | `job`, `lease`, `outcome`, `summary`, `result.number`, `result.head_commit`, `result.branch`, `result.commit`, `result.verdict`, `usage.duration_ms`, `usage.turns`, `usage.cost_usd`, `usage.models.model`, `usage.models.input_tokens`, `usage.models.output_tokens`, `usage.models.cache_read_tokens`, `usage.models.cache_write_tokens`, `usage.models.cost_usd` |
 | `item.step_changed` | `from`, `to` |
 | `item.merge_requested`, `item.merge_refused`, `item.merge_failed`, `item.merge_held` | `pull`, `head`, `commit`, `reason` |
@@ -877,7 +877,7 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 
 | Type | Fields of `data` |
 | :-- | :-- |
-| `item.accepted`, `item.withdrawn` | `number`, `required_tags`, `waiting` |
+| `item.accepted`, `item.withdrawn` | `number`, `required_tags`, `waiting`, `tier`; the last only of an acceptance |
 | `pull_request.opened`, `pull_request.head_changed`, `pull_request.merged`, `pull_request.closed` | `pull`, `head`, `head_ref`, `base_ref` |
 | `checks.completed` | `pull`, `head`, `conclusion` |
 

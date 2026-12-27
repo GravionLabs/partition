@@ -107,6 +107,15 @@ func TestTheLinesOfTheIssuePageAreReadAsItSays(t *testing.T) {
 			t.Errorf("%s %q is not read", name, example(name))
 		}
 	}
+	tiers := spansOf(table["Tier:"][0])
+	for _, v := range append(tiers[1:], strings.TrimPrefix(tiers[0], "Tier: ")) {
+		if got := parseTier("Tier: " + v); got != v {
+			t.Errorf("Tier: %q is read as %q", v, got)
+		}
+	}
+	if got := parseTier(example("Tier:")); len(tiers) != 3 || got != "fast" {
+		t.Errorf("Tier: %q, the page names %q", got, tiers)
+	}
 	title := example("Title")
 	if !(issue{Title: title}).isKind("pbi") {
 		t.Errorf("Title: %q is no PBI", title)
@@ -185,6 +194,9 @@ func TestTheExampleOfTheIssuePageIsReadAsItSays(t *testing.T) {
 			out = append(out, item)
 		}
 		return out
+	}
+	if got := parseTier(body); !slices.Equal(value("Tier of the sessions that write code"), []string{got}) {
+		t.Errorf("Tier: %q", got)
 	}
 	if got := observe("open"); len(got) != 0 {
 		t.Errorf("accepted while %v is open: %+v", value("Waits for"), got)

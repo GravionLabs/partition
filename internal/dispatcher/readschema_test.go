@@ -25,7 +25,7 @@ var samples = map[string]any{
 	"job": 1, "kind": "close", "lease": 1, "limit": 1, "model": "m", "name": "n",
 	"new": 2, "number": 1, "old": 1, "outcome": "done", "output_tokens": 1,
 	"pull": 3, "reason": "r", "removed": true, "repairs": 1, "repo": repo,
-	"at": "2030-01-02T10:00:00Z", "step": "implement", "summary": "s", "to": "merge",
+	"at": "2030-01-02T10:00:00Z", "step": "implement", "summary": "s", "tier": "fast", "to": "merge",
 	"turns": 2, "until": "2030-01-02T11:00:00Z", "user": "owner", "verdict": "approve",
 	"worker": "mac",
 }

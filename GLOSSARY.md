@@ -874,9 +874,9 @@ _Avoid_: release duration
 
 ### Tier
 
-A tier is the model strength a session runs with, `standard` or `strong`.
+A tier is the model strength a session runs with, `fast`, `standard` or `strong`; an issue names one with its line `Tier:`.
 
-Names: command line `--tier` of `partition settings flow`; protocol `tier`; labels none; web app none.
+Names: command line `--tier` of `partition settings flow`; protocol `tier`; labels none; web app "tier".
 
 _Avoid_: level, model (a harness names a model per tier)
 

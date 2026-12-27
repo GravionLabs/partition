@@ -193,12 +193,22 @@ func TestTheStoreCannotSetArgumentsOrACommand(t *testing.T) {
 
 func TestARegistrationNamesTheModelsOfAHarness(t *testing.T) {
 	f := newFixture(t)
-	if h := f.worker.registration().Harnesses[0]; h.Models != nil || h.Tiers != nil || h.Efforts != nil {
+	if h := f.worker.registration().Harnesses[0]; h.Models != nil || h.Efforts != nil || !slices.Equal(h.Tiers, []string{"standard"}) {
 		t.Errorf("without models: %+v", h)
 	}
 	f.models("opus")
 	h := f.worker.registration().Harnesses[0]
 	if !slices.Equal(h.Models, []string{"opus"}) || !slices.Equal(h.Tiers, []string{"standard"}) || !slices.Contains(h.Efforts, "xhigh") {
 		t.Errorf("with models: %+v", h)
+	}
+}
+
+func TestARegistrationNamesTheTiersTheWorkerTookFromTheSettings(t *testing.T) {
+	f := newFixture(t)
+	f.models("haiku")
+	f.apply(1, protocol.WorkerValues{Tiers: tierValues{"claude": {"fast": {Model: "haiku"}, "strong": {Model: "opus"}}}})
+	// opus is not in models: the worker refused it and has no tier strong.
+	if h := f.worker.registration().Harnesses[0]; !slices.Equal(h.Tiers, []string{"fast", "standard"}) {
+		t.Errorf("tiers %q", h.Tiers)
 	}
 }

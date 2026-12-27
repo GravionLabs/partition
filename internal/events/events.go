@@ -176,6 +176,9 @@ type Item struct {
 	// acceptance; absent without a line that parses. It bounds what a report
 	// may cost.
 	CostLimitUSD float64 `json:"cost_limit_usd,omitempty"`
+	// Tier is that of the Tier: line of the issue at acceptance, standard
+	// without one; absent for an item accepted before the event carried it.
+	Tier string `json:"tier,omitempty"`
 	// ReleasedBy is who released the text and ReleasedByKind what that name
 	// is, ByUser or ByGitHub; both are absent when nobody is named.
 	ReleasedBy     string `json:"released_by,omitempty"`

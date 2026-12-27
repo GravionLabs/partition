@@ -49,12 +49,17 @@ harnesses:
     # The models the settings of the store may choose for a tier (partition
     # settings worker); without the key the store changes neither model nor
     # effort.
-    # models: [sonnet, opus]
+    # models: [haiku, sonnet, opus]
     # The model of a tier, used when a job names none, and its effort, passed
     # as --effort. Without effort the settings of claude of the user on this
     # machine decide, which can differ per machine and per model. A tier with
     # effort may not have --effort in its args or in those of the harness.
+    # Tier: fast in an issue asks for fast; a worker without it runs such a
+    # session on standard.
     tiers:
+      fast:
+        model: haiku
+        effort: low
       standard:
         model: sonnet
         effort: medium

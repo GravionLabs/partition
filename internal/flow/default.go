@@ -463,6 +463,9 @@ type defaultState struct {
 	// Touches are the paths of the Touches: line of the accepted text. Only
 	// v12 sets them.
 	Touches []string `json:"touches,omitempty"`
+	// Tier is that of the Tier: line of the accepted text; empty for an item
+	// accepted before the event carried it.
+	Tier string `json:"tier,omitempty"`
 	// Looked are the pictures the latest approval names, Unseen says why one
 	// did not count for them, until a review asks for changes. Only v13 sets
 	// them, for a policy that needs pictures.
@@ -491,6 +494,7 @@ type (
 	acceptedPayload struct {
 		RequiredTags []string `json:"required_tags"`
 		Paths        []string `json:"paths"`
+		Tier         string   `json:"tier"`
 	}
 	pullPayload struct {
 		Pull       int    `json:"pull"`
@@ -728,18 +732,6 @@ func (d *decider) costHandover(role string) Decision {
 		d.st.CostLimit, d.st.Cost, role))
 }
 
-// tier is the tier of a session of a role before StrongFrom: that of the role,
-// else the strong tier for a review, a repair or the check of a report and the policy's tier for the others.
-func (d *decider) tier(role string) string {
-	if t := d.policy.Roles[role].Tier; t != "" {
-		return t
-	}
-	if role == RoleReview || role == RoleRepair || role == RoleCheckReport {
-		return d.policy.StrongTier
-	}
-	return d.policy.Tier
-}
-
 // harness is the harness of the sessions of a role.
 func (d *decider) harness(role string) string {
 	if h := d.policy.Roles[role].Harness; h != "" {
@@ -880,7 +872,7 @@ func (d *decider) accepted() Decision {
 		return d.stay()
 	}
 	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: d.ownBranch()}
-	d.keepTouches(p)
+	d.keepText(p)
 	return d.start(StepImplement, RoleImplement, d.st.Branch, resultPullRequest, "")
 }
 
@@ -1532,7 +1524,7 @@ func (d *decider) ended() Decision {
 			return d.accepted()
 		}
 		d.st.Withdrawn, d.st.Again, d.st.Running, d.st.RequiredTags = false, false, false, p.RequiredTags
-		d.keepTouches(p)
+		d.keepText(p)
 		return d.resumed()
 	}
 	if d.version < 3 {
@@ -1624,7 +1616,7 @@ func (d *decider) acceptedAgain() Decision {
 		return d.stay()
 	}
 	d.st.Withdrawn, d.st.RequiredTags = false, p.RequiredTags
-	d.keepTouches(p)
+	d.keepText(p)
 	return d.startAgain()
 }
 

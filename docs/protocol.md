@@ -99,7 +99,7 @@ A harness for which the settings may choose a [model and effort](worker.md#model
 }
 ```
 
-`models` are those of `worker.yaml`, at most 64, `tiers` the tiers its file names and `efforts` those the harness knows.
+`models` are those of `worker.yaml`, at most 64, `tiers` the tiers the worker has, of its file and of the settings it took, and `efforts` those the harness knows. A worker without `models` sends no `efforts`. A job on the tier `fast` that a worker without it takes [runs on `standard`](worker.md#the-tier-fast).
 
 A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept-branches)), in three optional fields:
 

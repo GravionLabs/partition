@@ -36,6 +36,10 @@ const tags = {
   approve: { severity: "success", icon: "pi pi-thumbs-up", value: "Approved" },
 } satisfies Record<string, Tag>;
 
+/** The tier of a session, with the one the issue asked for when that is known. */
+const tier = ({ tier, issueTier }: Session): string =>
+  `tier ${tier}${issueTier ? ` (issue: ${issueTier})` : ""}`;
+
 /** What the timeline says of one session: its outcome, figures, summary and review. */
 @Component({
   selector: "app-session-details",
@@ -217,6 +221,7 @@ export class SessionDetails {
     const running = session.outcome === "running";
     const start = Date.parse(session.time);
     return [
+      session.tier && tier(session),
       running && `running for ${span(start, Math.max(start, this.now()))}`,
       session.durationMs !== undefined && span(0, session.durationMs),
       session.costUsd !== undefined && dollars(session.costUsd),

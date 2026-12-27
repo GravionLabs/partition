@@ -41,6 +41,39 @@ describe('timeline', () => {
     expect(fix).toMatchObject({ outcome: 'cancelled', others: ['task.started'] });
   });
 
+  it('gives a session its tier and that of the text accepted before it', () => {
+    const leased = (position: number, job: number, tier?: string) => ({
+      ...recorded[0],
+      position,
+      type: 'job.leased',
+      data: { job, role: 'implement', worker: 'mac', tier },
+    });
+    const accepted = (position: number, tier?: string) => ({
+      ...recorded[0],
+      position,
+      type: 'item.accepted',
+      data: { number: 42, tier },
+    });
+    const tiers = timeline([
+      accepted(1),
+      leased(2, 1),
+      accepted(3, 'fast'),
+      leased(4, 2, 'fast'),
+      leased(5, 3, 'strong'),
+      accepted(6, 'standard'),
+      leased(7, 4, 'standard'),
+    ])
+      .filter((e): e is Session => e.kind === 'session')
+      .map(({ tier, issueTier }) => [tier, issueTier]);
+
+    expect(tiers).toEqual([
+      ['standard', 'standard'],
+      ['strong', 'fast'],
+      ['fast', 'fast'],
+      [undefined, undefined],
+    ]);
+  });
+
   it('shows a type it does not know by its name, and leaves bookkeeping out', () => {
     const notes = timeline(recorded).filter((e): e is Note => e.kind === 'note');
 

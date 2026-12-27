@@ -101,10 +101,12 @@ type Harness struct {
 	Harness  string   `json:"harness"`
 	Accounts []string `json:"accounts"`
 	// Models are those the store may choose for this harness (models of
-	// worker.yaml). Without any, the store changes nothing for it, and Tiers
-	// and Efforts are not sent either.
+	// worker.yaml). Without any, the store changes nothing for it, and Efforts
+	// are not sent either.
 	Models []string `json:"models,omitempty"`
-	// Tiers are the tiers worker.yaml names, Efforts those the harness knows.
+	// Tiers are the tiers the worker has, of worker.yaml and of the settings it
+	// took. A worker of a version before may name none. Efforts are those the
+	// harness knows.
 	Tiers   []string `json:"tiers,omitempty"`
 	Efforts []string `json:"efforts,omitempty"`
 	// NoTools says that the worker runs a session without tools (Session.NoTools)

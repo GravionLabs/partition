@@ -51,7 +51,7 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 
 ## Lines
 
-`Touches:`, `Requires:`, `Caused by:`, `Cost limit:`, `Level:`, `Size:` and `Tests:` are read on a line of their own, also as a list item, and never in a code fence or an HTML comment. Backticks do not matter.
+`Touches:`, `Requires:`, `Caused by:`, `Cost limit:`, `Tier:`, `Level:`, `Size:` and `Tests:` are read on a line of their own, also as a list item, and never in a code fence or an HTML comment. Backticks do not matter.
 
 | Read | Format | Example | What it does |
 | :-- | :-- | :-- | :-- |
@@ -59,6 +59,7 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 | `Requires:` | `Requires: <owner>/<repo>@M<nnn> released` or `Requires: <owner>/<repo>#<n>` | `Requires: acme/tables@M2 released` | the issue [waits](github-app.md#requires) for a closed milestone or a released Feature (partition [closes a released milestone](flow.md#the-close-of-a-released-milestone) in a repository that starts releases by milestones); the lines of its Feature count too |
 | `Caused by:` | `Caused by: #<n>`, one issue a line | `Caused by: #41` | in a bug issue: the delivered issue that brought the fault in, counted by the [report](github-app.md#bug-issues) |
 | `Cost limit:` | `Cost limit: <amount> USD`, an amount above zero; lines that name different amounts do not parse | `Cost limit: 5 USD` | in a research or review issue: once the known cost of its sessions reaches it, [no further session starts](flow.md#the-report-flow) |
+| `Tier:` | `Tier: fast`, `standard` or `strong`; a remark may follow | `Tier: fast` | the [tier](../GLOSSARY.md#tier) of the sessions that write the code, until the strong tier [takes over](flow.md#the-tier-of-an-issue). Without the line, with another value and with lines that name different ones it is `standard`. A tier [set for the role](configuration.md#limits-of-a-flow) wins |
 | `Tests:` | `Tests:`, then paths or a sentence; only what stands in backticks counts here | ``Tests: `internal/export/` `` | the tests of the change, for the session. It decides nothing: `partition issue ready` [hints](#why-the-tests-belong-into-touches) at its paths that `Touches:` does not cover |
 | `Level:` | `Level: low`, `medium` or `high`; a remark may follow | `Level: medium` | the risk of the change. It decides nothing: `partition issue ready` [warns](github-app.md#the-ready-mark) when it is missing |
 | `Size:` | `Size: S`, `M` or `L`; a remark may follow | `Size: S` | how large the change is. It decides nothing: `partition issue ready` warns when it is missing |
@@ -67,7 +68,7 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 | Closing keyword | in the body of a pull request: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, then `#<n>`, with or without a colon | `Closes #7` | the pull request [delivers](github-app.md#events) the item `#<n>`; the first one counts, also in a code fence; none counts from the branch `agent/task-<n>` of a [task](flow.md#tasks) |
 | Branch name | `<type>/<n>-<slug>`, of a pull request without a closing keyword | `feat/7-export` | as the closing keyword |
 
-partition reads no other line. `Tier:` is text for the session, which reads the whole issue, and so is `Design:`, which says where the new code belongs and which boundary holds: the prompts of [planning](flow.md#planning-an-issue) and [refining](flow.md#refining-an-issue) ask for it in an issue that adds more than a few lines, and a review judges the [design of the change](flow.md#design-of-a-change); the parent of an issue is the sub-issue relation of GitHub, not a line.
+partition reads no other line. `Design:` is text for the session, which reads the whole issue. It says where the new code belongs and which boundary holds; the prompts of [planning](flow.md#planning-an-issue) and [refining](flow.md#refining-an-issue) ask for it in an issue that adds more than a few lines, and a review judges the [design of the change](flow.md#design-of-a-change); the parent of an issue is the sub-issue relation of GitHub, not a line.
 
 ### Why the tests belong into `Touches:`
 
@@ -131,6 +132,7 @@ The export of a table holds one row less than the table.
 Touches: `internal/export/`, docs/export.md
 Requires: acme/tables@M2 released
 Caused by: #41
+Tier: fast
 Level: low
 Size: S
 ```
@@ -143,6 +145,7 @@ partition reads it so, once a person has marked it as ready:
 | Files it plans to change | `internal/export/`, `docs/export.md` |
 | Waits for | the closed milestone `M2` of `acme/tables` |
 | Cause of the fault | `#41` |
+| Tier of the sessions that write code | `fast` |
 | Criteria for a release candidate | 2 |
 | Route | `flow:bug` |
 

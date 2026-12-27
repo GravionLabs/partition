@@ -192,6 +192,27 @@ describe('ItemPage', () => {
     expect(page()).toContain('basket.go:27');
   });
 
+  it('shows the tier of a session and that of the issue', async () => {
+    const tiers = (issue?: string) =>
+      recorded.map((e) =>
+        e.type === 'job.leased'
+          ? { ...e, data: { ...e.data, tier: 'strong' } }
+          : e.type === 'item.accepted'
+            ? { ...e, data: { ...e.data, tier: issue } }
+            : e,
+      );
+    dispatcher.itemParts = { 0: part(tiers('fast'), 16) };
+    await render();
+    expect(entry('job-1').textContent).toContain('tier strong (issue: fast) · 8 min');
+
+    TestBed.inject(Follower).stop();
+    TestBed.resetTestingModule();
+    // An item accepted before its event carried a tier.
+    dispatcher.itemParts = { 0: part(tiers(), 16) };
+    await render();
+    expect(entry('job-1').textContent).toContain('tier strong · 8 min');
+  });
+
   describe('of a review', () => {
     const commit = 'a'.repeat(40);
     const links = (id: string) =>
