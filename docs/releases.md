@@ -67,6 +67,8 @@ gh workflow run candidate.yml --ref release/next -f commit=<full commit id> -f r
 
 GitHub starts it only once the file is on `main`. The last 5 candidates stay; older ones are removed with their tags.
 
+A run started this way runs the whole [gate](gate.md) for the commit and publishes the candidate only when it is green. A pull request that changes `candidate.yml` or a file it uses only determines the version of the head of its base and builds the archives: it starts no second gate and publishes nothing, and a new push cancels the older run.
+
 The [releases](https://github.com/GravionLabs/partition/releases) list the candidates as pre-releases. To install one, name its tag in the download of the steps [by hand](running.md#by-hand); `--version` of `partition update` does not find it:
 
 ```sh
