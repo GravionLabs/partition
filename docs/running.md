@@ -375,6 +375,7 @@ Each subject of a running instance has a page of its own, and a feature document
 | [The queue](queue.md) | pause, priority, slots, items in work, daily cost limit |
 | [Watching the instance](watching.md) | state, health, coding agent, idle instance, notifications |
 | [Services and terminals](services.md) | run as services, a machine that slept, a closed terminal, tmux |
+| [A worker under an account of its own](worker-account.md) | the worker account, the session app, the ruleset, and the way back |
 | [The dispatcher with Docker Compose](container.md) | get or build the image, run it, update it |
 | [The log viewer](logs.md) | Seq: certificate, start, log lines, searches |
 | [Releases and candidates](releases.md) | start, approve and withdraw a release, try a candidate |

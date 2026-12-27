@@ -49,6 +49,8 @@ Exceptions:
 
 ## Update with one command
 
+A worker under [an account of its own](worker-account.md#update-the-worker) has its own binary and is updated in that account.
+
 `partition update --restart <pid file>...` installs the release and then has the processes of the pid files go on as it, one after the other in the order of the arguments. It asks the next one only when the pid file of the one before names the new version. **The default order is the dispatcher first, then the workers**, as under [update](#update); where the notes of a release or an exception there ask for another one, give the files in that order.
 
 It needs, on each machine:
