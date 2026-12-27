@@ -144,6 +144,21 @@ describe('ItemPage', () => {
     expect(page()).not.toContain('Open logs');
   });
 
+  it('says which merge train the item is on, and nothing without one', async () => {
+    await render();
+    expect(element.querySelector('app-item-train')).toBeNull();
+
+    TestBed.inject(Follower).stop();
+    TestBed.resetTestingModule();
+    dispatcher.snapshot = state(16, {
+      items: [{ ...merged(), step: 'merge', train: { base: 'main', number: 3, state: 'merging' } }],
+    });
+    await render();
+    expect(element.querySelector('app-item-train')!.textContent).toContain(
+      'On merge train 3 of main, which is merging.',
+    );
+  });
+
   it('shows what the item is, its steps, links and all parts of its past', async () => {
     await render();
 

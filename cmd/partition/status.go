@@ -156,6 +156,7 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.Pauses = slices.DeleteFunc(state.Pauses, func(p protocol.ReadPause) bool { return p.Repo != "" && other(p.Repo) })
 	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	state.Releases = slices.DeleteFunc(state.Releases, func(r protocol.ReadRelease) bool { return other(r.Repo) })
+	state.Trains = slices.DeleteFunc(state.Trains, func(t protocol.ReadTrain) bool { return other(t.Repo) })
 	if state.Idle != nil {
 		// The idle time is that of the instance.
 		idle := *state.Idle
@@ -455,29 +456,13 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	if len(unreadable) > 0 {
 		section("Repositories that cannot be read", unreadable)
 	}
-	// Only a dispatcher with a limit for the cost of a day sends it.
-	if c := state.CostLimit; c != nil {
-		fmt.Fprintf(&out, "Cost of %s (%s): $%.2f of $%.2f, ", clean(c.Day), clean(c.TimeZone), c.SpentUSD, c.LimitUSD)
-		switch c.State {
-		case protocol.CostReached:
-			out.WriteString("limit reached: no new job is given out")
-		case protocol.CostNear:
-			out.WriteString("80 % of the limit or more")
-		default:
-			out.WriteString("below the limit")
-		}
-		out.WriteByte('\n')
-		if c.SessionsWithoutCost > 0 {
-			fmt.Fprintf(&out, "Sessions without known cost, not counted: %d", c.SessionsWithoutCost)
-			if len(c.WithoutCost) > 0 {
-				fmt.Fprintf(&out, " (%s)", clean(strings.Join(c.WithoutCost, ", ")))
-			}
-			out.WriteByte('\n')
-		}
-		out.WriteByte('\n')
-	}
+	printCostLimit(&out, state.CostLimit)
 	if len(releases) > 0 {
 		section("Releases", releases)
+	}
+	// Only a repository with a merge train has one.
+	if trains := trainRows(state.Trains); len(trains) > 0 {
+		section("Trains", trains)
 	}
 	section("Handed over", handedOver)
 	section("Running", running)
@@ -501,6 +486,50 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	}
 	_, err := w.Write(out.Bytes())
 	return err
+}
+
+// printCostLimit writes the cost of the day against its limit. Only a
+// dispatcher with such a limit sends it.
+func printCostLimit(out *bytes.Buffer, c *protocol.ReadCostLimit) {
+	if c == nil {
+		return
+	}
+	fmt.Fprintf(out, "Cost of %s (%s): $%.2f of $%.2f, ", clean(c.Day), clean(c.TimeZone), c.SpentUSD, c.LimitUSD)
+	switch c.State {
+	case protocol.CostReached:
+		out.WriteString("limit reached: no new job is given out")
+	case protocol.CostNear:
+		out.WriteString("80 % of the limit or more")
+	default:
+		out.WriteString("below the limit")
+	}
+	out.WriteByte('\n')
+	if c.SessionsWithoutCost > 0 {
+		fmt.Fprintf(out, "Sessions without known cost, not counted: %d", c.SessionsWithoutCost)
+		if len(c.WithoutCost) > 0 {
+			fmt.Fprintf(out, " (%s)", clean(strings.Join(c.WithoutCost, ", ")))
+		}
+		out.WriteByte('\n')
+	}
+	out.WriteByte('\n')
+}
+
+// trainRows are a row for each merge train that runs or waits.
+func trainRows(trains []protocol.ReadTrain) []string {
+	var rows []string
+	for _, t := range trains {
+		pulls := make([]string, len(t.Pulls))
+		for i, p := range t.Pulls {
+			pulls[i] = fmt.Sprintf("#%d", p)
+		}
+		name := "next train"
+		if t.Number > 0 {
+			name = fmt.Sprintf("train %d", t.Number)
+		}
+		rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s",
+			clean(t.Repo), clean(t.Base), name, clean(t.State), strings.Join(pulls, ", ")))
+	}
+	return rows
 }
 
 // blockerNames names the blockers of an issue of the repository: #n for one of

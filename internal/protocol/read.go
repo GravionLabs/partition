@@ -770,33 +770,9 @@ type ReadState struct {
 	// Backup says how old the last good backup is. A dispatcher of an older
 	// release sends none.
 	Backup *ReadBackup `json:"backup,omitempty"`
-}
-
-// ReadRedBase is the base branch of a repository that is red.
-type ReadRedBase struct {
-	Repo   string `json:"repo"`
-	Branch string `json:"branch"`
-	// Commit is the head of the base when it was seen red.
-	Commit string    `json:"commit"`
-	Since  time.Time `json:"since"`
-	// URL is that of the first failed check, absent when it has none.
-	URL string `json:"url,omitempty"`
-}
-
-// ReadSecretAlerts is how many secret scanning alerts of a repository are
-// open. It says nothing of any of them.
-type ReadSecretAlerts struct {
-	Repo string `json:"repo"`
-	Open int    `json:"open"`
-}
-
-// ReadBackup is the last good backup of the store.
-type ReadBackup struct {
-	// At is when it ended; absent when none is recorded.
-	At *time.Time `json:"at,omitempty"`
-	// TooOld says that it is older than warn_after of the setting backup; false without that
-	// key and without a backup.
-	TooOld bool `json:"too_old"`
+	// Trains are the merge trains of the reader's repositories that wait or
+	// run; left out without one, also by a dispatcher of an older release.
+	Trains []ReadTrain `json:"trains,omitempty"`
 }
 
 // Why no task of a rhythm starts.
@@ -1056,6 +1032,10 @@ type ReadItem struct {
 	// nobody has to do anything, and blocked_issues lists it too. Absent for
 	// every other item, and not sent by a dispatcher of an older release.
 	WaitsForBlockers []string `json:"waits_for_blockers,omitempty"`
+	// Train is set for an item with a pull request that merges through a merge
+	// train and is at its merge, on a train, or was said something about by
+	// one. A dispatcher of an older release sends none.
+	Train *ReadItemTrain `json:"train,omitempty"`
 }
 
 // ReadFlow is the flow an item runs on.

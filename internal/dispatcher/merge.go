@@ -202,6 +202,9 @@ type mergeRequest struct {
 	// board, when set, takes the merge once every check passed: it gets on the
 	// train of its base instead of being merged now.
 	board func(base string)
+	// refused, when set, is told why the merge did not get on the train of its
+	// base.
+	refused func(base, reason string)
 }
 
 // withdrawnSince reports whether the issue of an item was taken back after the
@@ -456,6 +459,10 @@ func (r *Reactor) askLast(ctx context.Context, repo string, state events.PullSta
 		switch err := r.trainRefused(ctx, repo, state.BaseRef); {
 		case err != nil:
 			o.Error = err.Error()
+			// Another error is one of the host, not what the train says.
+			if m.refused != nil && errors.Is(err, errNoTrainCI) {
+				m.refused(state.BaseRef, o.Error)
+			}
 			return flow.EventMergeFailed, true
 		default:
 			m.board(state.BaseRef)

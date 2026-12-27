@@ -130,6 +130,7 @@ func TestTheGuideListsTheSectionsOfStatus(t *testing.T) {
 		UnreadableRepos: []protocol.ReadUnreadableRepo{{Repo: "o/r"}},
 		Tasks:           []protocol.ReadTask{{Repo: "o/r", Number: 1}},
 		Idle:            &protocol.ReadIdle{Since: now},
+		Trains:          []protocol.ReadTrain{{Repo: "o/r", Base: "main", State: protocol.TrainWaiting, Pulls: []int{1}}},
 	}
 	var out bytes.Buffer
 	if err := printStatus(&out, state); err != nil {
