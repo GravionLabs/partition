@@ -33,6 +33,7 @@ import { PageLoad } from './page-load';
 import { Palette } from './palette/palette';
 import { pages } from './palette/pages';
 import { PageTitle } from './page-title';
+import { PauseAction } from './pause/pause-action';
 import { Trail } from './trail';
 import { needsYou } from './room/needs';
 import { injectNow, injectRepoFilter } from './room/page';
@@ -368,11 +369,17 @@ export class App {
     });
     return groups;
   });
-  protected readonly topbarActions = computed<HxTopbarActionConfig[]>(() => [
-    { action: { id: 'trail', template: this.trail() }, position: 'start' },
-    { action: 'darkMode' },
-    { action: { id: 'person', template: this.person() } },
-  ]);
+  private readonly pause = inject(PauseAction);
+  /** An action of the whole app is in the top bar, such as **Pause**; one of a page is in its header. */
+  protected readonly topbarActions = computed<HxTopbarActionConfig[]>(() => {
+    const pause = this.pause.template();
+    return [
+      { action: { id: 'trail', template: this.trail() }, position: 'start' },
+      ...(pause ? [{ action: { id: 'pause', template: pause } }] : []),
+      { action: 'darkMode' },
+      { action: { id: 'person', template: this.person() } },
+    ];
+  });
   /** Opens the palette from the navigation, which in a narrow window is a drawer over the page. */
   protected search(): void {
     if (this.navigation.mobileMenuActive()) {
