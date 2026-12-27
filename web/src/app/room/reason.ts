@@ -7,6 +7,7 @@ export const mergeRefusals: Record<string, string> = {
   checks_failed: 'the checks failed',
   conflict: 'the pull request conflicts with its base',
   closed: 'the pull request was closed',
+  draft: 'the pull request is a draft',
   withdrawn: 'the issue was taken back',
   workflow_files: 'only a person may merge a change to workflow files',
   protected_path: 'only a person may merge a change to these protected paths',
