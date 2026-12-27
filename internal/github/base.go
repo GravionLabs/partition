@@ -28,7 +28,8 @@ const (
 // baseState is what the reader reads of the head of a base.
 type baseState struct {
 	head string
-	// states counts the check runs and commit statuses as PullState does.
+	// states counts the check runs, the commit statuses and the unfinished runs
+	// of GitHub Actions as PullState does.
 	states map[string]int
 	failed []events.FailedCheck
 }
@@ -71,6 +72,20 @@ func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, 
 	if err := c.checkRuns(ctx, repo, state.head, state.add); err != nil {
 		return state, err
 	}
+	err = c.pages(ctx, repo, "/commits/{sha}/check-suites", fmt.Sprintf("/commits/%s/check-suites?app_id=%d&per_page=100", state.head, actionsApp),
+		false, func(body []byte) error {
+			var page struct {
+				Suites []actionsSuite `json:"check_suites"`
+			}
+			if err := json.Unmarshal(body, &page); err != nil {
+				return err
+			}
+			actionsSuites{Nodes: page.Suites}.count(state.states)
+			return nil
+		})
+	if err != nil {
+		return state, err
+	}
 	err = c.pages(ctx, repo, "/commits/{sha}/status", "/commits/"+state.head+"/status?per_page=100",
 		false, func(body []byte) error {
 			var page struct {
@@ -89,6 +104,47 @@ func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, 
 			return nil
 		})
 	return state, err
+}
+
+// actionsApp is the id of the app of GitHub Actions. The suites of other apps say
+// nothing: GitHub makes one for every app that may write checks, and one without
+// check runs stays queued.
+const actionsApp = 15368
+
+// actionsSuite is one check suite of GitHub Actions, that of one run of a workflow.
+type actionsSuite struct {
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+}
+
+// unfinished is the state of a run that was not carried out to its end, empty for
+// any other. A run that waits for its concurrency group, or was dropped from it, has
+// no check runs: without this a commit whose other checks passed would be green.
+func (s actionsSuite) unfinished() string {
+	switch status := strings.ToUpper(s.Status); {
+	case status != "COMPLETED":
+		return status
+	case strings.EqualFold(s.Conclusion, "CANCELLED"):
+		return "CANCELLED"
+	}
+	return ""
+}
+
+// actionsSuites are the check suites of a commit in GraphQL, with suitesQuery.
+type actionsSuites struct {
+	Nodes []actionsSuite `json:"nodes"`
+}
+
+// suitesQuery reads the suites of actionsApp.
+const suitesQuery = `checkSuites(first:100,filterBy:{appId:15368}){nodes{status conclusion}}`
+
+// count adds the unfinished runs to the checks of a commit counted by state.
+func (s actionsSuites) count(states map[string]int) {
+	for _, n := range s.Nodes {
+		if state := n.unfinished(); state != "" {
+			states[state]++
+		}
+	}
 }
 
 // checkRuns reads the latest check runs of a commit and hands each to add
@@ -152,7 +208,8 @@ type baseCommit struct {
 			Statuses []stateCount `json:"statusContextCountsByState"`
 		} `json:"contexts"`
 	} `json:"statusCheckRollup"`
-	Pulls struct {
+	Suites actionsSuites `json:"checkSuites"`
+	Pulls  struct {
 		Nodes []struct {
 			Number  int    `json:"number"`
 			Merged  bool   `json:"merged"`
@@ -178,6 +235,7 @@ func (c baseCommit) conclusion() string {
 			states[n.State] += n.Count
 		}
 	}
+	c.Suites.count(states)
 	return baseConclusion(states)
 }
 
@@ -208,6 +266,7 @@ func (c baseCommit) merge(repo, branch string) events.BaseMerge {
 const baseHistoryQuery = `query($owner:String!,$name:String!,$oid:GitObjectID!){repository(owner:$owner,name:$name){object(oid:$oid){... on Commit{
 history(first:100){nodes{oid committedDate parents(first:1){nodes{oid}}
 statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}
+` + suitesQuery + `
 associatedPullRequests(first:10){nodes{number merged body headRefName baseRefName headRepository{nameWithOwner}}}}}}}}}`
 
 // sinceGreen returns the last green commit before head, empty when none of

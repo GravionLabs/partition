@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +51,27 @@ func (f *fake) base(head string, runs ...m) {
 	f.set("/git/ref/heads/"+branch, m{"object": m{"sha": head}})
 	f.set("/commits/"+head+"/check-runs?filter=latest&per_page=100", m{"check_runs": runs})
 	f.set("/commits/"+head+"/status?per_page=100", m{"statuses": []m{}})
+	f.runs(head)
+}
+
+// workflowRuns are the check suites of GitHub Actions for runs in these states: a
+// status, or the conclusion of one that completed.
+func workflowRuns(states ...string) []m {
+	suites := []m{}
+	for _, state := range states {
+		switch state {
+		case "queued", "pending", "in_progress", "waiting":
+			suites = append(suites, m{"status": state, "conclusion": nil})
+		default:
+			suites = append(suites, m{"status": "completed", "conclusion": state})
+		}
+	}
+	return suites
+}
+
+// runs sets the runs of workflows for a commit.
+func (f *fake) runs(head string, states ...string) {
+	f.set("/commits/"+head+"/check-suites?app_id=15368&per_page=100", m{"check_suites": workflowRuns(states...)})
 }
 
 // commitNode is a commit of the history: state is that of its one check, pr the
@@ -252,6 +274,86 @@ func TestTheReaderAndTheMergeJudgeABaseAlike(t *testing.T) {
 	}
 }
 
+// A run that waits for its concurrency group, or was dropped from it, has no check
+// runs. The other checks of the commit do not make it green, for the reader, the
+// merge, the history behind a red base and a release alike.
+func TestARunWithoutChecksIsNeitherRedNorGreen(t *testing.T) {
+	for _, c := range []struct{ check, run, want string }{
+		{"success", "success", events.ConclusionSuccess},
+		{"success", "skipped", events.ConclusionSuccess},
+		{"success", "pending", ""},
+		{"success", "queued", ""},
+		{"success", "in_progress", ""},
+		{"success", "cancelled", ""},
+		{"failure", "cancelled", events.ConclusionFailure},
+		{"failure", "pending", events.ConclusionFailure},
+	} {
+		f := newFake(t)
+		f.base(sha1, checkRun("close-issues", c.check))
+		f.runs(sha1, "success", c.run)
+		read, err := newAppClient(t, f).readBase(context.Background(), repo, branch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := baseConclusion(read.states); got != c.want {
+			t.Errorf("%+v: the reader says %q", c, got)
+		}
+		nodes, err := json.Marshal(m{"nodes": workflowRuns("success", c.run)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		suites := strings.ToUpper(string(nodes))
+		suites = strings.NewReplacer("NODES", "nodes", "STATUS", "status", "CONCLUSION", "conclusion", "NULL", "null").Replace(suites)
+		f.graphql = `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","mergeable":"MERGEABLE",
+			"baseRef":{"target":{"statusCheckRollup":{"contexts":{"checkRunCountsByState":[{"state":"FAILURE","count":0}` +
+			counts(strings.ToUpper(c.check)) + `]}},"checkSuites":` + suites + `}},"commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":null}}]}}}}}`
+		merge, err := newAppClient(t, f).PullFacts(context.Background(), repo, 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if merge.BaseChecks != c.want {
+			t.Errorf("%+v: the merge says %q", c, merge.BaseChecks)
+		}
+		node := f.commitNode(sha1, "", strings.ToUpper(c.check), time.Hour, 0)
+		node["checkSuites"] = json.RawMessage(suites)
+		f.ahead(sha1, []m{node})
+		commits, err := newAppClient(t, f).ReleaseCommits(context.Background(), repo, branch, "")
+		if err != nil || len(commits) != 1 || commits[0].Checks != c.want {
+			t.Errorf("%+v: a release reads %+v, %v", c, commits, err)
+		}
+	}
+	for name, query := range map[string]string{"merge": pullStateQuery, "history": baseHistoryQuery, "release": releaseCommitsQuery} {
+		if !strings.Contains(query, suitesQuery) || !strings.Contains(query, "appId:"+strconv.Itoa(actionsApp)) {
+			t.Errorf("the query of the %s does not read the runs", name)
+		}
+	}
+}
+
+// While the run of the newest commit waits, a red base stays red, and a commit whose
+// run was dropped is not the last green one.
+func TestADroppedRunIsNoLastGreenCommitAndAWaitingOneEndsNoRedBase(t *testing.T) {
+	f := newFake(t)
+	log := &memory{}
+	s := baseSource(t, f, log)
+	f.base(sha3, checkRun("test", "failure"), checkRun("close-issues", "success"))
+	dropped := f.commitNode(sha2, sha1, "SUCCESS", 2*time.Hour, 11)
+	dropped["checkSuites"] = m{"nodes": []m{{"status": "COMPLETED", "conclusion": "CANCELLED"}, {"status": "COMPLETED", "conclusion": "SUCCESS"}}}
+	f.history(f.commitNode(sha3, sha2, "FAILURE", time.Hour, 12), dropped, f.commitNode(sha1, "", "SUCCESS", 3*time.Hour, 10))
+	reconcile(t, s)
+	if got := redPayload(t, log, 0); got.LastGreen != sha1 || len(got.Merges) != 2 {
+		t.Errorf("the last green commit is %s, with %+v after it", got.LastGreen, got.Merges)
+	}
+
+	f.base(sha4, checkRun("close-issues", "success"))
+	f.runs(sha4, "success", "pending")
+	reconcile(t, s)
+	equal(t, log.keys(), redKey(sha3))
+	f.base(sha4, checkRun("close-issues", "success"), checkRun("test", "success"))
+	f.runs(sha4, "success", "success")
+	reconcile(t, s)
+	equal(t, log.keys(), redKey(sha3), greenKey(sha4)+"/1")
+}
+
 func TestAnUnchangedBaseCostsNoQuota(t *testing.T) {
 	f := newFake(t)
 	f.base(sha2, checkRun("test", "failure"))
@@ -264,7 +366,7 @@ func TestAnUnchangedBaseCostsNoQuota(t *testing.T) {
 	for _, n := range s.client.TakeCounts() {
 		got[n.Route] = n
 	}
-	for _, route := range []string{"/git/ref/{ref}", "/commits/{sha}/check-runs", "/commits/{sha}/status"} {
+	for _, route := range []string{"/git/ref/{ref}", "/commits/{sha}/check-runs", "/commits/{sha}/check-suites", "/commits/{sha}/status"} {
 		n := got["GET /repos/{repo}"+route]
 		if n.Calls != 1 || n.NotModified != 1 {
 			t.Errorf("%s: %d calls, %d not modified", route, n.Calls, n.NotModified)

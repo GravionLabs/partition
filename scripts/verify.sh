@@ -13,6 +13,11 @@
 #                                       change only reaches through the embedded app
 #                                       or a started binary is left to the checks of
 #                                       the pull request; CI does not use it
+#        verify.sh --changed --pull [<base>]
+#                                       the selection of a pull request into
+#                                       release/next: the packages that build images
+#                                       and start containers are left to the run after
+#                                       the merge, unless the change is about them
 #        verify.sh --part <part> [...]  one part of any of these: dispatcher
 #                                       (internal/dispatcher), flow (internal/flow),
 #                                       cmd (cmd/partition), containers (deploy and
@@ -21,7 +26,7 @@
 #                                       govulncheck). The parts
 #                                       together run what the gate without one runs;
 #                                       CI runs each on a runner of its own.
-#        verify.sh --parts <file> --changed [<base>]
+#        verify.sh --parts <file> --changed [--pull] [<base>]
 #                                       runs nothing: writes the selection to <file> and
 #                                       prints the parts that have something to run
 #        verify.sh [--part <part>] --plan <file>
@@ -38,11 +43,11 @@ set -euo pipefail
 
 parts=(dispatcher flow cmd containers rest)
 usage() {
-	echo "usage: verify.sh [--part $(IFS='|' && echo "${parts[*]}")] [--changed [--local] [<base>] | --plan <file>]" >&2
-	echo "       verify.sh --parts <file> --changed [<base>]" >&2
+	echo "usage: verify.sh [--part $(IFS='|' && echo "${parts[*]}")] [--changed [--local | --pull] [<base>] | --plan <file>]" >&2
+	echo "       verify.sh --parts <file> --changed [--pull] [<base>]" >&2
 	exit 2
 }
-changed=0 base='' local_only=() part='' parts_to='' plan_from=''
+changed=0 base='' narrower=() part='' parts_to='' plan_from=''
 # For those who wait for the turn of this run.
 arguments=$*
 if [[ "${1:-}" == --part ]]; then
@@ -66,8 +71,8 @@ if [[ "${1:-}" == --plan ]]; then
 elif [[ $# -gt 0 ]]; then
 	[[ "$1" == --changed ]] || usage
 	shift
-	if [[ "${1:-}" == --local ]]; then
-		local_only=(--local)
+	if [[ "${1:-}" == --local || "${1:-}" == --pull ]]; then
+		narrower=("$1")
 		shift
 	fi
 	[[ $# -le 1 && "${1:-}" != --* ]] || usage
@@ -84,7 +89,7 @@ if ((changed)); then
 		plan=$(<"$plan_from")
 	else
 		selector=${PARTITION_GATE_SELECTOR:-scripts}
-		plan=$(go run "$selector/select/main.go" --rules "$selector/changed-paths.json" --base "$base" ${local_only[@]+"${local_only[@]}"}) || plan=''
+		plan=$(go run "$selector/select/main.go" --rules "$selector/changed-paths.json" --base "$base" ${narrower[@]+"${narrower[@]}"}) || plan=''
 	fi
 	# Anything but a clear "all=0", and a line that is not known, mean everything.
 	if [[ $'\n'"$plan"$'\n' == *$'\nall=0\n'* ]]; then
