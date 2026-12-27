@@ -1,12 +1,10 @@
 # ADR 0022: A release is brought to an environment by a workflow of the repository, once a person approved it
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Issues: #541 (Feature #539)
 - Would change: [ADR 0008](0008-releases-through-tested-candidates.md), [ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md), [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md), [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md)
 - Builds on: [ADR 0008](0008-releases-through-tested-candidates.md), [ADR 0015](0015-sessions-run-under-an-account-of-their-own.md)
-
-The numbers 0018 to 0021 are taken by ADRs in open pull requests, so this one is 0022.
 
 ## Context
 
