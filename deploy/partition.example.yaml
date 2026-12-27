@@ -142,6 +142,9 @@ flows:
     # worker.yaml); remove the key where no machine has a browser. Only for
     # default from v12 on; see docs/flow.md#pictures-of-a-change.
     pictures: [web/]
+    # model names the model of the sessions of a role, whatever their tier; the
+    # harness of the worker has to know it. Without it the worker takes that of
+    # the tier.
     roles:
       review:
         tier: strong

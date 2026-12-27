@@ -114,6 +114,7 @@ func keyDefaults() map[string]string {
 		"flows.<name>.roles.<role>.prompt":         "of the flow",
 		"flows.<name>.roles.<role>.tier":           "of the flow",
 		"flows.<name>.roles.<role>.harness":        code(policy.Harness),
+		"flows.<name>.roles.<role>.model":          "of the tier",
 		"flows.<name>.budget":                      code(policy.Budget),
 		"flows.<name>.conflict_budget":             code(policy.ConflictBudget),
 		"flows.<name>.merge_method":                code(policy.MergeMethod),
