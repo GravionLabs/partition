@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -63,6 +64,8 @@ type File struct {
 	skip     []string
 	stored   bool
 	policies map[string]resolved
+	// limits are those of the store, by policy; WithStored sets them.
+	limits map[string]protocol.FlowLimits
 	// tasks holds the policy per kind of task, without user and base.
 	tasks map[string]flow.Policy
 }
@@ -164,7 +167,7 @@ func Load(path string, flows *flow.Registry) (*File, error) {
 	}
 	if len(f.moved) != 0 {
 		keys := strings.Join(f.moved, ", ")
-		return nil, fmt.Errorf("config %s: %s: is kept in the store now (ADR 0010): run `partition config import %s --by <user>`, "+
+		return nil, fmt.Errorf("config %s: %s: is kept in the store now (ADR 0010, ADR 0018): run `partition config import %s --by <user>`, "+
 			"then delete %s from the file", path, keys, path, keys)
 	}
 	return f, nil
@@ -206,6 +209,13 @@ func LoadMoved(path string, flows *flow.Registry) (*File, error) {
 		if ok {
 			f.moved = append(f.moved, key)
 		}
+	}
+	if node, ok := keys["flows"]; ok {
+		limits, err := movedFlowKeys(node)
+		if err != nil {
+			return nil, fmt.Errorf("config %s: %w", path, err)
+		}
+		f.moved = append(f.moved, limits...)
 	}
 	if f.GitHub != nil {
 		f.accept, f.skip = f.GitHub.AcceptLabel, f.GitHub.SkipLabels

@@ -54,7 +54,7 @@ var webFiles = kind{
 	split:   "move the template and styles of a part into a component of its own, then rules without Angular into a file with a test",
 	longer: map[string]int{
 		"web/src/app/dashboard/dashboard-page.ts":     550,
-		"web/src/app/data/read.ts":                    870,
+		"web/src/app/data/read.ts":                    864,
 		"web/src/app/item/item.ts":                    513,
 		"web/src/app/item/timeline.ts":                501,
 		"web/src/app/room/view.ts":                    626,

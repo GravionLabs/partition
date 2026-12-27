@@ -40,6 +40,12 @@ routes:
   - {policy: standard}
 `
 
+// reposFile has repos as its only moved key.
+const reposFile = `repos: [{repo: owner/repo, base: main, user: owner}]
+flows: {standard: {flow: default}}
+routes: [{policy: standard}]
+`
+
 // writeFile writes partition.yaml and the prompt it names.
 func writeFile(t *testing.T, content string) string {
 	t.Helper()
@@ -317,8 +323,9 @@ func TestTheExampleFileLoads(t *testing.T) {
 	if err != nil || name != "default" || p.User != "alice" || p.Base != "release/next" {
 		t.Errorf("route %s %+v, %v", name, p, err)
 	}
-	if !slices.Equal(p.Pictures, []string{"web/"}) {
-		t.Errorf("pictures %q, want web/", p.Pictures)
+	// The limits are in the store, so the file sets none.
+	if len(f.FlowLimits()) != 0 || p.Pictures != nil {
+		t.Errorf("limits %+v, pictures %q; want none", f.FlowLimits(), p.Pictures)
 	}
 }
 
