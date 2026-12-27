@@ -581,7 +581,7 @@ repositories:
 
 - A pull request that changes one of them is merged by the dispatcher only when the `Touches:` line of the accepted text of its issue names the file or a folder above it; else the item is [handed over](handover.md#protected_path) for a person to merge. The details are those of the [rule of the merge](flow.md#protected-paths).
 - `secret/` and `secret` both stand for the folder and every file below it. Patterns are not read.
-- The setting protects more, never less. Without it a repository has the rule it had before: none, and for the repository of partition the list of the binary, to which the setting adds.
+- The setting protects more, never less. Without it a repository has the rule it had before: none, and for the repository of partition the [list of the binary](flow.md#protected-paths), to which the setting adds.
 - It holds for items on `default` v12 or later, also for those already in work, and the proposals of partition that name such a path say so.
 - It is read from the file only, never from the head or the base of a pull request. A change applies at the next start or [exchange](updating.md#exchange-the-running-dispatcher) of the dispatcher.
 

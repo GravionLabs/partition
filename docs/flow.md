@@ -118,7 +118,7 @@ stateDiagram-v2
 | `merge` | `checks` | accepted again while a merge was in flight, review is off |
 | `implement` (session) | `implement` (session) | the result names no reproduction of the bug: one more session is told what is missing |
 | `implement` (session) | `merged` (end) | a person merged the pull request |
-| `handover` (person) | `merge` | an admin allows the protected paths that kept the approved head from being merged, or the item is given back after GitHub did not start a check: the approval still counts |
+| `handover` (person) | `merge` | the item is given back after GitHub did not start a check: the approval still counts |
 | `fix` (session) | `handover` (person) | two fix sessions in a row changed nothing after a review asked for changes |
 | `merge` | `handover` (person) | GitHub did not start a check of the head |
 <!-- /flow-diagram: default -->
@@ -155,7 +155,6 @@ stateDiagram-v2
 | `merge` | `item.merge_refused`: it is a draft | `handover` at once in every version, without a session; see [what to do](handover.md#a-draft) |
 | `merge` | `item.merge_refused`: it changes files below `.github/workflows/` | `handover` at once in every version, without a session, also none of `repair`; a person merges it, see [the reaction loop](#the-reaction-loop) |
 | `merge` | `item.merge_refused`: it changes a [protected path](#protected-paths) that the accepted text does not cover (v12) | `handover` at once, without a session; a person merges it, see [protected paths](#protected-paths) |
-| `handover` | `item.paths_allowed`, after that refusal, while the head is still the approved one (v14) | `merge`, without another review; see [the permission](#the-permission-for-one-issue) |
 | `merge` | `item.merge_refused`: the checks still run | `merge`, waiting; the `checks` timer starts unless it runs already |
 | `merge` | `timer.fired` of `checks`, the checks not completed | one last `merge`; still running then gives `handover` |
 | `merge` | `item.merge_failed` | a `timer` named `merge_retry` one minute later, which asks for the merge again; the failure numbered `merge_attempts` gives `handover` |
@@ -314,23 +313,23 @@ A review can ask for what no session can do, such as a decision of the owner. Th
 
 From v12 on the dispatcher leaves some merges of its own repository to a person, so partition does not change by itself what decides about a merge. Another repository has no list and nothing changes for it, unless it names [protected paths in `partition.yaml`](configuration.md#protected-paths).
 
-- **The list of partition's repository** is part of the binary ([`protected.go`](../internal/dispatcher/protected.go)) and is read neither from the head nor from the base, so a pull request cannot widen it for its own merge. It is turned around: open are `docs/` without `docs/adr/`, and `site/src/content/`, in both without test files (`_test.go`); `GLOSSARY.md`; and `web/src/` without `web/src/app/auth/`, `web/src/app/data/api.ts`, `web/src/main.ts`, `web/src/app/app.config.ts` and `web/src/testing/`; `site/tests/`, `site/public/` and `site/.gitignore`; and the two files with the lists of long files and functions, `scripts/filesize/filesize_test.go` and `function_test.go`. A test in an open path (`*.spec.ts`, and those two) may be changed; one that is removed or renamed counts as protected. Every other path is protected, also a new one.
+- **The list of partition's repository** is part of the binary ([`protected.go`](../internal/dispatcher/protected.go)) and is read neither from the head nor from the base, so a pull request cannot widen it for its own merge. It names what is protected, and every other path is open, also a new one:
+
+  | What | Paths |
+  | :-- | :-- |
+  | merge | the files with the checks of a merge, of a release and of a revert, the required checks, the ready mark and the list itself, in `internal/dispatcher/`, `internal/github/` and `internal/flow/` |
+  | gate and CI | `scripts/verify.sh`, `scripts/select/`, `.github/`, `templates/` |
+  | access | `internal/webauth/`, `internal/pinned/`, `web/src/app/auth/`; the files with the tokens of the GitHub App and of sessions, and with the environment and the guard of a session |
+  | machines | `deploy/`, `internal/update/`, `internal/store/migrations/` |
+  | dependencies | `go.mod`, `go.sum`, `package.json` and the lock files, in every folder |
+  | decisions | `docs/adr/`, `AGENTS.md`, `.agents/`, `.claude/` |
+
+- **Tests.** A test file (`*_test.go`, `*.spec.ts`) may be added and changed, also in these folders. One that is removed or renamed counts as protected, whatever its path.
 - **The configured paths** of `repositories.<owner/repo>.protected_paths` in `partition.yaml` are protected too, in any repository; in that of partition they add to the list above and take nothing from it.
 - **Covered.** A protected path is merged when the `Touches:` line of the accepted text names it or a directory above it. A name of the whole repository, such as `.`, covers nothing, and there are no patterns. The paths are those of the text at acceptance; a changed text is [accepted anew](issues.md) with its own.
 - **Never merged**, whatever the line says, in partition's repository: workflow files, `docs/adr/`, the file of the list, `scripts/verify.sh` and `templates/`, the files a new product starts from, whose workflow files every such product runs. A configured path of another repository is merged when the line covers it.
 - **The files** are read right before the merge, after the check for [workflow files](github-app.md#workflow-files) and from the same pages of GitHub. A renamed file counts with both paths. When the list cannot be read, nothing is merged and the merge is asked for again like a failed call; a list GitHub cuts off goes to a person.
 - **The handover** has the code `protected_path` and names up to ten of the paths ([what to do](handover.md#protected_path)). Once a person has merged the pull request, the item ends as `merged`.
-
-#### The permission for one issue
-
-An admin may allow one issue of partition's repository every protected path ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md#protected-paths)), on the [page of its item](web-app.md#allow-protected-paths) and nowhere else: sessions run with the login of the owner, so a label, a comment or a command proves nothing.
-
-- **When.** From the acceptance on until the merge, so before the work is done or after a handover for a protected path. The dispatcher asks for it right before the merge, for items of every version.
-- **What it changes.** Protected paths the `Touches:` line does not name are merged, also configured ones. The gates, the review and the pictures stay as they are.
-- **What stays with a person:** the paths under "Never merged" above.
-- **When it ends.** It holds for the text that was accepted, by its SHA-256. When another text is accepted it is over, also when the first text comes back. An admin can take it back until the merge.
-- **After a handover** for a protected path an item from v14 on goes on with the merge, without another review, when the head is still the approved one. Else, and on an earlier version, [give the item back](handover.md#protected_path): it is reviewed again.
-- **What is recorded.** `item.paths_allowed` and `item.paths_disallowed` say who, when and for which text. `item.merge_done` lists the paths in `allowed_paths`; the page of the item and `partition item show` show them, and the [report](report.md) counts these merges.
 
 The merge of the solution of a [conflicting release pull request](#a-conflicting-release-pull-request) and that of a [release](#releases) are of no item and no accepted text; the rule does not hold for them.
 
