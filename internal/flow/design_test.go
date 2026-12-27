@@ -17,7 +17,7 @@ func holds(t *testing.T, what, prompt string, texts ...string) {
 	}
 }
 
-// design is the line of the check before the end.
+// designLine is the line of the check before the end.
 const designLine = "- `design`: new code stands where its responsibility is, no file or function got a second one, " +
 	"and the limits and boundaries the repository states are kept."
 
