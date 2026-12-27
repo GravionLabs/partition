@@ -33,7 +33,7 @@ A test that lacks what it needs is skipped, so a green run may have tested less 
 - A feature documents itself on the page of its subject, such as `docs/queue.md` or `docs/web-app.md`, not in `docs/running.md`, which only leads from nothing to a running instance.
 - An ADR stays `Proposed` until the owner accepts it. ADRs are not published on the site, and no page of it links to one.
 - A finding is a new file `docs/research-log/<YYYY-MM-DD>-<slug>.md` in the [entry format](docs/research-log.md#entry-format); no index is edited.
-- `docs/study-1/` is read-only. So is the repository GravionLabs/skills from here, and the policy of its ADR 0029 is not changed from here.
+- The repository GravionLabs/skills is read-only from here, and the policy of its ADR 0029 is not changed from here.
 
 ## Footguns
 

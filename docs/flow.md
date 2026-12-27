@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v18, `draft` v1 and v2, [`report`](#the-report-flow) v1 and v2, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v18, `draft` v1 and v2, [`report`](#the-report-flow) v1 and v2, the [task flows](#tasks) `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -519,7 +519,6 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 
 | Kind | The session | May write |
 | :-- | :-- | :-- |
-| `answer` | gives one line about the repository | nothing |
 | [`red-base`](#a-red-base-leads-to-a-bug-issue) | looks for the cause of a red base | one bug issue, or a comment on the open issue of the same fault |
 | [`plan`](#planning-an-issue) | compares the text of an issue with the code of the base and proposes a better one | what [planning an issue](#planning-an-issue) says |
 | [`refine`](#refining-an-issue) | compares one issue with the code of the base and returns a version of its text; a person starts it, or a [run by time or by label](#runs-that-start-by-themselves) | nothing |
@@ -1166,7 +1165,7 @@ Each point of the report of a `done` check that does not hold, also one the sess
 
 ### Faults and the loop
 
-Only `faults: propose` is built: the dispatcher marks no fault issue as ready, a person does ([ADR 0008](adr/0008-releases-through-tested-candidates.md#how-faults-become-work)).
+The dispatcher marks no fault issue as ready, a person does ([ADR 0008](adr/0008-releases-through-tested-candidates.md#how-faults-become-work)).
 
 - **One issue per fault.** `write_faults` gives `release.faults_write_requested` (key `faults-write/<repo>#release-<n>/<position>`), answered by `release.faults_written` (`faultswriteanswer/` and that key). Each new issue has the label `bug` and nothing else, the steps, what was expected and observed, `Caused by: #<item>` when the report names the item, and a mark of the release. A fault whose report names an open issue gets a comment there. The text of the session is cut to a fixed length (title 150, steps 2000, expected and observed 1000 characters each), freed of control characters and set in code blocks, so it sets no label and no `Touches:` or `Requires:` line.
 - **No second issue.** Each fault is recorded as `release.fault_recorded` with its issue. A failed write is tried again every 2 minutes; an issue or comment whose record is missing, after a lost answer or a restart, is found by its mark.

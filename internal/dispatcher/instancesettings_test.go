@@ -91,7 +91,7 @@ func TestTheSettingsOfTasksAndBackupAreChangedByAdmins(t *testing.T) {
 		"task:observe": {`{"run_cost_usd":2}`, map[string]string{
 			`{"budget":0}`: "tasks.observe.budget", `{"run_cost_usd":0}`: "tasks.observe.run_cost_usd",
 		}},
-		"task:answer": {`{"budget":2}`, map[string]string{`{"week_cost_usd":1}`: "tasks.answer.week_cost_usd"}},
+		"task:acceptance": {`{"budget":2}`, map[string]string{`{"week_cost_usd":1}`: "tasks.acceptance.week_cost_usd"}},
 		"backup": {`{"at":"03:00","time_zone":"UTC","warn_after":"26h"}`, map[string]string{
 			`{"at":"03:00"}`: "backup.time_zone", `{"warn_after":"-1h"}`: "backup.warn_after",
 		}},

@@ -34,11 +34,6 @@ type RepoFile struct {
 	// only for the checks the rulesets of its base require. It is in the file
 	// because it decides what is merged without a person (ADR 0010).
 	RequiredChecksOnly bool `yaml:"required_checks_only"`
-	Release            struct {
-		// Faults says who releases the issues of faults; only propose so far,
-		// which also holds without an entry.
-		Faults string `yaml:"faults"`
-	} `yaml:"release"`
 }
 
 func (f *File) checkPerRepo() error {
@@ -52,10 +47,6 @@ func (f *File) checkPerRepo() error {
 			return fmt.Errorf("%s: is listed twice", key)
 		}
 		seen[strings.ToLower(name)] = true
-		release := ReleaseSpec{Faults: f.PerRepo[name].Release.Faults}
-		if err := release.check(key + ".release"); err != nil {
-			return err
-		}
 		if err := checkPaths(key+".protected_paths", f.PerRepo[name].ProtectedPaths, "protect nothing more"); err != nil {
 			return err
 		}

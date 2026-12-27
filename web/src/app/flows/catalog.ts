@@ -24,7 +24,6 @@ export const catalog: Record<string, { group: FlowGroup; purpose: string }> = {
     group: 'issues',
     purpose: 'Answers an issue with a report as a comment instead of a pull request.',
   },
-  answer: { group: 'tasks', purpose: 'Gives one line about a repository.' },
   'red-base': {
     group: 'tasks',
     purpose: 'Looks for the cause of a red base and reports it as a bug.',

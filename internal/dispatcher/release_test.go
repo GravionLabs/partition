@@ -31,7 +31,7 @@ func releaseOptions() ReactorOptions {
 		}
 		p := flow.DefaultPolicy("owner", "release/next")
 		p.Prompts = map[string]string{}
-		p.Release = &flow.ReleaseSettings{CandidateWorkflow: "candidate.yml", Test: true, Faults: "propose"}
+		p.Release = &flow.ReleaseSettings{CandidateWorkflow: "candidate.yml", Test: true}
 		return p, nil
 	}}
 }

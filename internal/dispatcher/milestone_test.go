@@ -22,7 +22,7 @@ func newMilestoneEnv(t *testing.T, starts bool) *releaseEnv {
 	opts.ReleasePolicy = func(r string) (flow.Policy, error) {
 		p, err := policy(r)
 		if err == nil {
-			p.Release = &flow.ReleaseSettings{Faults: "propose"}
+			p.Release = &flow.ReleaseSettings{}
 		}
 		return p, err
 	}

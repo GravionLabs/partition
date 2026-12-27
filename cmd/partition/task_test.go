@@ -30,17 +30,17 @@ func TestTaskStartStartsOneTaskPerCause(t *testing.T) {
 		}
 		return stdout.String() + stderr.String()
 	}
-	start := []string{"task", "start", "answer", "o/r", "--cause", "red-abc"}
-	if out := cmd(0, start...); !strings.Contains(out, "Started o/r#task-1 of kind answer") {
+	start := []string{"task", "start", "red-base", "o/r", "--cause", "red-abc"}
+	if out := cmd(0, start...); !strings.Contains(out, "Started o/r#task-1 of kind red-base") {
 		t.Errorf("first: %q", out)
 	}
 	if out := cmd(0, start...); !strings.Contains(out, "o/r#task-1 is that task already") {
 		t.Errorf("second: %q", out)
 	}
-	if out := cmd(0, "task", "start", "--cause=other", "answer", "o/r"); !strings.Contains(out, "o/r#task-2") {
+	if out := cmd(0, "task", "start", "--cause=other", "red-base", "o/r"); !strings.Contains(out, "o/r#task-2") {
 		t.Errorf("other cause: %q", out)
 	}
-	if out := cmd(0, "task", "start", "answer", "o/r"); !strings.Contains(out, "o/r#task-1 is that task already") {
+	if out := cmd(0, "task", "start", "red-base", "o/r"); !strings.Contains(out, "o/r#task-1 is that task already") {
 		t.Errorf("without a cause: %q", out)
 	}
 	if out := cmd(1, "task", "start", "default", "o/r"); !strings.Contains(out, "no kind of task") {
@@ -50,8 +50,8 @@ func TestTaskStartStartsOneTaskPerCause(t *testing.T) {
 
 func TestTaskStartChecksItsArguments(t *testing.T) {
 	for _, args := range [][]string{
-		{"task"}, {"task", "stop"}, {"task", "start", "answer"}, {"task", "start", "answer", "no-repo"},
-		{"task", "start", "answer", "o/r", "more"},
+		{"task"}, {"task", "stop"}, {"task", "start", "red-base"}, {"task", "start", "red-base", "no-repo"},
+		{"task", "start", "red-base", "o/r", "more"},
 	} {
 		var stdout, stderr bytes.Buffer
 		if code := run(args, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), taskUsage) {
@@ -63,15 +63,15 @@ func TestTaskStartChecksItsArguments(t *testing.T) {
 func TestStatusListsTasksApartFromTheItems(t *testing.T) {
 	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	task := func(number int, step string) protocol.ReadTask {
-		return protocol.ReadTask{Repo: "o/r", Number: number, Kind: "answer", Step: step}
+		return protocol.ReadTask{Repo: "o/r", Number: number, Kind: "red-base", Step: step}
 	}
 	running, waiting, failed := task(1, "running"), task(2, "running"), task(3, "failed")
 	running.Lease = &protocol.ReadLease{User: "owner", Worker: "mac", Since: now.Add(-time.Minute)}
-	waiting.Waiting = &protocol.ReadWaitingJob{Role: "answer", Since: now, Reason: protocol.WaitNoFreeSlot}
+	waiting.Waiting = &protocol.ReadWaitingJob{Role: "red-base", Since: now, Reason: protocol.WaitNoFreeSlot}
 	failed.Reason = "the session ended failed"
 	state := protocol.ReadState{ReadAt: now, Tasks: []protocol.ReadTask{
 		running, waiting, failed, task(4, "done"), task(5, "dropped"),
-		{Repo: "other/repo", Number: 6, Kind: "answer", Step: "running"},
+		{Repo: "other/repo", Number: 6, Kind: "red-base", Step: "running"},
 	}}
 	var out bytes.Buffer
 	if err := printStatus(&out, onlyRepo(state, "o/r")); err != nil {
@@ -79,8 +79,8 @@ func TestStatusListsTasksApartFromTheItems(t *testing.T) {
 	}
 	inOrder(t, out.String(),
 		"Waiting (0)", "Tasks (3)",
-		"o/r#task-1", "answer", "runs on owner/mac",
-		"o/r#task-2", "answer session waits for a worker", "no_free_slot",
+		"o/r#task-1", "red-base", "runs on owner/mac",
+		"o/r#task-2", "red-base session waits for a worker", "no_free_slot",
 		"o/r#task-3", "failed", "the session ended failed",
 		"Done tasks: 1, dropped: 1", "Merged items: 0")
 	if strings.Contains(out.String(), "other/repo") {
@@ -203,7 +203,7 @@ func TestTaskStartAcceptanceSaysWhatWasMergedAndWhoIsMissing(t *testing.T) {
 
 func TestTaskStartChecksSinceAndNeeds(t *testing.T) {
 	for _, args := range [][]string{
-		{"task", "start", "answer", "o/r", "--since", "2026-12-01"},
+		{"task", "start", "red-base", "o/r", "--since", "2026-12-01"},
 		{"task", "start", "acceptance", "o/r", "--since", "yesterday"},
 		{"task", "start", "acceptance", "o/r", "--needs", " "},
 	} {
@@ -250,7 +250,7 @@ func TestTaskStartObserveAndShow(t *testing.T) {
 		return stdout.String() + stderr.String()
 	}
 	cmd(2, "task", "start", "observe", "o/r", "--since", "4f2a9c1")
-	cmd(2, "task", "start", "answer", "o/r", "--allow-cost")
+	cmd(2, "task", "start", "red-base", "o/r", "--allow-cost")
 	if out := cmd(0, "task", "start", "observe", "o/r", "--since", "2026-12-01"); !strings.Contains(out, "Started o/r#task-1 of kind observe") {
 		t.Errorf("first: %q", out)
 	}
@@ -486,7 +486,7 @@ func TestTaskStartRefineStartsOneTaskPerIssueAndShowsItsResult(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"task", "start", "refine", "o/r"}, {"task", "start", "refine", "o/r", "--issue", "0"},
-		{"task", "start", "refine", "o/r", "--issue", "-1"}, {"task", "start", "answer", "o/r", "--issue", "12"},
+		{"task", "start", "refine", "o/r", "--issue", "-1"}, {"task", "start", "red-base", "o/r", "--issue", "12"},
 	} {
 		if out := cmd(2, args...); !strings.Contains(out, "--issue") {
 			t.Errorf("%v: %q", args, out)
@@ -536,7 +536,7 @@ func TestTaskDismissDismissesAFailedTaskOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref, _, err := s.StartTask(ctx, store.NewTask{
-		Repo: "o/r", Flow: flow.KindAnswer, Version: 1, Requested: flow.EventTaskRequested, StepNew: flow.StepFailed,
+		Repo: "o/r", Flow: flow.KindRedBase, Version: 1, Requested: flow.EventTaskRequested, StepNew: flow.StepFailed,
 	})
 	if err != nil {
 		t.Fatal(err)

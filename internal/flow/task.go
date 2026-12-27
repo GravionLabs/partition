@@ -19,8 +19,6 @@ import (
 
 // Kinds of tasks.
 const (
-	// KindAnswer asks the session for one line about the repository.
-	KindAnswer = "answer"
 	// KindRedBase looks for the cause of a base that turned red and writes
 	// a bug issue about it.
 	KindRedBase = "red-base"
