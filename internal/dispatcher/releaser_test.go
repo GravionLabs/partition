@@ -133,3 +133,44 @@ func TestAnInstanceWithOneUserBehavesAsBefore(t *testing.T) {
 		t.Errorf("the item belongs to %q", got)
 	}
 }
+
+// The flows that do not follow a withdrawal stop the session of the user
+// before too, leased or waiting, and start it anew for the new user.
+func TestAnotherReleaserMovesTheSessionOfAReportAndADraft(t *testing.T) {
+	for name, role := range map[string]string{flow.NameReport: flow.RoleResearch, "draft": flow.RoleImplement} {
+		for state, leased := range map[string]bool{"leased": true, "waiting": false} {
+			t.Run(name+", a "+state+" job", func(t *testing.T) {
+				e := newReactEnv(t, ReactorOptions{Route: fixedRoute(name, flow.DefaultPolicy("owner", "main"))})
+				bert := e.secondWorker("bert")
+				e.acceptFor(7, "owner")
+				var old *store.ClaimedJob
+				if leased {
+					old = e.take()
+				}
+				if err := e.tracker.Withdraw(e.ctx, ref(7)); err != nil {
+					t.Fatal(err)
+				}
+				e.react()
+				e.acceptFor(7, "bert")
+				if old != nil {
+					err := e.store.Complete(e.ctx, e.worker, old.LeaseRef, store.Completion{Outcome: protocol.OutcomeSucceeded})
+					if !errors.Is(err, store.ErrLeaseLost) {
+						t.Errorf("the late result: %v", err)
+					}
+					e.react()
+				}
+				e.none()
+				job := e.claim(bert)
+				if job == nil || job.User != "bert" || job.Session.Role != role {
+					t.Fatalf("bert took %+v", job)
+				}
+				if again := e.claim(bert); again != nil {
+					t.Errorf("bert took %+v too", again)
+				}
+				if item := e.itemState(7); item.FlowName != name || item.FlowVersion != 2 || item.SessionsUsed != 1 {
+					t.Errorf("item %s v%d with %d sessions", item.FlowName, item.FlowVersion, item.SessionsUsed)
+				}
+			})
+		}
+	}
+}

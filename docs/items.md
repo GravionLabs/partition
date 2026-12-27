@@ -22,7 +22,7 @@ An item belongs to the person who released its issue: only their workers take it
 
 The person needs a user of partition that is switched on and has a grant for the repository. Without one, the item belongs to the user of the repository (`--user`), and `item.accepted` [says why](events.md#whom-an-item-belongs-to). The same holds for tasks, releases, an issue partition releases itself, such as the repair of a red base, and for what was recorded before the releaser was kept. A repository set to [`--item-user repository`](configuration.md#settings-in-the-store) gives every item to its user.
 
-- The user is set at each acceptance. A changed text that another person releases makes the item theirs; a session still running for the user before is stopped, and its late result is refused.
+- The user is set at each acceptance. A changed text that another person releases makes the item theirs; a session still running for the user before is stopped, and its late result is refused. An item that started before `default` v4, or on v1 of `draft` or `report`, changes its user without that: a job it already has stays with the user before.
 - A second release of an unchanged text changes nothing.
 - The user of the item may [take it over](#take-an-item-over) and give it back. The user of the repository cannot do that for an item of another person; an admin with the role operator can.
 - An item of a person whose machines are off waits for them.

@@ -209,7 +209,7 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 17 {
 		t.Errorf("the builtin default flow: %v %v", f, ok)
 	}
-	if f, ok := flow.Builtin().Latest("draft"); !ok || f.Version() != 1 {
+	if f, ok := flow.Builtin().Latest("draft"); !ok || f.Version() != 2 {
 		t.Errorf("the builtin draft flow: %v %v", f, ok)
 	}
 }

@@ -36,9 +36,9 @@ func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
 	latest, _ := flow.Builtin().Latest("default")
 	l := latest.Version()
 	want := []Start{
-		{Repo: "a/b", Label: "draft", Policy: "sketch", Flow: "draft", Version: 1, Latest: 1},
+		{Repo: "a/b", Label: "draft", Policy: "sketch", Flow: "draft", Version: 2, Latest: 2},
 		{Repo: "a/b", Policy: "standard", Flow: "default", Version: l, Latest: l},
-		{Repo: "a/c", Label: "draft", Policy: "sketch", Flow: "draft", Version: 1, Latest: 1},
+		{Repo: "a/c", Label: "draft", Policy: "sketch", Flow: "draft", Version: 2, Latest: 2},
 		{Repo: "a/c", Policy: "trial", Flow: "default", Version: 4, Latest: l, Pinned: true},
 	}
 	if got := f.Starts(); !slices.Equal(got, want) {
@@ -50,7 +50,7 @@ func TestLoadRefusesAVersion(t *testing.T) {
 	for name, tt := range map[string]struct{ spec, want string }{
 		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17]"},
 		"zero":           {"{flow: default, version: 0}", "flows.trial.version: flow default has no version 0"},
-		"of draft":       {"{flow: draft, version: 2}", "its versions are [1]"},
+		"of draft":       {"{flow: draft, version: 3}", "its versions are [1 2]"},
 		"a later step":   {"{flow: default, version: 4, steps: {repair: off}}", `flow default v4 has no optional step "repair"`},
 		"a later role":   {"{flow: default, version: 4, roles: {repair: {tier: strong}}}", `flow default v4 has no role "repair"`},
 	} {

@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v17, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v17, `draft` v1 and v2, [`report`](#the-report-flow) v1 and v2, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -404,7 +404,7 @@ Repair or take back: a repair is a new change on top, for a fault that is small;
 
 ## The draft flow
 
-`draft` v1 opens a pull request and leaves the rest to a person: one role, `implement`, no optional step, no review, no fix, no merge and no gates. It reacts to `item.accepted`, `job.result` and `job.lease_lost`. A route by repository or label chooses it ([configuration.md](configuration.md)).
+`draft` v2 opens a pull request and leaves the rest to a person: one role, `implement`, no optional step, no review, no fix, no merge and no gates. It reacts to `item.accepted`, `job.result`, `job.lease_lost` and (v2) `job.dropped`; v1 stays for the items that started on it. A route by repository or label chooses it ([configuration.md](configuration.md)).
 
 <!-- flow-diagram: draft -->
 ```mermaid
@@ -430,6 +430,7 @@ stateDiagram-v2
 | `implement` | a session that ended `failed` | the same session again; it counts against the budget, as often as that allows. `default` v4 runs it once more, older versions hand over |
 | `implement` | `job.lease_lost` | the same session again; it counts against the budget |
 | `implement` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `handover`, as in `default` v2 |
+| `implement` | (v2) `job.dropped`: the item [changed its user](items.md#whom-an-item-belongs-to) | the same session again, for the new user, uncounted |
 | `implement` | a failed session or a lost lease with the budget used | `handover` |
 | `implement` | an unreadable result or one without a pull request | `handover` |
 
@@ -437,7 +438,7 @@ The strong tier takes over from `strong_from` on, as in `default`. The handover 
 
 ## The report flow
 
-`report` v1 answers an issue with a comment instead of a pull request: a question, or the review of an application. A session reads and tries, a second one checks the evidence of each finding, the dispatcher writes the report and closes the issue. It never opens, reads or merges a pull request: a decision of the flow with such an action is refused. A [route by label](configuration.md) chooses it, usually for `flow:research` and `flow:review`. An issue with such a label is [refused](issues.md#labels-that-choose-a-kind-of-work) when it has a second label of a kind, no route or no cost limit.
+`report` v2 answers an issue with a comment instead of a pull request: a question, or the review of an application. A session reads and tries, a second one checks the evidence of each finding, the dispatcher writes the report and closes the issue. It never opens, reads or merges a pull request: a decision of the flow with such an action is refused. A [route by label](configuration.md) chooses it, usually for `flow:research` and `flow:review`. An issue with such a label is [refused](issues.md#labels-that-choose-a-kind-of-work) when it has a second label of a kind, no route or no cost limit.
 
 <!-- flow-diagram: report -->
 ```mermaid
@@ -479,7 +480,7 @@ stateDiagram-v2
 
 **Cost limit.** An issue with `flow:research` or `flow:review` is accepted only with a line `Cost limit: <amount> USD` ([what partition reads](issues.md#labels-that-choose-a-kind-of-work)), which `item.accepted` carries as `cost_limit_usd`. Once the known cost of the sessions of the item reaches it, no further session starts and the item is handed over with the amount in the reason. A session that runs is not stopped and its cost is known at its end, so the limit can be passed by that much; a session without a known cost counts as nothing. A report that needs no further session is published all the same. The budget of the policy and the daily cost limit hold beside it.
 
-The rules for failed, lost and cancelled sessions, the budget and a pause are those of [`draft`](#the-draft-flow). Every session counts against the budget, also the check; the check is on the strong tier. No handover reason holds the summary of a session, as it could tell of a security flaw; it is in the log. Like `draft`, the flow does not react to `item.withdrawn`. `done` is final.
+The rules for failed, lost and cancelled sessions, the budget and a pause are those of [`draft`](#the-draft-flow). Every session counts against the budget, also the check; the check is on the strong tier. No handover reason holds the summary of a session, as it could tell of a security flaw; it is in the log. Like `draft`, from v2 on the flow reacts to `job.dropped`: when the item changed its user, the session of `investigate` or `check` starts anew for the new user, uncounted. v1 stays for the items that started on it. Like `draft`, the flow does not react to `item.withdrawn`. `done` is final.
 
 **The report** has a summary (2000 characters), at most 6 sections (title 100, text 1500), at most 20 findings (`severity`, `security`, title 100, place 200, evidence 600, proposal 500), at most 20 sources (300) and at most 10 things that could not be tried (200). With these limits the comment fits into one issue comment; a result over a limit is refused with the name of the field ([protocol.md](protocol.md)). In the comment an `@` of a session names nobody.
 
