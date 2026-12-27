@@ -89,19 +89,30 @@ var (
 	testName = regexp.MustCompile(`^(?:Test|Fuzz|Benchmark)[A-Z_]`)
 )
 
+// topFolders are names that a span of a Tests: line without a slash is read as
+// a folder of, also when no path of Touches: starts with it.
+var topFolders = []string{"cmd", "deploy", "docs", "internal", "schema", "scripts", "site", "test", "testdata", "tests", "web"}
+
 // UncoveredTests returns the paths in backticks of the Tests: lines that no
-// path of the Touches: lines names or holds, each once. A path is a span with a
-// slash that is relative and has no space; what else stands there, such as a
-// command or the name of a test, is none. It changes nothing about what is
-// accepted.
+// path of the Touches: lines names or holds, each once. A path is a span that is
+// relative and has no space, with a slash, or without one the name of a folder:
+// one of topFolders or the first folder of a path of Touches:. What else stands
+// there, such as a command or the name of a test, is none. It changes nothing
+// about what is accepted.
 func UncoveredTests(body string) []string {
 	text := examples.ReplaceAllString(strings.ReplaceAll(body, "\r\n", "\n"), "")
 	touches := parseTouches(body)
+	folders := slices.Clone(topFolders)
+	for _, t := range touches {
+		if first, _, ok := strings.Cut(path.Clean(t), "/"); ok {
+			folders = append(folders, first)
+		}
+	}
 	var out []string
 	for _, line := range testsLine.FindAllStringSubmatch(text, -1) {
 		for _, span := range codeSpan.FindAllStringSubmatch(line[1], -1) {
 			name := span[1]
-			if !strings.Contains(name, "/") || strings.ContainsAny(name, " \t<>") || strings.Contains(name, "://") ||
+			if !strings.Contains(name, "/") && !slices.Contains(folders, name) || strings.ContainsAny(name, " \t<>") || strings.Contains(name, "://") ||
 				strings.HasPrefix(name, "/") || testName.MatchString(name) {
 				continue
 			}

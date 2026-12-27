@@ -66,13 +66,13 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 | Closing keyword | in the body of a pull request: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, then `#<n>`, with or without a colon | `Closes #7` | the pull request [delivers](github-app.md#events) the item `#<n>`; the first one counts, also in a code fence; none counts from the branch `agent/task-<n>` of a [task](flow.md#tasks) |
 | Branch name | `<type>/<n>-<slug>`, of a pull request without a closing keyword | `feat/7-export` | as the closing keyword |
 
+partition reads no other line. `Tier:` is text for the session, which reads the whole issue; the parent of an issue is the sub-issue relation of GitHub, not a line.
+
 ### Why the tests belong into `Touches:`
 
 `Touches:` names the files the issue changes, and these include its tests, their data and the lists that change with the code, such as `scripts/changed-paths.json`; name their folders. In the repository of partition every test file of Go (`_test.go`), `web/src/testing/` and most lists are [protected paths](flow.md#protected-paths): a pull request that changes one the line does not cover is [handed over](handover.md#protected_path) to a person although the review approved it. A repository with [protected paths of its own](configuration.md#protected-paths) has the same for those. The line also keeps issues that change the same tests from starting together.
 
-`partition issue ready`, also with `--check`, hints at each path in backticks of a `Tests:` line that `Touches:` does not cover. A path there is a relative name with a slash and no space, such as `internal/export/` or `deploy/`: a command, the name of a test, a name without a slash or a sentence such as "the runs themselves" gives no hint. It is a hint and refuses nothing.
-
-partition reads no other line. `Tier:` is text for the session, which reads the whole issue; the parent of an issue is the sub-issue relation of GitHub, not a line.
+`partition issue ready`, also with `--check`, hints at each path in backticks of a `Tests:` line that `Touches:` does not cover. A path there is a relative name without a space. It has a slash, such as `internal/export/`, or it is the name of a folder: the first folder of a path of `Touches:`, or one of `cmd`, `deploy`, `docs`, `internal`, `schema`, `scripts`, `site`, `test`, `testdata`, `tests` and `web`. A command, the name of a test, any other name without a slash or a sentence such as "the runs themselves" gives no hint. It is a hint and refuses nothing.
 
 ## Marks
 
