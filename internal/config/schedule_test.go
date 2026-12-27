@@ -169,7 +169,7 @@ func TestWorkersIsAMovedKey(t *testing.T) {
 		"workers: [{user: a, worker: b, time_zone: UTC, schedule: [{days: [mon], from: \"08:00\", to: \"09:00\", slots: 1}]}]\n",
 		"workers: []\n", "workers:\n",
 	} {
-		path := writeFile(t, validFile+section)
+		path := writeFile(t, reposFile+section)
 		_, err := Load(path, flow.Builtin())
 		if err == nil || !strings.Contains(err.Error(), "workers, repos: is kept in the store") {
 			t.Errorf("%q: err = %v", section, err)

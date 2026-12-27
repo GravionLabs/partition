@@ -251,6 +251,7 @@ const writes: Record<string, Write> = {
   "/v1/settings": {
     from: [
       "settings.go:changeSettingHandler",
+      "settings.go:readSettingChange",
       "settings.go:changeRepositorySetting",
     ],
     app: "settings/setting-save.ts",

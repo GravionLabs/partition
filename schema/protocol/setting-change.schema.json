@@ -5,7 +5,7 @@
   "type": "object",
   "required": ["name", "revision", "value"],
   "properties": {
-    "name": { "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels", "worker_defaults", "worker"] },
+    "name": { "anyOf": [{ "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels", "worker_defaults", "worker"] }, { "type": "string", "maxLength": 200, "pattern": "^flow:\\P{Cc}+$" }] },
     "repo": { "$ref": "setting.schema.json#/$defs/repo" },
     "user": { "$ref": "#/$defs/name" },
     "worker": { "$ref": "#/$defs/name" },
@@ -73,6 +73,15 @@
         "user": false,
         "worker": false,
         "value": { "$ref": "setting.schema.json#/$defs/labels" }
+      }
+    },
+    {
+      "properties": {
+        "name": { "type": "string", "pattern": "^flow:" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "type": ["object", "null"] }
       }
     }
   ],

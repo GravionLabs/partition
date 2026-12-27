@@ -40,7 +40,24 @@ func RepositorySetting(r config.Repo) (store.Setting, error) {
 	return store.Setting{Scope: store.SettingScope{Repo: r.Repo}, Name: SettingRepository, Value: value}, err
 }
 
-// DecodeRepositories is what settings hold of the repositories and labels.
+// addFlowLimits puts the setting of a policy into out.
+func addFlowLimits(out *config.Stored, set store.Setting) error {
+	policy, ok := protocol.FlowSettingPolicy(set.Name)
+	var limits *protocol.FlowLimits
+	if err := json.Unmarshal(set.Value, &limits); err != nil {
+		return fmt.Errorf("setting %s: %w", set.Name, err)
+	}
+	if ok && limits != nil {
+		if out.Limits == nil {
+			out.Limits = map[string]protocol.FlowLimits{}
+		}
+		out.Limits[policy] = *limits
+	}
+	return nil
+}
+
+// DecodeRepositories is what settings hold of the repositories, labels and
+// limits of the flows.
 func DecodeRepositories(settings []store.Setting) (config.Stored, error) {
 	var out config.Stored
 	for _, set := range settings {
@@ -53,6 +70,11 @@ func DecodeRepositories(settings []store.Setting) (config.Stored, error) {
 			into = &out.AcceptLabel
 		case set.Scope == (store.SettingScope{}) && set.Name == SettingSkipLabels:
 			into = &out.SkipLabels
+		case set.Scope == (store.SettingScope{}) && strings.HasPrefix(set.Name, protocol.SettingFlowPrefix):
+			if err := addFlowLimits(&out, set); err != nil {
+				return config.Stored{}, err
+			}
+			continue
 		default:
 			continue
 		}
