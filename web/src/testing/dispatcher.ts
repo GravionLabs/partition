@@ -6,7 +6,6 @@ import type {
   ReadEvent,
   ReadEventData,
   ReadFlows,
-  ReadPrompts,
   ReadIntake,
   ReadOpenIssue,
   ReadOpenIssues,
@@ -19,6 +18,7 @@ import type {
   ReadTrends,
   ReadReportItem,
 } from '../app/data/read';
+import type { ReadPrompts } from '../app/data/read-prompts';
 
 export const origin = 'https://server.example:8444';
 

@@ -3,6 +3,7 @@ package config
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/flow"
@@ -37,5 +38,16 @@ tasks:
 	// No entry of the file has this role.
 	if check := got[flow.RoleSyncReview]; !check.Default || len(check.Files) != 0 {
 		t.Errorf("sync-review: %+v", check)
+	}
+	// The keys still work, and each is named with the place that takes over.
+	warnings := f.PromptKeys()
+	if len(warnings) != 2 || !strings.HasPrefix(warnings[0], "flows.own.roles.review.prompt still works") ||
+		!strings.HasPrefix(warnings[1], "tasks.answer.prompt still works") {
+		t.Fatalf("warnings %q", warnings)
+	}
+	for _, warning := range warnings {
+		if !strings.Contains(warning, "in the web app, Settings, General, Prompts") {
+			t.Errorf("the warning names no place: %s", warning)
+		}
 	}
 }

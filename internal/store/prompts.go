@@ -1,5 +1,5 @@
 // The prompts a person stored are settings of the instance (ADR 0010), one per
-// role. Every change is an event, so those events are the versions: the version
+// role, and one per text a flow adds to a role under the name of that text. Every change is an event, so those events are the versions: the version
 // of a prompt is the position of the event of its change. A removed prompt has
 // the value null, so its removal is a version too.
 
@@ -27,8 +27,35 @@ type PromptVersion struct {
 	Version int64
 	// Text is nil after a removal.
 	Text *string
-	By   string
-	At   time.Time
+	// BuiltIn is the digest of the built-in text the prompt was stored over;
+	// empty for a removal, for a change of a version that did not record it,
+	// and from PromptVersionsTx.
+	BuiltIn string
+	By      string
+	At      time.Time
+}
+
+// SetPrompt stores the text of a prompt, or removes it when text is nil, as
+// SetSetting does. builtIn is the digest of the built-in text of now.
+func (s *Store) SetPrompt(ctx context.Context, role string, text *string, builtIn, by string, check SettingCheck) error {
+	value, err := json.Marshal(text)
+	if err != nil {
+		return err
+	}
+	set := Setting{Name: PromptSetting(role), Value: value}
+	if text != nil {
+		set.builtIn = builtIn
+	}
+	if err := validChange(set, by); err != nil {
+		return err
+	}
+	return s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		if err := lockSettings(ctx, tx, by); err != nil {
+			return err
+		}
+		_, err := s.setSettingTx(ctx, tx, set, by, check)
+		return err
+	})
 }
 
 // PromptVersions returns the versions of the stored prompts by role, the newest
@@ -85,7 +112,7 @@ func promptVersions(ctx context.Context, q interface {
 		name = PromptSetting(role)
 	}
 	rows, err := q.Query(ctx, `
-		SELECT payload->>'name', position, payload->'new', payload->>'by', created_at FROM events
+		SELECT payload->>'name', position, payload->'new', coalesce(payload->>'built_in', ''), payload->>'by', created_at FROM events
 		WHERE type = 'setting.changed' AND source = $1
 		  AND coalesce(payload->>'repo', '') = '' AND coalesce(payload->>'worker', '') = ''
 		  AND starts_with(payload->>'name', $2) AND ($3 = '' OR payload->>'name' = $3)
@@ -96,7 +123,7 @@ func promptVersions(ctx context.Context, q interface {
 	out := map[string][]PromptVersion{}
 	var value []byte
 	var v PromptVersion
-	_, err = pgx.ForEachRow(rows, []any{&name, &v.Version, &value, &v.By, &v.At}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&name, &v.Version, &value, &v.BuiltIn, &v.By, &v.At}, func() error {
 		next := v
 		next.Text, next.At = nil, v.At.UTC()
 		if value != nil {
