@@ -1,5 +1,6 @@
-# A push to release/next closes the issues that its merged pull requests name (docs/github-app.md#the-close).
-# It is the net below the close by the dispatcher. partition opens its release pull request itself, so the other
+# A push to release/next closes the issues that its merged pull requests name (docs/github-app.md#the-close)
+# and deletes the branches of merged pull requests (docs/github-app.md#branches-of-other-pull-requests).
+# The first is the net below the close by the dispatcher. partition opens its release pull request itself, so the other
 # steps of release-branch.yml of GravionLabs/ci, and the app token they need, do not belong here.
 name: Release branch
 
@@ -9,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       dry-run:
-        description: Only print the issues that would be closed
+        description: Only print the issues that would be closed and the branches that would be deleted
         type: boolean
         default: true
 
@@ -35,3 +36,20 @@ jobs:
           # the GITHUB_TOKEN of the run, the default of the action
           token: ${{ github.token }}
           dry-run: ${{ inputs.dry-run == true }}
+
+  prune-branches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # deletes the refs
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry-run == true && '--dry-run' || '' }}
+        run: |
+          gh auth setup-git
+          scripts/prune-branches.sh --remote ${DRY_RUN:+"$DRY_RUN"}
