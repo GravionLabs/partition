@@ -12,34 +12,86 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 // rewrite has git use the URL to for one that starts with from.
 type rewrite struct{ to, from string }
 
-// rewritesFor are the rewrites of a job for repo. theirs are the URLs the
-// config of the person rewrites: each of the host gets a rewrite of its own, as
-// a longer one of the person would go before that of the host.
-func rewritesFor(host, repo string, theirs []string) []rewrite {
-	base := "https://" + host + "/"
+// rewritesFor are the rewrites of a job for repo. logins are the ones ~/.netrc
+// has for the host, which it gives to a URL that names one. theirs are the URLs
+// the config of the person rewrites: each of the host gets a rewrite of its own,
+// as a longer one of the person would go before that of the host.
+func rewritesFor(host, repo string, logins, theirs []string) []rewrite {
 	named := "https://" + tokenUser + "@" + host + "/"
-	scp, ssh := "git@"+host+":", "ssh://git@"+host+"/"
-	all := []rewrite{
-		{named + repo, base + repo}, {named + repo, scp + repo}, {named + repo, ssh + repo},
-		{named, base}, {named, scp}, {named, ssh},
+	prefixes := []string{
+		"https://" + host + "/", named, "http://" + host + "/",
+		"git@" + host + ":", "ssh://git@" + host + "/",
+	}
+	for _, login := range logins {
+		// A URL can hold a login as it is or encoded.
+		for _, user := range slices.Compact([]string{login, url.User(login).String()}) {
+			prefixes = append(prefixes, "https://"+user+"@"+host+"/", "http://"+user+"@"+host+"/")
+		}
+	}
+	var all []rewrite
+	for _, prefix := range prefixes {
+		all = append(all, rewrite{named + repo, prefix + repo}, rewrite{named, prefix})
 	}
 	for _, from := range theirs {
-		for _, prefix := range []string{base, named, scp, ssh, "http://" + host + "/"} {
+		for _, prefix := range prefixes {
 			if path, ok := strings.CutPrefix(from, prefix); ok {
 				all = append(all, rewrite{named + path, from})
 			}
 		}
 	}
 	return all
+}
+
+// netrcLogins are the logins ~/.netrc has for host, or for every host.
+func netrcLogins(host string) []string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	var logins []string
+	// Git for Windows also reads _netrc.
+	for _, name := range []string{".netrc", "_netrc"} {
+		// What cannot be read here gives git no login either.
+		content, err := os.ReadFile(filepath.Join(home, name))
+		if err != nil {
+			continue
+		}
+		words := strings.Fields(string(content))
+		applies := false
+		for i := 0; i < len(words); i++ {
+			switch words[i] {
+			case "default":
+				applies = true
+			case "machine", "login", "password", "account":
+				if i+1 == len(words) {
+					break
+				}
+				i++
+				switch value := strings.Trim(words[i], `"`); {
+				case words[i-1] == "machine":
+					applies = strings.EqualFold(value, host)
+				case words[i-1] == "login" && applies && !slices.Contains(logins, value):
+					logins = append(logins, value)
+				}
+			}
+		}
+	}
+	return logins
 }
 
 // readGitConfig takes from git what the file of c needs: where the system
@@ -65,7 +117,7 @@ func (r *repositories) readGitConfig(c *credential) error {
 			theirs = append(theirs, from)
 		}
 	}
-	c.rewrites = rewritesFor(c.host, c.repo, theirs)
+	c.rewrites = rewritesFor(c.host, c.repo, netrcLogins(c.host), theirs)
 	return nil
 }
 

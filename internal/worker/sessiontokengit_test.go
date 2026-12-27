@@ -80,7 +80,11 @@ func TestTheNetrcOfThePersonIsNotUsed(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(home, ".netrc"), []byte(netrc), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			onlyTheToken(t, f, logins, server+"/other/repo", server+"/owner/repo")
+			host := strings.TrimPrefix(server, "https://")
+			onlyTheToken(t, f, logins, server+"/other/repo", server+"/owner/repo",
+				"http://"+host+"/other/repo", "http://"+host+"/owner/repo",
+				"https://person@"+host+"/other/repo", "https://person@"+host+"/owner/repo",
+				"http://person@"+host+"/other/repo")
 		})
 	}
 }
@@ -98,4 +102,26 @@ func TestARewriteOfThePersonToALoginIsNotUsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	onlyTheToken(t, f, logins, server+"/other/repo", server+"/org/module", "git@"+host+":other/repo")
+}
+
+func TestNetrcLogins(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	netrc := "machine other.example login no password p\n" +
+		"machine GitHub.com\n  login first@example.com\n  password login\n" +
+		"machine github.com login \"second\" password p\ndefault login anyone password p\n"
+	if err := os.WriteFile(filepath.Join(home, ".netrc"), []byte(netrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := netrcLogins("github.com:443")
+	if want := []string{"first@example.com", "second", "anyone"}; !slices.Equal(got, want) {
+		t.Errorf("logins %v, want %v", got, want)
+	}
+	rewrites := rewritesFor("github.com", "owner/repo", got, nil)
+	for _, from := range []string{"https://first@example.com@github.com/", "https://first%40example.com@github.com/"} {
+		if !slices.ContainsFunc(rewrites, func(w rewrite) bool { return w.from == from }) {
+			t.Errorf("no rewrite of %s", from)
+		}
+	}
 }
