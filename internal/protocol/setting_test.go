@@ -33,6 +33,10 @@ func TestASettingChangeIsReadStrictly(t *testing.T) {
 		"default":      `{"name":"skip_labels","revision":2,"value":null}`,
 		"with a sandbox mark": repositoryChange("o/r", strings.Replace(repositoryValue, `"on":false`,
 			`"on":false,"sandbox":true`, 1)),
+		"with issues from breakdowns": repositoryChange("o/r", strings.Replace(repositoryValue, `"on":false`,
+			`"on":false,"breakdown_issues":true`, 1)),
+		"without issues from breakdowns": repositoryChange("o/r", strings.Replace(repositoryValue, `"on":false`,
+			`"on":false,"breakdown_issues":false`, 1)),
 		"repository out": repositoryChange("o/r", `null`),
 	} {
 		if _, err := DecodeSettingChange([]byte(body)); err != nil {

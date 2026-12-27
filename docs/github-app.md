@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts); Code scanning alerts, for the [issue of code scanning alerts](#code-scanning-alerts); Secret scanning alerts, for the [notice of secret scanning alerts](#secret-scanning-alerts) |
-| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals and the faults of releases, and the [close of a released milestone](#requires); Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it, or with [`merge: train`](flow.md#merge-train), to start failed runs of a train once more ([Merge train](#merge-train)) |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals, the sub-issues of a breakdown with their links, and the faults of releases, and the [close of a released milestone](#requires); Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it, or with [`merge: train`](flow.md#merge-train), to start failed runs of a train once more ([Merge train](#merge-train)) |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -271,6 +271,8 @@ With `--proposals` on for a repository ([configuration.md](configuration.md)) th
 The command [`partition labels rename`](updating.md#the-old-names-of-the-labels) changes the labels with the login of a person, not the App.
 
 The calls are `GET /repos/{repo}/issues?state=all&labels=partition:proposal`, and the same with `agent:proposal` until the changeover ends, `GET /repos/{repo}/issues/{n}` for a proposal whose label was taken off, and `POST /repos/{repo}/issues`. Close a proposal as not planned or as a duplicate to decline it.
+
+With `--breakdown-issues` on, the dispatcher writes the [sub-issues of a breakdown](flow.md#the-sub-issues-of-a-breakdown), with the labels `partition:proposal` and `pbi`. The first line of each is `<!-- partition:breakdown feature=<owner>/<repo>#<n> fingerprint=… -->`, and only one of the app counts. The calls are `GET /repos/{repo}/issues/{n}` for the Feature and each existing blocker, `GET /repos/{repo}/issues?state=all&since=…` to find an issue again, `POST /repos/{repo}/issues`, `GET /repos/{repo}/issues/{n}/parent`, `POST /repos/{repo}/issues/{n}/sub_issues`, and `GET` and `POST /repos/{repo}/issues/{n}/dependencies/blocked_by`.
 
 ## Release pull requests
 

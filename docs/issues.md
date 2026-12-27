@@ -25,10 +25,10 @@ Label names are compared without case, except the prefix `needs:`, which is writ
 | `flow:research` | reads | as `flow:risky` | [chooses a kind](#labels-that-choose-a-kind-of-work): a question, answered by the [report flow](flow.md#the-report-flow) |
 | `flow:review` | reads | fixed | in the [report flow](flow.md#the-report-flow) the session reviews an application (role `review-app`) instead of researching a question |
 | `agent:handover` | adds and removes | fixed | the item was [handed over](handover.md) to a person |
-| `partition:proposal` | adds and reads | fixed | a [proposal](github-app.md#proposals) partition wrote; it releases nothing and cannot be the accept label |
+| `partition:proposal` | adds and reads | fixed | a [proposal](github-app.md#proposals) partition wrote, or a [sub-issue of a breakdown](flow.md#the-sub-issues-of-a-breakdown); it releases nothing and cannot be the accept label |
 | `bug` | adds and reads | fixed | marks a fault. partition and some of its sessions set it on the issues they write, and the [report](report.md#report) reads the cause of a bug issue. It counts as a Bug for a `Requires:` line. It releases nothing |
 | `feature` | reads | fixed | the parent with this label, or with `[Feature]` in its title, adds its `Requires:` lines |
-| `pbi` | reads | fixed | a sub-issue with this label, or with `[PBI]` in its title, counts for the release of a Feature that is required |
+| `pbi` | adds and reads | fixed | a sub-issue with this label, or with `[PBI]` in its title, counts for the release of a Feature that is required. partition sets it on the [sub-issues of a breakdown](flow.md#the-sub-issues-of-a-breakdown) |
 | `dependencies` | adds | fixed | an issue about [dependency updates](github-app.md#dependency-updates) or [alerts](github-app.md#dependency-alerts) |
 | `security` | adds | per repository `--code-scanning-label` names it | the [issue of code scanning alerts](github-app.md#code-scanning-alerts); it releases nothing and cannot be the accept, plan or refine label |
 
@@ -90,6 +90,7 @@ partition recognizes what it wrote, and what a person accepted, by HTML comments
 | `<!-- partition: reverted by #<pr> -->` | comment on the issue | [`item revert`](github-app.md#taking-a-merge-back) gave the issue back |
 | `<!-- partition: revert of #<pr> -->` | body of the revert pull request | the pull request that takes a merge back, found by a second call |
 | `<!-- partition:proposal entry=<entry> fingerprints=<hashes> phase=<hash> -->` | body of an issue | a [proposal](github-app.md#proposals), so that none is written twice |
+| `<!-- partition:breakdown feature=<owner>/<repo>#<n> fingerprint=<hash> -->` | body of an issue, by partition's app | a [sub-issue of a breakdown](flow.md#the-sub-issues-of-a-breakdown), so that none is written twice |
 | `<!-- partition:pattern through=<position> -->` | comment on a proposal | new figures of its [pattern](flow.md#patterns), written once |
 | `<!-- partition:measured -->` | comment on a proposal | its [figure before and after](flow.md#the-figure-after-the-change), written once |
 | `<!-- partition:fault release=<n> fault=<candidate>/<number> -->` | body of an issue or comment | a [fault of a release](github-app.md#faults-of-releases) |

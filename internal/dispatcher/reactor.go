@@ -71,7 +71,8 @@ type ReactorOptions struct {
 	Route func(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
 	// Repositories gives the current repositories and their settings; with it
 	// Route, TaskPolicy, ReleasePolicy, CloseIssues, FlakyIssues,
-	// ProtectedPaths, RedBaseRepos, RedRepairRepos, ProposalRepos and LearnRepos are not used. A decision, and
+	// ProtectedPaths, RedBaseRepos, RedRepairRepos, ProposalRepos, LearnRepos and
+	// BreakdownRepos are not used. A decision, and
 	// each other piece of work of a pass, asks once.
 	Repositories func() ReactorRepositories
 	// TaskPolicy gives the policy of a task of a kind in a repository,
@@ -151,6 +152,9 @@ type ReactorOptions struct {
 	// starts an observation (observe_patterns).
 	PatternRepos []string
 	Proposals    ProposalTracker
+	// BreakdownRepos are the repositories in which the issues of a done
+	// breakdown are written as sub-issues, which Refinements does.
+	BreakdownRepos []string
 	// ReviewProposals are the limit and labels of the proposals of project
 	// reviews; nil uses the defaults.
 	ReviewProposals func(repo string) config.ReviewProposals
@@ -287,6 +291,10 @@ type Reactor struct {
 	// proposalRetries holds the wait of each repository whose proposals could
 	// not be read or written, proposalRead when its states were last read.
 	proposalRetries map[string]retry
+	// breakdownRetries holds the wait of each breakdown whose issues could not
+	// be written, breakdownRepos is ReactorOptions.BreakdownRepos.
+	breakdownRetries map[string]retry
+	breakdownRepos   []string
 	// measureRetries holds the wait of each proposal whose comment with the
 	// figure could not be written.
 	measureRetries map[string]retry
@@ -341,7 +349,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		milestoneNext: map[string]time.Time{}, onDefault: map[string]bool{},
 		plans: opts.Plans, planRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, patternRepos: opts.PatternRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
-		proposalRetries: map[string]retry{}, measureRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
+		proposalRetries: map[string]retry{}, breakdownRetries: map[string]retry{}, breakdownRepos: opts.BreakdownRepos, measureRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 		proposalSeen:    map[string]map[int]SeenProposal{},
 		reviewProposals: opts.ReviewProposals,
 		marks:           opts.Marks, markRetries: map[string]retry{}, writes: opts.Writes,
@@ -468,7 +476,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

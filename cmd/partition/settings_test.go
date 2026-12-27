@@ -461,3 +461,14 @@ func TestWhomTheItemsOfARepositoryBelongTo(t *testing.T) {
 	set(0, "Changed", "releaser")
 	ran(t, 0, []string{"settings", "repo", "show"}, `"item_user":"releaser"`)
 }
+
+func TestTheBreakdownIssuesOfARepository(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
+	var out bytes.Buffer
+	if code := run([]string{"settings", "repo", "show"}, &out, &out); code != 0 || strings.Contains(out.String(), "breakdown_issues") {
+		t.Errorf("off by default: %q", out.String())
+	}
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--breakdown-issues", "--by", "alice"}, "Changed")
+	ran(t, 0, []string{"settings", "repo", "show"}, `"breakdown_issues":true`)
+}
