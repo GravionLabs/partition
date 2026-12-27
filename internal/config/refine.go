@@ -100,6 +100,24 @@ func (f *File) RefineLabels(repo string) (label string, clears []string) {
 // refine run takes a proposal.
 const refinedProposalLabel = "pbi"
 
+// checkBreakdownIssues checks that the label pbi of the issues of a breakdown
+// neither releases them nor gives them to a flow or a refine run.
+func (r Repo) checkBreakdownIssues(key string, labels Labels) error {
+	if !r.BreakdownIssues {
+		return nil
+	}
+	is := func(other string) bool { return strings.EqualFold(other, refinedProposalLabel) }
+	switch {
+	case slices.ContainsFunc(labels.Accepts(), is):
+		return fmt.Errorf("%s.breakdown_issues: the accept label is %q, which would release the proposals", key, refinedProposalLabel)
+	case r.PlanIssues && slices.ContainsFunc(r.planLabels(), is):
+		return fmt.Errorf("%s.breakdown_issues: the plan label is %q, which would plan the proposals", key, refinedProposalLabel)
+	case r.RefineIssues && is(r.refineLabel()):
+		return fmt.Errorf("%s.breakdown_issues: the refine label is %q, which would refine the proposals", key, refinedProposalLabel)
+	}
+	return nil
+}
+
 // checkReviewProposals checks the settings of the proposals of project reviews
 // and the limit of open items; labels are the accept and skip labels of the repository.
 func (r Repo) checkReviewProposals(key string, labels Labels) error {

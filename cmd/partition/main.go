@@ -209,6 +209,7 @@ Commands:
                                  --config (to switch code scanning issues or
                                  secret scanning alerts on),
                                  --review-proposals-limit, --refine-proposals,
+                                 --breakdown-issues,
                                  --open-items-limit,
                                  --plan-issues, --plan-label,
                                  --refine-issues, --refine-label,

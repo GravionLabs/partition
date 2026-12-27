@@ -48,6 +48,7 @@ import { inForceHint } from './repository-texts';
           />
         </hx-field>
       }
+      <app-repository-switch [form]="form()" name="breakdown_issues" />
       <app-repository-switch [form]="form()" name="refine_issues" />
       @if (form().draft().refine_issues) {
         <hx-field

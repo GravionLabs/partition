@@ -100,9 +100,9 @@ func (s *Store) EvidenceAt(ctx context.Context, positions []int64) ([]Evidence, 
 // OpenProposalsTx counts the proposals of a repository that are open: of each
 // issue the log names, the last event among the types says so. written has the
 // repository and the issue in its payload and means open, unless the payload of
-// state says open: false. An issue written for an entry that starts with except
-// does not count. The repository is compared without case.
-func (s *Store) OpenProposalsTx(ctx context.Context, tx Tx, repo, written, state, except string) (int, error) {
+// state says open: false. An issue written for an entry that starts with one of
+// except does not count. The repository is compared without case.
+func (s *Store) OpenProposalsTx(ctx context.Context, tx Tx, repo, written, state string, except ...string) (int, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	var n int
@@ -115,7 +115,8 @@ func (s *Store) OpenProposalsTx(ctx context.Context, tx Tx, repo, written, state
 		) latest WHERE open IS DISTINCT FROM 'false' AND NOT EXISTS (
 			SELECT 1 FROM events w
 			WHERE w.source = $1 AND w.item_repo IS NULL AND w.type = $3 AND lower(w.payload->>'repo') = lower($2)
-				AND w.payload->>'issue' = latest.issue AND starts_with(w.payload->>'entry', $5)
+				AND w.payload->>'issue' = latest.issue
+				AND EXISTS (SELECT 1 FROM unnest($5::text[]) AS e(prefix) WHERE starts_with(w.payload->>'entry', e.prefix))
 		)`, SourceDispatcher, repo, written, state, except).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("store: open proposals: %w", err)

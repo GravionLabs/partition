@@ -24,6 +24,7 @@ export const groups = [
     keys: [
       'plan_issues',
       'plan_label',
+      'breakdown_issues',
       'refine_issues',
       'refine_label',
       'refine_limit',

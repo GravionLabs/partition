@@ -111,7 +111,7 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	case item.FlowName == flow.KindOnboard:
 		showOnboard(&b, item.Step, result, checked)
 	case item.FlowName == flow.KindProjectReview, item.FlowName == flow.KindBreakdown:
-		if err := showFromState(&b, item); err != nil {
+		if err := showFromState(&b, item, all); err != nil {
 			return err
 		}
 	case item.FlowName == flow.KindObserve && accepted != nil:
@@ -180,15 +180,47 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	return err
 }
 
+// showBreakdownIssues says what became of the issues of a breakdown.
+func showBreakdownIssues(b *strings.Builder, all []store.Event) error {
+	for _, ev := range all {
+		if ev.Type != EventBreakdownWritten && ev.Type != EventBreakdownSkipped {
+			continue
+		}
+		var p breakdownRecord
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		numbers := make([]string, len(p.Issues))
+		for i, n := range p.Issues {
+			numbers[i] = "#" + strconv.Itoa(n)
+		}
+		named := strings.Join(numbers, ", ")
+		if ev.Type == EventBreakdownSkipped {
+			fmt.Fprintf(b, "\nNothing more is written to GitHub: %s.\n", oneLine(p.Reason))
+			if named != "" {
+				fmt.Fprintf(b, "Written before: %s\n", named)
+			}
+			continue
+		}
+		if named != "" {
+			fmt.Fprintf(b, "\nProposed sub-issues of #%d: %s\n", p.Feature, named)
+		}
+		for _, note := range p.Notes {
+			fmt.Fprintf(b, "Not linked: %s\n", oneLine(note))
+		}
+	}
+	return nil
+}
+
 // showFromState writes what a project review or a breakdown holds in the state
 // of the task, with the marks of its check.
-func showFromState(b *strings.Builder, item store.Item) error {
+func showFromState(b *strings.Builder, item store.Item, all []store.Event) error {
 	if item.FlowName == flow.KindBreakdown {
 		proposed, checked, faults, err := flow.BreakdownState(item.State)
 		if err == nil && proposed != nil {
 			showBreakdown(b, *proposed, checked, faults)
 		}
-		return err
+		return errors.Join(err, showBreakdownIssues(b, all))
 	}
 	report, checked, err := flow.ProjectReviewState(item.State)
 	if err == nil && report != nil {
