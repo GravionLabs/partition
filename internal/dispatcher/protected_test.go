@@ -258,3 +258,13 @@ func TestTheReactionLoopReadsTheConfiguredPaths(t *testing.T) {
 		t.Errorf("step %s, merges %+v, handovers %q", e.step(), e.host.Merges(), got)
 	}
 }
+
+// Every product made from a template runs its workflow files, so no Touches:
+// line lets the dispatcher merge a change of one.
+func TestTheTemplatesAreNeverMerged(t *testing.T) {
+	files := []string{"templates/cli/.github/workflows/ci.yml", "templates/embed.go"}
+	touches := []string{"templates/", files[0], files[1], "internal/template/"}
+	if got := protectedFiles(append(files, "internal/template/template.go"), nil, touches, true, nil); !slices.Equal(got, files) {
+		t.Errorf("left to a person: %q, want %q", got, files)
+	}
+}
