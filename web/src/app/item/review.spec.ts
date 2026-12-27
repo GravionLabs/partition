@@ -53,6 +53,18 @@ describe('reviewsOf', () => {
   });
 });
 
+describe('the notes of a review', () => {
+  it('stand apart from its findings, and are none when it gave none', () => {
+    const given = of([finding('a.go', 'design')], []);
+    given.reviews[0].notes = [{ text: 'A shorter name.', path: 'b.go' }];
+    const [first, second] = reviewsOf(given).values();
+
+    expect(first.notes).toEqual([{ text: 'A shorter name.', path: 'b.go' }]);
+    expect(first.findings).toEqual([{ text: 't', path: 'a.go', kind: 'design' }]);
+    expect(second.notes).toEqual([]);
+  });
+});
+
 describe('the addresses on GitHub', () => {
   const commit = '0123456789abcdef0123456789abcdef01234567';
   const base = `https://github.com/acme/shop/blob/${commit}`;

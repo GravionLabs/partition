@@ -438,7 +438,7 @@ func (s *Server) writeFindings(w http.ResponseWriter, r *http.Request, reader st
 			Job: jobPrefix + strconv.FormatInt(review.JobID, 10), Time: review.Time.UTC(),
 			Verdict: review.Result.Verdict, Commit: review.Result.Commit,
 			Findings: append([]protocol.Finding{}, review.Result.Findings...),
-			Evidence: review.Result.Evidence,
+			Evidence: review.Result.Evidence, Notes: review.Result.Notes,
 		})
 	}
 	data, err := json.Marshal(out)

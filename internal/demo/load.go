@@ -293,6 +293,7 @@ func (d *loader) review(ctx context.Context, w worker, item store.ItemRef, pull,
 		result = map[string]any{"verdict": "changes", "commit": head(pull, push), "findings": findings}
 		summary = "Changes requested."
 	}
+	result["notes"] = protocol.Notes{{Text: "The helper could have a shorter name.", Path: "README.md"}}
 	if err := d.finish(ctx, w, item, reviewTook, protocol.OutcomeSucceeded, result, summary, 0.64); err != nil {
 		return err
 	}

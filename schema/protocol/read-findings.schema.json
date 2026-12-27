@@ -48,6 +48,19 @@
               },
               "additionalProperties": false
             }
+          },
+          "notes": {
+            "description": "What the review saw that does not block; left out when it has none that can be read.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["text"],
+              "properties": {
+                "text": { "type": "string", "minLength": 1 },
+                "path": { "type": "string", "minLength": 1 }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false
