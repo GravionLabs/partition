@@ -157,7 +157,7 @@ func TestOwnNames(t *testing.T) {
 		"Documentation: [gravionlabs.github.io/partition](https://gravionlabs.github.io/partition/)",
 		"gh release download --repo GravionLabs/partition --pattern x",
 		"npx skills add GravionLabs/partition --skill partition -g",
-		"docker pull ghcr.io/gravionlabs/partition:1.2.3",
+		"image: ghcr.io/gravionlabs/partition:1.2.3",
 		"repo: acme/shop",
 		`	"github.com/GravionLabs/partition/internal/browsertest"`,
 	} {
