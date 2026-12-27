@@ -478,7 +478,7 @@ A refusal writes nothing, but for `release_ended`:
 
 ## Read and change settings
 
-`GET /v1/settings` and `POST /v1/settings` on the [web listener](web-setup.md#web-listener) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers) the [repositories and labels of the instance](configuration.md#settings-in-the-store) and the [limits of the policies of flows](configuration.md#limits-of-a-flow), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
+`GET /v1/settings` and `POST /v1/settings` on the [web listener](web-setup.md#web-listener) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers), the [repositories and labels of the instance](configuration.md#settings-in-the-store) and the [limits of the policies of flows](configuration.md#limits-of-a-flow), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
 
 | Roles of the person | Reads | Changes |
 | :-- | :-- | :-- |

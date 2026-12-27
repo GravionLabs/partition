@@ -260,7 +260,7 @@ _Avoid_: visit, round (of a step)
 
 A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request; a policy names the paths whose change needs one, and its review names each it looked at.
 
-Names: command line `flows.<name>.pictures` in `partition.yaml`; protocol `pictures` in an entry of `evidence`; labels none; web app none.
+Names: command line `--pictures` of `partition settings flow`; protocol `pictures` in an entry of `evidence`; labels none; web app none.
 
 _Avoid_: screenshot (those of `scripts/screenshots.sh` are of the web app for the site), attachment
 
@@ -748,7 +748,7 @@ _Avoid_: release duration
 
 A tier is the model strength a session runs with, `standard` or `strong`.
 
-Names: command line `flows.<name>.roles.<role>.tier` in `partition.yaml`; protocol `tier`; labels none; web app none.
+Names: command line `--tier` of `partition settings flow`; protocol `tier`; labels none; web app none.
 
 _Avoid_: level, model (a harness names a model per tier)
 
