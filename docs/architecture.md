@@ -40,6 +40,8 @@ Workers reach the dispatcher over HTTPS in the home LAN with one token each; a t
 
 One reader with the token of a GitHub App and ETags turns GitHub changes into events. The dispatcher also takes webhooks, which give the same events with the same keys, but they need an endpoint GitHub can reach, which the home LAN is not. No such ingress is set up ([not built yet](running.md#not-built-yet)).
 
+The binary also holds what a new product starts from: a template per kind in `templates/<kind>/`, embedded with `go:embed`. `internal/template` renders one for a repository, an idea and a version of partition, and knows nothing of GitHub. There is one kind, `cli`, a command-line tool in Go with its gate, instructions and CI. No command writes it into a repository yet.
+
 ## Architecture
 
 A part with the stereotype «optional» is not needed, the one with «later» does not take part yet, and every other one is needed.
