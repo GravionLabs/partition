@@ -387,7 +387,7 @@ func (s *Server) changeFlowSetting(ctx context.Context, by, policy string, chang
 }
 
 // changeRepositorySetting adds or changes a repository (ADR 0010). Only an
-// admin adds one, changes its base or user and, with the value null, removes
+// admin adds one, changes its base, user or sandbox mark and, with the value null, removes
 // it; its user changes the rest. A new one starts switched off.
 func (s *Server) changeRepositorySetting(ctx context.Context, account webauth.Account, user string, change protocol.SettingChange) error {
 	if string(change.Value) == "null" {
@@ -427,7 +427,7 @@ func (s *Server) changeRepositorySetting(ctx context.Context, account webauth.Ac
 			if err := s.fromRevision(ctx, tx, store.SettingScope{Repo: change.Repo}, change); err != nil {
 				return err
 			}
-			if !admin && (v.Base != r.Base || v.User != r.User) {
+			if !admin && (v.Base != r.Base || v.User != r.User || v.Sandbox != r.Sandbox) {
 				return errNoRight
 			}
 			if !exists && v.On {
