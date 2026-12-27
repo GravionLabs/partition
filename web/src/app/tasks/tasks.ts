@@ -8,6 +8,8 @@ export const kindSentences: Record<string, string> = {
   acceptance:
     "Tries out the merged result and reports the faults as bug issues.",
   answer: "Gives one line about the repository.",
+  breakdown:
+    "Proposes the issues of a Feature; a second session checks them.",
   candidate: "Tries the candidate of a release and reports what works.",
   learn: "Proposes rules for review findings that come back.",
   observe: "Looks at a period and reports what went wrong or cost too much.",

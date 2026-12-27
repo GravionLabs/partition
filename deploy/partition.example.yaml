@@ -121,6 +121,9 @@ github:
 # has the same two keys, by default 5 and 20. Both are read at the start of the
 # dispatcher.
 # tasks:
+#   breakdown:
+#     run_cost_usd: 25
+#     week_cost_usd: 100
 #   project-review:
 #     run_cost_usd: 25
 #     week_cost_usd: 100

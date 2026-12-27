@@ -246,8 +246,10 @@ Commands:
                                  which reviews a repository as a project and
                                  takes several <owner/repo>, one task each, and
                                  refine, which returns a new text of the issue
-                                 --issue names, and onboard, which opens a pull
-                                 request with what a repository lacks
+                                 --issue names, breakdown, which proposes the
+                                 issues of the open Feature --issue <n> names,
+                                 and onboard, which opens a pull request with
+                                 what a repository lacks
   task show <owner/repo#task-n>  print the report of an ended task
   task dismiss <owner/repo#task-n> --by <user>
                                  dismiss a failed task: it no longer waits

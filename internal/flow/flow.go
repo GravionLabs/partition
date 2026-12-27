@@ -495,7 +495,7 @@ func Builtin() *Registry {
 	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, DefaultV13{}, DefaultV14{}, DefaultV15{}, DefaultV16{}, DefaultV17{}, Draft{}, Report{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
-		ProjectReview{}, Release{}, ReleaseV2{},
+		ProjectReview{}, Breakdown{}, Release{}, ReleaseV2{},
 		Task{Kind: KindReleaseCheck}, Task{Kind: KindOnboard})
 	if err != nil {
 		panic(err)

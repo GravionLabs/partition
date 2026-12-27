@@ -116,16 +116,28 @@ func section(lines []string, name string) bool {
 	return false
 }
 
+// visibleText is the body with LF line endings, without comments and code
+// fences.
+func visibleText(body string) string {
+	return hidden.ReplaceAllString(lineEnd.ReplaceAllString(body, "\n"), "")
+}
+
+// hasCriteria reports whether a heading of acceptance criteria has a list.
+func hasCriteria(lines []string) bool {
+	for i := range lines {
+		if criteria.MatchString(lines[i]) && slices.ContainsFunc(under(lines, i), listEntry.MatchString) {
+			return true
+		}
+	}
+	return false
+}
+
 // missingFromBody names what the body of an issue lacks.
 func missingFromBody(body string) string {
-	text := hidden.ReplaceAllString(lineEnd.ReplaceAllString(body, "\n"), "")
+	text := visibleText(body)
 	lines := strings.Split(text, "\n")
-	listed := false
-	for i := range lines {
-		listed = listed || criteria.MatchString(lines[i]) && slices.ContainsFunc(under(lines, i), listEntry.MatchString)
-	}
 	switch {
-	case !listed:
+	case !hasCriteria(lines):
 		return "acceptance criteria, a heading with a list"
 	case !testsLine.MatchString(text):
 		return "a `Tests:` line"
