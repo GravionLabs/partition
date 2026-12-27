@@ -64,6 +64,8 @@ func TestASessionTokenAsksForWhatItsRoleNeeds(t *testing.T) {
 		{"repair", "verdict", with("contents", "pull_requests", "workflows", "issues", "actions")},
 		{"sync", "pull_request", with("contents", "pull_requests", "workflows")},
 		{"plan", "verdict", with("issues")},
+		{"red-base", "verdict", with("issues")},
+		{"acceptance", "verdict", with("issues")},
 		{"review", "verdict", reads},
 		{"research", "investigation", reads},
 	} {

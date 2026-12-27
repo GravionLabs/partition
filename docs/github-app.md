@@ -60,7 +60,7 @@ To share the app with another tool, name a JSON file of this form in `github.app
 
 A second GitHub App, the **session app**, is what a session acts with on GitHub ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)). It is optional: without it everything is as without this section. The worker does not use its token yet, so for now a session still works with the `gh` login of the machine.
 
-Create it like [your app](#create-your-app), without a webhook, and install it on the repositories the workers deliver. Its repository permissions: Contents, Pull requests, Issues, Actions and Workflows *Read and write*; Checks, Commit statuses and Metadata read. Without Workflows a session cannot push a change of a workflow file; without Issues a plan session gets no token, and a repair session opens no issue; without Actions a repair session runs no check again. Name it beside the app of partition, with a key file of mode 0600:
+Create it like [your app](#create-your-app), without a webhook, and install it on the repositories the workers deliver. Its repository permissions: Contents, Pull requests, Issues, Actions and Workflows *Read and write*; Checks, Commit statuses and Metadata read. Without Workflows a session cannot push a change of a workflow file; without Issues a `plan`, `red-base` or `acceptance` session gets no token, and a repair session opens no issue; without Actions a repair session runs no check again. Name it beside the app of partition, with a key file of mode 0600:
 
 ```yaml
 github:
@@ -78,7 +78,7 @@ With it, every job that is handed out carries a token of the session app for the
 | :-- | :-- |
 | `implement`, `fix`, and every one that delivers a pull request or commits | contents, pull requests; workflow files where the app may |
 | `repair` | as above, and issues and Actions where the app may |
-| `plan` | issues |
+| `plan`, `red-base`, `acceptance` | issues |
 | every other one, such as `review` | nothing |
 
 Every token also reads what the installation grants of contents, issues, pull requests, metadata, checks, commit statuses and Actions. When GitHub gives no token, for example because the app is not installed on the repository or lacks a permission, the job stays in the queue, the dispatcher logs the reason and asks again a minute later at the earliest.
