@@ -152,7 +152,7 @@ The types, their keys, payloads and when each is written are in the [reference o
 
 partition finds again what it wrote by a mark: its issues and comments, and the removal of [the plan label](#the-plan-label). Anybody can write a mark, another GitHub App too, so a text counts only when the app of the dispatcher wrote it: GitHub names that app in `performed_via_github_app`, by its App ID or client ID. Where GitHub names no app, the login of the app's bot, `<slug>[bot]`, decides; the dispatcher reads the slug with `GET /app`, once per start and only then. A failed read is an error, so nothing is written a second time. A text of another app or bot counts like that of a person without rights, and texts partition wrote with its app before this rule count as before.
 
-Three things are a person's and not the app's, since `partition` writes them with their login: the [ready mark of `partition issue ready`](#the-ready-mark), the [revert and the comment on its issue](#taking-a-merge-back), and the withdrawal of a release.
+Three things are a person's and not the app's (but for the [merge the dispatcher takes back itself](#a-merge-that-is-taken-back)), since `partition` writes them with their login: the [ready mark of `partition issue ready`](#the-ready-mark), the [revert and the comment on its issue](#taking-a-merge-back), and the withdrawal of a release.
 
 ## The plan label
 

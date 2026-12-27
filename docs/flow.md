@@ -399,7 +399,7 @@ A person who closes the issue of a handed-over item ends it. No flow decides tha
 
 A merged item is at its end: no flow moves it again. `partition item revert` ([items.md](items.md#take-a-merge-back)) records `item.reverted`, and the reaction loop, not the flow, takes the item back to `new`: no sessions used, no state and no policy. The next acceptance then starts it anew, with new budgets and on the flow version of its route. Items of every flow and version are treated alike.
 
-Repair or take back: a repair is a new change on top, for a fault that is small; a revert removes the whole change, when it is wrong as a whole or the base has to be good again at once. partition takes nothing back by itself.
+Repair or take back: a repair is a new change on top, for a fault that is small; a revert removes the whole change, when it is wrong as a whole or the base has to be good again at once. partition takes nothing back by itself, unless a repository switches on [the take-back of a merge that turned the base red](#a-merge-that-is-taken-back).
 
 ## The draft flow
 
