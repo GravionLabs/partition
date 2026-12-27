@@ -196,6 +196,9 @@ type mergeRequest struct {
 	// waits, when set, is asked once nothing else is in the way of the merge; a
 	// merge that waits for another one leaves the request without an outcome.
 	waits func(ctx context.Context, facts events.PullState) bool
+	// board, when set, takes the merge once every check passed: it gets on the
+	// train of its base instead of being merged now.
+	board func(base string)
 }
 
 // withdrawnSince reports whether the issue of an item was taken back after the
@@ -415,6 +418,16 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 			o.Error = err.Error()
 			return flow.EventMergeFailed, o
 		case paused:
+			return "", o
+		}
+	}
+	if m.board != nil {
+		switch err := r.trainRefused(ctx, ref.Repo, state.BaseRef); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, o
+		default:
+			m.board(state.BaseRef)
 			return "", o
 		}
 	}

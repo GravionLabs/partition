@@ -35,7 +35,7 @@ const trackerWrite = "tracker.write"
 
 // eventTypes are the events a report reads.
 var eventTypes = []string{
-	events.ItemAccepted, events.PullMerged, flow.EventStepChanged, flow.EventMergeDone, flow.EventMergeRefused,
+	events.ItemAccepted, events.PullMerged, flow.EventStepChanged, flow.EventMergeDone, flow.EventMergeRefused, mergeRequested,
 	flow.EventPullRead, trackerWrite, events.ItemReverted,
 }
 
@@ -149,6 +149,10 @@ type Item struct {
 	// them into days.
 	handedOverAt  []time.Time
 	open, working []span
+	// requestedAt is when the merge was first asked for, byTrain whether it
+	// went through a merge train.
+	requestedAt *time.Time
+	byTrain     bool
 }
 
 // The methods below tell the read side which items a figure of the report
@@ -320,6 +324,9 @@ type Report struct {
 	CommandTime []CommandTime `json:"command_time"`
 	// Groups are the figures by flow version or model, after GroupBy only.
 	Groups *Groups `json:"groups,omitzero"`
+	// Merges are the figures of the merged items by the way they were merged,
+	// directly or through a merge train.
+	Merges []MergeMode `json:"merges,omitempty"`
 	Measured
 
 	grouped grouped
@@ -577,6 +584,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	if out.Findings, err = buildFindings(records.Reviews, period, out.Items); err != nil {
 		return Report{}, err
 	}
+	if out.Merges, err = buildMerges(records, out.Items); err != nil {
+		return Report{}, err
+	}
 	out.Totals.MedianLead = median(leads)
 	out.Totals.MedianWait, out.Totals.MedianDelivery = median(firstWaits), median(deliveries)
 	out.Totals.P85Lead, out.Totals.P85Wait, out.Totals.P85Delivery = p85(leads), p85(firstWaits), p85(deliveries)
@@ -692,6 +702,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			// The item starts anew; MergedAt stays for the faults of the merge.
 			stop(at)
 			item.Step, item.inPeriod, mergeDone, reverted, item.AllowedPaths = flow.StepNew, false, false, true, nil
+			item.requestedAt, item.byTrain = nil, false
 			item.takenBack = item.takenBack || in
 		case events.ItemAccepted:
 			if reverted {
@@ -732,6 +743,11 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			if item.Step == flow.StepHandover || item.Step == flow.StepClosed {
 				merged()
 			}
+		case mergeRequested:
+			if item.requestedAt == nil {
+				item.requestedAt = &at
+			}
+			item.byTrain = item.byTrain || p.Action.Train != nil
 		case flow.EventMergeDone:
 			mergeDone, item.AllowedPaths = true, p.AllowedPaths
 		case flow.EventMergeRefused:
@@ -807,26 +823,6 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 	item.Waiting = Seconds(total) - item.Working
 	item.open, item.working = open, working
 	return item, nil
-}
-
-// split cuts the lead time at the start of the first session of the item after
-// its acceptance; without one before the merge there is nothing to cut at.
-// starts are the oldest first.
-func split(accepted, merged time.Time, starts []time.Time) (wait, delivery *Seconds) {
-	for _, at := range starts {
-		if at.Before(accepted) {
-			continue
-		}
-		if at.After(merged) {
-			break
-		}
-		// Whole seconds, so that the two still add up to the lead time when
-		// all three are written rounded to seconds.
-		w := Seconds(at.Sub(accepted).Truncate(time.Second))
-		d := Seconds(merged.Sub(accepted)) - w
-		return &w, &d
-	}
-	return nil, nil
 }
 
 // spanOf is the time of a session; a live one lasts to the end of the period.

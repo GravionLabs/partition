@@ -432,6 +432,8 @@ type Merge struct {
 // CodeHost holds pull requests and appends their events. It merges like
 // GitHub: only the head it is given, and it appends pull_request.merged.
 type CodeHost struct {
+	train trains
+
 	// The comments of release pull requests and the commits heads lack.
 	comments       map[string][]string
 	commentFailure error
@@ -776,49 +778,6 @@ func (h *CodeHost) PullFacts(_ context.Context, repo string, number int) (events
 		state.Mergeable = events.Unknown
 	}
 	return state, nil
-}
-
-// Merge merges a pull request when head is its head, records the call and
-// appends pull_request.merged.
-func (h *CodeHost) Merge(ctx context.Context, repo string, number int, head, method string) (string, error) {
-	h.mu.Lock()
-	h.merges = append(h.merges, Merge{Repo: repo, Pull: number, Head: head, Method: method})
-	p, ok := h.pulls[pullKey(repo, number)]
-	switch {
-	case !ok:
-		h.mu.Unlock()
-		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
-	case h.failMerge != nil && !h.mergeAnyway:
-		h.mu.Unlock()
-		return "", h.failMerge
-	case p.merged || p.closed:
-		h.mu.Unlock()
-		return "", fmt.Errorf("fake: pull request %s#%d is not open", repo, number)
-	case p.head != head:
-		h.mu.Unlock()
-		return "", fmt.Errorf("fake: HTTP 409: head branch was modified")
-	case p.draft:
-		h.mu.Unlock()
-		return "", fmt.Errorf("fake: HTTP 405: Pull Request is still a draft")
-	case p.conflicting:
-		h.mu.Unlock()
-		return "", fmt.Errorf("fake: HTTP 405: pull request is not mergeable")
-	}
-	p.merged = true
-	fail := h.failMerge
-	item, branch := p.item, p.branch
-	h.mu.Unlock()
-	// The pull request of a release belongs to no item.
-	if item != (store.ItemRef{}) {
-		if err := appendEvent(ctx, h.log, events.PullMerged, events.MergedKey(repo, number), &item,
-			events.Pull{Pull: number, Head: head, HeadRef: branch, BaseRef: "main"}); err != nil {
-			return "", err
-		}
-	}
-	if fail != nil {
-		return "", fail
-	}
-	return MergeCommit(head), nil
 }
 
 // Merges returns the merge calls so far, in order.

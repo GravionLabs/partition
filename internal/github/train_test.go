@@ -1,0 +1,153 @@
+package github
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestOnlyAWorkflowThatRunsOnAPushToTrainsCounts(t *testing.T) {
+	const branch = "partition/train/release/next/1"
+	for workflow, want := range map[string]bool{
+		"on: push":                 true,
+		"on: [pull_request, push]": true,
+		"on: pull_request":         false,
+		"on:\n  push:\n":           true,
+		"on:\n  push:\n    branches: [main, 'partition/train/**']": true,
+		"on:\n  push:\n    branches: ['**']":                       true,
+		"on:\n  push:\n    branches: ['partition/*']":              false,
+		"on:\n  push:\n    branches: ['**', '!partition/**']":      false,
+		"on:\n  push:\n    branches-ignore: ['partition/**']":      false,
+		"on:\n  push:\n    branches-ignore: [docs]":                true,
+		"on:\n  push:\n    tags: ['v*']":                           false,
+		"on:\n  push:\n    paths: ['web/**']":                      false,
+		"on:\n  push:\n    branches: [main]":                       false,
+		": not yaml":                                               false,
+	} {
+		if got := runsOnPush([]byte(workflow), branch); got != want {
+			t.Errorf("%q: %v, want %v", workflow, got, want)
+		}
+	}
+}
+
+// trainServer answers like GitHub and records the writes.
+func trainServer(t *testing.T, answers map[string]func(w http.ResponseWriter)) (*Client, *[]string) {
+	t.Helper()
+	var writes []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/installation"):
+			io.WriteString(w, `{"id":5,"permissions":{"contents":"write","pull_requests":"write","actions":"write"}}`)
+			return
+		case strings.HasSuffix(r.URL.Path, "/access_tokens"):
+			w.WriteHeader(http.StatusCreated)
+			io.WriteString(w, `{"token":"ghs_1","expires_at":"2030-01-01T00:00:00Z","permissions":{"contents":"write","pull_requests":"write","actions":"write"}}`)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		key := r.Method + " " + r.URL.Path
+		if r.Method != http.MethodGet {
+			writes = append(writes, key+" "+string(body))
+		}
+		for match, answer := range answers {
+			if strings.HasPrefix(key+" "+string(body), match) {
+				answer(w)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+	c, err := NewClient(ClientOptions{AppID: "1", Key: testKey(), APIURL: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, &writes
+}
+
+func reply(status int, body string) func(http.ResponseWriter) {
+	return func(w http.ResponseWriter) {
+		w.WriteHeader(status)
+		io.WriteString(w, body)
+	}
+}
+
+func TestATrainIsBuiltBesideItsBranchAndLeavesOutAConflict(t *testing.T) {
+	base, a, b, merged := strings.Repeat("0", 40), strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
+	c, writes := trainServer(t, map[string]func(http.ResponseWriter){
+		"DELETE /repos/o/r/git/refs/":    reply(http.StatusUnprocessableEntity, `{"message":"Reference does not exist"}`),
+		"POST /repos/o/r/git/refs":       reply(http.StatusCreated, `{}`),
+		"POST /repos/o/r/merges {\"base": reply(http.StatusCreated, `{"sha":"`+merged+`"}`),
+		"POST /repos/o/r/merges {\"base\":\"partition/train-build/main/1\",\"commit_message\":\"Merge " + b: reply(http.StatusConflict, `{}`),
+	})
+	commit, conflicts, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a})
+	if err != nil || commit != merged || len(conflicts) != 0 {
+		t.Fatalf("%q %v %v", commit, conflicts, err)
+	}
+	var refs []string
+	for _, w := range *writes {
+		if strings.HasPrefix(w, "POST /repos/o/r/git/refs") {
+			refs = append(refs, w)
+		}
+	}
+	want := []string{
+		`POST /repos/o/r/git/refs {"ref":"refs/heads/partition/train-build/main/1","sha":"` + base + `"}`,
+		`POST /repos/o/r/git/refs {"ref":"refs/heads/partition/train/main/1","sha":"` + merged + `"}`,
+	}
+	if !slices.Equal(refs, want) {
+		t.Errorf("refs %q", refs)
+	}
+	if err := c.DeleteTrainBranch(context.Background(), "o/r", "main"); err == nil {
+		t.Error("a branch that is no train was deleted")
+	}
+}
+
+func TestAHeadThatConflictsIsLeftOut(t *testing.T) {
+	base, a := strings.Repeat("0", 40), strings.Repeat("a", 40)
+	c, writes := trainServer(t, map[string]func(http.ResponseWriter){
+		"DELETE /repos/o/r/git/refs/": reply(http.StatusNoContent, ""),
+		"POST /repos/o/r/git/refs":    reply(http.StatusCreated, `{}`),
+		"POST /repos/o/r/merges":      reply(http.StatusConflict, `{"message":"Merge conflict"}`),
+	})
+	commit, conflicts, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a})
+	if err != nil || commit != "" || !slices.Equal(conflicts, []int{0}) {
+		t.Fatalf("%q %v %v", commit, conflicts, err)
+	}
+	if slices.ContainsFunc(*writes, func(w string) bool { return strings.Contains(w, `"ref":"refs/heads/partition/train/main/1"`) }) {
+		t.Error("an empty train has a branch")
+	}
+}
+
+func TestTheChecksOfATrainAreTheRunsOfItsPush(t *testing.T) {
+	run := func(status, conclusion, attempt string) string {
+		return `{"total_count":1,"workflow_runs":[{"id":9,"name":"ci","status":"` + status + `","conclusion":"` + conclusion + `","run_attempt":` + attempt + `}]}`
+	}
+	for name, c := range map[string]struct {
+		runs          string
+		attempt       int
+		done, green   bool
+		failed, rerun int
+	}{
+		"no run yet":            {`{"total_count":0}`, 1, false, false, 0, 0},
+		"running":               {run("in_progress", "", "1"), 1, false, false, 0, 0},
+		"green":                 {run("completed", "success", "1"), 1, true, true, 0, 0},
+		"red":                   {run("completed", "failure", "1"), 1, true, false, 1, 0},
+		"red, to be repeated":   {run("completed", "failure", "1"), 2, false, false, 0, 1},
+		"red again":             {run("completed", "failure", "2"), 2, true, false, 1, 0},
+		"green when repeated":   {run("completed", "success", "2"), 2, true, true, 0, 0},
+		"cancelled by a person": {run("completed", "cancelled", "1"), 1, true, false, 1, 0},
+	} {
+		client, writes := trainServer(t, map[string]func(http.ResponseWriter){
+			"GET /repos/o/r/actions/runs":     reply(http.StatusOK, c.runs),
+			"POST /repos/o/r/actions/runs/9/": reply(http.StatusCreated, `{}`),
+		})
+		got, err := client.TrainChecks(context.Background(), "o/r", "partition/train/main/1", "abc", c.attempt)
+		if err != nil || got.Done != c.done || got.Green != c.green || len(got.Failed) != c.failed || len(*writes) != c.rerun {
+			t.Errorf("%s: %+v, %v, writes %v", name, got, err, *writes)
+		}
+	}
+}

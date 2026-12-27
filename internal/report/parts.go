@@ -416,3 +416,23 @@ func (c Comparison) partsMarkdown(b *strings.Builder) {
 			known(before.Share, share), known(after.Share, share), signed(p.Share, points))
 	}
 }
+
+// split cuts the lead time at the start of the first session of the item after
+// its acceptance; without one before the merge there is nothing to cut at.
+// starts are the oldest first.
+func split(accepted, merged time.Time, starts []time.Time) (wait, delivery *Seconds) {
+	for _, at := range starts {
+		if at.Before(accepted) {
+			continue
+		}
+		if at.After(merged) {
+			break
+		}
+		// Whole seconds, so that the two still add up to the lead time when
+		// all three are written rounded to seconds.
+		w := Seconds(at.Sub(accepted).Truncate(time.Second))
+		d := Seconds(merged.Sub(accepted)) - w
+		return &w, &d
+	}
+	return nil, nil
+}

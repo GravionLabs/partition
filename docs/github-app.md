@@ -64,7 +64,7 @@ The token for that last read asks for **Metadata: read** and nothing else and na
 
 ## Check a repository
 
-[`partition repo check`](running.md#check-a-repository) reads with the app and writes nothing: besides the requests that mint its two tokens (for each the installation and `POST /app/installations/{id}/access_tokens`), it sends only `GET`. The token is a read token, but for one request: GitHub names the setting `delete_branch_on_merge` only to a token that may write contents, so `GET /repos/{repo}` is sent with a token that asks for **Contents: write** and nothing else, and with the read token when the app lacks that right. One check of a repository sends 12 requests: the installation for its permissions, the two that mint the read token, then the head of the base, the labels, the check runs and the commit statuses of the head, `AGENTS.md`, `.agents/config.json` (also when the repository has no such file), and, after the two that mint the other token, the repository. A `release` section that names both workflows makes it 14 requests, one more for each of them. An app without Contents: write makes it one request less, since no second token is minted. Each further 100 labels of the repository are one request more. When the app is not installed, or suspended, the first request is the only one. [`GET /v1/github/repository-check`](read.md#check-a-repository) sends the same requests and keeps what it read for an hour; for a repository the store holds no base of, it reads the repository first, for its default branch, and not again at the end.
+[`partition repo check`](running.md#check-a-repository) reads with the app and writes nothing: besides the requests that mint its two tokens (for each the installation and `POST /app/installations/{id}/access_tokens`), it sends only `GET`. The token is a read token, but for one request: GitHub names the setting `delete_branch_on_merge` only to a token that may write contents, so `GET /repos/{repo}` is sent with a token that asks for **Contents: write** and nothing else, and with the read token when the app lacks that right. A policy with [`merge: train`](flow.md#merge-train) adds the listing of `.github/workflows` and its files up to the first that runs for trains. One check of a repository sends 12 requests: the installation for its permissions, the two that mint the read token, then the head of the base, the labels, the check runs and the commit statuses of the head, `AGENTS.md`, `.agents/config.json` (also when the repository has no such file), and, after the two that mint the other token, the repository. A `release` section that names both workflows makes it 14 requests, one more for each of them. An app without Contents: write makes it one request less, since no second token is minted. Each further 100 labels of the repository are one request more. When the app is not installed, or suspended, the first request is the only one. [`GET /v1/github/repository-check`](read.md#check-a-repository) sends the same requests and keeps what it read for an hour; for a repository the store holds no base of, it reads the repository first, for its default branch, and not again at the end.
 
 ## Configuration
 
@@ -480,6 +480,17 @@ The checks of the base are judged by what they show about its code, not by GitHu
 - Empty, so unknown, otherwise: a check that is `CANCELLED`, `STALE` or still runs shows nothing, and neither do skipped checks alone.
 
 The counts cover all checks of the base, also more than 100. The names come from the first 100: of a base with more, no name is read, and `default` then [decides without them](flow.md#the-default-flow).
+
+## Merge train
+
+For a policy with [`merge: train`](flow.md#merge-train) the dispatcher writes the branches of trains. **Contents: write**, which the app has for the merges, covers them; **Actions: write** is needed to start a failed run of a train once more. Add it under **Permissions** of the app and accept the request on the installation; without it a train with red checks waits, and the log says what is missing. The calls:
+
+- `GET /repos/{repo}/contents/.github/workflows` and each workflow, whether one runs on a push to `partition/train/**`, at most every 10 minutes per base;
+- a build: `DELETE` and `POST /repos/{repo}/git/refs` for `partition/train-build/<base>/<number>`, one `POST /repos/{repo}/merges` per head (409 is a conflict), the same two for `partition/train/<base>/<number>`, so CI runs once per train, and the deletion of the first branch;
+- the checks: `GET /repos/{repo}/actions/runs?head_sha=…&branch=…&event=push` at each sweep, and `POST /repos/{repo}/actions/runs/{run}/rerun-failed-jobs`;
+- the end: `GET /repos/{repo}/git/commits/{sha}` for the two trees and `DELETE` of the branch of the train.
+
+Each pass of the loop also reads the head of the base and each pull request of a train.
 
 ## The merge
 

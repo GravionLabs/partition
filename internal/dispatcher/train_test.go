@@ -1,0 +1,364 @@
+package dispatcher
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
+)
+
+func trainOptions(size int) ReactorOptions {
+	policy := flow.DefaultPolicy("owner", "main")
+	policy.Merge, policy.TrainSize, policy.TrainWaitMinutes = flow.MergeTrain, size, 10
+	return ReactorOptions{Route: fixedRoute("default", policy)}
+}
+
+func newTrainEnv(t *testing.T, size int) *reactEnv {
+	t.Helper()
+	// The code host of the environment builds the trains too.
+	opts := trainOptions(size)
+	e := newReactEnv(t, opts)
+	e.trainRestart(size)
+	e.moreSlots()
+	return e
+}
+
+// trainRestart starts the reaction loop anew with the host as train host.
+func (e *reactEnv) trainRestart(size int) {
+	e.t.Helper()
+	opts := trainOptions(size)
+	opts.Store, opts.Tracker, opts.CodeHost, opts.Trains, opts.Now = e.store, e.tracker, e.host, e.host, e.clock.Now
+	r, err := NewReactor(opts)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.reactor = r
+}
+
+// boarded brings an item to the merge of its approved pull request.
+func (e *reactEnv) boarded(number, pull int, head string) {
+	e.t.Helper()
+	if err := e.tracker.AcceptTouching(e.ctx, ref(number)); err != nil {
+		e.t.Fatal(err)
+	}
+	e.react()
+	job := e.take()
+	if err := e.host.Push(e.ctx, ref(number), pull, head, "agent/"+strconv.Itoa(number)+"-delivery"); err != nil {
+		e.t.Fatal(err)
+	}
+	e.finish(job, `{"number":`+strconv.Itoa(pull)+`,"head_commit":"`+head+`"}`)
+	e.react()
+	if err := e.host.Checks(e.ctx, repo, pull, events.ConclusionSuccess); err != nil {
+		e.t.Fatal(err)
+	}
+	e.react()
+	e.approve(e.take(), head)
+}
+
+func (e *reactEnv) settle() {
+	e.t.Helper()
+	for range 8 {
+		e.react()
+	}
+}
+
+func (e *reactEnv) wantMerged(want ...int) {
+	e.t.Helper()
+	got := e.mergedPulls()
+	if !slices.Equal(got, want) {
+		e.t.Fatalf("merged %v, want %v", got, want)
+	}
+}
+
+func (e *reactEnv) wantNoBranches() {
+	e.t.Helper()
+	if left := e.host.TrainBranches(); len(left) != 0 {
+		e.t.Errorf("branches of trains left: %v", left)
+	}
+}
+
+func TestAGreenTrainMergesAllAndDeletesItsBranch(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.boarded(7, 12, headA)
+	e.wantMerged()
+	e.boarded(8, 13, headB)
+	e.settle()
+	e.wantMerged(12, 13)
+	e.wantNoBranches()
+	if got := e.host.Builds(); len(got) != 1 {
+		t.Errorf("builds %v, want one", got)
+	}
+	for _, typ := range []string{events.TrainCreated, events.TrainPassed, events.TrainMerged} {
+		if n := e.events(typ); n != 1 {
+			t.Errorf("%d events %s, want 1", n, typ)
+		}
+	}
+	if n := e.events(events.TrainFailed); n != 0 {
+		t.Errorf("%d events of a failed train", n)
+	}
+	for _, number := range []int{7, 8} {
+		if step := e.itemState(number).Step; step != flow.StepMerged {
+			t.Errorf("item %d in %s", number, step)
+		}
+	}
+}
+
+func TestATrainThatIsNotFullLeavesAfterItsWait(t *testing.T) {
+	e := newTrainEnv(t, 3)
+	e.boarded(7, 12, headA)
+	e.settle()
+	e.wantMerged()
+	e.clock.Advance(10 * time.Minute)
+	e.settle()
+	e.wantMerged(12)
+}
+
+func TestOfTwoThatAreRedTogetherTheSecondIsNotMerged(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.host.TrainRed(headA, headB)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.settle()
+	e.wantMerged(12)
+	e.wantNoBranches()
+	if step := e.itemState(8).Step; step != flow.StepFix {
+		t.Errorf("item 8 in %s, want the fix of the failed check", step)
+	}
+}
+
+func TestAFlakyTrainIsRepeatedAndNotSplit(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.host.TrainFlaky(1)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.settle()
+	e.wantMerged(12, 13)
+	if got := e.host.Builds(); len(got) != 1 {
+		t.Errorf("builds %v, want one", got)
+	}
+}
+
+func TestAHeadThatConflictsInTheTrainIsLeftOut(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.host.TrainConflict(headB)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	// Once 12 is merged, 13 conflicts with the base.
+	if err := e.host.Conflict(repo, 13, true); err != nil {
+		t.Fatal(err)
+	}
+	e.settle()
+	e.wantMerged(12)
+	if step := e.itemState(8).Step; step != flow.StepFix {
+		t.Errorf("item 8 in %s, want the fix of its conflict", step)
+	}
+}
+
+func TestAMovedBaseDropsTheTrainAndBuildsItAnew(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.host.TrainRunning(true)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.settle()
+	e.host.MoveBase(repo)
+	e.settle()
+	e.wantMerged()
+	if got := e.host.Builds(); len(got) != 2 {
+		t.Fatalf("builds %v, want the train built anew", got)
+	}
+	e.host.TrainRunning(false)
+	e.settle()
+	e.wantMerged(12, 13)
+	e.wantNoBranches()
+}
+
+func TestAChangedHeadDropsTheTrain(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.host.TrainRunning(true)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.settle()
+	other := strings.Repeat("d", 40)
+	if err := e.host.Push(e.ctx, ref(8), 13, other, "agent/8-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	e.settle()
+	e.host.TrainRunning(false)
+	e.settle()
+	e.wantMerged(12)
+	if builds := e.host.Builds(); slices.Contains(builds[len(builds)-1], headB) {
+		t.Errorf("the old head is in the last build: %v", builds)
+	}
+}
+
+func TestAWithdrawnIssueLeavesTheTrain(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.host.TrainRunning(true)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.settle()
+	if err := e.tracker.Withdraw(e.ctx, ref(8)); err != nil {
+		t.Fatal(err)
+	}
+	e.settle()
+	e.host.TrainRunning(false)
+	e.settle()
+	e.wantMerged(12)
+	e.wantNoBranches()
+}
+
+func TestAPauseStopsTheTrain(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.host.TrainRunning(true)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.settle()
+	if _, _, err := e.store.Pause(e.ctx, repo, "a test", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	e.host.TrainRunning(false)
+	e.settle()
+	e.wantMerged()
+	if _, _, err := e.store.Unpause(e.ctx, repo, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	e.settle()
+	e.wantMerged(12, 13)
+}
+
+// The base moves after the checks passed and before the merge: nothing is
+// merged on the commit the train does not name.
+func TestNothingIsMergedOnAnotherBaseThanTheTrainNames(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.host.MoveBaseAsChecksPass(repo)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.settle()
+	e.wantMerged(12, 13)
+	if got := e.host.Builds(); len(got) != 2 {
+		t.Errorf("builds %v, want one on the new base", got)
+	}
+}
+
+func TestATreeOfTheBaseOtherThanTheTestedOneIsRecorded(t *testing.T) {
+	e := newTrainEnv(t, 1)
+	e.host.MergeOtherThanTested()
+	e.boarded(7, 12, headA)
+	e.settle()
+	e.wantMerged(12)
+	if n := e.events(events.TrainMerged); n != 0 {
+		t.Errorf("%d events of a merged train", n)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND (payload->>'mismatch')::boolean`, events.TrainFailed); n != 1 {
+		t.Errorf("%d events of the mismatch, want 1", n)
+	}
+}
+
+func TestAPullRequestOfATrainThatTouchesAProtectedPathIsNotMerged(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	var listed []string
+	opts := trainOptions(2)
+	opts.Store, opts.Tracker, opts.CodeHost, opts.Trains, opts.Now = e.store, e.tracker, e.host, e.host, e.clock.Now
+	opts.ProtectedPaths = func(string) []string { return listed }
+	r, err := NewReactor(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.reactor = r
+	e.host.TrainRunning(true)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.settle()
+	listed = []string{"secret/**"}
+	if err := e.host.SetFiles(repo, 12, "secret/key.txt"); err != nil {
+		t.Fatal(err)
+	}
+	e.host.TrainRunning(false)
+	e.settle()
+	if slices.Contains(e.mergedPulls(), 12) {
+		t.Errorf("merged %v", e.mergedPulls())
+	}
+}
+
+// With direct the train host is never asked.
+func TestWithDirectNothingIsBuilt(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	e.reactor.trains = e.host
+	e.boarded(7, 12, headA)
+	e.settle()
+	e.wantMerged(12)
+	if got := e.host.Builds(); len(got) != 0 {
+		t.Errorf("builds %v", got)
+	}
+}
+
+// A restart after every pass, in each phase of a train, changes nothing: the
+// waiting one, the built and tested one, the split and the merges.
+func TestATrainGoesOnAfterARestartInEveryState(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.host.TrainRed(headA, headB)
+	e.host.TrainRunning(true)
+	e.boarded(7, 12, headA)
+	e.trainRestart(2)
+	e.boarded(8, 13, headB)
+	for range 3 {
+		e.trainRestart(2)
+		e.react()
+	}
+	e.wantMerged()
+	e.host.TrainRunning(false)
+	for range 12 {
+		e.trainRestart(2)
+		e.react()
+	}
+	e.wantMerged(12)
+	e.wantNoBranches()
+}
+
+func TestWithoutCIForTrainsNothingIsMerged(t *testing.T) {
+	e := newTrainEnv(t, 1)
+	e.host.NoTrainCI()
+	e.boarded(7, 12, headA)
+	e.settle()
+	e.wantMerged()
+	if got := e.host.Builds(); len(got) != 0 {
+		t.Errorf("builds %v", got)
+	}
+	if n := e.events(flow.EventMergeFailed); n == 0 {
+		t.Error("no refusal is recorded")
+	}
+}
+
+func TestATrainChecksEachPullRequestAsASingleMerge(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		block func(e *reactEnv) error
+	}{
+		{"a workflow file", func(e *reactEnv) error { return e.host.NeedPerson(repo, 12, "changes a workflow") }},
+		{"a protected path", func(e *reactEnv) error { return e.host.NeedPerson(repo, 12, "changes a protected path") }},
+		{"another head than approved", func(e *reactEnv) error {
+			return e.host.Push(e.ctx, ref(7), 12, strings.Repeat("d", 40), "agent/7-delivery")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newTrainEnv(t, 2)
+			e.host.TrainRunning(true)
+			e.boarded(7, 12, headA)
+			e.boarded(8, 13, headB)
+			e.settle()
+			// It changes after it got on, while the train is tested.
+			if err := c.block(e); err != nil {
+				t.Fatal(err)
+			}
+			e.host.TrainRunning(false)
+			e.settle()
+			if slices.Contains(e.mergedPulls(), 12) {
+				t.Errorf("merged %v", e.mergedPulls())
+			}
+		})
+	}
+}

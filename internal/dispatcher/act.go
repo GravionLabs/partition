@@ -65,6 +65,9 @@ type write struct {
 func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, writesDue, closeDue bool) (bool, error) {
 	ctx, set := r.pin(ctx)
 	ran := false
+	// A train is changed only outside the hold of an item: the driver of the
+	// trains holds items while it holds its own lock.
+	var boarding []boarder
 	err := r.store.HoldItem(ctx, ref, func(ctx context.Context, held store.Held) error {
 		var writes []write
 		var merges []pendingMerge
@@ -126,6 +129,10 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		})
 		// A merge that waits for another one is no work of this pass, or the
 		// passes of the item would not end.
+		merges, err = r.onTrain(ctx, ref, merges)
+		if err != nil {
+			return err
+		}
 		merges, first, err := r.dueMerges(ctx, held, ref, merges)
 		if err != nil {
 			return err
@@ -142,22 +149,15 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			})
 		}
 		for _, m := range merges {
-			m.allowed = func(ctx context.Context) (*flow.PathsAllowed, error) { return r.pathsAllowed(ctx, held, ref) }
-			m.withdrawn = func(ctx context.Context) (bool, error) { return r.withdrawnSince(ctx, held, ref, m.Request) }
-			m.paused = func(ctx context.Context) (bool, error) {
-				pauses, err := r.store.Pauses(ctx)
-				_, paused := pauses.Covering(ref.Repo)
-				return paused, err
-			}
+			m := r.guarded(held, ref, m)
 			var behind *store.ConflictedItem
 			m.waits = func(ctx context.Context, facts events.PullState) bool {
 				behind = r.waitsFor(ctx, m.key, ref.Repo, m.Pull, facts, first)
 				return behind != nil
 			}
-			m.listed = r.repositories().ProtectedPaths(ref.Repo)
-			// The merge of a task, the solution of a conflict of a release, waits
-			// for every check.
-			m.requiredOnly = ref.Kind == store.KindIssue && r.repositories().RequiredChecksOnly(ref.Repo)
+			if m.Train != nil {
+				m.board = func(base string) { boarding = append(boarding, boarder{m, base}) }
+			}
 			typ, outcome := r.merge(ctx, ref, m.mergeRequest)
 			if behind != nil && typ == "" {
 				r.log.Info("merge waits", "item", ref.String(), "pull", m.Pull, "behind", behind.Item.String())
@@ -335,7 +335,15 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		}
 		return nil
 	})
-	return ran, err
+	if err != nil {
+		return ran, err
+	}
+	for _, b := range boarding {
+		if err := r.boardTrain(ctx, ref, b.m, b.base); err != nil {
+			return ran, fmt.Errorf("boarding #%d: %w", b.m.Pull, err)
+		}
+	}
+	return ran, nil
 }
 
 // deleteBranch deletes the branch of a merged pull request, unless the setting
@@ -576,4 +584,26 @@ func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) e
 		return r.tracker.Close(ctx, ref, a.Pull)
 	}
 	return fmt.Errorf("unknown tracker write %q", a.Kind)
+}
+
+// boarder is a merge that passed its checks and gets on the train of its base.
+type boarder struct {
+	m    pendingMerge
+	base string
+}
+
+// guarded is a merge request with what is asked right before its merge call.
+func (r *Reactor) guarded(held store.Held, ref store.ItemRef, m pendingMerge) pendingMerge {
+	m.allowed = func(ctx context.Context) (*flow.PathsAllowed, error) { return r.pathsAllowed(ctx, held, ref) }
+	m.withdrawn = func(ctx context.Context) (bool, error) { return r.withdrawnSince(ctx, held, ref, m.Request) }
+	m.paused = func(ctx context.Context) (bool, error) {
+		pauses, err := r.store.Pauses(ctx)
+		_, paused := pauses.Covering(ref.Repo)
+		return paused, err
+	}
+	m.listed = r.repositories().ProtectedPaths(ref.Repo)
+	// The merge of a task, the solution of a conflict of a release, waits
+	// for every check.
+	m.requiredOnly = ref.Kind == store.KindIssue && r.repositories().RequiredChecksOnly(ref.Repo)
+	return m
 }

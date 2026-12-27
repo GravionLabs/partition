@@ -1114,6 +1114,22 @@ While the conflict of an item is solved, reviewed and checked, a merge of the sa
 - **What it costs.** While a merge waits, GitHub is asked again only when the items that go first change, or after two minutes. A list of files that cannot be read holds nothing back.
 - **What it does not do.** A person can merge at any time. An item whose merge waits cannot be [taken over](items.md#take-an-item-over), as with every merge that was asked for.
 
+## Merge train
+
+With `merge: direct`, the default, each approved pull request is merged by itself, on checks that saw an older base. With `merge: train` in a policy ([configuration](configuration.md#keys)) the checks see the result with the current base before the merge. The rules are those of `internal/train` ([architecture](architecture.md#built-to-change)); the dispatcher carries its decisions out. Only the step `merge` differs. An item keeps the policy it was accepted with, so after a change back to `direct` the items accepted before still go by the train.
+
+- **Getting on.** A pull request gets on once a merge of it would be made now: its checks are green, its head is the approved one, and the [protected paths](#protected-paths), the workflow files, the pictures and a pause are checked as for a direct merge. A train is full with `train_size` pull requests, and leaves `train_wait_minutes` after the first one got on at the latest.
+- **Build.** The heads are merged one after the other onto the head of the base and the result is put on `partition/train/<base>/<number>`. One that conflicts there is left out; once it conflicts with the base itself, it goes to `fix`.
+- **Checks.** The runs of the workflows that a push of that commit started. Red, the failed runs are started once more; green then merges and records the train as flaky. Red again, the train is split in halves until the pull request at fault is found, which goes to `fix` with the failed checks.
+- **Merge.** In the order in which they got on, with the method of the policy. Right before each merge every check of a direct merge is made again, and the base has to be at the commit the train names. At the end the tree of the base has to be the tree that was tested; if not, the dispatcher logs an error and records `train.failed` with `mismatch`.
+- **Dropped.** A changed head, a withdrawn issue, a base moved by another hand or a refused merge drop the train; those still on it are built anew. During a [pause](#pauses) nothing of a train is built or merged.
+- **Restart.** The state of a train is in the [store](store.md#tables), so a restart goes on where it stopped. A build or a run of checks without a result is tried again; the train waits for it.
+- The branches of trains are deleted at the end.
+
+**What a repository needs.** A workflow that runs on a push to `partition/train/**`, without a filter of paths, which a person adds: partition merges no workflow file. [`partition repo check`](running.md#check-a-repository) says when it is missing; the dispatcher then refuses the train, each merge fails and the item is handed over after `merge_attempts`. The app needs Contents: write for the branches and Actions: write to start a failed run again ([permissions](github-app.md#merge-train)). Checks that are no run of a workflow, such as commit statuses of another service, do not count for the train. Items of one base with different `train_size` or `train_wait_minutes` share a train, which goes by those of the newest one.
+
+**Way back.** Set `merge: direct`, or leave the key out.
+
 ## When the base moves
 
 An approved head can wait in the step `merge` for its checks for a long time, and another merge can make a conflict meanwhile. From `default` v16 on the conflict is found then, not after the checks.

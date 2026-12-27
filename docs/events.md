@@ -120,6 +120,17 @@ Source `dispatcher`, written by the reaction loop ([flow](flow.md#the-reaction-l
 | `timer.set` | `dispatcher` | `timer/<item>/<name>/<time>` | `name`, `at`, `fired_key` | the reactor, when a flow sets a timer | the reactor |
 | `timer.fired` | `dispatcher` | `fired/<item>/<name>/<time>`, the `fired_key` of `timer.set` | `name`, `at` | the reactor, once the time has passed | flows `default`, `task`, `release` |
 
+## Merge trains
+
+Source `dispatcher`, of no item; written while a [merge train](flow.md#merge-train) runs. The outcomes of the items stay those of a merge.
+
+| Type | Source | Key | Payload | Written by | Read by |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `train.created` | `dispatcher` | `<repo>#0/<base>/<train>/train.created` | `repo`, `base`, `train`, `pulls`, `commit` | the reactor, after a build | report |
+| `train.passed` | `dispatcher` | `<repo>#0/<base>/<train>/train.passed` | as `train.created`, with `flaky` when the checks passed only when repeated | the reactor | report |
+| `train.failed` | `dispatcher` | `<repo>#0/<base>/<train>/train.failed` | `repo`, `base`, `train`, `pulls` and `checks` of checks that failed twice; `commit` and `mismatch` when the base does not have the tested tree | the reactor | report |
+| `train.merged` | `dispatcher` | `<repo>#0/<base>/<train>/train.merged` | `repo`, `base`, `train`, `commit` | the reactor, when all of a build is merged and the base has the tested tree | report |
+
 ## Releases
 
 Source `dispatcher` ([releases](flow.md#releases)). A request is written before the call to GitHub, its outcome after it.

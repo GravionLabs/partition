@@ -65,6 +65,7 @@ func (r Report) Markdown(w io.Writer) error {
 			cell(k.Worker), k.Sessions, length(k.Busy), length(k.Active), k.Average, k.Peak, k.Slots)
 	}
 
+	r.mergesMarkdown(&b)
 	t.partsMarkdown(&b)
 	r.commandMarkdown(&b)
 
