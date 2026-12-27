@@ -488,7 +488,7 @@ Only `partition-admin` sees and does this, for the workers of every user ([read.
 
 #### Repositories
 
-The page **Repositories** lists those you may see in one table: name, switched on or off, base, user, the labels that are not those of the instance, and what is switched on. The name sorts the table, and the field below it filters by name. In a window of 640 px or less each repository is a block of its own. [Rights](read.md#read-and-change-settings) are those above, and only `partition-admin` adds a repository and changes its base and user. Settings that stay in the file, such as routes, flows and who marks the issues of faults as ready, are not offered ([configuration](configuration.md#settings-in-the-store)).
+The page **Repositories** lists those you may see in one table: name, switched on or off, base, user, the labels that are not those of the instance, and what is switched on. The name sorts the table, and the field below it filters by name. In a window of 640 px or less each repository is a block of its own. [Rights](read.md#read-and-change-settings) are those above, and only `partition-admin` adds a repository, changes its base and user and [marks it as a sandbox](replay.md#mark-a-sandbox). Settings that stay in the file, such as routes, flows and who marks the issues of faults as ready, are not offered ([configuration](configuration.md#settings-in-the-store)).
 
 A row opens the page of its repository, by a click, Enter or Space. The breadcrumb of the top bar leads back: **Settings** › **Repositories** › `owner/name`; back on the list, the focus is on the row. The page has an address for each group, so a link and a reload open it: `/settings/repositories/alice/shop/settings` for **General**, and the same with `intake`, `merge`, `disturbances`, `planning`, `release`, `review` or `remove` in place of `settings`.
 
@@ -496,7 +496,7 @@ One group is seen at a time. Each has one **Save**, which sends only what the gr
 
 | Group | Settings |
 | :--- | :--- |
-| **General** | switched on, base branch, user |
+| **General** | switched on, base branch, user, [sandbox of replays](replay.md#mark-a-sandbox) |
 | **Intake** | accept label, skip labels, items in work |
 | **After the merge** | close the issue, delete the branch |
 | **Disturbances** | flaky checks, red base, its repair, the [take-back of the merge](flow.md#a-merge-that-is-taken-back) and its minutes, dependencies, patterns, proposals from reports |
@@ -505,7 +505,7 @@ One group is seen at a time. Each has one **Save**, which sends only what the gr
 | **Project review** | rhythm, open proposals |
 | **Remove** | for an admin: removes the repository |
 
-An operator changes their own repositories, but not base and user, and removes none; without either role the page only lists what holds. When you leave a group with something typed that is not saved, for another group, the list, another page or with the back button, the app asks before it discards it. When a change is still on its way as you leave, the page says what became of it when you come back.
+An operator changes their own repositories, but not base, user and the sandbox mark, and removes none; without either role the page only lists what holds. When you leave a group with something typed that is not saved, for another group, the list, another page or with the back button, the app asks before it discards it. When a change is still on its way as you leave, the page says what became of it when you come back.
 
 Only `partition-admin` is offered adding and removing.
 

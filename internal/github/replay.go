@@ -1,0 +1,43 @@
+package github
+
+// The reads of partition replay check. None of them writes.
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+)
+
+// ReplayIssue is what a replay asks of an issue.
+type ReplayIssue struct {
+	Closed, PullRequest bool
+}
+
+// ReplayIssue reads an issue of a replay set; ErrNotFound when the repository
+// has none of that number, also one that was moved away.
+func (c *Client) ReplayIssue(ctx context.Context, repo string, number int) (ReplayIssue, error) {
+	i, err := c.issue(ctx, repo, number)
+	if err != nil {
+		return ReplayIssue{}, err
+	}
+	if from := i.repo(); from != "" && !strings.EqualFold(from, repo) {
+		return ReplayIssue{}, ErrNotFound
+	}
+	return ReplayIssue{Closed: i.State == "closed", PullRequest: i.PullRequest != nil}, nil
+}
+
+// HasCommit says whether the repository has the commit with this full id.
+func (c *Client) HasCommit(ctx context.Context, repo, sha string) (bool, error) {
+	found, _, err := c.Commit(ctx, repo, sha)
+	// GitHub answers 422 to an id that names no commit.
+	var status *statusError
+	switch {
+	case errors.Is(err, ErrNotFound), errors.As(err, &status) && status.status == http.StatusUnprocessableEntity:
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	// A branch can be named as a commit id.
+	return strings.EqualFold(found, sha), nil
+}

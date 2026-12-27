@@ -43,6 +43,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return priorityCommand(args, stdout, stderr)
 	case "repo":
 		return repoCheckCommand(args[1:], stdout, stderr)
+	case "replay":
+		return replayCommand(args[1:], stdout, stderr)
 	case "slots":
 		return slotsCommand(args[1:], stdout, stderr)
 	case "release":
@@ -164,6 +166,10 @@ Commands:
   repo check --config <file> [--base <branch>] <owner/repo>
                                  list what a repository lacks to be delivered;
                                  reads and changes nothing
+  replay check [--config <file>] <set>
+                                 say whether the set of issues of a sandbox
+                                 repository in the file <set> can be delivered
+                                 again; reads and changes nothing
   settings show                  print the settings of the store, with who
                                  changed each and when
   settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
@@ -196,6 +202,7 @@ Commands:
                                  --red-base-repairs, --red-base-revert,
                                  --red-base-revert-after,
                                  --dependency-issues, --proposals,
+                                 --sandbox on|off,
                                  --observe-patterns,
                                  --code-scanning-issues, --code-scanning-severity,
                                  --code-scanning-days, --code-scanning-label,
@@ -354,5 +361,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, priority, redbase, slots, settings, labels, repo check, config import, report, demo and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, priority, redbase, slots, settings, labels, repo check, replay check, config import, report, demo and dispatch commands use the database of
 PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the repositories of the store and their users when it is set.`

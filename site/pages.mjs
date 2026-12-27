@@ -26,6 +26,7 @@ export const pages = {
   figures: 'Every figure of Today and of the dashboard: what it counts, which way is better and how to read it.',
   tasks: 'Start a task, a session that delivers no issue: observe, learn, refine, review and try out.',
   refinement: 'A guide to refinement and project reviews: what to switch on, what partition does, where it waits for you and how to release.',
+  replay: 'Mark a repository as a sandbox and check a set of its closed issues that is to be delivered again.',
   report: 'The figures of a period from the event log, by flow or model and compared with another period.',
   issues: 'Every label, line and mark partition reads from an issue, and the kinds of work.',
   commands: 'Every command of partition, with its purpose.',
@@ -54,7 +55,7 @@ export const groups = [
   { label: 'Start', items: ['quick-start', 'running', 'github-app', 'web-setup'] },
   {
     label: 'Operation',
-    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'report', 'figures', 'updating', 'services', 'container', 'logs', 'worker'],
+    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'replay', 'report', 'figures', 'updating', 'services', 'container', 'logs', 'worker'],
   },
   { label: 'Contributing', items: ['gate', 'protocol', 'read', 'store'] },
   { label: 'Reference', items: ['commands', 'configuration', 'environment', 'ports', 'issues', 'events', 'endpoints', 'mcp-tools'] },
