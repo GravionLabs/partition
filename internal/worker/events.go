@@ -42,6 +42,8 @@ type eventLog struct {
 	queue   []protocol.EventEntry
 	offsets map[string]int64
 	dir     string // AGENT_EVENTS_DIR of the session
+	// clean, when set, takes the tokens of the job out of an event.
+	clean func([]byte) []byte
 
 	flushing sync.Mutex
 }
@@ -61,6 +63,13 @@ func newRunID(now time.Time) string {
 	b[6] = b[6]&0x0f | 0x70
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+// cleanWith has every event pass clean, also one that is read meanwhile.
+func (e *eventLog) cleanWith(clean func([]byte) []byte) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.clean = clean
 }
 
 // emit adds an event of the worker's own run.
@@ -83,6 +92,9 @@ func (e *eventLog) emit(eventType, tone string, fields map[string]any) {
 // addLocked queues an event the dispatcher will accept. An invalid one is
 // dropped: it would get every batch it is in refused.
 func (e *eventLog) addLocked(data []byte) bool {
+	if e.clean != nil {
+		data = e.clean(data)
+	}
 	entry := protocol.EventEntry{ID: strconv.Itoa(e.nextID + 1), Event: data}
 	_, err := protocol.Encode(&protocol.EventsRequest{Header: header, Lease: e.lease.ref, Events: []protocol.EventEntry{entry}})
 	if err != nil {

@@ -58,7 +58,7 @@ To share the app with another tool, name a JSON file of this form in `github.app
 
 ## The session app
 
-A second GitHub App, the **session app**, is what a session acts with on GitHub ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)). It is optional: without it everything is as without this section. The worker does not use its token yet, so for now a session still works with the `gh` login of the machine.
+A second GitHub App, the **session app**, is what a session acts with on GitHub ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)). It is optional: without it everything is as without this section. The worker and the session use [the token of the job](worker.md#the-token-of-the-job) in place of the logins of the machine.
 
 Create it like [your app](#create-your-app), without a webhook, and install it on the repositories the workers deliver. Its repository permissions: Contents, Pull requests, Issues, Actions and Workflows *Read and write*; Checks, Commit statuses and Metadata read. Without Workflows a session cannot push a change of a workflow file; without Issues a `plan`, `red-base` or `acceptance` session gets no token, and a repair session opens no issue; without Actions a repair session runs no check again. Name it beside the app of partition, with a key file of mode 0600:
 

@@ -25,6 +25,8 @@ func tool(ctx context.Context, timeout time.Duration, dir, name string, args ...
 // not part of an error: they may hold settings of the person.
 func toolEnv(ctx context.Context, timeout time.Duration, dir string, env []string, name string, args ...string) (string, error) {
 	all := append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GH_PROMPT_DISABLED=1"), env...)
+	// In a job with a token, that is the login.
+	all = credentialOf(ctx).apply(all)
 	return toolWith(ctx, timeout, dir, all, name, args...)
 }
 

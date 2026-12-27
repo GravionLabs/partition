@@ -210,7 +210,7 @@ The limits of a start are those of an observation by rhythm ([`tasks.observe`](#
 
 ### Rhythm of project reviews
 
-A repository can have its [project review](flow.md#reviewing-a-project) start by itself, every 1 to 26 weeks at a time of day of a time zone. There is none by default. An admin, or the user of the repository, sets it in the web app (the dialog of the repository, "Review rhythm") or on the command line:
+A repository can have its [project review](flow.md#reviewing-a-project) start by itself, every 1 to 26 weeks at a time of day of a time zone. There is none by default. An admin, or the user of the repository, sets it in the web app (the page of the repository, group **Project review**) or on the command line:
 
 ```sh
 partition settings repo set acme/website --review-every 4 --review-at 02:00 --review-time-zone Europe/Berlin --by alice

@@ -67,6 +67,14 @@ export class Trail {
     if (first === 'first-steps') {
       return [{ label: 'First steps' }];
     }
+    // The page of a repository: the way back goes over the list of the repositories.
+    if (first === 'settings' && second === 'repositories' && segments.length === 5) {
+      return [
+        { label: 'Settings', routerLink: this.link('/settings') },
+        { label: 'Repositories', routerLink: this.link('/settings/repositories') },
+        { label: `${segments[2]}/${segments[3]}` },
+      ];
+    }
     const entry = pages.find((page) => page.url === `/${first}`) ?? pages[0];
     const thing =
       first === 'flows'

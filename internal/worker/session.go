@@ -92,12 +92,18 @@ func stopNotice(role string, deadline time.Time) string {
 	return notice + "."
 }
 
-func instructions(s protocol.Session, resultFile string, deadline time.Time) string {
+// instructions is what a session is told beside its task. user, set for a job
+// with a token, is who its pull request names.
+func instructions(s protocol.Session, resultFile string, deadline time.Time, user string) string {
+	named := ""
+	if user != "" && s.ResultSchema == protocol.ResultPullRequest {
+		named = " Put the line \"" + userLine(user) + "\" into the description of the pull request."
+	}
 	return fmt.Sprintf("You are a session of a partition worker: role %s, item %s of %s, base branch %s. "+
 		"Before you end, write your result as one JSON object to the file %s (environment variable PARTITION_RESULT), "+
 		"in this shape: %s. Add a field \"summary\" with at most three sentences and no secrets. "+
 		"Without a valid result file the session counts as failed. %s",
-		s.Role, s.Item, s.Repo, s.Base, resultFile, shapes[s.ResultSchema], stopNotice(s.Role, deadline))
+		s.Role, s.Item, s.Repo, s.Base, resultFile, shapes[s.ResultSchema], stopNotice(s.Role, deadline)) + named
 }
 
 // harnessRun is one run of the harness.
@@ -114,6 +120,10 @@ type harnessRun struct {
 	killAfter  time.Duration
 	// lost is closed once the lease is lost.
 	lost <-chan struct{}
+	// token is that of the job, nil for one without; user is who the item
+	// belongs to.
+	token *credential
+	user  string
 	// git are the variables under which git runs nothing the clone names, see
 	// sessiongit.go.
 	git []string
@@ -150,7 +160,7 @@ func (h harnessRun) start() (agentSession, *exec.Cmd) {
 	}
 	session := agent.start(sessionStart{
 		harness: h.harness, tier: tier, model: model, dir: h.dir, temp: h.temp,
-		prompt: h.session.Prompt, instructions: instructions(h.session, h.resultFile, h.deadline),
+		prompt: h.session.Prompt, instructions: instructions(h.session, h.resultFile, h.deadline, h.named()),
 	})
 	cmd := session.command()
 	env, _ := h.inherit.split(os.Environ())
@@ -161,7 +171,18 @@ func (h harnessRun) start() (agentSession, *exec.Cmd) {
 		marks := append(marksIn(os.Environ()), h.mark)
 		cmd.Env = append(cmd.Env, markVariable+"="+strings.Join(marks, ","))
 	}
+	// Last: it goes over the inherited logins and the git settings above.
+	cmd.Env = h.token.apply(cmd.Env)
 	return session, cmd
+}
+
+// named is the user a pull request of the job names: with a token it has the
+// session app as its author.
+func (h harnessRun) named() string {
+	if h.token == nil {
+		return ""
+	}
+	return h.user
 }
 
 func (h harnessRun) command() *exec.Cmd {
@@ -234,7 +255,8 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 
 // read hands the events of a line of the output to the course and the worker.
 func (h harnessRun) read(session agentSession, line []byte) {
-	for _, e := range session.events(line) {
+	// Also out of what the course sends to the viewer.
+	for _, e := range session.events(h.token.clean(line)) {
 		h.course.take(e)
 		if e.Type == eventStepStarted {
 			h.onTool(e.Step.Name)
