@@ -52,6 +52,8 @@ The rule of ADR 0003 is replaced. **A person may install dispatcher and workers 
 
 Unchanged: the dispatcher listens in the home LAN only.
 
+**Note of 2026-12-27, proposed** (#548, [ADR 0024](0024-a-person-reaches-the-web-app-from-outside-over-a-mesh-network.md#what-changes-in-other-adrs)): the dispatcher still listens there only, and a signed-in person may reach its web listener from outside over a mesh network. The client of that network is a service of the system that a person installs, not one of partition.
+
 ## Consequences
 
 - After a restart of `server` partition goes on without a person.

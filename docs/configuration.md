@@ -327,6 +327,8 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `github.app_id` | string | none | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first |
 | `github.app_key_file` | string | none | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
 | `github.app_config` | string | none | instead of the two keys, a JSON file shared with another tool, `{"app": {"appId": "...", "keyFile": "..."}}`; together with them it is refused ([github-app.md](github-app.md)) |
+| `github.session_app_id` | string | none | the App ID of the [session app](github-app.md#the-session-app), whose tokens the jobs carry; another app than `github.app_id`, set together with `github.session_app_key_file` |
+| `github.session_app_key_file` | string | none | the file with the private key of the session app, mode 0600, or it is refused |
 | `github.webhook_secret_file` | string | none | the webhook secret, mode 0600; without it the dispatcher runs reader-only |
 | `github.reconcile` | duration | `5m` | the interval of the reader; `--reconcile` overrides it |
 | `github.reader` | string | `rest` | where the reader takes its candidate issues from: `rest` or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
@@ -360,6 +362,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.roles.<role>.prompt` | string | of the flow | a prompt file. The placeholders are in [flow.md](flow.md). An item keeps the text it was accepted with; without the key a job reads the default of the running version ([flow.md](flow.md)) |
 | `flows.<name>.roles.<role>.tier` | string | of the flow | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
 | `flows.<name>.roles.<role>.harness` | string | `claude` | the harness of the sessions of the role |
+| `flows.<name>.roles.<role>.model` | string | of the tier | the model the sessions of the role name, whatever their tier, also from `strong_from` on. Without the key a job names none and the [worker](worker.md) takes that of the tier. An empty value and one with a space or a control character are refused. The harness of the worker has to know the model: a session with one it does not know fails, and no other model is taken. Like the rest of the policy, an item keeps it from its acceptance |
 | `flows.<name>.budget` | integer | `5` | worker sessions per item |
 | `flows.<name>.conflict_budget` | integer | `5` | sessions per item that solve conflicts with the base; they do not count against `budget`. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
 | `flows.<name>.reproduction` | string | none | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |

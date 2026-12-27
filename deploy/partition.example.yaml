@@ -51,6 +51,10 @@ github:
   # reader: rest
   # Instead of app_id and app_key_file: a JSON file shared with another tool.
   # app_config: app.json
+  # A second app, whose short-lived tokens the jobs carry for their sessions;
+  # see "The session app" in docs/github-app.md.
+  # session_app_id: 234567
+  # session_app_key_file: session-app.pem
   # Without a webhook secret the dispatcher only reads.
   # webhook_secret_file: webhook.secret
 
@@ -138,6 +142,9 @@ flows:
     # worker.yaml); remove the key where no machine has a browser. Only for
     # default from v12 on; see docs/flow.md#pictures-of-a-change.
     pictures: [web/]
+    # model names the model of the sessions of a role, whatever their tier; the
+    # harness of the worker has to know it. Without it the worker takes that of
+    # the tier.
     roles:
       review:
         tier: strong

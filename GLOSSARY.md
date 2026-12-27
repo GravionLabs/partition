@@ -248,6 +248,14 @@ Names: command line the table of the parts of `partition report`; protocol none;
 
 _Avoid_: phase, stage
 
+### Session app
+
+The session app is the second GitHub App of an instance, whose short-lived tokens for one repository the jobs carry for their sessions.
+
+Names: command line none, the keys `github.session_app_id` and `github.session_app_key_file` of `partition.yaml`; protocol `github_token` of a job and `/v1/token`; labels none; web app none.
+
+_Avoid_: worker app, second app alone
+
 ### Wait reason
 
 A wait reason is the code that says why no worker takes a waiting job, such as `no_free_slot`; the dispatcher records it when it changes, and time without a record is `unknown` ([read.md](docs/read.md#why-a-job-waits)).
@@ -431,6 +439,14 @@ A station is one stage of the line from an idea to software in operation, such a
 Names: command line none; protocol none; labels none; web app none.
 
 _Avoid_: stage, step (of a flow)
+
+### Details
+
+The details are what the cards of the dashboard say beyond name, value, change, small chart and link: what a figure counts, its reasons, kinds and parts; one switch shows them on all cards ([how](docs/web-app.md#the-dashboard)).
+
+Names: command line none; protocol none; labels none; web app "Details", the switch in the header of the dashboard.
+
+_Avoid_: explanations, expert view
 
 ### Status
 
@@ -666,9 +682,9 @@ _Avoid_: rollbacks
 
 ### Median wait for the first session
 
-The median wait for the first session is the middle time the merged items waited from their acceptance to their first session ([how to read it](docs/figures.md#median-wait-for-the-first-session)).
+The median wait for the first session is the middle time the merged items waited from their acceptance to their first session, a [part](#part) of the [report](docs/report.md#report).
 
-Names: command line `report`, "Waiting for the first session"; protocol `median_waited_for_first_session_seconds`; labels none; web app "Median wait for the first session".
+Names: command line `report`, "Waiting for the first session"; protocol `median_waited_for_first_session_seconds`; labels none; web app none: the dashboard shows the [wait time](#wait-time), with the most frequent reasons of this wait.
 
 _Avoid_: queue time
 

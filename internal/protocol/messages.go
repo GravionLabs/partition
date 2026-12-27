@@ -6,6 +6,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -16,13 +17,15 @@ import (
 // Version is the protocol version this package speaks.
 const Version = 1
 
-// Paths of the five exchanges, all POST.
+// Paths of the six exchanges, all POST.
 const (
 	PathRegister  = "/v1/register"
 	PathPull      = "/v1/pull"
 	PathHeartbeat = "/v1/heartbeat"
 	PathEvents    = "/v1/events"
 	PathResult    = "/v1/result"
+	// PathToken asks for a new token of the session app.
+	PathToken = "/v1/token"
 )
 
 // Reasons of a refused registration.
@@ -191,6 +194,41 @@ type Job struct {
 	LeaseExpiresAt time.Time `json:"lease_expires_at"`
 	User           string    `json:"user"`
 	Session        Session   `json:"session"`
+	// GitHubToken is the token of the session app for the repository of the
+	// session; nil when the dispatcher has no session app.
+	GitHubToken *SessionToken `json:"github_token,omitempty"`
+}
+
+// SessionToken is a short-lived GitHub token of the session app. It is never
+// printed or logged.
+type SessionToken struct {
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// String names the token by its end only.
+func (t SessionToken) String() string {
+	return "session token until " + t.ExpiresAt.UTC().Format(time.RFC3339)
+}
+
+// GoString is String, so that %#v shows no token either.
+func (t SessionToken) GoString() string { return t.String() }
+
+// LogValue is String.
+func (t SessionToken) LogValue() slog.Value { return slog.StringValue(t.String()) }
+
+// TokenRequest asks for a new token for the job of a lease.
+type TokenRequest struct {
+	Header
+	Lease
+	JobID string `json:"job_id"`
+}
+
+// TokenResponse carries the new token, or StatusLeaseLost and none.
+type TokenResponse struct {
+	Header
+	Status      LeaseStatus   `json:"status"`
+	GitHubToken *SessionToken `json:"github_token,omitempty"`
 }
 
 // Session is what the worker runs.
@@ -512,3 +550,5 @@ func (EventsRequest) definition() string     { return "events.schema.json#/$defs
 func (EventsResponse) definition() string    { return "events.schema.json#/$defs/response" }
 func (ResultRequest) definition() string     { return "result.schema.json#/$defs/request" }
 func (ResultResponse) definition() string    { return "result.schema.json#/$defs/response" }
+func (TokenRequest) definition() string      { return "token.schema.json#/$defs/request" }
+func (TokenResponse) definition() string     { return "token.schema.json#/$defs/response" }

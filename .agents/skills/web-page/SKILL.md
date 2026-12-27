@@ -6,7 +6,7 @@ description: >
   pull request. Use for any change of markup or styles in web/.
 ---
 
-The rules are in the section "Rules" of [AGENTS.md](../../../AGENTS.md); these are the steps.
+The rules are in [web.md](../../../docs/agents-md-refs/web.md); these are the steps.
 
 ## 1. Start from Helix
 

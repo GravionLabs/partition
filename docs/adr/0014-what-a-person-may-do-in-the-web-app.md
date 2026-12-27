@@ -28,6 +28,8 @@ The web app hands an issue to partition in two ways: **as ready**, or **to the r
 | `partition item revert` | no | it uses the `gh` login of the person by design |
 | users, grants and tokens | not decided here | #546 |
 
+**Note of 2026-12-27** (Proposed): what the web app writes of users, grants and tokens is proposed in [ADR 0023](0023-users-grants-and-budgets-in-the-web-app.md).
+
 ### Who writes the ready mark
 
 | Option | For | Against |
@@ -96,3 +98,7 @@ The web listener cannot tell the app from another program that holds an access t
 - **All commands at once**: rejected for now; the pages that show releases and tasks do not exist yet.
 - **A full view of GitHub in the web app**, to edit, comment and create issues: rejected; GitHub and poimen do that.
 - **Only the accept label, without a mark**: rejected; the author of an issue in a public repository could change the text after the label was set.
+
+## Note of 2026-12-27
+
+**Status: Proposed.** It holds once the owner accepts it. [ADR 0022](0022-a-release-is-brought-to-an-environment-by-a-workflow.md) adds `partition deploy approve` to the commands a person has. The web app shows the environments and names the command; approving there is not yet built, as for `release approve`.

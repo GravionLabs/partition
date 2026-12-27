@@ -3,7 +3,8 @@
 # or a person: gh workflow run candidate.yml --ref release/next -f commit=<full id> -f request=<name>
 # GitHub lets no run publish a commit that changes workflow files against main: its files are the artifact
 # candidate-<version> of the run instead.
-# A pull request that changes the files of this workflow builds the head of its base and publishes nothing.
+# A pull request that changes the files of this workflow builds the head of its base, without the gate, and publishes
+# nothing: ci.yml runs the gate of the pull request itself.
 name: Candidate
 run-name: Candidate ${{ inputs.request || '(check of the workflow)' }}
 
@@ -32,7 +33,8 @@ permissions: {}
 concurrency:
   # One candidate after the other: a run may find the candidate of the one before.
   group: candidate-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
-  cancel-in-progress: false
+  # A new push replaces the check of a pull request; a run that publishes is never canceled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   COMMIT: ${{ inputs.commit || github.event.pull_request.base.sha }}
@@ -82,7 +84,8 @@ jobs:
   gate:
     name: Gate
     needs: check
-    if: needs.check.outputs.build == 'true'
+    # Not on a pull request, which has its own run of ci.yml. publish needs this job, so it is skipped with it.
+    if: github.event_name == 'workflow_dispatch' && needs.check.outputs.build == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
@@ -142,6 +145,7 @@ jobs:
   publish:
     name: Publish
     needs: [check, gate, build]
+    # Without always() or the like, so that it runs only when all three succeeded.
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10

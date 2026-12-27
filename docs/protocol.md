@@ -22,6 +22,7 @@ Every route of the dispatcher, with who may call it and its schemas, is in the [
 | `heartbeat` | `/v1/heartbeat` | [`heartbeat.schema.json`](../schema/protocol/heartbeat.schema.json) |
 | `events` | `/v1/events` | [`events.schema.json`](../schema/protocol/events.schema.json) |
 | `result` | `/v1/result` | [`result.schema.json`](../schema/protocol/result.schema.json) |
+| `token` | `/v1/token` | [`token.schema.json`](../schema/protocol/token.schema.json) |
 
 The listener also answers [`GET /healthz`](read.md#health), which is no exchange: it takes no token and no body.
 
@@ -192,7 +193,8 @@ or one job with its lease:
       "harness": "claude",
       "model": "claude-sonnet-5-5",
       "result_schema": "pull_request"
-    }
+    },
+    "github_token": { "token": "<token>", "expires_at": "2026-12-19T11:00:00Z" }
   }
 }
 ```
@@ -206,6 +208,8 @@ or one job with its lease:
 | `base` | the branch the work is meant for |
 | `tier`, `harness`, `model` | which agent runs the session; `model` is optional |
 | `result_schema` | the name of the expected result shape |
+
+`job.github_token` is there when the dispatcher has a [session app](github-app.md#the-session-app): a GitHub token of that app for `session.repo` alone, with what `session.role` needs, and `expires_at`, when it ends. A worker that does not know the field ignores it. When GitHub gives no token, the job is not handed out and stays in the queue.
 
 `job.user` is the user the job runs for. It is always the user of the worker's token: a worker gets only jobs of its own user, in repositories granted to that user.
 
@@ -234,6 +238,26 @@ A lease holds for 2 minutes after its claim and after each heartbeat. Then the d
 - A worker keeps a session for 15 minutes while its heartbeats get no answer. `lease_lost` stops it at once, and it then pushes and sends nothing.
 - The dispatcher stores when its expiry last ran. After a start, before it answers, it spares the leases that were live then: each holds for at least 5 minutes from the start. Nobody handed out jobs while it was down, so no other worker has one of them. A worker that sends a heartbeat or its result within that time goes on under the lease; the lease of one that does not expires, and its job goes on as above.
 - A worker that alone cannot reach a running dispatcher loses its lease after 2 minutes, but goes on for up to 15: the fencing token refuses its result.
+
+## token
+
+The worker that holds the lease of a job asks for a new token of the [session app](github-app.md#the-session-app) before the one it has ends. It names the lease and the job. The lease is not extended by it.
+
+```json token.request
+{ "protocol_version": 1, "lease_id": "lease-31", "fencing_token": 31, "job_id": "job-17" }
+```
+
+```json token.response
+{ "protocol_version": 1, "status": "ok", "github_token": { "token": "<token>", "expires_at": "2026-12-19T11:50:00Z" } }
+```
+
+Without the lease, with a lost one or for another job than that of the lease the answer is `lease_lost` and holds no token:
+
+```json token.response
+{ "protocol_version": 1, "status": "lease_lost" }
+```
+
+A dispatcher without a session app answers a holder of the lease with status 404, and one that got no token from GitHub with status 503; both are `{"error":"<message>"}`. A dispatcher of an earlier version does not have the route.
 
 ## events
 

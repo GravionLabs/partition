@@ -84,11 +84,6 @@ export const figureHelp = {
       'The known cost of the sessions of the merged items, divided by their number, a lower bound.',
     section: 'cost-per-item',
   },
-  'Median wait for the first session': {
-    sentence:
-      'The median time a merged item waited from its acceptance to its first session, with reasons.',
-    section: 'median-wait-for-the-first-session',
-  },
   'Handover rate': {
     sentence:
       'The share of the items in work that were handed over to a person, by rule or not.',

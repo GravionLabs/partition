@@ -104,7 +104,11 @@ Each kind of task names what it may write, in its flow and its prompt:
 | candidate (#294) | nothing; it returns a report of what works |
 | project review (#518) | nothing; it returns a report that a second session checks, in a flow of its own with two sessions and the steps `investigate` and `check` in place of `running` |
 
+**Note of 2026-12-27, proposed** (#529, [ADR 0020](0020-held-back-scenarios-and-acceptance-by-itself.md#what-changes-in-other-adrs)): an acceptance that is given held-back scenarios writes nothing and returns a report, from which the dispatcher writes the issues. The dispatcher also starts an acceptance by itself when a Feature is done, where the repository switches that on.
+
 A new kind adds its row in the pull request that adds it. No task ever sets `ready` or the accept label, or changes the body of an issue.
+
+**Note of 2026-12-27, proposed** (#535, [ADR 0021](0021-triage-of-outside-issues-signals-and-dependency-updates.md#what-changes-in-other-adrs)): a kind `triage` writes nothing and returns fixed fields; the dispatcher writes one comment on the new issue of an author without write access. Its session has no tools.
 
 **Note of 2026-12-24, proposed** (#507, [ADR 0013](0013-issues-are-refined-together.md#what-changes-in-other-adrs)): this stays true of every task and session. The dispatcher, however, may write the version of an issue that a session made and a person released, with the ready mark and the accept label.
 

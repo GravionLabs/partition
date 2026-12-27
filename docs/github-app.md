@@ -56,6 +56,35 @@ To share the app with another tool, name a JSON file of this form in `github.app
 { "app": { "appId": "123456", "keyFile": "~/.config/partition/app.pem" } }
 ```
 
+## The session app
+
+A second GitHub App, the **session app**, is what a session acts with on GitHub ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)). It is optional: without it everything is as without this section. The worker does not use its token yet, so for now a session still works with the `gh` login of the machine.
+
+Create it like [your app](#create-your-app), without a webhook, and install it on the repositories the workers deliver. Its repository permissions: Contents, Pull requests, Issues, Actions and Workflows *Read and write*; Checks, Commit statuses and Metadata read. Without Workflows a session cannot push a change of a workflow file; without Issues a `plan`, `red-base` or `acceptance` session gets no token, and a repair session opens no issue; without Actions a repair session runs no check again. Name it beside the app of partition, with a key file of mode 0600:
+
+```yaml
+github:
+  app_id: 123456
+  app_key_file: ~/.config/partition/app.pem
+  session_app_id: 234567
+  session_app_key_file: ~/.config/partition/session-app.pem
+```
+
+It has to be another app than that of partition, whose tokens may merge. Restart the dispatcher to take it in.
+
+With it, every job that is handed out carries a token of the session app for the one repository of the job ([the protocol](protocol.md#pull)), made new for each job and valid for the hour GitHub gives it. The worker that holds the lease gets a [new one](protocol.md#token). No token is stored or logged.
+
+| Session | May write |
+| :-- | :-- |
+| `implement`, `fix`, and every one that delivers a pull request or commits | contents, pull requests; workflow files where the app may |
+| `repair` | as above, and issues and Actions where the app may |
+| `plan`, `red-base`, `acceptance` | issues |
+| every other one, such as `review` | nothing |
+
+Every token also reads what the installation grants of contents, issues, pull requests, metadata, checks, commit statuses and Actions. When GitHub gives no token, for example because the app is not installed on the repository or lacks a permission, the job stays in the queue, the dispatcher logs the reason and asks again a minute later at the earliest.
+
+With a session app, a pull request its bot opened is that of the item its branch names (`<type>/<number>-<slug>`), whatever its body says, and a pull request of a bot that is neither the session app nor the app of partition is that of no item. The dispatcher knows the bot by the login `<slug>[bot]`, read with `GET /app`.
+
 ## List the repositories of the app
 
 An admin lists the repositories the app can reach with [`GET /v1/github/repositories`](read.md#repositories-the-github-app-can-reach). For it the dispatcher reads `GET /app`, for the address where the app is installed, and `GET /app/installations` as the app, then `GET /installation/repositories` of each installation, every page.
@@ -86,6 +115,7 @@ The repositories read and their labels are in the store ([configuration.md](conf
 | `github.app_id` | the App ID of [your app](#create-your-app) |
 | `github.app_key_file` | the file with its private key, mode 0600 |
 | `github.app_config` | a file shared with another tool that names both, instead of the two keys |
+| `github.session_app_id`, `github.session_app_key_file` | [the session app](#the-session-app) and its key file, mode 0600; both or neither |
 | `github.webhook_secret_file` | a file with mode 0600. Without it the dispatcher runs reader-only and serves no webhook endpoint |
 | `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
 | `settings labels --accept`, `settings repo set --accept-label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
@@ -106,7 +136,7 @@ The types, their keys, payloads and when each is written are in the [reference o
 - **Cost limit** is `cost_limit_usd` of `item.accepted`: the amount of the line `Cost limit: <amount> USD`, read like `Requires:`. Absent without a line that parses.
 - **Waiting** is `waiting` of `item.accepted`: how many open issues of the same repository wait for the item, directly or through others, each counted once. It orders new items in the queue ([flow.md](flow.md)). It is counted once, right before the acceptance, with conditional reads of `/issues/{n}/dependencies/blocking`: none for an issue that blocks nothing, which the issue itself says, else one per issue on the way that blocks others, at most 20. Beyond that, and when a read fails, it is the number seen until then. It is not counted again, so it may be old: issues closed, opened or linked later do not change it. An event without it stays valid and counts as none.
 - **Paths** are `paths` of `item.accepted`: the files of the lines `Touches:` of the issue, separated by commas. The line is read like `Requires:`, not in a code fence or an HTML comment. A leading `./`, backticks and spaces do not matter, a text in brackets after a path is dropped, and an entry with a space in it is no path. The line is a plan, not a promise; it orders new items in the queue ([flow.md](flow.md)). An event without it stays valid and has no overlap with any item.
-- **The item of a pull request** is the `#<n>` after the first closing keyword in its body, else that of its branch `<type>/<n>-<slug>`. The keywords are `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` and `resolved`, without case, and a colon may follow one, as in `Closes #<n>`. A pull request from a fork belongs to no item, as does one from the branch `agent/task-<n>` of a [task](flow.md#tasks), whatever its body says, and so does one whose base branch is not the base its item was accepted with, such as a release pull request into `main`. An item keeps that base when the `base` of its repository changes, so its pull request is still recognized; a number with no accepted item goes by the current `base`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
+- **The item of a pull request** is the `#<n>` after the first closing keyword in its body, else that of its branch `<type>/<n>-<slug>`. The keywords are `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` and `resolved`, without case, and a colon may follow one, as in `Closes #<n>`. A pull request from a fork belongs to no item, as does one from the branch `agent/task-<n>` of a [task](flow.md#tasks), whatever its body says, and so does one whose base branch is not the base its item was accepted with, such as a release pull request into `main`. With a [session app](#the-session-app), a pull request of its bot goes by the branch alone, and one of another bot than it and the app of partition belongs to no item. An item keeps that base when the `base` of its repository changes, so its pull request is still recognized; a number with no accepted item goes by the current `base`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
 - **An item** exists in the store only once it has an `item.accepted`; earlier events of it wait until then.
 - A blocker added after the acceptance does not withdraw it.
 - **A close** is read for every item that is not merged or closed, also after its acceptance was withdrawn: by the webhook `issues` (`closed`), and by the reader, which lists the open issues of the repository once per read and reads those of the items that are not in the list. So the first read after a start finds the issues closed before. A reopened and closed issue gives a new event; without the webhook the reader sees that only when it read the issue as open in between.
