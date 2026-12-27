@@ -163,4 +163,3 @@ staticcheck	internal/store/pause.go	QF1001: could apply De Morgan's law
 staticcheck	internal/worker/client.go	QF1001: could apply De Morgan's law
 staticcheck	internal/worker/helper_test.go	S1021: should merge variable declaration with assignment on next line
 staticcheck	internal/worker/tree.go	QF1001: could apply De Morgan's law
-unused	internal/fake/fake.go	field commented is unused

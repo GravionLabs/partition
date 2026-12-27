@@ -215,3 +215,11 @@ partition labels rename --back <owner/repo> --by <user>
 ```
 
 It renames the labels to the old names, or where both exist gives the issues with the new one the old one too, and sets the accept label and the plan label of the repository back. It creates and deletes no label. partition goes on writing the new names, so a new label can appear again; it counts all the same. After the end, `partition settings repo set <owner/repo> --old-labels-ended=false --by <user>` lets the old names count again, and `--back` works then. An issue that was withdrawn at the end is accepted again once one of the names of its accept label counts.
+
+## What GitHub reports itself
+
+partition writes no issue for code scanning alerts and none for a dependency update with a red check, and it sends no message for secret scanning alerts: GitHub shows all of them itself. The [issues of dependency alerts](github-app.md#dependency-alerts), of [red bases](github-app.md#the-base) and of [flaky checks](github-app.md#flaky-checks) stay.
+
+- **Settings.** The keys `code_scanning` and `secret_scanning` of a repository are gone, and with them the flags `--code-scanning-issues`, `--code-scanning-severity`, `--code-scanning-days`, `--code-scanning-label`, `--secret-scanning-alerts` and `--config` of `partition settings repo set`. A stored setting that still has one of the keys does no harm: it is ignored. A `partition.yaml` that still has one, on an entry of its list of repositories or below `repositories`, is refused with a message that names the key: delete it.
+- **Dependency updates.** The setting `--dependency-issues` stays, for the alerts alone. Issues written for red updates stay open; close them yourself.
+- **Permissions of the app.** An owner may take away **Code scanning alerts: read** and **Secret scanning alerts: read**, under **Permissions** of the app. Keep **Dependabot alerts: read**.

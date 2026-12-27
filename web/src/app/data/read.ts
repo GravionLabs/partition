@@ -6,7 +6,7 @@ import type { ReadEventData, ReadValue } from './read-event-data';
 import type { ReadFlows, ReadFlowVersion, ReadRoute } from './read-flows';
 import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
-import type { ReadRedBase, ReadRefusedBreakdown, ReadSecretAlerts } from './read-repos';
+import type { ReadRedBase, ReadRefusedBreakdown } from './read-repos';
 import type { ReadItemTrain, ReadTrain } from './read-train';
 import type { SettingName } from './setting-name';
 
@@ -14,7 +14,7 @@ export type { ReadFlows, ReadFlowVersion, ReadRoute };
 
 export type { ReadEventData, ReadKept, ReadValue };
 export type { ReadMe };
-export type { ReadRedBase, ReadRefusedBreakdown, ReadSecretAlerts };
+export type { ReadRedBase, ReadRefusedBreakdown };
 export type { ReadItemTrain, ReadTrain };
 
 export interface ReadWorker {
@@ -160,8 +160,6 @@ export interface ReadState {
   idle?: ReadIdle;
   /** The bases that are red; a dispatcher of an older release sends none. */
   red_bases?: ReadRedBase[];
-  /** The open secret scanning alerts per repository; absent without one. */
-  secret_alerts?: ReadSecretAlerts[];
   /** The issues whose breakdown label starts nothing. */
   refused_breakdowns?: ReadRefusedBreakdown[];
   /** How old the last good backup is. A dispatcher of an older release sends none. */

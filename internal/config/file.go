@@ -162,6 +162,9 @@ func LoadMoved(path string, flows *flow.Registry) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
+	if err := checkRemovedKeys(data); err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
 	f := &File{path: path, policies: map[string]resolved{}, tasks: map[string]flow.Policy{}}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)

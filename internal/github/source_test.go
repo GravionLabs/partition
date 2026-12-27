@@ -23,6 +23,24 @@ func withdrawn(hash string) string {
 	return "item.withdrawn " + repo + "#7/withdrawn/" + hash
 }
 
+func TestTheAuthorOfAPullRequestIsInItsEvent(t *testing.T) {
+	f := newFake(t)
+	s, log := newSource(t, f)
+	var delivery m
+	if err := json.Unmarshal([]byte(`{"action":"opened","repository":{"full_name":"`+repo+`"},"pull_request":{"number":9,`+
+		`"state":"open","user":{"login":"renovate[bot]","type":"Bot"},"head":{"sha":"`+sha1+`","ref":"renovate/a",`+
+		`"repo":{"full_name":"`+repo+`"}},"base":{"ref":"main"}}}`), &delivery); err != nil {
+		t.Fatal(err)
+	}
+	if code := deliver(t, s, "pull_request", delivery, secret); code != http.StatusOK {
+		t.Fatalf("code %d", code)
+	}
+	got := payload[events.Pull](t, log, events.PullOpened)
+	if len(got) != 1 || got[0].Author != "renovate[bot]" || got[0].AuthorType != events.AuthorBot {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestWebhookAndReaderGiveOneEvent(t *testing.T) {
 	f := newFake(t)
 	f.ready(body7, "needs:macos", "needs:docker")
