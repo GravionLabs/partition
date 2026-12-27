@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -12,6 +13,28 @@ import (
 // stored setting with one of them is read without it; a file with one is
 // refused.
 var removedKeys = []string{"code_scanning", "secret_scanning"}
+
+// DropRemovedKeys returns a stored repository without the removed keys, so that
+// what is handed out can be sent back. A value without one, and one that is no
+// object, is returned as it is.
+func DropRemovedKeys(value json.RawMessage) json.RawMessage {
+	var repo map[string]json.RawMessage
+	if json.Unmarshal(value, &repo) != nil {
+		return value
+	}
+	held := len(repo)
+	for _, key := range removedKeys {
+		delete(repo, key)
+	}
+	if len(repo) == held {
+		return value
+	}
+	out, err := json.Marshal(repo)
+	if err != nil {
+		return value
+	}
+	return out
+}
 
 // checkRemovedKeys refuses a file that names a removed key, with a message that
 // says where to read about it. What it cannot read is left to the decoder of the

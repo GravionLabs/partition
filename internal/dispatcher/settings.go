@@ -93,9 +93,13 @@ func ownerOf(set store.Setting) (string, error) {
 }
 
 func asSetting(set store.ChangedSetting) protocol.Setting {
+	value := set.Value
+	if set.Scope.Repo != "" && set.Name == protocol.SettingRepository {
+		value = config.DropRemovedKeys(value)
+	}
 	return protocol.Setting{
 		Name: set.Name, Repo: set.Scope.Repo, User: set.Scope.User, Worker: set.Scope.Worker,
-		Revision: set.Revision, Value: set.Value, By: set.By, At: &set.At,
+		Revision: set.Revision, Value: value, By: set.By, At: &set.At,
 	}
 }
 

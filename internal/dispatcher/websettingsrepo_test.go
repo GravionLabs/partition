@@ -10,6 +10,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 // repoValue is the value of a repository of user, switched off and with every
@@ -255,6 +256,42 @@ func TestAChangeOfARepositoryThatTheChecksRefuseWritesNothing(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("%s: %s", want, out)
 		}
+	}
+}
+
+func TestAStoredRepositoryWithRemovedKeysCanBeReadAndChanged(t *testing.T) {
+	e := settingsEnv(t)
+	old := repoValue(t, "owner", map[string]any{"code_scanning": map[string]any{"days": 3}, "secret_scanning": true})
+	if _, err := e.store.SetSetting(e.ctx, store.SettingScope{Repo: repo}, SettingRepository, json.RawMessage(old), "owner", nil); err != nil {
+		t.Fatal(err)
+	}
+	operator := e.access("owner", "hand")
+
+	_, body := e.request(http.MethodGet, protocol.PathSettings, "Bearer "+operator)
+	if err := protocol.ValidateSettings([]byte(body)); err != nil {
+		t.Fatalf("%v in %s", err, body)
+	}
+	var settings protocol.Settings
+	if err := json.Unmarshal([]byte(body), &settings); err != nil {
+		t.Fatal(err)
+	}
+	if len(settings.Settings) != 1 {
+		t.Fatalf("%s", body)
+	}
+	// As the web app does: the value it was handed, with one key changed.
+	held := settings.Settings[0]
+	var value map[string]any
+	if err := json.Unmarshal(held.Value, &value); err != nil {
+		t.Fatal(err)
+	}
+	value["close_issues"] = true
+	posted, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.changed(operator, repoChange(repo, held.Revision, string(posted)))
+	if r, _ := e.stored(repo); !r.CloseIssues {
+		t.Errorf("%+v", r)
 	}
 }
 
