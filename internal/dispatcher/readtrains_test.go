@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/report"
@@ -182,6 +183,16 @@ func TestAPullRequestThatAnotherHandMergedOrRetargetedSaysSo(t *testing.T) {
 	if got := e.itemTrain(token, 7); got == nil || got.Reason != "Another hand merged or closed the pull request." {
 		t.Errorf("merged by another hand %+v", got)
 	}
+	// The reason of the retargeted one is read from the store, as the item may
+	// show that of its new base by now.
+	rows, err := e.store.Trains(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	why := "the base of pull request #13 is now other, not main of its train"
+	if !slices.ContainsFunc(rows, func(r store.TrainRow) bool { return strings.Contains(string(r.Data), why) }) {
+		t.Errorf("no train keeps %q: %+v", why, rows)
+	}
 }
 
 func TestTheNotesOfATrainAreBounded(t *testing.T) {
@@ -196,10 +207,14 @@ func TestTheNotesOfATrainAreBounded(t *testing.T) {
 
 func TestARepositoryThatMergesDirectlyShowsNothingAboutTrains(t *testing.T) {
 	e := newReactOn(t, newEnv(t, readOptions()), ReactorOptions{})
-	e.boarded(7, 12, headA)
-	e.settle()
-	e.wantMerged(12)
+	// The approval comes before the checks, so the item waits in the step merge.
+	e.approve(e.toReview(), headA)
 	token := e.readToken("owner", false)
+	if got := e.itemTrain(token, 7); e.step() != flow.StepMerge || got != nil {
+		t.Errorf("in step %s, item %+v", e.step(), got)
+	}
+	e.checks(events.ConclusionSuccess)
+	e.wantMerged(12)
 	state := e.state(token)
 	if len(state.Trains) != 0 {
 		t.Errorf("trains %+v", state.Trains)

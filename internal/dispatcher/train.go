@@ -82,8 +82,7 @@ type trainData struct {
 	// Tries counts the failed calls of the merge under way.
 	Tries int `json:"tries,omitempty"`
 
-	// Built is the number of the newest build. RunURL is the run of CI of
-	// build RunTrain.
+	// RunURL is the run of CI of build RunTrain.
 	RunTrain int    `json:"run_train,omitempty"`
 	RunURL   string `json:"run_url,omitempty"`
 	// Notes are why pull requests are on no train, or left it, by number.
