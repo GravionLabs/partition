@@ -486,7 +486,7 @@ A target is what a person wants one of four figures of the [report](docs/report.
 
 Names: command line `settings targets`; protocol `targets`; labels none; web app "Targets".
 
-_Avoid_: goal, threshold, objective (which is an issue level)
+_Avoid_: goal, threshold, objective (which is an issue type)
 
 ### Route
 

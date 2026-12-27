@@ -74,6 +74,7 @@ func TestARefinementResult(t *testing.T) {
 	numberAboveList := strings.Replace(refinedBody, "1. Every", "#12 gives this list.\n\n1. Every", 1)
 	for name, changes := range map[string]map[string]any{
 		"changed": nil, "fine": fine, "questions": questions,
+		"closed, without any part":         {"verdict": "closed", "body": "x", "text_sha256": TextSHA256("A title", "x")},
 		"an issue number begins the scope": {"body": numberInScope}, "an issue number above the list": {"body": numberAboveList},
 		"criteria in groups": {"body": grouped}, "risk and scope as lines": {"body": inline},
 		"a command in a sentence": {"body": refinedBody + "A person writes /release all.\n"},
@@ -109,8 +110,10 @@ func TestARefinementResultIsRefusedWithTheField(t *testing.T) {
 		changes map[string]any
 		field   string
 	}{
-		"fine with another body":  {map[string]any{"verdict": "fine", "text_sha256": sha, "body": refinedBody + "More.\n"}, "verdict: fine"},
-		"fine with another title": {map[string]any{"verdict": "fine", "text_sha256": sha, "title": "Other"}, "verdict: fine"},
+		"fine with another body":   {map[string]any{"verdict": "fine", "text_sha256": sha, "body": refinedBody + "More.\n"}, "verdict: fine"},
+		"fine with another title":  {map[string]any{"verdict": "fine", "text_sha256": sha, "title": "Other"}, "verdict: fine"},
+		"closed with another body": {map[string]any{"verdict": "closed", "text_sha256": sha, "body": "x"}, "verdict: closed"},
+		"closed with a question":   {map[string]any{"verdict": "closed", "text_sha256": sha, "questions": []any{refinementQuestion(nil)}}, "questions:"},
 		"fine with a split": {map[string]any{"verdict": "fine", "text_sha256": sha,
 			"parts": []any{refinementPart(nil), refinementPart(nil)}}, "parts:"},
 		"questions without one":     {map[string]any{"verdict": "questions"}, "questions:"},

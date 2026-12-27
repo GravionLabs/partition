@@ -195,6 +195,20 @@ func TestAFineIssueIsReleasedWithItsTextUnchangedAndTheRunEnds(t *testing.T) {
 	}
 }
 
+// The issue may be open again when the release comes, with a text nobody checked.
+func TestAnIssueItsTaskFoundClosedIsNotReleased(t *testing.T) {
+	e := releaseShown(t, func(_ int, r *protocol.Refinement) {
+		r.Verdict, r.Title, r.Body = protocol.RefinementClosed, "t1", "b"
+		r.TextSHA256 = protocol.TextSHA256(r.Title, r.Body)
+	}, 1)
+	contains(t, e.body(), "| #1 | closed | S | 1 | 0 |")
+	e.answer(1, "/release all")
+	contains(t, e.comments(), "#1 is not released: it was closed when its task read it, so it was not refined.")
+	if len(e.to.Log) != 0 {
+		t.Errorf("writes %q", e.to.Log)
+	}
+}
+
 func TestWhatCannotBeReleasedIsNamedWithItsReason(t *testing.T) {
 	e := releaseShown(t, func(n int, r *protocol.Refinement) {
 		switch n {
