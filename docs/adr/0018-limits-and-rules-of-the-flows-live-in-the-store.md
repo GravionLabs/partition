@@ -1,6 +1,6 @@
 # ADR 0018: Limits and rules of the flows live in the store
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Issues: #984, #983
 - Builds on: [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0009](0009-what-partition-may-change-about-itself.md), [ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md), [ADR 0015](0015-sessions-run-under-an-account-of-their-own.md)
