@@ -18,7 +18,11 @@ const key = (name: string, kind: ReadLimitKey['kind'], def = '', more = {}): Rea
 });
 
 const flowKeys = () => [
-  key('budget', 'number', '5', { max: 1000, by: 'bob', at: '2026-12-21T10:00:00Z' }),
+  key('budget', 'number', '5', {
+    max: 1000,
+    by: 'bob',
+    at: '2026-12-21T10:00:00Z',
+  }),
   key('conflict_budget', 'number', '5', { max: 1000 }),
   key('checks_timeout_minutes', 'number', '60', { max: 10080 }),
   key('base_timeout_minutes', 'number', '120', { max: 10080 }),
@@ -39,8 +43,13 @@ const limits = (more: Partial<ReadLimits> = {}): ReadLimits => ({
   version: 1,
   may_change: true,
   policies: [
-    { ...subject('flow:standard', 'standard', flowKeys(), { budget: 8 }), flow: 'default' },
-    { ...subject('flow:other', 'other', [key('budget', 'number', '5', { max: 1000 })]) },
+    {
+      ...subject('flow:standard', 'standard', flowKeys(), { budget: 8 }),
+      flow: 'default',
+    },
+    {
+      ...subject('flow:other', 'other', [key('budget', 'number', '5', { max: 1000 })]),
+    },
   ],
   tasks: [
     subject('task:observe', 'observe', [
@@ -76,7 +85,9 @@ describe('the rules of the limits', () => {
         pictures: ['web/', 'site/'],
       },
     });
-    expect(changed({ budget: 8 }, keys, { budget: '' })).toEqual({ value: null });
+    expect(changed({ budget: 8 }, keys, { budget: '' })).toEqual({
+      value: null,
+    });
   });
 
   it('says what is wrong with a number', () => {
@@ -93,7 +104,10 @@ describe('the rules of the limits', () => {
   });
 
   it('takes one key out, of a role too', () => {
-    const value = { budget: 8, roles: { review: { tier: 'a' }, fix: { tier: 'b' } } };
+    const value = {
+      budget: 8,
+      roles: { review: { tier: 'a' }, fix: { tier: 'b' } },
+    };
     expect(without(value, 'roles.review.tier')).toEqual({
       budget: 8,
       roles: { fix: { tier: 'b' } },
@@ -137,7 +151,9 @@ describe('the pages of the limits', () => {
       if (new URL(String(input), origin).pathname !== '/v1/limits') {
         return dispatcher.fetch(input, init);
       }
-      return new Response(JSON.stringify(answer), { status: 'error' in answer ? 403 : 200 });
+      return new Response(JSON.stringify(answer), {
+        status: 'error' in answer ? 403 : 200,
+      });
     };
     TestBed.configureTestingModule({
       providers: [
@@ -146,7 +162,10 @@ describe('the pages of the limits', () => {
         { provide: FETCH, useValue: fetch },
         {
           provide: BROWSER,
-          useValue: { href: () => origin + '/settings', assign: () => undefined },
+          useValue: {
+            href: () => origin + '/settings',
+            assign: () => undefined,
+          },
         },
       ],
     });
@@ -262,6 +281,104 @@ describe('the pages of the limits', () => {
     expect(posts()).toEqual([{ name: 'flow:standard', revision: 3, value: null }]);
   });
 
+  const oldKeys = (...names: string[]) =>
+    limits({
+      policies: [
+        subject(
+          'flow:standard',
+          'standard',
+          [
+            key('budget', 'number', '5', { max: 1000 }),
+            ...names.map((name) => key(name, 'text', '', { unused: true })),
+          ],
+          Object.fromEntries(names.map((name) => [name, 'x'])),
+        ),
+      ],
+    });
+
+  const refusal = (message: string) => Dispatcher.answer({ error: 'invalid_value', message }, 400);
+
+  it('says a refusal about an unused key at that key', async () => {
+    answer = oldKeys('pictures');
+    await render('flows');
+    await type('budget', '7');
+    dispatcher.changes.push(refusal('flows.standard.pictures: flow default v1 does not know it'));
+    await press('Save changes');
+    await press('Change', dialog()!);
+
+    expect(text(row('pictures').querySelector('[role="alert"]')!)).toContain(
+      'flow default v1 does not know it',
+    );
+    expect(input('budget').value).toBe('7');
+  });
+
+  it('removes all unused keys at once', async () => {
+    answer = oldKeys('pictures', 'reproduction');
+    await render('flows');
+    await press('Remove all unused', row('reproduction'));
+    await press('Change', dialog()!);
+
+    expect(posts()).toEqual([{ name: 'flow:standard', revision: 3, value: null }]);
+  });
+
+  it('keeps what was typed when an unused key is removed', async () => {
+    answer = oldKeys('pictures');
+    await render('flows');
+    await type('budget', '7');
+    dispatcher.changes.push(
+      Dispatcher.answer({ setting: { name: 'flow:standard', revision: 9, value: null } }, 200),
+    );
+    await press('Remove', row('pictures'));
+    await press('Change', dialog()!);
+
+    expect(input('budget').value).toBe('7');
+    expect(text()).not.toContain('changed while you were typing');
+    await press('Save changes');
+    await press('Change', dialog()!);
+    expect(posts().at(-1)).toEqual({
+      name: 'flow:standard',
+      revision: 9,
+      value: { budget: 7 },
+    });
+  });
+
+  it('says that the setting changed when someone else was faster than a removal', async () => {
+    answer = oldKeys('pictures');
+    await render('flows');
+    await type('budget', '7');
+    dispatcher.changes.push(
+      Dispatcher.answer(
+        {
+          error: 'changed_since',
+          setting: {
+            name: 'flow:standard',
+            revision: 8,
+            value: { budget: 2, pictures: 'x' },
+            by: 'carol',
+          },
+        },
+        409,
+      ),
+      Dispatcher.answer(
+        {
+          setting: { name: 'flow:standard', revision: 9, value: { budget: 2 } },
+        },
+        200,
+      ),
+    );
+    await press('Remove', row('pictures'));
+    await press('Change', dialog()!);
+    await press('Change', dialog()!);
+
+    expect(posts().at(-1)).toEqual({
+      name: 'flow:standard',
+      revision: 8,
+      value: { budget: 2 },
+    });
+    expect(input('budget').value).toBe('7');
+    expect(text()).toContain('changed while you were typing');
+  });
+
   it('does the same for each kind of task and for the backup', async () => {
     answer = limits({ backup_command: false });
     await render('tasks');
@@ -298,7 +415,11 @@ describe('the pages of the limits', () => {
     await press('Save changes');
     await press('Change', dialog()!);
     expect(posts()).toEqual([
-      { name: 'task:observe', revision: 0, value: { budget: 4, run_cost_usd: 12.5 } },
+      {
+        name: 'task:observe',
+        revision: 0,
+        value: { budget: 4, run_cost_usd: 12.5 },
+      },
     ]);
   });
 
@@ -314,7 +435,10 @@ describe('the pages of the limits', () => {
     await type('warn_after', 'soon');
     dispatcher.changes.push(
       Dispatcher.answer(
-        { error: 'invalid_value', message: 'backup.warn_after: is no duration' },
+        {
+          error: 'invalid_value',
+          message: 'backup.warn_after: is no duration',
+        },
         400,
       ),
     );

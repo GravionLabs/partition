@@ -220,11 +220,12 @@ func (f *fixedRead) Refinement(string) (config.Refinement, bool) {
 	return config.Refinement{}, false
 }
 
-// CheckFlowLimits checks the values only: Options name no flows.
 func (f *fixedRead) PolicyNames() []string { return nil }
 func (f *fixedRead) FlowLimitFields(string) (string, []protocol.ReadLimitKey) {
 	return "", nil
 }
+
+// CheckFlowLimits checks the values only: Options name no flows.
 func (f *fixedRead) CheckFlowLimits(policy string, l protocol.FlowLimits) error {
 	return new(config.File).CheckFlowLimits(policy, l)
 }

@@ -113,6 +113,10 @@ import { TimePickerRole } from './time-picker-role';
               <hx-field [label]="label(key.key)" [hint]="hint(key)" group>
                 <span class="value">{{ shown(key) }}</span>
               </hx-field>
+              <!-- A refusal can name a key without a control, which has no error of its own. -->
+              @if (form.errors()[key.key]; as message) {
+                <p class="error" role="alert">{{ message }}</p>
+              }
             } @else {
               <hx-field
                 [label]="label(key.key)"
@@ -220,10 +224,10 @@ import { TimePickerRole } from './time-picker-role';
                 severity="secondary"
                 size="small"
                 type="button"
-                [attr.aria-label]="'Remove: ' + label(key.key)"
-                (click)="remove(key.key)"
+                [attr.aria-label]="removeText() + ': ' + label(key.key)"
+                (click)="removeUnused()"
               >
-                Remove
+                {{ removeText() }}
               </button>
             }
           </div>
@@ -243,8 +247,8 @@ import { TimePickerRole } from './time-picker-role';
       [setting]="setting()"
       [done]="done()"
       [fieldOf]="fieldOf"
-      (answered)="answered.emit($event)"
-      (saved)="discard()"
+      (answered)="take($event)"
+      (saved)="saved()"
       (refused)="form.refuse($event)"
     />
   `,
@@ -269,6 +273,15 @@ export class LimitsForm {
     isDirty(this.value(), this.subject().keys, this.form.draft().edits),
   );
   protected readonly groups = computed(() => groupsOf(this.subject().name, this.subject().keys));
+  private readonly unused = computed(() =>
+    this.subject()
+      .keys.filter((k) => k.unused)
+      .map((k) => k.key),
+  );
+  /** The dispatcher refuses a value with any unused key, so they can only go together. */
+  protected readonly removeText = computed(() =>
+    this.unused().length > 1 ? 'Remove all unused' : 'Remove',
+  );
   protected readonly zones = zonesFor(
     () => this.form.draft().edits['time_zone'] ?? setText(this.value(), 'time_zone') ?? '',
   );
@@ -288,6 +301,9 @@ export class LimitsForm {
 
   /** The amounts that were typed in a way the number input reads as another one. */
   private readonly odd = new Set<string>();
+  /** Set while what is sent is a removal, which leaves what was typed. */
+  private removal: { revision: number; conflict: boolean } | null = null;
+  private answeredRevision = 0;
   // The same list for the same text: a new one at every check would count as a change.
   private readonly lists = new Map<string, string[]>();
 
@@ -326,7 +342,7 @@ export class LimitsForm {
 
   protected hint(key: ReadLimitKey): string {
     if (key.unused) {
-      return 'Set in the store, but the flow of the policy does not know it, so it has no effect.';
+      return 'Set in the store, but the flow of the policy does not know it, so it has no effect. No change can be saved until it is removed.';
     }
     const form: Partial<Record<ReadLimitKey['kind'], string>> = {
       list: 'Paths, one entry each.',
@@ -367,6 +383,10 @@ export class LimitsForm {
   }
 
   protected submit(): void {
+    if (this.save().sending()) {
+      return;
+    }
+    this.removal = null;
     const { keys } = this.subject();
     const { edits } = this.form.draft();
     const result = changed(this.value(), keys, edits);
@@ -383,8 +403,34 @@ export class LimitsForm {
     }
   }
 
-  /** Takes out a key that the flow does not know; it has no field to reset. */
-  protected remove(key: string): void {
-    this.save().ask(without(this.value(), key), (current) => without(current as LimitsValue, key));
+  /** Takes out the keys that the flow does not know; they have no field to reset. */
+  protected removeUnused(): void {
+    if (this.save().sending()) {
+      return;
+    }
+    const keys = this.unused();
+    const removal = { revision: this.subject().revision, conflict: false };
+    this.removal = removal;
+    this.save().ask(without(this.value(), ...keys), (current) => {
+      removal.conflict = true;
+      return without(current as LimitsValue, ...keys);
+    });
+  }
+
+  protected take(setting: ReadSetting): void {
+    this.answeredRevision = setting.revision;
+    this.answered.emit(setting);
+  }
+
+  protected saved(): void {
+    if (!this.removal) {
+      this.discard();
+      return;
+    }
+    this.form.clear();
+    // After a change by someone else, what was typed stays marked as older than the setting.
+    if (!this.removal.conflict) {
+      this.form.seen(this.removal.revision, this.answeredRevision);
+    }
   }
 }

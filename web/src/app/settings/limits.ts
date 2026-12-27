@@ -87,10 +87,10 @@ function parse(key: ReadLimitKey, text: string): { value: unknown } | { error: s
   }
 }
 
-/** The value without one key, which then has its default; null when no key is left. */
-export function without(value: LimitsValue, key: string): LimitsValue {
+/** The value without these keys, which then have their defaults; null when no key is left. */
+export function without(value: LimitsValue, ...keys: string[]): LimitsValue {
   const next = structuredClone(value ?? {});
-  put(next, key, undefined);
+  keys.forEach((key) => put(next, key, undefined));
   return Object.keys(next).length ? next : null;
 }
 
