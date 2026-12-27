@@ -105,6 +105,8 @@ Write a comment in the collecting issue, in your own words. Name an issue as `#1
 
 The dispatcher raises the version of each text that changed, comments it, and writes the table and the open questions anew. Your decisions stand in the text under `## Decisions`, with the date and without your name. An answer that stays unclear leaves its question open with what is unclear, and an answer may lead to new questions.
 
+A new text of an issue that adds more than a few lines also has a line `Design:`: where the new code belongs and which boundary holds. A review of the delivery judges the [design of the change](flow.md#design-of-a-change).
+
 ### 6. Release
 
 Comment a line of its own: `/release all`, or `/release` and the numbers, such as `/release #12 #14`. A line in a quote or in code releases nothing, nor does an edited comment. It releases the versions that were shown when you wrote the comment.

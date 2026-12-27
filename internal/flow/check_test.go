@@ -50,7 +50,7 @@ func TestEveryImplementSessionOfV9ChecksItsWork(t *testing.T) {
 	}
 }
 
-// The check is a short list: at most seven points, each one line and each for
+// The check is a short list: at most eight points, each one line and each for
 // a kind of finding of its own.
 func TestTheCheckHasAPointPerKind(t *testing.T) {
 	seen := map[protocol.FindingKind]bool{}
@@ -72,8 +72,8 @@ func TestTheCheckHasAPointPerKind(t *testing.T) {
 		}
 		seen[kind] = true
 	}
-	if len(seen) == 0 || len(seen) > 7 {
-		t.Errorf("%d points, want 1 to 7", len(seen))
+	if len(seen) == 0 || len(seen) > 8 {
+		t.Errorf("%d points, want 1 to 8", len(seen))
 	}
 }
 
