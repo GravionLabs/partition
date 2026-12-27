@@ -2,16 +2,18 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
   signal,
+  TemplateRef,
   untracked,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
-import { HxButton, HxDialog, HxField, HxInput, HxMessage, HxRadio, HxSelect } from '@gravionlabs/helix-ui';
+import { HxButton, HxDialog, HxField, HxInput, HxMessage, HxRadio, HxSelect, HxTooltip } from '@gravionlabs/helix-ui';
 import { filter } from 'rxjs';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import { Follower } from '../data/follower';
@@ -19,6 +21,8 @@ import { isAdmin, isOperator, Me } from '../data/me';
 import type { ReadPause, ReadSetting } from '../data/read';
 import { StateStore } from '../data/state.store';
 import { exact } from '../room/time';
+import { PauseAction } from './pause-action';
+import { Kind, kinds, refusal, unknownOutcome } from './pause-rules';
 
 /** A pause or unpause without an answer after this long is taken as lost. */
 export const pauseWithin = 30_000;
@@ -26,42 +30,19 @@ export const pauseWithin = 30_000;
 /** The scope of the instance in the choice; a repository has a slash in its name. */
 const instance = 'instance';
 
-const unknownOutcome = 'it is not known whether the change was made. The state is read anew.';
-
-/** What each refusal of POST /v1/pause and /v1/unpause says to the person (docs/read.md). */
-export const pauseRefusals: Record<string, string> = {
-  no_right:
-    'You may not do this. The instance needs the admin role; a repository also takes the ' +
-    'operator role of its user.',
-  account_not_linked: 'Your account is not linked to a user, so it may not pause or unpause.',
-  no_repo: 'This repository is granted to no user, so it cannot be paused.',
-  invalid: 'The dispatcher could not read the request. Reload the page and try again.',
-  too_large: 'The request is too large. Give a shorter reason.',
-};
-
-type Kind = 'new_items' | 'all';
-
-/** What a pause stops, the milder one first. */
-const kinds: { value: Kind; label: string; says: string }[] = [
-  {
-    value: 'new_items',
-    label: 'New items only',
-    says: 'No new item starts. Items in work go on: reviews, fixes and merges.',
-  },
-  {
-    value: 'all',
-    label: 'Everything',
-    says: 'No new session starts and nothing is merged. Sessions that run go on.',
-  },
-];
+/** Below this width the button of the top bar has its icon alone. */
+const narrowQuery = '(width < 640px)';
 
 /** A scope as a sentence names it; without a repository it is the instance. */
 const named = (repo?: string) => repo || 'the instance';
 
-/** The pauses that hold, on every page, and the writes that set and lift one (docs/queue.md). */
+/**
+ * The pauses that hold, on every page, and the writes that set and lift one (docs/queue.md). The
+ * button that sets one is in the top bar (`PauseAction`).
+ */
 @Component({
   selector: 'app-pause',
-  imports: [HxButton, HxDialog, HxField, HxInput, HxMessage, HxRadio, HxSelect],
+  imports: [HxButton, HxDialog, HxField, HxInput, HxMessage, HxRadio, HxSelect, HxTooltip],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -85,10 +66,6 @@ const named = (repo?: string) => repo || 'the instance';
     }
     .pause p {
       margin: 0;
-    }
-    .offer {
-      display: flex;
-      justify-content: flex-end;
     }
     [role='status']:empty {
       margin: 0;
@@ -121,6 +98,30 @@ const named = (repo?: string) => repo || 'the instance';
     }
   `,
   template: `
+    <!-- Rendered in the top bar. -->
+    <ng-template #action>
+      @if (offered()) {
+        <button
+          hx-button
+          class="pause-action"
+          type="button"
+          severity="secondary"
+          size="small"
+          hx-tooltip="Pause"
+          [hxTooltipDisabled]="!narrow()"
+          [iconOnly]="narrow()"
+          [attr.aria-label]="narrow() ? 'Pause' : null"
+          [loading]="!!sending()"
+          (click)="askPause()"
+        >
+          <i class="pi pi-pause" aria-hidden="true"></i>
+          @if (!narrow()) {
+            Pause
+          }
+        </button>
+      }
+    </ng-template>
+
     <!-- Always there, so that a pause that appears is announced. -->
     <div class="pauses" aria-live="polite">
       @for (pause of pauses(); track pause.repo ?? '') {
@@ -150,20 +151,6 @@ const named = (repo?: string) => repo || 'the instance';
         </hx-message>
       }
     </div>
-    @if (offered()) {
-      <div class="offer">
-        <button
-          hx-button
-          type="button"
-          variant="text"
-          size="small"
-          [loading]="!!sending()"
-          (click)="askPause()"
-        >
-          <i class="pi pi-pause" aria-hidden="true"></i> Pause
-        </button>
-      </div>
-    }
     <p #answer role="status" tabindex="-1">{{ message() }}</p>
 
     <hx-dialog
@@ -259,6 +246,8 @@ export class Pause {
   private readonly me = inject(Me);
   private readonly router = inject(Router);
   private readonly answer = viewChild.required<ElementRef<HTMLElement>>('answer');
+  private readonly action = viewChild.required<TemplateRef<unknown>>('action');
+  protected readonly narrow = signal(false);
 
   protected readonly pauses = computed(() => this.store.state()?.pauses ?? []);
   protected readonly instancePaused = computed(() => this.pauses().some((p) => !p.repo && !p.kind));
@@ -304,6 +293,15 @@ export class Pause {
   });
 
   constructor() {
+    const topbar = inject(PauseAction);
+    const destroyed = inject(DestroyRef);
+    effect(() => topbar.template.set(this.action()));
+    destroyed.onDestroy(() => topbar.template.set(undefined));
+    const width = window.matchMedia(narrowQuery);
+    const resized = () => this.narrow.set(width.matches);
+    resized();
+    width.addEventListener('change', resized);
+    destroyed.onDestroy(() => width.removeEventListener('change', resized));
     // Who the person is; a failed read is tried again with the next state.
     effect(() => {
       this.store.state();
@@ -410,7 +408,11 @@ export class Pause {
         pauses?: ReadPause[];
       };
       if (!response.ok) {
-        this.say(this.refusal(verb, response.status, body.error));
+        if (response.status === 403) {
+          // The roles may have changed.
+          this.me.forget();
+        }
+        this.say(refusal(verb, response.status, body.error));
       } else if (verb === 'pause') {
         this.say(
           body.changed === false
@@ -443,21 +445,6 @@ export class Pause {
       // Also ends the view for an ended session.
       void this.follower.reread();
     }
-  }
-
-  private refusal(verb: string, status: number, code?: string): string {
-    if (status === 403) {
-      // The roles may have changed.
-      this.me.forget();
-    }
-    if (code && Object.hasOwn(pauseRefusals, code)) {
-      return pauseRefusals[code];
-    }
-    if (status >= 500) {
-      return `The dispatcher failed, so ${unknownOutcome}`;
-    }
-    const why = code ? `, code ${code}` : '';
-    return `The dispatcher refused the ${verb} (status ${status}${why}).`;
   }
 
   private say(message: string): void {
