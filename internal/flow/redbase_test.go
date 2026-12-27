@@ -7,16 +7,21 @@ import (
 	"github.com/GravionLabs/partition/internal/flow"
 )
 
-// The line both prompts have, so that one fault gets one issue.
-const lookFirst = "Before you write, look for an open issue on the same fault with `gh issue list --repo {repo} --state open --search`, " +
-	"by the name of the check, of the test and the error. If there is one, add a comment with what you found there and open no issue."
-
+// Both sessions look for an open issue, so that one fault gets one issue: that
+// of a red base writes it, a repair session only names it.
 func TestTheRedBaseAndRepairPromptsLookForAnOpenIssueFirst(t *testing.T) {
-	for role, prompt := range map[string]string{
-		flow.KindRedBase: flow.DefaultTaskPolicy("u", "main", flow.KindRedBase).Prompt(flow.KindRedBase),
-		"repair":         flow.DefaultPolicy("u", "main").Prompt("repair"),
+	const search = "`gh issue list --repo {repo} --state open --search`, by the name of the check, of the test and the error."
+	for role, c := range map[string]struct{ prompt, then string }{
+		flow.KindRedBase: {
+			flow.DefaultTaskPolicy("u", "main", flow.KindRedBase).Prompt(flow.KindRedBase),
+			"If there is one, add a comment with what you found there and open no issue.",
+		},
+		flow.RoleRepair: {
+			flow.DefaultPolicy("u", "main").Prompt(flow.RoleRepair),
+			"You write no issue and no comment on an issue",
+		},
 	} {
-		if !strings.Contains(prompt, lookFirst) {
+		if !strings.Contains(c.prompt, search) || !strings.Contains(c.prompt, c.then) {
 			t.Errorf("the prompt of %s lacks the rule", role)
 		}
 	}

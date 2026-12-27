@@ -27,7 +27,7 @@ func TestFaultIssuesAreThoseOfAnAppWithTheMarkAndTheKnownOnes(t *testing.T) {
 	})
 	f.set("/issues/4", issue(4, "closed", "User", "a person's issue"))
 
-	got, err := newAppClient(t, f).FaultIssues(context.Background(), repo, 4, since, []int{1, 4, 9})
+	got, err := newAppClient(t, f).FaultIssues(context.Background(), repo, events.FaultMark{Release: 4}, since, []int{1, 4, 9})
 	if err != nil {
 		t.Fatal(err)
 	}
