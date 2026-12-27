@@ -40,6 +40,7 @@ jobs:
     if: github.event_name == 'push'
     permissions:
       contents: read
+      actions: read # ci.yml asks for it
     uses: ./.github/workflows/ci.yml
     with:
       full: true

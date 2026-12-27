@@ -75,7 +75,7 @@ func inheritedKeys(value string, given map[string]bool) ([]string, bool) {
 	}
 	keys := labelList(value)
 	for _, key := range keys {
-		if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "refine-label", "refine-limit", "refine-at", "review-proposals-limit", "open-items-limit"}, key) || given[key] {
+		if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "breakdown-label", "refine-label", "refine-limit", "refine-at", "review-proposals-limit", "open-items-limit"}, key) || given[key] {
 			return nil, false
 		}
 	}
@@ -111,13 +111,11 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	secretsOn := flags.Bool("secret-scanning-alerts", false, "notify new secret scanning alerts and count the open ones; needs --config to switch on")
 	configPath := flags.String("config", "", "partition.yaml with the github section, to check the permission of --code-scanning-issues and --secret-scanning-alerts")
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
-	breakdownIssues := flags.Bool("breakdown-issues", false, "write the issues of a done breakdown as proposed sub-issues")
+	planning := planningFlagsOf(flags)
 	patterns := flags.Bool("observe-patterns", false, "a pattern of disturbances starts an observation and leads to one proposal")
 	reviewLimit := flags.Int("review-proposals-limit", 0, "the most open proposals of project reviews, 1 to 50")
 	openLimit := flags.Int("open-items-limit", 0, "how many items may be in work before no new one is started, 0 to 100; 0 starts none")
 	refineProposals := flags.Bool("refine-proposals", false, "proposals of project reviews get the refine label and pbi")
-	plan := flags.Bool("plan-issues", false, "the plan label starts a planning session")
-	planLabel := flags.String("plan-label", "", "the plan label")
 	refine := flags.Bool("refine-issues", false, "issues with the refine label are refined together in a run")
 	refineLabel := flags.String("refine-label", "", "the refine label")
 	refineLimit := flags.Int("refine-limit", 0, "the most issues of one refine run, 1 to 50")
@@ -148,7 +146,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	var sandbox onOff
 	flags.Var(&sandbox, "sandbox", "on marks the repository as a sandbox of replays, off ends it")
-	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit, refine-at, review-proposals-limit, open-items-limit")
+	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, breakdown-label, refine-label, refine-limit, refine-at, review-proposals-limit, open-items-limit")
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
 		return 2
@@ -233,7 +231,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		redBase(r, given)
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
-		boolean("breakdown-issues", &r.BreakdownIssues, *breakdownIssues)
+		planning.set(r, given)
 		boolean("sandbox", &r.Sandbox, sandbox.on)
 		boolean("observe-patterns", &r.ObservePatterns, *patterns)
 		boolean("secret-scanning-alerts", &r.SecretScanning, *secretsOn)
@@ -266,11 +264,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 			r.OpenItemsLimit = openLimit
 		}
 		boolean("refine-proposals", &r.RefineProposals, *refineProposals)
-		boolean("plan-issues", &r.PlanIssues, *plan)
 		boolean("old-labels-ended", &r.OldLabelsEnded, *oldEnded)
-		if given["plan-label"] {
-			r.PlanLabel = planLabel
-		}
 		boolean("refine-issues", &r.RefineIssues, *refine)
 		if given["refine-label"] {
 			r.RefineLabel = refineLabel

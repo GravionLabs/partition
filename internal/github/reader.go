@@ -196,6 +196,12 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 		}
 		maps.Copy(numbers, planned)
 	}
+	// Nor do the Features to break down.
+	if label := set.BreakdownLabel(repo); accepting {
+		if err := s.listBreakdowns(ctx, repo, label, numbers); err != nil {
+			return err
+		}
+	}
 	// Nor do issues to refine.
 	if label, on := set.RefineOnLabel(repo); accepting && on {
 		labeled, err := s.listLabeled(ctx, repo, label)

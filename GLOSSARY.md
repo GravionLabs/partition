@@ -580,7 +580,7 @@ _Avoid_: project audit, `flow:review` (which reviews an application for an issue
 
 A breakdown is a task that proposes the issues of an open Feature, each with its text and blockers and checked by a second session, whose sessions write nothing to GitHub and whose issues the dispatcher writes as proposals where that is switched on.
 
-Names: command line `task start breakdown`, `settings repo set --breakdown-issues`; protocol `breakdown` and the events `breakdown.issues_*`; labels `partition:proposal` and `pbi`; web app "Sub-issues from breakdowns" in the settings.
+Names: command line `task start breakdown`, `settings repo set --breakdown-issues` and `--breakdown-label`; protocol `breakdown`, `refused_breakdowns` and the events `breakdown.requested`, `breakdown.started`, `breakdown.closed` and `breakdown.issues_*`; the breakdown label `partition:breakdown`, which starts the task on an open Feature; labels `partition:proposal` and `pbi`; web app "Sub-issues from breakdowns" in the settings.
 
 _Avoid_: split (of one issue by a refine run), planning (the `plan` task)
 

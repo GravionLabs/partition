@@ -148,8 +148,14 @@ func (c *Client) RemovePlanLabel(ctx context.Context, item store.ItemRef, name, 
 	if textHash(i) != textSHA256 {
 		return false, nil
 	}
+	return c.removeLabels(ctx, item, i, config.LabelNames(name, false))
+}
+
+// removeLabels takes those of the names off an issue that it has, and reports
+// whether it took one off. A label that is gone is no error.
+func (c *Client) removeLabels(ctx context.Context, item store.ItemRef, i issue, names []string) (bool, error) {
 	removed := false
-	for _, name := range config.LabelNames(name, false) {
+	for _, name := range names {
 		if !i.hasLabel(name) {
 			continue
 		}
