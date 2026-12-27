@@ -426,9 +426,10 @@ func TestAnOperatorWithAGrantHandsAnIssueOfAnotherUsersRepositoryOver(t *testing
 		before := e.events()
 		status, answer := e.write(e.access("guest", "hand"), path, body)
 		e.outcome(path+" without a grant", status, answer, 403, protocol.RefusedNoRight, before)
-		if err := e.store.GrantRepo(e.ctx, "guest", repo); err != nil {
+		if err := e.store.GrantRepo(e.ctx, "guest", repo, store.OnServer("")); err != nil {
 			t.Fatal(err)
 		}
+		before = e.events() // the grant writes an event of its own
 		status, answer = e.write(e.access("guest"), path, body)
 		e.outcome(path+" without a role", status, answer, 403, protocol.RefusedNoRight, before)
 		if status, answer := e.write(e.access("guest", "hand"), path, body); status != http.StatusOK {

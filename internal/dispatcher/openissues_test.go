@@ -415,7 +415,7 @@ func TestAnOperatorWithAGrantReadsTheOpenIssuesToHandOneOver(t *testing.T) {
 	g := openIssuesOf(9)
 	e := newPeopleEnv(t, Options{OpenIssues: g})
 	for _, r := range []string{repo, "acme/gone"} {
-		if err := e.store.GrantRepo(e.ctx, "guest", r); err != nil {
+		if err := e.store.GrantRepo(e.ctx, "guest", r, store.OnServer("")); err != nil {
 			t.Fatal(err)
 		}
 	}

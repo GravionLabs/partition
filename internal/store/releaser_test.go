@@ -11,22 +11,22 @@ func TestTheUserOfAReleaserIsOnAndHasTheGrant(t *testing.T) {
 	s, ctx := e.store, context.Background()
 	const repo = "acme/shop"
 	for _, user := range []string{"anna", "bert", "off", "foreign"} {
-		if err := s.CreateUser(ctx, user); err != nil {
+		if err := s.CreateUser(ctx, user, OnServer("")); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, user := range []string{"anna", "bert", "off"} {
-		if err := s.GrantRepo(ctx, user, repo); err != nil {
+		if err := s.GrantRepo(ctx, user, repo, OnServer("")); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// The login bert belongs to anna.
 	for login, user := range map[string]string{"Bert": "anna", "gone": "off", "far": "foreign"} {
-		if _, err := s.LinkGitHubLogin(ctx, user, login, "anna"); err != nil {
+		if _, err := s.LinkGitHubLogin(ctx, user, login, OnServer("anna")); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.DisableUser(ctx, "off", "anna"); err != nil {
+	if _, err := s.DisableUser(ctx, "off", OnServer("anna")); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ by, kind, user, why string }{

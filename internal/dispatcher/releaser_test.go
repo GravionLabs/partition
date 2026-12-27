@@ -73,7 +73,7 @@ func TestAnAcceptanceWithoutAUsableUserGivesTheUserOfTheRepository(t *testing.T)
 			e := newReactEnv(t, ReactorOptions{})
 			e.token("foreign", "box")
 			e.token("off", "box", repo)
-			if _, err := e.store.DisableUser(e.ctx, "off", "owner"); err != nil {
+			if _, err := e.store.DisableUser(e.ctx, "off", store.OnServer("owner")); err != nil {
 				t.Fatal(err)
 			}
 			e.acceptFor(7, user)
