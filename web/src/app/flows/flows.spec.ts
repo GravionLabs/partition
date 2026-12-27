@@ -255,14 +255,51 @@ describe('the pages of the flows', () => {
     const disturbances = defaultFlow.transitions.filter((t) => t.disturbance);
     expect(clean(folded)).toContain(`Disturbances (${disturbances.length})`);
     expect(folded.querySelectorAll('li')).toHaveLength(disturbances.length);
-    const notes = Object.fromEntries(
-      drawn()
-        .nodes()
-        .map((n) => [n.id, n.note]),
+    const optional = drawn()
+      .nodes()
+      .filter((n) => n.optional)
+      .map((n) => n.id);
+    expect(optional).toEqual(['review', 'repair']);
+  });
+
+  it('tells the kind of each step by color, icon and word, and shows no state', async () => {
+    await render('/flows/default/1');
+
+    const node = (id: string) =>
+      element.querySelector(`app-flow-page .hx-flow-node[data-node-id="${id}"]`)!;
+    for (const [id, tone, kind, icon] of [
+      ['new', 'neutral', 'start', 'pi-play'],
+      ['implement', 'blue', 'session', 'pi-code'],
+      ['checks', 'amber', 'wait', 'pi-hourglass'],
+      ['merge', 'violet', 'merge', 'pi-code-branch'],
+      ['handover', 'orange', 'person', 'pi-user'],
+      ['merged', 'teal', 'end', 'pi-flag'],
+    ]) {
+      expect(node(id).getAttribute('data-tone')).toBe(tone);
+      expect(clean(node(id).querySelector('.hx-flow-kind')!)).toBe(kind);
+      expect(node(id).querySelector(`.hx-flow-icon .${icon}`)).not.toBeNull();
+    }
+    expect(node('new').getAttribute('data-shape')).toBe('start');
+    expect(node('merged').getAttribute('data-shape')).toBe('end');
+    expect(clean(node('review'))).toContain('optional');
+
+    // Neither seen nor said to a screen reader.
+    const graph = element.querySelector('app-flow-page hx-flow')!;
+    expect(graph.textContent).not.toMatch(/\bopen\b|○/);
+    expect(graph.querySelector('[data-state], .hx-flow-badge')).toBeNull();
+    for (const named of graph.querySelectorAll('[aria-label]')) {
+      expect(named.getAttribute('aria-label')).not.toMatch(/\bopen\b/);
+    }
+    // The main way is told by its width, which data-main stands for, and has no other.
+    const main = [...graph.querySelectorAll('.hx-flow-connection[data-main]')].map((c) =>
+      c.getAttribute('aria-label'),
     );
-    expect(notes['review']).toBe('optional');
-    expect(notes['repair']).toBe('optional');
-    expect(notes['fix']).toBeUndefined();
+    expect(main.sort()).toEqual([
+      'implement to review',
+      'merge to merged',
+      'new to implement',
+      'review to merge',
+    ]);
   });
 
   it('names every role a step may get', async () => {
@@ -647,16 +684,22 @@ describe('the panel of a flow', () => {
   });
 
   const line = (from: string, to: string) =>
-    one(`app-flow-page .hx-flow-connection[aria-label^="${from} to ${to},"]`);
+    one(
+      `app-flow-page .hx-flow-connection:is([aria-label="${from} to ${to}"], [aria-label^="${from} to ${to},"])`,
+    );
   const viewport = () => one('app-flow-page .hx-flow-viewport');
   /** What the graph marks: the steps by name, the lines by their ends. */
   const marks = () => [
     ...all('app-flow-page .hx-flow-node[aria-current="true"]').map((n) =>
       n.getAttribute('data-node-id'),
     ),
-    ...all(
-      'app-flow-page .hx-flow-connection:is([aria-current="true"], [data-state="current"])',
-    ).map((c) => c.getAttribute('aria-label')!.split(',')[0]),
+    ...all('app-flow-page .hx-flow-connection')
+      .filter(
+        (c) =>
+          c.getAttribute('aria-current') === 'true' ||
+          c.getAttribute('aria-label')!.endsWith(', chosen'),
+      )
+      .map((c) => c.getAttribute('aria-label')!.split(',')[0]),
   ];
   const causes = () =>
     all('[data-part="transition"] li').map((li) =>

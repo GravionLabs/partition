@@ -37,9 +37,26 @@ Text and events come from GitHub into partition, and partition writes there with
 
 - The ready mark covers the body only. The title and the comments of an issue are not hashed, can change after the mark, and a session may read them.
 - Who may set the ready mark is what GitHub says about write access, not a list of partition users.
-- The [plan label](github-app.md#the-plan-label) asks for a session without a ready mark.
+- The [plan label](github-app.md#the-plan-label) asks for a session without a ready mark, as the [breakdown label](github-app.md#the-breakdown-label) does.
 - The limit of a replay run counts a session at its end, so the last one can pass it. A session that runs when the mark is taken off goes on, and keeps what its token lets it write.
 - partition sets up no ruleset and no branch protection. They are the only thing on GitHub that holds a session or a person back from merging; [the guide](worker-account.md#2-ruleset) has one.
+
+## Sign-in
+
+People sign in to Keycloak of `deploy/`, the realm `partition` ([set up](web-setup.md#sign-in-keycloak-on-server)). With another identity provider, what it asks for is its own.
+
+### Enforced
+
+- Every account of the realm needs its password and then a one-time password, in the browser and with `partition login`; an account that has none sets it up at its next sign-in ([second factor](web-setup.md#second-factor)). A realm that existed before gets this only when a person runs [its step](web-setup.md#a-realm-that-exists).
+- Wrong passwords and one-time passwords lock an account for a while.
+
+### Not enforced
+
+- **An account of a further identity provider** gets no second factor from partition. It is for the provider to require one, and partition cannot check that it does ([accounts of a provider](web-setup.md#accounts-of-a-further-identity-provider)).
+- **The administrator of the realm `master`** signs in with a password only. It is reached with `kcadm.sh` inside the container only, and it can change every account, also remove a second factor.
+- Whoever knows the password of an account that has not set up its one-time password yet can set up their own.
+- A second factor does not protect a session that is signed in already, in the browser or kept by `partition login`. After a lost device, [end the sessions of the account](web-setup.md#a-lost-device).
+- The [demo](running.md#a-demo) asks for no second factor; it is never for operation.
 
 ## Dispatcher
 

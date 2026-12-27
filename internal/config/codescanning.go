@@ -71,6 +71,8 @@ func (r Repo) checkCodeScanning(key string, labels Labels) error {
 		return fmt.Errorf("%s.label: %q is the accept label, which would release the issue", key, name)
 	case r.PlanIssues && slices.ContainsFunc(r.planLabels(), is):
 		return fmt.Errorf("%s.label: %q is the plan label, which would plan the issue", key, name)
+	case r.BreakdownIssues && is(r.breakdownLabel()):
+		return fmt.Errorf("%s.label: %q is the breakdown label, which would break the issue down", key, name)
 	case r.RefineIssues && is(r.refineLabel()):
 		return fmt.Errorf("%s.label: %q is the refine label, which would release the issue", key, name)
 	}

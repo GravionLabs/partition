@@ -33,7 +33,7 @@ type Flow interface {
 A `Description` has `Steps` and `Transitions`. `Describe` is pure: every call returns the same, in the same order. Each version of a flow has a method of its own.
 
 - A step has a `Name`, a `Kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), the `Role` of its session (only of the kind `session`), `OtherRoles` for a step whose session may have another role instead (`investigate` of `report`), and `Optional`, set for the steps a policy may switch off.
-- A transition has `From`, `To`, a `Cause` in a few words and `Disturbance`, which is false for the normal way. A step an item stays in is no transition.
+- A transition has `From`, `To`, a `Cause` in a few words, `Disturbance`, which is false for the normal way, and `Main`, set by hand for each flow on the ways of its [main way](../GLOSSARY.md#main-way): one chain from the start to an end, or to `handover` where the flow has no other end, with no disturbance in it. A step an item stays in is no transition.
 - `From` may be `*` (`AnyStep`): every step but the one it leads to and those that end an item, as for the handover of the default flow. A transition of its own between the same steps comes first. A step an item stays in is no transition, but for a disturbance that starts a further session of the step, told something new: `From` and `To` are the same, as for `implement` without a reproduction (v10).
 - The move from `handover` to `closed` is in the description, though the dispatcher makes it and no flow does.
 
@@ -509,7 +509,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`refine-answers`](#answers-in-the-collecting-issue) | works the answers of a person in a collecting issue into the proposed texts; only the dispatcher starts it | nothing |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much; a person starts it, or a [rhythm](#observe-and-learn-on-a-rhythm) a person set | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; a person starts it, or a [rhythm](#observe-and-learn-on-a-rhythm) a person set | nothing |
-| [`breakdown`](#breaking-a-feature-down) | proposes the issues of an open Feature, which a second session checks; a person starts it | nothing; the dispatcher may write [the sub-issues](#the-sub-issues-of-a-breakdown) |
+| [`breakdown`](#breaking-a-feature-down) | proposes the issues of an open Feature, which a second session checks; a person starts it, by command or with the [breakdown label](github-app.md#the-breakdown-label) | nothing; the dispatcher may write [the sub-issues](#the-sub-issues-of-a-breakdown) |
 | [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; a person starts it, or a [rhythm](#reviews-on-a-rhythm) a person set | nothing; the dispatcher may write [proposals](#findings-of-a-project-review) |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
 | [`release-check`](#the-check-after-a-release) | checks what a release published and reports per point of the instructions of the repository whether it holds; only a release starts it | nothing; the dispatcher writes [proposals](#faults-of-the-check-after-a-release) |
@@ -581,7 +581,7 @@ A task of the kind `onboard` gives a repository that is not ready to be delivere
 
 ### Breaking a Feature down
 
-A task of the kind `breakdown` reads an open Feature and the code and proposes the issues that finish it. A person [starts it](tasks.md#break-a-feature-down). Its sessions write nothing to GitHub: the proposals stay in the state of the task and in the log, and `partition task show` prints them. With `--breakdown-issues` the dispatcher [writes them as sub-issues](#the-sub-issues-of-a-breakdown). None is released by it.
+A task of the kind `breakdown` reads an open Feature and the code and proposes the issues that finish it. A person [starts it](tasks.md#break-a-feature-down), by command or with a [label](#starting-a-breakdown-with-a-label). Its sessions write nothing to GitHub: the proposals stay in the state of the task and in the log, and `partition task show` prints them. With `--breakdown-issues` the dispatcher [writes them as sub-issues](#the-sub-issues-of-a-breakdown). None is released by it.
 
 The flow `breakdown` v1 ([`breakdown.go`](../internal/flow/breakdown.go)):
 
@@ -617,6 +617,17 @@ stateDiagram-v2
 - **Start.** The command refuses an issue that is closed, a pull request or not a Feature (title `[Feature]` or the label `feature`). Both prompts get the text of the Feature and the list of its sub-issues as data between two marked lines.
 - **Result.** The shape [`breakdown`](protocol.md#result): 0 to 10 issues, each with title, body and blockers. A result that does not fit ends the task as `failed`, with the reason.
 - **Budget and cost.** 5 sessions. Lost, failed and cancelled sessions follow the rules of a task. One breakdown of a repository runs at a time; its [cost limits](configuration.md#tasks) are 25 USD a run and 100 USD a week. A pause and a switched-off repository start no session; a task whose repository is switched off between two sessions ends as `failed`.
+
+#### Starting a breakdown with a label
+
+With [`--breakdown-issues`](configuration.md#repositories-and-labels) on for a repository, the [breakdown label](github-app.md#the-breakdown-label) `partition:breakdown` on an open Feature starts its breakdown. With the setting off, it does nothing. Only a person with triage rights on GitHub, or more, can set a label; an issue template can set one too, so put this one into none.
+
+- **Start.** The reader or the webhook appends `breakdown.requested`, once per event that set the label, and the dispatcher starts the task with the Feature and its sub-issues as input and records `breakdown.started`.
+- **No Feature.** On an open issue that is no [Feature](issues.md) the label starts nothing. The log of the dispatcher says so, and `partition status` lists the issue under *Breakdown label starts nothing* while it has the label.
+- **Held back.** A pause, a switched-off repository, another breakdown of the repository that has not ended, and a reached [cost limit](configuration.md#tasks), of the day or of breakdowns, hold the start back. It follows when they end, if the label is still there. A Feature that then is closed or has lost the label gets none. `--allow-cost` is for the command only.
+- **A second label** while the task of the Feature runs, or its issues are still to be written, changes nothing.
+- **End.** Once the task is `done` and [its issues are written](#the-sub-issues-of-a-breakdown), the dispatcher removes the label and records `breakdown.closed`. A removal that failed is tried again after 1 minute, doubling up to 1 hour. A label set anew while it waits stays: it is that of the newer request, also one that is held back.
+- **Failure.** A `failed` or `dropped` task leaves the label, as does a write that was skipped. Nothing starts again by itself: remove the label and set it anew. After a removal, a new label starts a new task.
 
 #### The sub-issues of a breakdown
 

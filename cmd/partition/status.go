@@ -156,6 +156,7 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.Pauses = slices.DeleteFunc(state.Pauses, func(p protocol.ReadPause) bool { return p.Repo != "" && other(p.Repo) })
 	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	state.Releases = slices.DeleteFunc(state.Releases, func(r protocol.ReadRelease) bool { return other(r.Repo) })
+	state.RefusedBreakdowns = slices.DeleteFunc(state.RefusedBreakdowns, func(b protocol.ReadRefusedBreakdown) bool { return other(b.Repo) })
 	state.Trains = slices.DeleteFunc(state.Trains, func(t protocol.ReadTrain) bool { return other(t.Repo) })
 	if state.Idle != nil {
 		// The idle time is that of the instance.
@@ -418,23 +419,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		}
 	}
 	out.WriteByte('\n')
-	var paused []string
-	for _, p := range state.Pauses {
-		scope := clean(p.Repo)
-		if scope == "" {
-			scope = "the instance"
-		}
-		reason := clean(p.Reason)
-		if reason == "" {
-			reason = "no reason given"
-		}
-		if p.Kind == protocol.PauseNewItems {
-			reason += " (new items only)"
-		} else {
-			reason += " (everything)"
-		}
-		paused = append(paused, fmt.Sprintf("%s\tsince %s\tby %s\t%s", scope, since(p.Since), clean(p.By), reason))
-	}
+	paused := pausedRows(state.Pauses, since)
 	if len(paused) > 0 {
 		section("Paused", paused)
 	}
@@ -466,6 +451,10 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	if trains := trainRows(state.Trains); len(trains) > 0 {
 		section("Trains", trains)
 	}
+	refused := refusedRows(state.RefusedBreakdowns)
+	if len(refused) > 0 {
+		section("Breakdown label starts nothing", refused)
+	}
 	section("Handed over", handedOver)
 	section("Running", running)
 	section("Waiting", waiting)
@@ -491,6 +480,37 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	}
 	_, err := w.Write(out.Bytes())
 	return err
+}
+
+// pausedRows are a row for each pause.
+func pausedRows(pauses []protocol.ReadPause, since func(time.Time) string) []string {
+	var rows []string
+	for _, p := range pauses {
+		scope := clean(p.Repo)
+		if scope == "" {
+			scope = "the instance"
+		}
+		reason := clean(p.Reason)
+		if reason == "" {
+			reason = "no reason given"
+		}
+		if p.Kind == protocol.PauseNewItems {
+			reason += " (new items only)"
+		} else {
+			reason += " (everything)"
+		}
+		rows = append(rows, fmt.Sprintf("%s\tsince %s\tby %s\t%s", scope, since(p.Since), clean(p.By), reason))
+	}
+	return rows
+}
+
+// refusedRows are a row for each issue whose breakdown label starts nothing.
+func refusedRows(refused []protocol.ReadRefusedBreakdown) []string {
+	var rows []string
+	for _, b := range refused {
+		rows = append(rows, fmt.Sprintf("%s\t%s", clean(fmt.Sprintf("%s#%d", b.Repo, b.Number)), clean(b.Reason)))
+	}
+	return rows
 }
 
 // printCostLimit writes the cost of the day against its limit. Only a

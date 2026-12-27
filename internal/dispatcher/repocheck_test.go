@@ -354,6 +354,24 @@ func TestTheLabelsPartitionWritesFollowTheFeatures(t *testing.T) {
 	}
 }
 
+func TestTheBreakdownLabelIsNamedWhileItIsMissing(t *testing.T) {
+	t.Parallel()
+	repo := checkedRepo
+	f := newRepoFake()
+	const line = "the breakdown label partition:breakdown exists"
+	if slices.ContainsFunc(f.list(repo), func(l RepositoryLine) bool { return l.Name == line }) {
+		t.Error("named with the setting off")
+	}
+	repo.BreakdownIssues = true
+	if l := state(t, f.list(repo), line); l.State != CheckNo || l.Required || l.Do != "create the label partition:breakdown" {
+		t.Errorf("%+v", l)
+	}
+	f.labels = []string{"Partition:Breakdown"}
+	if l := state(t, f.list(repo), line); l.State != CheckYes {
+		t.Errorf("%+v", l)
+	}
+}
+
 func TestTheAdviceAboutABaseThatAMergeDeletes(t *testing.T) {
 	t.Parallel()
 	on, off := true, false

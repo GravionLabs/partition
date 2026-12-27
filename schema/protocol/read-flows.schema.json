@@ -109,6 +109,9 @@
                       },
                       "disturbance": {
                         "type": "boolean"
+                      },
+                      "main": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false

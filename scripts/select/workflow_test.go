@@ -70,12 +70,13 @@ func TestCIRunsOnTheBranchesOfTrains(t *testing.T) {
 
 func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 	t.Parallel()
-	base := workflow(t, "ci.yml")["select"].Env["BASE"]
-	for _, want := range []string{"!inputs.full", "github.base_ref == 'release/next' && github.event.pull_request.base.sha",
-		"github.ref == 'refs/heads/release/next' && github.event.before"} {
-		if !strings.Contains(base, want) {
-			t.Errorf("BASE lacks %q: %s", want, base)
-		}
+	env := workflow(t, "ci.yml")["select"].Env
+	if got, want := env["PULL_BASE"], "${{ !inputs.full && github.event_name == 'pull_request' && "+
+		"github.base_ref == 'release/next' && github.event.pull_request.base.sha || '' }}"; got != want {
+		t.Errorf("PULL_BASE is %q", got)
+	}
+	if got, want := env["PUSHED"], "${{ !inputs.full && github.event_name == 'push' && github.ref == 'refs/heads/release/next' }}"; got != want {
+		t.Errorf("PUSHED is %q", got)
 	}
 	for _, caller := range []string{"release.yml", "candidate.yml"} {
 		if job := workflow(t, caller)["gate"]; job.Uses != "./.github/workflows/ci.yml" || job.With["full"] != true {
@@ -168,12 +169,23 @@ func TestThePartsComeFromTheSelection(t *testing.T) {
 	}
 	last := len(from.Steps) - 1
 	for i, step := range from.Steps {
-		if want := map[bool]string{false: "env.BASE != ''", true: ""}[i == last]; step.If != want {
+		want := ""
+		switch {
+		case step.Uses != "" && strings.HasPrefix(step.Uses, "actions/checkout@"):
+			want = "env.PULL_BASE != '' || env.PUSHED == 'true'"
+		case step.Uses != "":
+			want = "steps.base.outputs.sha != ''"
+		case i != last && step.ID != "base":
+			t.Errorf("step %d of select is not known", i)
+		}
+		if step.If != want {
 			t.Errorf("step %d of select runs if %q, want %q", i, step.If, want)
 		}
 	}
 	if step := from.Steps[last]; step.ID != "select" || step.Shell != "bash" {
 		t.Errorf("without shell bash a failed git archive is not seen: id %q, shell %q", step.ID, step.Shell)
+	} else if step.Env["BASE"] != "${{ steps.base.outputs.sha }}" {
+		t.Errorf("the selection compares with %q", step.Env["BASE"])
 	} else if step.Env["EVENT"] != "${{ github.event_name }}" {
 		t.Errorf("a pull request is not told from a push: %q", step.Env["EVENT"])
 	}

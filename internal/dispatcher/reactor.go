@@ -177,6 +177,9 @@ type ReactorOptions struct {
 	// Plans takes the plan label off an issue whose planning task is done; nil
 	// leaves it.
 	Plans PlanTracker
+	// Breakdowns reads the Features with the breakdown label and takes the
+	// label off; without it no label starts a breakdown.
+	Breakdowns BreakdownTracker
 	// Marks writes the ready mark of a recorded release (ReleaseIssue); nil
 	// writes none.
 	Marks MarkTracker
@@ -313,6 +316,10 @@ type Reactor struct {
 	// planRetries holds the removals of a plan label that failed, by the key
 	// of their request.
 	planRetries map[string]retry
+	// labels is ReactorOptions.Breakdowns; labelRetries holds the reads and
+	// removals that failed, by the key of their request.
+	labels       BreakdownTracker
+	labelRetries map[string]retry
 
 	refine RefineSource
 	// scheduleRetries holds the wait of each repository whose run that was due
@@ -359,6 +366,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
 		milestoneNext: map[string]time.Time{}, onDefault: map[string]bool{},
 		plans: opts.Plans, planRetries: map[string]retry{},
+		labels: opts.Breakdowns, labelRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, patternRepos: opts.PatternRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, breakdownRetries: map[string]retry{}, breakdownRepos: opts.BreakdownRepos, measureRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 		proposalSeen:    map[string]map[int]SeenProposal{},
@@ -488,7 +496,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.redRevertsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.runReplay(ctx), r.cleanReplays(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.redRevertsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.runReplay(ctx), r.cleanReplays(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -573,7 +581,7 @@ func (r *Reactor) processAll(ctx context.Context) error {
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", ref, err))
 		}
 	}
-	return errors.Join(failed, r.finishPlans(ctx), r.advanceRefines(ctx), r.advanceAnswers(ctx), r.releaseRefines(ctx), r.showRefines(ctx))
+	return errors.Join(failed, r.finishPlans(ctx), r.finishBreakdowns(ctx), r.advanceRefines(ctx), r.advanceAnswers(ctx), r.releaseRefines(ctx), r.showRefines(ctx))
 }
 
 // ProcessItem decides every event of the item after its processed position,

@@ -57,7 +57,7 @@ A new vulnerability fails the gate without any change of the repository. Raise t
 | :--- | :--- |
 | a person who wants to know before the push | `scripts/verify.sh --changed --local` |
 | a session of a coding agent: `implement`, `fix`, or one a person leads | the tests of what it changes and the quick checks of the changed files; a fix for a failed check also that test or step. Not the gate, unless the change is about the gate or these tests, or the person asks for it; then once, and never two at the same time ([flow.md](flow.md#the-default-flow)) |
-| the checks of a pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below |
+| the checks of a pull request and of a push to `release/next` (CI) | the gate: what the change reaches, or everything, see below; a push may [wait and be dropped](#the-pushes-to-releasenext) for a newer one |
 
 The checks of the pull request are the one run of the gate for a change that a session delivers, beside its review, and nothing is merged before they are green.
 
@@ -95,7 +95,15 @@ The gate of a session is `--changed --local`, as [`.agents/config.json`](../.age
 
 A changed Go file still tests its package and every package that depends on it, and in doubt everything runs. The output names what is left to the checks and why. A test of `scripts/select` fails when a test uses the app or a browser and `apps` does not name it. CI does not use `--local`; what only its selection finds shows as a red check on the pull request, or, for the [containers](#the-containers-of-a-pull-request), on the base after the merge. To go back, name `scripts/verify.sh --changed` as the gate.
 
-In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a push to the branch of a merge train (`partition/train/**`), for a pull request into `main`, for a [release](releases.md#releases) and for a [candidate](releases.md#a-release-candidate).
+In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. For a pull request that is the commit it is based on, for a push the [last green commit](#the-pushes-to-releasenext). Everything runs for a push to the branch of a merge train (`partition/train/**`), for a pull request into `main`, for a [release](releases.md#releases) and for a [candidate](releases.md#a-release-candidate).
+
+### The pushes to release/next
+
+The pushes to `release/next` share one concurrency group of `ci.yml`, so at most one run of the gate goes on and one waits, that of the newest commit. The running one is not canceled, so a base with many merges still gets results. GitHub drops the run that waited when a newer push takes its place; the commits between get no run of their own. A push to `main` or `partition/train/**`, a pull request, a [release](releases.md#releases) and a [candidate](releases.md#a-release-candidate) are in other groups.
+
+Nothing goes untested, as a push is compared with the newest ancestor of its commit whose run of `ci.yml` for a push to `release/next` ended green, not with the commit before it. [`scripts/last-green.sh`](../scripts/last-green.sh) finds it in the runs GitHub lists, for which the job `select` may read Actions. Without one, or when the runs cannot be read, everything runs. A red base may so come from several merges at once.
+
+A run that waits, was dropped or was canceled says nothing about the base: `verify` does not run in it, so it is not red, and partition reads the workflow runs beside the check runs, so it is [not green either](github-app.md#the-base). partition judges the head of the base, whose run waits more often, so a judgment may take longer than with a run for each merge.
 
 ### The parts
 
@@ -111,7 +119,7 @@ CI runs the gate in parts, one job each, beside each other on runners of their o
 
 The job `select` runs before them. It makes the selection once, with the selection and rules of the base commit; `verify.sh` of the change says which parts have something of it to run. These parts start, and each runs what the selection names for it. `rest` always starts, as format, vet and the linter always run: a pull request that changes only an ADR starts `rest` and no other part. In doubt every part starts and runs everything: when the base has no selection, when it fails or answers something unknown, and whenever [everything runs](#who-runs-it) without a selection.
 
-A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums them up: it always runs and is green only when the job `select` and every part it started ended green, so a `select` that fails or is canceled makes it red. A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
+A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums them up: it is green only when the job `select` and every part it started ended green, so a `select` that fails or is canceled makes it red. It also runs in a canceled run, as a required check that is skipped counts as passed; only in a canceled run of a [push to `release/next`](#the-pushes-to-releasenext) it does not. A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
 
 One part runs on a machine with `--part`, before the other arguments:
 

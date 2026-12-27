@@ -542,6 +542,19 @@ describe('the counts of the diagram of an item', () => {
     expect(content('review').querySelector('.hx-flow-state')!.textContent!.trim()).toBe('current');
   });
 
+  it('tells the kind of each step by color, icon and word, beside its state', async () => {
+    await counts();
+
+    expect(node('review')!.getAttribute('data-tone')).toBe('blue');
+    expect(node('review')!.getAttribute('data-state')).toBe('current');
+    expect(content('review').querySelector('.hx-flow-icon .pi-eye')).not.toBeNull();
+    expect(content('review').querySelector('.hx-flow-kind')!.textContent!.trim()).toBe('session');
+    expect(content('review').querySelector('.hx-flow-optional')).not.toBeNull();
+    expect(node('merge')!.getAttribute('data-tone')).toBe('violet');
+    expect(content('merge').querySelector('.hx-flow-optional')).toBeNull();
+    expect(node('new')!.getAttribute('data-shape')).toBe('start');
+  });
+
   it.each([
     ['hover', 'mouseenter', 'mouseleave'],
     ['keyboard focus', 'focus', 'blur'],
@@ -599,12 +612,12 @@ describe('the counts of the diagram of an item', () => {
       li.firstChild!.textContent!.trim(),
     );
 
-    expect(texts).toContain('review, current, 2 passes, 2 sessions');
-    expect(texts).toContain('new, done, 1 pass, 0 sessions');
-    expect(texts).toContain('merge, open');
+    expect(texts).toContain('review, session, optional, current, 2 passes, 2 sessions');
+    expect(texts).toContain('new, start, done, 1 pass, 0 sessions');
+    expect(texts).toContain('merge, merge, open');
     const ways = [...list.querySelectorAll('ul li')].map((li) => li.textContent!.trim());
     expect(ways).toContain('to fix, 1×, done');
-    expect(ways).toContain('to review, 1×, done');
+    expect(ways).toContain('to review, 1×, current');
     expect(ways).toContain('to merge, open');
   });
 });

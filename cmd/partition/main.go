@@ -233,6 +233,7 @@ Commands:
                                  --breakdown-issues,
                                  --open-items-limit,
                                  --plan-issues, --plan-label,
+                                 --breakdown-issues, --breakdown-label,
                                  --refine-issues, --refine-label,
                                  --refine-limit, --refine-at,
                                  --refine-on-label,

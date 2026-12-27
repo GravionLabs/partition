@@ -27,6 +27,7 @@ export const groups = [
       'plan_issues',
       'plan_label',
       'breakdown_issues',
+      'breakdown_label',
       'refine_issues',
       'refine_label',
       'refine_limit',
