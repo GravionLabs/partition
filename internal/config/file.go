@@ -290,6 +290,10 @@ func (f *File) check(flows *flow.Registry) error {
 		}
 		f.GitHub.AppConfig = expandHome(f.GitHub.AppConfig, f.path)
 		f.GitHub.AppKeyFile = expandHome(f.GitHub.AppKeyFile, f.path)
+		if (f.GitHub.SessionAppID == "") != (f.GitHub.SessionAppKeyFile == "") {
+			return errors.New("github.session_app_id and github.session_app_key_file: set both or neither")
+		}
+		f.GitHub.SessionAppKeyFile = expandHome(f.GitHub.SessionAppKeyFile, f.path)
 		f.GitHub.WebhookSecretFile = expandHome(f.GitHub.WebhookSecretFile, f.path)
 	}
 	return nil

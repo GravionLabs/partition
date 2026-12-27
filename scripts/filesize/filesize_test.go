@@ -36,13 +36,13 @@ var goFiles = kind{
 	longer: map[string]int{
 		"internal/dispatcher/proposal.go": 1079,
 		"internal/dispatcher/read.go":     877,
-		"internal/dispatcher/server.go":   1070,
+		"internal/dispatcher/server.go":   1034,
 		"internal/fake/fake.go":           1308,
 		"internal/flow/default.go":        1782,
 		"internal/github/tracker.go":      828,
 		"internal/protocol/read.go":       1613,
 		"internal/report/report.go":       890,
-		"internal/store/jobs.go":          915,
+		"internal/store/jobs.go":          884,
 		"internal/store/read.go":          1149,
 	},
 }

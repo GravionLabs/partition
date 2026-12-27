@@ -26,6 +26,8 @@ var messages = map[string]func() Message{
 	"events.response":    func() Message { return &EventsResponse{} },
 	"result.request":     func() Message { return &ResultRequest{} },
 	"result.response":    func() Message { return &ResultResponse{} },
+	"token.request":      func() Message { return &TokenRequest{} },
+	"token.response":     func() Message { return &TokenResponse{} },
 }
 
 type example struct {
