@@ -176,6 +176,7 @@ func (ProjectReview) job(item Item, st projectReviewState, policy Policy, role, 
 		if o.Harness != "" {
 			job.Harness = o.Harness
 		}
+		job.Model = o.Model
 	}
 	return job, true
 }
