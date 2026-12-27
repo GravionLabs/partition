@@ -6,6 +6,7 @@
     {"paths": [".github/workflows/"], "why": "what CI runs and when"},
     {"paths": ["scripts/verify.sh", ".agents/config.json"], "why": "the gate and its name"},
     {"paths": ["scripts/select/", "scripts/changed-paths.json"], "why": "the selection and its rules"},
+    {"paths": ["scripts/last-green.sh"], "why": "what the selection of a push is compared with"},
     {"paths": ["deploy/compose.test.yaml"], "why": "the database of the gate, also of try-candidate.sh"}
   ],
   "rules": [
