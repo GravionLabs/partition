@@ -287,15 +287,16 @@ Beside what the table names, a session also gets yours, else a harmless value, f
 | `alias.<name>` | an alias that fails |
 | `diff.external`, `diff.<name>.command` | a plain `git diff` |
 | `diff.<name>.textconv`, `core.pager`, `interactive.diffFilter`, `lfs.extension.<name>.clean`, `.smudge` | the text as it is |
-| `pager.<command>`, `core.editor`, `sequence.editor`, `difftool`, `mergetool`, `browser` and `man` commands and paths, `tar.<format>.command`, `instaweb.httpd`, `imap.tunnel`, `sendemail.*cmd`, `lfs.customtransfer.<name>.path` | a program that fails |
+| `pager.<command>`, `core.editor`, `sequence.editor`, `difftool`, `mergetool`, `browser` and `man` commands and paths, `tar.<format>.command`, `instaweb.httpd`, `imap.tunnel`, `sendemail.*cmd`, `sendemail.smtpServer` with an absolute path (also of an identity), `lfs.customtransfer.<name>.path` | a program that fails |
 | `gpg.program`, `gpg.<format>.program`, `gpg.ssh.defaultKeyCommand` | `gpg`, `gpgsm`, `ssh-keygen`, a program that fails |
 | `trailer.<name>.command`, `.cmd` | an empty trailer |
 | `submodule.<name>.update` with a command | `checkout` |
 
 - Git takes the first `uploadpack` and `receivepack` of a remote. So the session's `GIT_CONFIG_SYSTEM` is a file of the worker that names yours, else the programs of git, for `origin` and every remote the clone names one for, and then includes your system config. Git says `more than one uploadpack given, using the first` where the clone names one.
+- A push into a repository on this machine, such as `git push .`, drops the settings of the environment for the side that receives it. So that file also holds your `core.hooksPath`, else none, and no hook in the hooks directory of the receiving repository runs.
 - A file the config of the clone includes counts also while its condition does not hold, such as `onbranch:`.
 - `gc.recentObjectsHook` cannot be taken back: with it in the clone no session starts, and the job fails until you remove it.
-- Not held back: a program the config names that another session writes there while this one runs (the hooks directory and `core.hooksPath` hold also then), and the hooks of another repository on this machine that a session pushes to, such as when the URL of a remote was set to a local path.
+- Not held back: a program the config names that another session writes there while this one runs (the hooks directory and `core.hooksPath` hold also then). Also not held back: a `core.hooksPath` or a hook of the config that the config of the receiving repository sets, in a push into a repository on this machine. That config goes over the file of the worker, so such a hook runs when the session runs `git push .`, or pushes to a remote whose URL is the clone or another local path, the clone included when an earlier session set it there.
 - When the clone has hooks that are switched off, the worker logs their names once per job, never their content (`hooks of the clone are switched off for the session`).
 
 **`git lfs` in the clone.** The hooks `git lfs` installs into a clone do not run, so a push of a session would send no LFS objects, and filters set with `git lfs install --local` are not applied. Set both up for yourself: the filters with `git lfs install`, and a hook directory of yours that holds a `pre-push` with `exec git lfs pre-push "$@"`, executable, named by its absolute path in `git config --global core.hooksPath`. That directory then stands for the hooks of all your repositories.

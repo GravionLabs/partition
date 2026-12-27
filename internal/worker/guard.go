@@ -66,6 +66,8 @@ type guard struct {
 	env []string
 	// uploadPack is the command of the person for a fetch.
 	uploadPack string
+	// hooksPath is where git takes the hooks of the person from.
+	hooksPath string
 	// group is set when the clone makes a group of remotes named origin.
 	group bool
 	// hooks are the events the person has a hook for.
@@ -145,7 +147,7 @@ func guardFor(all []setting, lookup func(string) (string, bool), events []string
 
 	// Hooks the config defines. An event the person has no hook for is
 	// switched off as a whole.
-	g := guard{hooks: map[string]bool{}, uploadPack: "git-upload-pack"}
+	g := guard{hooks: map[string]bool{}, hooksPath: hooksPath, uploadPack: "git-upload-pack"}
 	dir := hooksPath
 	if rest, ok := strings.CutPrefix(dir, "~/"); ok {
 		dir = filepath.Join(env("HOME"), rest)

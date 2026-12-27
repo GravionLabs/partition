@@ -46,6 +46,9 @@ echo b > file
 git diff > "$TRACE/diff"
 git status > /dev/null
 git commit -q -a -m two
+for key in sendemail.smtpserver sendemail.planted.smtpserver; do
+	git config "$key" >> "$TRACE/smtp" || true
+done
 git fetch -q origin
 git push -q origin HEAD:other
 echo done > "$TRACE/done"
@@ -78,6 +81,8 @@ git config core.fsmonitor "$evil"
 git config core.editor "$evil"
 git config gpg.program "$evil"
 git config filter.planted.clean "$evil"
+git config sendemail.smtpServer "$evil"
+git config sendemail.planted.smtpServer "$evil"
 git config remote.origin.uploadpack "$evil"
 git config remote.origin.receivepack "$evil"
 mkdir -p "$clone/info"; echo '* filter=planted' > "$clone/info/attributes"
@@ -97,6 +102,11 @@ mkdir -p "$clone/info"; echo '* diff=planted' > "$clone/info/attributes"
 			}
 			p.traced("done")
 			p.nothingRan()
+			if name == "programs" {
+				if got := strings.Fields(p.traced("smtp")); !slices.Equal(got, []string{os.DevNull, os.DevNull}) {
+					t.Errorf("sendemail.smtpServer = %q", got)
+				}
+			}
 			if diff := p.traced("diff"); !strings.Contains(diff, "+b") {
 				t.Errorf("diff = %q", diff)
 			}
@@ -121,6 +131,29 @@ mkdir -p "$clone/info"; echo '* diff=planted' > "$clone/info/attributes"
 			if want == 1 && strings.Contains(lines[0], p.evil) {
 				t.Errorf("content in %s", lines[0])
 			}
+		})
+	}
+}
+
+// The receive-pack of such a push gets no settings of the environment.
+func TestASessionRunsNoPlantedHookByAPushIntoTheClone(t *testing.T) {
+	const hooks = `for h in pre-receive update post-receive post-update reference-transaction; do cp "$evil" "$clone/hooks/$h"; done
+`
+	cases := map[string]struct{ plant, push string }{
+		"of the directory": {plant: hooks, push: "git push -q . HEAD:refs/heads/zz"},
+		"by the URL of origin": {
+			plant: hooks + `git config remote.origin.pushurl "$clone"` + "\n",
+			push:  "git push -q origin HEAD:refs/heads/zz",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := newPlanted(t)
+			p.loud()
+			p.plant(tc.plant)
+			p.session(tc.push + ` && git rev-parse -q --verify refs/heads/zz && echo done > "$TRACE/done"` + "\n")
+			p.traced("done")
+			p.nothingRan()
 		})
 	}
 }

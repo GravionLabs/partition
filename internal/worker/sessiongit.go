@@ -77,6 +77,10 @@ func fallback(s setting) (string, bool) {
 	case "imap":
 		return "false", name == "tunnel"
 	case "sendemail":
+		// An absolute path as smtpServer is a program, another value a host.
+		if name == "smtpserver" {
+			return os.DevNull, filepath.IsAbs(s.value)
+		}
 		return "false", strings.HasSuffix(name, "cmd")
 	case "lfs":
 		// git lfs runs these from a hook or filter of the person.
@@ -162,6 +166,11 @@ func (r *repositories) sessionGit(ctx context.Context, w *worktree, temp string,
 		if err := set("include.path", path); err != nil {
 			return nil, nil, err
 		}
+	}
+	// A push into a repository on this machine drops the settings of the
+	// environment for its receive-pack, and keeps this file.
+	if err := set("core.hooksPath", g.hooksPath); err != nil {
+		return nil, nil, err
 	}
 	for _, remote := range remotes {
 		for name, program := range map[string]string{"uploadpack": "git-upload-pack", "receivepack": "git-receive-pack"} {
