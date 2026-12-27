@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input } from '@angular/core';
 import { HxChart } from '@gravionlabs/helix-ui/chart';
 import { figureLocale } from '../room/format';
 
@@ -14,14 +14,22 @@ import { figureLocale } from '../room/format';
     :host {
       display: block;
       min-width: 0;
-      margin-top: var(--h-space-3);
+      margin-top: var(--h-space-2);
     }
   `,
-  template: `<hx-chart type="line" [data]="data()" [options]="options()" height="3rem" [ariaLabel]="text()" />`,
+  template: `<hx-chart type="line" [data]="data()" [options]="options()" height="2rem" [ariaLabel]="text()" />`,
 })
 export class Spark {
   readonly values = input.required<(number | null)[]>();
   readonly text = input.required<string>();
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /**
+   * The color of muted text: the line draws no eye, as it means nothing by itself. chart.js calls
+   * this on every update, and hx-chart updates the chart when the theme changes.
+   */
+  private readonly color = () =>
+    getComputedStyle(this.host).getPropertyValue('--h-text-muted-color').trim();
 
   protected readonly data = computed(() => {
     const values = this.values();
@@ -31,6 +39,8 @@ export class Spark {
         {
           data: values,
           borderWidth: 2,
+          borderColor: this.color,
+          backgroundColor: this.color,
           // A day between two without a value has no line, so it gets a point.
           pointRadius: values.map((v, at) =>
             v !== null && (values[at - 1] ?? null) === null && (values[at + 1] ?? null) === null

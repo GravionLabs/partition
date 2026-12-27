@@ -227,7 +227,7 @@ func file(t *testing.T, name string) string {
 
 func TestCILintsTheWorkflowsAndScansForSecrets(t *testing.T) {
 	t.Parallel()
-	agents := file(t, "AGENTS.md")
+	agents := file(t, "docs/agents-md-refs/workflows.md")
 	pinned := regexp.MustCompile(`@[0-9a-f]{40}$`)
 	for name, c := range map[string]struct {
 		depth    any
@@ -268,7 +268,7 @@ func TestCILintsTheWorkflowsAndScansForSecrets(t *testing.T) {
 				t.Errorf("the job %s does not run %q", name, want)
 			}
 			if !strings.Contains(agents, "\n"+want+"\n") {
-				t.Errorf("AGENTS.md does not say to run %q", want)
+				t.Errorf("docs/agents-md-refs/workflows.md does not say to run %q", want)
 			}
 		}
 		if name == "secrets" && !slices.Contains(runs, "rm -f .gitleaksignore") {

@@ -23,6 +23,8 @@ import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadReleaseFigures } from '../data/read';
 import { dayRange } from '../items/period';
+import { FOLDS_STORAGE } from '../room/folds';
+import { detailsKey } from './details';
 import { courseText, judge, little, ranges, shares } from './figures';
 
 interface Config {
@@ -35,6 +37,10 @@ let dispatcher: Dispatcher;
 let element: HTMLElement;
 let fixtureOf: ComponentFixture<App>;
 let charts: Config[];
+/** What the browser keeps; jsdom has no localStorage here. */
+let stored: Map<string, string>;
+/** Whether every access to it fails. */
+let blocked = false;
 
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
@@ -48,6 +54,19 @@ async function render(path = '/dashboard'): Promise<void> {
     providers: [
       appConfig.providers,
       { provide: Session, useValue: new FakeSession() },
+      {
+        provide: FOLDS_STORAGE,
+        useValue: {
+          getItem: (key: string) => {
+            if (blocked) throw new Error('blocked');
+            return stored.get(key) ?? null;
+          },
+          setItem: (key: string, value: string) => {
+            if (blocked) throw new Error('blocked');
+            stored.set(key, value);
+          },
+        },
+      },
       { provide: FETCH, useValue: dispatcher.fetch },
       {
         provide: BROWSER,
@@ -162,6 +181,9 @@ describe('the dashboard', () => {
         removeEventListener: () => undefined,
       }) as unknown as MediaQueryList;
     charts = [];
+    // Most tests read the details of the cards; the switch Details has tests of its own.
+    stored = new Map([[detailsKey, 'true']]);
+    blocked = false;
     dispatcher = new Dispatcher();
     dispatcher.snapshot = state(10, { items: [item(1)] });
     dispatcher.trends = busy();
@@ -584,7 +606,7 @@ describe('the dashboard', () => {
       expect(first['pointStyle']).not.toBe(second['pointStyle']);
       expect(first['borderDash']).not.toEqual(second['borderDash']);
     }
-    for (const dataset of charts.flatMap((c) => c.data.datasets)) {
+    for (const dataset of charts.flatMap((c) => c.data.datasets).filter((d) => d['label'])) {
       expect(dataset).not.toHaveProperty('borderColor');
       expect(dataset).not.toHaveProperty('backgroundColor');
     }
@@ -595,6 +617,16 @@ describe('the dashboard', () => {
       // The small charts of the cards have no axis.
       for (const chart of charts.filter((c) => c.data.datasets[0]['label'])) {
         expect(chart.options.scales.y.title.color()).toBe(color);
+      }
+      // The small charts of the cards have the color of muted text, not the accent of the theme.
+      const small = charts.filter((c) => !c.data.datasets[0]['label']);
+      expect(small.length).toBeGreaterThan(0);
+      for (const { data } of small) {
+        for (const key of ['borderColor', 'backgroundColor']) {
+          const read = data.datasets[0][key] as () => string;
+          // The color of the host is inherited from the root.
+          expect(read()).toBe(color);
+        }
       }
     }
     style.removeProperty('--h-text-muted-color');
@@ -1053,15 +1085,6 @@ describe('the dashboard', () => {
     });
   };
 
-  it('does not compare the wait with a period that lacks the fields', async () => {
-    measured();
-    delete dispatcher.earlierReport!.median_waited_for_first_session_seconds;
-    delete dispatcher.earlierReport!.wait_reasons;
-    await render();
-    expect(page().textContent).toContain('No comparison: no data for the 7 days before.');
-    expect(page().textContent).not.toContain('NaN');
-  });
-
   it('shows no section of targets without one', async () => {
     measured();
     await render();
@@ -1141,19 +1164,49 @@ describe('the dashboard', () => {
     );
   });
 
+  const waitCard = () =>
+    [...page().querySelectorAll('hx-stat-card')].filter(
+      (c) => clean(c.querySelector('.hx-stat-card-label')!) === 'Wait time',
+    );
+
+  it('has the wait once, with its most frequent reasons under Details', async () => {
+    measured();
+    dispatcher.figures = totals({
+      ...dispatcher.figures,
+      median_waited_for_start_seconds: 600,
+      median_start_to_merged_seconds: 2400,
+    });
+    await render();
+    expect(waitCard()).toHaveLength(1);
+    expect([...waitCard()[0].querySelectorAll('li')].map(clean)).toEqual([
+      'No suitable worker has a free slot. (50%)',
+      'No reason was recorded. (25%)',
+      'A suitable worker is held back by the limit of its slots. (15%)',
+    ]);
+    expect(page().textContent).not.toContain('Median wait for the first session');
+  });
+
+  it('shows the wait without reasons until the report is there', async () => {
+    measured();
+    dispatcher.figures = totals({
+      ...dispatcher.figures,
+      median_waited_for_start_seconds: 600,
+      median_start_to_merged_seconds: 2400,
+    });
+    // The answers of both periods never come.
+    const never = () => new Promise<Response>(() => {}) as unknown as Response;
+    dispatcher.reportAnswers.push(never(), never());
+    await render();
+    expect(clean(waitCard()[0].querySelector('.hx-stat-card-value')!)).toBe('10 min');
+    expect(waitCard()[0].querySelector('li')).toBeNull();
+  });
+
   it('shows the disturbances with the most frequent reasons of a handover', async () => {
     measured();
     await render();
     const found = section('Disturbances');
     const before = 'in the 7 days before.';
-    const first = found['Median wait for the first session'];
-    expect(first.reasons).toEqual([
-      'No suitable worker has a free slot. (50%)',
-      'No reason was recorded. (25%)',
-      'A suitable worker is held back by the limit of its slots. (15%)',
-    ]);
     expect(Object.entries(found).map(([label, f]) => [label, f.value, f.change])).toEqual([
-      ['Median wait for the first session', '1 h', `Better: down from 2 h ${before}`],
       ['Handover rate', '30%', `Better: down from 50% ${before}`],
       ['Conflicts', '2', 'Neither better nor worse: the same as in the 7 days before.'],
       ['Repair sessions', '1', `Worse: up from 0 ${before}`],
@@ -1491,7 +1544,7 @@ describe('the dashboard', () => {
     const all = tones('app-figure-section');
     // First-pass rate, rounds, findings, faults, reverted merges, cost per item.
     expect(all.slice(0, 6)).toEqual(['better', 'worse', 'better', 'worse', 'worse', 'better']);
-    expect(all).toHaveLength(14);
+    expect(all).toHaveLength(13);
   });
 
   it.each([
@@ -1772,6 +1825,119 @@ describe('the dashboard', () => {
     await render();
     expect(page().querySelector('app-release-section')).toBeNull();
     expect(page().querySelectorAll('app-figure-section')).toHaveLength(2);
+  });
+
+  describe('the switch Details', () => {
+    const box = () => page().querySelector<HTMLInputElement>('input[name="details"]')!;
+    const hidden = '.counts, .kinds, .unkinded, .percentile, .reasons, hx-stat-card li';
+    const full = () => {
+      measured();
+      stored.delete(detailsKey);
+      dispatcher.figures = totals({
+        ...dispatcher.figures,
+        p85_lead_seconds: 7200,
+        median_lead_seconds: 3600,
+        median_waited_for_start_seconds: 600,
+        median_start_to_merged_seconds: 2400,
+      });
+    };
+    const flip = async () => {
+      box().click();
+      await settle(1);
+    };
+
+    it('is a native switch in the header, off at first, and hides the details', async () => {
+      full();
+      await render();
+      // A checkbox: it takes the focus and Space turns it.
+      expect(box().closest('hx-page-header')).not.toBeNull();
+      expect(box().type).toBe('checkbox');
+      expect(box().getAttribute('role')).toBe('switch');
+      expect(box().tabIndex).toBe(0);
+      expect(clean(box().closest('label')!)).toBe('Details');
+      expect(box().checked).toBe(false);
+      expect(page().querySelector(hidden)).toBeNull();
+      expect(page().textContent).not.toContain('By kind:');
+      // Name, help, value, change and the way to the items stay.
+      const card = [...page().querySelectorAll('hx-stat-card')].find(
+        (c) => clean(c.querySelector('.hx-stat-card-label')!) === 'Merged',
+      )!;
+      expect(card.querySelector('.hx-stat-card-label button')).not.toBeNull();
+      expect(card.querySelector('.hx-stat-card-value')).not.toBeNull();
+      expect(card.querySelector('.change')).not.toBeNull();
+      expect(card.querySelector('a')).not.toBeNull();
+      expect(page().querySelector('app-spark')).not.toBeNull();
+    });
+
+    it('shows them on all cards, and is kept in the browser', async () => {
+      full();
+      await render();
+      await flip();
+      expect(box().checked).toBe(true);
+      expect(stored.get(detailsKey)).toBe('true');
+      for (const selector of ['.counts', '.kinds', '.percentile', '.reasons']) {
+        expect(page().querySelector(selector), selector).not.toBeNull();
+      }
+      expect(page().textContent).toContain('approved: 3 of 4.');
+      expect(page().textContent).toContain('known for 3 of 4 sessions');
+      await flip();
+      expect(stored.get(detailsKey)).toBe('false');
+      expect(page().querySelector(hidden)).toBeNull();
+    });
+
+    it('starts on in a browser that kept it on', async () => {
+        await render();
+      expect(box().checked).toBe(true);
+      expect(page().querySelector('.counts')).not.toBeNull();
+    });
+
+    it('works with a full or blocked storage', async () => {
+      blocked = true;
+      await render();
+      expect(box().checked).toBe(false);
+      await flip();
+      expect(page().querySelector('.counts')).not.toBeNull();
+      blocked = false;
+    });
+
+    it('says of a cost that it is a lower bound also with it off', async () => {
+      full();
+      dispatcher.figures = totals({
+        ...dispatcher.figures,
+        cost: { ...dispatcher.figures.cost, usd: 2, sessions: 4, sessions_with_cost: 3 },
+      });
+      await render();
+      const bounds = [...page().querySelectorAll('hx-stat-card')]
+        .filter((c) => c.querySelector('.bound')?.textContent?.trim() === 'Lower bound.')
+        .map((c) => clean(c.querySelector('.hx-stat-card-label')!));
+      expect(bounds).toEqual(['Known cost', 'Cost per item']);
+    });
+
+    it('says which share of the findings has no kind, only when there is one', async () => {
+      measured();
+      dispatcher.report.rates.new_findings_per_merged_item = [
+        { kind: 'design', findings_per_merged_item: 0.75 },
+        { kind: 'unknown', findings_per_merged_item: 0.25 },
+      ];
+      await render();
+      expect(section('Quality')['Findings per item'].text).toContain(
+        '25% of the findings have no kind.',
+      );
+      await flip();
+      expect(page().textContent).not.toContain('have no kind');
+    });
+
+    it('never reads a small share of findings without a kind as none', async () => {
+      measured();
+      dispatcher.report.rates.new_findings_per_merged_item = [
+        { kind: 'design', findings_per_merged_item: 10 },
+        { kind: 'unknown', findings_per_merged_item: 0.01 },
+      ];
+      await render();
+      expect(section('Quality')['Findings per item'].text).toContain(
+        'Less than 1% of the findings have no kind.',
+      );
+    });
   });
 });
 

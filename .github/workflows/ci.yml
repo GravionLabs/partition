@@ -152,7 +152,7 @@ jobs:
           [[ "$SELECT" == success && "$GATE" == success ]]
 
   # The two jobs below publish nothing and need no token. Each tool is a release binary at a fixed version,
-  # checked against its hash: raise version and hash together. AGENTS.md says how to run them locally.
+  # checked against its hash: raise version and hash together. docs/agents-md-refs/workflows.md says how to run them locally.
   # A checked commit (inputs.ref) may be older than the configuration of a tool, as the base of a candidate
   # run can be: the tool is then skipped with a notice. Without inputs.ref a missing file fails.
   lint-workflows:

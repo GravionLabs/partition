@@ -171,6 +171,7 @@ func (s Sync) opened(item Item, ev Event, st taskState, policy Policy) Decision 
 		if o.Harness != "" {
 			job.Harness = o.Harness
 		}
+		job.Model = o.Model
 	}
 	st.Job = &job
 	return v1.to(item, ev, st, StepReview, job)

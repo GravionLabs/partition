@@ -136,7 +136,11 @@ A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `s
 
 ## Figures
 
-A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**. The card says what it counts and what it is divided by.
+A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**.
+
+Figures first, explanations on demand: a card of the dashboard shows name, help button, value, change, small chart and the link to its items. What it counts and divides by, reasons, kinds and parts of a figure stand behind the one switch **Details** in the header of the page, off at first and kept in the browser; one switch for all cards, as who wants the reasons wants to compare them. What a reader must not miss stays on the card: a cost that is a lower bound says **Lower bound**.
+
+A small chart of a card has the color of muted text (`--h-text-muted-color`); the accent color is left to links and controls.
 
 Each figure of **Today** and of the cards of the dashboard has a help button beside its name, an `app-figure-help`: a tooltip with one sentence, and a popover with the sentence and **Read more**, the section of [figures.md](figures.md). A new figure gets its entry in the list of `web/src/app/room/figure-help.ts` and its section there. `hx-stat-card` takes its label as text and has no slot beside it, so the button is moved there (`inCard`).
 
