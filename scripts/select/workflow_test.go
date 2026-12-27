@@ -42,6 +42,29 @@ func workflow(t *testing.T, name string) map[string]job {
 	return w.Jobs
 }
 
+// A merge train is merged when its branch is green, so a push to it has to run the gate, and all of it: the
+// condition of BASE names release/next only (TestCIRunsTheSelectionOfTheBase).
+func TestCIRunsOnTheBranchesOfTrains(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join(root, ".github/workflows/ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w struct {
+		On struct {
+			Push struct{ Branches []string }
+		}
+	}
+	if err := yaml.Unmarshal(data, &w); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"release/next", "partition/train/**"} {
+		if !slices.Contains(w.On.Push.Branches, want) {
+			t.Errorf("a push to %s does not run the gate: %v", want, w.On.Push.Branches)
+		}
+	}
+}
+
 func TestCIRunsTheSelectionOfTheBase(t *testing.T) {
 	t.Parallel()
 	parts := workflow(t, "ci.yml")["gate"]

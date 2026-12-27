@@ -165,8 +165,10 @@ describe('the dashboard', () => {
     dispatcher = new Dispatcher();
     dispatcher.snapshot = state(10, { items: [item(1)] });
     dispatcher.trends = busy();
+    // With those merged by hand both periods have enough items to be judged.
     dispatcher.figures = totals({
       merged: 6,
+      merged_by_hand: 10,
       handovers: 3,
       median_lead_seconds: 3600,
       median_waited_for_start_seconds: 600,
@@ -175,6 +177,7 @@ describe('the dashboard', () => {
     });
     dispatcher.earlier = totals({
       merged: 4,
+      merged_by_hand: 10,
       handovers: 3,
       cost: { usd: 5, sessions: 2, sessions_with_cost: 2 },
     });
@@ -248,6 +251,7 @@ describe('the dashboard', () => {
   it('knows for each figure which way is good', async () => {
     dispatcher.figures = totals({
       merged: 2,
+      merged_by_hand: 10,
       handovers: 5,
       median_lead_seconds: 7200,
       median_waited_for_start_seconds: 1200,
@@ -256,6 +260,7 @@ describe('the dashboard', () => {
     });
     dispatcher.earlier = totals({
       merged: 4,
+      merged_by_hand: 10,
       handovers: 3,
       median_lead_seconds: 3600,
       median_waited_for_start_seconds: 600,
@@ -926,6 +931,7 @@ describe('the dashboard', () => {
 
   const measured = () => {
     dispatcher.report = worked({
+      merged_by_hand: 10,
       handovers: 3,
       conflicts: 2,
       reverted: 1,
@@ -965,6 +971,7 @@ describe('the dashboard', () => {
       },
     });
     dispatcher.earlierReport = worked({
+      merged_by_hand: 10,
       median_waited_for_first_session_seconds: 7200,
       conflicts: 2,
       reverted: 0,
@@ -1323,15 +1330,71 @@ describe('the dashboard', () => {
     expect(cards()[5]).toContain('Worse: up $4.00');
   });
 
+  /** The arrows of the changes under `selector`. */
+  const arrowsOf = (selector: string) => [...page().querySelectorAll(`${selector} .change i`)];
+
   it.each([
     [9, 20],
     [20, 9],
-  ])('has no color with %i merged items after %i', async (now, then) => {
+  ])('judges nothing with %i merged items after %i', async (now, then) => {
     compared(now, then);
     await render();
+    expect(cards().slice(0, 3)).toEqual([
+      `Merged | ${now} | Too few items to compare: ${now} now, ${then} in the 7 days before.`,
+      'Handed over | 2 | Too few items to compare: 2 now, 4 in the 7 days before.',
+      'Lead time | 30 min | Too few items to compare: 30 min now, 1 h in the 7 days before.',
+    ]);
+    expect(cards().at(-1)).toContain('Too few items to compare: $9.00 now, $5.00 in');
+    expect(cards().join()).not.toMatch(/Better:|Worse:/);
+    expect(arrowsOf(top)).toEqual([]);
     expect(tones(top).every((tone) => !tone)).toBe(true);
+  });
+
+  it('judges with 10 merged items in both periods', async () => {
+    compared(10, 10);
+    dispatcher.earlier = { ...dispatcher.earlier!, handovers: 4 };
+    await render();
     expect(cards()[1]).toContain('Better: down 2 from 4');
-    expect(page().querySelectorAll(`${top} .change i`).length).toBeGreaterThan(0);
+    expect(tones(top)[1]).toBe('better');
+    expect(arrowsOf(top).length).toBeGreaterThan(0);
+  });
+
+  it('says of a cost of too few items that it was a lower bound', async () => {
+    compared(9, 9);
+    dispatcher.earlier = { ...dispatcher.earlier!, cost: { usd: 5, sessions: 4, sessions_with_cost: 2 } };
+    await render();
+    expect(cards().at(-1)).toContain(
+      'Too few items to compare: $9.00 now, $5.00 in the 7 days before. Then it was known for 2 of 4 sessions.',
+    );
+  });
+
+  it('keeps equal values, little change and missing data with too few items', async () => {
+    compared(1, 1);
+    dispatcher.figures = { ...dispatcher.figures, median_lead_seconds: 3400 };
+    await render();
+    expect(cards()[0]).toBe('Merged | 1 | Neither better nor worse: the same as in the 7 days before.');
+    expect(cards()[2]).toContain('Little change: 56 min now, 1 h in the 7 days before.');
+
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    dispatcher.earlier = totals();
+    await render();
+    expect(cards()[0]).toContain('No change to show: no data for the 7 days before.');
+
+    // The cards of the report order their sentences on their own.
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    measured();
+    dispatcher.report = { ...dispatcher.report, merged: 9, merged_by_hand: 0 };
+    dispatcher.report.rates.cost_usd_per_merged_item = 0.95;
+    await render();
+    const all = { ...section('Quality'), ...section('Disturbances') };
+    expect(all['Conflicts'].change).toBe(
+      'Neither better nor worse: the same as in the 7 days before.',
+    );
+    expect(all['Cost per item'].change).toContain(
+      'Little change: $0.95 now, $1.00 in the 7 days before.',
+    );
   });
 
   it('calls a change of less than a tenth little, with both values and no color', async () => {
@@ -1357,10 +1420,10 @@ describe('the dashboard', () => {
     );
   });
 
-  it('colors the figures of the report only with 10 merged items in both periods', async () => {
+  it('judges the figures of the report with 10 merged items in both periods', async () => {
     measured();
-    dispatcher.report = { ...dispatcher.report, merged: 10 };
-    dispatcher.earlierReport = { ...dispatcher.earlierReport!, merged: 10 };
+    dispatcher.report = { ...dispatcher.report, merged: 10, merged_by_hand: 0 };
+    dispatcher.earlierReport = { ...dispatcher.earlierReport!, merged: 10, merged_by_hand: 0 };
     await render();
     const all = tones('app-figure-section');
     // First-pass rate, rounds, findings, faults, reverted merges, cost per item.
@@ -1368,11 +1431,25 @@ describe('the dashboard', () => {
     expect(all).toHaveLength(14);
   });
 
-  it('has no color for the figures of the report with fewer merged items', async () => {
+  it.each([
+    [9, 10],
+    [10, 9],
+  ])('judges no figure of the report with %i merged items after %i', async (now, then) => {
     measured();
-    dispatcher.report = { ...dispatcher.report, merged: 10 };
+    dispatcher.report = { ...dispatcher.report, merged: now, merged_by_hand: 0 };
+    dispatcher.earlierReport = { ...dispatcher.earlierReport!, merged: then, merged_by_hand: 0 };
     await render();
-    expect(tones('app-figure-section').every((tone) => !tone)).toBe(true);
+    const all = { ...section('Quality'), ...section('Disturbances') };
+    const before = 'in the 7 days before.';
+    expect(all['First-pass rate'].change).toBe(`Too few items to compare: 75% now, 50% ${before}`);
+    expect(all['Handover rate'].change).toBe(`Too few items to compare: 30% now, 50% ${before}`);
+    expect(all['Time a base was red'].change).toBe(
+      `Too few items to compare: 1.5 h now, none seen ${before}`,
+    );
+    for (const [label, figure] of Object.entries(all)) {
+      expect(figure.change, label).not.toMatch(/Better:|Worse:/);
+    }
+    expect(arrowsOf('app-figure-section')).toEqual([]);
   });
 
   it('counts the items merged by hand towards the 10 merged items', async () => {
@@ -1502,6 +1579,7 @@ describe('the dashboard', () => {
 
   it('shows the releases with their rate and time against the period before', async () => {
     dispatcher.report = report({
+      merged: 10,
       release_figures: releaseFigures({
         released: 2,
         failed: 2,
@@ -1513,6 +1591,7 @@ describe('the dashboard', () => {
       releases: [ended(9, 'released')],
     });
     dispatcher.earlierReport = report({
+      merged: 10,
       release_figures: releaseFigures({
         released: 1,
         failed: 3,
@@ -1533,6 +1612,29 @@ describe('the dashboard', () => {
     expect(found['Release success rate'].counts).toContain(
       '2 of 5 (2 failed, 1 stopped). Releases with nothing new are not counted: 1.',
     );
+  });
+
+  it('judges and counts no change of the releases with too few merged items', async () => {
+    const figures = (released: number, lead: number) =>
+      report({
+        merged: 9,
+        release_figures: releaseFigures({
+          released,
+          success_rate: released / 10,
+          median_lead_seconds: lead,
+        }),
+        releases: [ended(9, 'released')],
+      });
+    dispatcher.report = figures(2, 7200);
+    dispatcher.earlierReport = figures(1, 3600);
+    await render();
+    const before = 'in the 7 days before.';
+    expect(Object.values(section('Releases')).map((f) => f.change)).toEqual([
+      `Too few items to compare: 2 now, 1 ${before}`,
+      `Too few items to compare: 20% now, 10% ${before}`,
+      `Too few items to compare: 2 h now, 1 h ${before}`,
+    ]);
+    expect(arrowsOf('app-release-section')).toEqual([]);
   });
 
   it('says of the released ones when they are as many, or nothing is known of before', async () => {
