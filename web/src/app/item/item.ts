@@ -183,8 +183,8 @@ const address = /^(job|event)-\d+$/;
               {{ marks(step) }}
               <button
                 hx-button
+                severity="secondary" size="small"
                 type="button"
-                variant="text"
                 (click)="chosen.set('')"
               >
                 Clear

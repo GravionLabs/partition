@@ -55,7 +55,6 @@ import { logSearch } from "./logs";
       @if (step.kind === "link") {
         <a
           hx-button
-          [variant]="main() === 'action' ? 'filled' : 'outlined'"
           [severity]="main() === 'action' ? 'primary' : 'secondary'"
           [href]="step.href"
           target="_blank"
@@ -66,7 +65,6 @@ import { logSearch } from "./logs";
       } @else if (step.kind === "entry") {
         <a
           hx-button
-          [variant]="main() === 'action' ? 'filled' : 'outlined'"
           [severity]="main() === 'action' ? 'primary' : 'secondary'"
           [routerLink]="[]"
           queryParamsHandling="preserve"
@@ -80,7 +78,6 @@ import { logSearch } from "./logs";
     @if (poimen(); as link) {
       <a
         hx-button
-        [variant]="main() === 'poimen' ? 'filled' : 'outlined'"
         [severity]="main() === 'poimen' ? 'primary' : 'secondary'"
         [href]="link"
         [attr.aria-label]="
@@ -95,7 +92,6 @@ import { logSearch } from "./logs";
     @if (itemLogs(); as link) {
       <a
         hx-button
-        variant="outlined"
         severity="secondary"
         [href]="link"
         target="_blank"
@@ -109,7 +105,6 @@ import { logSearch } from "./logs";
     @if (otherPull(); as pull) {
       <a
         hx-button
-        [variant]="main() === 'pull' ? 'filled' : 'outlined'"
         [severity]="main() === 'pull' ? 'primary' : 'secondary'"
         [href]="pullUrl(pull)"
         target="_blank"
@@ -120,7 +115,6 @@ import { logSearch } from "./logs";
     @if (actionHref() !== issueUrl()) {
       <a
         hx-button
-        [variant]="main() === 'issue' ? 'filled' : 'outlined'"
         [severity]="main() === 'issue' ? 'primary' : 'secondary'"
         [href]="issueUrl()"
         target="_blank"

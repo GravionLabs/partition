@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -177,5 +178,56 @@ func TestSettingsOfWorkersOnTheWebListener(t *testing.T) {
 	removed := e.changed(admin, changeBody(protocol.SettingWorker, "guest", got.Revision, `null`))
 	if string(removed.Value) != "null" {
 		t.Errorf("%+v", removed)
+	}
+}
+
+func TestTheModelAndEffortOfTheWorkerWinOverTheDefaults(t *testing.T) {
+	e := newEnv(t, Options{})
+	token := e.token("owner", "box", repo)
+	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults,
+		`{"tiers":{"claude":{"standard":{"model":"sonnet","effort":"low"},"strong":{"model":"opus"}}}}`)
+	e.setting(store.SettingScope{User: "owner", Worker: "box"}, protocol.SettingWorker,
+		`{"tiers":{"claude":{"standard":{"effort":"high"}}}}`)
+	want := map[string]map[string]protocol.TierValues{"claude": {
+		"standard": {Model: "sonnet", Effort: "high"}, "strong": {Model: "opus"},
+	}}
+	for i, sent := range e.exchanges(token, protocol.RegisterRequest{Slots: 10}) {
+		if sent == nil || !reflect.DeepEqual(sent.Tiers, want) {
+			t.Errorf("answer %d: %+v", i, sent)
+		}
+	}
+}
+
+func TestTheStateNamesTheModelsAWorkerRegisteredAndASettingTakesNoArguments(t *testing.T) {
+	e := settingsEnv(t)
+	admin := e.access("owner", "boss")
+	for _, value := range []string{`{"args":["x"]}`, `{"command":"x"}`,
+		`{"tiers":{"claude":{"standard":{"model":"opus","args":["x"]}}}}`,
+		`{"tiers":{"claude":{"standard":{"command":"x"}}}}`,
+		`{"harnesses":[{"harness":"claude","args":["x"]}]}`,
+	} {
+		if status, out := e.change(admin, changeBody(protocol.SettingWorker, "owner", 0, value)); status != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", value, status, out)
+		}
+	}
+	e.changed(admin, changeBody(protocol.SettingWorker, "owner", 0, `{"tiers":{"claude":{"standard":{"model":"opus"}}}}`))
+
+	token := e.token("owner", "modelled", repo)
+	read, err := e.store.CreateReadToken(e.ctx, "owner", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := protocol.RegisterRequest{Header: header, Name: "modelled", Tags: []string{}, Slots: 1,
+		Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"personal"}, Models: []string{"opus"},
+			Tiers: []string{"standard"}, Efforts: []string{"high"}}}}
+	var resp protocol.RegisterResponse
+	if status := e.call(protocol.PathRegister, token, req, &resp); status != http.StatusOK || !resp.Accepted {
+		t.Fatalf("register: %d %+v", status, resp)
+	}
+	want := []protocol.ReadHarness{{Harness: "claude", Models: []string{"opus"}, Tiers: []string{"standard"}, Efforts: []string{"high"}}}
+	for _, w := range e.state(read).Workers {
+		if w.Name == "modelled" && !reflect.DeepEqual(w.Harnesses, want) || w.Name != "modelled" && w.Harnesses != nil {
+			t.Errorf("%s: %+v", w.Name, w.Harnesses)
+		}
 	}
 }

@@ -34,6 +34,8 @@ The criteria of ADR 0003:
 
 Unchanged: the dispatcher listens only in the home LAN, everything is started by hand, and GravionLabs/skills is read-only from here.
 
+**Note of 2026-12-27, proposed** (#548, [ADR 0024](0024-a-person-reaches-the-web-app-from-outside-over-a-mesh-network.md#what-changes-in-other-adrs)): the dispatcher still listens there only, but a signed-in person may reach its web listener from outside over a mesh network.
+
 ## Consequences
 
 - Work on the web app can start, before the two gaps are measured.

@@ -143,9 +143,14 @@ export const workerRefusals: Record<string, string> = {
         </p>
       }
       <div hxDialogFooter>
-        <button hx-button type="button" variant="text" (click)="cancel()">Cancel</button>
-        <button hx-button type="button" (click)="confirm()">
-          {{ question()?.action === 'remove' ? 'Remove' : 'Make a new token' }}
+        <button hx-button variant="text" severity="secondary" type="button" (click)="cancel()">Cancel</button>
+        <button
+          hx-button
+          type="button"
+          [severity]="question()?.action === 'remove' ? 'danger' : 'primary'"
+          (click)="confirm()"
+        >
+          {{ question()?.action === 'remove' ? 'Remove worker' : 'Make a new token' }}
         </button>
       </div>
     </hx-dialog>
@@ -183,7 +188,7 @@ export const workerRefusals: Record<string, string> = {
         <pre class="command">{{ s.command }}</pre>
       }
       <div hxDialogFooter>
-        <button hx-button type="button" (click)="done()">Done</button>
+        <button hx-button variant="text" severity="secondary" type="button" (click)="done()">Done</button>
       </div>
     </hx-dialog>
   `,

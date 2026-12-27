@@ -14,6 +14,8 @@ scripts/verify.sh                     # everything, with PARTITION_TEST_FULL=1
 
 When everything runs, by `scripts/verify.sh` or because `--changed` selects everything, the gate also runs [govulncheck](#known-vulnerabilities).
 
+Without Node.js the script skips the web app and the site, and without Docker the database tests; it says so.
+
 All of them run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and each [part](#the-parts) of the gate in CI 45.
 
 The packages whose tests start or stop containers, `deploy` and `scripts`, run after all others and one after the other, with and without `--changed`: on Linux each container changes the networks of the machine, and Chrome then gives up every request that is open (`ERR_NETWORK_CHANGED`), which fails a browser test. A test of `scripts/select` fails when a test file names Docker, or runs a script that does, and `verify.sh` does not run its package apart; a file that only names it is listed there with its reason. This holds within one run of the gate, and CI runs the two packages as a [part](#the-parts) of their own, on a machine where no other test runs. Containers of another run or program on the same machine still change its networks.
@@ -67,7 +69,7 @@ The heavy tests of `deploy` start containers and a browser and load a machine fo
 
 The others wait and say for whom: the test or script, its process and its directory. A test gives up with that name before the time limit of `go test` would end it (15 minutes before for the demo test, 5 for the image test, at most half of what is left); the script waits until it is its turn. All other tests run beside them. The turn is a lock of the kernel on `/tmp/partition-deploy.lock`, so it is free again when its holder ends or dies; the file stays and need not be removed.
 
-`--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet`, `gofmt` and [the linter](#the-linter) always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
+`--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet`, `gofmt` and [the linter](#the-linter) always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs: for a path no rule knows, a missing base, and every path under `everything` in that file.
 
 The gate of a session is `--changed --local`, as [`.agents/config.json`](../.agents/config.json) names it. It takes the same difference and leaves what a change only reaches indirectly to the checks of the pull request:
 

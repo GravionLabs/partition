@@ -116,8 +116,9 @@ const sources: Record<ReadPrompt['source'], string> = {
               <th scope="row">
                 <button
                   hx-button
+                  severity="secondary"
+                  size="small"
                   type="button"
-                  variant="text"
                   [attr.aria-pressed]="p.role === selected()"
                   (click)="select(p.role)"
                 >
@@ -164,7 +165,7 @@ const sources: Record<ReadPrompt['source'], string> = {
               <div class="actions">
                 <button hx-button type="submit" [loading]="sending()">Save prompt</button>
                 @if (p.source === 'stored') {
-                  <button hx-button type="button" variant="outlined" (click)="askRemove(p)">
+                  <button hx-button variant="outlined" severity="danger" type="button" (click)="askRemove(p)">
                     Remove stored prompt
                   </button>
                 }
@@ -185,7 +186,7 @@ const sources: Record<ReadPrompt['source'], string> = {
                   <app-prompt-diff [before]="before(p, i)" [after]="v.text ?? unstored(p)" />
                 </details>
                 @if (list.may_change && v.text !== null && v.text !== current(p)) {
-                  <button hx-button type="button" variant="outlined" (click)="askRestore(p, v)">
+                  <button hx-button severity="secondary" size="small" type="button" (click)="askRestore(p, v)">
                     Bring back version {{ v.version }}
                   </button>
                 }
@@ -210,10 +211,17 @@ const sources: Record<ReadPrompt['source'], string> = {
           <app-prompt-diff [before]="q.before" [after]="q.after" />
         }
         <div hxDialogFooter>
-          <button hx-button type="button" variant="text" (click)="question.set(null)">
+          <button hx-button variant="text" severity="secondary" type="button" (click)="question.set(null)">
             Cancel
           </button>
-          <button hx-button type="button" (click)="confirm()">Change</button>
+          <button
+            hx-button
+            type="button"
+            [severity]="question()?.text === null ? 'danger' : 'primary'"
+            (click)="confirm()"
+          >
+            {{ question()?.text === null ? 'Remove stored prompt' : 'Change' }}
+          </button>
         </div>
       </hx-dialog>
     } @else if (!failed()) {

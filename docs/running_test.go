@@ -35,13 +35,13 @@ func TestEachSubjectHasAPageOfItsOwn(t *testing.T) {
 			t.Errorf("running.md has no section %s", want)
 		}
 	}
-	agents := read(t, "../AGENTS.md")
+	agents, documents := read(t, "../AGENTS.md"), read(t, "agents-md-refs/documents.md")
 	for page, sections := range subjects {
 		if !strings.Contains(running, "]("+page+")") {
 			t.Errorf("running.md does not link to %s", page)
 		}
-		if !strings.Contains(agents, "`docs/"+page+"`") {
-			t.Errorf("AGENTS.md does not name docs/%s", page)
+		if !strings.Contains(documents, "`docs/"+page+"`") {
+			t.Errorf("agents-md-refs/documents.md does not name docs/%s", page)
 		}
 		anchors := anchorsOf(read(t, page))
 		for _, section := range sections {

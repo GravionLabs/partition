@@ -146,7 +146,7 @@ export const intakeEvery = 30_000;
                       <code>{{ line }}</code>
                       <button
                         hx-button
-                        variant="outlined"
+                        severity="secondary"
                         size="small"
                         type="button"
                         [attr.aria-label]="'Copy the command: ' + line"
@@ -157,6 +157,7 @@ export const intakeEvery = 30_000;
                       @if (me.changes(i.user)) {
                         <button
                           hx-button
+                          severity="secondary"
                           size="small"
                           type="button"
                           class="hand-over"

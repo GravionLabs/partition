@@ -2,6 +2,8 @@
  * The settings of workers (docs/configuration.md, "Settings of the workers"): what the dispatcher
  * sends, what a person types, and both as text.
  */
+import { tierLines, type Tiers } from './tier-values';
+
 export interface Share {
   repo: string;
   slots: number;
@@ -15,9 +17,12 @@ export interface WorkerValues {
   grace?: string;
   repositories?: string;
   worktree_dir?: string;
+  /** Changed in a form of its own (worker-tiers.ts). */
+  tiers?: Tiers;
 }
 
-export type WorkerKey = keyof WorkerValues;
+/** The keys with a text field. */
+export type WorkerKey = Exclude<keyof WorkerValues, 'tiers'>;
 
 export const workerKeys: { key: WorkerKey; label: string; help: string }[] = [
   {
@@ -93,7 +98,7 @@ export function readable(key: WorkerKey, values: WorkerValues): string {
 }
 
 /** The keys to set, and with `undefined` those to put back to the default. */
-export type Changes = { [K in WorkerKey]?: WorkerValues[K] | undefined };
+export type Changes = { [K in keyof WorkerValues]?: WorkerValues[K] | undefined };
 
 /** What was typed as values, or what is wrong with it, by key. */
 export function changesOf(
@@ -144,14 +149,16 @@ export function changed(current: unknown, changes: Changes): WorkerValues | null
 
 export function describeWorkerValues(value: WorkerValues | null): string[] {
   const set = workerKeys.filter(({ key }) => value?.[key] !== undefined);
-  return set.length
-    ? set.map(({ key, label }) => `${label}: ${readable(key, value!)}`)
-    : ['Nothing set'];
+  const lines = [
+    ...set.map(({ key, label }) => `${label}: ${readable(key, value!)}`),
+    ...tierLines(value?.tiers),
+  ];
+  return lines.length ? lines : ['Nothing set'];
 }
 
 export function refusedKey(message: string): string {
   return (
-    /^(slots|shares|lend|time_limit|grace|repositories|worktree_dir)\b/.exec(message)?.[1] ?? ''
+    /^(slots|shares|lend|time_limit|grace|repositories|worktree_dir|tiers)\b/.exec(message)?.[1] ?? ''
   );
 }
 
@@ -180,6 +187,12 @@ export function workerNotes(
     notes.push(
       'New sessions use the new path. Nothing at the old one is moved or deleted: clones, ' +
         'worktrees and kept branches stay there, and the log of the worker names those left.',
+    );
+  }
+  if (workers && JSON.stringify(before.tiers) !== JSON.stringify(after.tiers)) {
+    notes.push(
+      'Models: the change holds for each worker without a value of its own for the same tier. ' +
+        'A worker takes a model only when its worker.yaml lists it.',
     );
   }
   if (workers) {

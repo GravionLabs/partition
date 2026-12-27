@@ -292,8 +292,8 @@ describe('ControlRoom', () => {
     ]);
     expect(offered(4)).toBeNull();
     const giveBack = (number: number) => of(number).querySelector('.give-back button')!;
-    expect(giveBack(4).classList).not.toContain('hx-button-outlined');
-    expect(giveBack(1).classList).toContain('hx-button-outlined');
+    expect(giveBack(4).classList).not.toContain('hx-button-secondary');
+    expect(giveBack(1).classList).toContain('hx-button-secondary');
     expect(offered(5)![0]).toBe('Open in poimen');
     expect(of(5).querySelectorAll('a[href^="poimen:"]').length).toBe(1);
     expect(offered(6)).toBeNull();

@@ -55,3 +55,33 @@ func check(t *testing.T, name string, err error, want string) {
 		t.Errorf("%s: %v, want %q", name, err, want)
 	}
 }
+
+func TestTheTiersOfAWorkerAreChecked(t *testing.T) {
+	tiers := func(harness, tier string, v protocol.TierValues) protocol.WorkerValues {
+		return protocol.WorkerValues{Tiers: map[string]map[string]protocol.TierValues{harness: {tier: v}}}
+	}
+	for name, v := range map[string]protocol.WorkerValues{
+		"a model":   tiers("claude", "standard", protocol.TierValues{Model: "opus"}),
+		"an effort": tiers("claude", "standard", protocol.TierValues{Effort: "high"}),
+	} {
+		for _, defaults := range []bool{false, true} {
+			if err := CheckWorkerValues(v, defaults); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+	}
+	for name, v := range map[string]protocol.WorkerValues{
+		"no harness name":   tiers("", "standard", protocol.TierValues{Model: "opus"}),
+		"no tier":           {Tiers: map[string]map[string]protocol.TierValues{"claude": {}}},
+		"no tier name":      tiers("claude", "", protocol.TierValues{Model: "opus"}),
+		"nothing set":       tiers("claude", "standard", protocol.TierValues{}),
+		"a long tier name":  tiers("claude", strings.Repeat("a", MaxTierNameLength+1), protocol.TierValues{Model: "m"}),
+		"a long model":      tiers("claude", "standard", protocol.TierValues{Model: strings.Repeat("a", MaxModelLength+1)}),
+		"a control in it":   tiers("claude", "standard", protocol.TierValues{Model: "a\nb"}),
+		"a control, effort": tiers("claude", "standard", protocol.TierValues{Effort: "a\x00"}),
+	} {
+		if err := CheckWorkerValues(v, false); err == nil {
+			t.Errorf("%s passes", name)
+		}
+	}
+}

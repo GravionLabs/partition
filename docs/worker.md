@@ -142,6 +142,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `harnesses[].accounts` | list of strings | required | exactly one: a job names none |
 | `harnesses[].command` | string | the harness name | the binary |
 | `harnesses[].args` | list of strings | none | added to every session, for example the permission mode |
+| `harnesses[].models` | list of strings | none | the models the [store may choose](#model-and-effort) for a tier; without it the store changes neither model nor effort of this harness |
 | `harnesses[].tiers` | map | none | what a tier of a job stands for, by name of the tier |
 | `harnesses[].tiers.<tier>` | section | none | one tier |
 | `harnesses[].tiers.<tier>.model` | string | none | the model, used when the job names none; a job names one when the [policy](configuration.md) of the dispatcher sets `roles.<role>.model` for its role, and the harness here has to know it |
@@ -150,7 +151,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `session_logs` | string | `on` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer |
 | `session_logs_except` | list of strings | none | repositories, `owner/repo`, whose sessions are not sent; compared without case |
 
-`slots`, `shares`, `lend`, `time_limit`, `grace`, `repositories` and `worktree_dir` hold only as long as the dispatcher sends no value for them: see [settings of the dispatcher](#settings-of-the-dispatcher). `max_slots`, `root` and `inherit` are only in the file.
+`slots`, `shares`, `lend`, `time_limit`, `grace`, `repositories` and `worktree_dir` hold only as long as the dispatcher sends no value for them: see [settings of the dispatcher](#settings-of-the-dispatcher). So do `model` and `effort` of a tier, within [`models`](#model-and-effort). `max_slots`, `root` and `inherit` are only in the file.
 
 ## What a harness has to provide
 
@@ -202,9 +203,33 @@ At its start the worker logs the names it holds back (`variables held back from 
 The store of the dispatcher can hold [settings of workers](configuration.md#settings-of-the-workers), for all workers and for one, which the dispatcher sends with its answers to `register`, `pull` and `heartbeat`. The worker applies them while it runs, without a restart.
 
 - **One place.** A key the dispatcher sends a value for does not count in `worker.yaml`; the log names those (`keys of worker.yaml do not count`). A key it sends no value for has that of the file, also after the value was removed. A dispatcher that sends no settings changes nothing.
-- **From the next session on.** A session keeps what was in force at its start: its paths, its time limit and its grace. New `shares` and `lend` hold for the next pull. With more `slots` the worker pulls more; with fewer the running sessions end and no new one starts until there is room. `grace` is that of each running session when the worker [stops](#stop).
+- **From the next session on.** A session keeps what was in force at its start: its paths, its time limit, its grace and its model and effort. New `shares` and `lend` hold for the next pull. With more `slots` the worker pulls more; with fewer the running sessions end and no new one starts until there is room. `grace` is that of each running session when the worker [stops](#stop).
 - **The worker checks each value.** A value it cannot use is refused, the one before stays and the other keys still apply: `slots` above `max_slots`, `shares` whose sum is above the slots, a path without `root`, one that does not lie below `root` after symbolic links are resolved, or one that cannot be written to; for `repositories` this holds too for the folders of owners and the clones of the path that are already there. The log names it, and `refused_settings` of the [state](read.md#settings-of-the-workers) says why. A refused value is checked again with the next change or start. Shares that were in force stay as they are when `slots` get fewer than their sum: they never lead to more sessions than the slots.
 - **It registers again** after a change, with its slots, the applied revision, what it refused and its [kept worktrees](#kept-branches). Its leases stay. A registration that fails is tried again; sessions and pulls go on.
+
+### Model and effort
+
+The settings of the store may name a model and an effort per harness and tier ([`tiers`](configuration.md#settings-of-the-workers)). The worker takes them only for a harness whose entry has `models`:
+
+```yaml
+slots: 1
+repositories: ~/Source/{owner}/{repo}
+dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000
+harnesses:
+  - harness: claude
+    accounts: [personal]
+    models: [sonnet, opus]   # what the store may choose
+    tiers:
+      standard: {model: sonnet, effort: medium}
+```
+
+- A model must be in `models`, and an effort one the harness knows: `low`, `medium`, `high`, `xhigh` or `max` for `claude`.
+- A value is refused too when the `args` of the harness or of the tier already name `--model` or `--effort`, or when `worker.yaml` has no such harness or no `models` for it. The value before stays, and the reason is reported under the key `tiers`, at most 16 of them.
+- A tier the file does not name can be set.
+- A model the job names still wins over that of the tier.
+- The store cannot set the arguments or the command of a harness.
+
+At its registration the worker names, for each harness with `models`, those models, the tiers of its file and the efforts of the harness.
 
 ### Paths
 

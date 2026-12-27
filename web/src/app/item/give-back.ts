@@ -76,7 +76,6 @@ const key = (item: { repo: string; number: number }) => `${item.repo}#${item.num
       <button
         hx-button
         type="button"
-        [variant]="main() ? 'filled' : 'outlined'"
         [severity]="main() ? 'primary' : 'secondary'"
         [loading]="!!sending()"
         (click)="ask(item()!)"
@@ -116,7 +115,7 @@ const key = (item: { repo: string; number: number }) => `${item.repo}#${item.num
         <p>Do what the reason of the handover asks for first.</p>
       }
       <div hxDialogFooter>
-        <button hx-button type="button" variant="text" (click)="open.set(false)">Cancel</button>
+        <button hx-button variant="text" severity="secondary" type="button" (click)="open.set(false)">Cancel</button>
         <button hx-button type="button" (click)="confirm()">Give back</button>
       </div>
     </hx-dialog>
