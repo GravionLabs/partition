@@ -7,6 +7,7 @@ import type { ReadReport } from '../data/read';
 import type { Outcome } from '../items/period';
 import type { FigureName } from '../room/figure-help';
 import { decimal, dollars, number, percent } from '../room/format';
+import { foundKinds, kindsOf, ratio, unkindedOf } from './finding-kinds';
 import { handoverSentences, ruleCodes } from '../room/reason';
 import { span } from '../room/time';
 import { waitReason } from '../room/view';
@@ -74,7 +75,6 @@ function ran(r: ReadReport): boolean {
 const reviewed = (r: ReadReport) =>
   r.rates.first_round_reviews > 0 || (r.rates.review_rounds_per_item ?? 0) > 0;
 
-const ratio = (value: number) => decimal(value, 2);
 
 const noneSeen = 'None seen';
 
@@ -170,9 +170,6 @@ const count = (
   counts: () => counts,
 });
 
-/** The new findings per merged item by kind; null without a merged item. */
-const foundKinds = (r: ReadReport) => r.rates.new_findings_per_merged_item ?? null;
-
 /** The new findings per merged item of all kinds. */
 const findings: Spec = {
   label: 'Findings per item',
@@ -183,32 +180,6 @@ const findings: Spec = {
     'New review findings of all kinds of the items merged in the period, divided by the ' +
     'number of these items.',
 };
-
-/** The kinds of the findings of a period, the most frequent first and `unknown` last. */
-function kindsOf(r: ReadReport): NonNullable<Figure['kinds']> {
-  return [...(foundKinds(r) ?? [])]
-    .sort(
-      (a, b) =>
-        Number(a.kind === 'unknown') - Number(b.kind === 'unknown') ||
-        b.findings_per_merged_item - a.findings_per_merged_item ||
-        a.kind.localeCompare(b.kind),
-    )
-    .map((k) => ({ kind: k.kind, value: ratio(k.findings_per_merged_item) }));
-}
-
-/** Which share of the findings of a period has no kind; none where every finding has one. */
-function unkindedOf(r: ReadReport): string | undefined {
-  const kinds = foundKinds(r) ?? [];
-  const sum = kinds.reduce((all, k) => all + k.findings_per_merged_item, 0);
-  const without = kinds.find((k) => k.kind === 'unknown')?.findings_per_merged_item ?? 0;
-  if (!without) {
-    return undefined;
-  }
-  const share = without / sum;
-  // A share that is not 0 never reads as 0.
-  const text = share < 0.01 ? `Less than ${percent(0.01)}` : percent(share);
-  return `${text} of the findings have no kind.`;
-}
 
 export function quality(now: ReadReport, before: ReadReport, days: number): Figure[] {
   const specs: Spec[] = [
