@@ -744,10 +744,9 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 				merged()
 			}
 		case mergeRequested:
-			if item.requestedAt == nil {
-				item.requestedAt = &at
+			if err := item.requestMerge(ev); err != nil {
+				return Item{}, err
 			}
-			item.byTrain = item.byTrain || p.Action.Train != nil
 		case flow.EventMergeDone:
 			mergeDone, item.AllowedPaths = true, p.AllowedPaths
 		case flow.EventMergeRefused:

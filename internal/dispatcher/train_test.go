@@ -12,6 +12,7 @@ import (
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/fake"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/report"
 	"github.com/GravionLabs/partition/internal/train"
 )
 
@@ -111,6 +112,29 @@ func TestAGreenTrainMergesAllAndDeletesItsBranch(t *testing.T) {
 	}
 }
 
+// The report reads the merge requests as the dispatcher writes them.
+func TestTheReportCountsTheMergesOfATrain(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.settle()
+	e.wantMerged(12, 13)
+	// Of each item a head, the push of its merge and half of the run they share.
+	e.wantMerges("train", 2, 2.5)
+}
+
+// wantMerges wants the report to have the merges of one way only.
+func (e *reactEnv) wantMerges(mode string, items int, runs float64) {
+	e.t.Helper()
+	got, err := report.Read(e.ctx, e.store, start, e.clock.Now().Add(time.Hour), repo)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if m := got.Merges; len(m) != 1 || m[0].Mode != mode || m[0].Items != items || m[0].CIRunsPerItem != runs || m[0].MedianToMerge == nil {
+		e.t.Errorf("merges of the report %+v, want %d %s with %.1f runs", m, items, mode, runs)
+	}
+}
+
 func TestATrainThatIsNotFullLeavesAfterItsWait(t *testing.T) {
 	e := newTrainEnv(t, 3)
 	e.boarded(7, 12, headA)
@@ -178,6 +202,19 @@ func TestAMovedBaseDropsTheTrainAndBuildsItAnew(t *testing.T) {
 	e.settle()
 	e.wantMerged(12, 13)
 	e.wantNoBranches()
+}
+
+func TestATrainLeavesOnABaseThatMovedDuringItsWait(t *testing.T) {
+	e := newTrainEnv(t, 3)
+	e.boarded(7, 12, headA)
+	e.settle()
+	e.host.MoveBase(repo)
+	e.clock.Advance(10 * time.Minute)
+	e.settle()
+	e.wantMerged(12)
+	if got := e.host.Builds(); len(got) != 1 {
+		t.Errorf("builds %v, want one, on the base as it is when the train leaves", got)
+	}
 }
 
 func TestAChangedHeadDropsTheTrain(t *testing.T) {
@@ -376,6 +413,7 @@ func TestWithDirectNothingIsBuilt(t *testing.T) {
 	if got := e.host.Builds(); len(got) != 0 {
 		t.Errorf("builds %v", got)
 	}
+	e.wantMerges("direct", 1, 2)
 }
 
 // A restart after every pass, in each phase of a train, changes nothing: the

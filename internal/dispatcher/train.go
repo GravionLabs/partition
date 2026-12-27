@@ -305,7 +305,8 @@ func (r *Reactor) runTrain(ctx context.Context, d *trainData) error {
 // to that merge.
 func (r *Reactor) watchTrain(ctx context.Context, d *trainData) error {
 	merging := d.State.Train != nil && d.State.Train.Phase == train.PhaseMerging
-	if d.State.Train != nil && !merging {
+	// Those that wait leave on the head of the base as it is then.
+	if !merging && (d.State.Train != nil || len(d.State.Waiting) > 0) {
 		head, err := r.trains.BranchHead(ctx, d.repo, d.State.Base)
 		if err != nil {
 			return err

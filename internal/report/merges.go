@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -35,6 +36,21 @@ type MergeMode struct {
 	// requests, one for the push of the merge, and of a train its share of the
 	// runs of the trains it was on.
 	CIRunsPerItem float64 `json:"ci_runs_per_item"`
+}
+
+// requestMerge notes a request of the merge. Its payload is that of
+// dispatcher.mergeRequest: the fields of the action are at its top level.
+func (i *Item) requestMerge(ev store.Event) error {
+	var a flow.Action
+	if err := json.Unmarshal(ev.Payload, &a); err != nil {
+		return fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
+	}
+	if i.requestedAt == nil {
+		at := ev.Time.UTC()
+		i.requestedAt = &at
+	}
+	i.byTrain = i.byTrain || a.Train != nil
+	return nil
 }
 
 // buildMerges splits the merged items of the period by the way they took.
