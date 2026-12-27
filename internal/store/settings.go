@@ -254,8 +254,6 @@ func (s *Store) ImportSettings(ctx context.Context, settings []Setting, by strin
 					name = set.Scope.Repo + " " + name
 				case set.Scope.Worker != "":
 					name = set.Scope.User + "/" + set.Scope.Worker + " " + name
-				case set.Scope.User != "":
-					name = set.Scope.User + " " + name
 				}
 				held.Names = append(held.Names, name)
 				held.Settings = append(held.Settings, set)
