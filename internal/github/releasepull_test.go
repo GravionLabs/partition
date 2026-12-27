@@ -48,6 +48,21 @@ func TestOpenReleaseMakesTheBranchAndOnePullRequest(t *testing.T) {
 	equal(t, *written, want...)
 }
 
+func TestOpenReleaseTakesThePullRequestOfTheBranchWhateverItsTitle(t *testing.T) {
+	sha := strings.Repeat("a", 40)
+	f := newFake(t)
+	f.set("/git/ref/heads/partition/release-1-1", m{"object": m{"type": "commit", "sha": sha}})
+	f.set("/pulls?state=all&head=GravionLabs%3Apartition%2Frelease-1-1&per_page=100",
+		[]m{{"number": 12, "html_url": "https://github.example/pull/12", "state": "open", "title": "release: candidate " + sha}})
+	written := f.writes(t, map[string]string{}, nil)
+	got, err := newAppClient(t, f).OpenRelease(context.Background(), repo, "partition/release-1-1", sha,
+		"chore(release): candidate aaaaaaaa", "body")
+	if err != nil || got.Pull != 12 || got.URL != "https://github.example/pull/12" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	equal(t, *written)
+}
+
 func TestOpenReleaseNamesARefusedBranchAndNeverMovesOne(t *testing.T) {
 	sha := strings.Repeat("a", 40)
 	f := newFake(t)

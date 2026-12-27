@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,6 +24,22 @@ func prepared(t *testing.T, releaseWorkflow string) (*releaseEnv, string, int) {
 // preparedWith is prepared with the release section given.
 func preparedWith(t *testing.T, section flow.ReleaseSettings) (*releaseEnv, string, int) {
 	t.Helper()
+	e := newSectionEnv(t, section)
+	e.start()
+	e.react()
+	item, st := e.release()
+	branch := "partition/release-" + strconv.Itoa(item.Ref.Number) + "-1"
+	pr := e.host.ReleasePullOf(repo, branch)
+	if item.Step != flow.StepPreparing || pr == nil || pr.Head != commitA || st.Pull != pr.Number || !e.host.HasBranch(repo, branch) {
+		t.Fatalf("%s %+v, pull %+v", item.Step, st, pr)
+	}
+	return e, branch, pr.Number
+}
+
+// newSectionEnv is a release environment with the release section given and a
+// green commit to release.
+func newSectionEnv(t *testing.T, section flow.ReleaseSettings) *releaseEnv {
+	t.Helper()
 	opts := releaseOptions()
 	policy := opts.ReleasePolicy
 	opts.ReleasePolicy = func(r string) (flow.Policy, error) {
@@ -37,15 +54,7 @@ func preparedWith(t *testing.T, section flow.ReleaseSettings) (*releaseEnv, stri
 	e.restart()
 	e.configure(repo)
 	e.host.SetReleaseCommits(repo, flow.ReleaseCommit{Commit: commitA, Checks: "success", Item: 7})
-	e.start()
-	e.react()
-	item, st := e.release()
-	branch := "partition/release-" + strconv.Itoa(item.Ref.Number) + "-1"
-	pr := e.host.ReleasePullOf(repo, branch)
-	if item.Step != flow.StepPreparing || pr == nil || pr.Head != commitA || st.Pull != pr.Number || !e.host.HasBranch(repo, branch) {
-		t.Fatalf("%s %+v, pull %+v", item.Step, st, pr)
-	}
-	return e, branch, pr.Number
+	return e
 }
 
 // green completes the checks and lets the release read them.
@@ -113,6 +122,59 @@ func TestAnApprovedReleaseIsMergedWithTheCommitOfTheCandidate(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'commit' = $2`, flow.EventReleaseMerged, commitA); n != 1 {
 		t.Errorf("%d records of the merge", n)
+	}
+}
+
+// conventionalTitle is "type(scope): description" with a type of Conventional
+// Commits.
+var conventionalTitle = regexp.MustCompile(`^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)\([a-z0-9-]+\): \S.*$`)
+
+func TestTheTitleOfAReleasePullRequestIsAConventionalCommit(t *testing.T) {
+	commit := strings.Repeat("0123456789", 4)
+	for name, tc := range map[string]struct {
+		state flow.ReleaseState
+		want  string
+	}{
+		"version": {
+			flow.ReleaseState{Commit: commit, Candidate: &flow.Candidate{Commit: commit, Version: "0.3.0-rc017"}},
+			"chore(release): candidate 0.3.0-rc017",
+		},
+		"no version": {
+			flow.ReleaseState{Commit: commit, Candidate: &flow.Candidate{Commit: commit}},
+			"chore(release): candidate 01234567",
+		},
+		"no candidate": {flow.ReleaseState{Commit: commit}, "chore(release): candidate 01234567"},
+	} {
+		title, _ := releaseText(store.ItemRef{Repo: repo, Number: 1}, tc.state)
+		if title != tc.want || !conventionalTitle.MatchString(title) {
+			t.Errorf("%s: %q, want %q", name, title, tc.want)
+		}
+	}
+}
+
+func TestAReleaseWithAPullRequestOfTheOldTitleGoesOn(t *testing.T) {
+	e := newSectionEnv(t, flow.ReleaseSettings{Faults: "propose"})
+	ref, _ := e.start()
+	branch := "partition/release-" + strconv.Itoa(ref.Number) + "-1"
+	old := "release: candidate " + commitA
+	opened, err := e.host.OpenRelease(e.ctx, repo, branch, commitA, old, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	item, st := e.release()
+	if item.Step != flow.StepPreparing || st.Pull != opened.Pull {
+		t.Fatalf("%s %+v, want pull request %d", item.Step, st, opened.Pull)
+	}
+	e.green(opened.Pull)
+	e.approve(commitA)
+	item, _ = e.release()
+	merges := e.host.Merges()
+	if item.Step != flow.StepReleased || len(merges) != 1 || merges[0].Pull != opened.Pull {
+		t.Fatalf("%s, merges %+v", item.Step, merges)
+	}
+	if pr := e.host.ReleasePullOf(repo, branch); pr.Title != old {
+		t.Errorf("title %q", pr.Title)
 	}
 }
 
