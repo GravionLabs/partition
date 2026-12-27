@@ -49,10 +49,11 @@ func TestTaskTriageStartsOneTriageOfAnOpenIssue(t *testing.T) {
 		t.Errorf("unknown repository: %q", out)
 	}
 	command(0, "user", "create", "owner")
-	command(0, "settings", "repo", "add", "o/r", "--user", "owner", "--by", "owner")
+	command(0, "settings", "repo", "add", "o/r", "--base", "main", "--user", "owner", "--by", "owner")
 	if out := command(1, "task", "triage", "owner", "o/r#5"); !strings.Contains(out, "switched off") {
 		t.Errorf("switched off: %q", out)
 	}
+	command(0, "user", "grant", "owner", "o/r")
 	command(0, "settings", "repo", "on", "o/r", "--by", "owner")
 	if out := command(0, "task", "triage", "owner", "o/r#5"); !strings.Contains(out, "of kind triage") {
 		t.Errorf("start: %q", out)

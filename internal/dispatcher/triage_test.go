@@ -114,7 +114,15 @@ func TestATriageIsDoneAndItsFieldsAreInTheLog(t *testing.T) {
 
 func TestATriageRunsOnTheWorkersOfWhoAsks(t *testing.T) {
 	e := triageEnv(t)
-	e.token("other", "pc", repo)
+	id, err := e.store.Authenticate(e.ctx, e.token("other", "pc", repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.RegisterWorker(e.ctx, id.WorkerID, store.Registration{
+		Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"personal"}, NoTools: true}}, Slots: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindTriage, Repo: repo, User: "other", Issue: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -122,8 +130,9 @@ func TestATriageRunsOnTheWorkersOfWhoAsks(t *testing.T) {
 	e.react()
 	// The repository is that of owner, whose worker does not get it.
 	e.noJob()
-	if got := e.task(ref); got.Owner != "other" || e.count(`SELECT count(*) FROM jobs`) != 1 {
-		t.Errorf("owner %q", got.Owner)
+	job, err := e.store.ClaimJob(e.ctx, id.WorkerID, store.Capabilities{FreeSlots: 1})
+	if err != nil || job == nil || job.User != "other" || e.task(ref).Owner != "other" {
+		t.Errorf("claim: %+v, %v", job, err)
 	}
 	if _, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindTriage, Repo: repo, User: "nobody", Issue: 2}); err == nil ||
 		!strings.Contains(err.Error(), "not granted to the user nobody") {
