@@ -5,9 +5,10 @@ import (
 	"strings"
 )
 
-// checkPrompt is added to the prompt of every implement session from v9 on.
-// Like evidencePrompt it is no part of the policy. Its points are kinds of
-// findings (protocol.FindingKinds).
+// checkPrompt is added to the prompt of every implement session from v9 on,
+// before the push (withAdded). Like evidencePrompt it is no part of the policy.
+// Its points are kinds of findings (protocol.FindingKinds); tests and design are
+// left to the skill that holds their rules.
 //
 //go:embed prompts/check.md
 var checkPrompt string

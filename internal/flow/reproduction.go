@@ -100,7 +100,7 @@ func (d *decider) implementReproduction() string {
 func (d *decider) reviewReproduction() string {
 	text := "\n" + strings.TrimSpace(reproductionReview) + "\n"
 	if d.st.Settled != "" {
-		text += "- A review approved this pull request before: take back nothing, it is enough that the test is still there.\n"
+		text += "- The exception to the first point: a review approved this pull request before, so take back nothing; it is enough that the test is still there.\n"
 	}
 	if d.st.Reproduction == nil {
 		return text + "\nNo session named a reproduction for this pull request. Find the test that fails without the fix yourself; " +

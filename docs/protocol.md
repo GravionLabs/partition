@@ -586,7 +586,7 @@ Where the [dispatcher releases the repair](flow.md#the-dispatcher-releases-the-r
 | `test-weak` | a test passes although what it is meant to test is broken | "The test passes with the fix taken back." |
 | `docs-outdated` | a document or comment does not say what the code does | "`docs/read.md` does not name the new field." |
 | `rule-broken` | a rule of the repository is not followed | "A key file is written with mode 0644." |
-| `design` | it works, but the way it is built will cause trouble | "The same list is kept in three places." |
+| `design` | one of two cases only: a limit or boundary the repository states is broken, or a file, type or function got a second responsibility | "`store.go` now also writes the report, which belongs in `report.go`." |
 | `security` | a secret, data or access is not protected | "The token is logged." |
 | `other` | none of the above | "The commit holds a file of an editor." |
 

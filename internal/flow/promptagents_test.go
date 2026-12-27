@@ -9,8 +9,8 @@ import (
 func TestThePromptsDoNotLetAgentsMdGrow(t *testing.T) {
 	t.Parallel()
 	const (
-		correct = "When your change made a statement of `AGENTS.md` wrong, correct it."
-		noRule  = "Add no rule or description to `AGENTS.md` unless the issue asks for it."
+		correct = "correct only the statement your change made wrong, nothing else, and name the correction in the "
+		noRule  = "Add no rule or description to it unless the issue asks for it."
 		suggest = "under \"Suggested AGENTS.md additions\""
 	)
 	for role, wants := range map[string][]string{

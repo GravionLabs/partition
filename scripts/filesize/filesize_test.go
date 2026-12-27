@@ -38,7 +38,7 @@ var goFiles = kind{
 		"internal/dispatcher/read.go":     802,
 		"internal/dispatcher/server.go":   1024,
 		"internal/fake/fake.go":           1286,
-		"internal/flow/default.go":        1758,
+		"internal/flow/default.go":        1721,
 		"internal/github/tracker.go":      814,
 		"internal/protocol/read.go":       1466,
 		"internal/report/report.go":       885,
