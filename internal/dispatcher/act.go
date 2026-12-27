@@ -607,6 +607,9 @@ func (r *Reactor) guarded(held store.Held, ref store.ItemRef, m pendingMerge) pe
 		_, paused := pauses.Covering(ref.Repo)
 		return paused, err
 	}
+	m.replay = func(ctx context.Context) (branch string, marked bool, err error) {
+		return r.replayBranch(ctx, held, ref)
+	}
 	m.listed = r.repositories().ProtectedPaths(ref.Repo)
 	// The merge of a task, the solution of a conflict of a release, waits
 	// for every check.

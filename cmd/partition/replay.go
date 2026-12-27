@@ -19,12 +19,16 @@ import (
 
 const replayCheckUsage = "partition replay check [--config <file>] <set>"
 
-// replayCommand runs partition replay check, which says whether a replay set
-// can be delivered again. It reads and writes nothing (docs/replay.md).
+// replayCommand runs partition replay start, and partition replay check, which
+// says whether a replay set can be delivered again. The check reads and writes
+// nothing (docs/replay.md).
 func replayCommand(args []string, stdout, stderr io.Writer) int {
 	usageError := func() int {
-		fmt.Fprintln(stderr, "partition: usage: "+replayCheckUsage)
+		fmt.Fprintln(stderr, "partition: usage: "+replayCheckUsage+"\n       "+replayStartUsage)
 		return 2
+	}
+	if len(args) > 0 && args[0] == "start" {
+		return replayStart(args[1:], stdout, stderr)
 	}
 	if len(args) == 0 || args[0] != "check" {
 		return usageError()
@@ -60,15 +64,19 @@ func replayCommand(args []string, stdout, stderr io.Writer) int {
 		return failed
 	}
 	if len(faults) != 0 {
-		fmt.Fprintf(stderr, "partition: the set %s cannot be delivered again:\n", clean(set.Name))
-		for _, fault := range faults {
-			fmt.Fprintf(stderr, "  %s\n", clean(fault))
-		}
+		printFaults(stderr, set.Name, faults)
 		return 1
 	}
 	fmt.Fprintf(stdout, "The set %s can be delivered again: %d issues of %s.\n",
 		clean(set.Name), len(set.Issues), clean(set.Repository))
 	return 0
+}
+
+func printFaults(stderr io.Writer, set string, faults []string) {
+	fmt.Fprintf(stderr, "partition: the set %s cannot be delivered again:\n", clean(set))
+	for _, fault := range faults {
+		fmt.Fprintf(stderr, "  %s\n", clean(fault))
+	}
 }
 
 // sandboxRepository returns the name the store holds a repository by, if it is

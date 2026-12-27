@@ -43,7 +43,7 @@ func replayHub(t *testing.T) *checkHub {
 
 func TestReplayCheckArguments(t *testing.T) {
 	for _, args := range [][]string{
-		{"replay"}, {"replay", "start", "x"}, {"replay", "check"}, {"replay", "check", "a", "b"}, {"replay", "check", "--other", "a"},
+		{"replay"}, {"replay", "other", "x"}, {"replay", "start", "x"}, {"replay", "check"}, {"replay", "check", "a", "b"}, {"replay", "check", "--other", "a"},
 	} {
 		ran(t, 2, args, "partition")
 	}
