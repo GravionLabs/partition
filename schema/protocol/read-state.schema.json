@@ -198,6 +198,10 @@
           "slots_by": {
             "enum": ["maximum", "schedule", "by_hand"]
           },
+          "preconditions": {
+            "type": "array",
+            "items": { "$ref": "common.schema.json#/$defs/precondition" }
+          },
           "kept_worktrees": { "type": "integer", "minimum": 0 },
           "kept_bytes": { "type": "integer", "minimum": 0 },
           "kept": {

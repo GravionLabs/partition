@@ -96,6 +96,10 @@ Each worker of the state has `follows_settings`: whether it named, at its last r
 
 It is absent for every other item, also for a task and a release. An entry has `job` and `lease` alone when the dispatcher does not know the lease, when the lease was not held by a worker of the same user, or when the reader may not see the item. A registration names at most 1000, so `kept_worktrees` can be larger than the list. A worker of an older version names none, and the list is absent. Nothing is removed by the dispatcher: a person removes a worktree with [`partition worker kept remove`](worker.md#kept-branches) on its machine.
 
+## Preconditions of fenced sessions
+
+`preconditions` of a worker of the state lists what its machine says about the [preconditions of fenced sessions](worker.md#preconditions-of-fenced-sessions), as of its last registration. Each entry has `check` (`login_not_admin`, `ready_mark_not_counted` or `dispatcher_out_of_reach`), `result` (`yes`, `no` or `unknown`) and `reason`, a short text for a person. `yes` means the precondition holds. The list is absent for a worker that did not report: one of an older version of partition, or one that has not made the checks yet. A dispatcher of an older version of partition sends none.
+
 ## The past of an item
 
 The stream holds the whole log, so a display of one item does not read its past from it. It asks `GET /v1/item-events?repo=<owner/repo>&number=<n>` instead, which answers with the events of that item, the oldest first, at most 200 at a time (`limit=<n>` asks for fewer). Each is a message of the stream: the same visibility rule, the same named fields. A reader sees the events of the items it sees in the state, a merged item too; for any other item the answer is 404, the same as for one that does not exist.
