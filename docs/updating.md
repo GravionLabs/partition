@@ -12,9 +12,11 @@ partition db backup                  # reads partition.yaml of this directory
 partition db backup --config /path/to/partition.yaml
 ```
 
-The command runs in the directory of `partition.yaml`, writes to your terminal and ends with its exit status; the dispatcher goes on serving meanwhile. It cannot ask you for anything, such as a password. After 1 hour, or with Ctrl-C, its processes are killed and the run counts as failed. Without `backup.command` `db backup` says so and fails; it fails too when the run cannot be recorded in the database.
+The command runs in the directory of `partition.yaml`, writes to your terminal and ends with its exit status; the dispatcher goes on serving meanwhile. It cannot ask you for anything, such as a password. After 1 hour, or with Ctrl-C, its processes are killed and the run counts as failed. While another backup of the database runs, such as the [one of the day](configuration.md#the-backup-of-the-day), it says so and fails. Without `backup.command` `db backup` says so and fails; it fails too when the run cannot be recorded in the database.
 
-`partition status` shows when the last good backup ended, or `none recorded`, and warns when it is older than [`backup.warn_after`](configuration.md#backup). The backup before a migration of an [exchange](#exchange-the-running-dispatcher) counts too. partition starts no backup on a time of its own.
+`partition status` shows when the last good backup ended, or `none recorded`, and warns when it is older than [`backup.warn_after`](configuration.md#backup). The backup before a migration of an [exchange](#exchange-the-running-dispatcher) counts too.
+
+With [`backup.at` and `backup.time_zone`](configuration.md#the-backup-of-the-day) the dispatcher runs the command once a day by its own clock. Without them partition starts no backup on a time of its own. Old dumps are kept or removed by the command ([example](configuration.md#backup)).
 
 ## Update
 
@@ -126,8 +128,8 @@ partition restart --pid-file dispatcher.pid        # in another terminal
 The pid file is written once the listeners are open. The new version must replace the file the dispatcher was started from, and it runs in the same directory with the same flags, `partition.yaml` and environment. Then:
 
 1. **Checks, while it goes on serving.** It runs the installed binary with `version`, `config check` with its own `partition.yaml` and `db pending`, which names the missing migrations. When a check fails, when the database has migrations the installed binary does not know and that are not [marked compatible](store.md#compatible-migrations) with it, or when migrations are missing and `partition.yaml` had no `backup.command` at the start, it says why and nothing changes.
-2. **It stops serving.** Workers keep their sessions and try again.
-3. **Only with missing migrations:** it runs `backup.command`, at most 60 s, [recorded](#back-up-the-database) as a backup by hand is, and then `db migrate` of the installed binary, which has to end within 75 s after the stop, and has 10 s in any case. When the command or the migration fails, or the backup cannot be recorded, nothing is migrated, and it serves again as the old version on the old schema.
+2. **It stops serving.** Workers keep their sessions and try again. A running [backup of the day](configuration.md#the-backup-of-the-day) is ended and runs again after the start.
+3. **Only with missing migrations:** it waits at most 60 s for a backup by hand that runs, then runs `backup.command`, at most 60 s, [recorded](#back-up-the-database) as a backup by hand is, and then `db migrate` of the installed binary, which has to end within 75 s after the stop, and has 10 s in any case. No backup runs beside the migration. When the other backup does not end, the command or the migration fails, or the backup cannot be recorded, nothing is migrated, and it serves again as the old version on the old schema.
 4. **It replaces itself** with the installed binary (`exec`); process id and terminal stay. The log says `serving again` with the time `without_service`, also when it goes on as the old version.
 
 A worker gives a session up after 15 minutes without an answered heartbeat, and it sends one every 30 s, one that is not answered again after 5 s; after the start the dispatcher [spares the leases](protocol.md#leases-and-outages), so an exchange costs no session. A worker of 0.10.0 or before gives a session up after 90 s: for it a time without service below a minute costs no session, a backup that comes near its 60 s can. The dispatcher does not take its time limits from your database, so try how long the command takes. Workers of a version before this one send the next heartbeat only after 30 s and may give a session up after 30 s without service.
