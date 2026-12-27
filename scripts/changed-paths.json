@@ -111,6 +111,7 @@
      "TestTheDashboardInABrowser",
      "TestTheDiagramFillsTheItemPage",
      "TestTheFiguresOfTheDashboardFitAWideWindow",
+     "TestTheFlowGraphsPassTheAccessibilityCheckInForcedColors",
      "TestTheFrameInABrowser",
      "TestTheGraphOfAFlowFillsThePage",
      "TestTheHelpOfAFigureOpensByKeyboard",

@@ -2,8 +2,12 @@ import type { HxFlowChosen, HxFlowConnection, HxFlowNode } from '@gravionlabs/he
 import type { ReadFlowVersion } from '../data/read';
 import { fromSteps, type Diagram } from '../item/diagram';
 import type { FlowChoice } from './choice';
+import { kindOf } from './kinds';
 
 type Transition = ReadFlowVersion['transitions'][number];
+
+/** The label of each of several lines that stand for what is chosen. */
+export const chosenLabel = 'chosen';
 
 /** The steps of the normal way. */
 function normalSteps(flow: ReadFlowVersion): Set<string> {
@@ -24,7 +28,7 @@ function drawnWays(flow: ReadFlowVersion, all: boolean): (t: Transition) => stri
 
 /**
  * A flow as a diagram. It has the steps of the normal way and those a policy may switch off, with
- * their ways, and with `all` every step and way.
+ * their ways, and with `all` every step and way. It shows no run: nothing in it has a state.
  */
 export function graph(flow: ReadFlowVersion, all = false): Diagram {
   const optional = new Set(flow.steps.filter((s) => s.optional).map((s) => s.name));
@@ -37,23 +41,22 @@ export function graph(flow: ReadFlowVersion, all = false): Diagram {
     // A way of an optional step may lead to a step that is otherwise not drawn.
     for (const from of drawnFrom(t)) {
       ids.add(from).add(t.to);
-      ways.set(JSON.stringify([from, t.to]), { from, to: t.to, state: 'open' });
+      const pair = JSON.stringify([from, t.to]);
+      // One line stands for every transition between its two steps.
+      const main = t.main || ways.get(pair)?.main;
+      ways.set(pair, { from, to: t.to, ...(main && { main }) });
     }
   }
   const nodes = flow.steps
     .filter((s) => ids.has(s.name))
-    .map((s): HxFlowNode => ({
-      id: s.name,
-      label: s.name,
-      state: 'open',
-      note: s.optional ? 'optional' : undefined,
-    }));
+    .map((s): HxFlowNode => ({ id: s.name, label: s.name, ...kindOf(s) }));
   return { nodes, connections: [...ways.values()] };
 }
 
 /**
  * How the graph marks what is open in the panel: a step or one line by `chosen`. A way from every
- * step may be several lines, more than `hx-flow` marks by `chosen`: they get the state `current`.
+ * step may be several lines, more than `hx-flow` marks by `chosen`: they get the label
+ * {@link chosenLabel}, not a state, which the graph of a flow has none of.
  * What the graph does not draw is not marked.
  */
 export function marked(
@@ -78,7 +81,7 @@ export function marked(
   return lines.length > 1
     ? {
         connections: connections.map((c) =>
-          lines.includes(c) ? { ...c, state: 'current' } : c,
+          lines.includes(c) ? { ...c, label: chosenLabel } : c,
         ),
         chosen: null,
       }

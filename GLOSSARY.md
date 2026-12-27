@@ -72,6 +72,14 @@ Names: command line `flows` in `partition.yaml`; protocol `flow`, and `/v1/flows
 
 _Avoid_: workflow (a file of GitHub Actions), pipeline, process
 
+### Main way
+
+The main way is the one chain of ways of a [flow](#flow) from its start to an end, or to `handover` where the flow has no other end, that its graph draws stronger, while the normal way is every way that is no disturbance and so also holds the branches beside the main way.
+
+Names: command line none; protocol `main` of a transition; labels none; web app none, it is the straight and stronger line of the graph.
+
+_Avoid_: normal way (for this one chain), happy path
+
 ### Gate
 
 A gate is a named condition that a merge must meet.
