@@ -4,9 +4,9 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -37,18 +37,30 @@ func userCommand(ctx context.Context, s *store.Store, name string, words []strin
 	return err
 }
 
-// cutBy takes the option --by <user> out of the words of user create, grant and
-// link; the words of another command stay as they are. It is not ok when the option is given without a user, so an empty variable of a script
-// does not pass as no option.
-func cutBy(name string, args []string, stderr io.Writer) (words []string, by string, ok bool) {
+// cutBy takes the option --by <user> or --by=<user> out of the words of user
+// create, grant and link. Every other word stays as it is, also one that starts
+// with a dash, such as the account of an identity provider; the words of another
+// command all do. It is not ok when the option is given without a user, so an
+// empty variable of a script does not pass as no option.
+func cutBy(name string, args []string) (words []string, by string, ok bool) {
 	if name != "user create" && name != "user grant" && name != "user link" {
 		return args, "", true
 	}
-	flags := flag.NewFlagSet(name, flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	flags.StringVar(&by, "by", "", "the user who makes the change")
-	words, err := parseAnywhere(flags, args)
-	given := false
-	flags.Visit(func(*flag.Flag) { given = true })
-	return words, by, err == nil && (!given || by != "")
+	ok = true
+	for i := 0; i < len(args); i++ {
+		value, found := strings.CutPrefix(args[i], "--by=")
+		if args[i] == "--by" {
+			value, found = "", true
+			if i+1 < len(args) {
+				i++
+				value = args[i]
+			}
+		}
+		if !found {
+			words = append(words, args[i])
+			continue
+		}
+		by, ok = value, ok && value != ""
+	}
+	return words, by, ok
 }

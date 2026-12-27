@@ -28,9 +28,14 @@ func TestUserCreateGrantAndLinkNameWhoAsks(t *testing.T) {
 	cmd(0, "user", "create", "--by", "boss", "alice")
 	cmd(0, "user", "grant", "alice", "acme/shop", "--by=boss")
 	cmd(0, "user", "link", "alice", "account-1", "--by", "boss")
+	// A sub of an identity provider may start with a dash.
+	cmd(0, "user", "link", "alice", "-account-2")
+	cmd(0, "user", "link", "alice", "-account-3", "--by", "boss")
+	cmd(0, "user", "link", "--by=boss", "alice", "--account-4")
 	cmd(1, "user", "create", "carol", "--by", "nobody")
 	// An empty variable of a script is not the option left out.
 	cmd(2, "user", "create", "carol", "--by", "")
+	cmd(2, "user", "create", "carol", "--by=")
 	cmd(2, "user", "grant", "alice", "acme/site", "--by")
 	cmd(2, "user", "unlink", "alice", "account-1", "--by", "boss")
 
@@ -46,7 +51,8 @@ func TestUserCreateGrantAndLinkNameWhoAsks(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "user.created boss - server, user.created alice boss server, " +
-		"user.granted alice boss server, user.account_linked alice boss server"
+		"user.granted alice boss server, user.account_linked alice boss server, " +
+		"user.account_linked alice - server, user.account_linked alice boss server, user.account_linked alice boss server"
 	if got != want {
 		t.Errorf("events %q, want %q", got, want)
 	}

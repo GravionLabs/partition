@@ -57,7 +57,7 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	rest := args[2:]
-	rest, by, ok := cutBy(name, rest, stderr)
+	rest, by, ok := cutBy(name, rest)
 	if !ok {
 		fmt.Fprintf(stderr, "partition: usage: partition %s\n", usageOf[name])
 		return 2

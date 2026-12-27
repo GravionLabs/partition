@@ -23,7 +23,12 @@ var (
 )
 
 // handParsed are the flags that no flag set defines, by their command.
-var handParsed = map[string][]string{"token create-read": {"all"}}
+var handParsed = map[string][]string{
+	"token create-read": {"all"},
+	"user create":       {"by"},
+	"user grant":        {"by"},
+	"user link":         {"by"},
+}
 
 // notOfACommand are strings of that form that are no flag of a command:
 // another spelling of help, and a flag of the program hostname.
