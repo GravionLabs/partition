@@ -222,6 +222,34 @@ func TestPullFactsNameTheFailedChecksOfTheHeadAndTheBase(t *testing.T) {
 	}
 }
 
+// The read before a merge says in its one query whether the pull request is a
+// draft.
+func TestTheReadSaysWhetherThePullRequestIsADraft(t *testing.T) {
+	for _, draft := range []bool{true, false} {
+		f := newFake(t)
+		var query string
+		f.override = func(_ http.ResponseWriter, r *http.Request) bool {
+			if r.URL.Path == "/graphql" {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				query = string(body)
+			}
+			return false
+		}
+		f.graphql = `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","isDraft":` + strconv.FormatBool(draft) + `,
+			"mergeable":"MERGEABLE","baseRefName":"main","commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":null}}]}}}}}`
+		got, err := newAppClient(t, f).PullFacts(context.Background(), repo, 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Draft != draft || !strings.Contains(query, "isDraft") || f.count("POST /graphql") != 1 {
+			t.Errorf("draft %v, want %v; %d queries: %s", got.Draft, draft, f.count("POST /graphql"), query)
+		}
+	}
+}
+
 // counts gives each of the states, separated by spaces, to one check run more.
 func counts(states string) string {
 	out := ""

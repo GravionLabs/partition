@@ -439,8 +439,8 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 }
 
 // judge decides a merge request by a read of the pull request: done when it
-// is merged; refused when it is closed, has another head, conflicts with its
-// base or a gate does not hold. The conflict comes before the checks, which
+// is merged; refused when it is closed, has another head, is a draft, conflicts
+// with its base or a gate does not hold. The conflict comes before the checks, which
 // GitHub does not start for a pull request with one. It reports false when the merge may go
 // ahead.
 func judge(state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string, bool) {
@@ -459,6 +459,14 @@ func judge(state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string
 		return refuse(flow.RefusedClosed)
 	case state.Head != m.Head:
 		return refuse(flow.RefusedHeadChanged)
+	case state.Draft:
+		// Before the conflict and the checks: no session starts for a draft.
+		next := "give the item back"
+		if m.Sync != nil {
+			next = "merge it" // a task is not given back
+		}
+		o.Error = fmt.Sprintf("pull request #%d is a draft; mark it as ready for review and %s", m.Pull, next)
+		return refuse(flow.RefusedDraft)
 	case state.Mergeable == events.Conflicting:
 		return refuse(flow.RefusedConflict)
 	}
