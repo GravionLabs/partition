@@ -188,6 +188,8 @@ type ReactorOptions struct {
 	// Rhythms is what a start by a rhythm reads of GitHub; without it none
 	// starts.
 	Rhythms RhythmHost
+	// Replays writes the branches and issues of replay runs; nil writes none.
+	Replays ReplayHost
 	// Now is the clock of the timers, of those runs and of the rhythms; nil is
 	// time.Now.
 	Now func() time.Time
@@ -322,8 +324,10 @@ type Reactor struct {
 	// for its rhythm.
 	rhythmRetries map[string]retry
 
-	marks  MarkTracker
-	writes IssueWriteHost
+	marks   MarkTracker
+	writes  IssueWriteHost
+	replays ReplayHost
+
 	// releaseMu lets one write of a release run at a time; markRetries holds
 	// those that failed, by the key of their record.
 	releaseMu   sync.Mutex
@@ -362,6 +366,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		reviewProposals: opts.ReviewProposals,
 		marks:           opts.Marks, markRetries: map[string]retry{}, writes: opts.Writes,
 		refine: opts.Refine, scheduleRetries: map[string]retry{},
+		replays:    opts.Replays,
 		rhythmHost: opts.Rhythms, rhythmRetries: map[string]retry{},
 		refinements: opts.Refinements, refineRetries: map[string]retry{}, refineRead: map[string]time.Time{}, refineIdle: map[string]string{},
 	}
@@ -484,7 +489,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.redRepairsDue(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.runReplay(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.writeBreakdowns(ctx), r.startBreakdowns(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -657,6 +662,9 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		}
 		labels, err := acceptedLabels(ev)
 		if err != nil {
+			return fmt.Errorf("item %s: %w", ref, err)
+		}
+		if err := r.replayPolicy(ctx, tx, &item); err != nil {
 			return fmt.Errorf("item %s: %w", ref, err)
 		}
 		policy, err := r.policyOf(set, &item, ev.Type, labels)

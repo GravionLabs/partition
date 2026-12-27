@@ -552,7 +552,7 @@ func planRelease(run *refineRun, log refineShown, entries []refineEntry, c relea
 
 // releaseState says what became of a release of the text recorded after the
 // position: open says that one still waits to be written, marked that one was
-// written. events.ErrReleaseEnded says that it ended.
+// written. events.ErrRefineRefused says that it ended.
 func (r *Reactor) releaseState(ctx context.Context, repo string, number int, sum string, after int64) (open, marked bool, err error) {
 	key := events.ReleaseKey(repo, number, sum)
 	for {

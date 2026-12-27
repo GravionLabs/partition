@@ -34,6 +34,11 @@ const (
 	// BaseRepair is an event of a repository too, written by the dispatcher: an
 	// issue was named as the repair of a red phase (BaseRepaired).
 	BaseRepair = store.EventBaseRepair
+	// The events of a replay run (docs/replay.md); their payload is a
+	// store.ReplayRun.
+	ReplayStarted  = store.EventReplayStarted
+	ReplayFinished = store.EventReplayFinished
+	ReplayStopped  = store.EventReplayStopped
 	// ReleaseConflicting and ReleaseClean are events of a repository, not of
 	// an item, so they wake no flow: a pull request from a release/* branch
 	// into the default branch conflicts, and no longer does.

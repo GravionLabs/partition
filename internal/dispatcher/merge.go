@@ -190,6 +190,9 @@ type mergeRequest struct {
 	// withdrawn, when set, is asked right before the merge call; a withdrawal
 	// since the request refuses the merge.
 	withdrawn func(ctx context.Context) (bool, error)
+	// replay, when set, returns the branch of the item of a replay run, empty
+	// for any other item, and whether its repository is still a sandbox.
+	replay func(ctx context.Context) (branch string, marked bool, err error)
 	// paused, when set, is asked right before the merge call; a pause leaves
 	// the request without an outcome.
 	paused func(ctx context.Context) (bool, error)

@@ -46,6 +46,16 @@ Source `dispatcher`, of the repository: they make no item and wake no flow ([a m
 | `issue.release_marked` | `dispatcher` | `release_done/<key of the release>` | as `issue.released` | the reactor: mark and accept label are written, or with `no_accept` the mark alone | the reactor |
 | `issue.release_ended` | `dispatcher` | `release_done/<key of the release>` | as `issue.released`, with `ended` | the reactor: they are never written | the reactor |
 
+## Replays
+
+The events of a [replay run](replay.md). None has an item.
+
+| Type | Source | Key | Payload | Written by | Read by |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `replay.started` | `dispatcher` | `replay.started/<run>` | `run`, `set`, `repo`, `config_sha256`, `limit_usd`, `started_by`, `state` | `partition replay start` | the log |
+| `replay.finished` | `dispatcher` | `replay.finished/<run>` | as `replay.started` | the reactor: every item of the run has ended | the log |
+| `replay.stopped` | `dispatcher` | `replay.stopped/<run>` | as `replay.started`, with `reason` | the claim, at the limit or an unknown cost; the claim or the reactor, when the sandbox mark is gone; the reactor, when an issue cannot be released | the log |
+
 ## Jobs and sessions
 
 Written by the store, source `dispatcher`, when a [lease](../GLOSSARY.md#lease) changes ([store](store.md)).
