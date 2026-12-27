@@ -436,7 +436,7 @@ The control room and the [board](#the-board) mark such an issue with **High prio
 
 ### Settings
 
-**Settings** in the navigation opens a settings view: a search field and a tree of pages on the left, one page on the right. **General** has the pages **Cost limit**, **Repositories**, **Labels** and [**Prompts**](#prompts); **Workers** has the page **All workers**, for `partition-admin` the page **Add a worker**, and one page, `user / name`, for each worker you may see. Without that role the group is missing when there is no worker. The search finds a page by the name of the worker. The address names the page, such as `/settings/cost-limit` or `/settings/workers/alice/laptop/schedule`, so a link, the back button and a reload lead to it; an address that names no page shows the first one. In a window of 640 px or less the view is one column: first the list of pages, then the page, with **All settings** back to the list.
+**Settings** in the navigation opens a settings view: a search field and a tree of pages on the left, one page on the right. **General** has the pages **Cost limit**, **Repositories**, **Labels**, [**Prompts**](#prompts), [**Flows** and **Tasks and backup**](#flows-tasks-and-backup); **Workers** has the page **All workers**, for `partition-admin` the page **Add a worker**, and one page, `user / name`, for each worker you may see. Without that role the group is missing when there is no worker. The search finds a page by the name of the worker. The address names the page, such as `/settings/cost-limit` or `/settings/workers/alice/laptop/schedule`, so a link, the back button and a reload lead to it; an address that names no page shows the first one. In a window of 640 px or less the view is one column: first the list of pages, then the page, with **All settings** back to the list.
 
 The page of the [cost limit of the day](configuration.md#daily-cost-limit) shows what is in force and who changed it last and when; a setting that was never set says so.
 
@@ -448,11 +448,19 @@ The limit is an amount in USD written with a point, such as `12.50`, and the tim
 
 A field with a default or an inherited value says below it, while it is empty, the value in force and where it comes from, such as **In force: 10 (default)** or, with the label in place of the dots, **In force: … (instance)**. With a value of its own it says **Overridden, instead of …** and offers **Reset**, which empties it; saving then puts the setting back. A list, such as skip labels or tags, is entered entry by entry: Enter or a comma adds what you typed, pasted text with commas or line breaks adds several, and each entry has a button that removes it. The cost limit is different: an empty amount is refused, and **Remove limit** removes it. A number has a field that keeps it within its bounds, also while you type, so a value beyond a bound becomes the bound, and a time has a time picker. What is wrong with a field is said after you first send the form, and from then on also when you leave a field.
 
-Before anything is sent the app shows the current and the new value and asks, for a limit too. A value the dispatcher refuses is said at its field, and your input stays. An amount with a comma or in another form that the field would read as another number is not kept: the field is empty once you leave it. What you typed and did not send is gone when you go to another page; the page of a repository and the dialog to add repositories ask first. When you leave a page while a change is on its way, the page says what became of it when you come back to it, as long as you stayed in the settings. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. A limit by hand has no such check: the last one counts. When no answer comes within 30 s, the app sends nothing again by itself and reads anew.
+Before anything is sent the app shows the current and the new value and asks, for a limit too. A value the dispatcher refuses is said at its field, and your input stays. An amount with a comma or in another form that the field would read as another number is not kept: the field is empty once you leave it. What you typed and did not send is gone when you go to another page; the page of a repository, the dialog to add repositories and the pages [**Flows** and **Tasks and backup**](#flows-tasks-and-backup) ask first. When you leave a page while a change is on its way, the page says what became of it when you come back to it, as long as you stayed in the settings. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. A limit by hand has no such check: the last one counts. When no answer comes within 30 s, the app sends nothing again by itself and reads anew.
 
 ![The settings of the demo at the page Repositories: the search and the tree of pages on the left, and on the right the table of the repositories with state, base, user and what is switched on.](https://gravionlabs.github.io/partition/pictures/settings-light.png)
 
 The same page [in the dark theme](https://gravionlabs.github.io/partition/pictures/settings-dark.png), and at 400 px [light](https://gravionlabs.github.io/partition/pictures/settings-narrow-light.png) and [dark](https://gravionlabs.github.io/partition/pictures/settings-narrow-dark.png).
+
+#### Flows, tasks and backup
+
+**Flows** lists the policies of `flows` in `partition.yaml`, each with its flow. One is open at a time and shows its [limits](configuration.md#limits-of-a-flow) in three groups: **Tries** (the sessions per item and those that solve conflicts), **Waiting** (for the checks and for a red base) and **Sessions** (what a flow knows of the review after a fix, the reproduction and the paths that need pictures, and the tier of each role). **Tasks and backup** does the same for each [kind of task](configuration.md#tasks), with its tier, budget and, where it has them, its cost limits, and for the [times of the backup](configuration.md#backup). It says when no backup runs because the dispatcher has no `backup.command`.
+
+As the other fields with a default, an empty one says below it the value in force, **In force: … (default)**. A set value is marked **Overridden**, says below it who set it and when, and **Reset** empties it, so that **Save changes** sets it back. The save sends what you changed; a key you did not touch stays as it is. The app shows the current and the new value and asks, and a value the dispatcher refuses is said at its field. A change of a policy holds for the items accepted after it, one of a kind of task for the tasks started after it, one of the backup from the next backup on. A key that the flow of a policy does not know, after a change of its version, is shown as without effect. The dispatcher refuses every change of the policy while it is set, and says so at that key. **Remove** takes it out; with several such keys **Remove all unused** takes them out together. What you typed in the other fields stays. Opening another policy or leaving the page with something typed asks first.
+
+`partition-admin` changes these limits and `partition-operator` reads them; without either role the pages say why they show nothing.
 
 #### Prompts
 
@@ -496,14 +504,14 @@ The page **Repositories** lists those you may see in one table: name, switched o
 
 A row opens the page of its repository, by a click, Enter or Space. The breadcrumb of the top bar leads back: **Settings** › **Repositories** › `owner/name`; back on the list, the focus is on the row. The page has an address for each group, so a link and a reload open it: `/settings/repositories/alice/shop/settings` for **General**, and the same with `intake`, `merge`, `disturbances`, `planning`, `release`, `review` or `remove` in place of `settings`.
 
-One group is seen at a time. Each has one **Save**, which sends only what the group changed, and each switch has a sentence that says what partition then does. What depends on a switch is shown only while the switch is on; turning a switch off and saving also removes the plan label, the refine label, the size of a refine run, the labels a release takes off and the refinement of proposals that belong to it, or the release of the repair of a red base. The time of refine runs stays as it is stored. That time and the rhythm of the project review each have a time picker and a time zone of their own. The tags of the worker are shown while a session tries the candidate or a check after the release is set.
+One group is seen at a time. Each has one **Save**, which sends only what the group changed, and each switch has a sentence that says what partition then does. What depends on a switch is shown only while the switch is on; turning a switch off and saving also removes the plan label, the refine label, the size of a refine run, the labels a release takes off and the refinement of proposals that belong to it, or the release of the repair of a red base, or the minutes before a merge is taken back. The time of refine runs stays as it is stored. That time and the rhythm of the project review each have a time picker and a time zone of their own. The tags of the worker are shown while a session tries the candidate or a check after the release is set.
 
 | Group | Settings |
 | :--- | :--- |
 | **General** | switched on, base branch, user, [sandbox of replays](replay.md#mark-a-sandbox) |
 | **Intake** | accept label, skip labels, items in work |
 | **After the merge** | close the issue, delete the branch |
-| **Disturbances** | flaky checks, red base, its repair, dependencies, patterns, proposals from reports |
+| **Disturbances** | flaky checks, red base, its repair, the [take-back of the merge](flow.md#the-revert-of-a-red-base) and its minutes, dependencies, patterns, proposals from reports |
 | **Planning and refinement** | planning sessions and their label; sub-issues from breakdowns; refine runs with label, size, time, labels taken off, start after the label and proposals of project reviews |
 | **Release** | releases, their workflows, the check after a release, the try of the candidate, the tags of the worker for both |
 | **Project review** | rhythm, open proposals |
@@ -600,6 +608,7 @@ What the app writes, and the [command](commands.md) that does the same. A comman
 | **Dismiss** a failed task | `partition task dismiss` |
 | Set a limit by hand, **Remove limit** of a worker | `partition slots` |
 | Set or remove the cost limit | `partition settings cost-limit` |
+| Change the limits of a flow or a kind of task, and the times of the backup | `partition settings flow`, `task` and `backup` |
 | Change or remove a schedule | `partition settings schedule` |
 | Change the settings of a worker | `partition settings worker` |
 | Change the defaults of all workers | `partition settings worker-defaults` |

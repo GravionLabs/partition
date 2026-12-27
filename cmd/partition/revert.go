@@ -22,7 +22,7 @@ const revertUsage = "partition item revert --reason <text> [--yes] <owner/repo#n
 
 // readyLabel is removed besides the accept label: it is the default one and
 // the one a person knows the issue by.
-const readyLabel = "ready"
+const readyLabel = dispatcher.ReadyLabel
 
 // revertCommand runs partition item revert. It finds the merge in the event
 // log and writes to GitHub with the login of the person, never with the GitHub

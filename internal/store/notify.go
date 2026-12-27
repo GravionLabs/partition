@@ -52,6 +52,10 @@ type NotifyScan struct {
 	// its end only when its beginning was told.
 	BaseRed, BaseGreen string
 	RedBefore          time.Time
+	// Reverted is that of a merge the dispatcher took back, RevertDone the
+	// type of the event that says so; RevertAsks is that of a revert a person
+	// has to go on with, RevertAsked its type.
+	Reverted, RevertDone, RevertAsks, RevertAsked string
 }
 
 // CollectNotifications adds the new cases in one transaction, each once: the
@@ -104,28 +108,7 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 			scan.Refinement, now, after, end, utc(scan.HandoverSince), SourceDispatcher, scan.RefineShown); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO notify_cases (key, reason, repo, number, created_at)
-			SELECT 'secrets/' || e.position, $1, e.payload->>'repo', 0, $2
-			FROM event_stream s JOIN events e ON e.position = s.event_position
-			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.source = $6 AND e.type = $7
-				AND e.payload->'new' > '0'::jsonb
-			ORDER BY s.position
-			ON CONFLICT (key) DO NOTHING`,
-			scan.SecretScanning, now, after, end, utc(scan.HandoverSince), SourceDispatcher, scan.SecretsOpen); err != nil {
-			return err
-		}
-		// One message per idle time, and the next one only after a session: the
-		// key names the last session before it.
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO notify_cases (key, reason, repo, number, created_at)
-			SELECT 'idle/' || (e.payload->>'session'), $1, e.payload->>'repo', (e.payload->>'number')::integer, $2
-			FROM event_stream s JOIN events e ON e.position = s.event_position
-			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.source = $6 AND e.type = $7
-				AND e.payload->>'repo' <> ''
-			ORDER BY s.position
-			ON CONFLICT (key) DO NOTHING`,
-			scan.Idle, now, after, end, utc(scan.HandoverSince), SourceDispatcher, EventIdleStarted); err != nil {
+		if err := collectRecorded(ctx, tx, scan, after, end); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
@@ -198,6 +181,49 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 	})
 	if err != nil {
 		return fmt.Errorf("store: collect notifications: %w", err)
+	}
+	return nil
+}
+
+// collectRecorded adds the cases of what the dispatcher recorded between the
+// positions: secret scanning alerts, reverts of a red base and idle times.
+func collectRecorded(ctx context.Context, tx Tx, scan NotifyScan, after, end int64) error {
+	now := utc(scan.Now)
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO notify_cases (key, reason, repo, number, created_at)
+		SELECT 'secrets/' || e.position, $1, e.payload->>'repo', 0, $2
+		FROM event_stream s JOIN events e ON e.position = s.event_position
+		WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.source = $6 AND e.type = $7
+			AND e.payload->'new' > '0'::jsonb
+		ORDER BY s.position
+		ON CONFLICT (key) DO NOTHING`,
+		scan.SecretScanning, now, after, end, utc(scan.HandoverSince), SourceDispatcher, scan.SecretsOpen); err != nil {
+		return err
+	}
+	for _, told := range [][2]string{{scan.Reverted, scan.RevertDone}, {scan.RevertAsks, scan.RevertAsked}} {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO notify_cases (key, reason, repo, number, created_at)
+			SELECT 'revert/' || e.position, $1, e.payload->>'repo', coalesce((e.payload->>'number')::integer, 0), $2
+			FROM event_stream s JOIN events e ON e.position = s.event_position
+			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.source = $6 AND e.type = $7
+			ORDER BY s.position
+			ON CONFLICT (key) DO NOTHING`,
+			told[0], now, after, end, utc(scan.HandoverSince), SourceDispatcher, told[1]); err != nil {
+			return err
+		}
+	}
+	// One message per idle time, and the next one only after a session: the
+	// key names the last session before it.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO notify_cases (key, reason, repo, number, created_at)
+		SELECT 'idle/' || (e.payload->>'session'), $1, e.payload->>'repo', (e.payload->>'number')::integer, $2
+		FROM event_stream s JOIN events e ON e.position = s.event_position
+		WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.source = $6 AND e.type = $7
+			AND e.payload->>'repo' <> ''
+		ORDER BY s.position
+		ON CONFLICT (key) DO NOTHING`,
+		scan.Idle, now, after, end, utc(scan.HandoverSince), SourceDispatcher, EventIdleStarted); err != nil {
+		return err
 	}
 	return nil
 }

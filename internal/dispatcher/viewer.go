@@ -137,6 +137,10 @@ var (
 		events.SecretScanningRead:       named("repo at"),
 		events.SecretScanningOpen:       named("repo at new"),
 		events.SyncStopped:              named("repo pull reason budget task proposed"),
+		events.RedRevertOpened:          viewerRevertFields,
+		events.RedRevertMerged:          viewerRevertFields,
+		events.RedRevertDone:            viewerRevertFields,
+		events.RedRevertAsked:           viewerRevertFields,
 	}
 
 	viewerGitHubFields = map[string]fields{
@@ -151,6 +155,8 @@ var (
 
 		events.ReleaseConflicting: viewerReleaseFields, events.ReleaseClean: viewerReleaseFields,
 	}
+
+	viewerRevertFields = named("repo pull item commit revert_pull number reason").with("check", named("name url"))
 
 	viewerReleaseFields = named("repo pull branch head base_branch base")
 

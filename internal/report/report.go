@@ -25,7 +25,7 @@ const (
 	Open         = "open"
 	// Closed is a handed-over item whose issue was closed.
 	Closed = "closed"
-	// Reverted is a merge a person took back.
+	// Reverted is a merge that was taken back.
 	Reverted = "reverted"
 )
 

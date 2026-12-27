@@ -1,8 +1,8 @@
 package dispatcher
 
-// What the event log knows and records about a merge a person takes back
-// (partition item revert). The writes to GitHub are those of the command, with
-// the login of the person.
+// What the event log knows and records about a merge that is taken back, by a
+// person with partition item revert or by the dispatcher itself
+// (redrevert.go). The command writes to GitHub with the login of the person.
 
 import (
 	"context"

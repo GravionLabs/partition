@@ -11,9 +11,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -246,25 +246,9 @@ func printDefaults(w io.Writer, prefix string) {
 
 // showFlowLimits prints every key of a policy with its value and who set it.
 func showFlowLimits(ctx context.Context, s *store.Store, policy string, stdout io.Writer) error {
-	history, err := s.InstanceSettingHistory(ctx, protocol.FlowSetting(policy))
+	values, setBy, err := dispatcher.KeySetters(ctx, s, protocol.FlowSetting(policy), dispatcher.FlowLimitValuesOf)
 	if err != nil {
 		return err
-	}
-	values := map[string]string{}
-	setBy := map[string]string{}
-	for _, c := range history {
-		var l protocol.FlowLimits
-		if err := json.Unmarshal(c.Value, &l); err != nil {
-			return fmt.Errorf("setting %s: %w", protocol.FlowSetting(policy), err)
-		}
-		// Who changed a key last is who set it, not who changed another one.
-		next := config.LimitValues(l)
-		for key, v := range next {
-			if old, had := values[key]; !had || old != v {
-				setBy[key] = fmt.Sprintf("set by %s at %s", c.By, c.At.Format(time.RFC3339))
-			}
-		}
-		values = next
 	}
 	defaults := limitDefaults()
 	keys := config.FlowLimitKeys()
@@ -276,7 +260,7 @@ func showFlowLimits(ctx context.Context, s *store.Store, policy string, stdout i
 	prefix := "flows." + clean(policy)
 	for _, key := range keys {
 		if v, ok := values[key]; ok {
-			fmt.Fprintf(stdout, "%s.%s: %s, %s\n", prefix, clean(key), clean(v), clean(setBy[key]))
+			fmt.Fprintf(stdout, "%s.%s: %s, %s\n", prefix, clean(key), clean(v), clean(setText(setBy[key])))
 		} else {
 			fmt.Fprintf(stdout, "%s.%s: %s, default\n", prefix, key, defaults[key])
 		}
