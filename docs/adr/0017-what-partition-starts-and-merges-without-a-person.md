@@ -1,6 +1,6 @@
 # ADR 0017: What partition starts and merges without a person, and that a release stays with one
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Issues: #941, #942, #943, #944, #240, #252
 - Changes: [ADR 0003](0003-scope-and-exit-criteria-of-the-second-study.md), [ADR 0009](0009-what-partition-may-change-about-itself.md)
