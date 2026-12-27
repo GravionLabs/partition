@@ -33,6 +33,8 @@ type PullState struct {
 	// State is OPEN, CLOSED or MERGED.
 	State string
 	Head  string
+	// Draft says that the pull request is a draft.
+	Draft bool
 	// Mergeable is MERGEABLE, CONFLICTING or UNKNOWN.
 	Mergeable string
 	// Rollup is the combined state of the checks, empty without any.
@@ -52,7 +54,7 @@ type PullState struct {
 }
 
 const pullStateQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-state headRefOid mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
+state headRefOid isDraft mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
 nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}`
 
 // contextNode is one check run or commit status of a rollup.
@@ -89,7 +91,7 @@ func failedNames(checks []Check) []string {
 	return names
 }
 
-// PullState reads head, mergeable state and check results in one query. It
+// PullState reads head, draft, mergeable state and check results in one query. It
 // fails rather than answer with a part of the checks or with those of another
 // commit: a merge is confirmed with it.
 func (c *Client) PullState(ctx context.Context, repo string, number int) (PullState, error) {
@@ -105,6 +107,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 			PullRequest *struct {
 				State      string `json:"state"`
 				HeadRefOid string `json:"headRefOid"`
+				IsDraft    bool   `json:"isDraft"`
 				Mergeable  string `json:"mergeable"`
 				Files      int    `json:"changedFiles"`
 				BaseName   string `json:"baseRefName"`
@@ -150,7 +153,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 	if p == nil {
 		return PullState{}, fmt.Errorf("github: pull request %s#%d: %w", repo, number, ErrNotFound)
 	}
-	state := PullState{State: p.State, Head: p.HeadRefOid, Mergeable: p.Mergeable, ChangedFiles: p.Files, BaseRef: p.BaseName}
+	state := PullState{State: p.State, Head: p.HeadRefOid, Draft: p.IsDraft, Mergeable: p.Mergeable, ChangedFiles: p.Files, BaseRef: p.BaseName}
 	if p.BaseRef != nil && p.BaseRef.Target.Rollup != nil {
 		contexts := p.BaseRef.Target.Rollup.Contexts
 		state.BaseChecks = map[string]int{}
@@ -243,7 +246,7 @@ var failedBase = map[string]bool{
 }
 
 // PullFacts reads the pull request with PullState and returns what the merge
-// judges: state, head, mergeable state and the conclusions of the checks of
+// judges: state, head, draft, mergeable state and the conclusions of the checks of
 // the head and of the base.
 func (c *Client) PullFacts(ctx context.Context, repo string, number int) (events.PullState, error) {
 	p, err := c.PullState(ctx, repo, number)
@@ -251,7 +254,7 @@ func (c *Client) PullFacts(ctx context.Context, repo string, number int) (events
 		return events.PullState{}, err
 	}
 	return events.PullState{
-		State: p.State, Head: p.Head, Mergeable: p.Mergeable,
+		State: p.State, Head: p.Head, Draft: p.Draft, Mergeable: p.Mergeable,
 		Checks: p.Conclusion(), BaseChecks: p.BaseConclusion(), ChangedFiles: p.ChangedFiles,
 		BaseRef:      p.BaseRef,
 		FailedChecks: failedNames(p.Checks), BaseFailedChecks: p.BaseFailed,
