@@ -20,6 +20,7 @@ import (
 // stop no container, each with the reason. A file is named and not a folder, so
 // a new file of the same package is looked at again.
 var noContainers = map[string]string{
+	"docs/backup_test.go":                  "a docker of its own in the PATH",
 	"internal/github/source_test.go":       "docker is a tag of an item",
 	"internal/leftovers/leftovers_test.go": "a docker of its own in the PATH",
 	"internal/worker/leftovers_test.go":    "a fake in place of docker",

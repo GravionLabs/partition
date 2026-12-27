@@ -19,8 +19,9 @@ import (
 
 const backupUsage = "partition db backup [--config <file>]"
 
-// backupByHandTimeout bounds backup.command of db backup. The dispatcher goes
-// on serving meanwhile, so it is far above backupTimeout.
+// backupByHandTimeout bounds backup.command of db backup and of the backup of
+// the day. The dispatcher goes on serving meanwhile, so it is far above
+// backupTimeout.
 var backupByHandTimeout = time.Hour
 
 // backupCommand runs backup.command and records the run. Its exit status is
@@ -69,8 +70,13 @@ func backupCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
+	release, err := s.HoldBackup(ctx, false)
+	if err != nil {
+		return fail(err)
+	}
+	defer release()
 	begin := time.Now()
-	err = recordedBackup(ctx, s, backupByHandTimeout, settings.Dir(), settings.Backup.Command, stdout, stderr)
+	err = recordedBackup(ctx, s, "backup/", backupByHandTimeout, settings.Dir(), settings.Backup.Command, stdout, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: backup.command: %v\n", err)
 		return exitStatus(err)
