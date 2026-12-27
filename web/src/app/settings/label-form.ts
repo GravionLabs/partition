@@ -6,7 +6,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import { HxButton, HxField, HxInput, HxRadio } from '@gravionlabs/helix-ui';
+import { HxButton, HxField, HxForm, HxInput, HxRadio } from '@gravionlabs/helix-ui';
 import type { ReadSetting } from '../data/read';
 import { Ago } from '../room/ago';
 import {
@@ -18,14 +18,14 @@ import {
   labelValue,
 } from './labels';
 import type { Repository } from './repository';
-import { injectForm, rowStyles } from './setting-form';
+import { injectForm, recheck, rowStyles } from './setting-form';
 import { SettingSave } from './setting-save';
 import { describe } from './values';
 
 /** One label setting of the instance: what holds, and the form that changes it. */
 @Component({
   selector: 'app-label-form',
-  imports: [Ago, HxButton, HxField, HxInput, HxRadio, SettingSave],
+  imports: [Ago, HxButton, HxField, HxForm, HxInput, HxRadio, SettingSave],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
@@ -65,6 +65,8 @@ import { describe } from './values';
       </span>
     </hx-field>
     <form
+      hxForm
+      (focusout)="leave()"
       [attr.aria-label]="title() + ' of the instance'"
       novalidate
       (submit)="$event.preventDefault(); submit()"
@@ -89,7 +91,11 @@ import { describe } from './values';
           </label>
         }
       </hx-field>
-      <hx-field [label]="field().label" [hint]="field().hint" [error]="form.errors()['text']">
+      <hx-field
+        [label]="field().label"
+        [hint]="inForce() + '. ' + field().hint"
+        [error]="form.errors()['text']"
+      >
         <input
           hx-input
           [name]="name()"
@@ -111,7 +117,7 @@ import { describe } from './values';
       [fieldOf]="fieldOf"
       done="Saved. It holds at once."
       (answered)="answered.emit($event)"
-      (saved)="form.reset()"
+      (saved)="saved()"
       (refused)="form.refuse($event)"
     />
   `,
@@ -163,6 +169,26 @@ export class LabelForm {
   protected readonly fieldOf = () => 'text';
   protected readonly notes = (current: unknown, next: unknown) =>
     this.accept() ? acceptNotes(this.repositories(), current, next) : [];
+
+  private readonly hxForm = viewChild.required(HxForm);
+  /** The value in force and where it comes from, said at the field that may be empty. */
+  protected readonly inForce = computed(() => {
+    const value = this.setting().value;
+    const lines = describe(this.name(), value).join(', ');
+    return value === null || value === undefined
+      ? `In force: ${lines.replace('The default: ', '')}, the default`
+      : `In force: ${lines}, of the instance`;
+  });
+
+  protected leave(): void {
+    const result = labelValue(this.name(), this.form.draft());
+    recheck(this.hxForm().submitted(), 'errors' in result ? result.errors : {}, this.form.errors);
+  }
+
+  protected saved(): void {
+    this.form.reset();
+    this.hxForm().reset();
+  }
 
   protected submit(): void {
     const result = labelValue(this.name(), this.form.draft());

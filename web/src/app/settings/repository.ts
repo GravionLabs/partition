@@ -1,7 +1,9 @@
 /** A repository of the settings (docs/read.md): its value, what a person types, and both as text. */
 import type { ReadRhythm } from '../data/read';
+import { browserZone } from '../room/format';
 import { exact } from '../room/time';
 import { inForce } from './labels';
+import { type Switch, switches } from './repository-switches';
 
 export interface Release {
   candidate_workflow: string;
@@ -76,86 +78,6 @@ export interface Rhythm {
 /** The kind of task whose rhythm the page sets. */
 export const reviewKind = 'project-review';
 
-export const switches = [
-  {
-    key: 'close_issues',
-    label: 'Close the issue of a merged item',
-    says: 'partition closes the issue when its item is merged.',
-  },
-  {
-    key: 'delete_branches',
-    label: 'Delete the branch of a merged item',
-    says: 'partition deletes the branch of an item after its merge.',
-  },
-  {
-    key: 'flaky_issues',
-    label: 'Issues for flaky checks',
-    says: 'partition writes an issue for a check that fails and passes on the same commit.',
-  },
-  {
-    key: 'red_base_issues',
-    label: 'Bug issues for a red base',
-    says: 'partition writes a bug issue when a check of the base branch fails.',
-  },
-  {
-    key: 'red_base_repairs',
-    label: 'Release the repair of a red base without a person',
-    says: 'partition releases the issue that repairs a red base itself, and nobody has to accept it.',
-  },
-  {
-    key: 'red_base_revert',
-    label: 'Take back the merge that turned the base red',
-    says: 'partition reverts the merge that is proven to have turned the base red, and merges the revert without a review.',
-  },
-  {
-    key: 'dependency_issues',
-    label: 'Issues for red dependency updates and alerts',
-    says: 'partition writes an issue for a dependency update with a red check and for an alert.',
-  },
-  {
-    key: 'proposals',
-    label: 'Proposals from reports',
-    says: 'partition writes proposals for improvements from the reports of its sessions.',
-  },
-  {
-    key: 'breakdown_issues',
-    label: 'Sub-issues from breakdowns',
-    says: 'partition writes the issues of a done breakdown as proposed sub-issues of its Feature.',
-  },
-  {
-    key: 'observe_patterns',
-    label: 'Observe patterns of disturbances',
-    says: 'partition looks for disturbances that come back and reports the pattern.',
-  },
-  {
-    key: 'plan_issues',
-    label: 'Planning sessions',
-    says: 'partition plans an issue with the plan label and writes its sub-issues.',
-  },
-  {
-    key: 'refine_issues',
-    label: 'Refine runs',
-    says: 'partition starts a session that refines the issues with the refine label.',
-  },
-  {
-    key: 'refine_proposals',
-    label: 'Refine proposals of project reviews',
-    says: 'partition gives the proposals of a project review the refine label, so a refine run takes them.',
-  },
-  {
-    key: 'refine_on_label',
-    label: 'Refine runs shortly after the label',
-    says: 'partition starts a refine run shortly after an issue gets the refine label.',
-  },
-  {
-    key: 'sandbox',
-    label: 'Sandbox of replays',
-    says: 'partition takes the repository as one in which closed issues may be delivered again.',
-  },
-] as const;
-
-export type Switch = (typeof switches)[number]['key'];
-
 export type RepositoryDraft = Record<Switch, boolean> & {
   on: boolean;
   base: string;
@@ -172,7 +94,9 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   openItemsLimit: string;
   /** Minutes; empty is 60. */
   revertAfter: string;
-  refineAt: string;
+  /** "HH:MM"; empty is none. */
+  refineTime: string;
+  refineZone: string;
   releases: boolean;
   candidateWorkflow: string;
   releaseWorkflow: string;
@@ -233,7 +157,8 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   refine_proposals: r.refine_proposals ?? false,
   reviewProposalsLimit: r.review_proposals_limit?.toString() ?? '',
   openItemsLimit: r.open_items_limit?.toString() ?? '',
-  refineAt: r.refine_at ?? '',
+  refineTime: r.refine_at?.split(' ')[0] ?? '',
+  refineZone: r.refine_at?.split(' ')[1] ?? browserZone(),
   refine_on_label: r.refine_on_label ?? false,
   sandbox: r.sandbox ?? false,
   refineClears: r.refine_clears?.join(', ') ?? '',
@@ -246,7 +171,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   testNeeds: r.release?.test_needs?.join(', ') ?? '',
   reviewEvery: r.rhythms?.[reviewKind]?.every_weeks?.toString() ?? '',
   reviewAt: r.rhythms?.[reviewKind]?.at ?? '',
-  reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? '',
+  reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? browserZone(),
 });
 
 const list = (text: string) =>
@@ -287,7 +212,7 @@ function draftValue(d: RepositoryDraft): Repository {
     refine_issues: d.refine_issues,
     refine_label: (d.refine_issues && d.refineLabel.trim()) || null,
     refine_limit: d.refine_issues && d.refineLimit.trim() ? Number(d.refineLimit) : null,
-    refine_at: d.refineAt.trim() || null,
+    refine_at: d.refineTime ? `${d.refineTime} ${d.refineZone}` : null,
     refine_on_label: d.refine_on_label,
     sandbox: d.sandbox,
     refine_clears: d.refine_issues ? list(d.refineClears) : [],
@@ -347,7 +272,11 @@ export function withChanges(current: Repository, changes: Partial<Repository>): 
     next.plan_label = null;
   }
   if (changes.refine_issues === false) {
-    Object.assign(next, { refine_label: null, refine_limit: null, refine_clears: [] });
+    Object.assign(next, {
+      refine_label: null,
+      refine_limit: null,
+      refine_clears: [],
+    });
     next.refine_proposals = false;
   }
   if ('rhythms' in changes) {

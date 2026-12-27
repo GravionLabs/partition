@@ -25,6 +25,21 @@ export function inForce(label: string, ended = false): string {
   return ended ? pair[0] : pair.join(' or ');
 }
 
+/** The labels of the instance that hold for a repository without its own. */
+export interface InstanceLabels {
+  accept: string;
+  skip: string[];
+}
+
+/** From the stored values; one never set is its default. */
+export const instanceLabels = (
+  accept: { value: unknown },
+  skip: { value: unknown },
+): InstanceLabels => ({
+  accept: (accept.value as string | null) ?? defaultAcceptLabel,
+  skip: (skip.value as string[] | null) ?? defaultSkipLabels,
+});
+
 export type LabelName = 'accept_label' | 'skip_labels';
 
 /** `none` is only of the skip labels: an empty list, which is not the default. */

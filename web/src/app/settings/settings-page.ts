@@ -35,7 +35,7 @@ import { CostLimitForm } from './cost-limit-form';
 import { LabelForm } from './label-form';
 import { Prompts } from './prompts';
 import { browserZone } from '../room/format';
-import { defaultAcceptLabel, fixedLabels } from './labels';
+import { fixedLabels, instanceLabels } from './labels';
 import { RepositoryAddForm } from './repository-add-form';
 import { type Group, type Place, repositoryPath, repositoryPlace } from './repository-groups';
 import { RepositoryList } from './repository-list';
@@ -316,7 +316,7 @@ function page(
                     [group]="place.group"
                     [admin]="cards.admin"
                     [mayChange]="card.mayChange"
-                    [instanceAccept]="cards.instanceAccept"
+                    [instance]="cards.instance"
                     [now]="now()"
                     [rhythm]="rhythmOf(repo)"
                     (answered)="take($event)"
@@ -602,7 +602,6 @@ export class SettingsPage {
     // Only an admin is shown the labels of the instance; one never set is not listed.
     const label = (name: 'accept_label' | 'skip_labels'): ReadSetting =>
       of.get(keyOf({ name })) ?? { name, revision: 0, value: null };
-    const accept = of.get(keyOf({ name: 'accept_label' }))?.value;
     // Only an admin is shown the defaults for all workers.
     const defaults: ReadSetting | null = admin
       ? (of.get(keyOf({ name: 'worker_defaults' })) ?? {
@@ -620,7 +619,7 @@ export class SettingsPage {
         return { title, values: (own ?? null) as WorkerValues | null };
       }),
       user: me.user,
-      instanceAccept: admin ? ((accept as string | null | undefined) ?? defaultAcceptLabel) : null,
+      instance: admin ? instanceLabels(label('accept_label'), label('skip_labels')) : null,
       labels: admin ? [label('accept_label'), label('skip_labels')] : null,
       // Those of an admin are all, switched off ones too.
       instanceRepositories: settings

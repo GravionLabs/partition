@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { HxCheckbox } from '@gravionlabs/helix-ui';
-import { type RepositoryDraft, type Switch, switches } from './repository';
+import type { RepositoryDraft } from './repository';
+import { type Switch, switches } from './repository-switches';
 import { formStyles, type injectForm } from './setting-form';
 
 /** The form of one group of the page of a repository. */
@@ -13,7 +14,7 @@ export const groupStyles = [
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: var(--h-space-3);
+      gap: var(--h-space-4);
       width: 100%;
     }
     .why {

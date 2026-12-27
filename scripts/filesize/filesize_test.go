@@ -57,7 +57,7 @@ var webFiles = kind{
 		"web/src/app/data/read.ts":                787,
 		"web/src/app/item/item.ts":                513,
 		"web/src/app/room/view.ts":                626,
-		"web/src/app/settings/settings-page.ts":   1077,
+		"web/src/app/settings/settings-page.ts":   1076,
 		"web/src/testing/dispatcher.ts":           663,
 	},
 }
