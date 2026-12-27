@@ -50,14 +50,15 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 
 ## Lines
 
-`Touches:`, `Requires:`, `Caused by:`, `Cost limit:`, `Level:` and `Size:` are read on a line of their own, also as a list item, and never in a code fence or an HTML comment. Backticks do not matter.
+`Touches:`, `Requires:`, `Caused by:`, `Cost limit:`, `Level:`, `Size:` and `Tests:` are read on a line of their own, also as a list item, and never in a code fence or an HTML comment. Backticks do not matter.
 
 | Read | Format | Example | What it does |
 | :-- | :-- | :-- | :-- |
-| `Touches:` | `Touches: <path>, <path>`; a remark in brackets after a path is dropped, an entry with a space is no path | `Touches: internal/export/, docs/export.md` | the files the issue plans to change; they keep issues that change the same files from [starting together](flow.md#the-default-flow); in the repository of partition and in one with [protected paths](configuration.md#protected-paths) they also allow the merge of [protected paths](flow.md#protected-paths) |
+| `Touches:` | `Touches: <path>, <path>`; a remark in brackets after a path is dropped, an entry with a space is no path | `Touches: internal/export/, docs/export.md` | the files the issue plans to change; they keep issues that change the same files from [starting together](flow.md#the-default-flow); in the repository of partition and in one with [protected paths](configuration.md#protected-paths) they also allow the merge of [protected paths](flow.md#protected-paths). Name [the folders of the tests](#why-the-tests-belong-into-touches) too |
 | `Requires:` | `Requires: <owner>/<repo>@M<nnn> released` or `Requires: <owner>/<repo>#<n>` | `Requires: acme/tables@M2 released` | the issue [waits](github-app.md#requires) for a closed milestone or a released Feature (partition [closes a released milestone](flow.md#the-close-of-a-released-milestone) in a repository that starts releases by milestones); the lines of its Feature count too |
 | `Caused by:` | `Caused by: #<n>`, one issue a line | `Caused by: #41` | in a bug issue: the delivered issue that brought the fault in, counted by the [report](github-app.md#bug-issues) |
 | `Cost limit:` | `Cost limit: <amount> USD`, an amount above zero; lines that name different amounts do not parse | `Cost limit: 5 USD` | in a research or review issue: once the known cost of its sessions reaches it, [no further session starts](flow.md#the-report-flow) |
+| `Tests:` | `Tests:`, then paths or a sentence; only what stands in backticks counts here | ``Tests: `internal/export/` `` | the tests of the change, for the session. It decides nothing: `partition issue ready` [hints](#why-the-tests-belong-into-touches) at its paths that `Touches:` does not cover |
 | `Level:` | `Level: low`, `medium` or `high`; a remark may follow | `Level: medium` | the risk of the change. It decides nothing: `partition issue ready` [warns](github-app.md#the-ready-mark) when it is missing |
 | `Size:` | `Size: S`, `M` or `L`; a remark may follow | `Size: S` | how large the change is. It decides nothing: `partition issue ready` warns when it is missing |
 | Acceptance criteria | a heading `Acceptance criteria` with a list below it | `## Acceptance criteria` | each entry is one criterion that the [test of a release candidate](flow.md#the-test-of-a-candidate) tries; without the heading the issue is one criterion. `partition issue ready` warns when there is no list, or no `Touches:` line with a path |
@@ -65,7 +66,13 @@ A refused issue is not accepted: no session starts and nothing is counted. parti
 | Closing keyword | in the body of a pull request: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, then `#<n>`, with or without a colon | `Closes #7` | the pull request [delivers](github-app.md#events) the item `#<n>`; the first one counts, also in a code fence; none counts from the branch `agent/task-<n>` of a [task](flow.md#tasks) |
 | Branch name | `<type>/<n>-<slug>`, of a pull request without a closing keyword | `feat/7-export` | as the closing keyword |
 
-partition reads no other line. `Tests:` or `Tier:` are text for the session, which reads the whole issue; the parent of an issue is the sub-issue relation of GitHub, not a line.
+partition reads no other line. `Tier:` is text for the session, which reads the whole issue; the parent of an issue is the sub-issue relation of GitHub, not a line.
+
+### Why the tests belong into `Touches:`
+
+`Touches:` names the files the issue changes, and these include its tests, their data and the lists that change with the code, such as `scripts/changed-paths.json`; name their folders. In the repository of partition every test file of Go (`_test.go`), `web/src/testing/` and most lists are [protected paths](flow.md#protected-paths): a pull request that changes one the line does not cover is [handed over](handover.md#protected_path) to a person although the review approved it. A repository with [protected paths of its own](configuration.md#protected-paths) has the same for those. The line also keeps issues that change the same tests from starting together.
+
+`partition issue ready`, also with `--check`, hints at each path in backticks of a `Tests:` line that `Touches:` does not cover. A path there is a relative name without a space. It has a slash, such as `internal/export/`, or it is the name of a folder: the first folder of a path of `Touches:`, or one of `cmd`, `deploy`, `docs`, `internal`, `schema`, `scripts`, `site`, `test`, `testdata`, `tests` and `web`. A command, the name of a test, any other name without a slash or a sentence such as "the runs themselves" gives no hint. It is a hint and refuses nothing.
 
 ## Marks
 

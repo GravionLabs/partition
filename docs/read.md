@@ -239,7 +239,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
 
 ## A signed-in person
 
-The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/report`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](web-setup.md#web-listener) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/report`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 
@@ -264,7 +264,7 @@ A person may have 8 streams open at once, over all their accounts; another one i
 
 ## Repositories the GitHub App can reach
 
-`GET /v1/github/repositories` on the [web listener](web-app.md#web-app) lists, for an admin, the repositories of all installations of the [GitHub App](github-app.md#list-the-repositories-of-the-app) of the instance. It only reads. The names of private repositories are in it, so it takes the role `partition-admin`: everyone else gets 403 `no_right`, an account without a link 403 `account_not_linked`, and no valid access token, also a read token or a worker token, 401. The listener of the workers does not have it.
+`GET /v1/github/repositories` on the [web listener](web-setup.md#web-listener) lists, for an admin, the repositories of all installations of the [GitHub App](github-app.md#list-the-repositories-of-the-app) of the instance. It only reads. The names of private repositories are in it, so it takes the role `partition-admin`: everyone else gets 403 `no_right`, an account without a link 403 `account_not_linked`, and no valid access token, also a read token or a worker token, 401. The listener of the workers does not have it.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" https://<server name>:<port>/v1/github/repositories
@@ -296,7 +296,7 @@ The read of the whole list takes at most `request_timeout`. A request that waits
 
 ## Check a repository
 
-`GET /v1/github/repository-check?repo=<owner/repo>` on the [web listener](web-app.md#web-app) lists, for an admin, what a repository lacks to be delivered: the lines of [`partition repo check`](running.md#check-a-repository). It only reads. It takes the role `partition-admin` as the [list of repositories](#repositories-the-github-app-can-reach) does, with the same refusals, and the listener of the workers does not have it.
+`GET /v1/github/repository-check?repo=<owner/repo>` on the [web listener](web-setup.md#web-listener) lists, for an admin, what a repository lacks to be delivered: the lines of [`partition repo check`](running.md#check-a-repository). It only reads. It takes the role `partition-admin` as the [list of repositories](#repositories-the-github-app-can-reach) does, with the same refusals, and the listener of the workers does not have it.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" "https://<server name>:<port>/v1/github/repository-check?repo=acme/api"
@@ -329,7 +329,7 @@ A request that waits longer than `request_timeout` gets 503 `request timeout`. A
 
 ## Take an item over
 
-`POST /v1/take-over` on the [web listener](web-app.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](items.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
+`POST /v1/take-over` on the [web listener](web-setup.md#web-listener) takes an item in work over for the signed-in person, as [`partition item take`](items.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
@@ -365,7 +365,7 @@ The event `item.taken_over` names the user in `by`, has `"via":"web"` and, for t
 
 ## Pause, slots and giving back
 
-These writes are `POST` requests on the [web listener](web-app.md#web-app) only, with the access token in the header `Authorization`, as for the [take-over](#take-an-item-over). The body is a JSON object with the keys named below and no other, at most 4 KiB, sent as `application/json`. Each does what its command does on `server`, and its event names the signed-in user in `by` and has `"via":"web"`.
+These writes are `POST` requests on the [web listener](web-setup.md#web-listener) only, with the access token in the header `Authorization`, as for the [take-over](#take-an-item-over). The body is a JSON object with the keys named below and no other, at most 4 KiB, sent as `application/json`. Each does what its command does on `server`, and its event names the signed-in user in `by` and has `"via":"web"`.
 
 A refusal changes nothing and is `{"error":"<code>"}`. All have 400 `invalid` (not JSON, unknown keys or another shape), 403 `no_right` (the role is missing, or it is not the person's), 403 `account_not_linked`, 413 `too_large` and 415 `invalid` (another content type). No valid access token is 401, also with a read token or a worker token. A `repo` is `owner/name` as in the [settings](#read-and-change-settings), at most 200 characters; `user` and `worker` are 1 to 200 characters without control characters; a `reason` has no NUL character. Anything else is another shape.
 
@@ -473,7 +473,7 @@ A refusal writes nothing, but for `release_ended`:
 
 ## Read and change settings
 
-`GET /v1/settings` and `POST /v1/settings` on the [web listener](web-app.md#web-app) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers) and the [repositories and labels of the instance](configuration.md#settings-in-the-store), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
+`GET /v1/settings` and `POST /v1/settings` on the [web listener](web-setup.md#web-listener) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers) and the [repositories and labels of the instance](configuration.md#settings-in-the-store), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
 
 | Roles of the person | Reads | Changes |
 | :-- | :-- | :-- |
@@ -522,7 +522,7 @@ A refusal changes nothing:
 
 ## Read and change prompts
 
-`GET /v1/prompts` and `POST /v1/prompts` on the [web listener](web-app.md#web-app) read and change the prompts of the roles of the sessions. Every signed-in person with a linked account reads them. A change needs the role `partition-prompt-editor`; `partition-admin` alone, `partition-operator` alone or both do not change a prompt. A worker token and a read token are refused with 401, the listener of the workers has neither exchange, and no [tool of the MCP server](watching.md#let-the-agent-change-something) calls them. A change is also refused, with 403 `no_right`, with a token that names another client than [`web.client_id`](configuration.md#web-app) in `azp`, `client_id` or `appid`: the sign-in that `partition login` keeps on a machine could otherwise be read by a session there and change what later sessions are told. A token that names no client is not refused for that.
+`GET /v1/prompts` and `POST /v1/prompts` on the [web listener](web-setup.md#web-listener) read and change the prompts of the roles of the sessions. Every signed-in person with a linked account reads them. A change needs the role `partition-prompt-editor`; `partition-admin` alone, `partition-operator` alone or both do not change a prompt. A worker token and a read token are refused with 401, the listener of the workers has neither exchange, and no [tool of the MCP server](watching.md#let-the-agent-change-something) calls them. A change is also refused, with 403 `no_right`, with a token that names another client than [`web.client_id`](configuration.md#web-app) in `azp`, `client_id` or `appid`: the sign-in that `partition login` keeps on a machine could otherwise be read by a session there and change what later sessions are told. A token that names no client is not refused for that.
 
 `GET` answers `may_change`, `required_role` (the name of the role in the configuration) and `prompts`, one for each role that has a prompt. Each has `role`, `placeholders` (those a stored text must hold), `source` (`default`, `file` or `stored`), `texts` (what is in force: the stored text alone, else the files of the configuration with the entries that name them in `where`, and the default when an entry names no file), `otherwise` (what a removal brings back, only while a text is stored), `revision`, `by` and `at`. With `?role=<role>` the answer has that role only, with `versions`, the newest first: `version`, `text` (`null` for a removal), `by` and `at`. A role without a prompt is 404.
 
@@ -545,7 +545,7 @@ The body of `POST` is `{"role":"review","revision":0,"text":"..."}` and nothing 
 
 ## Add and remove workers
 
-`POST /v1/workers` on the [web listener](web-app.md#web-app) adds a worker, gives it a new token or removes it, for the signed-in person. Every action needs `partition-admin`, for the workers of every user; `partition-operator` alone, or no role, is 403 `no_right`, also for their own workers. The access token is read from the header `Authorization` only, and the listener of the workers has no such exchange. The body is `{"action":"add","user":"alice","worker":"laptop"}` with `action` `add`, `new_token` or `remove` and nothing else, at most 4 KiB, sent as `application/json`.
+`POST /v1/workers` on the [web listener](web-setup.md#web-listener) adds a worker, gives it a new token or removes it, for the signed-in person. Every action needs `partition-admin`, for the workers of every user; `partition-operator` alone, or no role, is 403 `no_right`, also for their own workers. The access token is read from the header `Authorization` only, and the listener of the workers has no such exchange. The body is `{"action":"add","user":"alice","worker":"laptop"}` with `action` `add`, `new_token` or `remove` and nothing else, at most 4 KiB, sent as `application/json`.
 
 | `action` | Does |
 | :-- | :-- |

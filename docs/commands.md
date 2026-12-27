@@ -53,8 +53,8 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition settings repo remove` | take a repository that is switched off and has nothing in work out of the store; its history stays | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo show` | print the repositories of the store | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin; `--keep` leaves a pair that is there | [certificate](running.md#2-certificate-on-server) |
-| `partition cert ca` | make a CA for browsers, limited to one host name or IP address | [certificates for browsers](web-app.md#certificates-for-browsers) |
-| `partition cert server` | make or renew a certificate signed by that CA | [renew](web-app.md#renew) |
+| `partition cert ca` | make a CA for browsers, limited to one host name or IP address | [certificates for browsers](web-setup.md#certificates-for-browsers) |
+| `partition cert server` | make or renew a certificate signed by that CA | [renew](web-setup.md#renew) |
 
 ## Work with items
 
@@ -342,7 +342,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--yes` | do not ask |
 | `--label <label>` | the accept label; needed without `PARTITION_DATABASE_URL`, default that of the store |
 
-With and without `--check` the command also warns of what the text of the issue lacks: a list of acceptance criteria, a `Touches:` line, a risk level and a size ([rules and output](github-app.md#the-ready-mark)). The warnings change neither what is accepted or marked nor the exit status.
+With and without `--check` the command also warns of what the text of the issue lacks: a list of acceptance criteria, a `Touches:` line, a risk level and a size, and hints at paths of the `Tests:` line that `Touches:` does not cover ([rules and output](github-app.md#the-ready-mark)). The warnings change neither what is accepted or marked nor the exit status.
 
 ### `partition labels rename`
 

@@ -17,7 +17,7 @@ Its first line is the mark `<!-- partition:plan -->`. There is one such comment 
 It holds, each under a heading of its own:
 
 1. **What does not fit the code** — every place where the text does not fit the base, each with the file and the symbol. Say so when everything fits.
-2. **Proposed body** — the complete new body, ready to be copied: current behavior, desired behavior, acceptance criteria that can be tested, a `Tests:` line, a `Touches:` line with the files it will change, a `Tier:` line with the reason, the risk, and what is out of scope.
+2. **Proposed body** — the complete new body, ready to be copied: current behavior, desired behavior, acceptance criteria that can be tested, a `Tests:` line, a `Touches:` line with the files it will change and also the folders of the tests, the test data and the lists that change with the code, such as `scripts/changed-paths.json`, a `Tier:` line with the reason, the risk, and what is out of scope.
 3. **Proposed blockers** — the issues that have to be done first, each with the reason.
 4. **Open issues in the same files** — the open issues (`gh issue list --repo {repo} --state open --limit 500 --json number,title,body`) that will change the same files, by their `Touches:` line or their text. Say so when there is none.
 5. **Size** — S, M or L, with the reason. For L, propose a split into parts that can each be delivered.
