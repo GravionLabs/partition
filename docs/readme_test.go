@@ -109,7 +109,7 @@ func TestTheReadmeHasNoDesignSections(t *testing.T) {
 		t.Errorf("docs/architecture.md has the sections %q, want %q", got, want)
 	}
 	readme := read(t, "../README.md")
-	for _, link := range []string{"](docs/architecture.md)", siteURL + "/overview#how-partition-develops-itself)", siteURL + "/#partition-builds-itself)"} {
+	for _, link := range []string{"](docs/architecture.md)", "](SECURITY.md)", siteURL + "/overview#how-partition-develops-itself)", siteURL + "/#partition-builds-itself)"} {
 		if !strings.Contains(readme, link) {
 			t.Errorf("README.md does not have the link %s", link)
 		}
