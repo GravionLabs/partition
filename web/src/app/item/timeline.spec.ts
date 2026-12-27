@@ -365,7 +365,7 @@ describe('the permission for protected paths', () => {
 const elsewhere = [
   // Of a repository, not of an item.
   ...['plan.requested', 'refine.labeled', 'refine.commented', 'check.flaky'],
-  ...['base.red', 'base.green', 'base.repair'],
+  ...['base.red', 'base.green', 'base.repair', 'breakdown.requested'],
   ...['red_repair.released', 'red_repair.withdrawn', 'red_repair.stopped'],
   ...['train.created', 'train.passed', 'train.failed', 'train.merged'],
   ...['release.conflicting', 'release.clean', 'defect.reported', 'defect.withdrawn'],
@@ -387,6 +387,7 @@ const elsewhere = [
   ...['proposal.written', 'proposal.skipped', 'proposal.state', 'report.accepted'],
   ...['proposal.measured'],
   ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
+  ...['breakdown.started', 'breakdown.closed'],
   ...['plan.closed', 'refine.requested', 'refine.skipped', 'refine.ended', 'refine.ready'],
   ...['refine.discarded', 'refine.closed', 'refine.version', 'refine.listed', 'refine.shown'],
   ...['refine.answered', 'refine.release_asked', 'refine.released', 'refine.release_answered'],
