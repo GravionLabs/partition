@@ -311,7 +311,7 @@ In a terminal of its own, or a pane of [poimen](https://github.com/GravionLabs/p
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
 ```
 
-`--listen` takes the LAN address of `server` with a port, for example `192.168.1.10:8443`. The dispatcher refuses an address with no host or one that listens on every interface, so it is reachable on the LAN only. The dispatcher opens nothing else on `server`; the optional [log viewer](logs.md#logs-seq-on-server) has its own two ports, and the optional [sign-in](web-app.md#sign-in-keycloak-on-server) one. The reader reads GitHub once at start and every `github.reconcile` (5 minutes by default; `--reconcile` overrides it). Stop it with Ctrl-C.
+`--listen` takes the LAN address of `server` with a port, for example `192.168.1.10:8443`. The dispatcher refuses an address with no host or one that listens on every interface, so it is reachable on the LAN only. The dispatcher opens nothing else on `server`; the optional [log viewer](logs.md#logs-seq-on-server) has its own two ports, and the optional [sign-in](web-setup.md#sign-in-keycloak-on-server) one. The reader reads GitHub once at start and every `github.reconcile` (5 minutes by default; `--reconcile` overrides it). Stop it with Ctrl-C.
 
 ## 6. Start the workers
 
@@ -352,7 +352,8 @@ Each subject of a running instance has a page of its own, and a feature document
 | [The dispatcher with Docker Compose](container.md) | get or build the image, run it, update it |
 | [The log viewer](logs.md) | Seq: certificate, start, log lines, searches |
 | [Releases and candidates](releases.md) | start, approve and withdraw a release, try a candidate |
-| [The web app](web-app.md) | pages, first steps, certificates for browsers, sign-in |
+| [Set up the web app](web-setup.md) | certificates for browsers, sign-in, web listener |
+| [The web app](web-app.md) | pages, first steps |
 | [Tasks](tasks.md) | sessions that deliver no issue |
 | [Refinement and project reviews](refinement.md) | have issues refined and a project reviewed |
 | [The report](report.md) | figures of a period |
@@ -372,7 +373,7 @@ No ingress runs, so there is nothing else to stop. Once an ingress is opened by 
 
 ## Remove
 
-Only when you no longer need the running setup. Remove the [log viewer](logs.md#stop-and-removal) and [Keycloak](web-app.md#stop-and-removal-of-keycloak) first, while `deploy/.env` still exists.
+Only when you no longer need the running setup. Remove the [log viewer](logs.md#stop-and-removal) and [Keycloak](web-setup.md#stop-and-removal-of-keycloak) first, while `deploy/.env` still exists.
 
 ```sh
 partition token revoke alice server
@@ -385,7 +386,7 @@ docker compose -f deploy/compose.yaml down --volumes    # also the database volu
 Then, on each machine:
 
 - remove the worktrees the workers made, `partition-<job>-<lease>` under `worktree_dir` of each clone (`git worktree list` in the clone shows them). A worktree that holds commits no remote has is kept by the worker; `partition worker kept list --config worker.yaml` shows these with their [kept branches](worker.md#kept-branches), and `partition worker kept remove` removes them once you have decided about each one;
-- remove the [CA of the browsers](web-app.md#remove-the-ca) from each device that installed it, and delete `ca.key` and the server keys;
+- remove the [CA of the browsers](web-setup.md#remove-the-ca) from each device that installed it, and delete `ca.key` and the server keys;
 - delete the token files, `dispatcher.key`, `deploy/.env`, `partition.yaml` and `worker.yaml` once they hold nothing you need.
 
 Revoking a token stops it at once; the worker holding it cannot pull jobs again.

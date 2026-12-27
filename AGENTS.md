@@ -67,7 +67,8 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/logs.md`         | the log server Seq                           |
 | `docs/releases.md`     | releases and candidates                      |
 | `docs/gate.md`         | the gate, its turn and what stopped runs leave |
-| `docs/web-app.md`      | the web app, its certificates and sign-in    |
+| `docs/web-app.md`      | the web app                                  |
+| `docs/web-setup.md`    | its certificates, sign-in and listener       |
 | `docs/tasks.md`        | tasks: sessions that deliver no issue        |
 | `docs/refinement.md`   | guide: refinement and project reviews; a test reads the lines of its example |
 | `docs/report.md`       | the report of a period and its figures       |

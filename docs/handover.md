@@ -87,6 +87,13 @@ Only for items on `default` v12 or later, of the repository of partition itself 
 - The reason says: `the merge was refused`
 - What to do: read the cause that follows; remove what stands in the way, such as a rule of the repository, then give back or merge yourself.
 
+#### A draft
+
+The approved pull request is a draft, which GitHub does not merge. The dispatcher hands the item over at once, on every version of the flow, without a merge call and without a session, and it does not mark the pull request as ready itself: a session may have left it a draft as a hold for you.
+
+- The reason says: `the merge was refused: draft: pull request #<n> is a draft; mark it as ready for review and give the item back`
+- What to do: look for why it is a draft. Then mark it as ready for review on GitHub (**Ready for review**, or `gh pr ready <n>`) and [give the item back](#repair-the-branch-and-give-the-item-back), or merge it yourself. A draft of a sync, which is a task, is not given back: mark it as ready and merge it.
+
 ### `merge_failed`
 
 - The reason says: `the merge of #<n> failed <n> times`

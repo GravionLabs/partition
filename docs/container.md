@@ -81,7 +81,7 @@ compose exec dispatcher partition status --dispatcher https://dispatcher:8443 \
   --token-file /etc/partition/read.token --fingerprint <fingerprint>
 ```
 
-For the [web app](web-app.md#web-app), add `-f deploy/compose.dispatcher.web.yaml` after the first file in `compose()` above; `partition.yaml` needs its `web` section. The compose file expects `web.crt` and `web.key` in the directory. Make them for the name of `server` with the [CA for browsers](web-app.md#certificates-for-browsers), whose key stays outside that directory:
+For the [web app](web-setup.md#web-listener), add `-f deploy/compose.dispatcher.web.yaml` after the first file in `compose()` above; `partition.yaml` needs its `web` section. The compose file expects `web.crt` and `web.key` in the directory. Make them for the name of `server` with the [CA for browsers](web-setup.md#certificates-for-browsers), whose key stays outside that directory:
 
 ```sh
 partition cert server --cert "$dir/web.crt" --key "$dir/web.key"    # where ca.crt and ca.key are
@@ -97,7 +97,7 @@ cert ca --host <server name> --ca-cert /ca/ca.crt --ca-key /ca/ca.key
 cert server --ca-cert /ca/ca.crt --ca-key /ca/ca.key --cert /etc/partition/web.crt --key /etc/partition/web.key
 ```
 
-The address of the app is `https://<server name>:8446/`. The default port was 8444 before, which the [log viewer](logs.md#logs-seq-on-server) has: to keep it where no log viewer runs, set `PARTITION_WEB_PORT=8444`; else change `PARTITION_WEB_URL` and [the realm](web-app.md#change-the-realm-later) to the new address.
+The address of the app is `https://<server name>:8446/`. The default port was 8444 before, which the [log viewer](logs.md#logs-seq-on-server) has: to keep it where no log viewer runs, set `PARTITION_WEB_PORT=8444`; else change `PARTITION_WEB_URL` and [the realm](web-setup.md#change-the-realm-later) to the new address.
 
 `compose stop` stops both; `docker stop` ends the dispatcher cleanly. There is no restart policy: after a reboot, start it again. `compose down` keeps the database, `down --volumes` deletes it.
 
