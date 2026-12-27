@@ -61,7 +61,7 @@ func TestARefusedMergeOfTheRevertIsImpossible(t *testing.T) {
 			w.WriteHeader(status)
 			return true
 		}
-		_, err := newAppClient(t, f).MergeRevert(context.Background(), repo, 30, sha2, "")
+		_, err := newAppClient(t, f).MergeRevert(context.Background(), repo, 30, sha2, "squash")
 		if err == nil || errors.Is(err, events.ErrRevertImpossible) != impossible {
 			t.Errorf("%d: %v", status, err)
 		}

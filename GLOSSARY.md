@@ -706,7 +706,7 @@ _Avoid_: defects per item
 
 ### Reverted merges
 
-The reverted merges are the items whose merge a person took back in a period ([how to read it](docs/figures.md#reverted-merges)).
+The reverted merges are the items whose merge a person or the dispatcher took back in a period ([how to read it](docs/figures.md#reverted-merges)).
 
 Names: command line `report`, "Taken back in the period"; protocol `reverted`; labels none; web app "Reverted merges".
 

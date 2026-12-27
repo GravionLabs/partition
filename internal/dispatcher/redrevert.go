@@ -6,6 +6,7 @@
 package dispatcher
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -413,7 +414,7 @@ func (r *Reactor) goOnRevert(ctx context.Context, repo string, of map[string]eve
 	if err != nil {
 		return err
 	}
-	rec.MergeCommit, err = r.redReverts.MergeRevert(ctx, repo, rec.Revert, rec.Head, policy.MergeMethod)
+	rec.MergeCommit, err = r.redReverts.MergeRevert(ctx, repo, rec.Revert, rec.Head, cmp.Or(policy.MergeMethod, flow.DefaultMergeMethod))
 	if errors.Is(err, events.ErrRevertImpossible) {
 		return r.askRevert(ctx, rec, "the revert cannot be merged: "+err.Error())
 	}

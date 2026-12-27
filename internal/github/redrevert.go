@@ -105,9 +105,6 @@ func (c *Client) OpenRevert(ctx context.Context, repo string, pull int, item sto
 // MergeRevert is Merge; a refusal of GitHub, such as for a review a ruleset
 // requires, is events.ErrRevertImpossible.
 func (c *Client) MergeRevert(ctx context.Context, repo string, number int, head, method string) (string, error) {
-	if method == "" {
-		method = "squash"
-	}
 	sha, err := c.Merge(ctx, repo, number, head, method)
 	var refused *statusError
 	if errors.As(err, &refused) && (refused.status == http.StatusMethodNotAllowed ||
