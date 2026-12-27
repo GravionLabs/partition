@@ -90,6 +90,7 @@
      "TestEveryRouteOfTheAppIsChecked",
      "TestLinksInTheTablesOfTheDashboardAreUnderlined",
      "TestMotionIsReducedWhenTheBrowserAsks",
+     "TestPauseIsAButtonOfTheTopBar",
      "TestRegionalFormatIsChosenByKeyboardAndKept",
      "TestTheAccountOfAUserWhoIsSwitchedOffReadsAndChangesNothing",
      "TestTheControlRoomInABrowser",
