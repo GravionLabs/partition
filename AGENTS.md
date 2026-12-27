@@ -29,7 +29,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `internal/train/`      | the rules of a merge train, without I/O      |
 | `internal/restart/`    | exchanges a process for the installed binary |
 | `internal/signin/`     | sign-in of a person at the command line      |
-| `internal/turn/`       | the turn of the heavy tests of `deploy` on a machine |
+| `internal/turn/`       | the turns of the gate and of the heavy tests of `deploy` on a machine |
 | `internal/update/`     | installs a release in place of the binary    |
 | `internal/fake/`       | fake tracker and code host, tests and demo   |
 | `web/`                 | the web app: Angular with Helix (ADR 0007)   |
@@ -45,7 +45,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `scripts/try-candidate.sh`  | a candidate in an instance of its own, by hand |
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `scripts/demo.sh`      | the demo with invented data, never for operation |
-| `scripts/turn/`        | takes that turn for `screenshots.sh`          |
+| `scripts/turn/`        | takes a turn for `verify.sh` and `screenshots.sh` |
 | `scripts/leftovers/`   | removes those projects for `verify.sh`        |
 | `scripts/lint/`        | golangci-lint of `tools/go.mod` against `scripts/lint-baseline.txt`, which only shrinks ([gate.md](docs/gate.md#the-linter)) |
 | `scripts/filesize/`    | holds the Go files to 800 lines and those of the web app to 500, with lists that only shrink |
@@ -69,7 +69,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `docs/container.md`    | the dispatcher with Docker Compose           |
 | `docs/logs.md`         | the log server Seq                           |
 | `docs/releases.md`     | releases and candidates                      |
-| `docs/gate.md`         | the gate, its turn and what stopped runs leave |
+| `docs/gate.md`         | the gate, its turns and what stopped runs leave |
 | `docs/web-app.md`      | the web app                                  |
 | `docs/web-setup.md`    | its certificates, sign-in and listener       |
 | `docs/tasks.md`        | tasks: sessions that deliver no issue        |
@@ -100,11 +100,11 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 
 ## Commands
 
-Go 1.26.12 or newer (an older Go 1.26 downloads it). The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes, `deploy`, which waits for [its turn](docs/gate.md#heavy-tests-take-turns), 60 (`-timeout` in `verify.sh`) and each part of the gate in CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
+Go 1.26.12 or newer (an older Go 1.26 downloads it). The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes, `deploy`, which waits for [the turn of its heavy tests](docs/gate.md#heavy-tests-take-turns), 60 (`-timeout` in `verify.sh`) and each part of the gate in CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |
-| `scripts/verify.sh`                     | the whole gate: web app, site, `gofmt -l` empty, `go vet`, the Go linter, `go test -race`, govulncheck, with `PARTITION_TEST_FULL=1` |
+| `scripts/verify.sh`                     | the whole gate, [one run at a time](docs/gate.md#one-gate-at-a-time) on a machine: web app, site, `gofmt -l` empty, `go vet`, the Go linter, `go test -race`, govulncheck, with `PARTITION_TEST_FULL=1` |
 | `go tool -modfile=tools/go.mod govulncheck -show verbose ./...` | known vulnerabilities, those the code reaches and the others; needs the network |
 | `scripts/verify.sh --changed [<base>]`  | the gate for what the difference to the base reaches             |
 | `scripts/verify.sh --changed --local [<base>]` | the short form for a run on a machine: what the change touches, the rest is left to the checks |

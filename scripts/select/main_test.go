@@ -447,7 +447,11 @@ func fake(t *testing.T) (dir string, env []string) {
 		files["bin/"+name] = script
 	}
 	files["bin/go"] = "#!/bin/sh\nif [ \"$1\" = list ]; then shift; [ \"$*\" = ./... ] && set -- ./a ./deploy ./b ./scripts ./scripts/select; " +
-		"for p; do echo \"example.com/partition/${p#./}\"; done; exit; fi\n" + strings.TrimPrefix(script, "#!/bin/sh\n") +
+		"for p; do echo \"example.com/partition/${p#./}\"; done; exit; fi\n" +
+		// The turn of the gate is taken by the program TURN names, when a test
+		// gives one, and is otherwise neither logged nor taken.
+		"if [ \"$1 $2\" = \"run ./scripts/turn\" ]; then shift 2; [ -z \"$TURN\" ] || exec \"$TURN\" \"$@\"; exit 0; fi\n" +
+		strings.TrimPrefix(script, "#!/bin/sh\n") +
 		"[ \"$1 $2\" != \"run ./scripts/leftovers\" ] || exit \"${LEFTOVERS_STATUS:-0}\"\n" +
 		"[ \"$1 $2\" != \"run ./scripts/lint\" ] || exit \"${LINT_STATUS:-0}\"\n" +
 		"if [ \"$1\" = run ]; then printf '%s' \"$PLAN\"; exit \"${PLAN_STATUS:-0}\"; fi\n" +
@@ -457,7 +461,9 @@ func fake(t *testing.T) (dir string, env []string) {
 	files["bin/docker"] = "#!/bin/sh\nexit 1\n"
 	write(t, dir, files)
 	return dir, append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"LOG="+filepath.Join(dir, "log"), "PARTITION_TEST_FULL=")
+		"LOG="+filepath.Join(dir, "log"), "PARTITION_TEST_FULL=", "TURN=",
+		// Not that of the machine, which a gate around this test holds.
+		"PARTITION_GATE_TURN_FILE="+filepath.Join(dir, "turn"))
 }
 
 // lintRun is how verify.sh starts the linter.

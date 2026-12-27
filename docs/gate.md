@@ -14,7 +14,9 @@ scripts/verify.sh                     # everything, with PARTITION_TEST_FULL=1
 
 When everything runs, by `scripts/verify.sh` or because `--changed` selects everything, the gate also runs [govulncheck](#known-vulnerabilities).
 
-All of them run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [its turn](#heavy-tests-take-turns), 60, and each [part](#the-parts) of the gate in CI 45.
+One run of the script goes on at a time on a machine; a second one [waits for its turn](#one-gate-at-a-time).
+
+All of them run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, `deploy`, which waits for [the turn of its heavy tests](#heavy-tests-take-turns), 60, and each [part](#the-parts) of the gate in CI 45.
 
 The packages whose tests start or stop containers, `deploy` and `scripts`, run after all others and one after the other, with and without `--changed`: on Linux each container changes the networks of the machine, and Chrome then gives up every request that is open (`ERR_NETWORK_CHANGED`), which fails a browser test. A test of `scripts/select` fails when a test file names Docker, or runs a script that does, and `verify.sh` does not run its package apart; a file that only names it is listed there with its reason. This holds within one run of the gate, and CI runs the two packages as a [part](#the-parts) of their own, on a machine where no other test runs. Containers of another run or program on the same machine still change its networks.
 
@@ -57,6 +59,18 @@ A new vulnerability fails the gate without any change of the repository. Raise t
 
 The checks of the pull request are the one run of the gate for a change that a session delivers, beside its review, and nothing is merged before they are green.
 
+### One gate at a time
+
+Gates beside each other load a machine so much that tests with a time limit fail, so on one machine only one run of `scripts/verify.sh` goes on at a time, with any arguments, `--part` included, whatever session, clone or worktree started it. A run takes its turn after the selection and before the first install, lint, build or test. A [part](#the-parts) with nothing to run ends without one; any other run waits, as `go vet`, `gofmt` and the linter always run.
+
+A run that waits says so at once and again every five minutes, with the process that has the turn, its arguments, directory and since when:
+
+```text
+waiting for the turn of the gate (/tmp/partition-gate.lock), held by verify.sh --changed --local, process 4711 in /home/me/partition, since 2026-12-27T10:00:00Z
+```
+
+It starts by itself when that run has ended, and has no time limit of its own; a command that has one, such as that of a coding agent, may end it while it waits. The turn is a lock of the kernel on `/tmp/partition-gate.lock`, which the script and everything it starts keep open: it is free when all of them have ended, also after a kill, and the file stays and need not be removed. It is another file than that of the [heavy tests of `deploy`](#heavy-tests-take-turns), so a gate that runs them does not wait for itself. `PARTITION_GATE_TURN_FILE` names another file, for tests. Go tests started without the script take no turn. Each job of CI has a machine of its own, so nothing waits there.
+
 ### Heavy tests take turns
 
 The heavy tests of `deploy` start containers and a browser and load a machine for minutes, so on one machine only one of them runs at a time, whatever session or clone started it:
@@ -65,7 +79,7 @@ The heavy tests of `deploy` start containers and a browser and load a machine fo
 - the image test, `TestTheImageRunsTheDispatcherWithCompose`,
 - [`scripts/screenshots.sh`](running.md#pictures-of-the-web-app), also when a person runs it.
 
-The others wait and say for whom: the test or script, its process and its directory. A test gives up with that name before the time limit of `go test` would end it (15 minutes before for the demo test, 5 for the image test, at most half of what is left); the script waits until it is its turn. All other tests run beside them. The turn is a lock of the kernel on `/tmp/partition-deploy.lock`, so it is free again when its holder ends or dies; the file stays and need not be removed.
+The others wait and say for whom: the test or script, its process and its directory. A test gives up with that name before the time limit of `go test` would end it (15 minutes before for the demo test, 5 for the image test, at most half of what is left); the script waits until it is its turn. All other tests run beside them, as this turn is not [that of the gate](#one-gate-at-a-time); the message names the one that is waited for. The turn is a lock of the kernel on `/tmp/partition-deploy.lock`, so it is free again when its holder ends or dies; the file stays and need not be removed.
 
 `--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet`, `gofmt` and [the linter](#the-linter) always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
 
