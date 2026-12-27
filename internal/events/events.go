@@ -422,6 +422,8 @@ type PullState struct {
 	// State is StateOpen, StateClosed or StateMerged.
 	State string
 	Head  string
+	// Draft says that the pull request is a draft, which is not merged.
+	Draft bool
 	// Mergeable is MERGEABLE, CONFLICTING or UNKNOWN.
 	Mergeable string
 	// Checks is ConclusionSuccess when every check of Head has finished and

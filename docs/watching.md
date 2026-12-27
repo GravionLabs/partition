@@ -78,7 +78,7 @@ These tools only read and show what the read token may see. A long answer is cut
 
 ### Sign in at the command line
 
-A person signs in once in the browser, and `partition mcp --write` then acts with their roles, as the [web app](web-app.md#web-app) does. It needs the web app and [Keycloak](web-app.md#sign-in-keycloak-on-server), an account [linked to a user](configuration.md#web-app), [`web.cli_client_id`](configuration.md#web-app) in `partition.yaml`, and `ca.crt` of [`partition cert ca`](web-app.md#certificates-for-browsers) on your machine:
+A person signs in once in the browser, and `partition mcp --write` then acts with their roles, as the [web app](web-app.md#web-app) does. It needs the web app and [Keycloak](web-setup.md#sign-in-keycloak-on-server), an account [linked to a user](configuration.md#web-app), [`web.cli_client_id`](configuration.md#web-app) in `partition.yaml`, and `ca.crt` of [`partition cert ca`](web-setup.md#certificates-for-browsers) on your machine:
 
 ```sh
 partition login --web https://<server name>:8446 --ca-file /home/<you>/.config/partition/ca.crt
@@ -88,7 +88,7 @@ It prints an address and a code. Open the address on any device with the CA inst
 
 The sign-in asks for the scope `offline_access`, so it does not end with the session of your browser. It lasts as long as the identity provider keeps such a session: in Keycloak 30 days without use. `partition logout` ends it at the provider and removes the file; when the provider cannot be reached, the file is kept, so that you can run it again. When a sign-in has ended, the tools say so: run `partition login` again.
 
-**A realm that exists** is not imported again, so add the client `partition-cli` by hand, once, as an [administrator](web-app.md#first-administrator) with `kc` as there:
+**A realm that exists** is not imported again, so add the client `partition-cli` by hand, once, as an [administrator](web-setup.md#first-administrator) with `kc` as there:
 
 ```sh
 kc create clients -r partition -s clientId=partition-cli -s 'name=partition command line' \

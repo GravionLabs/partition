@@ -458,6 +458,12 @@ func TestWhatASyncDoesNotMergeIsToldToAPerson(t *testing.T) {
 			}
 			green(e)
 		}, "approve", head(5), workflow},
+		{"a draft", func(e *reactEnv) {
+			if err := e.host.Draft(repo, 21, true); err != nil {
+				e.t.Fatal(err)
+			}
+			green(e)
+		}, "approve", head(5), "is a draft; mark it as ready for review and merge it"},
 		{"checks that fail", func(e *reactEnv) { e.host.SyncChecks(repo, 21, events.ConclusionFailure) },
 			"approve", head(5), "the checks of " + head(5) + " failed"},
 	} {
