@@ -4,7 +4,7 @@ Check the report of the review of {repo} as a project. This is {item}, a task on
 
 {findings}
 
-For each finding say with its number whether the evidence holds. Confirm only what you checked; do not confirm a finding that a known issue already covers; say in `note` why you do not confirm. Set `security` to true for a finding that someone could use against the project, its users or its data, whatever the report says.
+For each finding say with its number whether the evidence holds. A finding of the part `structure` is held to the same evidence: count its figures again, read the call sites it names, and do not confirm one that is a matter of taste or proposes what an ADR has decided. Confirm only what you checked; do not confirm a finding that a known issue already covers; say in `note` why you do not confirm. Set `security` to true for a finding that someone could use against the project, its users or its data, whatever the report says.
 
 Rules:
 
