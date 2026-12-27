@@ -119,6 +119,10 @@ Commands:
   user link <user> <account>     link an account of the identity provider, by
                                  its sub, to a user for the web app
   user unlink <user> <account>   end that link
+  user link-github <user> <login> --by <user>
+                                 link a GitHub login to a user
+  user unlink-github <user> <login> --by <user>
+                                 end that link
   user revoke <user> <owner/repo> --by <user>
                                  take the grant of a repository away
   user disable <user> --by <user>

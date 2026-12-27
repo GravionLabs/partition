@@ -30,6 +30,8 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"user", "revoke", "owner", "--by", "owner"}, 2, "usage: partition user revoke <user> <owner/repo> --by <user>"},
 		{[]string{"user", "disable", "owner"}, 2, "usage: partition user disable <user> --by <user>"},
 		{[]string{"user", "enable", "--by", "owner"}, 2, "usage: partition user enable <user> --by <user>"},
+		{[]string{"user", "link-github", "owner", "--by", "owner"}, 2, "usage: partition user link-github <user> <login> --by <user>"},
+		{[]string{"user", "unlink-github", "owner", "octocat"}, 2, "usage: partition user unlink-github <user> <login> --by <user>"},
 		{[]string{"user", "disable", "owner", "--by", "owner"}, 1, "PARTITION_DATABASE_URL is not set"},
 		{[]string{"token", "create", "owner"}, 2, "usage: partition token create <user> <worker>"},
 		{[]string{"token", "revoke", "a", "b", "c"}, 2, "usage: partition token revoke <user> <worker>"},
@@ -294,4 +296,29 @@ func TestTheCommandsOfTheRightsSayWhatTheyChanged(t *testing.T) {
 	cmd(0, "switched off already; nothing changed", "user", "disable", "alice", "--by", "alice")
 	cmd(0, "Switched user alice on.", "user", "enable", "alice", "--by", "alice")
 	cmd(0, "switched on already; nothing changed", "user", "enable", "alice", "--by", "alice")
+}
+
+func TestTheCommandsOfTheGitHubLoginsSayWhatTheyChanged(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, url)
+	cmd := func(wantCode int, want string, args ...string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode || !strings.Contains(stdout.String()+stderr.String(), want) {
+			t.Errorf("partition %s = %d %q %q, want %d and %q",
+				strings.Join(args, " "), code, stdout.String(), stderr.String(), wantCode, want)
+		}
+	}
+	cmd(0, "Applied", "db", "migrate")
+	cmd(0, "Created", "user", "create", "alice")
+	cmd(0, "Created", "user", "create", "bob")
+
+	cmd(0, "Linked GitHub login octocat to user alice.", "user", "link-github", "alice", "OctoCat", "--by", "alice")
+	cmd(0, "linked to user alice already; nothing changed", "user", "link-github", "alice", "octocat", "--by", "alice")
+	cmd(1, `linked to user "alice"`, "user", "link-github", "bob", "OCTOCAT", "--by", "alice")
+	cmd(1, "not found", "user", "link-github", "nobody", "hubot", "--by", "alice")
+	cmd(1, "no GitHub login", "user", "link-github", "alice", "octo cat", "--by", "alice")
+	cmd(0, "Unlinked GitHub login octocat from user alice.", "user", "unlink-github", "--by", "alice", "alice", "OctoCat")
+	cmd(0, "not linked to user alice; nothing changed", "user", "unlink-github", "alice", "octocat", "--by", "alice")
+	cmd(1, "not found", "user", "unlink-github", "nobody", "octocat", "--by", "alice")
 }

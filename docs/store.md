@@ -25,6 +25,8 @@ partition db migrate
 | `partition user grant <name> <owner/repo>` | lets the workers of the user take the user's jobs of the repository |
 | `partition user link <user> <account>` | links an account of the identity provider, by its `sub`, to the user for the web app; an account linked to another user is refused |
 | `partition user unlink <user> <account>` | ends that link |
+| `partition user link-github <user> <login> --by <user>` | links a [GitHub login](running.md#github-logins-of-a-user) to the user; a login linked to another user is refused |
+| `partition user unlink-github <user> <login> --by <user>` | ends that link |
 | `partition user revoke <user> <owner/repo> --by <user>` | takes the grant away ([running.md](running.md#take-a-right-away)) |
 | `partition user disable <user> --by <user>` | switches the user off ([running.md](running.md#take-a-right-away)) |
 | `partition user enable <user> --by <user>` | switches the user on again |
@@ -39,7 +41,7 @@ partition db migrate
 | `partition slots <user> <worker> [<n>]` | limits the slots a worker uses ([queue.md](queue.md#limit-the-slots-of-a-worker)) |
 | `partition report --since <time>` | prints the figures of a period, reads only ([report.md](report.md#report)) |
 
-An admin also adds a worker, replaces its token and removes it on the [web listener](read.md#add-and-remove-workers). There the change and its event (`worker.added`, `worker.token_replaced`, `worker.removed`) are one transaction, under the lock of the settings and of the row of the worker, which the claim locks too: no job is leased between the check for running sessions and the revocation. `user revoke`, `disable` and `enable` write one event each, in the transaction of the change; they take the lock of the settings and that of the pauses alone, which a claim shares, so no claim leases a job of the user after they returned. The other commands above write no event.
+An admin also adds a worker, replaces its token and removes it on the [web listener](read.md#add-and-remove-workers). There the change and its event (`worker.added`, `worker.token_replaced`, `worker.removed`) are one transaction, under the lock of the settings and of the row of the worker, which the claim locks too: no job is leased between the check for running sessions and the revocation. `user revoke`, `disable` and `enable` write one event each, in the transaction of the change; they take the lock of the settings and that of the pauses alone, which a claim shares, so no claim leases a job of the user after they returned. `user link-github` and `unlink-github` write their event and take their locks in the same way, so of two changes of one login at once, one sees what the other did. The other commands above write no event.
 
 All of them read the database URL from `PARTITION_DATABASE_URL`.
 
@@ -102,6 +104,7 @@ Two branches built side by side can take the same number, and git sees no confli
 | `user_repos` | the repositories a user's workers may take jobs of |
 | `workers` | user, name, token hash, revocation, tags, harnesses, slots, last seen, the accounts at their limit as of the last pull, the version of the last registration and the number of its changes (migration `0009`), and the settings it applies: `applied_settings`, `max_slots` and `refused_settings` (migration `0016`), and what it said at its last registration about its kept worktrees: `kept_worktrees` and `kept_bytes`, `NULL` without a report (migration `0019`, compatible from release 0.8.0: a version before reads neither), and the job and lease of each of those worktrees: `kept_leases`, `NULL` without a list (migration `0020`, compatible from release 0.8.0: a version before does not read it), and what it said about the [preconditions of fenced sessions](worker.md#preconditions-of-fenced-sessions): `preconditions`, `NULL` without a report (migration `0023`, compatible from release 0.13.0: a version before does not read it) |
 | `events` | the append-only log: position, source, key, type, item with its [kind](#issues-and-tasks) or none, payload, time; unique on `(source, key)` |
+| `user_github_logins` | a GitHub login in lower case, its user, creation time; a user may have several, a login one user (migration `0024`, compatible from release 0.13.0: a version before does not read it) |
 | `items` | repository, number and kind, owner, flow name and version, step, sessions used, last processed position, state as JSON, the policy of the acceptance (migration `0003`) |
 | `river_job` | River's table of the jobs, kind `partition_session`, with the user, the item (`item_kind` only for a task), the `needs` tags, the session and, where set, `waiting`, `paths` and `cause` |
 | `issue_blockers` | the open blockers of an issue as last read, and `released` (migration `0015`), see [priorities](#priorities) |
@@ -126,6 +129,7 @@ erDiagram
     users ||--o{ workers : has
     users ||--o{ read_tokens : has
     users ||--o{ user_accounts : "is linked to"
+    users ||--o{ user_github_logins : "is known on GitHub as"
     users |o--o{ items : owns
     workers ||--o{ leases : holds
     river_job ||--o{ leases : "is leased as"
