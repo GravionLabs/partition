@@ -4,17 +4,23 @@
  */
 import type { ReadEventData, ReadValue } from './read-event-data';
 import type { ReadFlows, ReadFlowVersion, ReadRoute } from './read-flows';
+import type { ReadIdle, ReadIdleHolder } from './read-idle';
 import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
-import type { ReadRedBase, ReadRefusedBreakdown, ReadSecretAlerts } from './read-repos';
+import type {
+  ReadRedBase,
+  ReadRefusedBreakdown,
+  ReadSecretAlerts,
+  ReadUntoldRelease,
+} from './read-repos';
 import type { ReadItemTrain, ReadTrain } from './read-train';
 import type { SettingName } from './setting-name';
 
 export type { ReadFlows, ReadFlowVersion, ReadRoute };
 
 export type { ReadEventData, ReadKept, ReadValue };
-export type { ReadMe };
-export type { ReadRedBase, ReadRefusedBreakdown, ReadSecretAlerts };
+export type { ReadIdle, ReadIdleHolder, ReadMe };
+export type { ReadRedBase, ReadRefusedBreakdown, ReadSecretAlerts, ReadUntoldRelease };
 export type { ReadItemTrain, ReadTrain };
 
 export interface ReadWorker {
@@ -160,6 +166,8 @@ export interface ReadState {
   idle?: ReadIdle;
   /** The bases that are red; a dispatcher of an older release sends none. */
   red_bases?: ReadRedBase[];
+  /** The release pull requests that need a person whom no comment tells; absent without one. */
+  untold_releases?: ReadUntoldRelease[];
   /** The open secret scanning alerts per repository; absent without one. */
   secret_alerts?: ReadSecretAlerts[];
   /** The issues whose breakdown label starts nothing. */
@@ -177,22 +185,6 @@ export interface ReadBackup {
 }
 
 /** The cost of the current day against its limit. */
-export interface ReadIdle {
-  since: string;
-  /** The items that hold up released issues, those that hold up the most first. */
-  holders: ReadIdleHolder[];
-}
-
-export interface ReadIdleHolder {
-  repo: string;
-  number: number;
-  /** Absent when the dispatcher does not know it. */
-  title?: string;
-  reason: 'handed_over' | 'not_released' | 'merged_open';
-  /** How many released issues it holds up, over any number of steps. */
-  holds: number;
-}
-
 export interface ReadCostLimit {
   /** `YYYY-MM-DD` in `time_zone`. */
   day: string;

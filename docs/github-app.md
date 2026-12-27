@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts); Code scanning alerts, for the [issue of code scanning alerts](#code-scanning-alerts); Secret scanning alerts, for the [notice of secret scanning alerts](#secret-scanning-alerts) |
-| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals, the sub-issues of a breakdown with their links, and the faults of releases, and the [close of a released milestone](#requires); Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it, or with [`merge: train`](flow.md#merge-train), to start failed runs of a train once more ([Merge train](#merge-train)) |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the issues of flaky checks, of red dependency updates, of dependency alerts and of code scanning alerts, the proposals, the sub-issues of a breakdown with their links, and the faults of releases, and the [close of a released milestone](#requires); Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Pull requests alone, for the [comment on a release pull request](#the-comment-on-a-release-pull-request) whose conflict a person has to resolve; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it, or with [`merge: train`](flow.md#merge-train), to start failed runs of a train once more ([Merge train](#merge-train)) |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -38,7 +38,7 @@ partition has no app of its own and no default: each instance uses the app of th
 
 The app must be installed on every configured repository and on every repository a `Requires:` line names.
 
-A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else, which also [deletes the branch of a merged pull request](#the-branch-of-a-merged-pull-request); a [release](flow.md#the-release-pull-request-and-the-approval) creates and deletes its branch, opens, comments on and closes its pull request and merges it with that third one. The start of a candidate workflow and, with [`merge: train`](flow.md#merge-train), the second start of the failed runs of a [train](#merge-train) use a fourth that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows. [`partition repo check`](#check-a-repository) alone mints one that may write contents and nothing else, to read the merge settings; it writes nothing with it.
+A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else, which also [deletes the branch of a merged pull request](#the-branch-of-a-merged-pull-request); a [release](flow.md#the-release-pull-request-and-the-approval) creates and deletes its branch, opens, comments on and closes its pull request and merges it with that third one. The [comment on a release pull request](#the-comment-on-a-release-pull-request) that needs a person uses one that may write pull requests and nothing else. The start of a candidate workflow and, with [`merge: train`](flow.md#merge-train), the second start of the failed runs of a [train](#merge-train) use another that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows. [`partition repo check`](#check-a-repository) alone mints one that may write contents and nothing else, to read the merge settings; it writes nothing with it.
 
 **Actions: write** is new with releases. Add it under **Permissions** of the app and accept the request on the installation. Until then a release with a `--candidate-workflow` waits in `building`, and `partition release status` says that the app needs the permission Actions: write.
 
@@ -303,6 +303,22 @@ Calls per read and repository, on top of the list of open pull requests the read
 | GraphQL `mergeable`, one query per release pull request | either head moved, the answer was unknown, or once after a start | GraphQL |
 
 With unmoved heads and a known answer the ref answers 304 and no query is asked, so it costs no quota.
+
+### The comment on a release pull request
+
+When a release pull request [needs a person](flow.md#a-conflicting-release-pull-request), the dispatcher says so in a comment on it. GitHub writes a comment on a pull request through the path of an issue (`POST /repos/{repo}/issues/{n}/comments`), but answers a token that may write issues only with 403 "Resource not accessible by integration". So this comment has a token of its own that asks for **Pull requests: write** and nothing else. The app has that permission for the merges, so nothing is to be added to it. Every other comment of the app goes to an issue, with the token that writes issues, except the one that says why a [release pull request](#release-pull-requests) of partition is closed, which has the token of the merge.
+
+Before the comment the dispatcher asks whether the pull request is open (`GET /repos/{repo}/pulls/{n}`). How an owed comment ends:
+
+| Case | What happens |
+| :-- | :-- |
+| written | `release.sync_commented` |
+| the pull request is closed or merged | nothing is written: `release.sync_comment_dropped` with the `code` `closed` |
+| 403 that is no rate limit, or the installation does not grant the permission | given up: the same event with `forbidden` |
+| 404 or 410 | given up: the same event with `not_found` |
+| a rate limit, which GitHub answers with 403 or 429, and every other failure | tried again with a growing wait, at most an hour |
+
+A comment that is given up is not tried again, also not after a restart or once the permission is there. The [state](read.md#release-pull-requests-nobody-was-told-about) shows it with what needs a person.
 
 ## Faults of releases
 

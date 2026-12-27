@@ -137,6 +137,7 @@ var (
 		events.SecretScanningRead:       named("repo at"),
 		events.SecretScanningOpen:       named("repo at new"),
 		events.SyncStopped:              named("repo pull reason budget task proposed"),
+		events.SyncCommentDropped:       named("repo pull code"),
 		events.RedRevertOpened:          viewerRevertFields,
 		events.RedRevertMerged:          viewerRevertFields,
 		events.RedRevertDone:            viewerRevertFields,

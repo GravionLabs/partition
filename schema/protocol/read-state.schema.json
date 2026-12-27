@@ -29,6 +29,22 @@
         "additionalProperties": false
       }
     },
+    "untold_releases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "pull", "text", "code", "reason", "since"],
+        "properties": {
+          "repo": { "type": "string", "minLength": 3 },
+          "pull": { "type": "integer", "minimum": 1 },
+          "text": { "type": "string", "minLength": 1 },
+          "code": { "enum": ["forbidden", "not_found"] },
+          "reason": { "type": "string", "minLength": 1 },
+          "since": { "$ref": "common.schema.json#/$defs/timestamp" }
+        },
+        "additionalProperties": false
+      }
+    },
     "red_bases": {
       "type": "array",
       "items": {

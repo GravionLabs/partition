@@ -18,6 +18,7 @@ func TestTheTypesOfTheReactionsKeepTheirValues(t *testing.T) {
 		events.ProposalWritten:          "proposal.written",
 		events.ProposalState:            "proposal.state",
 		events.SyncStopped:              "release.sync_stopped",
+		events.SyncCommentDropped:       "release.sync_comment_dropped",
 		events.DependencyReported:       "dependency.reported",
 		events.DependencyAlertsRead:     "dependency.alerts_read",
 		events.DependencyAlertsReported: "dependency.alerts_reported",

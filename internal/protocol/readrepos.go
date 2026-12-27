@@ -1,5 +1,5 @@
 // What the state says of a repository and of the store beside its items: a red
-// base, secret scanning alerts, a repository that cannot be read, a breakdown
+// base, an untold release, secret scanning alerts, a repository that cannot be read, a breakdown
 // label that starts nothing and the last backup.
 
 package protocol
@@ -15,6 +15,21 @@ type ReadRedBase struct {
 	Since  time.Time `json:"since"`
 	// URL is that of the first failed check, absent when it has none.
 	URL string `json:"url,omitempty"`
+}
+
+// ReadUntoldRelease is an open release pull request that needs a person, on
+// which the comment that says so cannot be written.
+type ReadUntoldRelease struct {
+	Repo string `json:"repo"`
+	Pull int    `json:"pull"`
+	// Text is what the comment would have said.
+	Text string `json:"text"`
+	// Code says why it is not written, forbidden or not_found; Reason is the
+	// fixed sentence of the code.
+	Code   string `json:"code"`
+	Reason string `json:"reason"`
+	// Since is when partition stopped to try.
+	Since time.Time `json:"since"`
 }
 
 // ReadSecretAlerts is how many secret scanning alerts of a repository are
