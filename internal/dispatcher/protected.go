@@ -25,7 +25,8 @@ var protectedPaths = []string{
 	// What decides about a merge: its checks, the required ones, the ready mark
 	// and this list.
 	"internal/dispatcher/protected.go", "internal/dispatcher/merge.go", "internal/dispatcher/redrevert.go",
-	"internal/dispatcher/releasemerge.go", "internal/flow/gates.go", "internal/github/codehost.go",
+	"internal/dispatcher/releasemerge.go", "internal/flow/gates.go", "internal/flow/protectedpath.go",
+	"internal/github/codehost.go", "internal/github/base.go", "internal/github/redrevert.go",
 	"internal/github/syncmerge.go", "internal/github/requiredchecks.go", "internal/github/ready.go",
 	"internal/github/tracker.go", "internal/github/own.go", "internal/github/release.go", "internal/dispatcher/issuerelease.go",
 	// The gate and CI.

@@ -240,6 +240,38 @@ type pendingMerge struct {
 	key string
 }
 
+// guarded is a merge request with what is asked right before its merge call.
+func (r *Reactor) guarded(held store.Held, ref store.ItemRef, m pendingMerge) pendingMerge {
+	m.withdrawn = func(ctx context.Context) (bool, error) { return r.withdrawnSince(ctx, held, ref, m.Request) }
+	m.paused = func(ctx context.Context) (bool, error) {
+		pauses, err := r.store.Pauses(ctx)
+		_, paused := pauses.Covering(ref.Repo)
+		return paused, err
+	}
+	m.replay = func(ctx context.Context) (branch string, marked bool, err error) {
+		return r.replayBranch(ctx, held, ref)
+	}
+	m.listed = r.repositories().ProtectedPaths(ref.Repo)
+	// The merge of a task, the solution of a conflict of a release, waits
+	// for every check.
+	m.requiredOnly = ref.Kind == store.KindIssue && r.repositories().RequiredChecksOnly(ref.Repo)
+	return m
+}
+
+// replayBranch is what a merge of an item asks for a replay run.
+func (r *Reactor) replayBranch(ctx context.Context, held store.Held, ref store.ItemRef) (branch string, marked bool, err error) {
+	err = held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		replay, err := r.store.ReplayItemTx(ctx, tx, ref)
+		if err != nil || replay == nil {
+			return err
+		}
+		branch = replay.Branch()
+		marked, err = r.store.SandboxTx(ctx, tx, ref.Repo)
+		return err
+	})
+	return branch, marked, err
+}
+
 // readRequest is the payload of item.pull_read_requested.
 type readRequest struct {
 	Request int64  `json:"request"`
@@ -464,6 +496,41 @@ func (r *Reactor) askLast(ctx context.Context, repo string, state events.PullSta
 		}
 	}
 	return "", false
+}
+
+// judgeMerge is judgeRead for a merge call, with what only a refusal for a red
+// check reads besides.
+func (r *Reactor) judgeMerge(ctx context.Context, repo string, state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string, bool) {
+	typ, decided := judgeRead(ctx, state, m, o)
+	if decided {
+		r.readNotStarted(ctx, repo, o)
+	}
+	return typ, decided
+}
+
+// judgeRead is judge behind the rule of a replay run: its pull request is
+// merged into the branch of its item only, and not once the repository is no
+// sandbox any more.
+func judgeRead(ctx context.Context, state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string, bool) {
+	if m.replay == nil {
+		return judge(state, m, o)
+	}
+	refuse := func(why string) (string, bool) {
+		o.Head, o.BaseChecks, o.BaseRef = state.Head, state.BaseChecks, state.BaseRef
+		o.Reason, o.Error = RefusedReplayBase, why
+		return flow.EventMergeRefused, true
+	}
+	switch branch, marked, err := m.replay(ctx); {
+	case err != nil:
+		o.Error = err.Error()
+		return flow.EventMergeFailed, true
+	case branch == "":
+	case state.BaseRef != branch:
+		return refuse("a pull request of a replay run is merged into " + branch + " only")
+	case !marked && state.State == events.StateOpen:
+		return refuse(store.ReplayNoSandbox)
+	}
+	return judge(state, m, o)
 }
 
 // judge decides a merge request by a read of the pull request: done when it

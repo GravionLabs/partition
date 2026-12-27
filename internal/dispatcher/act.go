@@ -595,21 +595,3 @@ type boarder struct {
 	// reason is why it did not get on; empty for one that gets on.
 	reason string
 }
-
-// guarded is a merge request with what is asked right before its merge call.
-func (r *Reactor) guarded(held store.Held, ref store.ItemRef, m pendingMerge) pendingMerge {
-	m.withdrawn = func(ctx context.Context) (bool, error) { return r.withdrawnSince(ctx, held, ref, m.Request) }
-	m.paused = func(ctx context.Context) (bool, error) {
-		pauses, err := r.store.Pauses(ctx)
-		_, paused := pauses.Covering(ref.Repo)
-		return paused, err
-	}
-	m.replay = func(ctx context.Context) (branch string, marked bool, err error) {
-		return r.replayBranch(ctx, held, ref)
-	}
-	m.listed = r.repositories().ProtectedPaths(ref.Repo)
-	// The merge of a task, the solution of a conflict of a release, waits
-	// for every check.
-	m.requiredOnly = ref.Kind == store.KindIssue && r.repositories().RequiredChecksOnly(ref.Repo)
-	return m
-}

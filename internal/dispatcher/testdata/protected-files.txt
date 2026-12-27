@@ -75,10 +75,13 @@ internal/dispatcher/redrevert.go
 internal/dispatcher/releasemerge.go
 internal/dispatcher/sessiontoken.go
 internal/flow/gates.go
+internal/flow/protectedpath.go
 internal/github/auth.go
+internal/github/base.go
 internal/github/codehost.go
 internal/github/own.go
 internal/github/ready.go
+internal/github/redrevert.go
 internal/github/release.go
 internal/github/requiredchecks.go
 internal/github/sessiontoken.go
