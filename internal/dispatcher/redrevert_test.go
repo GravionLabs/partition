@@ -186,6 +186,8 @@ func TestAGreenRevertIsMergedAndItsIssueIsHandedOver(t *testing.T) {
 	e := newRevertEnv(t)
 	e.turnRed()
 	e.later(time.Hour)
+	// The first pass only opens the revert; the next one reads its checks.
+	e.react()
 	if e.hosts.Merged != 0 {
 		t.Fatal("merged before the required checks passed")
 	}
