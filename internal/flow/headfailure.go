@@ -27,6 +27,9 @@ func (f DefaultV17) Decide(item Item, ev Event, policy Policy) Decision {
 // checksFailed follows a merge refused because a check of the head failed.
 func (d *decider) checksFailed(o MergeOutcome) Decision {
 	d.st.Checks = "failure"
+	if d.version >= 18 && len(o.NotStarted) > 0 {
+		return d.notStarted(o.NotStarted)
+	}
 	waiting := !d.st.BaseDeadline.IsZero()
 	own := d.headOnly(o)
 	named := ""

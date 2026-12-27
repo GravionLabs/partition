@@ -8,6 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import {
   HxButton,
   HxField,
@@ -16,6 +17,7 @@ import {
   HxInputNumber,
   HxSelectButton,
 } from '@gravionlabs/helix-ui';
+import { alone, FieldError } from './field-error';
 import type { ReadSetting, ReadWorker } from '../data/read';
 import { numberOf, textOf } from './controls';
 import { injectInvalidFocus, recheck, rowStyles } from './setting-form';
@@ -29,6 +31,7 @@ import {
   changesOf,
   heldHint,
   hiddenDefaultHint,
+  inheritedOf,
   type OwnValues,
   readable,
   refusedKey,
@@ -50,6 +53,8 @@ interface Row {
   hint: string;
   help: string;
   set: boolean;
+  /** What holds without a value of its own. */
+  inherited: { value: string; source: string };
   /** What the worker says about it, as long as that differs from what is set. */
   applied: string[];
 }
@@ -61,6 +66,8 @@ interface Row {
 @Component({
   selector: 'app-worker-settings',
   imports: [
+    FormsModule,
+    FieldError,
     HxButton,
     HxField,
     HxForm,
@@ -106,7 +113,8 @@ interface Row {
         (focusout)="leave()"
         (submit)="$event.preventDefault(); submit()"
       >
-        <ng-container [ngTemplateOutlet]="fields" />
+        <!-- With the injector of this place, so that each field knows its form. -->
+        <ng-container [ngTemplateOutlet]="fields" ngTemplateOutletInjector="outlet" />
       </form>
     } @else {
       <ng-container [ngTemplateOutlet]="fields" />
@@ -118,7 +126,9 @@ interface Row {
       @for (row of rows(); track row.key) {
         <hx-field
           [label]="row.label"
-          [hint]="row.hint + '. ' + row.help"
+          [hint]="mayChange() && !row.set ? row.help : row.hint + '. ' + row.help"
+          [inherited]="row.inherited"
+          [inheritedMessage]="row.set ? 'Without a value of its own: {0} ({1})' : row.hint"
           [error]="errors()[row.key]"
           [group]="!mayChange() || row.key === 'lend'"
         >
@@ -130,17 +140,21 @@ interface Row {
               [options]="lendOptions"
               optionLabel="label"
               optionValue="value"
-              [value]="draft().lend"
-              (valueChange)="edit('lend', $any($event))"
+              [ngModel]="draft().lend"
+              [ngModelOptions]="alone"
+              [appFieldError]="errors()[row.key]"
+              (ngModelChange)="edit('lend', $event ?? '')"
             />
           } @else if (row.key === 'shares') {
             <textarea
               hx-input
               rows="3"
-              [name]="row.key"
+              [attr.name]="row.key"
               [attr.aria-label]="row.label"
-              [value]="draft()[row.key]"
-              (input)="edit(row.key, $any($event.target).value)"
+              [ngModel]="draft()[row.key]"
+              [ngModelOptions]="alone"
+              [appFieldError]="errors()[row.key]"
+              (ngModelChange)="edit(row.key, $event ?? '')"
             ></textarea>
           } @else if (row.key === 'slots') {
             <hx-input-number
@@ -150,36 +164,25 @@ interface Row {
               [max]="worker()?.max_slots || undefined"
               [maxFractionDigits]="0"
               [useGrouping]="false"
-              [value]="number(draft().slots)"
-              (valueChange)="edit('slots', asText($event))"
+              [ngModel]="number(draft().slots)"
+              [ngModelOptions]="alone"
+              [appFieldError]="errors()[row.key]"
+              (ngModelChange)="edit('slots', asText($event))"
             />
           } @else {
             <input
               hx-input
               autocomplete="off"
-              [name]="row.key"
+              [attr.name]="row.key"
               [attr.aria-label]="row.label"
-              [value]="draft()[row.key]"
-              (input)="edit(row.key, $any($event.target).value)"
+              [ngModel]="draft()[row.key]"
+              [ngModelOptions]="alone"
+              [appFieldError]="errors()[row.key]"
+              (ngModelChange)="edit(row.key, $event ?? '')"
             />
           }
           @for (line of row.applied; track $index) {
             <p class="applied">{{ line }}</p>
-          }
-          @if (mayChange() && row.set) {
-            <div class="actions">
-              <button
-                hx-button
-                severity="secondary"
-                size="small"
-                type="button"
-                [attr.data-back]="row.key"
-                [attr.aria-label]="backLabel() + ': ' + row.label"
-                (click)="back(row.key)"
-              >
-                {{ backLabel() }}
-              </button>
-            </div>
           }
         </hx-field>
       }
@@ -249,8 +252,8 @@ export class WorkerSettings {
   private made = 0;
   protected readonly errors = signal<FieldErrors>({});
   protected readonly sending = computed(() => this.save().sending());
+  protected readonly alone = alone;
   protected readonly lendOptions = [
-    { label: 'Default', value: '' },
     { label: 'On', value: 'true' },
     { label: 'Off', value: 'false' },
   ];
@@ -266,9 +269,6 @@ export class WorkerSettings {
   );
   protected readonly formName = computed(() =>
     this.name() ? `Settings of ${this.name()}` : 'Defaults of all workers',
-  );
-  protected readonly backLabel = computed(() =>
-    this.name() ? 'Use the default' : 'Remove the default',
   );
   protected readonly bound = computed(() => {
     const max = this.worker()?.max_slots;
@@ -306,6 +306,7 @@ export class WorkerSettings {
           help,
           set,
           hint: this.hint(key, set),
+          inherited: inheritedOf(key, this.name(), this.defaults()),
           applied: this.applied(key),
         };
       }),
@@ -414,10 +415,6 @@ export class WorkerSettings {
     } else {
       this.ask(result.changes);
     }
-  }
-
-  protected back(key: WorkerKey): void {
-    this.ask({ [key]: undefined });
   }
 
   private ask(changes: Changes): void {

@@ -107,37 +107,6 @@ const (
 	RefusedProtectedPath = "protected_path"
 )
 
-// MergeOutcome is the payload of the outcomes of a merge action.
-type MergeOutcome struct {
-	// Request is the position of the event whose decision asked for the
-	// merge.
-	Request int64 `json:"request"`
-	Pull    int   `json:"pull"`
-	// Head is the head of the pull request the read found.
-	Head string `json:"head,omitempty"`
-	// Commit is the commit the merge made, when it was this dispatcher's.
-	Commit string `json:"commit,omitempty"`
-	// Reason is one of the Refused reasons.
-	Reason string `json:"reason,omitempty"`
-	// BaseChecks is the conclusion of the checks of the base: success,
-	// failure or empty while unknown.
-	BaseChecks string `json:"base_checks,omitempty"`
-	// FailedChecks names the checks of the head that failed, and
-	// BaseFailedChecks those of the base, both from the read that found the
-	// checks red. Only a refusal with RefusedChecksFailed has them. They are
-	// absent when they are not known.
-	FailedChecks     []string `json:"failed_checks,omitempty"`
-	BaseFailedChecks []string `json:"base_failed_checks,omitempty"`
-	// BaseRef is the branch the pull request goes into, as the read found it.
-	BaseRef string `json:"base_ref,omitempty"`
-	// Error says why a call failed or why a gate does not hold.
-	Error string `json:"error,omitempty"`
-	// Allowed are the protected paths a merge changed that only the permission
-	// of an admin covered, see PathsAllowed, and AllowedBy is who gave it.
-	Allowed   []string `json:"allowed_paths,omitempty"`
-	AllowedBy string   `json:"allowed_by,omitempty"`
-}
-
 // PullRead is the payload of EventPullRead.
 type PullRead struct {
 	// Request is the position of the event whose decision asked for the read.
@@ -453,6 +422,9 @@ type defaultState struct {
 	// Repair is the disturbance the repair session in flight looks at. Only v5
 	// sets it and the fields below.
 	Repair *repairState `json:"repair,omitempty"`
+	// Unstarted is the approved head whose merge was refused as GitHub did not
+	// start a check of it. Only v18 sets it.
+	Unstarted string `json:"unstarted,omitempty"`
 	// Repaired are the causes a repair session was started for, RepairSessions
 	// is the number of these sessions. RepairNote says what became of the last
 	// one after which the item went on.
@@ -1757,6 +1729,8 @@ func (d *decider) adoptOpened() bool {
 // The budgets start anew, and what was approved before is reviewed in full.
 func (d *decider) resumed() Decision {
 	d.reset, d.item.SessionsUsed = true, 0
+	again, approved, looked := d.unstartedGivenBack(), d.st.Approved, d.st.Looked
+	d.st.Unstarted = ""
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
 	d.st.Failure, d.st.Unproven, d.st.Unreproduced = "", "", ""
 	d.st.Looked, d.st.Unseen = nil, ""
@@ -1772,6 +1746,8 @@ func (d *decider) resumed() Decision {
 		dec = d.start(StepImplement, RoleImplement, d.st.Branch, resultPullRequest, "")
 	case d.reviewOff():
 		dec = d.unreviewed()
+	case again:
+		dec = d.mergeApproved(approved, looked)
 	default:
 		dec = d.review()
 	}

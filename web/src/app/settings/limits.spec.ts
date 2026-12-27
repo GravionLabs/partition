@@ -64,7 +64,7 @@ describe('the rules of the limits', () => {
     expect(
       changed({ budget: 8 }, keys, {
         budget: '',
-        conflict_budget: '5',
+        conflict_budget: '',
         checks_timeout_minutes: '30',
         'roles.review.tier': 'cheap',
         pictures: 'web/\n\n site/ ',
@@ -88,7 +88,7 @@ describe('the rules of the limits', () => {
   });
 
   it('knows a change from the value in force', () => {
-    expect(isDirty({ budget: 8 }, keys, { budget: '8', conflict_budget: '5' })).toBe(false);
+    expect(isDirty({ budget: 8 }, keys, { budget: '8', conflict_budget: '' })).toBe(false);
     expect(isDirty({ budget: 8 }, keys, { budget: '' })).toBe(true);
   });
 
@@ -234,11 +234,30 @@ describe('the pages of the limits', () => {
     await render('flows');
 
     expect(input('budget').value).toBe('8');
+    expect(text(row('budget'))).toContain('Overridden, instead of 5 (default)');
     expect(text(row('budget'))).toContain('Set by bob');
-    expect(input('conflict_budget').value).toBe('5');
-    expect(text(row('conflict_budget'))).toContain('Default');
-    expect(text(row('conflict_budget'))).not.toContain('Use the default');
-    await press('Use the default', row('budget'));
+    expect(input('conflict_budget').value).toBe('');
+    expect(text(row('conflict_budget'))).toContain('In force: 5 (default)');
+    expect(text(row('conflict_budget'))).not.toContain('Reset');
+    await press('Reset', row('budget'));
+    expect(text(row('budget'))).toContain('In force: 5 (default)');
+    await press('Save changes');
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([{ name: 'flow:standard', revision: 3, value: null }]);
+  });
+
+  it('removes a key that the flow does not know', async () => {
+    answer = limits({
+      policies: [
+        subject('flow:standard', 'standard', [key('pictures', 'text', '', { unused: true })], {
+          pictures: ['web/'],
+        }),
+      ],
+    });
+    await render('flows');
+
+    expect(text(row('pictures'))).toContain('has no effect');
+    await press('Remove', row('pictures'));
     await press('Change', dialog()!);
     expect(posts()).toEqual([{ name: 'flow:standard', revision: 3, value: null }]);
   });
@@ -251,13 +270,14 @@ describe('the pages of the limits', () => {
       'observe',
       'Backup',
     ]);
-    expect(input('tier').value).toBe('strong');
+    expect(input('tier').value).toBe('');
+    expect(text(row('tier'))).toContain('In force: strong (default)');
     expect(text(row('budget'))).toContain('Sessions per task');
-    expect(text(row('run_cost_usd'))).toContain('Default');
+    expect(text(row('run_cost_usd'))).toContain('In force: 5 (default)');
     expect(text()).toContain('No backup runs');
     await subjectButton('backup');
     expect(row('at').querySelector('hx-time-picker')).not.toBeNull();
-    expect(text(row('warn_after'))).toContain('Without a value nothing holds.');
+    expect(text(row('warn_after'))).toContain('In force: not set (default)');
   });
 
   it('has one primary button, and validates a number, an amount and a time', async () => {
@@ -331,17 +351,9 @@ describe('the pages of the limits', () => {
     });
   });
 
-  it('keeps what else was typed when one value is set back', async () => {
-    await render('flows');
-    await type('conflict_budget', '2');
-    await press('Use the default', row('budget'));
-    await press('Change', dialog()!);
-    expect(input('conflict_budget').value).toBe('2');
-    expect(text()).not.toContain('changed while you were typing');
-  });
-
   it('sends nothing when nothing was changed', async () => {
     await render('flows');
+    await type('conflict_budget', '2');
     await type('conflict_budget', '');
     await press('Save changes');
     expect(text()).toContain('Nothing is changed.');
@@ -357,7 +369,7 @@ describe('the pages of the limits', () => {
     expect(text(row('budget'))).toContain('8');
     expect(text(row('budget'))).toContain('Set by bob');
     expect(text(page())).not.toContain('Save changes');
-    expect(text(page())).not.toContain('Use the default');
+    expect(text(page())).not.toContain('Reset');
   });
 
   it('says why it shows nothing to a person without a role', async () => {

@@ -6,8 +6,10 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import {
   HxButton,
+  HxChipsInput,
   HxField,
   HxForm,
   HxInput,
@@ -33,20 +35,25 @@ import {
   setText,
   without,
 } from './limits';
+import { alone, FieldError } from './field-error';
+import { inherited } from './repository-texts';
 import { injectForm, rowStyles } from './setting-form';
 import { SettingSave } from './setting-save';
 import { TimePickerRole } from './time-picker-role';
 
 /**
- * The values of one setting of the limits: each field with the value in force, whether it is a
- * default or who set it, and the button that sets it back. Without the right to change them they
- * are only shown.
+ * The values of one setting of the limits. An empty field has its default, which `hx-field` names;
+ * a set value says who set it, and the Reset of `hx-field` empties it, so that saving sets it
+ * back. Without the right to change them the values in force are only shown.
  */
 @Component({
   selector: 'app-limits-form',
   imports: [
     Ago,
+    FieldError,
+    FormsModule,
     HxButton,
+    HxChipsInput,
     HxField,
     HxForm,
     HxInput,
@@ -73,10 +80,8 @@ import { TimePickerRole } from './time-picker-role';
       .row hx-field {
         width: 100%;
       }
-      textarea {
-        width: 100%;
+      hx-chips-input {
         max-width: 30rem;
-        min-height: 5rem;
       }
       input {
         box-sizing: border-box;
@@ -112,6 +117,7 @@ import { TimePickerRole } from './time-picker-role';
               <hx-field
                 [label]="label(key.key)"
                 [hint]="hint(key)"
+                [inherited]="standard(key)"
                 [error]="form.errors()[key.key]"
               >
                 @switch (key.kind) {
@@ -120,8 +126,10 @@ import { TimePickerRole } from './time-picker-role';
                       [attr.name]="key.key"
                       [maxFractionDigits]="0"
                       [useGrouping]="false"
-                      [value]="number(text(key))"
-                      (valueChange)="edit(key.key, numberText($event))"
+                      [ngModel]="number(text(key))"
+                      [ngModelOptions]="alone"
+                      [appFieldError]="form.errors()[key.key]"
+                      (ngModelChange)="edit(key.key, numberText($event))"
                     />
                   }
                   @case ('amount') {
@@ -133,9 +141,11 @@ import { TimePickerRole } from './time-picker-role';
                       [minFractionDigits]="2"
                       [maxFractionDigits]="6"
                       [useGrouping]="false"
-                      [value]="number(text(key))"
+                      [ngModel]="number(text(key))"
+                      [ngModelOptions]="alone"
+                      [appFieldError]="form.errors()[key.key]"
                       (input)="typed(key.key, $any($event.target).value, amount)"
-                      (valueChange)="picked(key.key, $event)"
+                      (ngModelChange)="picked(key.key, $event)"
                     />
                   }
                   @case ('time') {
@@ -143,8 +153,10 @@ import { TimePickerRole } from './time-picker-role';
                       appTimePickerRole
                       [attr.name]="key.key"
                       [ariaLabel]="label(key.key)"
-                      [value]="time(text(key))"
-                      (valueChange)="edit(key.key, clock($event))"
+                      [ngModel]="time(text(key))"
+                      [ngModelOptions]="alone"
+                      [appFieldError]="form.errors()[key.key]"
+                      (ngModelChange)="edit(key.key, clock($event))"
                     />
                   }
                   @case ('zone') {
@@ -154,8 +166,10 @@ import { TimePickerRole } from './time-picker-role';
                       optionLabel="label"
                       optionValue="value"
                       [options]="zones()"
-                      [value]="text(key)"
-                      (valueChange)="edit(key.key, $any($event) ?? '')"
+                      [ngModel]="text(key) || null"
+                      [ngModelOptions]="alone"
+                      [appFieldError]="form.errors()[key.key]"
+                      (ngModelChange)="edit(key.key, $any($event) ?? '')"
                     />
                   }
                   @case ('choice') {
@@ -164,49 +178,52 @@ import { TimePickerRole } from './time-picker-role';
                       optionLabel="label"
                       optionValue="value"
                       [options]="choices(key)"
-                      [value]="text(key) || 'off'"
-                      (valueChange)="edit(key.key, $event === 'off' ? '' : $any($event))"
+                      [ngModel]="text(key) || null"
+                      [ngModelOptions]="alone"
+                      [appFieldError]="form.errors()[key.key]"
+                      (ngModelChange)="edit(key.key, $any($event) ?? '')"
                     />
                   }
                   @case ('list') {
-                    <textarea
-                      hx-input
-                      [name]="key.key"
-                      spellcheck="false"
-                      [value]="text(key)"
-                      (input)="edit(key.key, $any($event.target).value)"
-                    ></textarea>
+                    <hx-chips-input
+                      fluid
+                      [inputId]="key.key + '-' + subject().name"
+                      [ngModel]="list(text(key))"
+                      [ngModelOptions]="alone"
+                      [appFieldError]="form.errors()[key.key]"
+                      (ngModelChange)="edit(key.key, lines($event))"
+                    />
                   }
                   @default {
                     <input
                       hx-input
                       [name]="key.key"
                       autocomplete="off"
-                      [value]="text(key)"
-                      (input)="edit(key.key, $any($event.target).value)"
+                      [ngModel]="text(key)"
+                      [ngModelOptions]="alone"
+                      [appFieldError]="form.errors()[key.key]"
+                      (ngModelChange)="edit(key.key, $event)"
                     />
                   }
                 }
               </hx-field>
             }
-            <p class="source">
-              @if (key.by && key.at) {
-                Set by {{ key.by }}, <app-ago [at]="key.at" [now]="now()" />
-              } @else {
-                Default
-              }
-            </p>
-            @if (mayChange() && isSet(key.key)) {
+            @if (key.by && key.at) {
+              <p class="source">Set by {{ key.by }}, <app-ago [at]="key.at" [now]="now()" /></p>
+            } @else if (!mayChange() || key.unused) {
+              <p class="source">Default</p>
+            }
+            @if (mayChange() && key.unused) {
               <button
                 hx-button
                 variant="text"
                 severity="secondary"
                 size="small"
                 type="button"
-                [attr.aria-label]="'Use the default: ' + label(key.key)"
-                (click)="setBack(key.key)"
+                [attr.aria-label]="'Remove: ' + label(key.key)"
+                (click)="remove(key.key)"
               >
-                Use the default
+                Remove
               </button>
             }
           </div>
@@ -226,8 +243,8 @@ import { TimePickerRole } from './time-picker-role';
       [setting]="setting()"
       [done]="done()"
       [fieldOf]="fieldOf"
-      (answered)="answer($event)"
-      (saved)="saved()"
+      (answered)="answered.emit($event)"
+      (saved)="discard()"
       (refused)="form.refuse($event)"
     />
   `,
@@ -264,15 +281,15 @@ export class LimitsForm {
   protected readonly label = (key: string) => labelOf(key, this.subject().name);
   protected readonly number = numberOf;
   protected readonly numberText = textOf;
+  protected readonly alone = alone;
   protected readonly time = timeOf;
   protected readonly clock = clockOf;
   protected readonly fieldOf = (message: string) => refusedKey(this.subject().keys, message);
 
   /** The amounts that were typed in a way the number input reads as another one. */
   private readonly odd = new Set<string>();
-  /** The key that is being set back, and the setting as it was answered last. */
-  private settingBack: string | null = null;
-  private lastAnswer: ReadSetting | null = null;
+  // The same list for the same text: a new one at every check would count as a change.
+  private readonly lists = new Map<string, string[]>();
 
   discard(): void {
     this.odd.clear();
@@ -280,9 +297,27 @@ export class LimitsForm {
     this.form.clear();
   }
 
+  /** What a field holds: what was typed, else the set value; empty for a default. */
   protected text(key: ReadLimitKey): string {
     const typed = this.form.draft().edits[key.key];
-    return typed ?? inForce(this.value(), key);
+    return typed ?? setText(this.value(), key.key) ?? '';
+  }
+
+  protected standard(key: ReadLimitKey) {
+    return inherited(key.default || 'not set');
+  }
+
+  protected list(text: string): string[] {
+    let list = this.lists.get(text);
+    if (!list) {
+      list = text.split('\n').filter(Boolean);
+      this.lists.set(text, list);
+    }
+    return list;
+  }
+
+  protected lines(list: string[] | null): string {
+    return (list ?? []).join('\n');
   }
 
   protected shown(key: ReadLimitKey): string {
@@ -293,31 +328,19 @@ export class LimitsForm {
     if (key.unused) {
       return 'Set in the store, but the flow of the policy does not know it, so it has no effect.';
     }
-    const standard = key.default
-      ? `The default is ${key.default}.`
-      : 'Without a value nothing holds.';
     const form: Partial<Record<ReadLimitKey['kind'], string>> = {
-      list: ' One path per line.',
-      amount: ' An amount with a point, such as 12.50.',
-      time: ' In the time zone below.',
+      list: 'Paths, one entry each.',
+      amount: 'An amount with a point, such as 12.50.',
+      time: 'In the time zone below.',
     };
-    const extra = key.key === 'warn_after' ? ' A duration, such as 26h.' : (form[key.kind] ?? '');
-    return standard + extra;
+    return key.key === 'warn_after' ? 'A duration, such as 26h.' : (form[key.kind] ?? '');
   }
 
   protected choices(key: ReadLimitKey) {
-    return [
-      { value: 'off', label: 'Not set' },
-      { value: key.choice!, label: key.choice! },
-    ];
-  }
-
-  protected isSet(key: string): boolean {
-    return setText(this.value(), key) !== undefined;
+    return [{ value: key.choice!, label: key.choice! }];
   }
 
   protected edit(key: string, text: string): void {
-    // A field that shows the value in force again says nothing new.
     const edits = { ...this.form.draft().edits, [key]: text };
     this.form.edit({ edits });
   }
@@ -352,7 +375,6 @@ export class LimitsForm {
     } else if (JSON.stringify(result.value) === JSON.stringify(this.value())) {
       this.form.show({ '': 'Nothing is changed.' });
     } else {
-      this.settingBack = null;
       // After a change by someone else, what was typed is put on their value, not on the old one.
       this.save().ask(result.value, (current) => {
         const again = changed(current as LimitsValue, keys, edits);
@@ -361,31 +383,8 @@ export class LimitsForm {
     }
   }
 
-  protected setBack(key: string): void {
-    this.settingBack = key;
+  /** Takes out a key that the flow does not know; it has no field to reset. */
+  protected remove(key: string): void {
     this.save().ask(without(this.value(), key), (current) => without(current as LimitsValue, key));
-  }
-
-  protected answer(setting: ReadSetting): void {
-    this.lastAnswer = setting;
-    this.answered.emit(setting);
-  }
-
-  /** What was saved is not typed any more; setting one key back keeps what else was typed. */
-  protected saved(): void {
-    const key = this.settingBack;
-    if (key === null) {
-      this.discard();
-      return;
-    }
-    const edits = { ...this.form.draft().edits };
-    delete edits[key];
-    if (!Object.keys(edits).length) {
-      this.form.reset();
-      return;
-    }
-    const before = this.subject().revision;
-    this.form.edit({ edits });
-    this.form.seen(before, this.lastAnswer?.revision ?? before);
   }
 }

@@ -155,13 +155,14 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   base: string;
   user: string;
   acceptLabel: string;
-  instanceSkip: boolean;
-  skipLabels: string;
+  /** The skip labels of the repository are none, which is not those of the instance. */
+  noSkip: boolean;
+  /** Empty is those of the instance. */
+  skipLabels: string[];
   planLabel: string;
   refineLabel: string;
   refineLimit: string;
-  /** Separated by commas. */
-  refineClears: string;
+  refineClears: string[];
   reviewProposalsLimit: string;
   openItemsLimit: string;
   /** "HH:MM"; empty is none. */
@@ -173,7 +174,7 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   releaseCheck: string;
   releaseStart: string;
   test: boolean;
-  testNeeds: string;
+  testNeeds: string[];
   /** Empty is no rhythm. */
   reviewEvery: string;
   reviewAt: string;
@@ -205,8 +206,8 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   base: r.base,
   user: r.user,
   acceptLabel: r.accept_label ?? '',
-  instanceSkip: r.skip_labels === null,
-  skipLabels: r.skip_labels?.join(', ') ?? '',
+  noSkip: r.skip_labels?.length === 0,
+  skipLabels: r.skip_labels ?? [],
   close_issues: r.close_issues,
   delete_branches: r.delete_branches ?? true,
   flaky_issues: r.flaky_issues,
@@ -228,37 +229,30 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   refineZone: r.refine_at?.split(' ')[1] ?? browserZone(),
   refine_on_label: r.refine_on_label ?? false,
   sandbox: r.sandbox ?? false,
-  refineClears: r.refine_clears?.join(', ') ?? '',
+  refineClears: r.refine_clears ?? [],
   releases: r.release !== null,
   candidateWorkflow: r.release?.candidate_workflow ?? '',
   releaseWorkflow: r.release?.release_workflow ?? '',
   releaseCheck: r.release?.release_check ?? '',
   releaseStart: r.release?.release_start ?? '',
   test: r.release?.test !== false,
-  testNeeds: r.release?.test_needs?.join(', ') ?? '',
+  testNeeds: r.release?.test_needs ?? [],
   reviewEvery: r.rhythms?.[reviewKind]?.every_weeks?.toString() ?? '',
   reviewAt: r.rhythms?.[reviewKind]?.at ?? '',
   reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? browserZone(),
 });
-
-const list = (text: string) =>
-  text
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
 
 /**
  * The value a draft stands for. What depends on a switch that is off is not shown, so it is not
  * part of the value: the dispatcher would refuse it (docs/configuration.md).
  */
 function draftValue(d: RepositoryDraft): Repository {
-  const needs = list(d.testNeeds);
   return {
     on: d.on,
     base: d.base.trim(),
     user: d.user.trim(),
     accept_label: d.acceptLabel.trim() || null,
-    skip_labels: d.instanceSkip ? null : list(d.skipLabels),
+    skip_labels: d.noSkip ? [] : d.skipLabels.length ? d.skipLabels : null,
     close_issues: d.close_issues,
     delete_branches: d.delete_branches,
     flaky_issues: d.flaky_issues,
@@ -279,13 +273,13 @@ function draftValue(d: RepositoryDraft): Repository {
     refine_at: d.refineTime ? `${d.refineTime} ${d.refineZone}` : null,
     refine_on_label: d.refine_on_label,
     sandbox: d.sandbox,
-    refine_clears: d.refine_issues ? list(d.refineClears) : [],
+    refine_clears: d.refine_issues ? d.refineClears : [],
     release: d.releases
       ? {
           candidate_workflow: d.candidateWorkflow.trim(),
           release_workflow: d.releaseWorkflow.trim(),
           test: d.test,
-          test_needs: needs.length ? needs : null,
+          test_needs: d.testNeeds.length ? d.testNeeds : null,
           ...(d.releaseCheck.trim() ? { release_check: d.releaseCheck.trim() } : {}),
           ...(d.releaseStart ? { release_start: d.releaseStart } : {}),
         }

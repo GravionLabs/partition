@@ -28,9 +28,9 @@ export function setText(value: LimitsValue, key: string): string | undefined {
 export const inForce = (value: LimitsValue, key: ReadLimitKey): string =>
   setText(value, key.key) ?? key.default;
 
-/** Whether what was typed differs from the value in force. */
+/** Whether what was typed differs from what the field held: the set value, or nothing. */
 export const isDirty = (value: LimitsValue, keys: ReadLimitKey[], edits: Edits): boolean =>
-  keys.some((k) => k.key in edits && edits[k.key].trim() !== inForce(value, k));
+  keys.some((k) => k.key in edits && edits[k.key].trim() !== (setText(value, k.key) ?? ''));
 
 function put(value: Record<string, unknown>, key: string, next: unknown): void {
   const of = role(key);
@@ -107,7 +107,7 @@ export function changed(
   const errors: FieldErrors = {};
   for (const key of keys) {
     const text = edits[key.key]?.trim();
-    if (text === undefined || text === inForce(value, key)) {
+    if (text === undefined || text === (setText(value, key.key) ?? '')) {
       continue;
     }
     if (!text) {
