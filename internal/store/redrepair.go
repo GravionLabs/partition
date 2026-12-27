@@ -59,6 +59,27 @@ func redPhasesTx(ctx context.Context, tx pgx.Tx, repos []string) (map[string]str
 	return out, nil
 }
 
+// BaseGreenSinceRepairTx reports whether the base of the repository of the item
+// was green again after its last repair session was started: a red phase that
+// is current then is another one than the session was started for. A red phase
+// that the log has only after the start, with no green between, is the one the
+// session saw first.
+func (s *Store) BaseGreenSinceRepairTx(ctx context.Context, tx Tx, item ItemRef) (bool, error) {
+	var green bool
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM events
+			WHERE source = $1 AND item_repo IS NULL AND type = $2 AND starts_with(key, $3::text || '#0/')
+				AND position > (
+					SELECT max(position) FROM events
+					WHERE item_repo = $3 AND item_number = $4 AND item_kind = $5 AND source = $6 AND type = $7))`,
+		SourceGitHub, eventBaseGreen, item.Repo, item.Number, item.Kind, SourceDispatcher, eventRepairSession).Scan(&green)
+	if err != nil {
+		return false, fmt.Errorf("store: repair session of %s: %w", item, err)
+	}
+	return green, nil
+}
+
 // redRepairsTx returns the issues that repair a base of the repositories that is
 // red now: of each red phase the one a person named last, else the one a session
 // named last.
@@ -165,6 +186,10 @@ func (s *Store) TaskCauseTx(ctx context.Context, tx Tx, task ItemRef) (string, e
 	return cause, nil
 }
 
-// The type of the event that requests a task, flow.EventTaskRequested: the store
+// The types of the events that request a task and that are appended with every
+// repair session, flow.EventTaskRequested and flow.EventRepairSession: the store
 // does not know the flows.
-const eventTaskRequested = "task.requested"
+const (
+	eventTaskRequested = "task.requested"
+	eventRepairSession = "item.repair_session"
+)

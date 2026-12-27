@@ -94,6 +94,35 @@ func TestARepairSessionOfTheBaseNamesItsRepair(t *testing.T) {
 	}
 }
 
+func TestTheRepairSessionOfARedPhaseThatIsOverNamesNoRepair(t *testing.T) {
+	e := twoWaiting(t)
+	red := e.base(events.BaseRed, headA, 0)
+	e.checksOf(12, events.ConclusionFailure)
+	e.react()
+	job := e.take()
+	green := e.base(events.BaseGreen, headA, red)
+	e.base(events.BaseRed, headB, green)
+	e.finish(job, repairNamed(`41`))
+	e.react()
+	if got := e.repairs(); len(got) != 0 {
+		t.Errorf("repairs %v", got)
+	}
+}
+
+// The session of an item may see a red base before the log has its phase.
+func TestARepairSessionStartedBeforeTheRedPhaseIsSeenNamesItsRepair(t *testing.T) {
+	e := twoWaiting(t)
+	e.checksOf(12, events.ConclusionFailure)
+	e.react()
+	job := e.take()
+	e.base(events.BaseRed, headA, 0)
+	e.finish(job, repairNamed(`41`))
+	e.react()
+	if got := e.repairs(); !slices.Equal(got, []string{"41 repair"}) {
+		t.Errorf("repairs %v", got)
+	}
+}
+
 func TestARedBaseThatLastsIsToldOnceAndThenItsEnd(t *testing.T) {
 	e := newNotifyEnv(t)
 	base := func(typ, commit string, after int64) int64 {

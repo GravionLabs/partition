@@ -18,7 +18,8 @@ import (
 // nameRepair records the issue that the result of a session names as the repair
 // of the red base of its repository. item still has the state before the
 // decision. An issue of another repository is refused, and nothing is recorded
-// for a base that is not red or a task of a red phase that is over.
+// for a base that is not red or a task or repair session of a red phase that is
+// over.
 func (r *Reactor) nameRepair(ctx context.Context, tx store.Tx, f flow.Flow, item *store.Item, ev *store.Event) error {
 	task := f.Name() == flow.KindRedBase
 	if !task && !flow.RepairsBase(item.State) {
@@ -52,6 +53,11 @@ func (r *Reactor) nameRepair(ctx context.Context, tx store.Tx, f flow.Flow, item
 		// A task a person started is for no red phase and so for this one.
 		if strings.Contains(cause, "#0/"+events.BaseRed+"/") && cause != phase {
 			return nil
+		}
+	} else {
+		over, err := r.store.BaseGreenSinceRepairTx(ctx, tx, item.Ref)
+		if err != nil || over {
+			return err
 		}
 	}
 	return r.store.NameRepairTx(ctx, tx, store.BaseRepairSpec{
