@@ -405,6 +405,8 @@ func TestAPullRequestRetargetedOnTheTrainLeavesIt(t *testing.T) {
 	e.settle()
 	e.host.Retarget(repo, 13, "other")
 	e.settle()
+	// While the checks still run: the check of the merge would catch it too.
+	e.wantRetargetedOff()
 	e.host.TrainRunning(false)
 	e.settle()
 	e.wantMerged(12)
