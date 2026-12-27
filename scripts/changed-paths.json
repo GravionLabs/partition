@@ -70,7 +70,7 @@
     {"paths": ["docs/agents-md-refs/workflows.md", ".github/zizmor.yml", ".gitleaks.toml"], "tests": ["scripts/select"], "why": "a test compares the tools of CI with their configuration and with how that reference for agents runs them"},
     {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check its size, its links, the names in it and that it names its reference files"},
     {"paths": ["docs/agents-md-refs/documents.md"], "tests": ["internal/flow"], "why": "a test checks that it names the command that writes the diagrams"},
-    {"paths": [".agents/skills/"], "why": "read by agents, no test uses them"},
+    {"paths": [".agents/", "docs/adr/", "deploy/", "templates/", "internal/store/migrations/", "web/src/app/auth/", "web/package.json", "web/package-lock.json", "site/package.json", "site/package-lock.json", "skills-lock.json", "internal/dispatcher/testdata/"], "tests": ["docs"], "why": "a test looks that each protected file is there, also after a move"},
     {"paths": ["scripts/", ".github/"], "tests": ["docs"], "why": "docs/ compares their environment variables with its reference"}
   ],
   "starts": [

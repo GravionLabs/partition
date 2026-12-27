@@ -55,7 +55,7 @@ Worker tokens are unchanged: the web app adds, renews and removes workers alread
 
 ### Rules of the writes
 
-- Each needs `partition-admin` and an access token of the web app (`web.client_id`), as the [permission for protected paths](../read.md#allow-an-issue-protected-paths) does: a token of `partition login` is refused, and `partition mcp` gets no tool.
+- Each needs `partition-admin` and an access token of the web app (`web.client_id`): a token of `partition login` is refused, and `partition mcp` gets no tool.
 - The change and its event are one transaction. The event names the signed-in user and has `"via":"web"`. `create`, `grant` and `link` get events, also on `server`.
 - A refused change writes nothing, and doing one twice changes nothing.
 
