@@ -71,8 +71,8 @@ func alertsFake(t *testing.T, held ...m) (*fake, *Client, *[]m) {
 }
 
 func alertsIssueOf(number int, state, user string, alerts string) m {
-	return m{"number": number, "state": state, "user": m{"type": user},
-		"body": "<!-- partition:dependency-alerts numbers=" + alerts + " -->\ntext"}
+	return byApp(m{"number": number, "state": state, "user": m{"type": user},
+		"body": "<!-- partition:dependency-alerts numbers=" + alerts + " -->\ntext"})
 }
 
 func reportAlerts(t *testing.T, c *Client, r events.AlertReport) []events.NamedAlerts {

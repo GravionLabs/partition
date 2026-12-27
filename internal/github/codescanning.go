@@ -98,7 +98,7 @@ func (c *Client) CodeScanningAlerts(ctx context.Context, repo string) (events.Co
 	return out, nil
 }
 
-// CodeScanningIssues returns the issues of code scanning alerts that an app
+// CodeScanningIssues returns the issues of code scanning alerts that the app
 // wrote: the open ones and, when since is not zero, every one changed since
 // then.
 func (c *Client) CodeScanningIssues(ctx context.Context, repo string, since time.Time) ([]events.CodeScanningIssue, error) {
@@ -117,7 +117,7 @@ func (c *Client) CodeScanningIssues(ctx context.Context, repo string, since time
 	var out []events.CodeScanningIssue
 	seen := map[int]bool{}
 	for _, i := range issues {
-		if seen[i.Number] || i.PullRequest != nil || i.User == nil || i.User.Type != events.AuthorBot {
+		if seen[i.Number] || i.PullRequest != nil {
 			continue
 		}
 		seen[i.Number] = true
@@ -126,7 +126,14 @@ func (c *Client) CodeScanningIssues(ctx context.Context, repo string, since time
 		if !ok {
 			continue
 		}
-		if batch, ok = strings.CutSuffix(batch, scanningMarkEnd); ok {
+		if batch, ok = strings.CutSuffix(batch, scanningMarkEnd); !ok {
+			continue
+		}
+		own, err := c.own(ctx, i.User, i.App)
+		if err != nil {
+			return nil, err
+		}
+		if own {
 			out = append(out, events.CodeScanningIssue{Number: i.Number, Batch: batch, Open: i.State == "open"})
 		}
 	}

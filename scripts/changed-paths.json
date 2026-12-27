@@ -1,6 +1,7 @@
 {
   "everything": [
     {"paths": ["go.mod", "go.sum"], "why": "the Go version and the dependencies of every package"},
+    {"paths": ["tools/go.mod", "tools/go.sum"], "why": "the version of govulncheck of the gate"},
     {"paths": ["web/.nvmrc"], "why": "the Node.js version the web app is built with"},
     {"paths": [".github/workflows/"], "why": "what CI runs and when"},
     {"paths": ["scripts/verify.sh", ".agents/config.json"], "why": "the gate and its name"},
@@ -53,7 +54,7 @@
     {"paths": ["deploy/partition.example.yaml"], "tests": ["internal/config", "cmd/partition"], "why": "loaded by their tests"},
     {"paths": ["deploy/worker.example.yaml"], "tests": ["internal/worker"], "why": "loaded by its tests"},
     {"paths": ["deploy/demo/partition.yaml"], "tests": ["cmd/partition"], "why": "loaded by its tests"},
-    {"paths": ["Dockerfile", "scripts/build-image.sh", "scripts/demo.sh", "scripts/screenshots.sh"], "tests": ["deploy"], "why": "the image, the demo and its pictures"},
+    {"paths": ["Dockerfile", "scripts/build-image.sh", "scripts/publish-image.sh", "scripts/demo.sh", "scripts/screenshots.sh"], "tests": ["deploy"], "why": "the image, the demo and its pictures"},
     {"paths": ["scripts/release-archives.sh"], "tests": ["deploy", "cmd/partition"], "why": "builds the archives of the image and of the update tests"},
     {"paths": ["scripts/candidate.sh"], "tests": ["cmd/partition"], "why": "run by its tests"},
     {"paths": ["scripts/try-candidate.sh", "scripts/candidate/"], "tests": ["scripts"], "why": "run by the tests of scripts/"},

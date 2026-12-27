@@ -5,10 +5,8 @@ package github
 
 import (
 	"context"
-	"encoding/json"
 	"net/url"
 	"strconv"
-	"strings"
 )
 
 // Contains reports whether head contains the commit, as after a merge of it.
@@ -37,19 +35,13 @@ func (c *Client) PullOpen(ctx context.Context, repo string, pull int) (bool, err
 // CommentRelease writes a comment that starts with mark on the pull request,
 // unless one does already.
 func (c *Client) CommentRelease(ctx context.Context, repo string, pull int, mark, body string) error {
-	path := "/issues/" + strconv.Itoa(pull) + "/comments"
-	comments, err := list[json.RawMessage](ctx, c, repo, "/issues/{n}/comments", path+"?per_page=100")
+	comments, err := c.comments(ctx, repo, pull)
 	if err != nil {
 		return err
 	}
-	for _, raw := range comments {
-		var co comment
-		if err := json.Unmarshal(raw, &co); err != nil {
-			return err
-		}
-		if strings.HasPrefix(co.Body, mark) {
-			return nil
-		}
+	if said, err := c.ownComment(ctx, comments, mark); err != nil || said {
+		return err
 	}
+	path := "/issues/" + strconv.Itoa(pull) + "/comments"
 	return c.post(ctx, repo, "/issues/{n}/comments", path, map[string]any{"body": mark + "\n" + body})
 }

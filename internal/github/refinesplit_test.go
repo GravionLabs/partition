@@ -20,7 +20,7 @@ func TestWhatIsLinkedToASplitIssueLeavesOutItsParts(t *testing.T) {
 	part := func(n int, author string) m {
 		i := issueJSON(n, "open", events.SplitPartMark(repo, 12, 2, "0123456789abcdef")+"\ntext")
 		i["user"] = m{"type": author}
-		return i
+		return byApp(i)
 	}
 	f.set("/issues/12/dependencies/blocked_by?per_page=100", []m{issueJSON(3, "open", ""), issueJSON(4, "closed", "")})
 	// Anybody can write the mark, so only that of an app counts.

@@ -35,6 +35,13 @@
   osvVulnerabilityAlerts: true,
   packageRules: [
     {
+      // The tools of the gate (tools/go.mod) are indirect requirements there, which Renovate leaves alone by default.
+      matchFileNames: ['tools/go.mod'],
+      matchPackageNames: ['golang.org/x/vuln'],
+      matchDepTypes: ['indirect'],
+      enabled: true,
+    },
+    {
       // Raise the range in package.json to the new version instead of leaving it as it was; an exact version stays
       // exact. In go.mod this also raises the go directive, from which CI takes its Go. Not for .nvmrc: a bare major
       // there stays a bare major.

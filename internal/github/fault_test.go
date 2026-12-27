@@ -16,8 +16,8 @@ func TestFaultIssuesAreThoseOfAnAppWithTheMarkAndTheKnownOnes(t *testing.T) {
 	f := newFake(t)
 	mark := events.FaultMark{Release: 4, Candidate: 1, Fault: 2}
 	issue := func(number int, state, user, body string) m {
-		return m{"number": number, "state": state, "body": body, "user": m{"type": user},
-			"repository_url": "https://api.github.com/repos/" + repo}
+		return byApp(m{"number": number, "state": state, "body": body, "user": m{"type": user},
+			"repository_url": "https://api.github.com/repos/" + repo})
 	}
 	since := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	f.set("/issues?state=all&since=2026-12-19T12%3A00%3A00Z&per_page=100", []m{
@@ -68,7 +68,7 @@ func TestACommentOnAFaultIssueIsMadeOnce(t *testing.T) {
 	// The mark of a person counts for nothing.
 	f.set("/issues/7/comments?per_page=100", []m{{"body": mark.String() + "\nmine", "user": m{"type": "User"}}})
 	comment()
-	f.set("/issues/7/comments?per_page=100", []m{{"body": mark.String() + "\nseen", "user": m{"type": "Bot"}}})
+	f.set("/issues/7/comments?per_page=100", []m{byApp(m{"body": mark.String() + "\nseen", "user": m{"type": "Bot"}})})
 	comment()
 	if len(sent) != 1 || !strings.HasSuffix(sent[0], "seen") {
 		t.Errorf("sent %q", sent)

@@ -77,7 +77,9 @@ type Client struct {
 	// person is the token of a person; a client with one uses no app.
 	person string
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// bot is the login of the bot of the app, empty until it was read.
+	bot     string
 	cache   map[string]cached
 	blocked map[string]time.Time
 	counts  map[routeToken]*CallCount

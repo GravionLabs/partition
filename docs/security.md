@@ -20,6 +20,7 @@ Text and events come from GitHub into partition, and partition writes there with
 ### Enforced
 
 - An issue is accepted only with the **ready mark**: a comment of an owner, member or collaborator with write access that holds the hash of the current body. After an edit of the body the mark no longer holds ([the ready mark](github-app.md#the-ready-mark)).
+- A text on GitHub counts as partition's own, by which it is found again or a release of it is read, only when the app of the dispatcher wrote it; one of another app or bot counts like that of a person without rights ([what counts](github-app.md#what-counts-as-a-text-of-partition)).
 - A webhook delivery needs a valid HMAC signature, else it is refused ([the two paths](github-app.md#the-two-paths)).
 - The dispatcher reads with a token limited to one repository and to read permissions, and writes with separate tokens per purpose. A key file that others can read is refused ([settings of the app](github-app.md#settings-of-the-app)).
 - A pull request from a fork belongs to no item ([events](github-app.md#events)).

@@ -169,6 +169,10 @@ esac
 					t.Fatal(err)
 				}
 			}
+			write("scripts/publish-image.sh", "")
+			if err := os.Chmod(filepath.Join(dir, "scripts/publish-image.sh"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			for _, f := range c.dist {
 				write("dist/"+f, "x")
 			}
