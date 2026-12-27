@@ -297,6 +297,11 @@
           ],
           "minimum": 0
         },
+        "conflicts_per_merged_item": {
+          "description": "Null without a merged item. A dispatcher of an older version does not send it.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
         "cost_per_merged_item_coverage": {
           "type": "object",
           "required": [

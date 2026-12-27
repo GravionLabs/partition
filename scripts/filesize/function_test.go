@@ -38,7 +38,6 @@ var longerFuncs = map[string]int{
 	"internal/dispatcher/dependency.go (*Reactor).reportDependencyRepo":     112,
 	"internal/dispatcher/merge.go (*Reactor).merge":                         130,
 	"internal/dispatcher/pattern.go (*Reactor).noticePatterns":              126,
-	"internal/dispatcher/periodreport.go readReport":                        104,
 	"internal/dispatcher/read.go (*Server).writeStream":                     112,
 	"internal/dispatcher/read.go readState":                                 137,
 	"internal/dispatcher/refine.go startRefine":                             124,
@@ -133,7 +132,7 @@ func funcFaults(funcs, listed map[string]int) []string {
 func TestGoFunctionsHaveAtMostTheLimitOfLines(t *testing.T) {
 	t.Parallel()
 	funcs := map[string]int{}
-	for name, data := range sources(t) {
+	for name, data := range goFiles.sources(t, "../..") {
 		if err := funcLines(name, data, funcs); err != nil {
 			t.Fatal(err)
 		}

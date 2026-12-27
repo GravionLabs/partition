@@ -66,6 +66,18 @@ export const handoverSentences: Record<string, string> = {
 };
 
 /**
+ * The codes of the handovers by rule: a person has to merge these, so they are no disturbance.
+ * Their main action is "Review and merge" (handover-action.ts).
+ */
+export const ruleCodes: ReadonlySet<string> = new Set([
+  'protected_path',
+  'workflow_files',
+  'person_merges',
+  'review_off',
+  'switched_off',
+]);
+
+/**
  * A handover as the app shows it: `line` is the sentence of its code, and `detail` the recorded
  * reason, shown on demand. Without a code the app knows, the line is the recorded reason.
  * `coded` says which of the two the line is.
