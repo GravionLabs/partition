@@ -9,7 +9,8 @@ import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadPause, ReadSetting } from '../data/read';
 import { exact } from '../room/time';
-import { pauseRefusals, pauseWithin } from './pause';
+import { pauseWithin } from './pause';
+import { pauseRefusals } from './pause-rules';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
@@ -57,7 +58,7 @@ const banners = () => [...element.querySelectorAll('app-pause hx-message')];
 const text = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
 const button = (label: string, within: ParentNode = element) =>
   [...within.querySelectorAll('button')].find((b) => text(b) === label);
-const offer = () => element.querySelector<HTMLButtonElement>('app-pause .offer button');
+const offer = () => element.querySelector<HTMLButtonElement>('hx-topbar button.pause-action');
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
 const answer = () => element.querySelector('app-pause > [role="status"]')!;
 const sent = () =>
@@ -367,6 +368,50 @@ describe('pauses', () => {
     expect(sent()).toEqual([]);
   });
 
+  it.each(['/', '/board', '/settings', '/items/acme/shop/42'])(
+    'has Pause in the top bar left of the theme button on %s',
+    async (path) => {
+      await render(path);
+
+      const pause = offer()!;
+      expect(text(pause)).toBe('Pause');
+      expect(pause.querySelector('i.pi-pause')).not.toBeNull();
+      expect(pause.classList).toContain('hx-button-secondary');
+      expect(pause.classList).toContain('hx-button-sm');
+      expect(pause.classList).not.toContain('hx-button-text');
+      expect(pause.classList).not.toContain('hx-button-outlined');
+      const theme = element.querySelector('hx-topbar hx-dark-mode-action')!;
+      expect(pause.compareDocumentPosition(theme) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+  );
+
+  it('has nothing above the header of a page while nothing is paused', async () => {
+    await render();
+
+    const pause = element.querySelector('app-pause')!;
+    expect(pause.querySelectorAll('button, hx-message')).toHaveLength(0);
+    expect(text(pause)).toBe('');
+  });
+
+  it('says the answer on the page and takes the focus there', async () => {
+    await render();
+
+    await pause();
+
+    expect(text(answer())).toContain('Paused');
+    expect(document.activeElement).toBe(answer());
+  });
+
+  it('says the answer of an unpause on the page and takes the focus there', async () => {
+    dispatcher.snapshot = paused(ofShop);
+    await render();
+
+    await unpause();
+
+    expect(text(answer())).toContain('Unpaused');
+    expect(document.activeElement).toBe(answer());
+  });
+
   it('shows a person without the role the banner and no control', async () => {
     dispatcher.me = { user: 'alice', roles: [] };
     dispatcher.snapshot = paused(ofInstance, ofShop);
@@ -375,6 +420,7 @@ describe('pauses', () => {
 
     expect(banners()).toHaveLength(2);
     expect(element.querySelectorAll('app-pause button')).toHaveLength(0);
+    expect(offer()).toBeNull();
   });
 
   it.each<[number, object, string]>([
