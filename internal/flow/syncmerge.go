@@ -361,10 +361,10 @@ func (Sync) Describe() Description {
 		{Name: StepDropped, Kind: StepKindEnd},
 	}
 	d.Transitions = []Transition{
-		way(StepNew, StepRunning, "the task is requested"),
-		way(StepRunning, StepReview, "the session opened a pull request"),
-		way(StepReview, StepMerge, "the review approved the commit"),
-		way(StepMerge, StepDone, "merged into the release branch"),
+		mainWay(StepNew, StepRunning, "the task is requested"),
+		mainWay(StepRunning, StepReview, "the session opened a pull request"),
+		mainWay(StepReview, StepMerge, "the review approved the commit"),
+		mainWay(StepMerge, StepDone, "merged into the release branch"),
 		trouble(StepNew, StepFailed, "the task cannot be started"),
 		trouble(StepRunning, StepFailed, "the session failed, gave no result or ran out of tries"),
 		trouble(StepRunning, StepDropped, "the task was taken back"),

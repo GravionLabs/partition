@@ -21,10 +21,14 @@ permissions:
   contents: read
 
 concurrency:
-  # With the commit: a merge into release/next must not cancel the gate of a candidate.
-  # A push that runs a selection has a group of its own: it checks what no later push checks.
-  group: ci-${{ github.ref }}-${{ inputs.ref }}-${{ github.event_name == 'push' && !inputs.full && github.sha || '' }}
-  cancel-in-progress: true
+  # With inputs.ref: a merge into release/next must not cancel the gate of a candidate.
+  # The pushes to release/next share a group of their own name (docs/gate.md): one run goes on, one waits, the
+  # newest, and it compares with the last green commit. The name is not ci-<ref>--, which a caller gets there.
+  # A push to the branch of a train has its commit in the group.
+  group: >-
+    ${{ github.event_name == 'push' && !inputs.full && github.ref == 'refs/heads/release/next' && 'ci-push-release-next'
+    || format('ci-{0}-{1}-{2}', github.ref, inputs.ref, github.event_name == 'push' && !inputs.full && github.sha || '') }}
+  cancel-in-progress: ${{ !(github.event_name == 'push' && !inputs.full && github.ref == 'refs/heads/release/next') }}
 
 jobs:
   # Makes the selection once and says which parts of the gate get a runner; scripts/verify.sh knows what
@@ -32,23 +36,41 @@ jobs:
   select:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # the runs of this workflow, among them the last green one
     outputs:
       parts: ${{ steps.select.outputs.parts }}
       plan: ${{ steps.select.outputs.plan }}
     env:
       # A pull request into release/next and a push to it run what they reach; everything else runs
       # everything (inputs.full is empty without workflow_call).
-      BASE: ${{ !inputs.full && (github.event_name == 'pull_request' && github.base_ref == 'release/next' && github.event.pull_request.base.sha || github.event_name == 'push' && github.ref == 'refs/heads/release/next' && github.event.before) || '' }}
+      PULL_BASE: ${{ !inputs.full && github.event_name == 'pull_request' && github.base_ref == 'release/next' && github.event.pull_request.base.sha || '' }}
+      PUSHED: ${{ !inputs.full && github.event_name == 'push' && github.ref == 'refs/heads/release/next' }}
     steps:
       # Without a base there is nothing to compare, and the job only names every part.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        if: env.BASE != ''
+        if: env.PULL_BASE != '' || env.PUSHED == 'true'
         with:
           ref: ${{ inputs.ref }}
           fetch-depth: 0 # the base of a selection
           persist-credentials: false
+      # A push compares with the last commit that was tested green, not with the one before it: the commits
+      # between may have had no run. Without an answer the base is empty and everything runs.
+      - name: Base
+        id: base
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$PULL_BASE
+          if [[ "$PUSHED" == true ]]; then
+            base=$(scripts/last-green.sh) || base=''
+            echo "gate: the last green commit is ${base:-not known}"
+          fi
+          echo "sha=$base" >>"$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: env.BASE != ''
+        if: steps.base.outputs.sha != ''
         with:
           go-version-file: go.mod
       # The selection and its rules are those of the base commit, so that a change does not choose its own checks.
@@ -56,6 +78,7 @@ jobs:
         id: select
         shell: bash
         env:
+          BASE: ${{ steps.base.outputs.sha }}
           ALL: dispatcher flow cmd containers rest
           EVENT: ${{ github.event_name }}
         run: |
@@ -137,11 +160,12 @@ jobs:
           fi
           exec scripts/verify.sh --part "$PART"
 
-  # The check partition and the ruleset wait for. It always runs, as a required check that is skipped counts
-  # as passed, and is green only when the selection and every part it started ended green.
+  # The check partition and the ruleset wait for. It is green only when the selection and every part it started
+  # ended green. It runs even when cancelled, as a required check that is skipped counts as passed. A push to
+  # release/next is the exception: there a failed verify makes the base red, and a cancelled run says nothing.
   verify:
     needs: [select, gate]
-    if: ${{ always() }}
+    if: ${{ !cancelled() || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

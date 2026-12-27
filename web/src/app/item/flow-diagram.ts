@@ -56,10 +56,16 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
       flex-direction: column;
       padding: var(--h-space-2) var(--h-space-3);
     }
+    /* A pill, where the flow starts or ends, is narrower at its sides. */
+    .step.pill {
+      justify-content: center;
+      padding-inline: 1.75rem;
+    }
     .step .hx-flow-row {
       align-items: center;
     }
-    .step .hx-flow-state {
+    .step .hx-flow-state,
+    .step hx-badge {
       margin-inline-start: auto;
     }
   `,
@@ -80,6 +86,7 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
       [nodes]="drawn().nodes"
       [connections]="drawn().connections"
       [nodeSize]="size"
+      grid
       (nodeChosen)="chosen.emit($event.id)"
       (wheel)="wheeled()"
       (pointermove)="dragged($event)"
@@ -90,14 +97,29 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
       (focusout)="hideTooltips()"
     >
       <ng-template [hxFlowNode]="drawn().nodes" let-node let-state="state">
-        <div #step class="step" [hx-tooltip]="node.note" [hxTooltipShowDelay]="tooltipDelay">
+        <div
+          #step
+          class="step"
+          [class.pill]="node.shape !== 'card'"
+          [hx-tooltip]="node.note"
+          [hxTooltipShowDelay]="tooltipDelay"
+        >
           <span class="hx-flow-row">
+            <span class="hx-flow-type">
+              <span class="hx-flow-icon" aria-hidden="true"><span [class]="node.icon"></span></span>
+              <span class="hx-flow-kind">{{ node.kind }}</span>
+              @if (node.optional) {
+                <span class="hx-flow-optional">optional</span>
+              }
+            </span>
+            <span class="hx-flow-state">{{ state }}</span>
+          </span>
+          <span class="hx-flow-row">
+            <span class="hx-flow-label">{{ node.label }}</span>
             @if (node.passes) {
               <hx-badge [value]="node.passes + '×'" />
             }
-            <span class="hx-flow-state">{{ state }}</span>
           </span>
-          <span class="hx-flow-label">{{ node.label }}</span>
         </div>
       </ng-template>
     </hx-flow>
@@ -113,7 +135,7 @@ export class FlowDiagram {
   /** The name of the step a person chose. */
   readonly chosen = output<string>();
 
-  protected readonly size = { width: 160, height: 80 };
+  protected readonly size = { width: 200, height: 80 };
   protected readonly drawn = computed(
     () =>
       diagram(this.flow(), this.current(), this.events(), this.all()) ?? {
