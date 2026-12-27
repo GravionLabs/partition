@@ -144,6 +144,17 @@ func TestABreakdownWritesNothing(t *testing.T) {
 	}
 }
 
+func TestACancelledBreakdownSessionIsNotAskedForAgainInASwitchedOffRepository(t *testing.T) {
+	r := newBreakdownRun(t, 0)
+	r.start()
+	r.policy.User = ""
+	d := r.send(flow.EventJobResult, `{"outcome":"cancelled"}`)
+	if d.Step != flow.StepFailed || len(d.Jobs) != 0 || !strings.Contains(r.reason(d), "not configured") {
+		t.Errorf("%+v", d)
+	}
+}
+
+// The dispatcher empties the user of the policy of a switched-off repository.
 func TestARepositorySwitchedOffMeanwhileStartsNoSession(t *testing.T) {
 	for name, results := range map[string][]string{
 		"before the check":  {brokenDown},

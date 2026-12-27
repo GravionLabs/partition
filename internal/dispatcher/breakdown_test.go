@@ -60,6 +60,41 @@ func TestABreakdownRunsAndIsShown(t *testing.T) {
 	}
 }
 
+func TestASwitchedOffRepositoryGetsNoFurtherSessionOfABreakdown(t *testing.T) {
+	const faults = `{"verdict":"changes","commit":"` + headA + `","findings":[{"text":"a gap"}]}`
+	for name, results := range map[string][]string{
+		"before the check":  {proposals},
+		"before going back": {proposals, faults},
+	} {
+		t.Run(name, func(t *testing.T) {
+			off := false
+			e := newReactEnv(t, ReactorOptions{TaskPolicy: func(r, kind string) (flow.Policy, error) {
+				if off {
+					return flow.Policy{}, flow.ErrRepoNotConfigured
+				}
+				return configured(r, kind)
+			}})
+			ref, err := e.breakdown(false, start)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.react()
+			for _, result := range results[:len(results)-1] {
+				e.finish(e.take(), result)
+				e.react()
+			}
+			job := e.take()
+			off = true
+			e.finish(job, results[len(results)-1])
+			e.react()
+			e.noJob()
+			if got := e.task(ref); got.Step != flow.StepFailed || !strings.Contains(e.reason(ref), "not configured") {
+				t.Errorf("step %s, %q", got.Step, e.reason(ref))
+			}
+		})
+	}
+}
+
 func TestTheProposalsOfAFailedBreakdownAreShownAsSuch(t *testing.T) {
 	var b strings.Builder
 	issues := protocol.Breakdown{Issues: []protocol.BreakdownIssue{}}

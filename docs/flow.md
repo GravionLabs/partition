@@ -609,7 +609,7 @@ stateDiagram-v2
 
 - **Start.** The command refuses an issue that is closed, a pull request or not a Feature (title `[Feature]` or the label `feature`). Both prompts get the text of the Feature and the list of its sub-issues as data between two marked lines.
 - **Result.** The shape [`breakdown`](protocol.md#result): 0 to 10 issues, each with title, body and blockers. A result that does not fit ends the task as `failed`, with the reason.
-- **Budget and cost.** 5 sessions. Lost, failed and cancelled sessions follow the rules of a task. One breakdown of a repository runs at a time; its [cost limits](configuration.md#tasks) are 25 USD a run and 100 USD a week. A pause and a switched-off repository start no session, as for every task.
+- **Budget and cost.** 5 sessions. Lost, failed and cancelled sessions follow the rules of a task. One breakdown of a repository runs at a time; its [cost limits](configuration.md#tasks) are 25 USD a run and 100 USD a week. A pause and a switched-off repository start no session; a task whose repository is switched off between two sessions ends as `failed`.
 
 ### Reviewing a project
 
