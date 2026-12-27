@@ -38,7 +38,6 @@ import {
   type Better,
   courseText,
   type Days,
-  enoughMerged,
   judge,
   little,
   littleChange,
@@ -47,6 +46,7 @@ import {
   quiet,
   ranges,
   shares,
+  tooFew,
   type Tone,
   type Way,
 } from "./figures";
@@ -490,12 +490,11 @@ export class DashboardPage {
       if (little(now, then)) {
         return { change: littleChange(text(now), text(then), past) };
       }
-      const { way, word, tone } = judge(
-        now,
-        then,
-        better,
-        colored && enoughMerged(totals, before),
-      );
+      const few = tooFew(totals, before, text(now), text(then), past);
+      if (few) {
+        return { change: few };
+      }
+      const { way, word, tone } = judge(now, then, better, colored);
       return {
         way,
         tone,
@@ -566,7 +565,9 @@ export class DashboardPage {
     );
     const { sessions, sessions_with_cost: known } = before.cost;
     // A cost compared with a lower bound says so.
-    if ((cost.way || cost.change.startsWith("Little change")) && known < sessions) {
+    const compared =
+      cost.way || ["Little change", "Too few items"].some((s) => cost.change.startsWith(s));
+    if (compared && known < sessions) {
       cost.change += ` Then it was known for ${number(known)} of ${number(sessions)} sessions.`;
     }
     return [

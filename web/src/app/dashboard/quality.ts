@@ -10,7 +10,7 @@ import { decimal, dollars, number, percent } from '../room/format';
 import { handoverSentences } from '../room/reason';
 import { span } from '../room/time';
 import { waitReason } from '../room/view';
-import { type Better, enoughMerged, judge, little, littleChange, type Tone, type Way } from './figures';
+import { type Better, judge, little, littleChange, tooFew, type Tone, type Way } from './figures';
 import type { ItemsLink } from './trend-chart';
 
 export interface Figure {
@@ -78,6 +78,9 @@ const redTime = (seconds: number) => {
 
 const seen = (count: number) => (count ? number(count) : noneSeen);
 
+/** A value within a sentence. */
+const within = (text: string) => (text === noneSeen ? noneSeen.toLowerCase() : text);
+
 interface Spec {
   label: FigureName;
   /** Null without data. */
@@ -113,15 +116,20 @@ function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): 
   } else if (little(value, then)) {
     change = littleChange(spec.text(value), spec.text(then), past);
   } else {
-    const judged = judge(value, then, spec.better, enoughMerged(now, before));
-    const { word } = judged;
-    way = judged.way;
-    tone = judged.tone;
     const from = spec.text(then);
-    change =
-      from === noneSeen
-        ? `${word}: none was seen in ${past}.`
-        : `${word}: ${way} from ${from} in ${past}.`;
+    const few = tooFew(now, before, within(spec.text(value)), within(from), past);
+    if (few) {
+      change = few;
+    } else {
+      const judged = judge(value, then, spec.better, true);
+      const { word } = judged;
+      way = judged.way;
+      tone = judged.tone;
+      change =
+        from === noneSeen
+          ? `${word}: none was seen in ${past}.`
+          : `${word}: ${way} from ${from} in ${past}.`;
+    }
   }
   return {
     label: spec.label,
@@ -304,9 +312,14 @@ export function releaseCards(now: ReadReport, before: ReadReport, days: number):
   } else if (little(figures.released, then)) {
     change = littleChange(number(figures.released), number(then), past);
   } else {
-    // More releases are not better, so the number says only that it changed.
-    way = figures.released > then ? 'up' : 'down';
-    change = `Changed: ${way} from ${number(then)} in ${past}.`;
+    const few = tooFew(now, before, number(figures.released), number(then), past);
+    if (few) {
+      change = few;
+    } else {
+      // More releases are not better, so the number says only that it changed.
+      way = figures.released > then ? 'up' : 'down';
+      change = `Changed: ${way} from ${number(then)} in ${past}.`;
+    }
   }
   const released: Figure = {
     label: 'Releases released',
