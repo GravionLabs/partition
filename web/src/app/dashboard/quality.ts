@@ -24,7 +24,7 @@ export interface Figure {
   tone?: Tone;
   /** What the figure counts. */
   counts: string;
-  /** The most frequent reasons: of the wait, or of the handovers that were not by rule. */
+  /** The most frequent reasons of the handovers that were not by rule. */
   reasons?: string[];
   /** The reasons of the handovers by rule. */
   byRule?: string[];
@@ -34,6 +34,10 @@ export interface Figure {
   moreBases?: string;
   /** The new findings per merged item of each kind, the most frequent first. */
   kinds?: { kind: string; value: string }[];
+  /** Which share of the findings has no kind, where one has none. */
+  unkinded?: string;
+  /** Whether the value is a cost that is a lower bound; said also without the details. */
+  lowerBound?: boolean;
   /** The items the figure counts, when it has a set of them. */
   outcome?: Outcome;
   /** The way to these items. */
@@ -192,6 +196,20 @@ function kindsOf(r: ReadReport): NonNullable<Figure['kinds']> {
     .map((k) => ({ kind: k.kind, value: ratio(k.findings_per_merged_item) }));
 }
 
+/** Which share of the findings of a period has no kind; none where every finding has one. */
+function unkindedOf(r: ReadReport): string | undefined {
+  const kinds = foundKinds(r) ?? [];
+  const sum = kinds.reduce((all, k) => all + k.findings_per_merged_item, 0);
+  const without = kinds.find((k) => k.kind === 'unknown')?.findings_per_merged_item ?? 0;
+  if (!without) {
+    return undefined;
+  }
+  const share = without / sum;
+  // A share that is not 0 never reads as 0.
+  const text = share < 0.01 ? `Less than ${percent(0.01)}` : percent(share);
+  return `${text} of the findings have no kind.`;
+}
+
 export function quality(now: ReadReport, before: ReadReport, days: number): Figure[] {
   const specs: Spec[] = [
     {
@@ -259,9 +277,13 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
   return specs.map((spec) => {
     const out = {
       ...figure(spec, now, before, days),
-      ...(spec === findings && { kinds: kindsOf(now) }),
+      ...(spec === findings && { kinds: kindsOf(now), unkinded: unkindedOf(now) }),
     };
     const { known_sessions: known, sessions } = before.rates.cost_per_merged_item_coverage;
+    const cost = now.rates.cost_per_merged_item_coverage;
+    if (spec.text === dollars && out.value !== noValue && cost.known_sessions < cost.sessions) {
+      out.lowerBound = true;
+    }
     // A cost compared with a lower bound says so.
     if (spec.text === dollars && out.value !== noValue && known < sessions) {
       out.change += ` Then it was known for ${number(known)} of ${number(sessions)} sessions.`;
@@ -270,22 +292,9 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
   });
 }
 
-/** The median wait for the first session, with what took the most of this wait. */
-function firstWait(now: ReadReport, before: ReadReport, days: number): Figure {
-  const spec: Spec = {
-    label: 'Median wait for the first session',
-    pick: (r) => r.median_waited_for_first_session_seconds ?? null,
-    text: (seconds) => span(0, seconds * 1000),
-    better: 'lower',
-    counts: () =>
-      'The time from the acceptance of a merged item to its first session. The reasons are ' +
-      'those with the most of this time, each with its share.',
-  };
-  const out = figure(spec, now, before, days);
-  if (out.value === noValue) {
-    return out;
-  }
-  const reasons = (now.wait_reasons ?? [])
+/** What took the most of the wait for the first session of the merged items, each with its share. */
+export function waitReasons(report: ReadReport): string[] {
+  return (report.wait_reasons ?? [])
     .filter((w) => w.part === 'waited_for_first_session')
     .slice(0, topReasons)
     .map((w) => {
@@ -293,7 +302,6 @@ function firstWait(now: ReadReport, before: ReadReport, days: number): Figure {
         w.reason === 'unknown' ? 'No reason was recorded.' : waitReason({ reason: w.reason });
       return `${sentence} (${percent(w.share)})`;
     });
-  return { ...out, reasons };
 }
 
 /** How many releases ended well and how long one took; only of a report that has them. */
@@ -467,7 +475,6 @@ function redBases(now: ReadReport, before: ReadReport, days: number): Figure {
 
 export function disturbances(now: ReadReport, before: ReadReport, days: number): Figure[] {
   return [
-    firstWait(now, before, days),
     handoverRate(now, before, days),
     conflicts(now, before, days),
     ...[

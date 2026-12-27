@@ -12,6 +12,7 @@ import {
   HxPageHeader,
   HxSkeleton,
   HxStatCard,
+  HxSwitch,
 } from "@gravionlabs/helix-ui";
 import { map } from "rxjs";
 import { Api } from "../data/api";
@@ -33,6 +34,7 @@ import { span } from "../room/time";
 import { splits, timeNames } from "../room/times";
 import { readEvery } from "../room/today";
 import { ChangeLine } from "./change-line";
+import { injectDetails } from "./details";
 import { FigureSection } from "./figure-section";
 import {
   type Better,
@@ -50,7 +52,13 @@ import {
   type Tone,
   type Way,
 } from "./figures";
-import { disturbances, type Figure, quality, releaseCards } from "./quality";
+import {
+  disturbances,
+  type Figure,
+  quality,
+  releaseCards,
+  waitReasons,
+} from "./quality";
 import { ReleaseSection } from "./release-section";
 import { RepoTable } from "./repo-table";
 import { Spark } from "./spark";
@@ -71,6 +79,10 @@ interface Card {
   value: string;
   /** The 85th percentile of a time, beside the median that is the value. */
   percentile?: string;
+  /** The most frequent reasons of the wait, once the report is read. */
+  reasons?: string[];
+  /** Whether the value is a cost that is a lower bound. */
+  lowerBound?: boolean;
   change: string;
   way?: Way;
   tone?: Tone;
@@ -101,6 +113,7 @@ const cents = (usd: number | null) =>
     HxPageHeader,
     HxSkeleton,
     HxStatCard,
+    HxSwitch,
     FilterSelect,
     ReleaseSection,
     RepoFilter,
@@ -116,12 +129,14 @@ const cents = (usd: number | null) =>
     :host {
       display: block;
       min-width: 0;
+      /* Low cards, so that a wide window has all figures up to Disturbances. */
+      --h-card-body-padding: var(--h-space-3) var(--h-space-5);
     }
     .cards,
     .charts {
       display: grid;
       gap: 1rem;
-      margin-bottom: 1.5rem;
+      margin-bottom: var(--h-space-4);
     }
     .cards {
       grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
@@ -130,15 +145,34 @@ const cents = (usd: number | null) =>
       grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr));
     }
     .change,
-    .percentile {
-      margin: var(--h-space-3) 0 0;
+    .percentile,
+    .bound,
+    .reasons {
+      margin: var(--h-space-2) 0 0;
       font-size: var(--h-font-size-sm);
+      overflow-wrap: anywhere;
+    }
+    .reasons ul {
+      margin: 0;
+      padding-left: var(--h-space-5);
+    }
+    .bound {
+      color: var(--h-text-muted-color);
+    }
+    .details {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--h-space-2);
+      cursor: pointer;
     }
     h2 {
       font-size: 1.125rem;
     }
+    .note {
+      margin-block: 0 var(--h-space-4);
+    }
     .open {
-      margin: 0.5rem 0 0;
+      margin: var(--h-space-1) 0 0;
       font-size: 0.875rem;
     }
     a {
@@ -168,6 +202,17 @@ const cents = (usd: number | null) =>
           [value]="'' + days()"
           (picked)="period($event)"
         />
+        <label class="details">
+          <input
+            hx-switch
+            type="checkbox"
+            role="switch"
+            name="details"
+            [checked]="details.on()"
+            (change)="details.set($any($event.target).checked)"
+          />
+          Details
+        </label>
       </div>
     </hx-page-header>
     <app-status-section
@@ -211,12 +256,25 @@ const cents = (usd: number | null) =>
         @for (card of cards(); track card.label) {
           <hx-stat-card [label]="card.label" [value]="card.value">
             <app-figure-help inCard [name]="card.label" />
-            @if (card.percentile) {
+            @if (details.on() && card.percentile) {
               <p class="percentile">{{ card.percentile }}</p>
             }
             <p class="change">
               <app-change-line [change]="card.change" [way]="card.way" [tone]="card.tone" />
             </p>
+            @if (card.lowerBound) {
+              <p class="bound">Lower bound.</p>
+            }
+            @if (details.on() && card.reasons?.length) {
+              <div class="reasons">
+                Most frequent reasons:
+                <ul>
+                  @for (reason of card.reasons; track $index) {
+                    <li>{{ reason }}</li>
+                  }
+                </ul>
+              </div>
+            }
             @if (card.course; as course) {
               <app-spark [values]="course.values" [text]="course.text" />
             }
@@ -245,13 +303,19 @@ const cents = (usd: number | null) =>
         </p>
       }
       @if (sections(); as s) {
-        <app-figure-section heading="Quality" [figures]="s.quality" />
+        <app-figure-section heading="Quality" [figures]="s.quality" [details]="details.on()" />
         <app-figure-section
           heading="Disturbances"
           [figures]="s.disturbances"
+          [details]="details.on()"
         />
         @if (s.releases; as releases) {
-          <app-release-section [releases]="releases" [days]="days()" [now]="now()" />
+          <app-release-section
+            [releases]="releases"
+            [days]="days()"
+            [now]="now()"
+            [details]="details.on()"
+          />
         }
       } @else if (!reportFailed()) {
         <div class="cards" role="status">
@@ -335,6 +399,7 @@ export class DashboardPage {
   protected readonly dollars = dollars;
   protected readonly number = number;
   protected readonly filter = injectRepoFilter();
+  protected readonly details = injectDetails();
   protected readonly now = injectNow();
   private readonly api = inject(Api);
   private readonly router = inject(Router);
@@ -571,6 +636,14 @@ export class DashboardPage {
       "per day",
       false,
     );
+    if (cost.value !== "No data" && totals.cost.sessions_with_cost < totals.cost.sessions) {
+      cost.lowerBound = true;
+    }
+    const wait = () => {
+      const out = time(timeNames.wait, "median_waited_for_start_seconds", "p85_waited_for_start_seconds");
+      const report = this.report.value()?.now;
+      return report && out.value !== "No data" ? { ...out, reasons: waitReasons(report) } : out;
+    };
     const { sessions, sessions_with_cost: known } = before.cost;
     // A cost compared with a lower bound says so.
     const compared =
@@ -584,7 +657,7 @@ export class DashboardPage {
       time(timeNames.lead, "median_lead_seconds", "p85_lead_seconds"),
       ...(splits(totals)
         ? [
-            time(timeNames.wait, "median_waited_for_start_seconds", "p85_waited_for_start_seconds"),
+            wait(),
             time(timeNames.delivery, "median_start_to_merged_seconds", "p85_start_to_merged_seconds"),
           ]
         : []),

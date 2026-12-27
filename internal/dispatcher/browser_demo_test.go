@@ -49,6 +49,9 @@ type demoPage struct {
 
 const itemReady = `document.querySelectorAll('app-item [data-entry]').length > 3`
 
+const dashboardReady = `document.querySelector('app-dashboard-page canvas') !== null && document.querySelector('app-dashboard-page table') !== null
+	&& document.querySelectorAll('app-dashboard-page app-figure-section hx-stat-card').length > 12`
+
 // demoPages are every route of the app, and the views of one that a person
 // opens by its address.
 var demoPages = []demoPage{
@@ -73,7 +76,12 @@ var demoPages = []demoPage{
 	{"flowPage", "/flows/default?from=*&to=handover", `document.querySelector('app-flow-page [data-part="transition"]') !== null`, false},
 	{"flowPage", "/flows/default?from=new&to=implement", `document.querySelector('app-flow-page [data-part="transition"]') !== null
 		&& document.querySelector('app-flow-page .hx-flow-connection[aria-current="true"]') !== null`, false},
-	{"dashboard", "/dashboard", `document.querySelector('app-dashboard-page canvas') !== null && document.querySelector('app-dashboard-page table') !== null`, false},
+	// With the switch Details off and on; the browser keeps the choice.
+	{"dashboard", "/dashboard", dashboardReady + ` && (!document.querySelector('app-dashboard-page input[name="details"]').checked ||
+		(document.querySelector('app-dashboard-page input[name="details"]').click(), false))`, false},
+	{"dashboard", "/dashboard", dashboardReady + ` && (document.querySelector('app-dashboard-page input[name="details"]').checked ||
+		(document.querySelector('app-dashboard-page input[name="details"]').click(), false))
+		&& document.querySelector('app-dashboard-page app-figure-section .counts') !== null`, false},
 	{"settingsPages", "/settings", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/repositories", `document.querySelector('app-repository-table [data-repo]') !== null`, false},
 	{"settingsPages", "/settings/labels", `document.querySelector('app-settings-page app-label-form, app-settings-page hx-settings-view') !== null`, false},

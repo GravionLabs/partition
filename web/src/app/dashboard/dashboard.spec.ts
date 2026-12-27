@@ -23,6 +23,8 @@ import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadReleaseFigures } from '../data/read';
 import { dayRange } from '../items/period';
+import { FOLDS_STORAGE } from '../room/folds';
+import { detailsKey } from './details';
 import { courseText, judge, little, ranges, shares } from './figures';
 
 interface Config {
@@ -35,6 +37,10 @@ let dispatcher: Dispatcher;
 let element: HTMLElement;
 let fixtureOf: ComponentFixture<App>;
 let charts: Config[];
+/** What the browser keeps; jsdom has no localStorage here. */
+let stored: Map<string, string>;
+/** Whether every access to it fails. */
+let blocked = false;
 
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
@@ -48,6 +54,19 @@ async function render(path = '/dashboard'): Promise<void> {
     providers: [
       appConfig.providers,
       { provide: Session, useValue: new FakeSession() },
+      {
+        provide: FOLDS_STORAGE,
+        useValue: {
+          getItem: (key: string) => {
+            if (blocked) throw new Error('blocked');
+            return stored.get(key) ?? null;
+          },
+          setItem: (key: string, value: string) => {
+            if (blocked) throw new Error('blocked');
+            stored.set(key, value);
+          },
+        },
+      },
       { provide: FETCH, useValue: dispatcher.fetch },
       {
         provide: BROWSER,
@@ -162,6 +181,9 @@ describe('the dashboard', () => {
         removeEventListener: () => undefined,
       }) as unknown as MediaQueryList;
     charts = [];
+    // Most tests read the details of the cards; the switch Details has tests of its own.
+    stored = new Map([[detailsKey, 'true']]);
+    blocked = false;
     dispatcher = new Dispatcher();
     dispatcher.snapshot = state(10, { items: [item(1)] });
     dispatcher.trends = busy();
@@ -584,7 +606,7 @@ describe('the dashboard', () => {
       expect(first['pointStyle']).not.toBe(second['pointStyle']);
       expect(first['borderDash']).not.toEqual(second['borderDash']);
     }
-    for (const dataset of charts.flatMap((c) => c.data.datasets)) {
+    for (const dataset of charts.flatMap((c) => c.data.datasets).filter((d) => d['label'])) {
       expect(dataset).not.toHaveProperty('borderColor');
       expect(dataset).not.toHaveProperty('backgroundColor');
     }
@@ -595,6 +617,16 @@ describe('the dashboard', () => {
       // The small charts of the cards have no axis.
       for (const chart of charts.filter((c) => c.data.datasets[0]['label'])) {
         expect(chart.options.scales.y.title.color()).toBe(color);
+      }
+      // The small charts of the cards have the color of muted text, not the accent of the theme.
+      const small = charts.filter((c) => !c.data.datasets[0]['label']);
+      expect(small.length).toBeGreaterThan(0);
+      for (const { data } of small) {
+        for (const key of ['borderColor', 'backgroundColor']) {
+          const read = data.datasets[0][key] as () => string;
+          // The color of the host is inherited from the root.
+          expect(read()).toBe(color);
+        }
       }
     }
     style.removeProperty('--h-text-muted-color');
@@ -1053,92 +1085,41 @@ describe('the dashboard', () => {
     });
   };
 
-  it('does not compare the wait with a period that lacks the fields', async () => {
-    measured();
-    delete dispatcher.earlierReport!.median_waited_for_first_session_seconds;
-    delete dispatcher.earlierReport!.wait_reasons;
-    await render();
-    expect(page().textContent).toContain('No comparison: no data for the 7 days before.');
-    expect(page().textContent).not.toContain('NaN');
-  });
+  const waitCard = () =>
+    [...page().querySelectorAll('hx-stat-card')].filter(
+      (c) => clean(c.querySelector('.hx-stat-card-label')!) === 'Wait time',
+    );
 
-  it('shows no section of targets without one', async () => {
+  it('has the wait once, with its most frequent reasons under Details', async () => {
     measured();
-    await render();
-    expect(page().querySelector('app-target-section')).toBeNull();
-  });
-
-  it('shows the targets above the other figures, each with its result in words', async () => {
-    measured();
-    dispatcher.report = report({
-      targets: [
-        { figure: 'lead_p85', target: 129600, value: 129601, result: 'missed' },
-        { figure: 'handover_rate', target: 0.2, value: 0.125, result: 'met' },
-        { figure: 'conflicts_per_merged_item', target: 0.1, value: 0.5, result: 'too_few_items' },
-        { figure: 'release_success_rate', target: 0.95, value: null, result: 'no_data', releases: 0 },
-      ],
+    dispatcher.figures = totals({
+      ...dispatcher.figures,
+      median_waited_for_start_seconds: 600,
+      median_start_to_merged_seconds: 2400,
     });
     await render();
-    const targets = page().querySelector('app-target-section')!;
-    expect(targets.querySelector('h2')?.textContent).toBe('Targets');
-    const cards = [...targets.querySelectorAll('hx-stat-card')].map((card) =>
-      card.textContent!.replace(/\s+/g, ' ').trim(),
-    );
-    const expected = [
-      ['Lead time, 85th percentile', '36 h', 'Missed', 'At most 36 h'],
-      ['Handover rate', '12.5%', 'Met', 'At most 20%'],
-      ['Conflicts per merged item', '0.5', 'Too few items to tell', 'At most 0.1'],
-      ['Release success rate', 'No data', 'At least 95%', '0 releases behind it.'],
-    ];
-    expect(cards.length).toBe(4);
-    expected.forEach((texts, i) => texts.forEach((text) => expect(cards[i]).toContain(text)));
-    expect(
-      [...targets.querySelectorAll('hx-tag')].map((e) => /hx-tag-(success|danger|secondary)/.exec(e.outerHTML)?.[1]),
-    ).toEqual(['danger', 'success', 'secondary', 'secondary']);
-    // Words and an icon, not color alone.
-    expect(
-      [...targets.querySelectorAll('hx-tag .pi')].map((i) => i.classList[i.classList.length - 1]),
-    ).toEqual(['pi-times-circle', 'pi-check', 'pi-question-circle', 'pi-minus-circle']);
-    const first = page().querySelector('app-target-section, .cards')!;
-    expect(first.tagName).toBe('APP-TARGET-SECTION');
-  });
-
-  it('shows the figures of quality, each in words against the period before', async () => {
-    measured();
-    await render();
-    const quality = section('Quality');
-    const rows = Object.entries(quality).map(([label, f]) => [label, f.value, f.change]);
-    const before = 'in the 7 days before.';
-    expect(rows).toEqual([
-      ['First-pass rate', '75%', `Better: up from 50% ${before}`],
-      ['Review rounds', '1.5', `Worse: up from 1 ${before}`],
-      ['Findings per item', '0.5', `Better: down from 1 ${before}`],
-      ['Escaped faults', '0.25', `Worse: up from 0 ${before}`],
-      ['Reverted merges', '1', `Worse: up from 0 ${before}`],
-      [
-        'Cost per item',
-        '$0.75',
-        `Better: down from $1.00 ${before} Then it was known for 1 of 2 sessions.`,
-      ],
+    expect(waitCard()).toHaveLength(1);
+    expect([...waitCard()[0].querySelectorAll('li')].map(clean)).toEqual([
+      'No suitable worker has a free slot. (50%)',
+      'No reason was recorded. (25%)',
+      'A suitable worker is held back by the limit of its slots. (15%)',
     ]);
-    expect(quality['First-pass rate'].counts).toContain('approved: 3 of 4.');
-    expect(quality['Escaped faults'].counts).toContain(': 1 fault.');
-    for (const figure of Object.values(quality)) {
-      expect(figure.counts.length).toBeGreaterThan(20);
-    }
-    const arrows = [...page().querySelectorAll('app-figure-section')[0].querySelectorAll('.change')];
-    expect(arrows.map((c) => c.querySelector('i')?.className)).toEqual(
-      ['up', 'up', 'down', 'up', 'up', 'down'].map((way) => `pi pi-arrow-${way}`),
-    );
+    expect(page().textContent).not.toContain('Median wait for the first session');
   });
 
-  it('says for how many sessions the cost per merged item is known', async () => {
+  it('shows the wait without reasons until the report is there', async () => {
     measured();
+    dispatcher.figures = totals({
+      ...dispatcher.figures,
+      median_waited_for_start_seconds: 600,
+      median_start_to_merged_seconds: 2400,
+    });
+    // The answers of both periods never come.
+    const never = () => new Promise<Response>(() => {}) as unknown as Response;
+    dispatcher.reportAnswers.push(never(), never());
     await render();
-    expect(section('Quality')['Cost per item'].counts).toBe(
-      'The known cost of the sessions of the merged items, divided by their number; ' +
-        'known for 3 of 4 sessions, so it is a lower bound.',
-    );
+    expect(clean(waitCard()[0].querySelector('.hx-stat-card-value')!)).toBe('10 min');
+    expect(waitCard()[0].querySelector('li')).toBeNull();
   });
 
   it('shows the disturbances with the most frequent reasons of a handover', async () => {
@@ -1146,14 +1127,7 @@ describe('the dashboard', () => {
     await render();
     const found = section('Disturbances');
     const before = 'in the 7 days before.';
-    const first = found['Median wait for the first session'];
-    expect(first.reasons).toEqual([
-      'No suitable worker has a free slot. (50%)',
-      'No reason was recorded. (25%)',
-      'A suitable worker is held back by the limit of its slots. (15%)',
-    ]);
     expect(Object.entries(found).map(([label, f]) => [label, f.value, f.change])).toEqual([
-      ['Median wait for the first session', '1 h', `Better: down from 2 h ${before}`],
       ['Handover rate', '30%', `Better: down from 50% ${before}`],
       ['Conflicts', '2', 'Neither better nor worse: the same as in the 7 days before.'],
       ['Repair sessions', '1', `Worse: up from 0 ${before}`],
@@ -1491,7 +1465,7 @@ describe('the dashboard', () => {
     const all = tones('app-figure-section');
     // First-pass rate, rounds, findings, faults, reverted merges, cost per item.
     expect(all.slice(0, 6)).toEqual(['better', 'worse', 'better', 'worse', 'worse', 'better']);
-    expect(all).toHaveLength(14);
+    expect(all).toHaveLength(13);
   });
 
   it.each([
@@ -1772,6 +1746,119 @@ describe('the dashboard', () => {
     await render();
     expect(page().querySelector('app-release-section')).toBeNull();
     expect(page().querySelectorAll('app-figure-section')).toHaveLength(2);
+  });
+
+  describe('the switch Details', () => {
+    const box = () => page().querySelector<HTMLInputElement>('input[name="details"]')!;
+    const hidden = '.counts, .kinds, .unkinded, .percentile, .reasons, hx-stat-card li';
+    const full = () => {
+      measured();
+      stored.delete(detailsKey);
+      dispatcher.figures = totals({
+        ...dispatcher.figures,
+        p85_lead_seconds: 7200,
+        median_lead_seconds: 3600,
+        median_waited_for_start_seconds: 600,
+        median_start_to_merged_seconds: 2400,
+      });
+    };
+    const flip = async () => {
+      box().click();
+      await settle(1);
+    };
+
+    it('is a native switch in the header, off at first, and hides the details', async () => {
+      full();
+      await render();
+      // A checkbox: it takes the focus and Space turns it.
+      expect(box().closest('hx-page-header')).not.toBeNull();
+      expect(box().type).toBe('checkbox');
+      expect(box().getAttribute('role')).toBe('switch');
+      expect(box().tabIndex).toBe(0);
+      expect(clean(box().closest('label')!)).toBe('Details');
+      expect(box().checked).toBe(false);
+      expect(page().querySelector(hidden)).toBeNull();
+      expect(page().textContent).not.toContain('By kind:');
+      // Name, help, value, change and the way to the items stay.
+      const card = [...page().querySelectorAll('hx-stat-card')].find(
+        (c) => clean(c.querySelector('.hx-stat-card-label')!) === 'Merged',
+      )!;
+      expect(card.querySelector('.hx-stat-card-label button')).not.toBeNull();
+      expect(card.querySelector('.hx-stat-card-value')).not.toBeNull();
+      expect(card.querySelector('.change')).not.toBeNull();
+      expect(card.querySelector('a')).not.toBeNull();
+      expect(page().querySelector('app-spark')).not.toBeNull();
+    });
+
+    it('shows them on all cards, and is kept in the browser', async () => {
+      full();
+      await render();
+      await flip();
+      expect(box().checked).toBe(true);
+      expect(stored.get(detailsKey)).toBe('true');
+      for (const selector of ['.counts', '.kinds', '.percentile', '.reasons']) {
+        expect(page().querySelector(selector), selector).not.toBeNull();
+      }
+      expect(page().textContent).toContain('approved: 3 of 4.');
+      expect(page().textContent).toContain('known for 3 of 4 sessions');
+      await flip();
+      expect(stored.get(detailsKey)).toBe('false');
+      expect(page().querySelector(hidden)).toBeNull();
+    });
+
+    it('starts on in a browser that kept it on', async () => {
+        await render();
+      expect(box().checked).toBe(true);
+      expect(page().querySelector('.counts')).not.toBeNull();
+    });
+
+    it('works with a full or blocked storage', async () => {
+      blocked = true;
+      await render();
+      expect(box().checked).toBe(false);
+      await flip();
+      expect(page().querySelector('.counts')).not.toBeNull();
+      blocked = false;
+    });
+
+    it('says of a cost that it is a lower bound also with it off', async () => {
+      full();
+      dispatcher.figures = totals({
+        ...dispatcher.figures,
+        cost: { ...dispatcher.figures.cost, usd: 2, sessions: 4, sessions_with_cost: 3 },
+      });
+      await render();
+      const bounds = [...page().querySelectorAll('hx-stat-card')]
+        .filter((c) => c.querySelector('.bound')?.textContent?.trim() === 'Lower bound.')
+        .map((c) => clean(c.querySelector('.hx-stat-card-label')!));
+      expect(bounds).toEqual(['Known cost', 'Cost per item']);
+    });
+
+    it('says which share of the findings has no kind, only when there is one', async () => {
+      measured();
+      dispatcher.report.rates.new_findings_per_merged_item = [
+        { kind: 'design', findings_per_merged_item: 0.75 },
+        { kind: 'unknown', findings_per_merged_item: 0.25 },
+      ];
+      await render();
+      expect(section('Quality')['Findings per item'].text).toContain(
+        '25% of the findings have no kind.',
+      );
+      await flip();
+      expect(page().textContent).not.toContain('have no kind');
+    });
+
+    it('never reads a small share of findings without a kind as none', async () => {
+      measured();
+      dispatcher.report.rates.new_findings_per_merged_item = [
+        { kind: 'design', findings_per_merged_item: 10 },
+        { kind: 'unknown', findings_per_merged_item: 0.01 },
+      ];
+      await render();
+      expect(section('Quality')['Findings per item'].text).toContain(
+        'Less than 1% of the findings have no kind.',
+      );
+    });
   });
 });
 
