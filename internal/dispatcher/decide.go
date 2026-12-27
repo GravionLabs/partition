@@ -123,6 +123,23 @@ func refuseWrites(kind store.Kind, f flow.Flow, d flow.Decision) error {
 	return nil
 }
 
+// currentPolicy is the policy a flow decides with: with the stored prompts,
+// and without a user when the flow is a flow.RepositoryBound and its
+// repository is switched off by now.
+func (r *Reactor) currentPolicy(ctx context.Context, tx store.Tx, set ReactorRepositories, f flow.Flow,
+	item *store.Item, policy flow.Policy,
+) (flow.Policy, error) {
+	if _, bound := f.(flow.RepositoryBound); bound {
+		switch _, err := set.TaskPolicy(item.Ref.Repo, f.Name()); {
+		case errors.Is(err, flow.ErrRepoNotConfigured):
+			policy.User = ""
+		case err != nil:
+			return policy, err
+		}
+	}
+	return r.withStoredPrompts(ctx, tx, policy)
+}
+
 // withStoredPrompts is the policy with the prompts a person stored in place of
 // its own. The policy of the item stays as it is stored, so removing a prompt
 // brings back that of the configuration or the default.
@@ -159,7 +176,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	if err != nil {
 		return err
 	}
-	policy, err = r.withStoredPrompts(ctx, tx, policy)
+	policy, err = r.currentPolicy(ctx, tx, set, f, item, policy)
 	if err != nil {
 		return err
 	}

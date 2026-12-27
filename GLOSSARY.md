@@ -80,6 +80,14 @@ Names: command line `flows.<name>.gates` in `partition.yaml`; protocol `gates` o
 
 _Avoid_: check (a run on the code host), rule
 
+### Gate turn
+
+The gate turn is what lets one run of the check script, `scripts/verify.sh`, go on at a time on a machine, a lock on a file that a second run waits for, and not the turn of a [heavy test](#heavy-test).
+
+Names: command line `PARTITION_GATE_TURN_FILE`; protocol none; labels none; web app none.
+
+_Avoid_: gate lock, queue
+
 ### Give back
 
 To give back is to let partition go on with an item that was handed over.
@@ -154,7 +162,7 @@ _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
 ### Heavy test
 
-A heavy test is a test of `deploy` that loads a machine with containers and a browser for minutes (the demo, the image, the pictures), so on one machine only one runs at a time: it takes the turn, a lock on a file.
+A heavy test is a test of `deploy` that loads a machine with containers and a browser for minutes (the demo, the image, the pictures), so on one machine only one runs at a time: it takes the turn of the heavy tests, a lock on a file apart from the [gate turn](#gate-turn).
 
 Names: command line `PARTITION_TURN_FILE`; protocol none; labels none; web app none.
 
@@ -495,6 +503,14 @@ A project review is a task that reports where a repository stands as a project, 
 Names: command line `task start project-review`; protocol `project_review`; labels none; web app none.
 
 _Avoid_: project audit, `flow:review` (which reviews an application for an issue)
+
+### Breakdown
+
+A breakdown is a task that proposes the issues of an open Feature, each with its text and blockers and checked by a second session, and writes nothing to GitHub.
+
+Names: command line `task start breakdown`; protocol `breakdown`; labels none; web app none.
+
+_Avoid_: split (of one issue by a refine run), planning (the `plan` task)
 
 ### Onboarding
 

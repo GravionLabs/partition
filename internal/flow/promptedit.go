@@ -24,6 +24,8 @@ var appendedPlaceholders = map[string][]string{
 	KindProjectReview:      {"{input}", "{findings}"},
 	RoleProjectReviewCheck: {"{input}", "{findings}"},
 	RoleCheckReport:        {"{findings}"},
+	KindBreakdown:          {"{input}", "{findings}"},
+	RoleBreakdownCheck:     {"{input}", "{findings}"},
 }
 
 // PromptRoles are the roles of the flows of r that have a prompt, sorted.

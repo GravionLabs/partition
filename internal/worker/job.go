@@ -248,7 +248,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	data, summary, err := readResult(run.resultFile, s.ResultSchema)
 	if err != nil {
 		log.Error("no valid result", "error", err)
-		return failed("The session wrote no valid result file."), tree
+		return failed(noResult(s.ResultSchema, err)), tree
 	}
 	// What conflicted is what git says, never what the session wrote.
 	var conflicts []string
@@ -257,6 +257,17 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, lost
 	}
 	data = protocol.WithConflictFiles(data, conflicts)
 	return ending{outcome: protocol.OutcomeSucceeded, result: data, summary: summary}, tree
+}
+
+// noResult is what the failed session says. Of a breakdown it says why, so the
+// task can name what a body lacks.
+func noResult(schema string, err error) string {
+	const text = "The session wrote no valid result file."
+	if schema != protocol.ResultBreakdown {
+		return text
+	}
+	why := []rune(strings.Join(strings.Fields(err.Error()), " "))
+	return text + " " + string(why[:min(len(why), 300)])
 }
 
 // readResult reads the result file of a session and splits off its summary.

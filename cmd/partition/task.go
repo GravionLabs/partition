@@ -20,7 +20,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const taskUsage = "partition task start <kind> <owner/repo> (project-review: <owner/repo>...) [--cause <text>] [--needs <tag>] [--issue <n>] [--since <commit or time>] [--allow-cost]; partition task start onboard <owner/repo> [--allow-cost]; partition task show <owner/repo#task-n>; partition task dismiss <owner/repo#task-n> --by <user>"
+const taskUsage = "partition task start <kind> <owner/repo> (project-review: <owner/repo>...) [--cause <text>] [--needs <tag>] [--issue <n>] [--since <commit or time>] [--allow-cost] (breakdown: --issue <n> of a Feature); partition task start onboard <owner/repo> [--allow-cost]; partition task show <owner/repo#task-n>; partition task dismiss <owner/repo#task-n> --by <user>"
 
 // commitForm is what --since takes for a commit; no time has this form.
 var commitForm = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
@@ -55,8 +55,8 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		return nil
 	})
 	sinceText := flags.String("since", "", "acceptance: try the items merged since this commit or time; observe, learn: the start of the period")
-	issue := flags.Int("issue", 0, "refine only: the number of the issue")
-	allowCost := flags.Bool("allow-cost", false, "observe, learn, project-review and onboard: start although a cost limit was passed")
+	issue := flags.Int("issue", 0, "refine and breakdown: the number of the issue")
+	allowCost := flags.Bool("allow-cost", false, "observe, learn, project-review, breakdown and onboard: start although a cost limit was passed")
 	// Flags may stand before and after the arguments.
 	var names []string
 	for rest := args[1:]; ; rest = flags.Args()[1:] {
@@ -97,16 +97,12 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindAcceptance+", "+flow.KindObserve+" or "+flow.KindLearn+" takes --since")
 		return 2
 	}
-	if *allowCost && !observe && !learn && kind != flow.KindProjectReview && kind != flow.KindOnboard {
-		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindObserve+", "+flow.KindLearn+", "+flow.KindProjectReview+" or "+flow.KindOnboard+" takes --allow-cost")
+	if *allowCost && !observe && !learn && kind != flow.KindProjectReview && kind != flow.KindBreakdown && kind != flow.KindOnboard {
+		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindObserve+", "+flow.KindLearn+", "+flow.KindProjectReview+", "+flow.KindBreakdown+" or "+flow.KindOnboard+" takes --allow-cost")
 		return 2
 	}
-	if kind == flow.KindRefine && *issue <= 0 {
-		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindRefine+" needs --issue <n>, the number of an issue")
-		return 2
-	}
-	if kind != flow.KindRefine && *issue != 0 {
-		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindRefine+" takes --issue")
+	if err := checkIssueFlag(kind, *issue); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 2
 	}
 	var since time.Time
@@ -142,8 +138,10 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	request := dispatcher.TaskRequest{Kind: kind, Repo: repo, Cause: *cause, Needs: needs, AllowCost: *allowCost}
-	if kind == flow.KindRefine {
-		request.Input = "#" + strconv.Itoa(*issue)
+	if *issue != 0 {
+		if request.Input, err = issueInput(ctx, kind, repo, *issue); err != nil {
+			return fail(err)
+		}
 	}
 	if kind == flow.KindAcceptance {
 		var commit string
@@ -378,6 +376,51 @@ func knownIssues(ctx context.Context, repo string) (string, error) {
 		return "", err
 	}
 	return dispatcher.ProjectReviewInput(open, declined), nil
+}
+
+// checkIssueFlag says why --issue does not go with a kind: refine and
+// breakdown need it, no other kind takes it.
+func checkIssueFlag(kind string, issue int) error {
+	takes := kind == flow.KindRefine || kind == flow.KindBreakdown
+	switch {
+	case takes && issue <= 0:
+		return errors.New("a task of kind " + kind + " needs --issue <n>, the number of an issue")
+	case !takes && issue != 0:
+		return errors.New("only a task of kind " + flow.KindRefine + " or " + flow.KindBreakdown + " takes --issue")
+	}
+	return nil
+}
+
+// issueInput is the input of a task of a kind that takes --issue.
+func issueInput(ctx context.Context, kind, repo string, number int) (string, error) {
+	if kind != flow.KindBreakdown {
+		return "#" + strconv.Itoa(number), nil
+	}
+	input, err := featureInput(ctx, repo, number)
+	if err != nil {
+		return "", fmt.Errorf("%s#%d: %w", repo, number, err)
+	}
+	return input, nil
+}
+
+// featureInput reads a Feature and its sub-issues with the login of the person,
+// as issue ready does, and returns the input of a breakdown.
+func featureInput(ctx context.Context, repo string, number int) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, issueTimeout)
+	defer cancel()
+	token, err := personToken(ctx)
+	if err != nil {
+		return "", err
+	}
+	client, err := github.NewPersonClient(token, github.ClientOptions{APIURL: githubAPIURL})
+	if err != nil {
+		return "", err
+	}
+	feature, err := client.Feature(ctx, repo, number)
+	if err != nil {
+		return "", err
+	}
+	return dispatcher.BreakdownInput(feature), nil
 }
 
 // onboardPlan reads what a repository of the store lacks, with the login of
