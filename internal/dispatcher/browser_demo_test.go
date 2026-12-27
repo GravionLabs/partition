@@ -71,6 +71,8 @@ var demoPages = []demoPage{
 	// The properties of a step and of a transition, in the panel.
 	{"flowPage", "/flows/default?step=review", `document.querySelector('app-flow-page [data-part="step"] [data-part="out"] a') !== null`, false},
 	{"flowPage", "/flows/default?from=*&to=handover", `document.querySelector('app-flow-page [data-part="transition"]') !== null`, false},
+	{"flowPage", "/flows/default?from=new&to=implement", `document.querySelector('app-flow-page [data-part="transition"]') !== null
+		&& document.querySelector('app-flow-page .hx-flow-connection[aria-current="true"]') !== null`, false},
 	{"dashboard", "/dashboard", `document.querySelector('app-dashboard-page canvas') !== null && document.querySelector('app-dashboard-page table') !== null`, false},
 	{"settingsPages", "/settings", `document.querySelector('app-settings-page hx-settings-view') !== null`, false},
 	{"settingsPages", "/settings/repositories", `document.querySelector('app-repository-table [data-repo]') !== null`, false},
@@ -329,6 +331,69 @@ func TestTheGraphOfAFlowFillsThePage(t *testing.T) {
 	}
 }
 
+// A line of the graph is chosen with the pointer, and a click on the background
+// closes what it opened. A drag from the background moves the view and chooses
+// nothing.
+func TestALineOfAFlowIsChosenWithThePointer(t *testing.T) {
+	b := newDemoBrowser(t)
+	b.media("light", "reduce")
+	b.open(demoPage{path: "/flows/default", ready: `document.querySelector('app-flow-page hx-flow .hx-flow-connection') !== null
+		&& document.querySelector('app-flow-panel [data-part="steps"] li') !== null`}, "light")
+	mouse := func(kind string, x, y float64, buttons int) {
+		b.Call("Input.dispatchMouseEvent", map[string]any{
+			"type": kind, "x": x, "y": y, "button": "left", "buttons": buttons, "clickCount": 1,
+		})
+	}
+	// point is where a script finds something in the window.
+	point := func(script string) (float64, float64) {
+		t.Helper()
+		got, err := b.Evaluate(script)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var x, y float64
+		if text, _ := got.(string); text == "" {
+			t.Fatalf("no point: %v", got)
+		} else if _, err := fmt.Sscan(text, &x, &y); err != nil {
+			t.Fatal(err)
+		}
+		return x, y
+	}
+	// The middle of the line, along it: its box may be empty there.
+	line := `(() => {
+		const path = document.querySelector('app-flow-page .hx-flow-connection[aria-label^="new to implement,"] .f-connection-path');
+		const at = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
+		return at.x + ' ' + at.y;
+	})()`
+	// A corner of the graph that holds neither a step nor a line.
+	background := `(() => {
+		const box = document.querySelector('app-flow-page .hx-flow-viewport').getBoundingClientRect();
+		return (box.left + 8) + ' ' + (box.bottom - 8);
+	})()`
+	click := func(x, y float64) {
+		mouse("mousePressed", x, y, 1)
+		mouse("mouseReleased", x, y, 0)
+	}
+
+	click(point(line))
+	b.Until("the transition of the line", `location.search === '?from=new&to=implement'
+		&& document.querySelector('app-flow-page [data-part="transition"]') !== null
+		&& document.querySelector('app-flow-page .hx-flow-connection[aria-current="true"]') !== null`, 5*time.Second)
+
+	x, y := point(background)
+	mouse("mousePressed", x, y, 1)
+	mouse("mouseMoved", x+60, y-30, 1)
+	mouse("mouseReleased", x+60, y-30, 0)
+	// A click that follows the drag closes: had the drag chosen, the lists
+	// would be there before it.
+	b.Expect("the drag chose nothing", `location.search === '?from=new&to=implement'`)
+
+	click(point(background))
+	b.Until("the lists", `location.search === ''
+		&& document.querySelector('app-flow-panel [data-part="steps"]') !== null
+		&& document.querySelector('app-flow-page [aria-current="true"].hx-flow-connection') === null`, 5*time.Second)
+}
+
 // keyboard records, in the page, what the focus reaches and whether it shows.
 // A control is what a pointer can use: links, buttons, fields, what has such a
 // role, and whatever has the pointer as its cursor.
@@ -392,6 +457,14 @@ const keyboard = `(() => {
 			put('background', under, s.backgroundColor);
 			if (s.textDecorationLine !== 'none') put('line', own, s.textDecorationColor);
 		}
+		// A line of a graph shows its focus in the stroke of a path; a faint one is not seen.
+		n.querySelectorAll('svg path').forEach((path, i) => {
+			const s = getComputedStyle(path);
+			const color = colors(s.stroke)[0];
+			if (color && parseFloat(s.strokeOpacity) === 1) {
+				found.set('stroke ' + i, { rgb: mix([...behind(n), color]), under: mix(behind(n)) });
+			}
+		});
 		return found;
 	};
 	// A focus is seen where something is painted in a color that contrasts with
