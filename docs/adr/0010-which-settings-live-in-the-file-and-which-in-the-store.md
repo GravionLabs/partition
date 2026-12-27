@@ -151,3 +151,7 @@ The settings of a worker, adding and removing a worker, and removing a repositor
 ### Consequences of the note
 
 - Worse: who can write the database can now move the checkouts below `root` and change how much a machine does.
+
+## Note of 2026-12-27: users, grants and budgets (proposed)
+
+Proposed with issue #546: cost limits of a repository and of a user and the time zone of the day live in the store, and an admin writes them, users, grants and first links in the web app; [ADR 0023](0023-users-grants-and-budgets-in-the-web-app.md).
