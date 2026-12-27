@@ -43,6 +43,20 @@ type WebOptions struct {
 	PromptEditorRole string
 }
 
+// webConfigHandler tells the app how to sign in.
+func webConfigHandler(opts *WebOptions) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		config := map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID}
+		if opts.CLIClientID != "" {
+			config["cli_client_id"] = opts.CLIClientID
+		}
+		if opts.DocsURL != "" {
+			config["docs_url"] = opts.DocsURL
+		}
+		writeJSON(w, http.StatusOK, config)
+	}
+}
+
 // webHandler is the handler of the web listener. Only the access token of a
 // person signs in here: no exchange of workers exists, and a read token or a
 // worker token is refused.
@@ -52,16 +66,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 	mux.HandleFunc("GET "+protocol.PathHealth, s.healthz)
 	if opts != nil {
 		connect = []string{opts.IssuerOrigin}
-		mux.HandleFunc("GET "+pathWebConfig, func(w http.ResponseWriter, _ *http.Request) {
-			config := map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID}
-			if opts.CLIClientID != "" {
-				config["cli_client_id"] = opts.CLIClientID
-			}
-			if opts.DocsURL != "" {
-				config["docs_url"] = opts.DocsURL
-			}
-			writeJSON(w, http.StatusOK, config)
-		})
+		mux.HandleFunc("GET "+pathWebConfig, webConfigHandler(opts))
 		mux.HandleFunc("GET "+pathMe, s.me(opts))
 		// The read side, for the person of an access token.
 		mux.HandleFunc("GET "+protocol.PathState, func(w http.ResponseWriter, r *http.Request) {
@@ -115,6 +120,7 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 			}
 		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
+		mux.HandleFunc("GET "+protocol.PathLimits, s.limitsHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositories, s.repositoriesHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathRepositoryCheck, s.repositoryCheckHandler(opts.Verifier))
 		mux.HandleFunc("GET "+protocol.PathPrompts, s.promptsHandler(opts))

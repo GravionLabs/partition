@@ -80,6 +80,10 @@ type ReadRepositories interface {
 	ReleaseRepositories() []string
 	// CheckFlowLimits is that of *config.File, for a change of the limits.
 	CheckFlowLimits(policy string, l protocol.FlowLimits) error
+	// PolicyNames and FlowLimitFields are those of *config.File, for the pages
+	// of the limits.
+	PolicyNames() []string
+	FlowLimitFields(policy string) (string, []protocol.ReadLimitKey)
 	// RouteStarts are the routes of partition.yaml in the order they are tried.
 	RouteStarts() []config.RouteStart
 	// PromptFiles are the prompts of partition.yaml for the roles of flows.
@@ -214,6 +218,11 @@ func (f *fixedRead) ProposalLabels(string) []string {
 func (f *fixedRead) RefineLabels(string) (string, []string) { return config.DefaultRefineLabel, nil }
 func (f *fixedRead) Refinement(string) (config.Refinement, bool) {
 	return config.Refinement{}, false
+}
+
+func (f *fixedRead) PolicyNames() []string { return nil }
+func (f *fixedRead) FlowLimitFields(string) (string, []protocol.ReadLimitKey) {
+	return "", nil
 }
 
 // CheckFlowLimits checks the values only: Options name no flows.
