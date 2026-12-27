@@ -29,7 +29,7 @@ import { RepositoryTable } from './repository-table';
   `,
   template: `
     <p>
-      Settings that stay in the file, such as routes, flows and who releases the issues of faults,
+      Settings that stay in the file, such as routes, flows and protected paths,
       are not offered here: see
       <app-doc-link name="docs/configuration.md" />.
     </p>

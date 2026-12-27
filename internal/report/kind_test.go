@@ -17,8 +17,8 @@ func TestTheReportCountsTasksByKindAndOutcome(t *testing.T) {
 	w := newWorld(t)
 	for n, end := range []string{flow.StepDone, flow.StepFailed, flow.StepDropped, ""} {
 		task := store.ItemRef{Repo: repo, Number: n + 1, Kind: store.KindTask}
-		w.at(1, task, store.SourceDispatcher, flow.EventTaskRequested, `{"kind":"answer","cause":"c"}`)
-		job := w.start(2, task, "answer")
+		w.at(1, task, store.SourceDispatcher, flow.EventTaskRequested, `{"kind":"acceptance","cause":"c"}`)
+		job := w.start(2, task, "acceptance")
 		if n == 1 {
 			w.now = minute(20)
 			_, err := w.store.ExpireLeases(w.ctx, w.now)
@@ -38,7 +38,7 @@ func TestTheReportCountsTasksByKindAndOutcome(t *testing.T) {
 		t.Fatalf("tasks %+v", r.Tasks)
 	}
 	got := r.Tasks[0]
-	if got.Kind != "answer" || got.Sessions != 4 || got.LeaseLosses != 1 || got.Done != 1 || got.Failed != 1 ||
+	if got.Kind != "acceptance" || got.Sessions != 4 || got.LeaseLosses != 1 || got.Done != 1 || got.Failed != 1 ||
 		got.Dropped != 1 || got.Open != 1 || got.Cost.USD == nil || *got.Cost.USD != 3 || got.Cost.Unknown != 1 {
 		t.Errorf("tasks %+v", got)
 	}
@@ -58,7 +58,7 @@ func TestTheReportListsAndCountsIssuesOnly(t *testing.T) {
 
 	task := store.ItemRef{Repo: repo, Number: 1, Kind: store.KindTask}
 	w.accept(30, task)
-	job := w.start(31, task, "answer")
+	job := w.start(31, task, "acceptance")
 	w.at(31, task, store.SourceDispatcher, flow.EventPullRead, `{"conflict":true}`)
 	w.end(35, job, protocol.OutcomeCancelled, 2)
 	w.step(36, task, flow.StepHandover)
@@ -67,7 +67,7 @@ func TestTheReportListsAndCountsIssuesOnly(t *testing.T) {
 	if len(before.Workers) != 1 || len(after.Workers) != 1 || after.Workers[0].Sessions != before.Workers[0].Sessions+1 {
 		t.Errorf("workers %+v, then %+v; a task takes a slot like any session", before.Workers, after.Workers)
 	}
-	want := []TaskKind{{Kind: "answer", Sessions: 1, Stopped: 1, Open: 1, Cost: after.Tasks[0].Cost}}
+	want := []TaskKind{{Kind: "acceptance", Sessions: 1, Stopped: 1, Open: 1, Cost: after.Tasks[0].Cost}}
 	if len(before.Tasks) != 0 || !reflect.DeepEqual(after.Tasks, want) || *after.Tasks[0].Cost.USD != 2 {
 		t.Errorf("tasks %+v, then %+v", before.Tasks, after.Tasks)
 	}

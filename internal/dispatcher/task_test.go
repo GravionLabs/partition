@@ -24,7 +24,7 @@ func configured(r, kind string) (flow.Policy, error) {
 
 func (e *reactEnv) startTask(repo, cause string) store.ItemRef {
 	e.t.Helper()
-	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindAnswer, Repo: repo, Cause: cause})
+	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindAcceptance, Repo: repo, Cause: cause})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestATaskRunsOneSessionAndIsDone(t *testing.T) {
 	e.react()
 	job := e.take()
 	s := job.Session
-	if job.Item != ref || s.Item != ref.Name() || s.Role != "answer" || s.Ref != "agent/"+ref.Name() || s.Base != "main" ||
+	if job.Item != ref || s.Item != ref.Name() || s.Role != "acceptance" || s.Ref != "agent/"+ref.Name() || s.Base != "main" ||
 		s.ResultSchema != protocol.ResultVerdict || !strings.Contains(s.Prompt, repo) || strings.Contains(s.Prompt, "{") {
 		t.Errorf("claimed %+v", job)
 	}
@@ -177,7 +177,7 @@ func TestOnlyAKindOfTaskIsStarted(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{})
 	for _, kind := range []string{"default", "nothing"} {
 		if _, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: kind, Repo: repo}); err == nil ||
-			!strings.Contains(err.Error(), "answer") {
+			!strings.Contains(err.Error(), "acceptance") {
 			t.Errorf("%s: %v", kind, err)
 		}
 	}
@@ -234,7 +234,7 @@ func TestADecisionOfATaskThatWritesIsRefused(t *testing.T) {
 func TestTheStateListsTasksApartFromTheItems(t *testing.T) {
 	e := newEnv(t, readOptions())
 	token := e.worker("owner", "mac", 2, repo)
-	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindAnswer, Repo: repo})
+	ref, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindAcceptance, Repo: repo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestTheStateListsTasksApartFromTheItems(t *testing.T) {
 		t.Fatalf("state %+v", state)
 	}
 	task := state.Tasks[0]
-	if task.Number != ref.Number || task.Kind != "answer" || task.Step != "running" || task.User != "owner" ||
+	if task.Number != ref.Number || task.Kind != "acceptance" || task.Step != "running" || task.User != "owner" ||
 		task.Budget != flow.DefaultTaskBudget || task.Waiting == nil || task.Lease != nil || task.Waiting.Reason == "" {
 		t.Errorf("task %+v", task)
 	}

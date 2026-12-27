@@ -162,6 +162,11 @@ func LoadMoved(path string, flows *flow.Registry) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
+	// Before the decoder, which would call them unknown fields.
+	if keys := removedKeys(data); len(keys) != 0 {
+		return nil, fmt.Errorf("config %s: %s: partition no longer has this; delete it from the file (docs/updating.md, \"Removed keys\")",
+			path, strings.Join(keys, ", "))
+	}
 	f := &File{path: path, policies: map[string]resolved{}, tasks: map[string]flow.Policy{}}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)

@@ -34,7 +34,7 @@ func TestThePromptOfARedBaseSaysWhatToFindAndWhatNotToDo(t *testing.T) {
 			t.Errorf("the prompt lacks %q", want)
 		}
 	}
-	if p.Tier != p.StrongTier || flow.DefaultTaskPolicy("u", "main", flow.KindAnswer).Tier == p.Tier {
+	if p.Tier != p.StrongTier || flow.DefaultTaskPolicy("u", "main", flow.KindAcceptance).Tier == p.Tier {
 		t.Errorf("tier %s", p.Tier)
 	}
 }
