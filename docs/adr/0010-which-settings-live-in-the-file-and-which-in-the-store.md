@@ -152,10 +152,10 @@ The settings of a worker, adding and removing a worker, and removing a repositor
 
 - Worse: who can write the database can now move the checkouts below `root` and change how much a machine does.
 
-## Note of 2026-12-27
-
-Proposed (#984, [ADR 0018](0018-limits-and-rules-of-the-flows-live-in-the-store.md)): the file of the running instance is in no Git repository, so ADR 0018 replaces the rule of this ADR. The file holds what is needed before the store is read, belongs to the machine, runs a command, names a secret or could lock everyone out; everything else is in the store. That moves most of `flows`, `routes`, `tasks`, `protected_paths`, `required_checks_only` and `backup`, which the table above gives to the file. It holds too for the prompts: they are [stored already](../read.md#read-and-change-prompts) as `prompt:<role>`, although the table gives them to the file.
-
 ## Note of 2026-12-27: users, grants and budgets (proposed)
 
 Proposed with issue #546: cost limits of a repository and of a user and the time zone of the day live in the store, and an admin writes them, users, grants and first links in the web app; [ADR 0023](0023-users-grants-and-budgets-in-the-web-app.md).
+
+## Note of 2026-12-27
+
+Proposed (#984, [ADR 0018](0018-limits-and-rules-of-the-flows-live-in-the-store.md)): the file of the running instance is in no Git repository, so ADR 0018 replaces the rule of this ADR. The file holds what is needed before the store is read, belongs to the machine, runs a command, names a secret or could lock everyone out; everything else is in the store. That moves most of `flows`, `routes`, `tasks`, `protected_paths`, `required_checks_only` and `backup`, which the table above gives to the file. It holds too for the prompts: they are [stored already](../read.md#read-and-change-prompts) as `prompt:<role>`, although the table gives them to the file.

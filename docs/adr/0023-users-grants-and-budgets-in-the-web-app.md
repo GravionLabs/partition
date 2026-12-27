@@ -1,6 +1,6 @@
 # ADR 0023: Users, grants and budgets in the settings of the web app
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Issues: #546, #544, #469
 - Builds on: [ADR 0007](0007-a-web-app-on-the-read-side-of-the-dispatcher.md), [ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md), [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md)
