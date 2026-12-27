@@ -19,6 +19,8 @@ export interface Repository {
   on: boolean;
   base: string;
   user: string;
+  /** Whom an item belongs to; absent is who released its issue. */
+  item_user?: 'releaser' | 'repository' | '' | null;
   accept_label: string | null;
   skip_labels: string[] | null;
   close_issues: boolean;
@@ -147,6 +149,7 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   on: boolean;
   base: string;
   user: string;
+  itemsOfReleaser: boolean;
   acceptLabel: string;
   instanceSkip: boolean;
   skipLabels: string;
@@ -195,6 +198,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   on: r.on,
   base: r.base,
   user: r.user,
+  itemsOfReleaser: r.item_user !== 'repository',
   acceptLabel: r.accept_label ?? '',
   instanceSkip: r.skip_labels === null,
   skipLabels: r.skip_labels?.join(', ') ?? '',
@@ -246,6 +250,7 @@ function draftValue(d: RepositoryDraft): Repository {
     on: d.on,
     base: d.base.trim(),
     user: d.user.trim(),
+    item_user: d.itemsOfReleaser ? '' : 'repository',
     accept_label: d.acceptLabel.trim() || null,
     skip_labels: d.instanceSkip ? null : list(d.skipLabels),
     close_issues: d.close_issues,
@@ -352,6 +357,9 @@ export function describeRepository(r: Repository | null): string[] {
     `Skip labels ${skip === null ? 'of the instance' : skip.map((l) => inForce(l, ended)).join(', ') || 'none'}`,
     `Switched on for it: ${on.join(', ') || 'nothing'}`,
   ];
+  if (r.item_user === 'repository') {
+    lines.push('Every item belongs to the user of the repository');
+  }
   if (r.plan_label !== null) {
     lines.push(`Plan label ${inForce(r.plan_label, r.old_labels_ended)}`);
   }

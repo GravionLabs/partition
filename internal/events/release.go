@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 // The release of an issue with the app (ADR 0009): a person released a text,
@@ -31,7 +33,11 @@ type Release struct {
 	BodySHA256 string `json:"body_sha256"`
 	// By is who released the text, a person or with Kind the dispatcher, Reason why the dispatcher marks
 	// it.
-	By     string `json:"by"`
+	By string `json:"by"`
+	// ByKind says what By names: ByUser a user of partition, ByGitHub a
+	// GitHub login. It is empty for a release of the dispatcher and in a
+	// record from before the field.
+	ByKind string `json:"by_kind,omitempty"`
 	Reason string `json:"reason"`
 	// Ended says why nothing is written, in IssueReleaseEnded.
 	Ended string `json:"ended,omitempty"`
@@ -39,6 +45,12 @@ type Release struct {
 	// works on.
 	NoAccept bool `json:"no_accept,omitempty"`
 }
+
+// What the name of the person who released a text is, see Release.ByKind.
+const (
+	ByUser   = store.ReleasedByUser
+	ByGitHub = store.ReleasedByGitHub
+)
 
 // ErrReleaseEnded says that a release can never be written: the issue is no
 // longer as it was released.

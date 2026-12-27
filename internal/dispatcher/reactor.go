@@ -643,6 +643,7 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		if err != nil {
 			return fmt.Errorf("item %s: %w", ref, err)
 		}
+		owner := item.Owner
 		policy, err := r.policyOf(set, &item, ev.Type, labels)
 		if err != nil {
 			return fmt.Errorf("item %s: %w", ref, err)
@@ -650,6 +651,11 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		f, ok := r.flows.Get(item.FlowName, item.FlowVersion)
 		if !ok {
 			return fmt.Errorf("item %s is on flow %s v%d, which is not registered", ref, item.FlowName, item.FlowVersion)
+		}
+		if ev.Source == events.SourceGitHub && ev.Type == events.ItemAccepted && item.Ref.Kind == store.KindIssue {
+			if err := r.giveToReleaser(ctx, tx, f, policy, &item, owner, ev); err != nil {
+				return fmt.Errorf("item %s: %w", ref, err)
+			}
 		}
 		if ev.Source == events.SourceGitHub && ev.Type == events.ItemAccepted && item.Step == flow.StepHandover {
 			if err := r.noteRestart(ctx, tx, item.Ref, ev.Position); err != nil {

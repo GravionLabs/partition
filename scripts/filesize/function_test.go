@@ -46,7 +46,7 @@ var longerFuncs = map[string]int{
 	"internal/dispatcher/show.go ShowTask":                                  159,
 	"internal/dispatcher/webapi.go (*Server).webHandler":                    108,
 	"internal/flow/describe.go describeDefault":                             111,
-	"internal/github/source.go (*Source).ObserveItem":                       150,
+	"internal/github/source.go (*Source).ObserveItem":                       149,
 	"internal/mcp/tools.go (*Server).stateTool":                             161,
 	"internal/report/compare.go (Comparison).Markdown":                      110,
 	"internal/report/findings.go buildFindings":                             107,

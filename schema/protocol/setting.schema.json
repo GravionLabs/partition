@@ -137,6 +137,7 @@
         "on": { "type": "boolean" },
         "base": { "$ref": "#/$defs/string" },
         "user": { "$ref": "#/$defs/string" },
+        "item_user": { "enum": ["", "releaser", "repository", null] },
         "accept_label": { "$ref": "#/$defs/label" },
         "skip_labels": { "$ref": "#/$defs/labels" },
         "close_issues": { "type": "boolean" },

@@ -83,3 +83,24 @@ func TestTheBranchOfAMergedPullRequestIsDeletedUnlessSwitchedOff(t *testing.T) {
 		}
 	}
 }
+
+func TestWhomAnItemBelongsTo(t *testing.T) {
+	repo := func(name, rule string) Repo {
+		return Repo{Repo: name, Base: "main", User: "alice", ItemUser: rule}
+	}
+	f, err := new(File).WithStored(Stored{Repos: []Repo{
+		repo("o/default", ""), repo("o/releaser", ItemUserReleaser), repo("o/fixed", ItemUserRepository),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"O/Default": true, "o/releaser": true, "o/fixed": false, "o/unlisted": true} {
+		if got := f.ItemsOfReleaser(name); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+	_, err = new(File).WithStored(Stored{Repos: []Repo{repo("o/r", "nobody")}})
+	if err == nil || !strings.Contains(err.Error(), `item_user: "nobody" is not releaser or repository`) {
+		t.Errorf("err = %v", err)
+	}
+}

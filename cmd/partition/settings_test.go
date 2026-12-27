@@ -447,3 +447,17 @@ func TestWhoStartsAReleaseOfARepository(t *testing.T) {
 	set(0, "Changed", "--release-start", "person")
 	shows(`"release_start": "person"`, true)
 }
+
+func TestWhomTheItemsOfARepositoryBelongTo(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--by", "alice"})
+	set := func(code int, want, rule string) {
+		t.Helper()
+		ran(t, code, []string{"settings", "repo", "set", "o/r", "--item-user", rule, "--by", "alice"}, want)
+	}
+	set(0, "Changed", "repository")
+	ran(t, 0, []string{"settings", "repo", "show"}, `"item_user":"repository"`)
+	set(1, "not releaser or repository", "nobody")
+	set(0, "Changed", "releaser")
+	ran(t, 0, []string{"settings", "repo", "show"}, `"item_user":"releaser"`)
+}

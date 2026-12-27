@@ -61,6 +61,7 @@ import { missing } from './repository-texts';
           }
           <p class="why">Only an admin changes the base, the user and the sandbox mark.</p>
         }
+        <app-repository-switch [form]="form()" name="itemsOfReleaser" />
       }
       @case ('intake') {
         <hx-field

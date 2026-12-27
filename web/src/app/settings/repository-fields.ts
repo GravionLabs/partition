@@ -38,6 +38,10 @@ const others = {
     label: 'Skip labels of the instance',
     says: 'partition leaves issues with a skip label of the instance alone.',
   },
+  itemsOfReleaser: {
+    label: 'Items belong to who released their issue',
+    says: 'partition gives an item to the person who released its issue, so their workers deliver it. When off, and for a person it cannot name, it goes to the user of the repository.',
+  },
   releases: {
     label: 'Releases',
     says: 'partition releases the base branch when a person starts a release.',

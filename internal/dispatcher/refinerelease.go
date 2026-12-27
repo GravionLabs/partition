@@ -619,7 +619,7 @@ func (r *Reactor) releaseText(ctx context.Context, run *refineRun, collecting in
 		return &refineTrackerError{err}
 	}
 	err = r.ReleaseIssue(ctx, events.Release{
-		Repo: run.repo, Issue: number, BodySHA256: sum, By: by,
+		Repo: run.repo, Issue: number, BodySHA256: sum, By: by, ByKind: events.ByGitHub,
 		Reason:   "released in the collecting issue #" + strconv.Itoa(collecting),
 		NoAccept: hasName(now.Labels, interactiveLabel),
 	})

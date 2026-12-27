@@ -196,6 +196,8 @@ Commands:
     --by <user>                  add a repository; it starts switched off
   settings repo set <owner/repo> [keys] --by <user>
                                  change keys of a repository: --base, --user,
+                                 --item-user releaser|repository (whom an item
+                                 belongs to; releaser is the default),
                                  --accept-label, --skip-labels, --close-issues,
                                  --delete-branches,
                                  --flaky-issues, --red-base-issues,

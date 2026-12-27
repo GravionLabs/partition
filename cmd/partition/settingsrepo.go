@@ -52,6 +52,21 @@ func parseEvery(value string) (days, weeks int, err error) {
 	return 0, n, err
 }
 
+// userFlags defines the keys of the users of a repository and returns what
+// sets the given ones.
+func userFlags(flags *flag.FlagSet) func(given map[string]bool, r *config.Repo) {
+	user := flags.String("user", "", "the user of the repository")
+	itemUser := flags.String("item-user", "", "whom an item belongs to: releaser (default), who released its issue, or repository, --user")
+	return func(given map[string]bool, r *config.Repo) {
+		if given["user"] {
+			r.User = *user
+		}
+		if given["item-user"] {
+			r.ItemUser = *itemUser
+		}
+	}
+}
+
 // repoCommand runs partition settings repo.
 func repoCommand(args []string, stdout, stderr io.Writer) int {
 	usageError := func() int {
@@ -66,7 +81,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	by := flags.String("by", "", "the user who makes the change (required)")
 	base := flags.String("base", "", "the branch the work is meant for")
-	user := flags.String("user", "", "the user who owns the items")
+	userKeys := userFlags(flags)
 	accept := flags.String("accept-label", "", "the accept label")
 	skip := flags.String("skip-labels", "", "the skip labels, separated by commas; empty for none")
 	closeIssues := flags.Bool("close-issues", false, "close the issue after a merge")
@@ -193,7 +208,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		text("base", &r.Base, *base)
-		text("user", &r.User, *user)
+		userKeys(given, r)
 		if given["accept-label"] {
 			r.AcceptLabel = accept
 		}

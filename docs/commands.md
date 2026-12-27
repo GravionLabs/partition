@@ -287,7 +287,8 @@ Without a flag that changes something it prints every key of the policy with its
 | Flag | Meaning |
 | :-- | :-- |
 | `--base <branch>` | the branch the work is meant for; required for `add` |
-| `--user <name>` | the user who owns the items; required for `add` |
+| `--user <name>` | the user of the repository; required for `add` |
+| `--item-user releaser\|repository` | whom an item belongs to: who released its issue (default), or the user of the repository ([details](items.md#whom-an-item-belongs-to)) |
 | `--accept-label <label>` | the accept label of the repository |
 | `--skip-labels <a,b>` | the skip labels of the repository; empty names none |
 | `--close-issues` | close the issue after a merge; default `false` |

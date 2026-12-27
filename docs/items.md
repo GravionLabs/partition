@@ -12,6 +12,21 @@ partition issue ready <owner/repo#n>
 
 With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not, and names the open blockers with repository and number. Both also [warn](github-app.md#the-ready-mark) of what the text lacks for a session that delivers code, such as acceptance criteria, and hint at [tests that `Touches:` leaves out](issues.md#why-the-tests-belong-into-touches); neither refuses anything. Neither needs the dispatcher.
 
+## Whom an item belongs to
+
+An item belongs to the person who released its issue: only their workers take its jobs, on their machines and their subscriptions. A release is one of three:
+
+- a [ready mark](github-app.md#the-ready-mark) of a GitHub login: the person is the user the login is [linked](running.md#github-logins-of-a-user) to;
+- [handing the issue over](read.md#hand-an-issue-over) in the web app: the person is the signed-in user;
+- a [release in a refine run](flow.md#releasing-the-issues-of-a-run): the person is the user the GitHub login of the comment is linked to.
+
+The person needs a user of partition that is switched on and has a grant for the repository. Without one, the item belongs to the user of the repository (`--user`), and `item.accepted` [says why](events.md#whom-an-item-belongs-to). The same holds for tasks, releases, an issue partition releases itself, such as the repair of a red base, and for what was recorded before the releaser was kept. A repository set to [`--item-user repository`](configuration.md#settings-in-the-store) gives every item to its user.
+
+- The user is set at each acceptance. A changed text that another person releases makes the item theirs; a session still running for the user before is stopped, and its late result is refused.
+- A second release of an unchanged text changes nothing.
+- The user of the item may [take it over](#take-an-item-over) and give it back. The user of the repository cannot do that for an item of another person; an admin with the role operator can.
+- An item of a person whose machines are off waits for them.
+
 ## Name the cause of a bug
 
 In an issue with the label `bug`, write on a line of its own which delivered issue brought the fault in:
