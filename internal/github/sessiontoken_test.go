@@ -18,9 +18,9 @@ func sessionApp(t *testing.T, granted string) (*fake, *Client, *map[string]strin
 	f.override = func(w http.ResponseWriter, r *http.Request) bool {
 		switch r.URL.Path {
 		case "/app":
-			io.WriteString(w, `{"slug":"sessions"}`)
+			_, _ = io.WriteString(w, `{"slug":"sessions"}`)
 		case "/repos/" + repo + "/installation":
-			io.WriteString(w, `{"id":9,"permissions":`+granted+`}`)
+			_, _ = io.WriteString(w, `{"id":9,"permissions":`+granted+`}`)
 		case "/app/installations/9/access_tokens":
 			var body struct {
 				Repositories []string          `json:"repositories"`
@@ -32,7 +32,7 @@ func sessionApp(t *testing.T, granted string) (*fake, *Client, *map[string]strin
 			clear(asked)
 			maps.Copy(asked, body.Permissions)
 			w.WriteHeader(http.StatusCreated)
-			io.WriteString(w, `{"token":"ghs_session","expires_at":"2026-12-19T13:00:00Z"}`)
+			_, _ = io.WriteString(w, `{"token":"ghs_session","expires_at":"2026-12-19T13:00:00Z"}`)
 		default:
 			return false
 		}
@@ -120,7 +120,7 @@ func TestAFailedRequestForASessionTokenRepeatsNoAnswer(t *testing.T) {
 				return grants(w, r)
 			}
 			w.WriteHeader(status)
-			io.WriteString(w, `{"message":"ghs_leak","token":"ghs_leak"`)
+			_, _ = io.WriteString(w, `{"message":"ghs_leak","token":"ghs_leak"`)
 			return true
 		}
 		_, err := client.SessionToken(context.Background(), repo, "fix", "commits")

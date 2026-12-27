@@ -4,7 +4,8 @@ on:
   pull_request:
   push:
     # A push to main runs the gate from release.yml.
-    branches: [release/next]
+    # A merge train is checked on a branch of its own and runs everything, see BASE below.
+    branches: [release/next, 'partition/train/**']
   workflow_call:
     inputs:
       ref:

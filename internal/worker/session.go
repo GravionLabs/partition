@@ -62,7 +62,7 @@ var shapes = map[string]string{
 		`"sources": ["at most 300 characters"] (at most 20), "untried": ["at most 200 characters"] (at most 10)}} ` +
 		`and no other field than "summary"`,
 	protocol.ResultProjectReview: `{"report": {"summary": "at most 2000 characters", ` +
-		`"findings": [{"part": "state", "gap", "improvement" or "comparison", "severity": "critical", "high", "medium" or "low", ` +
+		`"findings": [{"part": "state", "gap", "improvement", "comparison" or "structure" (at most 5 of "structure"), "severity": "critical", "high", "medium" or "low", ` +
 		`"security": true or false, "title": "at most 100 characters", "evidence": "at most 600 characters", ` +
 		`"proposal": "at most 500 characters", "size": "S", "M" or "L", "url": "of a comparison, its page", ` +
 		`"path": "of every other part, at most 200 characters", "commit": "of every other part, the full commit id"}] (at most 20), ` +

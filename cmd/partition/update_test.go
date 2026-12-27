@@ -164,8 +164,8 @@ func TestUpdateInstallsAndGoesBack(t *testing.T) {
 	}
 
 	version = "1.1.0"
-	if code, out, _ := updateRun(); code != 0 || !strings.Contains(out, "installed already") {
-		t.Errorf("same version again: %d %q", code, out)
+	if code, again, _ := updateRun(); code != 0 || !strings.Contains(again, "installed already") {
+		t.Errorf("same version again: %d %q", code, again)
 	}
 	wantFiles(t, path, map[string]string{"partition": "1.1.0", "partition.previous": "1.0.0"})
 

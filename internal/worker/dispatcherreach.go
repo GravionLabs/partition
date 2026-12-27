@@ -82,7 +82,7 @@ func hostSystem() system {
 			if err != nil {
 				return nil, err
 			}
-			defer f.Close()
+			defer func() { _ = f.Close() }()
 			return io.ReadAll(io.LimitReader(f, 64<<10))
 		},
 	}
@@ -183,7 +183,7 @@ func (s system) enters(dir string) bool {
 
 // keyNames are the names the documents give to files with a private key. They
 // are looked at also where the directory cannot be listed.
-var keyNames = []string{"app.pem", "ca.key", "dispatcher.key", "keycloak.key", "seq.key", "server.key", "web.key"}
+var keyNames = []string{"app.pem", "ca.key", "dispatcher.key", "keycloak.key", "seq.key", "server.key", "session-app.pem", "web.key"}
 
 // databaseVariables hold the address of the database or its password.
 var databaseVariables = []string{"PARTITION_DATABASE_URL", "POSTGRES_PASSWORD"}

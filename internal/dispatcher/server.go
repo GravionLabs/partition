@@ -286,16 +286,7 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST "+protocol.PathEvents, s.authenticated(s.events))
 	s.mux.HandleFunc("POST "+protocol.PathResult, s.authenticated(s.result))
 	s.mux.HandleFunc("POST "+protocol.PathToken, s.authenticated(s.token))
-	s.mux.HandleFunc("GET "+protocol.PathState, s.state)
-	s.mux.HandleFunc("GET "+protocol.PathFindings, s.findings)
-	s.mux.HandleFunc("GET "+protocol.PathItemEvents, s.itemEvents)
-	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
-	s.mux.HandleFunc("GET "+protocol.PathTrends, s.trends)
-	s.mux.HandleFunc("GET "+protocol.PathReport, s.periodReport)
-	s.mux.HandleFunc("GET "+protocol.PathFlows, s.flowRead)
-	s.mux.HandleFunc("GET "+protocol.PathIntake, s.intake)
-	s.mux.HandleFunc("GET "+protocol.PathOpenIssues, s.openIssues)
-	s.mux.HandleFunc("GET "+protocol.PathOpenIssue, s.openIssue)
+	s.mountRead()
 	// The stream stays open, and http.TimeoutHandler cannot flush: it goes
 	// around it.
 	bounded := http.TimeoutHandler(s.mux, s.timeout, `{"error":"request timeout"}`)
@@ -308,6 +299,20 @@ func New(opts Options) (*Server, error) {
 	}))
 	s.web = s.webHandler(opts.Web)
 	return s, nil
+}
+
+// mountRead mounts the read side, without the stream.
+func (s *Server) mountRead() {
+	s.mux.HandleFunc("GET "+protocol.PathState, s.state)
+	s.mux.HandleFunc("GET "+protocol.PathFindings, s.findings)
+	s.mux.HandleFunc("GET "+protocol.PathItemEvents, s.itemEvents)
+	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
+	s.mux.HandleFunc("GET "+protocol.PathTrends, s.trends)
+	s.mux.HandleFunc("GET "+protocol.PathReport, s.periodReport)
+	s.mux.HandleFunc("GET "+protocol.PathFlows, s.flowRead)
+	s.mux.HandleFunc("GET "+protocol.PathIntake, s.intake)
+	s.mux.HandleFunc("GET "+protocol.PathOpenIssues, s.openIssues)
+	s.mux.HandleFunc("GET "+protocol.PathOpenIssue, s.openIssue)
 }
 
 // Mount adds a handler that brings its own authentication, for example the

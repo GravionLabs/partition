@@ -214,11 +214,11 @@ func (r *Reactor) releaseSplit(ctx context.Context, set ReactorRepositories, run
 	// All exist and all links are made: now the parts are released, the issue
 	// itself last.
 	for k := 1; k < len(numbers); k++ {
-		open, marked, err := r.releaseState(ctx, run.repo, numbers[k], sums[k], asked)
+		partOpen, partMarked, err := r.releaseState(ctx, run.repo, numbers[k], sums[k], asked)
 		if err != nil {
 			return nil, created, err
 		}
-		if !open && !marked {
+		if !partOpen && !partMarked {
 			if err := r.releaseText(ctx, run, collecting, by, numbers[k], sums[k]); err != nil {
 				return nil, created, err
 			}
@@ -324,7 +324,7 @@ func (r *Reactor) ensurePart(ctx context.Context, run *refineRun, at refineSplit
 	}
 	if done != nil {
 		var record refinePartRecord
-		if err := json.Unmarshal(done.Payload, &record); err != nil {
+		if err = json.Unmarshal(done.Payload, &record); err != nil {
 			return 0, "", fmt.Errorf("event %d: %w", done.Position, err)
 		}
 		return record.Number, textSum(body), nil

@@ -39,10 +39,10 @@ func (g *tokenGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case g.without != "" && r.URL.Path == "/repos/"+g.without+"/installation":
 		w.WriteHeader(http.StatusNotFound)
 	case strings.HasSuffix(r.URL.Path, "/installation"):
-		io.WriteString(w, `{"id":9,"permissions":{"contents":"write","pull_requests":"write","issues":"read"}}`)
+		_, _ = io.WriteString(w, `{"id":9,"permissions":{"contents":"write","pull_requests":"write","issues":"read"}}`)
 	case g.broken:
 		w.WriteHeader(http.StatusInternalServerError)
-		io.WriteString(w, `{"message":"ghs_leak","token":"ghs_leak"}`)
+		_, _ = io.WriteString(w, `{"message":"ghs_leak","token":"ghs_leak"}`)
 	default:
 		var body struct {
 			Permissions map[string]string `json:"permissions"`

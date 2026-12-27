@@ -14,6 +14,14 @@ export function span(from: number, now: number): string {
   return `${number(Math.floor(seconds / size))} ${unit}`;
 }
 
+const words: Record<string, string> = { d: 'day', h: 'hour', min: 'minute', s: 'second' };
+
+/** The same as `span` in whole words, for a sentence: "2 days", "1 hour". */
+export function spanWords(from: number, now: number): string {
+  const [figure, unit] = span(from, now).split(' ');
+  return `${figure} ${words[unit]}${figure === '1' ? '' : 's'}`;
+}
+
 /** "5 min ago", "in 2 h"; a time the clocks put just ahead is "now". */
 export function relative(from: number, now: number): string {
   const ahead = from - now;

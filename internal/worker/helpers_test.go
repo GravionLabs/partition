@@ -392,7 +392,7 @@ func newFixture(t *testing.T) *fixture {
 	// The test itself may run in a session, with git settings in its environment.
 	for _, name := range []string{"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"} {
 		t.Setenv(name, "")
-		os.Unsetenv(name)
+		_ = os.Unsetenv(name)
 	}
 	f := &fixture{
 		t: t, dispatcher: newFakeDispatcher(t), logs: &strings.Builder{},

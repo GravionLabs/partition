@@ -102,6 +102,17 @@ A worker has one tag; the first that applies counts: silent, at its limit, other
 | Not met  | `danger`           | `pi pi-times`  | Not met  |
 | Repeated | `warn`             | `pi pi-replay` | Repeated |
 
+### Status of the dashboard
+
+| State           | Color (`severity`) | Icon                         | Text            |
+| :-------------- | :----------------- | :--------------------------- | :-------------- |
+| Disturbed       | `danger`           | `pi pi-times-circle`         | Disturbed       |
+| Needs attention | `warn`             | `pi pi-exclamation-triangle` | Needs attention |
+| Runs well       | `success`          | `pi pi-check-circle`         | Runs well       |
+| Unknown         | `secondary`        | `pi pi-question-circle`      | Unknown         |
+
+The line on what runs has no color: no value is judged without a target.
+
 ### Step of an item
 
 The rows under **Running** and **Waiting** of the control room have the tag of the step of their item. The text is the name of the step with a capital first letter. All are `secondary`: a step is neither good nor bad.
@@ -132,7 +143,8 @@ Each figure of **Today** and of the cards of the dashboard has a help button bes
 Color judges a change or a target, never a value alone. A value keeps the color of the text.
 
 - **A change** against the period before: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
-- A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), when one of the two periods has fewer than 10 merged items (those merged by hand count), without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
+- A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
+- **Too few items:** when one of the two periods has fewer than 10 merged items (those merged by hand count), a change has no **Better**, **Worse** or **Changed**, no arrow and no color. It reads **Too few items to compare** with both values. Equal values, **Little change** and the sentences for a period without data come first.
 - **A target** has an `hx-tag` with icon and text: **Met** is `success`, **Missed** is `danger`, every other result is `secondary`.
 - Charts and the table per repository have no such color.
 

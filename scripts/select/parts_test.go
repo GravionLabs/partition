@@ -34,7 +34,7 @@ func runPart(t *testing.T, plan string, args ...string) (calls []string, out str
 	}
 	for line := range strings.Lines(string(log)) {
 		line = strings.TrimSuffix(line, "\n")
-		if !strings.HasPrefix(line, "go run ") && !strings.HasPrefix(line, "gofmt ") {
+		if (!strings.HasPrefix(line, "go run ") || strings.HasPrefix(line, lintRun)) && !strings.HasPrefix(line, "gofmt ") {
 			calls = append(calls, line)
 		}
 	}
@@ -75,7 +75,7 @@ func TestThePartsTogetherRunTheGate(t *testing.T) {
 	}
 	parts := partNames(t)
 	in := map[string][]string{}
-	web, site, vet := []string{}, []string{}, []string{}
+	web, site, vet, lint := []string{}, []string{}, []string{}, []string{}
 	for _, part := range parts {
 		calls, out := runPart(t, plan.String(), "--part", part, "--changed", "abc")
 		for _, folder := range testedBy(calls) {
@@ -94,6 +94,9 @@ func TestThePartsTogetherRunTheGate(t *testing.T) {
 		if slices.Contains(calls, "go vet ./... full=") {
 			vet = append(vet, part)
 		}
+		if slices.Contains(calls, lintRun+"full=") {
+			lint = append(lint, part)
+		}
 	}
 	for _, folder := range all {
 		if len(in[folder]) != 1 {
@@ -102,7 +105,7 @@ func TestThePartsTogetherRunTheGate(t *testing.T) {
 			t.Errorf("%s is in the part %s", folder, in[folder][0])
 		}
 	}
-	for name, got := range map[string][]string{"the web app": web, "the site": site, "vet": vet} {
+	for name, got := range map[string][]string{"the web app": web, "the site": site, "vet": vet, "the linter": lint} {
 		if !slices.Equal(got, []string{"rest"}) {
 			t.Errorf("%s runs in %q", name, got)
 		}
@@ -121,7 +124,7 @@ func TestAPartOfEverything(t *testing.T) {
 		"containers": {"npm ci full=1", "npm run build full=1",
 			"go test -race -timeout 60m -p 1 example.com/partition/deploy example.com/partition/scripts full=1"},
 		"rest": {"npm ci full=1", "npm run lint full=1", "npm test full=1", "npm run build full=1",
-			"npm ci full=1 in site", "npm test full=1 in site", "npm run build full=1 in site", "go vet ./... full=1",
+			"npm ci full=1 in site", "npm test full=1 in site", "npm run build full=1 in site", "go vet ./... full=1", lintRun + "full=1",
 			"go tool -modfile=tools/go.mod govulncheck -show verbose ./... full=1",
 			"go test -race -timeout 30m example.com/partition/a example.com/partition/b example.com/partition/scripts/select full=1"},
 	} {
@@ -155,7 +158,7 @@ func TestAPartWithNothingToRun(t *testing.T) {
 	}
 	// rest has format and vet also when it has no test.
 	calls, out := runPart(t, "all=0\nweb=none\nsite=0\npackage=./deploy\n", "--part", "rest", "--changed")
-	if !slices.Equal(calls, []string{"go vet ./... full="}) || !strings.Contains(out, "no Go test runs") {
+	if !slices.Equal(calls, checked("")) || !strings.Contains(out, "no Go test runs") {
 		t.Errorf("rest without a test: %q, %s", calls, out)
 	}
 

@@ -38,7 +38,6 @@ import {
   type Better,
   courseText,
   type Days,
-  enoughMerged,
   judge,
   little,
   littleChange,
@@ -47,6 +46,7 @@ import {
   quiet,
   ranges,
   shares,
+  tooFew,
   type Tone,
   type Way,
 } from "./figures";
@@ -54,6 +54,7 @@ import { disturbances, type Figure, quality, releaseCards } from "./quality";
 import { ReleaseSection } from "./release-section";
 import { RepoTable } from "./repo-table";
 import { Spark } from "./spark";
+import { StatusSection } from "./status-section";
 import { TargetSection } from "./target-section";
 import { targetCards } from "./targets";
 import { type ItemsLink, TrendChart } from "./trend-chart";
@@ -106,6 +107,7 @@ const cents = (usd: number | null) =>
     RepoTable,
     RouterLink,
     Spark,
+    StatusSection,
     TargetSection,
     TrendChart,
   ],
@@ -168,6 +170,11 @@ const cents = (usd: number | null) =>
         />
       </div>
     </hx-page-header>
+    <app-status-section
+      [repo]="filter.repo()"
+      [targets]="reportTargets()"
+      [reportFailed]="reportFailed()"
+    />
     @if (failed()) {
       <p role="alert">
         The figures could not be read. They are asked for again every minute.
@@ -380,10 +387,11 @@ export class DashboardPage {
     this.reportFailed() ? null : (this.report.value()?.now.items ?? null),
   );
   /** The targets come with the report, so they are those of its period and repository. */
-  protected readonly targets = computed(() => {
+  protected readonly reportTargets = computed(() => {
     const report = this.report.value();
-    return report ? targetCards(report.now) : [];
+    return report ? targetCards(report.now) : null;
   });
+  protected readonly targets = computed(() => this.reportTargets() ?? []);
   protected readonly sections = computed(() => {
     const report = this.report.value();
     if (!report) {
@@ -490,12 +498,11 @@ export class DashboardPage {
       if (little(now, then)) {
         return { change: littleChange(text(now), text(then), past) };
       }
-      const { way, word, tone } = judge(
-        now,
-        then,
-        better,
-        colored && enoughMerged(totals, before),
-      );
+      const few = tooFew(totals, before, text(now), text(then), past);
+      if (few) {
+        return { change: few };
+      }
+      const { way, word, tone } = judge(now, then, better, colored);
       return {
         way,
         tone,
@@ -566,7 +573,9 @@ export class DashboardPage {
     );
     const { sessions, sessions_with_cost: known } = before.cost;
     // A cost compared with a lower bound says so.
-    if ((cost.way || cost.change.startsWith("Little change")) && known < sessions) {
+    const compared =
+      cost.way || ["Little change", "Too few items"].some((s) => cost.change.startsWith(s));
+    if (compared && known < sessions) {
       cost.change += ` Then it was known for ${number(known)} of ${number(sessions)} sessions.`;
     }
     return [
