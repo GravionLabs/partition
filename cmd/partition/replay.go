@@ -101,8 +101,9 @@ func sandboxRepository(ctx context.Context, s *store.Store, name string) (string
 	return stored.Repos[i].Repo, nil
 }
 
-// replayApp is the client of the GitHub App of the partition.yaml at path, or
-// without one of the environment.
+// replayApp is the client of the GitHub App of the environment or of the
+// partition.yaml at path, which may be empty and needs no github section when
+// the environment names the app.
 func replayApp(path string) (*github.Client, error) {
 	var section config.GitHub
 	if path != "" {
@@ -110,15 +111,14 @@ func replayApp(path string) (*github.Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		if settings.GitHub == nil {
-			return nil, fmt.Errorf("config %s: replay check needs the github section", path)
+		if settings.GitHub != nil {
+			section = *settings.GitHub
 		}
-		section = *settings.GitHub
 	}
 	gh, err := loadGitHub(section, slog.New(slog.DiscardHandler))
 	if err != nil {
 		// The error can name the path of the key file, which is not printed.
-		return nil, fmt.Errorf("the GitHub App cannot be loaded: name partition.yaml with --config, or set %s and %s; "+
+		return nil, fmt.Errorf("the GitHub App cannot be loaded: name a partition.yaml with a github section with --config, or set %s and %s; "+
 			"partition config check says what is wrong with a file", config.EnvAppID, config.EnvAppKeyFile)
 	}
 	return gh.client, nil

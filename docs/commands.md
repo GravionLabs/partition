@@ -221,7 +221,7 @@ It takes the file of a [replay set](replay.md). All flags are required.
 
 | Flag | Meaning |
 | :-- | :-- |
-| `--config <file>` | the partition.yaml with the flows, models and prompts of the run |
+| `--config <file>` | the partition.yaml with the flows, models and prompts of the run; its `github` section or `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` name the app |
 | `--name <run>` | the name of the run, not used before |
 | `--cost-limit <usd>` | above 0 and at most 10; see [the limit](replay.md#one-session-at-a-time-up-to-the-limit) |
 | `--by <user>` | who starts the run and releases the texts |

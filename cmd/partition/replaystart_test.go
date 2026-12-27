@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -45,6 +47,12 @@ func TestReplayStart(t *testing.T) {
 	ran(t, 0, []string{"settings", "repo", "off", "o/r", "--by", "alice"})
 	start(1, good, "one", "o/r is switched off")
 	ran(t, 0, []string{"settings", "repo", "on", "o/r", "--by", "alice"})
+	// Without a github section the environment names the app.
+	keyFile := ""
+	config, keyFile = configWithoutApp(t)
+	start(1, good, "one", "the GitHub App cannot be loaded")
+	t.Setenv("PARTITION_GITHUB_APP_ID", "1")
+	t.Setenv("PARTITION_GITHUB_APP_KEY_FILE", keyFile)
 	start(0, good, "one", "The replay run one of the set first is started")
 	run, items, err := s.RunningReplay(context.Background())
 	if err != nil || run == nil || len(items) != 1 {
@@ -60,4 +68,39 @@ func TestReplayStart(t *testing.T) {
 	}
 	start(1, good, "one", "a replay run has the name one already")
 	start(1, good, "two", "the replay run one is running")
+}
+
+// configWithoutApp is the file of appConfig without its github section, and a
+// key file for the environment.
+func configWithoutApp(t *testing.T) (config, keyFile string) {
+	t.Helper()
+	full, keyFile, _ := appConfig(t)
+	data, err := os.ReadFile(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, found := strings.Cut(string(data), "flows:\n")
+	if !found {
+		t.Fatalf("no flows in %s", data)
+	}
+	config = filepath.Join(t.TempDir(), "partition.yaml")
+	if err := os.WriteFile(config, []byte("flows:\n"+rest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return config, keyFile
+}
+
+func TestReplayAppOfTheEnvironmentWithAFileWithoutGitHub(t *testing.T) {
+	t.Setenv("PARTITION_GITHUB_APP_ID", "")
+	t.Setenv("PARTITION_GITHUB_APP_KEY_FILE", "")
+	config, keyFile := configWithoutApp(t)
+	if _, err := replayApp(config); err == nil || !strings.Contains(err.Error(), "the GitHub App cannot be loaded") ||
+		strings.Contains(err.Error(), "replay check") {
+		t.Errorf("without an app: %v", err)
+	}
+	t.Setenv("PARTITION_GITHUB_APP_ID", "1")
+	t.Setenv("PARTITION_GITHUB_APP_KEY_FILE", keyFile)
+	if _, err := replayApp(config); err != nil {
+		t.Errorf("with the app of the environment: %v", err)
+	}
 }

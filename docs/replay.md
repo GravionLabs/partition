@@ -50,7 +50,7 @@ partition replay start set.yaml --config replay.yaml --name strong-review --cost
 
 | Flag | Meaning |
 | :-- | :-- |
-| `--config` | the [partition.yaml](configuration.md) whose flows, routes, models and prompts the run uses; its `github` section or the environment names the app; required |
+| `--config` | the [partition.yaml](configuration.md) whose flows, routes, models and prompts the run uses; its `github` section or [the environment](environment.md) names the app; required |
 | `--name` | the name of the run: up to 40 lower-case letters, digits and single hyphens; no other run of the instance has had it; required |
 | `--cost-limit` | the cost in USD at which the run starts no further session, above 0 and at most 10; it covers the whole run; required |
 | `--by` | who starts the run; the texts of the set are released in this name; required |
@@ -78,7 +78,7 @@ At most one session of a run is given out at a time. Before each one the known c
 ## How a run ends
 
 - `done`: every item is merged, handed over, closed or done.
-- `stopped`: the limit is reached, the cost of a session is not known, or the repository is no longer marked as a sandbox (`--sandbox off` stops the run). The jobs of a stopped run are not given out. Its branches and issues stay. Without the mark an open pull request of the run is not merged.
+- `stopped`: the limit is reached, the cost of a session is not known, an issue of the run cannot be released, or the repository is no longer marked as a sandbox (`--sandbox off` stops the run). The jobs of a stopped run are not given out. Its branches and issues stay. Without the mark an open pull request of the run is not merged.
 
 A [pause](queue.md) holds a run back and does not end it. A run that is `done` or `stopped` starts no further session, also not for an item that a person gives back.
 
