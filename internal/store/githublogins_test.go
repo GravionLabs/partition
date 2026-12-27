@@ -156,7 +156,7 @@ func TestTheVersionBeforeRunsWithTheGitHubLogins(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), "0024_") {
+		if strings.HasPrefix(entry.Name(), "0025_") {
 			continue
 		}
 		data, err := fs.ReadFile(migrations, "migrations/"+entry.Name())
@@ -166,7 +166,7 @@ func TestTheVersionBeforeRunsWithTheGitHubLogins(t *testing.T) {
 		before["migrations/"+entry.Name()] = &fstest.MapFile{Data: data}
 	}
 	got, err := pending(e.ctx, e.pool, before, "0.13.0")
-	if err != nil || len(got.Unknown)+len(got.Missing) != 0 || !slices.Equal(got.Compatible, []string{"store 24"}) {
+	if err != nil || len(got.Unknown)+len(got.Missing) != 0 || !slices.Equal(got.Compatible, []string{"store 25"}) {
 		t.Errorf("pending %+v, %v", got, err)
 	}
 
