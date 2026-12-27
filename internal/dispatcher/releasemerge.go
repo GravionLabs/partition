@@ -150,10 +150,6 @@ func (r *Reactor) notInCandidate(ctx context.Context, repo, base string, m *flow
 // session wrote is in a code block, where GitHub neither closes issues nor
 // mentions anybody.
 func releaseText(ref store.ItemRef, st flow.ReleaseState) (string, string) {
-	name := st.Commit
-	if st.Candidate != nil {
-		name = st.Candidate.Name()
-	}
 	items := make([]string, len(st.Items))
 	for i, n := range st.Items {
 		items[i] = "- #" + strconv.Itoa(n)
@@ -173,7 +169,21 @@ func releaseText(ref store.ItemRef, st flow.ReleaseState) (string, string) {
 	if st.Summary != "" {
 		body += "\n```text\n" + strings.ReplaceAll(st.Summary, "```", "'''") + "\n```\n"
 	}
-	return "release: candidate " + name, body
+	return releaseTitle(st), body
+}
+
+// releaseTitle is the title of the pull request of a candidate, in the form of
+// Conventional Commits, which the required checks of a repository may ask for.
+// A candidate without a version is named by the start of its commit.
+func releaseTitle(st flow.ReleaseState) string {
+	commit, version := st.Commit, ""
+	if c := st.Candidate; c != nil {
+		commit, version = c.Commit, c.Version
+	}
+	if version == "" {
+		version = commit[:min(len(commit), 8)]
+	}
+	return "chore(release): candidate " + version
 }
 
 // readRelease reads the pull request of a candidate.
