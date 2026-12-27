@@ -105,7 +105,7 @@ Then [start by hand](running.md#5-start-the-dispatcher-on-server) as before. `up
 
 ## The backup of the day
 
-With [`backup.at`](configuration.md#the-backup-of-the-day) the dispatcher backs the database up once a day by its own clock, as a service or in a terminal; `deploy/` has no timer for it, and none is needed. A service that was down at that time backs up after its start. The command runs with the environment of the service, so a program it calls has to be on the `PATH` of the unit.
+With [`at` of the setting `backup`](configuration.md#the-backup-of-the-day) the dispatcher backs the database up once a day by its own clock, as a service or in a terminal; `deploy/` has no timer for it, and none is needed. A service that was down at that time backs up after its start. The command runs with the environment of the service, so a program it calls has to be on the `PATH` of the unit.
 
 ## A machine that slept or was restarted
 
@@ -118,7 +118,7 @@ A lease ends 2 minutes after the last heartbeat, but only while the dispatcher r
 ## A closed terminal
 
 - **Of a worker:** the worker gets SIGHUP and takes no new job, but closing the terminal can end the running sessions at once. With any shell, the signal can arrive twice, and the worker takes the second one like a second Ctrl-C, without the `grace` time. What is stopped is reported as `cancelled`. To let running sessions finish, press Ctrl-C and wait for `Stopped.` before you close the terminal.
-- **Of the dispatcher:** it ends at once, without finishing open requests; with [`backup.at`](configuration.md#the-backup-of-the-day) it stops as with Ctrl-C and ends a running backup. Workers keep trying; a session whose heartbeat is not answered for 15 minutes is stopped. Start the dispatcher again.
+- **Of the dispatcher:** it ends at once, without finishing open requests; with [`backup.command`](configuration.md#backup) it stops as with Ctrl-C and ends a running backup. Workers keep trying; a session whose heartbeat is not answered for 15 minutes is stopped. Start the dispatcher again.
 
 ## tmux and poimen
 

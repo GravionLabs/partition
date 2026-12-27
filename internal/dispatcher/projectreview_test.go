@@ -230,7 +230,7 @@ func TestACostPastALimitStopsFurtherProjectReviewsUntilAllowed(t *testing.T) {
 	})
 	t.Run("a setting", func(t *testing.T) {
 		e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
-		if err := RecordCostLimits(e.ctx, e.store, flow.KindProjectReview, CostLimits{RunCostUSD: 1, WeekCostUSD: 3}); err != nil {
+		if err := setCostLimits(e.ctx, e.store, flow.KindProjectReview, CostLimits{RunCostUSD: 1, WeekCostUSD: 3}); err != nil {
 			t.Fatal(err)
 		}
 		e.reviewRun(2)
@@ -243,7 +243,7 @@ func TestACostPastALimitStopsFurtherProjectReviewsUntilAllowed(t *testing.T) {
 			t.Errorf("past the limit of 7 days: %v", err)
 		}
 		// The limits of observe are their own.
-		if limits, _, err := lastCostLimits(e.ctx, e.store, flow.KindObserve); err != nil || limits != (CostLimits{5, 20}) {
+		if limits, err := costLimitsOf(e.ctx, e.store, flow.KindObserve); err != nil || limits != (CostLimits{5, 20}) {
 			t.Errorf("of observe: %+v, %v", limits, err)
 		}
 		if _, err := e.observe(false, start); err != nil {

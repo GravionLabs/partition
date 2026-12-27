@@ -94,10 +94,6 @@ func showProjectReport(b *strings.Builder, report protocol.ProjectReport, checke
 	list("Could not be tried", report.Untried)
 }
 
-// EventProjectReviewLimits records the cost limits of project reviews in
-// partition.yaml, as EventObserveLimits does those of observations.
-const EventProjectReviewLimits = "project_review.limits"
-
 // projectReviewLimits refuses the start of a project review while one of the
 // repository runs and, unless a person allows it, after a cost limit was
 // passed.

@@ -56,8 +56,24 @@ func addFlowLimits(out *config.Stored, set store.Setting) error {
 	return nil
 }
 
+// addTaskLimits puts the setting of a kind of task into out.
+func addTaskLimits(out *config.Stored, set store.Setting) error {
+	kind, ok := protocol.TaskSettingKind(set.Name)
+	var limits *protocol.TaskLimits
+	if err := json.Unmarshal(set.Value, &limits); err != nil {
+		return fmt.Errorf("setting %s: %w", set.Name, err)
+	}
+	if ok && limits != nil {
+		if out.Tasks == nil {
+			out.Tasks = map[string]protocol.TaskLimits{}
+		}
+		out.Tasks[kind] = *limits
+	}
+	return nil
+}
+
 // DecodeRepositories is what settings hold of the repositories, labels and
-// limits of the flows.
+// limits of the flows and kinds of task.
 func DecodeRepositories(settings []store.Setting) (config.Stored, error) {
 	var out config.Stored
 	for _, set := range settings {
@@ -72,6 +88,11 @@ func DecodeRepositories(settings []store.Setting) (config.Stored, error) {
 			into = &out.SkipLabels
 		case set.Scope == (store.SettingScope{}) && strings.HasPrefix(set.Name, protocol.SettingFlowPrefix):
 			if err := addFlowLimits(&out, set); err != nil {
+				return config.Stored{}, err
+			}
+			continue
+		case set.Scope == (store.SettingScope{}) && strings.HasPrefix(set.Name, protocol.SettingTaskPrefix):
+			if err := addTaskLimits(&out, set); err != nil {
 				return config.Stored{}, err
 			}
 			continue

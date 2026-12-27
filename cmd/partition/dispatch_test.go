@@ -261,25 +261,11 @@ func TestDispatchRefusesAnUnknownFlowAndUser(t *testing.T) {
 	}
 }
 
-// `partition task start` reads the cost limits from the log, so what
-// partition.yaml sets reaches it only when the dispatcher records it at its start.
-func TestDispatchRecordsTheCostLimitsOfTheTasks(t *testing.T) {
-	d := startDispatcher(t, "tasks:\n"+
-		"  observe: {run_cost_usd: 1.5, week_cost_usd: 8}\n"+
-		"  project-review: {run_cost_usd: 3, week_cost_usd: 9}\n")
+// `partition settings backup` says from the log whether a backup runs.
+func TestDispatchRecordsWhetherThereIsABackupCommand(t *testing.T) {
+	d := startDispatcher(t, "")
 	d.serves(1)
-	for event, want := range map[string]dispatcher.CostLimits{
-		dispatcher.EventObserveLimits:       {RunCostUSD: 1.5, WeekCostUSD: 8},
-		dispatcher.EventProjectReviewLimits: {RunCostUSD: 3, WeekCostUSD: 9},
-	} {
-		var got dispatcher.CostLimits
-		if err := d.pool.QueryRow(context.Background(),
-			`SELECT payload FROM events WHERE type = $1 ORDER BY position DESC LIMIT 1`, event).Scan(&got); err != nil {
-			t.Errorf("%s: %v", event, err)
-		} else if got != want {
-			t.Errorf("%s = %+v, want %+v", event, got, want)
-		}
-	}
+	ran(t, 0, []string{"settings", "backup"}, "No backup runs: the partition.yaml of the dispatcher has no backup.command")
 	d.stop()
 }
 

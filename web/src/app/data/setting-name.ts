@@ -1,4 +1,7 @@
-/** The settings of GET /v1/settings; `flow:<policy>` holds the limits of a policy of flows. */
+/**
+ * The settings of GET /v1/settings; `flow:<policy>` holds the limits of a policy of flows,
+ * `task:<kind>` those of a kind of task, `backup` the times of the backup.
+ */
 export type SettingName =
   | 'daily_cost_limit'
   | 'schedule'
@@ -7,4 +10,6 @@ export type SettingName =
   | 'skip_labels'
   | 'worker_defaults'
   | 'worker'
-  | `flow:${string}`;
+  | 'backup'
+  | `flow:${string}`
+  | `task:${string}`;
