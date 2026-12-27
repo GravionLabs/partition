@@ -1444,7 +1444,7 @@ describe('the dashboard', () => {
     expect(all['First-pass rate'].change).toBe(`Too few items to compare: 75% now, 50% ${before}`);
     expect(all['Handover rate'].change).toBe(`Too few items to compare: 30% now, 50% ${before}`);
     expect(all['Time a base was red'].change).toBe(
-      `Too few items to compare: 1.5 h now, none seen ${before}`,
+      `Too few items to compare: 1 h now, none seen ${before}`,
     );
     for (const [label, figure] of Object.entries(all)) {
       expect(figure.change, label).not.toMatch(/Better:|Worse:/);
