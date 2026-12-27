@@ -2,7 +2,8 @@ import { inject, Injectable, signal } from '@angular/core';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadSetting } from '../data/read';
-import { missing, newRepository } from './repository';
+import { newRepository } from './repository';
+import { missing } from './repository-texts';
 import { refusals, saveWithin, unknownOutcome } from './setting-save';
 
 export interface Chosen {
