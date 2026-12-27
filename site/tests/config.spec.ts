@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pages } from '../pages.mjs';
 import { withBase } from '../src/lib/base-links.mts';
 
 // Starlight and its plugins ship TypeScript sources that only Astro can load: stand-ins keep the
@@ -89,12 +90,19 @@ describe('the base of the links', () => {
 });
 
 describe('the sidebar', () => {
-  it('groups the references under Reference', async () => {
-    const config = await loadConfig();
-    const { sidebar } = config.integrations[0]!.options as unknown as { sidebar: unknown[] };
+  const sidebar = async () =>
+    ((await loadConfig()).integrations[0]!.options as unknown as { sidebar: { label: string; items: string[] }[] }).sidebar;
 
-    expect(sidebar.at(-1)).toEqual({ label: 'Reference', items: ['events', 'endpoints', 'mcp-tools'] });
-    expect(sidebar).not.toContain('events');
-    expect(sidebar).toContain('store');
+  it('groups the pages by reader and moment, the reference last', async () => {
+    expect((await sidebar()).map((group) => group.label)).toEqual(['Concepts', 'Start', 'Operation', 'Contributing', 'Reference']);
+  });
+
+  it('has every published page in one group', async () => {
+    // The own pages of the site are the .mdx files; the start page is in no sidebar.
+    const own = readdirSync(new URL('../src/content/docs/', import.meta.url))
+      .filter((file) => file.endsWith('.mdx'))
+      .map((file) => file.slice(0, -'.mdx'.length));
+    const listed = (await sidebar()).flatMap((group) => group.items);
+    expect([...listed].sort()).toEqual([...Object.keys(pages), ...own].sort());
   });
 });

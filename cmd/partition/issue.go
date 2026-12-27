@@ -83,13 +83,14 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	}
 
 	if *check {
-		reasons, missing, err := client.Readiness(ctx, item, labels)
+		reasons, missing, uncovered, err := client.Readiness(ctx, item, labels)
 		if err != nil {
 			return fail(err)
 		}
 		if len(reasons) == 0 {
 			fmt.Fprintf(stdout, "%s would be accepted (accept label %q, %s).\n", item, labels.Accept, source)
 			printMissing(stdout, missing)
+			printUncovered(stdout, uncovered)
 			return 0
 		}
 		verdict := "would not be accepted"
@@ -101,6 +102,7 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 			fmt.Fprintf(stdout, "  %s\n", r)
 		}
 		printMissing(stdout, missing)
+		printUncovered(stdout, uncovered)
 		return 1
 	}
 
@@ -128,6 +130,7 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		fmt.Fprintf(stdout, "Note: the skip label %q keeps it from being accepted.\n", l)
 	}
 	printMissing(stdout, github.MissingParts(shown.Body))
+	printUncovered(stdout, github.UncoveredTests(shown.Body))
 	if !*yes {
 		fmt.Fprint(stdout, "Mark this title and text as ready for an agent? [y/N] ")
 		answer, err := bufio.NewReader(stdin).ReadString('\n')
@@ -166,6 +169,18 @@ func printMissing(stdout io.Writer, missing []string) {
 	fmt.Fprintln(stdout, "A session that delivers code will miss:")
 	for _, m := range missing {
 		fmt.Fprintf(stdout, "  %s\n", m)
+	}
+}
+
+// printUncovered hints at the paths of the Tests: line that Touches: does not
+// cover. The paths are text of the issue, so they are made safe to print.
+func printUncovered(stdout io.Writer, uncovered []string) {
+	if len(uncovered) == 0 {
+		return
+	}
+	fmt.Fprintln(stdout, "`Touches:` does not cover these paths of the `Tests:` line:")
+	for _, p := range uncovered {
+		fmt.Fprintf(stdout, "  %s\n", visible(p))
 	}
 }
 

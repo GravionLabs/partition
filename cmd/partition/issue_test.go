@@ -185,6 +185,29 @@ func TestIssueReadyShowsTheMissingPartsBeforeItAsks(t *testing.T) {
 	}
 }
 
+func TestIssueReadyHintsAtTheTestsThatTouchesLeavesOut(t *testing.T) {
+	const hint = "`Touches:` does not cover these paths of the `Tests:` line:\n  deploy\n  web/src/testing\\u{202E}\n"
+	h := newIssueHub(t)
+	h.body = wholeIssue + "Tests: `internal/github`, `deploy/`, `web/src/testing\u202e`\n"
+	code, out := runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
+	if code != 1 || !strings.HasSuffix(out, hint) || len(h.writes) != 0 {
+		t.Fatalf("not accepted: %d %q", code, out)
+	}
+	code, out = runIssue("n\n", "ready", "--label", "ready", "o/r#7")
+	if code != 1 || !strings.Contains(out, hint+"Mark this title and text") || len(h.writes) != 0 {
+		t.Fatalf("asked: %d %q, writes %q", code, out, h.writes)
+	}
+	// It refuses nothing.
+	code, out = runIssue("", "ready", "--yes", "--label", "ready", "o/r#7")
+	if code != 0 || !strings.Contains(out, hint) || len(h.writes) != 2 {
+		t.Fatalf("--yes: %d %q, writes %q", code, out, h.writes)
+	}
+	code, out = runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
+	if code != 0 || !strings.HasSuffix(out, "from --label).\n"+hint) {
+		t.Fatalf("accepted: %d %q", code, out)
+	}
+}
+
 // The warnings come from the text that is read already.
 func TestIssueReadyAsksTheAPINothingForTheMissingParts(t *testing.T) {
 	const (

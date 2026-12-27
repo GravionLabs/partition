@@ -659,7 +659,7 @@ on:
 
 ## Web app
 
-`partition dispatch --web-listen <host:port> --web-cert <file> --web-key <file>` serves the web app over HTTPS on a listener of its own ([web-app.md](web-app.md#web-app)); the three flags go together. The `web` section names the identity provider:
+`partition dispatch --web-listen <host:port> --web-cert <file> --web-key <file>` serves the web app over HTTPS on a listener of its own ([web-setup.md](web-setup.md#web-listener)); the three flags go together. The `web` section names the identity provider:
 
 ```yaml
 web:
