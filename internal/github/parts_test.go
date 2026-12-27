@@ -45,3 +45,29 @@ func TestMissingParts(t *testing.T) {
 		}
 	}
 }
+
+func TestUncoveredTests(t *testing.T) {
+	t.Parallel()
+	const touches = "Touches: internal/github/, `cmd/partition`, ./docs/issues.md\n"
+	for _, c := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"empty", "", nil},
+		{"covered", touches + "Tests: `internal/github`, `./cmd/partition/issue_test.go`, `docs/issues.md`, `internal/github/...`\n", nil},
+		{"uncovered, each once", touches + "Tests: `internal/flow`, `deploy/`, `./internal/flow/...`\n", []string{"internal/flow", "deploy"}},
+		{"list item, CRLF, two lines", "- Tests: `a/b`\r\n* Tests: `c/d_test.go`\r\n", []string{"a/b", "c/d_test.go"}},
+		{"a name that only starts alike", touches + "Tests: `internal/githubx`\n", []string{"internal/githubx"}},
+		{"a folder above what is touched", touches + "Tests: `internal/`\n", []string{"internal"}},
+		{"the whole repository covers nothing", "Touches: .\nTests: `internal/flow`\n", []string{"internal/flow"}},
+		{"no path", "Tests: the runs themselves\n", nil},
+		{"no backticks", "Tests: internal/flow\n", nil},
+		{"spans that are no path", "Tests: `go test ./internal/flow`, `TestX/empty`, `verify`, `/v1/intake`, `./...`, `https://x.test/a`, `<owner/repo>`\n", nil},
+		{"in a fence and a comment", "```\nTests: `a/b`\n```\n<!--\nTests: `c/d`\n-->\n", nil},
+		{"within a line", "The Tests: of `a/b`\n", nil},
+	} {
+		if got := UncoveredTests(c.body); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}

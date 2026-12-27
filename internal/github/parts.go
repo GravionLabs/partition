@@ -1,9 +1,11 @@
 package github
 
 // The parts of the text of an issue that a session which delivers code will
-// miss, and the one reader of its acceptance criteria. Both are rules of form.
+// miss, the paths of its tests that Touches: leaves out, and the one reader of
+// its acceptance criteria. All are rules of form.
 
 import (
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -77,4 +79,47 @@ func MissingParts(body string) []string {
 		missing = append(missing, MissingSize)
 	}
 	return missing
+}
+
+// The Tests: line is read like Touches:, but only its spans in backticks count.
+var (
+	testsLine = regexp.MustCompile(`(?m)^[ \t]*(?:[-*][ \t]+)?Tests:(.*)$`)
+	codeSpan  = regexp.MustCompile("`([^`]+)`")
+	// testName is the name of a Go test with its subtest, such as TestX/empty.
+	testName = regexp.MustCompile(`^(?:Test|Fuzz|Benchmark)[A-Z_]`)
+)
+
+// UncoveredTests returns the paths in backticks of the Tests: lines that no
+// path of the Touches: lines names or holds, each once. A path is a span with a
+// slash that is relative and has no space; what else stands there, such as a
+// command or the name of a test, is none. It changes nothing about what is
+// accepted.
+func UncoveredTests(body string) []string {
+	text := examples.ReplaceAllString(strings.ReplaceAll(body, "\r\n", "\n"), "")
+	touches := parseTouches(body)
+	var out []string
+	for _, line := range testsLine.FindAllStringSubmatch(text, -1) {
+		for _, span := range codeSpan.FindAllStringSubmatch(line[1], -1) {
+			name := span[1]
+			if !strings.Contains(name, "/") || strings.ContainsAny(name, " \t<>") || strings.Contains(name, "://") ||
+				strings.HasPrefix(name, "/") || testName.MatchString(name) {
+				continue
+			}
+			// internal/x/... is the package pattern of Go for a folder.
+			clean := path.Clean(strings.TrimSuffix(name, "/..."))
+			if clean == "." || slices.Contains(out, clean) || slices.ContainsFunc(touches, func(t string) bool { return holds(t, clean) }) {
+				continue
+			}
+			out = append(out, clean)
+		}
+	}
+	return out
+}
+
+// holds reports whether a path of a Touches: line is the clean path or a folder
+// above it, as the dispatcher reads it for protected paths: a name of the whole
+// repository, such as ".", holds nothing.
+func holds(touched, clean string) bool {
+	t := path.Clean(touched)
+	return t != "." && t != "/" && (clean == t || strings.HasPrefix(clean, t+"/"))
 }
