@@ -12,7 +12,8 @@ import (
 // partNames are the parts CI runs.
 func partNames(t *testing.T) []string {
 	t.Helper()
-	return workflow(t, "ci.yml")["gate"].Strategy.Matrix.Part
+	steps := workflow(t, "ci.yml")["select"].Steps
+	return strings.Fields(steps[len(steps)-1].Env["ALL"])
 }
 
 // runPart runs verify.sh with fake programs and returns what it called, without
@@ -110,8 +111,7 @@ func TestThePartsTogetherRunTheGate(t *testing.T) {
 			t.Errorf("%s runs in %q", name, got)
 		}
 	}
-	usage := "usage: verify.sh [--part " + strings.Join(parts, "|") + "]"
-	if !strings.Contains(file(t, "scripts/verify.sh"), usage) {
+	if !strings.Contains(file(t, "scripts/verify.sh"), "\nparts=("+strings.Join(parts, " ")+")\n") {
 		t.Errorf("the parts of the workflow are not those verify.sh names: %q", parts)
 	}
 }
@@ -132,6 +132,119 @@ func TestAPartOfEverything(t *testing.T) {
 			if calls, out := runPart(t, "all=1\n", args...); !slices.Equal(calls, want) {
 				t.Errorf("%q: %q, want %q: %s", args, calls, want, out)
 			}
+		}
+	}
+}
+
+// started returns the parts verify.sh --parts names for a plan, and the plan it leaves for them.
+func started(t *testing.T, plan string) (parts []string, left string) {
+	t.Helper()
+	dir, env := fake(t)
+	write(t, dir, map[string]string{"scripts/verify.sh": file(t, "scripts/verify.sh")})
+	to := filepath.Join(dir, "plan")
+	cmd := exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"), "--parts", to, "--changed", "abc")
+	cmd.Env = append(env, "PLAN="+plan)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%q: %v", plan, err)
+	}
+	log, _ := os.ReadFile(filepath.Join(dir, "log"))
+	if n := strings.Count(string(log), "\n"); n != 1 {
+		t.Errorf("--parts runs more than the selection: %s", log)
+	}
+	data, err := os.ReadFile(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Fields(string(out)), string(data)
+}
+
+// Which parts a change starts, and that these run what the gate without parts runs for it: a part that is
+// not started had nothing to run.
+func TestTheStartedPartsRunWhatAChangeReaches(t *testing.T) {
+	t.Parallel()
+	r, packages := real(t)
+	every := partNames(t)
+	for _, c := range []struct {
+		name  string
+		files []string
+		want  []string
+	}{
+		{"nothing", nil, []string{"rest"}},
+		{"an ADR", []string{"docs/adr/0007-a-web-app-on-the-read-side-of-the-dispatcher.md"}, []string{"rest"}},
+		{"a document", []string{"docs/handover.md"}, []string{"rest"}},
+		{"a document the flows are compared with", []string{"docs/flow.md"}, []string{"flow", "rest"}},
+		{"a document the dispatcher is compared with", []string{"docs/endpoints.md"}, []string{"dispatcher", "rest"}},
+		{"a document the command is compared with", []string{"docs/commands.md"}, []string{"cmd", "rest"}},
+		{"the image", []string{"Dockerfile"}, []string{"containers", "rest"}},
+		{"the web app", []string{"web/src/app/app.ts"}, []string{"dispatcher", "cmd", "containers", "rest"}},
+		{"the flow", []string{"internal/flow/default.go"}, every},
+		{"a workflow", []string{".github/workflows/ci.yml"}, every},
+		{"the gate", []string{"scripts/verify.sh"}, every},
+		{"a file no rule knows", []string{"new.txt"}, every},
+	} {
+		p := decide(r, packages, c.files)
+		parts, left := started(t, p.lines())
+		if !slices.Equal(parts, c.want) || left != p.lines() {
+			t.Errorf("%s starts %q with the plan %q, want %q with %q", c.name, parts, left, c.want, p.lines())
+		}
+		whole, _ := runPart(t, p.lines(), "--changed", "abc")
+		file := filepath.Join(t.TempDir(), "plan")
+		write(t, filepath.Dir(file), map[string]string{"plan": left})
+		var tests, others []string
+		for _, part := range every {
+			// The selection is not made again: another one would run everything.
+			calls, out := runPart(t, "all=1\n", "--part", part, "--plan", file)
+			if !slices.Contains(parts, part) {
+				if len(calls) != 0 || !strings.Contains(out, "nothing to run") {
+					t.Errorf("%s: the part %s is not started, but runs %q", c.name, part, calls)
+				}
+				continue
+			}
+			tests = append(tests, testedBy(calls)...)
+			for _, call := range calls {
+				if !strings.HasPrefix(call, "go test ") && !slices.Contains(others, call) {
+					others = append(others, call)
+				}
+			}
+		}
+		slices.Sort(tests)
+		if want := slices.Sorted(slices.Values(testedBy(whole))); !slices.Equal(tests, want) {
+			t.Errorf("%s: the parts test %q, the gate without parts %q", c.name, tests, want)
+		}
+		for _, call := range whole {
+			if !strings.HasPrefix(call, "go test ") && !slices.Contains(others, call) {
+				t.Errorf("%s: no part runs %q", c.name, call)
+			}
+		}
+	}
+}
+
+// Whatever is no clear selection starts every part and runs everything in it.
+func TestAnUnclearSelectionStartsEveryPart(t *testing.T) {
+	t.Parallel()
+	every := partNames(t)
+	for _, plan := range []string{"", "all=1\n", "web=none\nsite=0\n", "all=0\nweb=none\nsite=0\nskip=./a\n", "all=0\nweb=some\nsite=0\n",
+		"all=0\nweb=none\nsite=maybe\n", "all=0\nweb=none\nsite=0\npackage=\n", "all=0\nweb=none\nsite=0\nonly=./a\n", "all=0\nall=1\n"} {
+		if parts, left := started(t, plan); !slices.Equal(parts, every) || left != "all=1\n" {
+			t.Errorf("%q starts %q with the plan %q", plan, parts, left)
+		}
+		file := filepath.Join(t.TempDir(), "plan")
+		write(t, filepath.Dir(file), map[string]string{"plan": plan})
+		calls, out := runPart(t, "", "--part", "containers", "--plan", file)
+		if got := testedBy(calls); !slices.Equal(got, []string{"deploy", "scripts"}) || !strings.Contains(out, "everything runs") {
+			t.Errorf("%q as a plan runs %q: %s", plan, calls, out)
+		}
+	}
+
+	dir, env := fake(t)
+	write(t, dir, map[string]string{"scripts/verify.sh": file(t, "scripts/verify.sh")})
+	for _, args := range [][]string{{"--parts"}, {"--parts", "x"}, {"--parts", "x", "--changed", "--local"}, {"--parts", "x", "--plan", "y"},
+		{"--plan"}, {"--plan", ""}, {"--plan", "x", "abc"}, {"--part", "flow", "--parts", "x", "--changed"}, {"--part", "flow", "--plan", "none"}} {
+		cmd := exec.Command("bash", append([]string{filepath.Join(dir, "scripts/verify.sh")}, args...)...)
+		cmd.Env = append(env, "PLAN=all=0\nweb=none\nsite=0\n")
+		if out, err := cmd.CombinedOutput(); err == nil {
+			t.Errorf("%q passes: %s", args, out)
 		}
 	}
 }
@@ -179,21 +292,24 @@ func TestTheCheckVerifyIsGreenOnlyForGreenParts(t *testing.T) {
 	t.Parallel()
 	jobs := workflow(t, "ci.yml")
 	gate, verify := jobs["gate"], jobs["verify"]
-	if gate.Strategy.FailFast == nil || *gate.Strategy.FailFast || len(gate.Strategy.Matrix.Part) == 0 {
+	if gate.Strategy.FailFast == nil || *gate.Strategy.FailFast || gate.Strategy.Matrix.Part == "" {
 		t.Errorf("the parts: %+v", gate.Strategy)
 	}
-	if verify.Needs != "gate" || verify.If != "${{ always() }}" || len(verify.Steps) != 1 {
+	if needs, ok := verify.Needs.([]any); !ok || !slices.Equal(needs, []any{"select", "gate"}) || verify.If != "${{ always() }}" || len(verify.Steps) != 1 {
 		t.Fatalf("verify: needs %v, if %q, %d steps", verify.Needs, verify.If, len(verify.Steps))
 	}
 	step := verify.Steps[0]
-	if step.Env["GATE"] != "${{ needs.gate.result }}" || step.Shell != "bash" {
+	if step.Env["SELECT"] != "${{ needs.select.result }}" || step.Env["GATE"] != "${{ needs.gate.result }}" || step.Shell != "bash" {
 		t.Errorf("verify: %v, shell %q", step.Env, step.Shell)
 	}
-	for result, green := range map[string]bool{"success": true, "failure": false, "cancelled": false, "skipped": false, "": false} {
-		cmd := exec.Command("bash", "-eo", "pipefail", "-c", step.Run)
-		cmd.Env = append(os.Environ(), "GATE="+result)
-		if out, err := cmd.CombinedOutput(); (err == nil) != green {
-			t.Errorf("parts %q: %v: %s", result, err, out)
+	results := []string{"success", "failure", "cancelled", "skipped", ""}
+	for _, selection := range results {
+		for _, parts := range results {
+			cmd := exec.Command("bash", "-eo", "pipefail", "-c", step.Run)
+			cmd.Env = append(os.Environ(), "SELECT="+selection, "GATE="+parts)
+			if out, err := cmd.CombinedOutput(); (err == nil) != (selection == "success" && parts == "success") {
+				t.Errorf("selection %q, parts %q: %v: %s", selection, parts, err, out)
+			}
 		}
 	}
 }
@@ -205,16 +321,18 @@ func TestACheckedCommitWithoutPartsRunsTheWholeGateOnce(t *testing.T) {
 	for _, step := range workflow(t, "ci.yml")["gate"].Steps {
 		if step.Name == "Gate" {
 			run = step.Run
-			if step.Env["REF"] != "${{ inputs.ref }}" || step.Env["PART"] != "${{ matrix.part }}" {
+			if step.Env["REF"] != "${{ inputs.ref }}" || step.Env["PART"] != "${{ matrix.part }}" ||
+				step.Env["PLAN"] != "${{ needs.select.outputs.plan }}" || step.Shell != "bash" {
 				t.Errorf("the environment of the gate: %v", step.Env)
 			}
 		}
 	}
-	for _, c := range []struct{ ref, part, script, want string }{
-		{"abc", "rest", "", "ran \n"},
-		{"abc", "flow", "", ""},
-		{"abc", "flow", "# --part", "ran --part flow\n"},
-		{"", "flow", "", "ran --part flow\n"},
+	for _, c := range []struct{ ref, part, script, plan, want string }{
+		{"abc", "rest", "", "", "ran \n"},
+		{"abc", "flow", "", "", ""},
+		{"abc", "flow", "# --part", "", "ran --part flow\n"},
+		{"", "flow", "", "", "ran --part flow\n"},
+		{"", "flow", "[ $# != 4 ] || { cat \"$4\"; set -- \"$1\" \"$2\" \"$3\"; }", "all=0\nweb=none", "all=0\nweb=none\nran --part flow --plan\n"},
 	} {
 		dir := t.TempDir()
 		write(t, dir, map[string]string{"scripts/verify.sh": "#!/bin/sh\n" + c.script + "\necho \"ran $*\"\n"})
@@ -223,7 +341,7 @@ func TestACheckedCommitWithoutPartsRunsTheWholeGateOnce(t *testing.T) {
 		}
 		cmd := exec.Command("bash", "-eo", "pipefail", "-c", run)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "REF="+c.ref, "PART="+c.part, "BASE=")
+		cmd.Env = append(os.Environ(), "REF="+c.ref, "PART="+c.part, "PLAN="+c.plan, "RUNNER_TEMP="+t.TempDir())
 		out, err := cmd.Output()
 		got := string(out)
 		if strings.HasPrefix(got, "::notice::") {

@@ -97,7 +97,7 @@ In CI a pull request into `release/next` and a push to it run what they reach, w
 
 ### The parts
 
-CI runs the gate in parts, one job each, beside each other on runners of their own, so that the checks take as long as the longest part:
+CI runs the gate in parts, one job each, beside each other on runners of their own, so that the checks take as long as the longest part. Only the parts a change reaches get a runner:
 
 | Part | Runs |
 | :--- | :--- |
@@ -107,7 +107,9 @@ CI runs the gate in parts, one job each, beside each other on runners of their o
 | `containers` | the tests of `deploy` and `scripts`, the packages that start containers |
 | `rest` | the tests of every other package, a new one among them; lint and tests of `web/`; the site; `gofmt`, `go vet` and [the linter](#the-linter) of the whole repository; [govulncheck](#known-vulnerabilities) when everything runs |
 
-A part runs what of this the selection reaches, and passes when that is nothing. The selection is the same in every part and still that of the base commit; `verify.sh` of the change takes the part out of it. A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums the parts up: it always runs and is green only when every part ended green. A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
+The job `select` runs before them. It makes the selection once, with the selection and rules of the base commit; `verify.sh` of the change says which parts have something of it to run. These parts start, and each runs what the selection names for it. `rest` always starts, as format, vet and the linter always run: a pull request that changes only an ADR starts `rest` and no other part. In doubt every part starts and runs everything: when the base has no selection, when it fails or answers something unknown, and whenever [everything runs](#who-runs-it) without a selection.
+
+A part with tests builds the web app first when they need it, so no test is skipped for a missing app. The check `verify` sums them up: it always runs and is green only when the job `select` and every part it started ended green, so a `select` that fails or is canceled makes it red. A checked commit of a candidate that is older than the parts runs as a whole in `rest`.
 
 One part runs on a machine with `--part`, before the other arguments:
 
@@ -116,7 +118,9 @@ scripts/verify.sh --part flow              # everything of the part flow
 scripts/verify.sh --part rest --changed    # what your change reaches of the part rest
 ```
 
-Without `--part` the gate runs everything it selects on one machine, as before. A test of `scripts/select` holds that the parts of `ci.yml` together run what the gate without one runs, each package in exactly one of them.
+`scripts/verify.sh --parts <file> --changed` runs nothing: it prints the parts your change starts and writes the selection to `<file>`, which `--part <part> --plan <file>` then runs.
+
+Without `--part` the gate runs everything it selects on one machine, as before. A test of `scripts/select` holds that the parts of `ci.yml` together run what the gate without one runs, each package in exactly one of them, and others that the parts a change starts run what the gate without parts runs for it.
 
 ### What stopped test runs left behind
 
