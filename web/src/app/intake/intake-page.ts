@@ -248,6 +248,8 @@ export class IntakePage {
     return [
       ...new Set([
         ...this.filter.repos(),
+        // Also one an operator may hand issues over in without being its user.
+        ...(this.me.me()?.repos ?? []),
         // Also a repository that has nothing in partition yet.
         ...(this.settings() ?? []).flatMap((s) =>
           s.name === 'repository' && s.repo ? [s.repo] : [],

@@ -243,6 +243,6 @@ func TestAResumeIsRefusedWithAReason(t *testing.T) {
 		e.react()
 		e.finish(e.take(), `{"number":12,"head_commit":"`+headA+`"}`)
 		e.react()
-		e.refused("owner", "a handover is final on flow draft v1")
+		e.refused("owner", "a handover is final on flow draft v2")
 	})
 }

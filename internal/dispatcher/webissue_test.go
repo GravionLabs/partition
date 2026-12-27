@@ -174,7 +174,8 @@ func TestTheReadyMarkOfTheWebRecordsThePersonAndWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	records := e.payloads(events.IssueReleased)
-	if len(records) != 1 || records[0]["by"] != "owner" || records[0]["reason"] != webReleaseReason ||
+	if len(records) != 1 || records[0]["by"] != "owner" || records[0]["by_kind"] != events.ByUser ||
+		records[0]["reason"] != webReleaseReason ||
 		records[0]["body_sha256"] != shownHash() || e.events() != before+2 {
 		t.Fatalf("records %v", records)
 	}
@@ -413,4 +414,30 @@ func TestWithoutAGitHubAppAWriteOnAnIssueIsRefused(t *testing.T) {
 	before := e.events()
 	status, body := e.write(e.access("owner", "hand"), protocol.PathRefine, refineBody(repo, 7))
 	e.outcome("no app", status, body, 404, protocol.RefusedNoGitHub, before)
+}
+
+func TestAnOperatorWithAGrantHandsAnIssueOfAnotherUsersRepositoryOver(t *testing.T) {
+	for _, path := range []string{protocol.PathReady, protocol.PathRefine} {
+		e := newIssueEnv(t)
+		body := readyBody(repo, 7, shownTitle, shownHash())
+		if path == protocol.PathRefine {
+			body = refineBody(repo, 7)
+		}
+		before := e.events()
+		status, answer := e.write(e.access("guest", "hand"), path, body)
+		e.outcome(path+" without a grant", status, answer, 403, protocol.RefusedNoRight, before)
+		if err := e.store.GrantRepo(e.ctx, "guest", repo); err != nil {
+			t.Fatal(err)
+		}
+		status, answer = e.write(e.access("guest"), path, body)
+		e.outcome(path+" without a role", status, answer, 403, protocol.RefusedNoRight, before)
+		if status, answer := e.write(e.access("guest", "hand"), path, body); status != http.StatusOK {
+			t.Errorf("%s with a grant: %d %s", path, status, answer)
+		}
+		if path == protocol.PathReady {
+			if records := e.payloads(events.IssueReleased); len(records) != 1 || records[0]["by"] != "guest" {
+				t.Errorf("records %v", records)
+			}
+		}
+	}
 }
