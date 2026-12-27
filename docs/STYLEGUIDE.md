@@ -6,7 +6,16 @@ How the web app in `web/` looks. The base guide of Helix, named above, holds; re
 
 The pages of the settings are the reference: where neither guide says something, follow them. A page that differs from this guide is changed; the guide does not follow it.
 
-`npm run lint` in `web/`, part of the gate, has the ESLint preset of [`@gravionlabs/helix-lint`](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md): a native button, input, select, text area or progress bar without its Helix component fails it, also in an inline template. An exception is a `helixAllow` with a reason in the ESLint configuration. Of the styles, only an `opacity` and an amber, orange or yellow palette step fail it, in every string of a source file.
+`npm run lint` in `web/`, part of the gate, has the ESLint preset of [`@gravionlabs/helix-lint`](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md), whose rules fail a template, also an inline one:
+
+| Rule | Fails |
+| :--- | :--- |
+| `helix/no-raw-control` | a native button, input, select, text area or progress bar without its Helix component, a `number`, `date`, `time` or `range` input even with one, and a `<fieldset>` |
+| `helix/form-directive` | a `<form>` that holds an `hx-field` and has no `hxForm` |
+| `helix/button-look` | an `hx-button` with a `severity` other than `primary`, `secondary` or `danger`, or one that is `text` or `outlined` in the primary color |
+| `helix/one-primary-button` | a second filled primary `hx-button` in one template, `hx-dialog` or `ng-template` |
+
+The two button rules do not read a bound `[variant]` or `[severity]`. An exception is a `helixAllow` with a reason in the ESLint configuration. Of the styles, only an `opacity` and an amber, orange or yellow palette step fail it, in every string of a source file.
 
 ## Components
 
