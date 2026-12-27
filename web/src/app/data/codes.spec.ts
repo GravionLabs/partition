@@ -9,7 +9,7 @@ import { giveBackRefusals } from "../item/give-back";
 import { dismissRefusals } from "../tasks/dismiss";
 import { refusals as takeOverRefusals } from "../item/hand-over";
 import { priorityRefusals } from "../item/priority";
-import { pauseRefusals } from "../pause/pause";
+import { pauseRefusals } from "../pause/pause-rules";
 import { handoverSteps } from "../room/handover-action";
 import { handoverSentences, mergeRefusals, ruleCodes } from "../room/reason";
 import { unreadableSentences } from "../room/unreadable";
