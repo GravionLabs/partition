@@ -95,3 +95,14 @@ describe('what folds a list or a text', () => {
     expect(source('room/control-room.ts')).not.toMatch(/h2 i \{[^}]*font-size/);
   });
 });
+
+describe('a secondary button on a card', () => {
+  // In the dark theme both have the same background; jsdom does not lay that out.
+  it('has a border that shows it', () => {
+    for (const file of ['intake/intake-page.ts', 'intake/open-issues.ts']) {
+      expect(readFileSync(join(app, file), 'utf8'), file).toMatch(
+        /hx-card \{[^}]*--h-button-secondary-border-color: var\(--h-content-border-color\);/,
+      );
+    }
+  });
+});

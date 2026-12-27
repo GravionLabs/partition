@@ -53,6 +53,8 @@ export function filterIssues(
     hx-card {
       display: block;
       overflow-wrap: anywhere;
+      /* In the dark theme a secondary button has the color of the card; the border shows it. */
+      --h-button-secondary-border-color: var(--h-content-border-color);
     }
     p {
       margin: var(--h-space-1) 0;
