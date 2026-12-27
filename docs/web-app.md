@@ -504,14 +504,14 @@ The page **Repositories** lists those you may see in one table: name, switched o
 
 A row opens the page of its repository, by a click, Enter or Space. The breadcrumb of the top bar leads back: **Settings** › **Repositories** › `owner/name`; back on the list, the focus is on the row. The page has an address for each group, so a link and a reload open it: `/settings/repositories/alice/shop/settings` for **General**, and the same with `intake`, `merge`, `disturbances`, `planning`, `release`, `review` or `remove` in place of `settings`.
 
-One group is seen at a time. Each has one **Save**, which sends only what the group changed, and each switch has a sentence that says what partition then does. What depends on a switch is shown only while the switch is on; turning a switch off and saving also removes the plan label, the refine label, the size of a refine run, the labels a release takes off and the refinement of proposals that belong to it, or the release of the repair of a red base. The time of refine runs stays as it is stored. That time and the rhythm of the project review each have a time picker and a time zone of their own. The tags of the worker are shown while a session tries the candidate or a check after the release is set.
+One group is seen at a time. Each has one **Save**, which sends only what the group changed, and each switch has a sentence that says what partition then does. What depends on a switch is shown only while the switch is on; turning a switch off and saving also removes the plan label, the refine label, the size of a refine run, the labels a release takes off and the refinement of proposals that belong to it, or the release of the repair of a red base, or the minutes before a merge is taken back. The time of refine runs stays as it is stored. That time and the rhythm of the project review each have a time picker and a time zone of their own. The tags of the worker are shown while a session tries the candidate or a check after the release is set.
 
 | Group | Settings |
 | :--- | :--- |
 | **General** | switched on, base branch, user, [sandbox of replays](replay.md#mark-a-sandbox) |
 | **Intake** | accept label, skip labels, items in work |
 | **After the merge** | close the issue, delete the branch |
-| **Disturbances** | flaky checks, red base, its repair, dependencies, patterns, proposals from reports |
+| **Disturbances** | flaky checks, red base, its repair, the [take-back of the merge](flow.md#the-revert-of-a-red-base) and its minutes, dependencies, patterns, proposals from reports |
 | **Planning and refinement** | planning sessions and their label; sub-issues from breakdowns; refine runs with label, size, time, labels taken off, start after the label and proposals of project reviews |
 | **Release** | releases, their workflows, the check after a release, the try of the candidate, the tags of the worker for both |
 | **Project review** | rhythm, open proposals |

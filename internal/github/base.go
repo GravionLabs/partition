@@ -32,11 +32,16 @@ type baseState struct {
 	// of GitHub Actions as PullState does.
 	states map[string]int
 	failed []events.FailedCheck
+	// passed are the names of the checks that passed.
+	passed []string
 }
 
 func (b *baseState) add(state, name, link string) {
 	state = strings.ToUpper(state)
 	b.states[state]++
+	if state == "SUCCESS" || state == "NEUTRAL" {
+		b.passed = append(b.passed, name)
+	}
 	if failedBase[state] {
 		b.failed = append(b.failed, events.FailedCheck{Name: name, URL: link})
 	}
@@ -64,15 +69,20 @@ func (c *Client) refHead(ctx context.Context, repo, branch string) (string, erro
 
 // readBase reads the head of the branch and its checks with REST.
 func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, error) {
-	state := baseState{states: map[string]int{}}
-	var err error
-	if state.head, err = c.refHead(ctx, repo, branch); err != nil {
-		return state, err
+	head, err := c.refHead(ctx, repo, branch)
+	if err != nil {
+		return baseState{states: map[string]int{}}, err
 	}
+	return c.readChecks(ctx, repo, head)
+}
+
+// readChecks reads the checks of a commit with REST.
+func (c *Client) readChecks(ctx context.Context, repo, head string) (baseState, error) {
+	state := baseState{head: head, states: map[string]int{}}
 	if err := c.checkRuns(ctx, repo, state.head, state.add); err != nil {
 		return state, err
 	}
-	err = c.pages(ctx, repo, "/commits/{sha}/check-suites", fmt.Sprintf("/commits/%s/check-suites?app_id=%d&per_page=100", state.head, actionsApp),
+	err := c.pages(ctx, repo, "/commits/{sha}/check-suites", fmt.Sprintf("/commits/%s/check-suites?app_id=%d&per_page=100", state.head, actionsApp),
 		false, func(body []byte) error {
 			var page struct {
 				Suites []actionsSuite `json:"check_suites"`
