@@ -241,8 +241,8 @@ func TestPastTheConflictBudgetAPersonIsAskedOnce(t *testing.T) {
 			if len(comments) != 1 || !strings.Contains(comments[0], "budget of "+strconv.Itoa(tc.budget)+" sessions") {
 				t.Errorf("comments %q", comments)
 			}
-			if got := once(); len(got) != 0 || e.events(EventSyncStopped) != 1 {
-				t.Errorf("sent %q, %d stops", got, e.events(EventSyncStopped))
+			if got := once(); len(got) != 0 || e.events(events.SyncStopped) != 1 {
+				t.Errorf("sent %q, %d stops", got, e.events(events.SyncStopped))
 			}
 			// Clean again: the sessions are counted anew, and so is the stop.
 			e.clean(3, 100)
@@ -255,8 +255,8 @@ func TestPastTheConflictBudgetAPersonIsAskedOnce(t *testing.T) {
 			e.conflict(3, head(30), head(60))
 			e.react()
 			e.none()
-			if e.events(EventSyncStopped) != 2 || len(e.host.Comments(repo, 3)) != 2 {
-				t.Errorf("%d stops, comments %q", e.events(EventSyncStopped), e.host.Comments(repo, 3))
+			if e.events(events.SyncStopped) != 2 || len(e.host.Comments(repo, 3)) != 2 {
+				t.Errorf("%d stops, comments %q", e.events(events.SyncStopped), e.host.Comments(repo, 3))
 			}
 		})
 	}
@@ -286,15 +286,15 @@ func TestALostSessionCountsAgainstTheConflictBudget(t *testing.T) {
 	e.restartSync(syncOptions(2))
 	e.react()
 	e.none()
-	if n, c := e.syncTasks(), e.host.Comments(repo, 3); n != 1 || e.events(EventSyncStopped) != 1 || len(c) != 1 {
-		t.Fatalf("%d tasks, %d stops, comments %q", n, e.events(EventSyncStopped), c)
+	if n, c := e.syncTasks(), e.host.Comments(repo, 3); n != 1 || e.events(events.SyncStopped) != 1 || len(c) != 1 {
+		t.Fatalf("%d tasks, %d stops, comments %q", n, e.events(events.SyncStopped), c)
 	}
 	e.conflict(3, head(1), head(3))
 	e.react()
 	e.react()
 	e.none()
-	if n := e.syncTasks(); n != 1 || e.events(EventSyncStopped) != 1 {
-		t.Errorf("%d tasks, %d stops", n, e.events(EventSyncStopped))
+	if n := e.syncTasks(); n != 1 || e.events(events.SyncStopped) != 1 {
+		t.Errorf("%d tasks, %d stops", n, e.events(events.SyncStopped))
 	}
 }
 
@@ -325,8 +325,8 @@ func TestAClosedReleasePullRequestGetsNoSessionAndNoStop(t *testing.T) {
 	e.react()
 	e.react()
 	e.none()
-	if n, c := e.syncTasks(), e.host.Comments(repo, 3); n != 2 || e.events(EventSyncStopped) != 0 || len(c) != 0 {
-		t.Errorf("%d tasks, %d stops, comments %q", n, e.events(EventSyncStopped), c)
+	if n, c := e.syncTasks(), e.host.Comments(repo, 3); n != 2 || e.events(events.SyncStopped) != 0 || len(c) != 0 {
+		t.Errorf("%d tasks, %d stops, comments %q", n, e.events(events.SyncStopped), c)
 	}
 }
 
@@ -350,8 +350,8 @@ func TestAPullRequestWithoutAMergeOfBothHeadsIsToldOnce(t *testing.T) {
 			if tc.lack != 0 {
 				want = 1
 			}
-			if len(comments) != want || e.events(EventSyncStopped) != want || e.events(EventSyncChecked) != 1 {
-				t.Fatalf("comments %q, %d stops, %d checks", comments, e.events(EventSyncStopped), e.events(EventSyncChecked))
+			if len(comments) != want || e.events(events.SyncStopped) != want || e.events(EventSyncChecked) != 1 {
+				t.Fatalf("comments %q, %d stops, %d checks", comments, e.events(events.SyncStopped), e.events(EventSyncChecked))
 			}
 			if want == 1 && !strings.Contains(comments[0], "#21") {
 				t.Errorf("comment %q", comments[0])
@@ -427,8 +427,8 @@ func TestAnApprovedSolutionIsMergedWithAMergeCommitOnceItsChecksAreGreen(t *test
 		t.Errorf("merges %+v, step %s", got, e.syncStep())
 	}
 	e.react()
-	if len(e.tracker.Writes()) != 0 || e.events(EventSyncStopped) != 0 || len(e.host.Merges()) != 1 {
-		t.Errorf("writes %+v, %d stops, merges %+v", e.tracker.Writes(), e.events(EventSyncStopped), e.host.Merges())
+	if len(e.tracker.Writes()) != 0 || e.events(events.SyncStopped) != 0 || len(e.host.Merges()) != 1 {
+		t.Errorf("writes %+v, %d stops, merges %+v", e.tracker.Writes(), e.events(events.SyncStopped), e.host.Merges())
 	}
 }
 
@@ -470,7 +470,7 @@ func TestWhatASyncDoesNotMergeIsToldToAPerson(t *testing.T) {
 			e.react()
 			e.react()
 			comments := e.host.Comments(repo, 3)
-			if len(e.host.Merges()) != 0 || e.syncStep() != flow.StepFailed || e.events(EventSyncStopped) != 1 ||
+			if len(e.host.Merges()) != 0 || e.syncStep() != flow.StepFailed || e.events(events.SyncStopped) != 1 ||
 				len(comments) != 1 || !strings.Contains(comments[0], "#21") || !strings.Contains(comments[0], tc.why) {
 				t.Errorf("merges %+v, step %s, comments %q", e.host.Merges(), e.syncStep(), comments)
 			}
@@ -512,7 +512,7 @@ func TestASyncTakenBackWhileItsMergeWaitsMergesNothing(t *testing.T) {
 	e.clock.Advance(flow.MergeRetryDelay)
 	e.react()
 	e.react()
-	if len(e.host.Merges()) != 0 || e.syncStep() != flow.StepDropped || e.events(EventSyncStopped) != 0 {
+	if len(e.host.Merges()) != 0 || e.syncStep() != flow.StepDropped || e.events(events.SyncStopped) != 0 {
 		t.Errorf("merges %+v, step %s", e.host.Merges(), e.syncStep())
 	}
 }

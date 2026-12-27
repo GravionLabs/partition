@@ -42,7 +42,7 @@ func TestTheStateSaysWhatATaskWroteAndWhen(t *testing.T) {
 	}
 	proposal := func(ref store.ItemRef, issue int) {
 		entry := ref.Name() + "/1/1"
-		record(nil, store.SourceDispatcher, EventProposalWritten, keyProposal+repo+"/"+entry,
+		record(nil, store.SourceDispatcher, events.ProposalWritten, keyProposal+repo+"/"+entry,
 			proposalRecord{Repo: repo, Entry: entry, Issue: issue})
 	}
 	planned := func(ref store.ItemRef, issue int) {

@@ -75,7 +75,7 @@ func (r *Reactor) closeHistory(ctx context.Context, tx store.Tx, ref store.ItemR
 			h.waiting = ev.Position
 		case ev.Type == flow.EventStepChanged:
 			h.restarted = h.restarted || (h.waiting != 0 && ev.Position > h.waiting)
-		case ev.Type == EventTrackerWrite:
+		case ev.Type == events.TrackerWrite:
 			var w write
 			if err := json.Unmarshal(ev.Payload, &w); err != nil {
 				return h, fmt.Errorf("event %d: %w", ev.Position, err)
@@ -182,5 +182,5 @@ func (r *Reactor) unmark(ctx context.Context, tx store.Tx, ref store.ItemRef, po
 	if err != nil {
 		return err
 	}
-	return r.appendTx(ctx, tx, ref, EventTrackerWrite, w.ID, body)
+	return r.appendTx(ctx, tx, ref, events.TrackerWrite, w.ID, body)
 }

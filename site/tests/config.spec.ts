@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withBase } from '../src/lib/base-links.mts';
 
@@ -55,6 +56,24 @@ describe('the Astro config', () => {
       '@gravionlabs/helix-starlight',
       'starlight-links-validator',
     ]);
+  });
+});
+
+describe('the picture of a shared link', () => {
+  it('is named by every page with its absolute address', async () => {
+    const { head } = (await loadConfig()).integrations[0]!.options as unknown as { head: unknown[] };
+    const content = 'https://gravionlabs.github.io/partition/social-preview.png';
+    expect(head).toEqual([
+      { tag: 'meta', attrs: { property: 'og:image', content } },
+      { tag: 'meta', attrs: { name: 'twitter:image', content } },
+    ]);
+  });
+
+  it('is published as a PNG of 1280 by 640 px below 1 MB', () => {
+    const data = readFileSync(new URL('../public/social-preview.png', import.meta.url));
+    expect(data.toString('latin1', 1, 4)).toBe('PNG');
+    expect([data.readUInt32BE(16), data.readUInt32BE(20)]).toEqual([1280, 640]);
+    expect(data.length).toBeLessThan(1_000_000);
   });
 });
 

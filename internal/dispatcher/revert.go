@@ -155,7 +155,7 @@ func DropClose(ctx context.Context, s *store.Store, ref store.ItemRef) error {
 		}
 		var open []string
 		for _, ev := range all {
-			if ev.Source != store.SourceDispatcher || (ev.Type != EventTrackerWrite && ev.Type != EventTrackerWriteDone) {
+			if ev.Source != store.SourceDispatcher || (ev.Type != events.TrackerWrite && ev.Type != events.TrackerWriteDone) {
 				continue
 			}
 			var w struct {
@@ -167,7 +167,7 @@ func DropClose(ctx context.Context, s *store.Store, ref store.ItemRef) error {
 				return fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			switch {
-			case ev.Type == EventTrackerWriteDone:
+			case ev.Type == events.TrackerWriteDone:
 				open = slices.DeleteFunc(open, func(id string) bool { return id == w.ID })
 			case w.Action.Kind == writeClose:
 				open = append(open, w.ID)
@@ -179,7 +179,7 @@ func DropClose(ctx context.Context, s *store.Store, ref store.ItemRef) error {
 				return err
 			}
 			if _, _, err := s.AppendEventTx(ctx, tx, store.NewEvent{
-				Source: store.SourceDispatcher, Key: keyWriteDone + id, Type: EventTrackerWriteDone, Item: &ref, Payload: payload,
+				Source: store.SourceDispatcher, Key: keyWriteDone + id, Type: events.TrackerWriteDone, Item: &ref, Payload: payload,
 			}); err != nil {
 				return err
 			}

@@ -603,7 +603,7 @@ func (r *Reactor) writePattern(ctx context.Context, repo string, p pendingEntry,
 			if record.Measure, err = r.measureOf(ctx, p); err != nil {
 				return nil, err
 			}
-			return nil, r.recordProposal(ctx, EventProposalWritten, key, record)
+			return nil, r.recordProposal(ctx, events.ProposalWritten, key, record)
 		case (e.Open || e.Declined()) && slices.ContainsFunc(e.Mark.Fingerprints, func(f string) bool {
 			return slices.Contains(record.Fingerprints, f)
 		}):
@@ -622,7 +622,7 @@ func (r *Reactor) writePattern(ctx context.Context, repo string, p pendingEntry,
 	}
 	record.Issue = number
 	r.log.Info("proposal written", "repo", repo, "entry", p.id, "issue", number)
-	if err := r.recordProposal(ctx, EventProposalWritten, key, record); err != nil {
+	if err := r.recordProposal(ctx, events.ProposalWritten, key, record); err != nil {
 		return nil, err
 	}
 	return &events.ProposalIssue{Number: number, Open: true, Mark: mark}, nil

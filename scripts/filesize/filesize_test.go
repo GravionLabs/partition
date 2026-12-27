@@ -20,7 +20,7 @@ const limit = 800
 // longer are the files above the limit with their lines. The list only
 // shrinks: no file is added and no number is raised.
 var longer = map[string]int{
-	"internal/dispatcher/proposal.go": 1083,
+	"internal/dispatcher/proposal.go": 1079,
 	"internal/dispatcher/read.go":     877,
 	"internal/dispatcher/server.go":   1070,
 	"internal/fake/fake.go":           1360,

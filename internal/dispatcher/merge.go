@@ -126,7 +126,7 @@ func (r *Reactor) closeMerged(ctx context.Context, tx store.Tx, before store.Ite
 	if err != nil {
 		return err
 	}
-	return r.appendTx(ctx, tx, before.Ref, EventTrackerWrite, w.ID, body)
+	return r.appendTx(ctx, tx, before.Ref, events.TrackerWrite, w.ID, body)
 }
 
 // mergeNote is what an event of a merge says about it.
@@ -171,7 +171,7 @@ func (r *Reactor) requestBranchDeletion(ctx context.Context, tx store.Tx, ref st
 	if err != nil {
 		return err
 	}
-	return r.appendTx(ctx, tx, ref, EventTrackerWrite, w.ID, body)
+	return r.appendTx(ctx, tx, ref, events.TrackerWrite, w.ID, body)
 }
 
 // mergeRequest is the payload of item.merge_requested: the merge action and

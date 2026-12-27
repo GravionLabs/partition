@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/notify"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -107,9 +108,9 @@ func (n *Notifier) Once(ctx context.Context) error {
 	scan := store.NotifyScan{
 		Now: now, HandoverSince: now.Add(-notifyTries),
 		Handover: notify.ReasonHandover, Silent: notify.ReasonWorkerSilent, Back: notify.ReasonWorkerBack,
-		ReleaseConflict: notify.ReasonReleaseConflict, SyncStopped: EventSyncStopped,
+		ReleaseConflict: notify.ReasonReleaseConflict, SyncStopped: events.SyncStopped,
 		Refinement: notify.ReasonRefinement, RefineShown: EventRefineShown,
-		SecretScanning: notify.ReasonSecretScanning, SecretsOpen: EventSecretScanningOpen,
+		SecretScanning: notify.ReasonSecretScanning, SecretsOpen: events.SecretScanningOpen,
 		Idle: notify.ReasonIdle,
 	}
 	if now.Sub(n.started) >= workerGone {

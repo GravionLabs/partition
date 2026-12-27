@@ -32,7 +32,7 @@ func TestAMergeDeletesTheBranchOnce(t *testing.T) {
 	e := deleting(t)
 	e.merge7()
 	e.react()
-	if got := e.host.BranchDeletions(); !slices.Equal(got, deletion12) || e.deletions(EventTrackerWriteDone) != 1 {
+	if got := e.host.BranchDeletions(); !slices.Equal(got, deletion12) || e.deletions(events.TrackerWriteDone) != 1 {
 		t.Errorf("deletions %+v", got)
 	}
 }
@@ -40,7 +40,7 @@ func TestAMergeDeletesTheBranchOnce(t *testing.T) {
 func TestWithoutTheSettingAMergeDeletesNoBranch(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{})
 	e.merge7()
-	if got := e.host.BranchDeletions(); len(got) != 0 || e.deletions(EventTrackerWrite) != 0 {
+	if got := e.host.BranchDeletions(); len(got) != 0 || e.deletions(events.TrackerWrite) != 0 {
 		t.Errorf("deletions %+v", got)
 	}
 }
@@ -52,7 +52,7 @@ func TestAKeptBranchIsNamedAndNotTriedAgain(t *testing.T) {
 	e.clock.Advance(2 * closeRetryMax)
 	e.react()
 	n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kept' = 'it is protected' AND payload->>'branch' <> ''`,
-		EventTrackerWriteDone)
+		events.TrackerWriteDone)
 	if got := e.host.BranchDeletions(); n != 1 || len(got) != 1 {
 		t.Errorf("%d recorded as kept, deletions %+v", n, got)
 	}
@@ -65,12 +65,12 @@ func TestAFailedDeletionHoldsNothingUpAndIsTriedAgain(t *testing.T) {
 	for range 3 {
 		e.react()
 	}
-	if got := e.closes(); len(got) != 1 || e.step() != flow.StepMerged || e.deletions(EventTrackerWriteFailed) != 1 {
-		t.Fatalf("closes %q, step %s, %d failures", got, e.step(), e.deletions(EventTrackerWriteFailed))
+	if got := e.closes(); len(got) != 1 || e.step() != flow.StepMerged || e.deletions(events.TrackerWriteFailed) != 1 {
+		t.Fatalf("closes %q, step %s, %d failures", got, e.step(), e.deletions(events.TrackerWriteFailed))
 	}
 	e.clock.Advance(closeRetry)
 	e.react()
-	if n := e.deletions(EventTrackerWriteFailed); n != 2 {
+	if n := e.deletions(events.TrackerWriteFailed); n != 2 {
 		t.Fatalf("%d failures after one wait, want 2", n)
 	}
 	e.host.FailBranchDeletions(nil)
@@ -122,7 +122,7 @@ func TestADeletionSwitchedOffSinceItWasAskedForDeletesNothing(t *testing.T) {
 	e.host.FailBranchDeletions(nil)
 	e.clock.Advance(closeRetry)
 	e.react()
-	if got := e.host.BranchDeletions(); len(got) != 0 || e.deletions(EventTrackerWriteDone) != 1 {
-		t.Errorf("deletions %+v, %d done", got, e.deletions(EventTrackerWriteDone))
+	if got := e.host.BranchDeletions(); len(got) != 0 || e.deletions(events.TrackerWriteDone) != 1 {
+		t.Errorf("deletions %+v, %d done", got, e.deletions(events.TrackerWriteDone))
 	}
 }

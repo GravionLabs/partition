@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -15,7 +16,7 @@ func TestTheRecordedHandoverHoldsTheCode(t *testing.T) {
 	e := slowEnv(t, nil)
 	var payload []byte
 	if err := e.pool.QueryRow(e.ctx, `SELECT payload FROM events WHERE type = $1 AND payload->'action'->>'kind' = $2`,
-		EventTrackerWrite, flow.ActionHandover).Scan(&payload); err != nil {
+		events.TrackerWrite, flow.ActionHandover).Scan(&payload); err != nil {
 		t.Fatal(err)
 	}
 	var w write
@@ -39,7 +40,7 @@ func TestAHandoverWithoutACodeIsStillRead(t *testing.T) {
 	e.react()
 	item := ref(7)
 	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Key: "write/old", Type: EventTrackerWrite, Item: &item,
+		Source: store.SourceDispatcher, Key: "write/old", Type: events.TrackerWrite, Item: &item,
 		Payload: json.RawMessage(`{"id":"write/old","action":{"kind":"handover","reason":"the checks failed"}}`),
 	}); err != nil {
 		t.Fatal(err)
@@ -61,7 +62,7 @@ func TestTheCodeChangesNoFingerprint(t *testing.T) {
 			t.Fatal(err)
 		}
 		g, err := readEvidence([]store.Evidence{{
-			Position: 1, Source: store.SourceDispatcher, Type: EventTrackerWrite, Payload: data,
+			Position: 1, Source: store.SourceDispatcher, Type: events.TrackerWrite, Payload: data,
 		}}, nil)
 		if err != nil {
 			t.Fatal(err)

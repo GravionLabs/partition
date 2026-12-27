@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -229,7 +230,7 @@ func TestARefusedTakeOverHasAFixedCode(t *testing.T) {
 		{"repository not granted", otherRepo, 7, flow.StepImplement, "", "", 403, protocol.RefusedNoRight},
 		{"merge asked for", repo, 7, flow.StepMerge, EventMergeRequested, `{}`, 409, protocol.RefusedMergeAsked},
 		{"taken over", repo, 7, flow.StepImplement, flow.EventItemTakenOver, `{"by":"owner"}`, 409, protocol.RefusedTakenOver},
-		{"handed over", repo, 7, flow.StepHandover, EventTrackerWrite, handover, 409, protocol.RefusedEnded},
+		{"handed over", repo, 7, flow.StepHandover, events.TrackerWrite, handover, 409, protocol.RefusedEnded},
 		{"merged", repo, 7, flow.StepMerged, "", "", 409, protocol.RefusedEnded},
 		{"closed", repo, 7, flow.StepClosed, "", "", 409, protocol.RefusedEnded},
 		{"new", repo, 7, flow.StepNew, "", "", 409, protocol.RefusedNotInWork},

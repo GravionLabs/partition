@@ -11,16 +11,32 @@
 #                                       change only reaches through the embedded app
 #                                       or a started binary is left to the checks of
 #                                       the pull request; CI does not use it
+#        verify.sh --part <part> [...]  one part of any of these: dispatcher
+#                                       (internal/dispatcher), flow (internal/flow),
+#                                       cmd (cmd/partition), containers (deploy and
+#                                       scripts) or rest (every other package, the web
+#                                       app, the site, format and vet). The parts
+#                                       together run what the gate without one runs;
+#                                       CI runs each on a runner of its own.
 # The selection is scripts/select with the rules of scripts/changed-paths.json.
 # PARTITION_GATE_SELECTOR is a folder that holds other ones in place of scripts/:
 # CI passes those of the base commit.
 set -euo pipefail
 
 usage() {
-	echo "usage: verify.sh [--changed [--local] [<base>]]" >&2
+	echo "usage: verify.sh [--part dispatcher|flow|cmd|containers|rest] [--changed [--local] [<base>]]" >&2
 	exit 2
 }
-changed=0 base='' local_only=()
+changed=0 base='' local_only=() part=''
+if [[ "${1:-}" == --part ]]; then
+	part=${2:-}
+	# A name that is not known would run nothing and pass.
+	case $part in
+	dispatcher | flow | cmd | containers | rest) ;;
+	*) usage ;;
+	esac
+	shift 2
+fi
 if [[ $# -gt 0 ]]; then
 	[[ "$1" == --changed ]] || usage
 	shift
@@ -56,6 +72,49 @@ if ((all)); then
 	export PARTITION_TEST_FULL=1
 fi
 
+# The part of a package, named by its import path or by ./<folder>. A package
+# no line names, such as a new one, is in rest: every package has exactly one.
+part_of() {
+	local folder=${1#./}
+	case ${folder#*/partition/} in
+	internal/dispatcher) echo dispatcher ;;
+	internal/flow) echo flow ;;
+	cmd/partition) echo cmd ;;
+	deploy | scripts) echo containers ;;
+	*) echo rest ;;
+	esac
+}
+in_part() {
+	[[ -z "$part" || "$(part_of "$1")" == "$part" ]]
+}
+
+# Of the tests of which only some run, those of the part stay.
+if [[ -n "$part" ]]; then
+	entries=(${only[@]+"${only[@]}"})
+	only=()
+	for entry in ${entries[@]+"${entries[@]}"}; do
+		if in_part "${entry%%=*}"; then only+=("$entry"); fi
+	done
+fi
+
+# The site, the lint and tests of the web app, format and vet belong to rest. The
+# other parts build the app for their tests, and end here when they have none.
+if [[ -n "$part" && "$part" != rest ]]; then
+	site=0
+	[[ "$web" != all ]] || web=build
+	found=${#only[@]}
+	if [[ ${#packages[@]} -gt 0 ]]; then
+		names=$(go list "${packages[@]}")
+		while IFS= read -r package; do
+			if [[ -n "$package" ]] && in_part "$package"; then found=$((found + 1)); fi
+		done <<<"$names"
+	fi
+	if ((found == 0)); then
+		echo "verify: the part $part has nothing to run for this change"
+		exit 0
+	fi
+fi
+
 # The web app first: the Go tests then run with the app embedded.
 if [[ "$web" != none ]]; then
 	if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
@@ -79,16 +138,31 @@ if [[ "$site" != 0 ]]; then
 	fi
 fi
 
-# The files of the repository only: npm packages may hold Go files.
-unformatted=$(git ls-files -z --cached --others --exclude-standard '*.go' | xargs -0 gofmt -l)
-if [[ -n "$unformatted" ]]; then
-	echo "gofmt: these files are not formatted:" >&2
-	echo "$unformatted" >&2
-	exit 1
+if [[ -z "$part" || "$part" == rest ]]; then
+	# The files of the repository only: npm packages may hold Go files.
+	unformatted=$(git ls-files -z --cached --others --exclude-standard '*.go' | xargs -0 gofmt -l)
+	if [[ -n "$unformatted" ]]; then
+		echo "gofmt: these files are not formatted:" >&2
+		echo "$unformatted" >&2
+		exit 1
+	fi
+	go vet ./...
 fi
-go vet ./...
 
-if [[ ${#packages[@]} -eq 0 && ${#only[@]} -eq 0 ]]; then
+listed=''
+if [[ ${#packages[@]} -gt 0 ]]; then
+	listed=$(go list "${packages[@]}")
+fi
+beside=() alone=()
+while IFS= read -r package; do
+	[[ -z "$package" ]] || in_part "$package" || continue
+	case $package in
+	'') ;;
+	*/partition/deploy | */partition/scripts) alone+=("$package") ;;
+	*) beside+=("$package") ;;
+	esac
+done <<<"$listed"
+if [[ ${#beside[@]} -eq 0 && ${#alone[@]} -eq 0 && ${#only[@]} -eq 0 ]]; then
 	echo "verify: no Go test runs for this change"
 	exit 0
 fi
@@ -118,18 +192,6 @@ fi
 #
 # The heavy tests of deploy take turns with those of other runs on the machine
 # (docs/gate.md), and the wait counts against its time limit.
-listed=''
-if [[ ${#packages[@]} -gt 0 ]]; then
-	listed=$(go list "${packages[@]}")
-fi
-beside=() alone=()
-while IFS= read -r package; do
-	case $package in
-	'') ;;
-	*/partition/deploy | */partition/scripts) alone+=("$package") ;;
-	*) beside+=("$package") ;;
-	esac
-done <<<"$listed"
 failed=0
 if [[ ${#beside[@]} -gt 0 ]]; then
 	go test -race -timeout 30m "${beside[@]}" || failed=1

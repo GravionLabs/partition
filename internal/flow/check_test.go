@@ -34,11 +34,15 @@ func TestEveryImplementSessionOfV9ChecksItsWork(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: the check is not at the end of the prompt of v8:\n%s", name, prompt)
 		}
-		for _, want := range []string{"## Before you end", "acceptance criteria", "Run the gate",
+		for _, want := range []string{"## Before you end", "acceptance criteria",
 			"Name in the pull request, for each criterion, the test or the place"} {
 			if !strings.Contains(check, want) {
 				t.Errorf("%s: the check lacks %q:\n%s", name, want, check)
 			}
+		}
+		// The checks of the pull request are the run of the gate.
+		if strings.Contains(check, "Run the gate") {
+			t.Errorf("%s: the check still asks for the gate:\n%s", name, check)
 		}
 		if review := startReview(t, flow.DefaultV9{}, policy); strings.Contains(review, "## Before you end") {
 			t.Errorf("%s: a review is given the check:\n%s", name, review)

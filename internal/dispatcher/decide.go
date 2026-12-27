@@ -310,7 +310,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			if merr != nil {
 				return merr
 			}
-			err = r.appendTx(ctx, tx, item.Ref, EventTrackerWrite, id, body)
+			err = r.appendTx(ctx, tx, item.Ref, events.TrackerWrite, id, body)
 		}
 		if err != nil {
 			return err

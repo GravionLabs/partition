@@ -116,26 +116,26 @@ var (
 		"item.step_changed": named("from to"), "item.resumed": named("by"),
 		"item.taken_over":    named("by"),
 		"item.paths_allowed": named("by"), "item.paths_disallowed": named("by"),
-		"item.merge_requested": mergeFields, EventMergeWaits: named("pull head behind"), "item.merge_done": named("pull head commit reason base_checks base_ref error allowed_paths allowed_by"),
+		"item.merge_requested": mergeFields, events.MergeWaits: named("pull head behind"), "item.merge_done": named("pull head commit reason base_checks base_ref error allowed_paths allowed_by"),
 		"item.merge_refused":       named("pull head commit reason base_checks base_ref error"),
 		"item.merge_failed":        named("pull head commit reason base_checks base_ref error"),
 		"item.pull_read_requested": readFields, "item.pull_read": named("pull head conflict error"),
 		"item.conflict_session": fixFields, "item.repair_session": fixFields,
 		"item.claimed": named("name until by"), "item.claim_refused": named("name until by"),
-		"item.claim_released": named("name until by"),
-		EventTrackerWrite:     writeFields,
-		EventTrackerWriteDone: named("kind"), EventTrackerWriteFailed: named("kind error"),
+		"item.claim_released":   named("name until by"),
+		events.TrackerWrite:     writeFields,
+		events.TrackerWriteDone: named("kind"), events.TrackerWriteFailed: named("kind error"),
 		store.EventTimerSet: timerFields, store.EventTimerFired: timerFields,
-		EventFlakyReported:            named("repo check commit issue"),
-		EventDependencyReported:       named("repo pull head news issue"),
-		EventDependencyAlertsRead:     named("repo at"),
-		EventDependencyAlertsReported: named("repo issue alerts"),
-		EventCodeScanningRead:         named("repo at"),
-		EventCodeScanningDue:          named("repo batch alerts at"),
-		EventCodeScanningReported:     named("repo issue batch alerts at"),
-		EventSecretScanningRead:       named("repo at"),
-		EventSecretScanningOpen:       named("repo at new"),
-		EventSyncStopped:              named("repo pull reason budget task proposed"),
+		events.FlakyReported:            named("repo check commit issue"),
+		events.DependencyReported:       named("repo pull head news issue"),
+		events.DependencyAlertsRead:     named("repo at"),
+		events.DependencyAlertsReported: named("repo issue alerts"),
+		events.CodeScanningRead:         named("repo at"),
+		events.CodeScanningDue:          named("repo batch alerts at"),
+		events.CodeScanningReported:     named("repo issue batch alerts at"),
+		events.SecretScanningRead:       named("repo at"),
+		events.SecretScanningOpen:       named("repo at new"),
+		events.SyncStopped:              named("repo pull reason budget task proposed"),
 	}
 
 	viewerGitHubFields = map[string]fields{
@@ -184,7 +184,7 @@ func viewerData(ev store.StreamEvent) map[string]any {
 		return map[string]any{}
 	}
 	// A request for a tracker write names it in its action.
-	if ev.Source == store.SourceDispatcher && ev.Type == EventTrackerWrite {
+	if ev.Source == store.SourceDispatcher && ev.Type == events.TrackerWrite {
 		payload, _ = payload["action"].(map[string]any)
 	}
 	return keep(payload, f)
@@ -247,15 +247,15 @@ func viewerMessage(typ string, data map[string]any) string {
 		if to := text(data, "to"); to != "" {
 			name, detail = "step changed", text(data, "from")+" → "+to
 		}
-	case EventTrackerWrite:
+	case events.TrackerWrite:
 		if text(data, "kind") == "handover" {
 			name, detail = "handover", text(data, "reason")
 		} else {
 			detail = strings.TrimSpace(text(data, "kind") + " " + text(data, "step"))
 		}
-	case EventTrackerWriteDone:
+	case events.TrackerWriteDone:
 		detail = text(data, "kind")
-	case EventTrackerWriteFailed, "item.merge_failed", "item.merge_refused", "item.pull_read":
+	case events.TrackerWriteFailed, "item.merge_failed", "item.merge_refused", "item.pull_read":
 		detail = strings.Trim(text(data, "kind")+" "+text(data, "reason")+" "+text(data, "error"), " ")
 	case store.EventJobResult, store.EventJobResultRefused:
 		if outcome := text(data, "outcome"); outcome != "" {

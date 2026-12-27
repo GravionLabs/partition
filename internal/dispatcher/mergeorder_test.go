@@ -95,7 +95,7 @@ func TestAMergeOfTheSameFileWaitsForTheItemWithTheConflict(t *testing.T) {
 	if got := e.mergedPulls(); len(got) != 0 || e.itemState(8).Step != flow.StepMerge {
 		t.Fatalf("merged %v, item 8 in %s; want it to wait", got, e.itemState(8).Step)
 	}
-	if n := e.events(EventMergeWaits); n != 1 {
+	if n := e.events(events.MergeWaits); n != 1 {
 		t.Errorf("%d events of the wait, want 1", n)
 	}
 	// While it waits, nothing is read again for two minutes.
@@ -113,8 +113,8 @@ func TestAMergeOfTheSameFileWaitsForTheItemWithTheConflict(t *testing.T) {
 		}
 	}
 	e.react()
-	if got := e.host.Reads(); got == reads || e.events(EventMergeWaits) != 1 {
-		t.Errorf("%d reads after two minutes, %d events", got-reads, e.events(EventMergeWaits))
+	if got := e.host.Reads(); got == reads || e.events(events.MergeWaits) != 1 {
+		t.Errorf("%d reads after two minutes, %d events", got-reads, e.events(events.MergeWaits))
 	}
 	e.solved(fix, 7, 12)
 	e.react()
@@ -132,8 +132,8 @@ func TestAMergeWithoutASharedFileDoesNotWait(t *testing.T) {
 	e.conflicted(7, 12, "docs/a.md")
 	e.approve(e.approved(8, 13, "docs/c.md"), headA)
 	e.react()
-	if got := e.mergedPulls(); !slices.Equal(got, []int{13}) || e.events(EventMergeWaits) != 0 {
-		t.Errorf("merged %v with %d waits, want 13 at once", got, e.events(EventMergeWaits))
+	if got := e.mergedPulls(); !slices.Equal(got, []int{13}) || e.events(events.MergeWaits) != 0 {
+		t.Errorf("merged %v with %d waits, want 13 at once", got, e.events(events.MergeWaits))
 	}
 }
 

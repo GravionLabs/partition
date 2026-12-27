@@ -145,9 +145,9 @@ func openProposals(log []store.Event, repo string) (map[int]store.Event, error) 
 			continue
 		}
 		switch {
-		case ev.Type == EventProposalWritten || ev.Type == EventProposalState && (p.Open == nil || *p.Open):
+		case ev.Type == events.ProposalWritten || ev.Type == events.ProposalState && (p.Open == nil || *p.Open):
 			open[p.Issue] = ev
-		case ev.Type == EventProposalState:
+		case ev.Type == events.ProposalState:
 			delete(open, p.Issue)
 		}
 	}

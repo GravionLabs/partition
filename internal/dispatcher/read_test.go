@@ -378,7 +378,7 @@ func TestTheStateNamesWorkersLimitsAndTheReasonOfAHandover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.append(store.SourceDispatcher, "w1", EventTrackerWrite, repo, 9, `{"id":"w1","action":{"kind":"handover","reason":"the checks failed","code":"checks_timeout"}}`)
+	e.append(store.SourceDispatcher, "w1", events.TrackerWrite, repo, 9, `{"id":"w1","action":{"kind":"handover","reason":"the checks failed","code":"checks_timeout"}}`)
 
 	state := e.state(e.readToken("owner", false))
 	w := state.Workers[0]

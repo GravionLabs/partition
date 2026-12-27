@@ -22,18 +22,6 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const (
-	// EventCodeScanningRead records that the code scanning alerts of a
-	// repository are about to be read. It is of no item.
-	EventCodeScanningRead = "code_scanning.read"
-	// EventCodeScanningDue records the alerts whose issue is about to be
-	// written. It is of no item.
-	EventCodeScanningDue = "code_scanning.due"
-	// EventCodeScanningReported records the alerts an issue counts. It is of
-	// no item.
-	EventCodeScanningReported = "code_scanning.reported"
-)
-
 // CodeScanningTracker reads code scanning alerts and writes their issues.
 type CodeScanningTracker interface {
 	CodeScanningAlerts(ctx context.Context, repo string) (events.CodeScanningAlerts, error)
@@ -77,7 +65,7 @@ func (r *Reactor) reportCodeScanning(ctx context.Context) error {
 func (r *Reactor) reportRepoCodeScanning(ctx context.Context, repo string, settings config.CodeScanning) error {
 	now := r.now()
 	// The keys of the reads are <repo>#0/<time>.
-	latest, err := r.store.LatestPerSubject(ctx, store.SourceDispatcher, repo, EventCodeScanningRead)
+	latest, err := r.store.LatestPerSubject(ctx, store.SourceDispatcher, repo, events.CodeScanningRead)
 	if err != nil {
 		return err
 	}
@@ -93,7 +81,7 @@ func (r *Reactor) reportRepoCodeScanning(ctx context.Context, repo string, setti
 	stamp := now.UTC().Format(time.RFC3339Nano)
 	// Recorded before the read, so that a failure or a stop does not read
 	// again before the hour is over.
-	if err := r.recordAlerts(ctx, EventCodeScanningRead, repo+"#0/"+stamp,
+	if err := r.recordAlerts(ctx, events.CodeScanningRead, repo+"#0/"+stamp,
 		map[string]any{"repo": repo, "at": now.UTC()}); err != nil {
 		return err
 	}
@@ -110,7 +98,7 @@ func (r *Reactor) reportRepoCodeScanning(ctx context.Context, repo string, setti
 	}
 	told := map[int]bool{}
 	reported := map[string]bool{}
-	records, err := r.codeScanningRecords(ctx, repo, EventCodeScanningReported)
+	records, err := r.codeScanningRecords(ctx, repo, events.CodeScanningReported)
 	if err != nil {
 		return err
 	}
@@ -139,7 +127,7 @@ func (r *Reactor) reportRepoCodeScanning(ctx context.Context, repo string, setti
 		return nil
 	}
 	// The batches that were about to be written and have no issue on record.
-	written, err := r.codeScanningRecords(ctx, repo, EventCodeScanningDue)
+	written, err := r.codeScanningRecords(ctx, repo, events.CodeScanningDue)
 	if err != nil {
 		return err
 	}
@@ -184,7 +172,7 @@ func (r *Reactor) reportRepoCodeScanning(ctx context.Context, repo string, setti
 	for _, a := range alerts {
 		batch.Alerts = append(batch.Alerts, a.Number)
 	}
-	if err := r.recordAlerts(ctx, EventCodeScanningDue, "code-scanning/"+repo+"@"+stamp, batch); err != nil {
+	if err := r.recordAlerts(ctx, events.CodeScanningDue, "code-scanning/"+repo+"@"+stamp, batch); err != nil {
 		return err
 	}
 	issue, err := r.scanning.ReportCodeScanning(ctx, repo,
@@ -198,7 +186,7 @@ func (r *Reactor) reportRepoCodeScanning(ctx context.Context, repo string, setti
 
 func (r *Reactor) recordCodeScanningIssue(ctx context.Context, repo string, issue int, batch codeScanningRecord) error {
 	batch.Issue = issue
-	return r.recordAlerts(ctx, EventCodeScanningReported, "code-scanning/"+repo+"#"+strconv.Itoa(issue), batch)
+	return r.recordAlerts(ctx, events.CodeScanningReported, "code-scanning/"+repo+"#"+strconv.Itoa(issue), batch)
 }
 
 func (r *Reactor) codeScanningRecords(ctx context.Context, repo, typ string) ([]codeScanningRecord, error) {

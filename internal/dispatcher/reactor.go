@@ -39,13 +39,6 @@ const (
 	// EventClaimReleased records the end of a claim a flow gave back; its
 	// payload is a flow.Claim.
 	EventClaimReleased = "item.claim_released"
-	// EventTrackerWrite asks for a write to the tracker, a handover, a mirror
-	// or a close, done after the commit.
-	EventTrackerWrite = "tracker.write"
-	// EventTrackerWriteDone and EventTrackerWriteFailed are its outcomes. A
-	// failed write is tried again after the next event of the item.
-	EventTrackerWriteDone   = "tracker.write_done"
-	EventTrackerWriteFailed = "tracker.write_failed"
 )
 
 // InWork tells a claim which items are in work, those whose files the new
@@ -425,7 +418,8 @@ func (r *Reactor) Run(ctx context.Context) {
 // ProcessAll fires the timers that are due, reports the flaky checks, the
 // red dependency updates and the dependency alerts and
 // starts or drops the tasks of red bases, starts the sessions of conflicting
-// release pull requests, starts the tasks whose rhythm is due, the planning
+// release pull requests, notes for the items that wait for their checks that
+// their base has moved, starts the tasks whose rhythm is due, the planning
 // tasks that are asked for, the refine runs that are due and the tasks of the
 // refine runs and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
@@ -455,7 +449,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.checkOnboards(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.noteWaits(ctx), r.observePatterns(ctx), r.startRhythms(ctx), r.propose(ctx), r.measureProposals(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx), r.noteBaseMoves(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -523,7 +517,7 @@ func (r *Reactor) processAll(ctx context.Context) error {
 	for _, kind := range []string{
 		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, writeDeleteBranch,
 	} {
-		refs, err := r.store.OpenWrites(ctx, EventTrackerWrite, kind, keyWriteDone)
+		refs, err := r.store.OpenWrites(ctx, events.TrackerWrite, kind, keyWriteDone)
 		if err != nil {
 			return errors.Join(failed, err)
 		}
@@ -567,7 +561,7 @@ func (r *Reactor) processItem(ctx context.Context, ref store.ItemRef, closeDue b
 			// The outcome of a write is no new event for the writes: a
 			// done write of one pass would else try the failed write of
 			// the same pass again.
-			due = due || (ev.Type != EventTrackerWriteFailed && ev.Type != EventTrackerWriteDone)
+			due = due || (ev.Type != events.TrackerWriteFailed && ev.Type != events.TrackerWriteDone)
 			last = ev.Position
 			continue
 		}

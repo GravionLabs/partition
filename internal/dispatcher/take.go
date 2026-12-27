@@ -205,7 +205,7 @@ func errTakenOver(ref store.ItemRef) error {
 // lastHandover is the reason of the last handover that was asked for.
 func lastHandover(all []store.Event) (string, error) {
 	for _, ev := range slices.Backward(all) {
-		if ev.Source != store.SourceDispatcher || ev.Type != EventTrackerWrite {
+		if ev.Source != store.SourceDispatcher || ev.Type != events.TrackerWrite {
 			continue
 		}
 		var w write

@@ -22,10 +22,6 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// EventDependencyReported records what became of the news of a dependency
-// update. It is of no item.
-const EventDependencyReported = "dependency.reported"
-
 // The News of a record besides those of events.DependencyReport: a write is
 // about to create an issue, there is none to tell, and the pull request is no
 // update of a bot.
@@ -79,7 +75,7 @@ func (r *Reactor) reportDependencies(ctx context.Context) error {
 	if r.dependencies == nil || len(set.DependencyRepositories()) == 0 {
 		return nil
 	}
-	records, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, EventDependencyReported, time.Time{})
+	records, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, events.DependencyReported, time.Time{})
 	if err != nil {
 		return err
 	}
@@ -237,7 +233,7 @@ func (r *Reactor) recordDependency(ctx context.Context, p dependencyReported) er
 		return err
 	}
 	_, _, err = r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
-		Source: store.SourceDispatcher, Type: EventDependencyReported, Payload: data,
+		Source: store.SourceDispatcher, Type: events.DependencyReported, Payload: data,
 		Key: "dependency/" + p.Repo + "#" + strconv.Itoa(p.Pull) + "/" + p.News + "/" + p.Head,
 	})
 	return err

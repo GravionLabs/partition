@@ -134,7 +134,7 @@ func TestTheStateSaysSinceWhenAnItemIsHandedOver(t *testing.T) {
 		}
 		var at time.Time
 		for _, ev := range all {
-			if ev.Type == EventTrackerWrite && strings.Contains(string(ev.Payload), `"handover"`) {
+			if ev.Type == events.TrackerWrite && strings.Contains(string(ev.Payload), `"handover"`) {
 				at = ev.Time
 			}
 		}

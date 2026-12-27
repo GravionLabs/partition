@@ -2,7 +2,7 @@
 
 Do this after your last change and before you write the result.
 
-Go through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Run the gate the repository names in its AGENTS.md. Name in the pull request, for each criterion, the test or the place in the code that meets it; edit its text when it is open already.
+Go through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Name in the pull request, for each criterion, the test or the place in the code that meets it; edit its text when it is open already.
 
 Then look for what reviews find:
 

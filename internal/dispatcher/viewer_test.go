@@ -89,7 +89,7 @@ func TestEveryEventIsSentToTheViewerWithItsNamedFields(t *testing.T) {
 		payload          string
 	}{
 		{d, "step", "item.step_changed", 7, `{"from":"review","to":"fix","at":"2030-01-02T10:00:00Z"}`},
-		{d, "write/1", EventTrackerWrite, 7, `{"id":"write/1","action":{"kind":"handover","reason":"the budget is used ` + token + `","secret":"no"}}`},
+		{d, "write/1", events.TrackerWrite, 7, `{"id":"write/1","action":{"kind":"handover","reason":"the budget is used ` + token + `","secret":"no"}}`},
 		{d, "result/3", store.EventJobResult, 7, `{"job":2,"lease":3,"outcome":"succeeded","summary":"reviewed",` +
 			`"result":{"verdict":"changes","commit":"` + headA + `","findings":[{"text":"add a test","path":"a.go","line":4,"other":"no"}],"evidence":[]},` +
 			`"usage":{"duration_ms":723000,"turns":9,"cost_usd":0.4211}}`},

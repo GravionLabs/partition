@@ -94,7 +94,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 
 ## Commands
 
-Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes, `deploy`, which waits for [its turn](docs/gate.md#heavy-tests-take-turns), 60 (`-timeout` in `verify.sh`) and the job `verify` of CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
+Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, a worker's included. With it a package may take 30 minutes, `deploy`, which waits for [its turn](docs/gate.md#heavy-tests-take-turns), 60 (`-timeout` in `verify.sh`) and each part of the gate in CI 45. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |
@@ -111,7 +111,7 @@ Go 1.26 or newer. The gate runs the Go tests with the race detector (`go test -r
 
 `scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet` and `gofmt` run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/`, `schema/protocol/` or a Go file of `internal/protocol`, `internal/dispatcher` or `internal/flow` changes and built when a test needs it; the site in `site/` is tested and built when `site/`, `docs/`, `web/src/app/`, `README.md` or `GLOSSARY.md` changes. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
 
-A session runs `scripts/verify.sh --changed --local`, the gate `.agents/config.json` names. It leaves to the checks of the pull request: of a package reached only through the app embedded in `internal/web`, every test but those that use the app or a browser (`apps` in `scripts/changed-paths.json`, a new one is added there); `deploy` and `scripts` when they are reached only because they start the binary; and, for a change of only `*.spec.ts` files or `web/src/testing/`, every Go test but those a rule names. The rest is as with `--changed`, and the output names what is left and why ([gate.md](docs/gate.md#the-gate)).
+`scripts/verify.sh --changed --local` is the gate `.agents/config.json` names. An `implement` or `fix` session of partition leaves it to the checks of the pull request ([gate.md](docs/gate.md#who-runs-it)). `--local` leaves to the checks of the pull request: of a package reached only through the app embedded in `internal/web`, every test but those that use the app or a browser (`apps` in `scripts/changed-paths.json`, a new one is added there); `deploy` and `scripts` when they are reached only because they start the binary; and, for a change of only `*.spec.ts` files or `web/src/testing/`, every Go test but those a rule names. The rest is as with `--changed`, and the output names what is left and why ([gate.md](docs/gate.md#the-gate)).
 
 `scripts/verify.sh` first installs, lints, tests and builds the web app; then, in `site/`, installs, tests and builds the site, whose build fails on a dead link or a missing picture; without Node.js it skips both and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
@@ -133,7 +133,7 @@ gitleaks git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow 
 
 An exception has its reason in `.github/zizmor.yml`, `.github/actionlint.yaml` or `.gitleaks.toml`; a `gitleaks:allow` comment and a `.gitleaksignore` count for nothing in CI.
 
-CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after the check `verify` passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a pull request into `main`, `release.yml` and `candidate.yml` run everything. CI never uses `--local`.
+CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request, in [parts](docs/gate.md#the-parts) beside each other (`verify.sh --part`); the deliver loop merges only after the check `verify`, which sums them up, passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a pull request into `main`, `release.yml` and `candidate.yml` run everything. CI never uses `--local`.
 
 ## Rules
 

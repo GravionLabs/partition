@@ -26,6 +26,8 @@ type checkHub struct {
 	permissions map[string]string
 	// refuse answers a path with 500.
 	refuse map[string]bool
+	// config is .agents/config.json; "" is a repository without it.
+	config string
 	// repository is the answer to GET /repos/o/r.
 	repository map[string]any
 }
@@ -74,6 +76,12 @@ func (h *checkHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer = map[string]any{"total_count": 1}
 	case "/repos/o/r/commits/" + strings.Repeat("a", 40) + "/status":
 		answer = map[string]any{"total_count": 0}
+	case "/repos/o/r/contents/.agents/config.json":
+		if h.config == "" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		answer = file(h.config)
 	case "/repos/o/r/contents/AGENTS.md":
 		answer = file("The gate is `make`.\n")
 	case "/repos/o/r/contents/.github/workflows/c.yml":
@@ -180,7 +188,7 @@ func TestRepoCheckReadsAndAnswers(t *testing.T) {
 	}
 
 	// The requests of one check, as docs/github-app.md counts them: two that
-	// mint the read token and six reads, three for the merge settings, then
+	// mint the read token and seven reads, three for the merge settings, then
 	// two more for two workflows.
 	count := func(want int) {
 		t.Helper()
@@ -206,12 +214,12 @@ func TestRepoCheckReadsAndAnswers(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Every required line is yes.") || !strings.Contains(out, "o/r, base main") {
 		t.Errorf("%d %s", code, out)
 	}
-	count(11)
+	count(12)
 	doc, err := os.ReadFile("../../docs/github-app.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(doc), "sends 11 requests") || !strings.Contains(string(doc), "13 requests") {
+	if !strings.Contains(string(doc), "sends 12 requests") || !strings.Contains(string(doc), "14 requests") {
 		t.Error("docs/github-app.md does not name the requests of a check")
 	}
 	after, err := s.Settings(context.Background())
@@ -239,7 +247,23 @@ func TestRepoCheckReadsAndAnswers(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "yes      the workflow c.yml takes what partition sends") {
 		t.Errorf("%d %s", code, out)
 	}
-	count(13)
+	count(14)
+
+	// A gate the two places do not agree on is advice.
+	const line = " .agents/config.json has the gate AGENTS.md names"
+	if strings.Contains(out, ".agents/config.json") {
+		t.Errorf("a line without the file: %s", out)
+	}
+	for content, want := range map[string]string{
+		`{"gate": "make"}`: "yes     " + line, `{"gate": "make test"}`: "no      " + line, `{}`: "no      " + line,
+	} {
+		h.config = content
+		code, out = repoCheck(t, config, keyFile, key, "o/r")
+		if code != 0 || !strings.Contains(out, want) || !strings.Contains(out, "Every required line is yes.") {
+			t.Errorf("%s: %d, want %q: %s", content, code, want, out)
+		}
+	}
+	h.config = ""
 
 	// The advice about a base that a merge deletes never changes the status.
 	for _, c := range []struct {

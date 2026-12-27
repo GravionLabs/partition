@@ -61,7 +61,7 @@ var (
 		"item.step_changed":    named("from to"),
 		"item.merge_requested": mergeFields, "item.merge_done": named("pull head commit reason allowed_paths allowed_by"),
 		"item.merge_refused": mergeFields, "item.merge_failed": mergeFields,
-		"item.merge_held": mergeFields, EventMergeWaits: named("pull head behind"),
+		"item.merge_held": mergeFields, events.MergeWaits: named("pull head behind"),
 		"item.paths_allowed": named("by"), "item.paths_disallowed": named("by"),
 		"dispatch.paused": named("repo kind reason by"), "dispatch.unpaused": named("repo by"),
 		"worker.slots_limited": named("user worker limit until by"), "worker.slots_unlimited": named("user worker by"),
@@ -108,7 +108,7 @@ func eventData(ev store.StreamEvent) json.RawMessage {
 		return json.RawMessage(`{}`)
 	}
 	// A request for a tracker write names it in its action.
-	if ev.Source == store.SourceDispatcher && ev.Type == EventTrackerWrite {
+	if ev.Source == store.SourceDispatcher && ev.Type == events.TrackerWrite {
 		payload, _ = payload["action"].(map[string]any)
 	}
 	kept := keep(payload, fieldsOf(ev.Source, ev.Type))

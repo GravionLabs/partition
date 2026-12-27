@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/store/storetest"
@@ -254,7 +255,7 @@ func TestStatusAgainstTheDispatcher(t *testing.T) {
 	}
 	put("GravionLabs/partition", 1, "handover", "")
 	_, _, err = s.AppendEvent(ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Key: "handover-1", Type: dispatcher.EventTrackerWrite,
+		Source: store.SourceDispatcher, Key: "handover-1", Type: events.TrackerWrite,
 		Item:    &store.ItemRef{Repo: "GravionLabs/partition", Number: 1},
 		Payload: json.RawMessage(`{"action":{"kind":"handover","reason":"the checks failed"}}`),
 	})

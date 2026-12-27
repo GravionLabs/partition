@@ -136,7 +136,7 @@ func (w *reportWorld) handover(ref store.ItemRef, code string) {
 	if code != "" {
 		code = `,"code":"` + code + `"`
 	}
-	w.add(&ref, store.SourceDispatcher, EventTrackerWrite,
+	w.add(&ref, store.SourceDispatcher, events.TrackerWrite,
 		`{"action":{"kind":"handover","reason":"`+secretReason+`"`+code+`}}`)
 }
 

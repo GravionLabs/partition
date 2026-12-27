@@ -121,7 +121,7 @@ The rule of ADR 0003 stays beside it: an issue that changes what is merged witho
 
 - workers use a login that is not the owner's; a ruleset lets only the app and the owner update the base and `main`, and that login cannot change the ruleset,
 - a ready mark of a worker's login does not count,
-- a session on `server` or `mac` runs as a user of the system that can reach neither the database, `partition.yaml`, the keys of the dispatcher nor the installed binary.
+- a session on `server` or `mac` runs as a user of the system that can reach neither the database, `partition.yaml`, the keys of the dispatcher nor the binary of the dispatcher (amended on 2026-12-26: before, no installed binary; [ADR 0015](0015-sessions-run-under-an-account-of-their-own.md#on-the-machine)).
 
 Until all three hold, `self_release` stays `off`.
 
@@ -189,4 +189,4 @@ A change that brings a migration is never merged without a person, since the mig
 - An issue a person releases needs a `Touches:` line that covers its protected paths, else it ends with a person at the merge.
 - Building it needs issues of its own: the path rule, the preconditions, the report of the watching session, the fingerprint and limits, the release by the dispatcher, and the record of the installed version. None is part of this ADR.
 - The path rule is worth having before step 1: it already checks the amendment of ADR 0003 for every delivery.
-- #224 stands: an update is started by a person.
+- #224 stands: an update is started by a person. Amended on 2026-12-26 (owner, #912): one command of a person may update every machine that allows it, no longer only its own; nothing installs itself still holds.

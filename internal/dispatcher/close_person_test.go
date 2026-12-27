@@ -82,7 +82,7 @@ func (e *reactEnv) appendMerge(source, key string, pull int, base string) {
 
 func (e *reactEnv) closesAsked() int {
 	e.t.Helper()
-	return e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->'action'->>'kind' = 'close'`, EventTrackerWrite)
+	return e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->'action'->>'kind' = 'close'`, events.TrackerWrite)
 }
 
 func TestTheCloseIsAskedOncePerMerge(t *testing.T) {

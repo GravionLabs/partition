@@ -5,6 +5,7 @@ package dispatcher
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -237,7 +238,8 @@ func checkRepository(ctx context.Context, check RepositoryCheck) ([]RepositoryLi
 	l.workflows()
 	l.labels()
 	l.checks(head, headWhy)
-	l.agents(head, headWhy)
+	agents, agentsWhy := l.agents(head, headWhy)
+	l.gateKey(head, headWhy, agents, agentsWhy)
 	l.baseKept()
 	return l.lines, l.Repo.Base
 }
@@ -601,17 +603,95 @@ var (
 	codeSpan = regexp.MustCompile("`[^`]+`")
 )
 
-// namesGate reports whether a line holds the word gate and a code span.
-func namesGate(text []byte) bool {
+// gates are the code spans of the lines that hold the word gate. A table
+// escapes the pipe of a command, so it is read without the backslash.
+func gates(text []byte) []string {
+	var commands []string
 	for line := range strings.Lines(string(text)) {
-		if codeSpan.MatchString(line) && gateWord.MatchString(line) {
-			return true
+		if !gateWord.MatchString(line) {
+			continue
+		}
+		for _, span := range codeSpan.FindAllString(line, -1) {
+			command := strings.Trim(span, "`")
+			commands = append(commands, strings.TrimSpace(strings.ReplaceAll(command, `\|`, "|")))
 		}
 	}
-	return false
+	return commands
 }
 
-func (l *repositoryList) agents(head, why string) {
+// namesGate reports whether a line holds the word gate and a code span.
+func namesGate(text []byte) bool { return len(gates(text)) > 0 }
+
+// configFile is the settings file of the skills of GravionLabs.
+const configFile = ".agents/config.json"
+
+// configGate reads the key gate of the settings file: the command, or none
+// when it is false, which decides that there is no gate. Both are empty without
+// the key.
+func configGate(data []byte) (command string, none bool, err error) {
+	var keys map[string]any
+	if err := json.Unmarshal(data, &keys); err != nil {
+		return "", false, fmt.Errorf("it is not a JSON object: %w", err)
+	}
+	if keys == nil {
+		return "", false, errors.New("it is not a JSON object")
+	}
+	switch gate := keys["gate"].(type) {
+	case nil:
+		return "", false, nil
+	case string:
+		return strings.TrimSpace(gate), false, nil
+	case bool:
+		if !gate {
+			return "", true, nil
+		}
+	}
+	return "", false, errors.New("its key gate is neither a command nor false")
+}
+
+// gateKey compares the gate of the settings file of the base with the one
+// AGENTS.md names. A repository without the file has no line: the file is a
+// convention of GravionLabs, and partition runs for others too.
+func (l *repositoryList) gateKey(head, headWhy string, agents []byte, agentsWhy string) {
+	const name = configFile + " has the gate AGENTS.md names"
+	const doSame = "name the same command as gate in " + configFile + " and in a line of AGENTS.md with the word gate"
+	line := func(state, reason, do string) { l.line(false, name, state, reason, do, docAgentFile) }
+	if headWhy != "" {
+		line(CheckUnknown, headWhy, "first get the base readable")
+		return
+	}
+	data, err := l.GitHub.File(l.ctx, l.Repo.Repo, configFile, head)
+	switch {
+	case errors.Is(err, github.ErrNotFound):
+		return
+	case err != nil:
+		line(CheckUnknown, err.Error(), doRetry)
+		return
+	}
+	command, none, err := configGate(data)
+	switch {
+	case err != nil:
+		line(CheckUnknown, configFile+" was not parsed: "+err.Error(),
+			"make "+configFile+" a JSON object whose gate is a command or false")
+	case none:
+		line(CheckYes, "", "")
+	case command == "":
+		line(CheckNo, configFile+" has no gate",
+			"add the key gate to "+configFile+": the command AGENTS.md names as gate, or false for none")
+	case agentsWhy != "":
+		line(CheckUnknown, "AGENTS.md was not read: "+agentsWhy, "first get AGENTS.md readable")
+	case slices.Contains(gates(agents), command):
+		line(CheckYes, "", "")
+	case namesGate(agents):
+		line(CheckNo, fmt.Sprintf("no line of AGENTS.md with the word gate names %q, the gate of %s", command, configFile), doSame)
+	default:
+		line(CheckNo, fmt.Sprintf("AGENTS.md names no gate, and %s has %q", configFile, command), doSame)
+	}
+}
+
+// agents checks AGENTS.md and returns it, nil when there is none, or why it
+// was not read.
+func (l *repositoryList) agents(head, why string) ([]byte, string) {
 	const file = "AGENTS.md is at the root of the base"
 	const gate = "AGENTS.md names a gate"
 	const doWrite = "add AGENTS.md to the root of the base"
@@ -624,7 +704,7 @@ func (l *repositoryList) agents(head, why string) {
 		case errors.Is(err, github.ErrNotFound):
 			l.line(false, file, CheckNo, "the base has no AGENTS.md", doWrite, docAgentFile)
 			l.line(false, gate, CheckUnknown, "there is no AGENTS.md", doGate, docAgentFile)
-			return
+			return nil, ""
 		case err != nil:
 			why = err.Error()
 		}
@@ -632,7 +712,7 @@ func (l *repositoryList) agents(head, why string) {
 	if why != "" {
 		l.line(false, file, CheckUnknown, why, "first get the base readable", docAgentFile)
 		l.line(false, gate, CheckUnknown, why, "first get the base readable", docAgentFile)
-		return
+		return nil, why
 	}
 	l.line(false, file, CheckYes, "", "", "")
 	if namesGate(data) {
@@ -640,4 +720,5 @@ func (l *repositoryList) agents(head, why string) {
 	} else {
 		l.line(false, gate, CheckUnknown, "no line holds the word gate and a code span", doGate, docAgentFile)
 	}
+	return data, ""
 }

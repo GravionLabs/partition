@@ -546,7 +546,7 @@ func (d *loader) tasks(ctx context.Context, w worker) error {
 		return err
 	}
 	if _, _, err := d.store.AppendEvent(ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Key: "proposal/" + Shop + "/" + entry, Type: dispatcher.EventProposalWritten, Payload: payload,
+		Source: store.SourceDispatcher, Key: "proposal/" + Shop + "/" + entry, Type: events.ProposalWritten, Payload: payload,
 	}); err != nil {
 		return err
 	}

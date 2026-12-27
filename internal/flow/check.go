@@ -13,8 +13,8 @@ import (
 var checkPrompt string
 
 // DefaultV9 is the flow "default" v9. It decides like v8, except that an
-// implement session is asked to check its work before it ends: the criteria,
-// the gate and what reviews find. No decision depends on the check.
+// implement session is asked to check its work before it ends: the criteria
+// and what reviews find. No decision depends on the check.
 type DefaultV9 struct{ DefaultV8 }
 
 // Version implements Flow.

@@ -176,7 +176,7 @@ func TestTheCloseAfterAPersonInAHandover(t *testing.T) {
 		if e.step() != flow.StepMerged || len(e.closes()) != 1 || len(*woken) != 1 {
 			t.Errorf("step %s, closes %q, woken %q; want one close", e.step(), e.closes(), *woken)
 		}
-		if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND key LIKE '%/close'`, EventTrackerWrite); n != 1 {
+		if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND key LIKE '%/close'`, events.TrackerWrite); n != 1 {
 			t.Errorf("%d closes asked for, want one", n)
 		}
 	})

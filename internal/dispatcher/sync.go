@@ -24,19 +24,14 @@ import (
 
 // Events of the sync of releases; all are of no item.
 const (
-	// EventSyncStopped says that a person has to look at a release pull
-	// request: the conflict budget is used, the pull request of a session is not
-	// merged, or one of v1 of the flow does not contain both heads. The owner is
-	// notified of it.
-	EventSyncStopped = "release.sync_stopped"
-	// EventSyncCommented records the comment about an EventSyncStopped.
+	// EventSyncCommented records the comment about an events.SyncStopped.
 	EventSyncCommented = "release.sync_commented"
 	// EventSyncChecked records that the pull request of a sync task was looked
 	// at.
 	EventSyncChecked = "release.sync_checked"
 )
 
-// Reasons of an EventSyncStopped.
+// Reasons of an events.SyncStopped.
 const (
 	syncBudget = "budget"
 	syncMerge  = "merge"
@@ -353,7 +348,7 @@ func (r *Reactor) stopSync(ctx context.Context, key string, s syncStopped) error
 		return err
 	}
 	_, duplicate, err := r.store.AppendEvent(ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Key: key, Type: EventSyncStopped, Payload: data,
+		Source: store.SourceDispatcher, Key: key, Type: events.SyncStopped, Payload: data,
 	})
 	if err == nil && !duplicate {
 		r.log.Warn("a release pull request needs a person", "repo", s.Repo, "pull", s.Pull, "reason", s.Reason)
@@ -364,7 +359,7 @@ func (r *Reactor) stopSync(ctx context.Context, key string, s syncStopped) error
 // commentSyncs writes the comments that are owed. One that fails is tried again
 // after a wait.
 func (r *Reactor) commentSyncs(ctx context.Context) error {
-	stops, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, EventSyncStopped, time.Time{})
+	stops, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, events.SyncStopped, time.Time{})
 	if err != nil {
 		return err
 	}

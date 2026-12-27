@@ -48,7 +48,7 @@ func (e *env) written(of string, number int) {
 	e.t.Helper()
 	data, _ := json.Marshal(proposalRecord{Repo: of, Issue: number})
 	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Type: EventProposalWritten, Payload: data,
+		Source: store.SourceDispatcher, Type: events.ProposalWritten, Payload: data,
 		Key: keyProposal + of + "/" + strconv.Itoa(number),
 	}); err != nil {
 		e.t.Fatal(err)
@@ -179,7 +179,7 @@ func TestAProposalLeavesTheIntake(t *testing.T) {
 	open := false
 	data, _ := json.Marshal(proposalRecord{Repo: repo, Issue: 6, Open: &open})
 	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Type: EventProposalState, Key: "state/6", Payload: data,
+		Source: store.SourceDispatcher, Type: events.ProposalState, Key: "state/6", Payload: data,
 	}); err != nil {
 		t.Fatal(err)
 	}

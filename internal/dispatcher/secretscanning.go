@@ -20,16 +20,6 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const (
-	// EventSecretScanningRead records that the secret scanning alerts of a
-	// repository are about to be read. It is of no item.
-	EventSecretScanningRead = "secret_scanning.read"
-	// EventSecretScanningOpen records the open alerts of a repository after
-	// they changed, and how many of them were not open before. It is of no
-	// item.
-	EventSecretScanningOpen = "secret_scanning.open"
-)
-
 // SecretScanningTracker reads secret scanning alerts. It writes nothing.
 type SecretScanningTracker interface {
 	SecretScanningAlerts(ctx context.Context, repo string) (events.SecretScanningAlerts, error)
@@ -65,7 +55,7 @@ func (r *Reactor) readSecretScanning(ctx context.Context) error {
 func (r *Reactor) readRepoSecretScanning(ctx context.Context, repo string) error {
 	now := r.now()
 	// The keys of the reads are <repo>#0/<time>.
-	latest, err := r.store.LatestPerSubject(ctx, store.SourceDispatcher, repo, EventSecretScanningRead)
+	latest, err := r.store.LatestPerSubject(ctx, store.SourceDispatcher, repo, events.SecretScanningRead)
 	if err != nil {
 		return err
 	}
@@ -81,7 +71,7 @@ func (r *Reactor) readRepoSecretScanning(ctx context.Context, repo string) error
 	stamp := now.UTC().Format(time.RFC3339Nano)
 	// Recorded before the read, so that a failure or a stop does not read
 	// again before the hour is over.
-	if err := r.recordAlerts(ctx, EventSecretScanningRead, repo+"#0/"+stamp,
+	if err := r.recordAlerts(ctx, events.SecretScanningRead, repo+"#0/"+stamp,
 		map[string]any{"repo": repo, "at": now.UTC()}); err != nil {
 		return err
 	}
@@ -112,12 +102,12 @@ func (r *Reactor) readRepoSecretScanning(ctx context.Context, repo string) error
 			record.New++
 		}
 	}
-	return r.recordAlerts(ctx, EventSecretScanningOpen, repo+"#0/open/"+stamp, record)
+	return r.recordAlerts(ctx, events.SecretScanningOpen, repo+"#0/open/"+stamp, record)
 }
 
 // openSecretAlerts are the numbers the last record of a repository names.
 func openSecretAlerts(ctx context.Context, s *store.Store, repo string) ([]int, error) {
-	latest, err := s.LatestPerSubject(ctx, store.SourceDispatcher, repo, EventSecretScanningOpen)
+	latest, err := s.LatestPerSubject(ctx, store.SourceDispatcher, repo, events.SecretScanningOpen)
 	if err != nil {
 		return nil, err
 	}

@@ -665,7 +665,7 @@ func (d *decider) next() Decision {
 		case EventTimerFired:
 			return d.timer()
 		}
-		return d.pullEvent()
+		return d.mergeEvent()
 	case StepHandover:
 		return d.handedOver()
 	}
@@ -1278,7 +1278,7 @@ func (d *decider) requestMerge() Decision {
 		method = DefaultMergeMethod
 	}
 	d.st.Request, d.st.RetryAt, d.st.BaseAt = d.ev.Position, time.Time{}, time.Time{}
-	d.st.Claim = 0
+	d.st.Claim, d.st.Read = 0, 0 // the read before the merge looks for a conflict itself
 	gates := slices.Clone(mergeGates)
 	for _, gate := range d.policy.Gates {
 		if !slices.Contains(gates, gate) {
