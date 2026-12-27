@@ -320,7 +320,7 @@ func TestTheStateSaysSinceWhenTheInstanceIsIdle(t *testing.T) {
 func TestTheStateLeavesOutAFailedTaskThatAsksNothing(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		task := func(n int) protocol.ReadTask {
-			return protocol.ReadTask{Repo: "o/r", Number: n, Kind: "answer", Step: "failed"}
+			return protocol.ReadTask{Repo: "o/r", Number: n, Kind: "acceptance", Step: "failed"}
 		}
 		overtaken, dismissed, settled := task(1), task(2), task(3)
 		overtaken.OvertakenBy, dismissed.DismissedBy, settled.Settled = 4, "alice", protocol.SettledPullMerged

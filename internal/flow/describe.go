@@ -260,9 +260,9 @@ func describeDefault(version int) Description {
 func laterWays(version int) []Transition {
 	var t []Transition
 	if version >= 14 {
-		cause := "an admin allows the protected paths that kept the approved head from being merged"
+		cause := "an admin allowed the protected paths that kept the approved head from being merged"
 		if version >= 18 {
-			cause += ", or the item is given back after GitHub did not start a check: the approval still counts"
+			cause = "the item is given back after GitHub did not start a check: the approval still counts"
 		}
 		t = append(t, trouble(StepHandover, StepMerge, cause))
 	}

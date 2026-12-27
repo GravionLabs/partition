@@ -9,10 +9,9 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// removedKeys are the keys of a repository that partition no longer has. A
-// stored setting with one of them is read without it; a file with one is
-// refused.
-var removedKeys = []string{"code_scanning", "secret_scanning"}
+// removedRepoKeys are the keys of a repository that partition no longer has. A
+// stored setting with one of them is read without it.
+var removedRepoKeys = []string{"code_scanning", "secret_scanning"}
 
 // DropRemovedKeys returns a stored repository without the removed keys, so that
 // what is handed out can be sent back. A value without one, and one that is no
@@ -23,7 +22,7 @@ func DropRemovedKeys(value json.RawMessage) json.RawMessage {
 		return value
 	}
 	held := len(repo)
-	for _, key := range removedKeys {
+	for _, key := range removedRepoKeys {
 		delete(repo, key)
 	}
 	if len(repo) == held {
@@ -36,34 +35,56 @@ func DropRemovedKeys(value json.RawMessage) json.RawMessage {
 	return out
 }
 
-// checkRemovedKeys refuses a file that names a removed key, with a message that
-// says where to read about it. What it cannot read is left to the decoder of the
-// file, which says what is wrong.
-func checkRemovedKeys(data []byte) error {
-	var doc struct {
-		Repos   []map[string]yaml.Node          `yaml:"repos"`
-		PerRepo map[string]map[string]yaml.Node `yaml:"repositories"`
+// removedKeys names the keys of data that partition no longer has
+// (docs/updating.md, "Removed keys"), also those without a value.
+func removedKeys(data []byte) []string {
+	var old struct {
+		Repos        []map[string]any          `yaml:"repos"`
+		Repositories map[string]map[string]any `yaml:"repositories"`
+		Tasks        map[string]any            `yaml:"tasks"`
 	}
-	if yaml.Unmarshal(data, &doc) != nil {
-		return nil
-	}
-	check := func(at string, repo map[string]yaml.Node) error {
-		for _, key := range removedKeys {
-			if _, ok := repo[key]; ok {
-				return fmt.Errorf("%s.%s: partition no longer has this key; delete it (docs/updating.md)", at, key)
+	// The error is left to the decoder: what has another shape is refused there,
+	// and what could be read is still looked at here.
+	_ = yaml.Unmarshal(data, &old)
+	var keys []string
+	for i, r := range old.Repos {
+		at := fmt.Sprintf("repos[%d]", i)
+		keys = append(keys, removedOfRepo(at, r)...)
+		if release, _ := r["release"].(map[string]any); release != nil {
+			if _, ok := release["faults"]; ok {
+				keys = append(keys, at+".release.faults")
 			}
 		}
-		return nil
 	}
-	for i, repo := range doc.Repos {
-		if err := check(fmt.Sprintf("repos[%d]", i), repo); err != nil {
-			return err
+	for _, name := range slices.Sorted(maps.Keys(old.Repositories)) {
+		at := "repositories." + name
+		keys = append(keys, removedOfRepo(at, old.Repositories[name])...)
+		// Under repositories the section release held nothing but faults.
+		release, ok := old.Repositories[name]["release"]
+		if !ok {
+			continue
+		}
+		key := at + ".release"
+		if section, _ := release.(map[string]any); section != nil {
+			if _, ok := section["faults"]; ok {
+				key += ".faults"
+			}
+		}
+		keys = append(keys, key)
+	}
+	if _, ok := old.Tasks["answer"]; ok {
+		keys = append(keys, "tasks.answer")
+	}
+	return keys
+}
+
+// removedOfRepo names the removed keys of the repository at.
+func removedOfRepo(at string, repo map[string]any) []string {
+	var keys []string
+	for _, key := range removedRepoKeys {
+		if _, ok := repo[key]; ok {
+			keys = append(keys, at+"."+key)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(doc.PerRepo)) {
-		if err := check("repositories."+name, doc.PerRepo[name]); err != nil {
-			return err
-		}
-	}
-	return nil
+	return keys
 }

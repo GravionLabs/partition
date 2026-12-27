@@ -30,7 +30,6 @@ func (r Report) Markdown(w io.Writer) error {
 	for _, row := range [][2]string{
 		{"Merged by partition", fmt.Sprint(t.Merged)},
 		{"Merged by hand", fmt.Sprint(t.MergedByHand)},
-		{"Merged with a permission for protected paths", fmt.Sprint(t.MergedByPermission)},
 		{"Taken back in the period", fmt.Sprint(t.Reverted)},
 		{"Self-released repairs of a red base", fmt.Sprint(t.SelfRepairs)},
 		{"Self-released repairs merged", fmt.Sprint(t.SelfRepairsMerged)},

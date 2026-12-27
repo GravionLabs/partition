@@ -19,7 +19,6 @@ const checkFile = "docs/release-check.md"
 // given.
 func releasedWith(t *testing.T, section flow.ReleaseSettings) *releaseEnv {
 	t.Helper()
-	section.Faults = "propose"
 	e, _, pull := preparedWith(t, section)
 	e.green(pull)
 	e.approve(commitA)

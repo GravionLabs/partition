@@ -545,7 +545,7 @@ func (r *Reactor) processAll(ctx context.Context) error {
 	}
 	var closes []store.ItemRef
 	for _, kind := range []string{
-		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, writeDeleteBranch,
+		writeClose, writeUnmark, writeMark, flow.ActionCloseRelease, flow.ActionPublishReport, flow.ActionFileFaults, writeDeleteBranch,
 	} {
 		refs, err := r.store.OpenWrites(ctx, events.TrackerWrite, kind, keyWriteDone)
 		if err != nil {
@@ -591,7 +591,7 @@ func (r *Reactor) processItem(ctx context.Context, ref store.ItemRef, closeDue b
 			// The outcome of a write is no new event for the writes: a
 			// done write of one pass would else try the failed write of
 			// the same pass again.
-			due = due || (ev.Type != events.TrackerWriteFailed && ev.Type != events.TrackerWriteDone)
+			due = due || !outcomeOfWrite(ev.Type)
 			last = ev.Position
 			continue
 		}
@@ -707,6 +707,12 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		return nil
 	})
 	return handled, err
+}
+
+// outcomeOfWrite says whether events of the type only record what came of a
+// tracker write.
+func outcomeOfWrite(typ string) bool {
+	return typ == events.TrackerWriteFailed || typ == events.TrackerWriteDone || typ == EventRepairFaultRecorded
 }
 
 // startAnew takes an item whose merge was taken back to where it was before

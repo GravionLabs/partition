@@ -498,7 +498,7 @@ func TestAPullRequestOfATrainThatTouchesAProtectedPathIsNotMerged(t *testing.T) 
 	e.boarded(7, 12, headA)
 	e.boarded(8, 13, headB)
 	e.settle()
-	listed = []string{"secret/**"}
+	listed = []string{"secret/"}
 	if err := e.host.SetFiles(repo, 12, "secret/key.txt"); err != nil {
 		t.Fatal(err)
 	}

@@ -145,7 +145,7 @@ classes:
         params: repo, number
       - visibility: +
         name: FaultIssues
-        params: repo, release, since, known
+        params: repo, of, since, known
       - visibility: +
         name: CreateFault
         params: repo, issue

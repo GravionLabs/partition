@@ -274,7 +274,7 @@ func TestTheRhythmsOfObserveAndLearn(t *testing.T) {
 func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
-	content := exchangeConfig + "repositories: {o/gone: {release: {faults: propose}}}\n"
+	content := exchangeConfig + "repositories: {o/gone: {required_checks_only: true}}\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 
 // The dispatcher warns of the name and serves all the same.
 func TestDispatcherWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
-	d := startDispatcher(t, "repositories: {o/gone: {release: {faults: propose}}}\n")
+	d := startDispatcher(t, "repositories: {o/gone: {required_checks_only: true}}\n")
 	d.serves(1)
 	d.says("level=WARN", "names o/gone, which the store does not hold")
 	d.stop()
@@ -292,7 +292,7 @@ func TestDispatcherWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 func TestRemovingARepository(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
-	content := exchangeConfig + "repositories: {o/r: {release: {faults: propose}}}\n"
+	content := exchangeConfig + "repositories: {o/r: {required_checks_only: true}}\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}

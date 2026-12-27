@@ -30,7 +30,7 @@ func TestSettingsTaskAndBackupCheckTheirArguments(t *testing.T) {
 		{"observe", "--budget=0", "tasks.observe.budget"},
 		{"observe", "--run-cost-usd=0", "tasks.observe.run_cost_usd"},
 		{"observe", "--week-cost-usd=+Inf", "tasks.observe.week_cost_usd"},
-		{"answer", "--run-cost-usd=1", "only the kinds"},
+		{"acceptance", "--run-cost-usd=1", "only the kinds"},
 	} {
 		ran(t, 1, []string{"settings", "task", tc[0], tc[1], "--by", "a"}, tc[2])
 	}

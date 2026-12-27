@@ -168,7 +168,7 @@ func TestNamedKeys(t *testing.T) {
 	for _, fine := range []string{
 		"`--close-issues` is on",
 		"`--test=false` and a `test` timer",
-		"a `release` section, `repositories.<owner/repo>.release.faults`",
+		"a `release` section, `repositories.<owner/repo>.required_checks_only`",
 		"`worker.yaml` with `repositories`",
 		"```yaml\nrepositories:\n  acme/shop: {}\n```",
 		"```text\nrepos: x\n```",

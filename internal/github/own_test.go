@@ -42,7 +42,7 @@ var ownPlaces = map[string]func(t *testing.T, f *fake, c *Client, by stamp) bool
 	"the issue of a fault": func(t *testing.T, f *fake, c *Client, by stamp) bool {
 		mark := events.FaultMark{Release: 4, Candidate: 1, Fault: 2}
 		f.set("/issues?state=all&since=2026-12-19T00%3A00%3A00Z&per_page=100", []m{by("user", issueJSON(1, "open", mark.String()))})
-		got, err := c.FaultIssues(context.Background(), repo, 4, time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC), nil)
+		got, err := c.FaultIssues(context.Background(), repo, events.FaultMark{Release: 4}, time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC), nil)
 		ok(t, err)
 		return len(got) == 1 && got[0].Mark == mark
 	},

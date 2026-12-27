@@ -153,8 +153,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": true,
-        "faults": "propose"
+        "test": true
       }
     },
     "steps": [
@@ -273,8 +272,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -5934,8 +5932,7 @@
       "strong_from": 3,
       "prompts": {},
       "release": {
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -6386,8 +6383,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -6973,8 +6969,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -7509,8 +7504,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -7845,8 +7839,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -8240,8 +8233,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -8617,8 +8609,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -8929,8 +8920,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -9192,8 +9182,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -9455,8 +9444,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -9865,8 +9853,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -10652,8 +10639,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -11460,8 +11446,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -12382,8 +12367,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -13150,8 +13134,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -13988,8 +13971,7 @@
       "prompts": {},
       "release": {
         "release_workflow": "release.yml",
-        "test": false,
-        "faults": "propose"
+        "test": false
       }
     },
     "steps": [
@@ -14662,7 +14644,6 @@
       "release": {
         "release_workflow": "release.yml",
         "test": false,
-        "faults": "propose",
         "release_check": "docs/release-check.md"
       }
     },

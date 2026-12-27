@@ -49,6 +49,9 @@ type retry struct {
 type write struct {
 	ID     string      `json:"id"`
 	Action flow.Action `json:"action"`
+	// position and at are those of the event that asks for it.
+	position int64
+	at       time.Time
 }
 
 // act does the merges and the reads of the item without an outcome and, when
@@ -280,6 +283,8 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			switch w.Action.Kind {
 			case flow.ActionPublishReport:
 				withheld, failure = r.publish(ctx, ref, w.Action)
+			case flow.ActionFileFaults:
+				failure = r.fileFaults(ctx, held, ref, w)
 			case writeDeleteBranch:
 				branch, kept, err := r.deleteBranch(ctx, set, ref, w.Action.Pull)
 				failure = err
@@ -314,10 +319,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			if err != nil {
 				return fmt.Errorf("recording the %s write: %w", w.Action.Kind, err)
 			}
-			if w.Action.Kind == flow.ActionPublishReport && failure == nil && !withheld {
-				r.closed(ref.Repo)
-			}
-			if w.Action.Kind == writeClose && failure == nil {
+			if failure == nil && (w.Action.Kind == writeClose || w.Action.Kind == flow.ActionPublishReport && !withheld) {
 				r.closed(ref.Repo)
 			}
 		}
@@ -391,7 +393,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			if err := json.Unmarshal(ev.Payload, &w); err != nil {
 				return nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
-			requested = append(requested, w)
+			requested = append(requested, write{ID: w.ID, Action: w.Action, position: ev.Position, at: ev.Time})
 		case EventMergeHeld:
 			if ev.Source != store.SourceDispatcher {
 				continue
@@ -594,23 +596,4 @@ type boarder struct {
 	base string
 	// reason is why it did not get on; empty for one that gets on.
 	reason string
-}
-
-// guarded is a merge request with what is asked right before its merge call.
-func (r *Reactor) guarded(held store.Held, ref store.ItemRef, m pendingMerge) pendingMerge {
-	m.allowed = func(ctx context.Context) (*flow.PathsAllowed, error) { return r.pathsAllowed(ctx, held, ref) }
-	m.withdrawn = func(ctx context.Context) (bool, error) { return r.withdrawnSince(ctx, held, ref, m.Request) }
-	m.paused = func(ctx context.Context) (bool, error) {
-		pauses, err := r.store.Pauses(ctx)
-		_, paused := pauses.Covering(ref.Repo)
-		return paused, err
-	}
-	m.replay = func(ctx context.Context) (branch string, marked bool, err error) {
-		return r.replayBranch(ctx, held, ref)
-	}
-	m.listed = r.repositories().ProtectedPaths(ref.Repo)
-	// The merge of a task, the solution of a conflict of a release, waits
-	// for every check.
-	m.requiredOnly = ref.Kind == store.KindIssue && r.repositories().RequiredChecksOnly(ref.Repo)
-	return m
 }
