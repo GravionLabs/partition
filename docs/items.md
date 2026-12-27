@@ -61,7 +61,7 @@ The running dispatcher goes on with a review of the current head and merges it w
 
 ## Take a merge back
 
-With [`--red-base-revert`](flow.md#a-merge-that-is-taken-back) the dispatcher does this itself for a merge that is proven to have turned the base red. What follows is for you.
+With [`--red-base-revert`](flow.md#the-revert-of-a-red-base) the dispatcher does this itself for a merge that is proven to have turned the base red. What follows is for you.
 
 A merge turned out wrong. There are two ways out:
 

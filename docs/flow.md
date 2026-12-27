@@ -398,9 +398,9 @@ A person who closes the issue of a handed-over item ends it. No flow decides tha
 
 ### A merge that is taken back
 
-A merged item is at its end: no flow moves it again. `partition item revert` ([items.md](items.md#take-a-merge-back)) records `item.reverted`, as does the dispatcher when it [takes a merge back](#a-merge-that-is-taken-back), and the reaction loop, not the flow, takes the item back to `new`: no sessions used, no state and no policy. The next acceptance then starts it anew, with new budgets and on the flow version of its route. Items of every flow and version are treated alike.
+A merged item is at its end: no flow moves it again. `partition item revert` ([items.md](items.md#take-a-merge-back)) records `item.reverted`, as does the dispatcher when it [takes a merge back](#the-revert-of-a-red-base), and the reaction loop, not the flow, takes the item back to `new`: no sessions used, no state and no policy. The next acceptance then starts it anew, with new budgets and on the flow version of its route. Items of every flow and version are treated alike.
 
-Repair or take back: a repair is a new change on top, for a fault that is small; a revert removes the whole change, when it is wrong as a whole or the base has to be good again at once. partition takes nothing back by itself, unless a repository switches on [the take-back of a merge that turned the base red](#a-merge-that-is-taken-back).
+Repair or take back: a repair is a new change on top, for a fault that is small; a revert removes the whole change, when it is wrong as a whole or the base has to be good again at once. partition takes nothing back by itself, unless a repository switches on [the take-back of a merge that turned the base red](#the-revert-of-a-red-base).
 
 ## The draft flow
 
@@ -752,7 +752,7 @@ With [`--red-base-repairs`](configuration.md#repositories-and-labels), off by de
 - **It stops itself.** Two repairs [taken back](github-app.md#taking-a-merge-back) within 30 days switch the setting off, recorded as `red_repair.stopped`; a person switches it on again, and the same two reverts do not switch it off a second time.
 - **Report.** The [report](report.md) counts these repairs.
 
-### A merge that is taken back
+### The revert of a red base
 
 With [`--red-base-revert`](configuration.md#repositories-and-labels), off by default, the dispatcher takes back the merge that turned the base red when the repair takes too long, so the other items go on. It does not need `--red-base-issues`.
 

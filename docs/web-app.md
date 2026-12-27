@@ -499,7 +499,7 @@ One group is seen at a time. Each has one **Save**, which sends only what the gr
 | **General** | switched on, base branch, user, [sandbox of replays](replay.md#mark-a-sandbox) |
 | **Intake** | accept label, skip labels, items in work |
 | **After the merge** | close the issue, delete the branch |
-| **Disturbances** | flaky checks, red base, its repair, the [take-back of the merge](flow.md#a-merge-that-is-taken-back) and its minutes, dependencies, patterns, proposals from reports |
+| **Disturbances** | flaky checks, red base, its repair, the [take-back of the merge](flow.md#the-revert-of-a-red-base) and its minutes, dependencies, patterns, proposals from reports |
 | **Planning and refinement** | planning sessions and their label; refine runs with label, size, time, labels taken off, start after the label and proposals of project reviews |
 | **Release** | releases, their workflows, the check after a release, the try of the candidate, the tags of the worker for both |
 | **Project review** | rhythm, open proposals |

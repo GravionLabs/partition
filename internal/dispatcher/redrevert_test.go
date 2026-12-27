@@ -290,10 +290,10 @@ func TestAPersonIsAskedInsteadOfAMerge(t *testing.T) {
 	}{
 		"a migration": {func(h *fake.RevertHost) {
 			h.Sources[12] = events.RevertSource{Merged: true, Files: []string{"internal/store/migrations/0001_a.sql"}}
-		}, "migration"},
+		}, "the merge brought a migration"},
 		"a workflow file": {func(h *fake.RevertHost) {
 			h.Sources[12] = events.RevertSource{Merged: true, Files: []string{".github/workflows/ci.yml"}}
-		}, "workflow"},
+		}, "changes the workflow file"},
 		"a protected path": {func(h *fake.RevertHost) {
 			h.Sources[12] = events.RevertSource{Merged: true, Files: []string{"scripts/verify.sh"}}
 		}, "protected"},

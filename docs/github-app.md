@@ -378,7 +378,7 @@ Repair what is small with a new issue; take back a change that is wrong as a who
 
 ### A merge that is taken back
 
-With [`--red-base-revert`](flow.md#a-merge-that-is-taken-back) the dispatcher takes a merge back itself, with the GitHub App. The app needs **Contents: write** and **Pull requests: write**, which it has for the merges, and no new permission: it opens the revert with `revertPullRequest` and merges it with the same token, as it merges every pull request, so rulesets and required checks hold for it. It reads the checks of the commits of the base as it reads those of its head. A revert it finds again must have been opened by the app: a pull request of anybody else that carries its mark is never merged.
+With [`--red-base-revert`](flow.md#the-revert-of-a-red-base) the dispatcher takes a merge back itself, with the GitHub App. The app needs **Contents: write** and **Pull requests: write**, which it has for the merges, and no new permission: it opens the revert with `revertPullRequest` and merges it with the same token, as it merges every pull request, so rulesets and required checks hold for it. It reads the checks of the commits of the base as it reads those of its head. A revert it finds again must have been opened by the app: a pull request of anybody else that carries its mark is never merged.
 
 ## The base
 

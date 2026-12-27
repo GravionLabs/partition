@@ -1,9 +1,10 @@
 package github
 
-// The revert of a merge as a person asks for it: the merged pull request, the
-// pull request that takes it back and the issue put back to a person. Like the
-// ready mark it is written with the login of the person (NewPersonClient),
-// never with the app.
+// The revert of a merge: the merged pull request, the pull request that takes
+// it back and the issue put back to a person. When a person asks for it, it is
+// written with their login (NewPersonClient), like the ready mark. The
+// dispatcher calls Revert and PutBack with the app for a red base
+// (redrevert.go); Revert then takes the merge token.
 
 import (
 	"context"

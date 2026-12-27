@@ -1,5 +1,5 @@
 // A merge that turned the base red is taken back when its repair takes too long
-// (docs/flow.md#a-merge-that-is-taken-back). The dispatcher proves the cause
+// (docs/flow.md#the-revert-of-a-red-base). The dispatcher proves the cause
 // from the checks of the commits of the base, never from what a session says.
 // Everything follows from the log, so a restart repeats nothing.
 

@@ -2,7 +2,7 @@ package events
 
 import "errors"
 
-// The revert of a merge that turned the base red (docs/flow.md#a-merge-that-is-taken-back).
+// The revert of a merge that turned the base red (docs/flow.md#the-revert-of-a-red-base).
 // All are events of the dispatcher and of no item, at most one of each per red
 // phase, so they wake no flow.
 const (

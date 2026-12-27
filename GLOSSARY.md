@@ -330,7 +330,7 @@ _Avoid_: profile, configuration (the whole file), flow
 
 ### Revert of a red base
 
-The revert of a red base takes back the one merge that the checks of the commits of the base prove to have turned it red, when its repair takes too long ([flow.md](docs/flow.md#a-merge-that-is-taken-back)).
+The revert of a red base takes back the one merge that the checks of the commits of the base prove to have turned it red, when its repair takes too long ([flow.md](docs/flow.md#the-revert-of-a-red-base)).
 
 Names: command line `--red-base-revert`, `--red-base-revert-after`; protocol the events `red_revert.opened`, `red_revert.merged`, `red_revert.done`, `red_revert.asked`; labels none; web app "Take back the merge that turned the base red".
 

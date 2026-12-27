@@ -66,7 +66,7 @@ When the change is not wanted: close the issue. The item ends as `closed`, the l
 
 ## A merge that was taken back
 
-With [`--red-base-revert`](flow.md#a-merge-that-is-taken-back) the dispatcher hands you the issue of a merge it took back because it turned the base red. The issue is open again, without the accept label and `ready`, with the label `agent:handover`; the comment names the failed check and the pull request of the revert. Look at why the check failed, change the issue if need be, remove `agent:handover` and [mark it as ready](items.md#mark-an-issue-as-ready) again. The item then starts anew.
+With [`--red-base-revert`](flow.md#the-revert-of-a-red-base) the dispatcher hands you the issue of a merge it took back because it turned the base red. The issue is open again, without the accept label and `ready`, with the label `agent:handover`; the comment names the failed check and the pull request of the revert. Look at why the check failed, change the issue if need be, remove `agent:handover` and [mark it as ready](items.md#mark-an-issue-as-ready) again. The item then starts anew.
 
 When the message is `revert_asks`, nothing was merged, or the base is still red after the revert: the number is the pull request of the revert, or of the merge that is the cause. The event log has `red_revert.asked` with the reason. Repair the base, or take the merge back with [`partition item revert`](items.md#take-a-merge-back).
 
