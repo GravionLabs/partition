@@ -448,6 +448,14 @@ Names: command line `report`; protocol `release_figures.success_rate`; labels no
 
 _Avoid_: deployment frequency, change failure rate
 
+### Signal issue
+
+A signal issue is an issue that a workflow of a product writes for an error from operation, with a fingerprint in its first line and allowed fields only.
+
+Names: command line none; protocol none; labels none; web app none.
+
+_Avoid_: signal proposal, error ticket
+
 ### Target
 
 A target is what a person wants one of four figures of the [report](docs/report.md#targets) to be at most or, for the release success rate, at least; it is met or missed, and nothing acts on it.

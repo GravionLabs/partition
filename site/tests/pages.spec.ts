@@ -50,6 +50,10 @@ describe('the pages from docs/', () => {
     );
   });
 
+  it('publishes the page of the signals from operation', () => {
+    expect(pages.signals).toMatch(/^.{30,}\.$/);
+  });
+
   it('publishes each page of a subject of running.md, with a description', () => {
     const subjects = [...read('../../docs/running.md').split('\n## Operate\n')[1]!.split('\n## ')[0]!.matchAll(/\]\(([\w-]+)\.md\)/g)].map(([, name = '']) => name);
     expect(subjects).toEqual(expect.arrayContaining(['updating', 'items', 'queue', 'watching', 'services', 'container', 'logs', 'releases', 'gate']));

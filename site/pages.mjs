@@ -34,6 +34,7 @@ export const pages = {
   environment: 'Every environment variable of partition and who reads it.',
   ports: 'Every listener, its default port and where it is set.',
   'github-app': 'The GitHub App, the events of GitHub and their keys.',
+  signals: 'An example workflow that turns errors of a running product into issues: its rules, what to adapt and the personal data of a report.',
   gate: 'The checks of the partition repository, for a person, a session and CI.',
   worker: 'The headless worker for Claude Code.',
   'worker-account': 'Run the worker and its sessions under a user of the system of their own, with the session app and a ruleset.',
@@ -56,7 +57,7 @@ export const groups = [
   { label: 'Start', items: ['quick-start', 'running', 'github-app', 'web-setup'] },
   {
     label: 'Operation',
-    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'releases', 'replay', 'report', 'figures', 'updating', 'services', 'container', 'logs', 'worker', 'worker-account'],
+    items: ['handover', 'items', 'queue', 'watching', 'web-app', 'tasks', 'refinement', 'signals', 'releases', 'replay', 'report', 'figures', 'updating', 'services', 'container', 'logs', 'worker', 'worker-account'],
   },
   { label: 'Contributing', items: ['gate', 'protocol', 'read', 'store'] },
   { label: 'Reference', items: ['commands', 'configuration', 'environment', 'ports', 'issues', 'events', 'endpoints', 'mcp-tools'] },

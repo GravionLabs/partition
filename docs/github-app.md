@@ -262,6 +262,10 @@ The alerts are those GitHub lists by default; [generic patterns](https://docs.gi
 
 The log has the events `secret_scanning.read`, with `repo` and `at`, before each read, and `secret_scanning.open`, with `repo`, `at`, `alerts` (the numbers of the open ones) and `new`, when they changed; both of the source `dispatcher`. The call is `GET /repos/{repo}/secret-scanning/alerts?state=open`, conditional, one per page of 100. Switching the setting on also calls `GET /repos/{repo}/installation`, for the permission.
 
+## Signals from operation
+
+An error of a running product does not reach partition. A workflow of the product can write it as a [signal issue](signals.md), with the token of the workflow and not with the app. partition treats it like any other issue that nobody accepted: no [ready mark](#the-ready-mark), no item, and no triage, since its author is a bot.
+
 ## Proposals
 
 A [pattern](flow.md#patterns) of a repository with `--observe-patterns` gives its own proposal, also without `--proposals`; new figures of it are a comment on the open issue, found again by its first line.

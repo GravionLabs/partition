@@ -31,6 +31,7 @@ dist/
 /src/content/docs/ports.md
 /src/content/docs/configuration.md
 /src/content/docs/github-app.md
+/src/content/docs/signals.md
 /src/content/docs/worker.md
 /src/content/docs/worker-account.md
 /src/content/docs/flow.md

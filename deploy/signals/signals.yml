@@ -1,0 +1,43 @@
+# An example to take over, not a workflow of partition. Copy it to
+# .github/workflows/signals.yml of the product, with signals.mjs and rules.mjs in
+# .github/signals/, and adapt the step that fetches the report. The rules and the
+# format of the report: https://gravionlabs.github.io/partition/signals
+name: signals
+
+on:
+  # One run a day. No other event, so nobody from outside starts one.
+  schedule:
+    - cron: "17 5 * * *"
+
+# The only right. A private repository also needs "contents: read" for checkout.
+permissions:
+  issues: write
+
+concurrency:
+  group: signals
+  cancel-in-progress: false
+
+jobs:
+  signals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Adapt: write the report of your error tracker in the neutral form to
+      # $RUNNER_TEMP/report.json. Do not print it and do not upload it: it may
+      # hold personal data.
+      - name: Fetch the report
+        env:
+          REPORT_URL: ${{ secrets.SIGNALS_REPORT_URL }}
+          REPORT_TOKEN: ${{ secrets.SIGNALS_REPORT_TOKEN }}
+        run: |
+          curl --fail --silent --proto =https --header "Authorization: Bearer $REPORT_TOKEN" --output "$RUNNER_TEMP/report.json" "$REPORT_URL"
+
+      - name: Write the issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SIGNALS_TRACKER_URL: ${{ vars.SIGNALS_TRACKER_URL }}
+        run: node .github/signals/signals.mjs "$RUNNER_TEMP/report.json"
