@@ -112,10 +112,9 @@ const changing = new Set([
           @if (paths.may_change) {
             <button
               hx-button
-              type="button"
-              size="small"
-              variant="outlined"
               severity="secondary"
+              size="small"
+              type="button"
               [loading]="sending()"
               (click)="paths.allowed ? change(false) : ask()"
             >
@@ -162,8 +161,9 @@ const changing = new Set([
       <div hxDialogFooter class="answers">
         <button
           hx-button
-          type="button"
           variant="text"
+          severity="secondary"
+          type="button"
           (click)="open.set(false)"
         >
           Cancel

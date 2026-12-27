@@ -117,6 +117,12 @@ const type = async (input: HTMLInputElement, value: string) => {
 };
 const button = (label: string, of: ParentNode = page()) =>
   [...of.querySelectorAll('button')].find((b) => text(b) === label)!;
+/** How a button looks: its variant and severity; nothing for a filled primary one. */
+const look = (label: string, of?: ParentNode) =>
+  [...button(label, of).classList]
+    .map((name) => /^hx-button-(text|outlined|link|secondary|danger)$/.exec(name)?.[1])
+    .filter(Boolean)
+    .sort();
 const press = async (label: string, of?: ParentNode) => {
   button(label, of).click();
   await settle(1);
@@ -365,7 +371,8 @@ describe('SettingsPage', () => {
     let answer!: (response: Response) => void;
     dispatcher.changes.push(new Promise<Response>((resolve) => (answer = resolve)));
     await press('Remove limit');
-    await press('Change', dialog()!);
+    expect(look('Remove limit', dialog()!)).toEqual(['danger']);
+    await press('Remove limit', dialog()!);
     await open(mac);
     await open('');
 
@@ -555,9 +562,11 @@ describe('SettingsPage', () => {
       },
     });
 
+    expect(look('Remove schedule', schedule())).toEqual(['danger', 'outlined']);
     await press('Remove schedule', schedule());
     expect(values('new')).toEqual(['No schedule: the maximum of the worker counts']);
-    await press('Change', dialog()!);
+    expect(look('Remove schedule', dialog()!)).toEqual(['danger']);
+    await press('Remove schedule', dialog()!);
     expect(posts()[1]).toMatchObject({ revision: 1, value: null });
   });
 
@@ -595,7 +604,7 @@ describe('SettingsPage', () => {
     await render();
     dispatcher.changes.push(new Error('connection reset'));
     await press('Remove limit');
-    await press('Change', dialog()!);
+    await press('Remove limit', dialog()!);
     await settle(saveWithin);
 
     expect(text()).toContain('it is not known whether the change was made');
@@ -1393,6 +1402,12 @@ describe('the repositories on the page', () => {
     await openShop();
     expect(text(sheet())).toContain('partition forgets the settings of acme/shop');
     expect(text(sheet())).toContain('What stays:');
+    expect(look('Remove', sheet())).toEqual(['danger', 'outlined']);
+    // The dialog of a repository has no filled primary button among its many.
+    const filledPrimary = [...sheet().querySelectorAll('button.hx-button')].filter(
+      (b) => !/hx-button-(text|outlined|link|secondary|danger)\b/.test(b.className),
+    );
+    expect(filledPrimary.map(text)).toEqual([]);
     await press('Remove', sheet());
     expect(notes().join(' ')).toContain('What stays:');
     expect(dialog()!.querySelector('dl')).toBeNull();
@@ -1400,7 +1415,9 @@ describe('the repositories on the page', () => {
     expect(posts()).toEqual([]);
 
     await press('Remove', sheet());
-    await press('Remove', dialog()!);
+    expect(look('Remove repository', dialog()!)).toEqual(['danger']);
+    expect(look('Cancel', dialog()!)).toEqual(['secondary', 'text']);
+    await press('Remove repository', dialog()!);
 
     expect(posts()).toEqual([{ name: 'repository', repo: 'acme/shop', revision: 5, value: null }]);
     expect(dialogs()).toBe(0);
@@ -1415,7 +1432,7 @@ describe('the repositories on the page', () => {
     const message = 'repository acme/shop is not removed: it is switched on, item 12 is in work';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     await press('Remove', sheet());
-    await press('Remove', dialog()!);
+    await press('Remove repository', dialog()!);
 
     expect(dialogs()).toBe(1);
     expect(text(sheet().querySelector('[role="alert"]')!)).toBe(message);
@@ -1428,10 +1445,10 @@ describe('the repositories on the page', () => {
     dispatcher.changes.push(answered({ error: 'changed_since', setting: theirs }, 409));
     dispatcher.settings = [theirs];
     await press('Remove', sheet());
-    await press('Remove', dialog()!);
+    await press('Remove repository', dialog()!);
 
     expect(text(dialog()!)).toContain('carol changed this setting meanwhile');
-    await press('Remove', dialog()!);
+    await press('Remove repository', dialog()!);
     expect(posts()[1]).toMatchObject({ revision: 6, value: null });
     expect(names()).toEqual([]);
   });
@@ -1447,7 +1464,7 @@ describe('the repositories on the page', () => {
     dispatcher.changes.push(answered({ error: 'changed_since', setting: gone }, 409));
     dispatcher.settings = [];
     await press('Remove', sheet());
-    await press('Remove', dialog()!);
+    await press('Remove repository', dialog()!);
 
     expect(dialogs()).toBe(0);
     expect(names()).toEqual([]);
@@ -1915,13 +1932,15 @@ describe('SettingsPage, the slots of a worker', () => {
 
     workers(byHand);
     await settle(15_000);
+    expect(look('Remove limit', limit())).toEqual(['danger', 'outlined']);
     await press('Remove limit', limit());
     expect(values('new')).toEqual(['No limit by hand']);
     await press('Cancel', dialog()!);
     expect(posts()).toEqual([]);
 
     await press('Remove limit', limit());
-    await press('Change', dialog()!);
+    expect(look('Remove limit', dialog()!)).toEqual(['danger']);
+    await press('Remove limit', dialog()!);
     expect(posts()).toEqual([{ user: 'alice', worker: 'mac', slots: null }]);
     expect(shown()).toContain('The limit is removed.');
   });
@@ -2510,7 +2529,7 @@ describe('SettingsPage, adding and removing workers', () => {
     await render(mac);
 
     await press('Remove worker', main());
-    await press('Remove', dialog()!);
+    await press('Remove worker', dialog()!);
 
     expect(text(workers())).toContain(
       'alice / mac was not removed: it runs writer of acme/shop#42, reviewer of acme/shop#3 (release).',
@@ -2537,7 +2556,8 @@ describe('SettingsPage, adding and removing workers', () => {
     // What the dispatcher holds after the removal.
     dispatcher.settings = [];
     dispatcher.snapshot = state(11, { workers: [worker('bob', 'server')] });
-    await press('Remove', dialog()!);
+    expect(look('Remove worker', dialog()!)).toEqual(['danger']);
+    await press('Remove worker', dialog()!);
     await settle(2000);
 
     expect(posts()).toEqual([{ action: 'remove', user: 'alice', worker: 'mac' }]);
@@ -2996,9 +3016,11 @@ describe('the page of the prompts', () => {
 
   it('removes the stored text and brings a former version back', async () => {
     await open_(true);
+    expect(look('Remove stored prompt', main())).toEqual(['danger', 'outlined']);
     await press('Remove stored prompt', main());
     expect(text(dialog()!)).toContain('Added: Default {item}');
-    await press('Change', dialog()!);
+    expect(look('Remove stored prompt', dialog()!)).toEqual(['danger']);
+    await press('Remove stored prompt', dialog()!);
     await press('Bring back version 3', main());
     await press('Change', dialog()!);
 

@@ -148,9 +148,8 @@ import { RouteList } from './route-list';
           </label>
           <button
             hx-button
-            type="button"
-            variant="outlined"
             severity="secondary"
+            type="button"
             aria-controls="flow-panel"
             [attr.aria-expanded]="open()"
             (click)="open.set(!open())"

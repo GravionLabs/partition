@@ -697,7 +697,7 @@ describe('ItemPage', () => {
   /** The actions of the header, in their order, and whether each is the main one. */
   const actions = () =>
     [...element.querySelectorAll('hx-page-header .actions :is(a, button)')].map((a) => {
-      const main = !a.classList.contains('hx-button-outlined');
+      const main = !a.classList.contains('hx-button-secondary');
       return `${main ? '*' : ''}${a.textContent!.trim()}`;
     });
   const working = () => ({ ...merged(), can_take_over: true, can_give_back: true });

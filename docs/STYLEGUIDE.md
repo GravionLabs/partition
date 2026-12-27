@@ -43,6 +43,7 @@ An AG Grid of the app:
 ## Deviations
 
 - **The answer of a write is a `role="status"` line on the page**, not a toast when it passes and not an `hx-message` when it has to be read ([which element for what](https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#which-element-for-what)). Reason: an answer can say from when a change holds, that it was refused or that it is unknown, so it has to stay until it is read, and every outcome of a write is found in the same place.
+- **Each row under Needs you has a filled primary button** of its own, so the view has more than one ([button hierarchy](https://github.com/GravionLabs/helix/blob/main/docs/styleguide/components.md#button-hierarchy)). Reason: each row is a decision of its own, and its button is the step that solves it.
 
 ## States
 
