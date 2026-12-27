@@ -34,6 +34,7 @@ export const handoverSteps: Record<string, HandoverStep> = {
   repair_unexpected: 'open_pull',
   conflict_budget_used: 'solve_conflict',
   checks_timeout: 'open_checks',
+  checks_not_started: 'open_checks',
   base_red: 'open_checks',
   budget_used: 'last_findings',
   repair_escalated: 'last_findings',
