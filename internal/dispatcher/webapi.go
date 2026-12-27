@@ -31,8 +31,6 @@ type WebOptions struct {
 	Issuer       string
 	IssuerOrigin string
 	ClientID     string
-	// CLIClientID is the client of partition login, empty without one.
-	CLIClientID string
 	// DocsURL is the address of the documentation the app links into; empty
 	// switches the links off.
 	DocsURL string
@@ -48,9 +46,6 @@ type WebOptions struct {
 func webConfigHandler(opts *WebOptions) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		config := map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID}
-		if opts.CLIClientID != "" {
-			config["cli_client_id"] = opts.CLIClientID
-		}
 		if opts.DocsURL != "" {
 			config["docs_url"] = opts.DocsURL
 		}

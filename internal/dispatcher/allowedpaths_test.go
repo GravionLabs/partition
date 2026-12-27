@@ -11,7 +11,6 @@ import (
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
-	"github.com/GravionLabs/partition/internal/webauth"
 )
 
 const (
@@ -237,9 +236,9 @@ func TestOnlyAnAdminInTheWebAppAllowsPaths(t *testing.T) {
 		"no role":       signIn("app"),
 		"operator":      signIn("app", "hand"),
 		"prompt editor": signIn("app", "quill"),
-		// What partition login keeps in a file, for the command line and MCP.
-		"the client of the command line": signIn("cli", "boss", "hand"),
-		"no client":                      signIn(nil, "boss", "hand"),
+		// A program may keep such a token in a file a session can read.
+		"another client": signIn("cli", "boss", "hand"),
+		"no client":      signIn(nil, "boss", "hand"),
 	} {
 		before := e.events()
 		status, body := e.write(token, protocol.PathAllowedPaths, allowBody(7, true, textA))
@@ -307,8 +306,5 @@ func TestThePermissionIsRefusedWhereItMeansNothing(t *testing.T) {
 func TestTheListOfAnotherRepositoryTakesNoPermission(t *testing.T) {
 	if takesPermission(store.Item{Ref: store.ItemRef{Repo: "GravionLabs/sandbox", Number: 1, Kind: store.KindIssue}, Step: flow.StepHandover}) {
 		t.Error("another repository takes the permission")
-	}
-	if fromWebApp(webauth.Account{Client: "app"}, &WebOptions{ClientID: "app", CLIClientID: "app"}) {
-		t.Error("one client for both is taken for the web app")
 	}
 }

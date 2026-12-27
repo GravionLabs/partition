@@ -88,8 +88,7 @@ relations:
   - { id: B-D, kind: depends-on, from: B, to: D, label: "HTTPS, web listener" }
   - { id: B-K, kind: depends-on, from: B, to: K, label: sign in }
   - { id: D-K, kind: depends-on, from: D, to: K, label: keys of the tokens }
-  - { id: MCP-D, kind: depends-on, from: MCP, to: D, label: "read token; writes signed in" }
-  - { id: MCP-K, kind: depends-on, from: MCP, to: K, label: sign in }
+  - { id: MCP-D, kind: depends-on, from: MCP, to: D, label: read token }
   - { id: D-S, kind: depends-on, from: D, to: S, label: "log lines, events" }
   - { id: WE-S, kind: depends-on, from: WE, to: S, label: log lines }
   - { id: WM-S, kind: depends-on, from: WM, to: S, label: log lines }

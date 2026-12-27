@@ -167,7 +167,7 @@ func signIn(t *testing.T, provider, username, password string) (map[string]any, 
 // signInAs is signIn that also tells what the person was asked for.
 func signInAs(t *testing.T, provider string, who *person) (map[string]any, string, []string) {
 	t.Helper()
-	b := newBrowser(t, plainCookies{}, standInWeb)
+	b := newBrowser(t, standInWeb)
 	verifier := rand.Text() + rand.Text()
 	sum := sha256.Sum256([]byte(verifier))
 	query := url.Values{

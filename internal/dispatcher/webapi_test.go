@@ -340,16 +340,6 @@ func TestServeWebServesUntilItsContextEnds(t *testing.T) {
 	}
 }
 
-func TestTheConfigNamesTheClientOfTheCommandLineWhenThereIsOne(t *testing.T) {
-	e := newEnv(t, Options{Web: &WebOptions{Issuer: "https://idp.test", ClientID: "app", CLIClientID: "cli"}})
-	recorder := httptest.NewRecorder()
-	e.server.WebHandler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, pathWebConfig, nil))
-	want := `{"cli_client_id":"cli","client_id":"app","issuer":"https://idp.test"}`
-	if got := strings.TrimSpace(recorder.Body.String()); got != want {
-		t.Errorf("%s, want %s", got, want)
-	}
-}
-
 func TestTheConfigNamesTheDocumentationUnlessTheLinksAreOff(t *testing.T) {
 	for docs, want := range map[string]string{
 		"https://docs.test/p": `{"client_id":"app","docs_url":"https://docs.test/p","issuer":"https://idp.test"}`,

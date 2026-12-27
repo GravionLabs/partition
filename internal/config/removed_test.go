@@ -15,6 +15,7 @@ func TestARemovedKeyIsRefusedWithItsNameAndThePage(t *testing.T) {
 		"the section that held only it":          {fileOnly + "  o/c: {release: {}}\n", "repositories.o/c.release:"},
 		"of a repository to import":              {withRelease(t, "{faults: release}"), "repos[0].release.faults"},
 		"the kind of task":                       {validFile + "tasks:\n  answer: {prompt: prompts/implement.md}\n", "tasks.answer"},
+		"the client of the command line":         {validFile + "web:\n  cli_client_id: partition-cli\n", "web.cli_client_id"},
 	} {
 		path := writeFile(t, tt.content)
 		for load, read := range map[string]func(string, *flow.Registry) (*File, error){"Load": Load, "LoadMoved": LoadMoved} {

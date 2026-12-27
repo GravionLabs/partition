@@ -421,8 +421,6 @@ It asks first, says that review and checks stay, and lists the paths a person me
 
 After such a merge the page lists the protected paths that were changed and that `Touches:` did not name.
 
-The sign-in of `partition login` cannot give the permission.
-
 ### Dismiss a failed task
 
 A failed task that [still asks something of a person](flow.md#failed-tasks) has the button **Dismiss** in its row under **Needs you** and on the [page of the tasks](#the-tasks). It is the web form of [`partition task dismiss`](commands.md). It is there when your roles allow it: `partition-operator` for your own tasks, `partition-admin` too for those of other users.

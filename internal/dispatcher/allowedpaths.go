@@ -98,11 +98,11 @@ func (r *Reactor) pathsAllowed(ctx context.Context, held store.Held, ref store.I
 	return out.allowed, err
 }
 
-// fromWebApp reports whether a token was made for the web app. The sign-in of
-// partition login lies in a file a session can read, and so does what an MCP
-// server uses. A token that names no client is not taken for one of the app.
+// fromWebApp reports whether a token was made for the web app. One made for
+// another client may lie in a file a session can read. A token that names no
+// client is not taken for one of the app.
 func fromWebApp(account webauth.Account, opts *WebOptions) bool {
-	return opts.ClientID != "" && account.Client == opts.ClientID && opts.ClientID != opts.CLIClientID
+	return opts.ClientID != "" && account.Client == opts.ClientID
 }
 
 func mayAllowPaths(account webauth.Account, opts *WebOptions) bool {

@@ -100,7 +100,7 @@ _Avoid_: gate lock, queue
 
 To give back is to let partition go on with an item that was handed over.
 
-Names: command line `item resume`; protocol `/v1/give-back`, the event `item.resumed` and the MCP tool `give_back`; labels none, `agent:handover` is removed; web app the button "Give back to partition", and "Given back to partition" in the timeline.
+Names: command line `item resume`; protocol `/v1/give-back` and the event `item.resumed`; labels none, `agent:handover` is removed; web app the button "Give back to partition", and "Given back to partition" in the timeline.
 
 _Avoid_: resume (only as the name of the command), retry, unpause
 

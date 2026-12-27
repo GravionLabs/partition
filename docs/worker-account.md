@@ -149,7 +149,7 @@ curl -fsSL https://claude.ai/install.sh | bash
 ~/.local/bin/claude auth status
 ```
 
-Do not log in `gh`, do not run `partition login` and put no SSH key of yours into the account. Its commits need a name, that of the session app, with `<slug>` the name of the app in its URL:
+Do not log in `gh` and put no SSH key of yours into the account. Its commits need a name, that of the session app, with `<slug>` the name of the app in its URL:
 
 ```sh
 git config --global user.name "<slug>[bot]"

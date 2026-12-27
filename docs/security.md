@@ -12,7 +12,7 @@ partition is made for people who trust each other, on their own machines in a ho
 | the key of the GitHub App | a file on the machine of the dispatcher | tokens with the permissions of the app on the repositories where it is installed |
 | the key of the [session app](github-app.md#the-session-app), when configured | a file on the machine of the dispatcher | tokens that write to the repositories where that app is installed |
 | the tokens of workers and readers | a file on the machine that uses them | taking jobs and sending results (worker), reading state and events (reader) |
-| the logins on a worker machine | `gh`, `claude` and, where a person signed in, `partition login` | everything these logins may do, also outside partition |
+| the logins on a worker machine | `gh` and `claude` | everything these logins may do, also outside partition |
 
 ## GitHub
 
@@ -47,7 +47,7 @@ People sign in to Keycloak of `deploy/`, the realm `partition` ([set up](web-set
 
 ### Enforced
 
-- Every account of the realm needs its password and then a one-time password, in the browser and with `partition login`; an account that has none sets it up at its next sign-in ([second factor](web-setup.md#second-factor)). A realm that existed before gets this only when a person runs [its step](web-setup.md#a-realm-that-exists).
+- Every account of the realm needs its password and then a one-time password; an account that has none sets it up at its next sign-in ([second factor](web-setup.md#second-factor)). A realm that existed before gets this only when a person runs [its step](web-setup.md#a-realm-that-exists).
 - Wrong passwords and one-time passwords lock an account for a while.
 
 ### Not enforced
@@ -55,7 +55,7 @@ People sign in to Keycloak of `deploy/`, the realm `partition` ([set up](web-set
 - **An account of a further identity provider** gets no second factor from partition. It is for the provider to require one, and partition cannot check that it does ([accounts of a provider](web-setup.md#accounts-of-a-further-identity-provider)).
 - **The administrator of the realm `master`** signs in with a password only. It is reached with `kcadm.sh` inside the container only, and it can change every account, also remove a second factor.
 - Whoever knows the password of an account that has not set up its one-time password yet can set up their own.
-- A second factor does not protect a session that is signed in already, in the browser or kept by `partition login`. After a lost device, [end the sessions of the account](web-setup.md#a-lost-device).
+- A second factor does not protect a session that is signed in already. After a lost device, [end the sessions of the account](web-setup.md#a-lost-device).
 - The [demo](running.md#a-demo) asks for no second factor; it is never for operation.
 
 ## Dispatcher
@@ -117,7 +117,7 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 
 - **The environment of a session**: what it still inherits is every variable of the default and every name in `inherit`, with its value. A proxy address can hold a password, and `SSH_AUTH_SOCK` and `DBUS_SESSION_BUS_ADDRESS` let a session use the SSH agent and the key ring. With `inherit: all` it gets the whole environment of the worker except the database address and the variable of the service, with every token and key in it. A held back variable is no secret kept from the session: it runs under the same account and can read what that account can, also the environment of the worker process on Linux.
 - **The session app**: a session is given the token of its job and no login of a person, but it runs under the account of the worker, so one that sets out to can unset what it got and use the logins of that account. Until the worker runs [under an account without them](security.md#a-worker-under-an-account-of-its-own), the token fences nothing. A token stays valid on GitHub for its hour also after the lease ended. Sessions of one machine share an account, so one can read the token of its worker, take jobs with it and get their tokens ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)).
-- **The logins of a session**: without a session app it acts as the person. It can use `gh` to push, merge or set a ready mark, use the sign-in of `partition login`, and read every file the account can read, such as the token file of the worker. Where dispatcher and worker run under one account, that includes the key of the GitHub App and the password of the database.
+- **The logins of a session**: without a session app it acts as the person. It can use `gh` to push, merge or set a ready mark, and read every file the account can read, such as the token file of the worker. Where dispatcher and worker run under one account, that includes the key of the GitHub App and the password of the database.
 - **The network of a session**: partition limits no connection; a session can send what it can read to any host.
 - **Fencing is not checked at a start**: [`partition worker --check`](worker.md#preconditions-of-fenced-sessions) says which preconditions of fenced sessions hold on a machine ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)); a worker runs either way.
 - A worktree is no sandbox. Which commands the agent may run is what the harness and the `args` of the [worker configuration](worker.md#configuration) allow; partition adds no limit.
@@ -133,7 +133,7 @@ With the setup of [the guide](worker-account.md), a [worker account](worker-acco
 
 - The clones, worktrees, toolchains and caches of the account, its containers in a Docker without root, `worker.yaml` and the token of this worker, and the login of the harness to your subscription.
 - On GitHub, with the token of its job: the one repository of the job. It can push to branches other than `release/next` and `main` and open and close pull requests, as far as its role writes. It cannot merge into or release those two, and what it writes counts as no ready mark and no text of partition.
-- Not your home directory, the directory of the dispatcher, its database password and keys, your logins of `gh` and `partition login`, your SSH keys or your Docker, as long as the files and groups are as the guide sets them.
+- Not your home directory, the directory of the dispatcher, its database password and keys, your login of `gh`, your SSH keys or your Docker, as long as the files and groups are as the guide sets them.
 
 ### What stays open
 

@@ -107,6 +107,7 @@ func TestProtocol(t *testing.T) {
 			t.Errorf("tool: %v", tool)
 		}
 	}
+	// These are all of the tools: none changes anything.
 	if got := strings.Join(names, " "); got != "state workers item figures" {
 		t.Errorf("tools: %s", got)
 	}
