@@ -367,6 +367,7 @@ const elsewhere = [
   ...['plan.requested', 'refine.labeled', 'refine.commented', 'check.flaky'],
   ...['base.red', 'base.green', 'base.repair'],
   ...['red_repair.released', 'red_repair.withdrawn', 'red_repair.stopped'],
+  ...['train.created', 'train.passed', 'train.failed', 'train.merged'],
   ...['release.conflicting', 'release.clean', 'defect.reported', 'defect.withdrawn'],
   ...['issue.released', 'issue.release_marked', 'issue.release_ended'],
   // Of a release or a task, which are items of their own.
@@ -408,6 +409,7 @@ const elsewhere = [
   ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
   ...['worker.added', 'worker.token_replaced'],
   ...['user.grant_revoked', 'user.disabled', 'user.enabled'],
+  ...['user.github_linked', 'user.github_unlinked'],
   // Of the instance.
   ...['instance.idle_started', 'instance.idle_ended', 'job.waiting'],
   ...['worker.removed', 'worker.slots_limited', 'worker.slots_unlimited', 'dispatch.paused'],

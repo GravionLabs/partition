@@ -27,6 +27,8 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition user grant` | let the workers of a user take jobs of a repository | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user link` | link an account of the identity provider to a user for the web app | [web app](configuration.md#web-app) |
 | `partition user unlink` | end that link | [web app](configuration.md#web-app) |
+| `partition user link-github` | link a GitHub login to a user | [GitHub logins](running.md#github-logins-of-a-user) |
+| `partition user unlink-github` | end that link | [GitHub logins](running.md#github-logins-of-a-user) |
 | `partition user revoke` | take the grant of a repository away from a user | [take a right away](running.md#take-a-right-away) |
 | `partition user disable` | switch a user off: no new job, nothing read or changed as them | [take a right away](running.md#take-a-right-away) |
 | `partition user enable` | switch a user on again | [take a right away](running.md#take-a-right-away) |
@@ -203,7 +205,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--config <file>` | [`partition.yaml`](configuration.md) with the GitHub App; required |
 | `--base <branch>` | the base branch to check, needed for a repository the store does not hold yet; for one it holds it replaces the stored base |
 
-### `partition user revoke`, `partition user disable`, `partition user enable`
+### `partition user revoke`, `partition user disable`, `partition user enable`, `partition user link-github`, `partition user unlink-github`
 
 | Flag | Meaning |
 | :-- | :-- |

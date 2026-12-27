@@ -244,3 +244,9 @@ func (s *Server) repositoryCheckHandler(verifier *webauth.Verifier) http.Handler
 		writeJSON(w, http.StatusOK, answer)
 	}
 }
+
+func (a *answeringReader) TrainCI(ctx context.Context, repo, ref string) (bool, error) {
+	v, err := a.reader.TrainCI(ctx, repo, ref)
+	a.note(err)
+	return v, err
+}

@@ -410,3 +410,7 @@ func TestACheckThatTakesTooLongIsNotKept(t *testing.T) {
 		t.Errorf("%+v after %d reads", l, g.count("installation"))
 	}
 }
+
+func (g *checkedGitHub) TrainCI(context.Context, string, string) (bool, error) {
+	return false, nil
+}

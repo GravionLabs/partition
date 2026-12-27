@@ -46,6 +46,7 @@ type RepositoryReader interface {
 	CheckRunCount(ctx context.Context, repo, sha string) (int, error)
 	StatusCount(ctx context.Context, repo, sha string) (int, error)
 	File(ctx context.Context, repo, path, ref string) ([]byte, error)
+	TrainCI(ctx context.Context, repo, ref string) (bool, error)
 }
 
 // RepositoryCheck is what the list is made of.
@@ -85,7 +86,7 @@ type need struct {
 }
 
 // needs lists the permissions the switched-on features of a repository need.
-func needs(r config.Repo) []need {
+func needs(r config.Repo, train bool) []need {
 	all := []need{
 		{"metadata", "Metadata", "read", []string{"delivery"}},
 		{"contents", "Contents", "write", []string{"delivery"}},
@@ -118,6 +119,16 @@ func needs(r config.Repo) []need {
 			all = append(all, need{"actions", "Actions", "write", []string{"the candidate workflow of releases"}})
 		case r.Release.ReleaseWorkflow != "":
 			all = append(all, need{"actions", "Actions", "read", []string{"the release workflow of releases"}})
+		}
+	}
+	if train {
+		// The branches are written with Contents, a failed run is started again
+		// with Actions.
+		add("contents", "merge train")
+		if i := slices.IndexFunc(all, func(n need) bool { return n.permission == "actions" }); i >= 0 {
+			all[i].level, all[i].features = "write", append(all[i].features, "merge train")
+		} else {
+			all = append(all, need{"actions", "Actions", "write", []string{"merge train"}})
 		}
 	}
 	if r.DependencyIssues {
@@ -238,6 +249,7 @@ func checkRepository(ctx context.Context, check RepositoryCheck) ([]RepositoryLi
 	l.workflows()
 	l.labels()
 	l.checks(head, headWhy)
+	l.trainCI(head, headWhy)
 	agents, agentsWhy := l.agents(head, headWhy)
 	l.gateKey(head, headWhy, agents, agentsWhy)
 	l.baseKept()
@@ -299,7 +311,7 @@ func (l *repositoryList) installation() {
 		}
 		l.line(true, name, CheckYes, "", "", "")
 	}
-	for _, n := range needs(l.Repo) {
+	for _, n := range needs(l.Repo, l.train()) {
 		name := fmt.Sprintf("permission %s: %s (%s)", n.name, n.level, strings.Join(n.features, ", "))
 		switch {
 		case l.permissions == nil:
@@ -721,4 +733,37 @@ func (l *repositoryList) agents(head, why string) ([]byte, string) {
 		l.line(false, gate, CheckUnknown, "no line holds the word gate and a code span", doGate, docAgentFile)
 	}
 	return data, ""
+}
+
+// train reports whether a policy of the repository merges through a train.
+func (l *repositoryList) train() bool {
+	return l.Settings != nil && l.Settings.MergesByTrain(l.Repo.Repo)
+}
+
+// trainCI checks that CI runs for the branches of trains, which merge: train
+// needs: without it the dispatcher merges nothing of the repository.
+func (l *repositoryList) trainCI(head, headWhy string) {
+	if !l.train() {
+		return
+	}
+	const name = "CI runs on a push to partition/train/**"
+	const doc = "flow.md#merge-train"
+	if why := l.without("contents"); why != "" {
+		l.line(true, name, CheckUnknown, why, "first give the app access", doc)
+		return
+	}
+	if head == "" {
+		l.line(true, name, CheckUnknown, headWhy, "first get the base branch readable", doc)
+		return
+	}
+	runs, err := l.GitHub.TrainCI(l.ctx, l.Repo.Repo, l.Repo.Base)
+	switch {
+	case err != nil:
+		l.line(true, name, CheckUnknown, err.Error(), doRetry, doc)
+	case !runs:
+		l.line(true, name, CheckNo, "no workflow of "+l.Repo.Base+" runs on a push to partition/train/**, so merge: train is refused",
+			"add the push of partition/train/** to the CI of the repository, or set merge: direct", doc)
+	default:
+		l.line(true, name, CheckYes, "", "", "")
+	}
 }

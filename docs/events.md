@@ -120,6 +120,17 @@ Source `dispatcher`, written by the reaction loop ([flow](flow.md#the-reaction-l
 | `timer.set` | `dispatcher` | `timer/<item>/<name>/<time>` | `name`, `at`, `fired_key` | the reactor, when a flow sets a timer | the reactor |
 | `timer.fired` | `dispatcher` | `fired/<item>/<name>/<time>`, the `fired_key` of `timer.set` | `name`, `at` | the reactor, once the time has passed | flows `default`, `task`, `release` |
 
+## Merge trains
+
+Source `dispatcher`, of no item; written while a [merge train](flow.md#merge-train) runs. The outcomes of the items stay those of a merge.
+
+| Type | Source | Key | Payload | Written by | Read by |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `train.created` | `dispatcher` | `<repo>#0/<base>/<train>/train.created` | `repo`, `base`, `train`, `pulls`, `commit` | the reactor, after a build | nothing, it is only shown |
+| `train.passed` | `dispatcher` | `<repo>#0/<base>/<train>/train.passed` | as `train.created`, with `flaky` and the `checks` that failed first when the checks passed only when repeated | the reactor | report |
+| `train.failed` | `dispatcher` | `<repo>#0/<base>/<train>/train.failed` | `repo`, `base`, `train`, `pulls` and `checks` of checks that failed twice; `commit` and `mismatch` when the base does not have the tested tree | the reactor | report |
+| `train.merged` | `dispatcher` | `<repo>#0/<base>/<train>/train.merged` | `repo`, `base`, `train`, `commit` | the reactor, when all of a build is merged and the base has the tested tree | nothing, it is only shown |
+
 ## Releases
 
 Source `dispatcher` ([releases](flow.md#releases)). A request is written before the call to GitHub, its outcome after it.
@@ -250,6 +261,8 @@ Source `dispatcher`, events of no item.
 | `user.grant_revoked` | `dispatcher` | `rights/<user>/<position of the event of a right before>` | `user`, `repo`, `by` | [`partition user revoke`](running.md#take-a-right-away) | the store, to say that a grant was revoked already |
 | `user.disabled` | `dispatcher` | as `user.grant_revoked` | `user`, `by` | [`partition user disable`](running.md#take-a-right-away) | the store, for the key of the next one |
 | `user.enabled` | `dispatcher` | as `user.grant_revoked` | `user`, `by` | [`partition user enable`](running.md#take-a-right-away) | the store, for the key of the next one |
+| `user.github_linked` | `dispatcher` | `github_login/<login>/<position of the event of a GitHub login before>` | `user`, `login`, `by` | [`partition user link-github`](running.md#github-logins-of-a-user) | the store, for the key of the next one |
+| `user.github_unlinked` | `dispatcher` | as `user.github_linked` | as `user.github_linked` | [`partition user unlink-github`](running.md#github-logins-of-a-user) | the store, for the key of the next one |
 | `worker.version` | `dispatcher` | `worker_version/<worker id>/<count>` | `user`, `worker`, `worker_id`, `version` | the store, when a worker registers with another version | nothing, it is only shown |
 | `worker.added` | `dispatcher` | `worker/<worker id>/<position>` | `user`, `worker`, `worker_id`, `by`, `via` | [`POST /v1/workers`](read.md#add-and-remove-workers) of the web listener | the store, for the key of the next one |
 | `worker.token_replaced` | `dispatcher` | as `worker.added` | as `worker.added` | as `worker.added`, for a new token | the store, for the key of the next one |

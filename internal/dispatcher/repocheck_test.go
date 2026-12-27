@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
 )
 
@@ -24,6 +26,8 @@ type repoFake struct {
 	merge        github.MergeSettings
 	// fail answers a read by its name with an error.
 	fail map[string]error
+	// trainCI answers TrainCI.
+	trainCI bool
 }
 
 func newRepoFake() *repoFake {
@@ -459,5 +463,38 @@ func TestARepositoryWithoutASettingsFileHasNoLineOfIt(t *testing.T) {
 		if l.Name == lineConfig {
 			t.Errorf("unexpected line %+v", l)
 		}
+	}
+}
+
+func (f *repoFake) TrainCI(context.Context, string, string) (bool, error) {
+	return f.trainCI, f.fail["train"]
+}
+
+func TestTheCheckSaysWhenCIDoesNotRunForTrains(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "partition.yaml")
+	if err := os.WriteFile(path, []byte("flows:\n  default: {flow: default, merge: train}\nroutes:\n  - policy: default\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := config.Load(path, flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = "CI runs on a push to partition/train/**"
+	for runs, want := range map[bool]string{false: CheckNo, true: CheckYes} {
+		f := newRepoFake()
+		f.trainCI = runs
+		lines := CheckRepository(context.Background(), RepositoryCheck{
+			Settings: settings, Repo: checkedRepo, GitHub: f,
+			Grant: func(context.Context, string, string) (bool, bool, error) { return true, true, nil },
+		})
+		if got := state(t, lines, name); got.State != want || !got.Required {
+			t.Errorf("CI %v: %+v", runs, got)
+		}
+		state(t, lines, "permission Actions: write (merge train)")
+	}
+	if slices.ContainsFunc(newRepoFake().list(checkedRepo), func(l RepositoryLine) bool { return l.Name == name }) {
+		t.Error("a repository without a train is checked for its CI")
 	}
 }

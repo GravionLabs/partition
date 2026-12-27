@@ -195,6 +195,19 @@ The subshell with `umask 077` creates each token file at mode 0600 from the star
 
 `partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `laptop.token` to `laptop` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
 
+### GitHub logins of a user
+
+A [GitHub login](../GLOSSARY.md#github-login) says which user of partition a person on GitHub is. Nothing uses the link yet: without one and with one, issues are accepted and worked on in the same way.
+
+```sh
+partition user link-github alice octocat --by alice     # octocat on GitHub is alice
+partition user unlink-github alice octocat --by alice   # and no more
+```
+
+A login belongs to at most one user, compared without case, and is stored in lower case; a second user for it is refused with the name of the first. A user may have several logins. Linking twice, and ending a link the user does not have, change nothing and say so. An unknown user and a text that is no GitHub login are refused; partition does not ask GitHub whether the login exists. Each change writes one [event](events.md#the-instance-its-users-and-workers).
+
+It is not the [linked account](../GLOSSARY.md#linked-account) of the identity provider, which signs a person in to the web app.
+
 ### Take a right away
 
 ```sh
@@ -270,6 +283,10 @@ Two workers on one machine need `repositories` folders of their own, since each 
 
 The file holds no secret; it is checked with `partition worker` on start, and an unknown field is refused. See [worker.md](worker.md) for each field.
 
+### Merge through a train
+
+Where approved pull requests that are green alone turn the base red together, a policy can set `merge: train`; the repository needs CI on a push to `partition/train/**` first and the app Actions: write ([merge train](flow.md#merge-train)). The way back is `merge: direct`.
+
 ### Check a repository
 
 Before the first issue of a repository fails, ask what it lacks. On `server`, with `PARTITION_DATABASE_URL` set:
@@ -287,6 +304,7 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 | each permission the switched-on features need | [settings of the app](github-app.md#settings-of-the-app); the line names the features |
 | the base branch exists | |
 | the user of the repository exists and has the grant | |
+| with a policy of [`merge: train`](flow.md#merge-train): a workflow of the base runs on a push to `partition/train/**` | without a filter of paths; the permissions then include Actions: write |
 | with a `release` section: each workflow it names is on the default branch, and the candidate workflow takes what partition sends | of [the candidate workflow](configuration.md#the-candidate-workflow) only what the file shows is read: the trigger `workflow_dispatch`, the inputs `commit` and `request`, no further required input, and `run-name` with `inputs.request` |
 
 | Advice | |

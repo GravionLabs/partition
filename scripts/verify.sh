@@ -21,6 +21,12 @@
 #                                       govulncheck). The parts
 #                                       together run what the gate without one runs;
 #                                       CI runs each on a runner of its own.
+#        verify.sh --parts <file> --changed [<base>]
+#                                       runs nothing: writes the selection to <file> and
+#                                       prints the parts that have something to run
+#        verify.sh [--part <part>] --plan <file>
+#                                       what the selection in <file> names, so that the
+#                                       parts of one run in CI share one selection
 # One run at a time on a machine: after the selection, and before the first
 # install, lint, build or test, a run waits for the turn of the gate (scripts/turn),
 # says for whom and then goes on by itself. PARTITION_GATE_TURN_FILE names another
@@ -30,23 +36,34 @@
 # CI passes those of the base commit.
 set -euo pipefail
 
+parts=(dispatcher flow cmd containers rest)
 usage() {
-	echo "usage: verify.sh [--part dispatcher|flow|cmd|containers|rest] [--changed [--local] [<base>]]" >&2
+	echo "usage: verify.sh [--part $(IFS='|' && echo "${parts[*]}")] [--changed [--local] [<base>] | --plan <file>]" >&2
+	echo "       verify.sh --parts <file> --changed [<base>]" >&2
 	exit 2
 }
-changed=0 base='' local_only=() part=''
+changed=0 base='' local_only=() part='' parts_to='' plan_from=''
 # For those who wait for the turn of this run.
 arguments=$*
 if [[ "${1:-}" == --part ]]; then
-	part=${2:-}
 	# A name that is not known would run nothing and pass.
-	case $part in
-	dispatcher | flow | cmd | containers | rest) ;;
-	*) usage ;;
-	esac
+	for known in "${parts[@]}"; do
+		if [[ "${2:-}" == "$known" ]]; then part=$known; fi
+	done
+	[[ -n "$part" ]] || usage
+	shift 2
+elif [[ "${1:-}" == --parts ]]; then
+	[[ -n "${2:-}" && "${3:-}" == --changed && "${4:-}" != --local ]] || usage
+	parts_to=$2
+	[[ "$parts_to" == /* ]] || parts_to=$PWD/$parts_to
 	shift 2
 fi
-if [[ $# -gt 0 ]]; then
+if [[ "${1:-}" == --plan ]]; then
+	[[ $# -eq 2 && -n "$2" ]] || usage
+	plan_from=$2
+	[[ "$plan_from" == /* ]] || plan_from=$PWD/$plan_from
+	changed=1
+elif [[ $# -gt 0 ]]; then
 	[[ "$1" == --changed ]] || usage
 	shift
 	if [[ "${1:-}" == --local ]]; then
@@ -58,23 +75,39 @@ if [[ $# -gt 0 ]]; then
 fi
 cd "$(dirname "$0")/.."
 
-all=1 web=all site=1 packages=(./...) only=()
+everything() {
+	all=1 web=all site=1 packages=(./...) only=()
+}
+everything
 if ((changed)); then
-	selector=${PARTITION_GATE_SELECTOR:-scripts}
-	# Anything but a clear "all=0" means everything.
-	if plan=$(go run "$selector/select/main.go" --rules "$selector/changed-paths.json" --base "$base" ${local_only[@]+"${local_only[@]}"}) &&
-		[[ $'\n'"$plan"$'\n' == *$'\nall=0\n'* ]]; then
-		all=0 web=none packages=() only=()
-		while IFS='=' read -r key value; do
-			case $key in
-			web) web=$value ;;
-			site) site=$value ;;
-			package) packages+=("$value") ;;
-			only) only+=("$value") ;;
+	if [[ -n "$plan_from" ]]; then
+		plan=$(<"$plan_from")
+	else
+		selector=${PARTITION_GATE_SELECTOR:-scripts}
+		plan=$(go run "$selector/select/main.go" --rules "$selector/changed-paths.json" --base "$base" ${local_only[@]+"${local_only[@]}"}) || plan=''
+	fi
+	# Anything but a clear "all=0", and a line that is not known, mean everything.
+	if [[ $'\n'"$plan"$'\n' == *$'\nall=0\n'* ]]; then
+		all=0 web=none packages=() only=() unknown=''
+		while IFS= read -r line; do
+			value=${line#*=}
+			case $line in
+			all=0) ;;
+			web=all | web=build | web=none) web=$value ;;
+			site=0 | site=1) site=$value ;;
+			package=?*) packages+=("$value") ;;
+			only=?*=?*) only+=("$value") ;;
+			*) unknown=$line ;;
 			esac
 		done <<<"$plan"
-	else
-		echo "verify: everything runs"
+		if [[ -n "$unknown" ]]; then
+			echo "verify: the selection says \"$unknown\", which is not known" >&2
+			everything
+		fi
+	fi
+	if ((all)); then
+		plan=all=1
+		echo "verify: everything runs" >&2
 	fi
 fi
 if ((all)); then
@@ -97,6 +130,34 @@ in_part() {
 	[[ -z "$part" || "$(part_of "$1")" == "$part" ]]
 }
 
+# What the selection tests, by import path; a package it does not find ends the gate here.
+names=''
+if [[ -n "$part$parts_to" && $all -eq 0 && ${#packages[@]} -gt 0 ]]; then
+	names=$(go list "${packages[@]}")
+fi
+# has_work says whether a part has something to run. rest always has: format, vet and the linter.
+has_work() {
+	local package entry
+	if ((all)) || [[ "$1" == rest ]]; then return 0; fi
+	while IFS= read -r package; do
+		if [[ -n "$package" && "$(part_of "$package")" == "$1" ]]; then return 0; fi
+	done <<<"$names"
+	for entry in ${only[@]+"${only[@]}"}; do
+		if [[ "$(part_of "${entry%%=*}")" == "$1" ]]; then return 0; fi
+	done
+	return 1
+}
+
+if [[ -n "$parts_to" ]]; then
+	printf '%s\n' "$plan" >"$parts_to"
+	reached=()
+	for name in "${parts[@]}"; do
+		if has_work "$name"; then reached+=("$name"); fi
+	done
+	echo "${reached[*]}"
+	exit 0
+fi
+
 # Of the tests of which only some run, those of the part stay.
 if [[ -n "$part" ]]; then
 	entries=(${only[@]+"${only[@]}"})
@@ -111,14 +172,7 @@ fi
 if [[ -n "$part" && "$part" != rest ]]; then
 	site=0
 	[[ "$web" != all ]] || web=build
-	found=${#only[@]}
-	if [[ ${#packages[@]} -gt 0 ]]; then
-		names=$(go list "${packages[@]}")
-		while IFS= read -r package; do
-			if [[ -n "$package" ]] && in_part "$package"; then found=$((found + 1)); fi
-		done <<<"$names"
-	fi
-	if ((found == 0)); then
+	if ! has_work "$part"; then
 		echo "verify: the part $part has nothing to run for this change"
 		exit 0
 	fi

@@ -12,7 +12,7 @@ rules:
     ignore:
       - candidate.yml
       - release.yml
-  # The jobs gate and verify of ci.yml upload and publish nothing, also when release.yml and candidate.yml
+  # The jobs select, gate and verify of ci.yml upload and publish nothing, also when release.yml and candidate.yml
   # call it: they build their archives in jobs of their own.
   cache-poisoning:
     ignore:
