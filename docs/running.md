@@ -46,10 +46,10 @@ A port can be changed only for a new demo: the address of the first start is in 
 
 ### Pictures of the web app
 
-No picture of the web app is committed. `scripts/screenshots.sh` takes them from the demo, so they show invented names only, into `docs/images/`, which git ignores. A release takes all of them from the released commit and attaches them as `partition-pictures-<version>.tar.gz` with its `.sha256`; a release whose pictures could not be taken is published without them, with a warning in its run. The website publishes those of the newest published release that has the archive, below `https://gravionlabs.github.io/partition/pictures/`, is deployed again after a release (a failure of that deployment fails the release run, with the release already published), and the documents link there: the control room on its start page, two items in [the guide for a handover](handover.md) and pages in [the web app](web-app.md). A build of the website for a pull request, before any release has the archive, and `npm run build` in `site/` use placeholders for pictures that are not there.
+No picture of the web app is committed. `scripts/screenshots.sh` takes them from the demo, so they show invented names only, into `docs/images/`, which git ignores; without a page name it also draws [the diagrams](#diagrams-of-the-architecture-page). A release takes all of them from the released commit and attaches them as `partition-pictures-<version>.tar.gz` with its `.sha256`; a release whose pictures could not be taken is published without them, with a warning in its run. The website publishes those of the newest published release that has the archive, below `https://gravionlabs.github.io/partition/pictures/`, is deployed again after a release (a failure of that deployment fails the release run, with the release already published), and the documents link there: the control room on its start page, two items in [the guide for a handover](handover.md) and pages in [the web app](web-app.md). A build of the website for a pull request, before any release has the archive, and `npm run build` in `site/` use placeholders for pictures that are not there.
 
 ```sh
-scripts/screenshots.sh                   # all pages
+scripts/screenshots.sh                   # all pages and the diagrams
 scripts/screenshots.sh board settings    # these pages only
 ```
 
@@ -60,6 +60,16 @@ It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another
 The locale is `en-US`, so every picture has the [regional format](web-app.md#web-app) of the United States, the time zone UTC and the clock of the demo and of its pages is fixed (`PARTITION_DEMO_CLOCK`, [variables](environment.md)), so two runs show the same times. No gate compares pictures.
 
 After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered, look at their pictures and show them in the pull request, but commit none: push them to the branch `partition/pictures` of the repository and link them by the name of that branch, as `https://github.com/GravionLabs/partition/blob/partition/pictures/<issue>/<file>.png?raw=true` ([steps](../.agents/skills/web-page/SKILL.md)).
+
+### Diagrams of the architecture page
+
+Each diagram of [the design](architecture.md) is a file `docs/diagrams/<name>.uml.yaml`, and no picture of it is committed. To change one, edit its file: the `position` of an element places it by hand, where the automatic layout crosses lines or hides labels. The messages of a sequence diagram are also listed, numbered, on the page, and a test compares the two. Then draw the diagrams and look at the pictures, light and dark:
+
+```sh
+scripts/diagrams.sh                      # into docs/images/
+```
+
+It needs Node.js 22.17 or newer, `curl`, `tar` and `sha256sum`, downloads the drawing tool into a temporary folder, checks its SHA-256 and installs nothing. A diagram the tool reports an error for fails the run; a warning does not. Show the pictures in the pull request as those of the web app are shown. A release draws them with the pictures of the web app, and the website publishes them as `diagram-<name>-light.png` and `diagram-<name>-dark.png`; a new diagram needs both links on the page.
 
 ## Not built yet
 
