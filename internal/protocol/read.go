@@ -1039,32 +1039,12 @@ type ReadWorker struct {
 	KeptBytes     *int64 `json:"kept_bytes,omitempty"`
 	// Kept are the kept worktrees the last registration named; absent for a
 	// worker that names none.
-	Kept            []ReadKept     `json:"kept,omitempty"`
+	Kept []ReadKept `json:"kept,omitempty"`
+	// Preconditions are those of the last registration; absent for a worker
+	// that reported none.
+	Preconditions   []Precondition `json:"preconditions,omitempty"`
 	LastSeen        *time.Time     `json:"last_seen,omitempty"`
 	AccountsAtLimit []LimitAccount `json:"accounts_at_limit"`
-}
-
-// Why the commits of a kept worktree are of no use any more.
-const (
-	// EndedMerged: its item is merged.
-	EndedMerged = "merged"
-	// EndedClosed: its item ended with its issue closed.
-	EndedClosed = "closed"
-)
-
-// ReadKept is a kept worktree of a worker and the item of its session.
-type ReadKept struct {
-	Job   string `json:"job"`
-	Lease string `json:"lease"`
-	// Repo and Number name the item; both are absent when the dispatcher does
-	// not know the lease or the reader may not see the item. Kind is that of
-	// an item that is no issue, "task" or "release".
-	Repo   string `json:"repo,omitempty"`
-	Number int    `json:"number,omitempty"`
-	Kind   string `json:"kind,omitempty"`
-	Title  string `json:"title,omitempty"`
-	// Ended is EndedMerged or EndedClosed, absent for every other item.
-	Ended string `json:"ended,omitempty"`
 }
 
 // LimitAccount is an account at its limit.
@@ -1347,41 +1327,6 @@ type ReadReportFlaky struct {
 	Check       string   `json:"check"`
 	Commits     []string `json:"commits"`
 	FixSessions int      `json:"fix_sessions"`
-}
-
-// ReadReportRates are the rates of a period; a rate without data is null.
-type ReadReportRates struct {
-	FirstRoundReviews       int      `json:"first_round_reviews"`
-	FirstRoundApprovals     int      `json:"first_round_approvals"`
-	FirstRoundApprovalShare *float64 `json:"first_round_approval_share"`
-	ReviewRoundsPerItem     *float64 `json:"review_rounds_per_item"`
-	// NewFindings is null when no item was merged.
-	NewFindings          []ReadReportKind `json:"new_findings_per_merged_item"`
-	HandoverRate         *float64         `json:"handover_rate"`
-	HandoverCodes        []ReadReportCode `json:"handover_codes"`
-	FaultsPerMergedItem  *float64         `json:"faults_per_merged_item"`
-	CostPerMergedItemUSD *float64         `json:"cost_usd_per_merged_item"`
-	CostSessions         ReadCoverage     `json:"cost_per_merged_item_coverage"`
-}
-
-// ReadReportKind is the new findings of one kind per merged item.
-type ReadReportKind struct {
-	Kind          FindingKind `json:"kind"`
-	PerMergedItem float64     `json:"findings_per_merged_item"`
-}
-
-// ReadReportCode is how often handovers had a code; "unknown" is that of a
-// handover from before there were codes.
-type ReadReportCode struct {
-	Code  string `json:"code"`
-	Count int    `json:"count"`
-}
-
-// ReadCoverage is the number of ended sessions a cost is known for, of all of
-// them.
-type ReadCoverage struct {
-	Known    int `json:"known_sessions"`
-	Sessions int `json:"sessions"`
 }
 
 // ReadReportItem is an item of the period.

@@ -39,7 +39,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `deploy/`              | compose files, user units, Keycloak, examples |
 | `Dockerfile`           | image of the dispatcher from a finished binary |
 | `scripts/verify.sh`    | the gate                                     |
-| `tools/go.mod`         | the tools of the gate with fixed versions, a module of its own: govulncheck |
+| `tools/go.mod`         | the tools of the gate with fixed versions, a module of its own: govulncheck and golangci-lint |
 | `scripts/select/`      | what of the gate a change reaches, with `scripts/changed-paths.json` |
 | `scripts/check-previous.sh` | the last release against the new schema, by hand |
 | `scripts/try-candidate.sh`  | a candidate in an instance of its own, by hand |
@@ -47,7 +47,8 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `scripts/demo.sh`      | the demo with invented data, never for operation |
 | `scripts/turn/`        | takes that turn for `screenshots.sh`          |
 | `scripts/leftovers/`   | removes those projects for `verify.sh`        |
-| `scripts/filesize/`    | holds the Go files to 800 lines, with a list that only shrinks |
+| `scripts/lint/`        | golangci-lint of `tools/go.mod` against `scripts/lint-baseline.txt`, which only shrinks ([gate.md](docs/gate.md#the-linter)) |
+| `scripts/filesize/`    | holds the Go files to 800 lines and those of the web app to 500, with lists that only shrink |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
 | `scripts/publish-image.sh` | checks and pushes the image of a release (`release.yml`) |
 | `scripts/prune-branches.sh` | deletes merged branches, local or with `--remote` on GitHub |
@@ -103,10 +104,11 @@ Go 1.26.12 or newer (an older Go 1.26 downloads it). The gate runs the Go tests 
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |
-| `scripts/verify.sh`                     | the whole gate: web app, site, `gofmt -l` empty, `go vet`, `go test -race`, govulncheck, with `PARTITION_TEST_FULL=1` |
+| `scripts/verify.sh`                     | the whole gate: web app, site, `gofmt -l` empty, `go vet`, the Go linter, `go test -race`, govulncheck, with `PARTITION_TEST_FULL=1` |
 | `go tool -modfile=tools/go.mod govulncheck -show verbose ./...` | known vulnerabilities, those the code reaches and the others; needs the network |
 | `scripts/verify.sh --changed [<base>]`  | the gate for what the difference to the base reaches             |
 | `scripts/verify.sh --changed --local [<base>]` | the short form for a run on a machine: what the change touches, the rest is left to the checks |
+| `go run ./scripts/lint`                 | the Go linter alone, the whole module; `--prune` removes the lines of fixed findings from the baseline |
 | `go test ./...`                         | tests; live and database tests are skipped                       |
 | `PARTITION_TEST_DATABASE_URL=<url> go test ./...` | also the database tests, against your own Postgres 18  |
 | `PARTITION_LIVE=1 go test ./...`        | also the live tests against GitHub                               |
@@ -115,7 +117,7 @@ Go 1.26.12 or newer (an older Go 1.26 downloads it). The gate runs the Go tests 
 | `go build -o partition ./cmd/partition` | build the binary                                                 |
 | `scripts/build-image.sh <version> <dir>` | build the image from the release archive in `<dir>`             |
 
-`scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet` and `gofmt` run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/`, `schema/protocol/` or a Go file of `internal/protocol`, `internal/dispatcher` or `internal/flow` changes and built when a test needs it; the site in `site/` is tested and built when `site/`, `docs/`, `web/src/app/`, `README.md` or `GLOSSARY.md` changes. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, `tools/`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
+`scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet`, `gofmt` and the linter run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/`, `schema/protocol/` or a Go file of `internal/protocol`, `internal/dispatcher` or `internal/flow` changes and built when a test needs it; the site in `site/` is tested and built when `site/`, `docs/`, `web/src/app/`, `README.md` or `GLOSSARY.md` changes. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, `tools/`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
 
 `scripts/verify.sh --changed --local` is the gate `.agents/config.json` names. Every session of a coding agent leaves it to the checks of the pull request ([gate.md](docs/gate.md#who-runs-it)). `--local` leaves to the checks of the pull request: of a package reached only through the app embedded in `internal/web`, every test but those that use the app or a browser (`apps` in `scripts/changed-paths.json`, a new one is added there); `deploy` and `scripts` when they are reached only because they start the binary; and, for a change of only `*.spec.ts` files or `web/src/testing/`, every Go test but those a rule names. The rest is as with `--changed`, and the output names what is left and why ([gate.md](docs/gate.md#the-gate)).
 
@@ -139,7 +141,7 @@ gitleaks git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow 
 
 An exception has its reason in `.github/zizmor.yml`, `.github/actionlint.yaml` or `.gitleaks.toml`; a `gitleaks:allow` comment and a `.gitleaksignore` count for nothing in CI.
 
-CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request, in [parts](docs/gate.md#the-parts) beside each other (`verify.sh --part`); the deliver loop merges only after the check `verify`, which sums them up, passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a pull request into `main`, `release.yml` and `candidate.yml` run everything. CI never uses `--local`.
+CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request, in [parts](docs/gate.md#the-parts) beside each other (`verify.sh --part`); the deliver loop merges only after the check `verify`, which sums them up, passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a push to `partition/train/**`, a pull request into `main`, `release.yml` and `candidate.yml` run everything. CI never uses `--local`.
 
 ## Rules
 
@@ -150,7 +152,8 @@ CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull re
 - Before a commit, run the tests of what you changed and `gofmt`, `go vet` or lint of the changed packages. Leave `scripts/verify.sh`, also with `--changed --local`, to the checks of the pull request. Run it here only when the change is about these checks themselves or a person asks for it, once and never two at the same time. When a check of the pull request fails, run that test or step here before you push the fix. Never use `--no-verify`. Everything runs before a merge into `main`, for a release and for a candidate.
 - Work in `web/`: follow [docs/STYLEGUIDE.md](docs/STYLEGUIDE.md) and the base guide it names; look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
 - A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with. Commit no picture: push them to the branch `partition/pictures` and link them by that branch ([web-page](.agents/skills/web-page/SKILL.md)).
-- A Go file that is no test has at most 800 lines, one responsibility each. The longer ones are in the list of `scripts/filesize/`, which only shrinks: never add a file or raise a number.
+- A Go file that is no test has at most 800 lines, one responsibility each. A `.ts` file below `web/src/` that is no `*.spec.ts` has at most 500: split off the template and styles of a part into a component of its own first, then rules without Angular into a file with a test. The longer ones are in the lists of `scripts/filesize/`, which only shrink: never add a file or raise a number.
+- Fix a finding of the linter; never add a line to `scripts/lint-baseline.txt`. A fixed finding loses its line.
 - Standard library first. A new dependency is named and justified in the pull request.
 - A migration is compatible with the version before unless there is a reason, and what is removed goes one release later; its first line says it, and the pull request of one marked compatible names a run of `scripts/check-previous.sh` ([store.md](docs/store.md#compatible-migrations)).
 - Never log or store a token. Key files are written with mode 0600.

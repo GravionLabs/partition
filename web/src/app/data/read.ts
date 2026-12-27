@@ -29,6 +29,9 @@ export interface ReadWorker {
   kept_bytes?: number;
   /** Those the last registration named. Absent when it named none. */
   kept?: ReadKept[];
+  /** The preconditions for fenced sessions on the machine of the worker (docs/read.md,
+   * "Preconditions of fenced sessions"). Absent when it reported none. */
+  preconditions?: { check: string; result: 'yes' | 'no' | 'unknown'; reason: string }[];
   /** What the worker says about the settings of the store (docs/read.md, "Settings of the
    * workers"). A dispatcher of an older release sends none of it. */
   follows_settings?: boolean;
@@ -449,6 +452,8 @@ export interface ReadReportRates {
   faults_per_merged_item: number | null;
   cost_usd_per_merged_item: number | null;
   cost_per_merged_item_coverage: { known_sessions: number; sessions: number };
+  /** Null without a merged item. A dispatcher of an older version does not send it. */
+  conflicts_per_merged_item?: number | null;
 }
 
 /** The time merged items waited for one reason (docs/report.md). */

@@ -96,6 +96,10 @@ Each worker of the state has `follows_settings`: whether it named, at its last r
 
 It is absent for every other item, also for a task and a release. An entry has `job` and `lease` alone when the dispatcher does not know the lease, when the lease was not held by a worker of the same user, or when the reader may not see the item. A registration names at most 1000, so `kept_worktrees` can be larger than the list. A worker of an older version names none, and the list is absent. Nothing is removed by the dispatcher: a person removes a worktree with [`partition worker kept remove`](worker.md#kept-branches) on its machine.
 
+## Preconditions of fenced sessions
+
+`preconditions` of a worker of the state lists what its machine says about the [preconditions of fenced sessions](worker.md#preconditions-of-fenced-sessions), as of its last registration. Each entry has `check` (`login_not_admin`, `ready_mark_not_counted` or `dispatcher_out_of_reach`), `result` (`yes`, `no` or `unknown`) and `reason`, a short text for a person. `yes` means the precondition holds. The list is absent for a worker that did not report: one of an older version of partition, or one that has not made the checks yet. A dispatcher of an older version of partition sends none.
+
 ## The past of an item
 
 The stream holds the whole log, so a display of one item does not read its past from it. It asks `GET /v1/item-events?repo=<owner/repo>&number=<n>` instead, which answers with the events of that item, the oldest first, at most 200 at a time (`limit=<n>` asks for fewer). Each is a message of the stream: the same visibility rule, the same named fields. A reader sees the events of the items it sees in the state, a merged item too; for any other item the answer is 404, the same as for one that does not exist.
@@ -181,7 +185,8 @@ The report has the quality and disturbance figures of [`partition report`](repor
     "new_findings_per_merged_item": [{"kind": "test-missing", "findings_per_merged_item": 0.5}],
     "handover_rate": 0.5, "handover_codes": [{"code": "unknown", "count": 1}],
     "faults_per_merged_item": 0.5, "cost_usd_per_merged_item": 0.75,
-    "cost_per_merged_item_coverage": {"known_sessions": 3, "sessions": 4}
+    "cost_per_merged_item_coverage": {"known_sessions": 3, "sessions": 4},
+    "conflicts_per_merged_item": 0
   },
   "median_waited_for_first_session_seconds": 600,
   "wait_reasons": [{"part": "waited_for_first_session", "reason": "no_free_slot", "mean_seconds": 420, "median_seconds": 300, "share": 0.7}],
@@ -203,7 +208,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
 
 - **What a reader sees.** The figures, items and rates are of the items the reader sees in the state, each rate worked out from these only. Red bases, flaky checks and bug issues without a stored cause belong to a repository and to no item: the user of the repository sees them, and who sees all. A bug issue with a stored cause goes with that item.
 - **Counts** are those of the [report](report.md#report): `handovers` counts every handover, `faults_after_merge` the faults of the items merged in the period, `bases` the repositories whose base was red. `merge_to_report_seconds` and `median_merge_to_report_seconds` count from the last merge of the cause, so they are negative when it was merged again after the bug issue was created.
-- **Rates** are those of [`rates`](report.md#rates) of the report. A rate without data is `null`, never 0; `new_findings_per_merged_item` is `null` when no item was merged.
+- **Rates** are those of [`rates`](report.md#rates) of the report. A rate without data is `null`, never 0; `new_findings_per_merged_item` is `null` when no item was merged. `rates` also has `conflicts_per_merged_item`, the [conflicts per merged item](report.md#report) of the report, `null` without a merged item; a dispatcher of an older version of partition does not send it.
 - **`items`** are those of the period, with the outcome, the time from accepted to merged (`null` without a merge), the sessions by role, the known cost, the sessions without a known cost and the review rounds. So that a page can list the items behind a count, each also has `merged_at`, when it was merged by partition or by hand, for a merge the period counts (else `null`, also after the merge was taken back); `handed_over_at`, the times of its handovers in the period; `reverted`, whether a merge of it was taken back in the period; and its `conflicts` and `lease_losses` of the period. So `merged` is the number of items with the outcome `merged` and a `merged_at`, `handovers` the number of all `handed_over_at`, `reverted` that of the `reverted` items, and `conflicts` and `lease_losses` the sums.
 - **Why jobs waited.** `wait_reasons` splits, for the merged items the reader sees that have [parts](report.md#report), the wait for the first session (`part` `waited_for_first_session`) and the later waits for a worker (`waited_for_worker`) by the [reason](#why-a-job-waits) recorded then, per part the reason with the most time first: `mean_seconds` and `median_seconds` over these items and `share` of the reason in the waiting time of its part. Time without a record has the reason `unknown`. `median_waited_for_first_session_seconds` is the median wait for the first session, `null` without such an item and when nothing was recorded of why they waited. A dispatcher of an older version of partition sends neither field.
 - The answer has no text of a finding and no reason of a handover: handovers are counted by their [code](handover.md#reasons-by-code), and one from before there were codes counts as `unknown`.

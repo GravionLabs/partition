@@ -1,0 +1,23 @@
+# The linter of the gate: scripts/lint runs it for the whole module (docs/gate.md#the-linter).
+# Its version is that of tools/go.mod. Findings it had at the start are in scripts/lint-baseline.txt.
+version: "2"
+linters:
+  # errcheck, govet, ineffassign, staticcheck and unused.
+  default: standard
+  settings:
+    errcheck:
+      # Nobody can act on a failed line of output, and the code writes many.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+issues:
+  # The baseline holds every finding: none may be left out of a run.
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  # Two findings on one line are two findings.
+  uniq-by-line: false
+run:
+  # Sessions of a worker run the gate beside each other.
+  allow-parallel-runners: true
+  modules-download-mode: readonly

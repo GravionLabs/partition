@@ -12,7 +12,7 @@ The medians of [Wait time](#wait-time) and [Delivery time](#delivery-time) do no
 
 ## Better, Worse and Little change
 
-The cards of the dashboard compare the value of the period with that of the period before, of the same length. **Better** and **Worse** say which way the value moved, judged by what is better for that figure; an arrow says whether it went up or down. A change of less than 10 % of the value before says **Little change** with both values; a change from 0 is never little. The words have [no color](STYLEGUIDE.md#figures) where one of the two periods has fewer than 10 merged items, and for figures that depend on how much work there was. A value that reads the same is neither better nor worse, and without data in one period there is no comparison. None of this judges whether a change is chance.
+The cards of the dashboard compare the value of the period with that of the period before, of the same length. **Better** and **Worse** say which way the value moved, judged by what is better for that figure; an arrow says whether it went up or down. A change of less than 10 % of the value before says **Little change** with both values; a change from 0 is never little. Where one of the two periods has fewer than 10 merged items (those merged by hand count), a change is not judged: the card has no **Better** or **Worse** and no arrow, and says **Too few items to compare** with both values. The words have [no color](STYLEGUIDE.md#figures) for figures that depend on how much work there was. A value that reads the same is neither better nor worse, a change of less than 10 % stays **Little change**, and without data in one period there is no comparison: these sentences come before **Too few items to compare**. None of this judges whether a change is chance.
 
 ## Figures that are easily confused
 
@@ -86,9 +86,9 @@ The cards of the dashboard compare the value of the period with that of the peri
 
 ## Conflicts per merged item
 
-- **Counted:** The conflicts in the period of the items merged in it, divided by the number of these items. It stands under **Targets** when it has a target.
+- **Counted:** The conflicts in the period of the items merged in it, divided by the number of these items. It is the value of its card under **Disturbances**, with the number of all [conflicts](#conflicts) of the period below, and stands under **Targets** when it has a target.
 - **Better:** Fewer is better; the target is the most it may be.
-- **How to read it:** It is not the card [Conflicts](#conflicts) divided by [Merged](#merged): conflicts of items that are not merged yet are not in it. With fewer than 10 merged items the target says **Too few items to tell**.
+- **How to read it:** It is not the card [Conflicts](#conflicts) divided by [Merged](#merged): conflicts of items that are not merged yet are not in it. With fewer than 10 merged items the target says **Too few items to tell**. Without a merged item the card says `No data`.
 - **In `partition report`:** **Conflicts per merged item** (`conflicts_per_merged_item`), see [report.md](report.md#targets).
 - **Term:** [Conflicts per merged item](../GLOSSARY.md#conflicts-per-merged-item)
 
@@ -152,7 +152,7 @@ The cards of the dashboard compare the value of the period with that of the peri
 
 - **Counted:** The items handed over in the period, divided by the items in work in it, without those merged before it.
 - **Better:** Lower is better.
-- **How to read it:** An item handed over twice counts once here and twice in [Handed over](#handed-over). The card names the three most frequent reasons, each with the number of handovers.
+- **How to read it:** An item handed over twice counts once here and twice in [Handed over](#handed-over). The card says how many handovers were [by rule](../GLOSSARY.md#handover-by-rule) and how many for another reason, such as "75 by rule, 83 for another reason". It names the three most frequent reasons of those not by rule, then those by rule, each with the number of handovers. The rate and its target are of all handovers.
 - **In `partition report`:** **Handover rate** with `--by flow` (`rates.handover_rate`), see [report.md](report.md#rates).
 - **Term:** [Handover rate](../GLOSSARY.md#handover-rate)
 
@@ -161,6 +161,7 @@ The cards of the dashboard compare the value of the period with that of the peri
 - **Counted:** The conflicts with the base that the dispatcher found in the period, before a review or at a merge.
 - **Better:** Fewer is better.
 - **How to read it:** It counts events, not items: one item can have several, so the number can be higher than that of **Show … items**. More items in work at once tend to give more conflicts.
+- **On the dashboard:** the number stands on the card [Conflicts per merged item](#conflicts-per-merged-item). With a dispatcher of an older version, which does not send that figure, it is the value of a card of its own.
 - **In `partition report`:** **Conflicts** (`conflicts`), see [report.md](report.md#report).
 - **Term:** [Conflicts](../GLOSSARY.md#conflicts)
 
@@ -190,9 +191,9 @@ The cards of the dashboard compare the value of the period with that of the peri
 
 ## Time a base was red
 
-- **Counted:** How long the base branches of the repositories were seen red in the period, added up over the repositories. A base still red counts up to when the figures were read.
+- **Counted:** The longest time the base branch of one repository was seen red in the period. Below stand the at most three repositories with the most time, each with its time and **still red** where its base is, and how many more had a red base. With the repository filter it is of that repository. A base still red counts up to when the figures were read.
 - **Better:** Shorter is better. **None seen** means that no base was seen red.
-- **How to read it:** Two red bases at the same time count twice, so it can be longer than the period. It runs from when the reader saw a base turn red to when it saw it green.
+- **How to read it:** The times of repositories are not added up. It runs from when the reader saw a base turn red to when it saw it green.
 - **In `partition report`:** **Red bases** table (`bases`, `red_seconds`), see [report.md](report.md#report).
 - **Term:** [Time a base was red](../GLOSSARY.md#time-a-base-was-red)
 
@@ -207,7 +208,7 @@ The cards of the dashboard compare the value of the period with that of the peri
 ## Releases released
 
 - **Counted:** The releases that ended in the period as released.
-- **Better:** Neither: more releases are not better, so the card says only that it changed.
+- **Better:** Neither: more releases are not better, so the card says only that it changed, and with too few merged items [only both values](#better-worse-and-little-change).
 - **How to read it:** Read it beside [Release success rate](#release-success-rate). A release still open at the end of the period is not counted.
 - **In `partition report`:** **Releases released** (`release_figures.released`), see [report.md](report.md#report).
 - **Term:** [Releases released](../GLOSSARY.md#releases-released)

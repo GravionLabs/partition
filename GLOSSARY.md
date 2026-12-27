@@ -104,6 +104,14 @@ Names: command line "Handed over" in `partition status`; protocol the step `hand
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
+### Fenced session
+
+A fenced session is one that cannot do on its machine what only the owner may: release, merge, or reach the store and the keys of the dispatcher.
+
+Names: command line `worker --check`, `--strict` and `--dispatcher-dir`; protocol `preconditions`; labels none; web app none. What says which preconditions for it hold is [in the worker's page](docs/worker.md#preconditions-of-fenced-sessions).
+
+_Avoid_: sandboxed session
+
 ### Helper worker
 
 A helper worker is the second process of a worker during its exchange for the installed binary: the new version, which pulls jobs while the old process ends its sessions.
@@ -416,6 +424,14 @@ Names: command line none; protocol none; labels none; web app none.
 
 _Avoid_: stage, step (of a flow)
 
+### Status
+
+The status is the judgment of the dashboard on the instance now: disturbed, needs attention, runs well or unknown ([how it is judged](docs/web-app.md#the-dashboard)).
+
+Names: command line none; protocol none, the web app works it out; labels none; web app "Status".
+
+_Avoid_: health (that of a worker), state (what the dispatcher sends)
+
 ### Step
 
 A step is the place an item has in its flow.
@@ -648,6 +664,14 @@ Names: command line `report`, "Waiting for the first session"; protocol `median_
 
 _Avoid_: queue time
 
+### Handover by rule
+
+A handover by rule is one that leaves a merge to a person by design, with the code `protected_path`, `workflow_files`, `person_merges`, `review_off` or `switched_off` ([how to read it](docs/figures.md#handover-rate)).
+
+Names: command line none; protocol `handover_codes`; labels none; web app "by rule".
+
+_Avoid_: expected handover
+
 ### Handover rate
 
 The handover rate is the share of the items in work in a period that were handed over ([how to read it](docs/figures.md#handover-rate)).
@@ -690,7 +714,7 @@ _Avoid_: timeouts
 
 ### Time a base was red
 
-The time a base was red is how long the base branches of the repositories were seen red in a period, added up ([how to read it](docs/figures.md#time-a-base-was-red)).
+The time a base was red is the longest time the base branch of one repository was seen red in a period ([how to read it](docs/figures.md#time-a-base-was-red)).
 
 Names: command line `report`, "Red bases"; protocol `red_seconds`; labels none; web app "Time a base was red".
 
