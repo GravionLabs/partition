@@ -29,6 +29,19 @@ type Capabilities struct {
 	Admit func(ctx context.Context, repo string, session protocol.Session) error
 }
 
+// narrow drops the candidates that the limit of open items or a replay run
+// holds back and orders the rest by the overlap of their files.
+func (s *Store) narrow(ctx context.Context, tx pgx.Tx, work InWork, pauses Pauses, candidates []*candidate) ([]*candidate, error) {
+	candidates, err := dropAboveLimit(ctx, tx, work.under(pauses), candidates)
+	if err != nil {
+		return nil, err
+	}
+	if candidates, err = s.holdReplays(ctx, tx, candidates); err != nil {
+		return nil, err
+	}
+	return candidates, orderByOverlap(ctx, tx, work, candidates)
+}
+
 // pickJob locks the first of the candidates, in their order, that no other
 // claim holds and admit does not refuse; false is none.
 func pickJob(ctx context.Context, tx pgx.Tx, candidates []*candidate,
