@@ -1,6 +1,7 @@
 package fake
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -51,4 +52,17 @@ func (h *CodeHost) Merge(ctx context.Context, repo string, number int, head, met
 	// The base of a train moves with the merge.
 	h.mergeTrainBase(repo, head)
 	return MergeCommit(head), nil
+}
+
+// into is the branch the pull request goes into.
+func (p *pull) into() string { return cmp.Or(p.base, "main") }
+
+// Retarget changes the branch the pull request goes into, as a person does on
+// GitHub.
+func (h *CodeHost) Retarget(repo string, number int, base string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if p, ok := h.pulls[pullKey(repo, number)]; ok {
+		p.base = base
+	}
 }

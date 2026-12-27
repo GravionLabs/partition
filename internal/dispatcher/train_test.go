@@ -374,6 +374,65 @@ func TestABaseThatMovesDuringTheChecksOfAMergeIsNotMergedOn(t *testing.T) {
 	}
 }
 
+// retargetingHost changes the base of a pull request during the checks of its
+// merge.
+type retargetingHost struct {
+	*fake.CodeHost
+	armed bool
+}
+
+func (h *retargetingHost) NeedsPerson(ctx context.Context, repo string, number int, state events.PullState) (string, error) {
+	if h.armed {
+		h.armed = false
+		h.Retarget(repo, number, "other")
+	}
+	return h.CodeHost.NeedsPerson(ctx, repo, number, state)
+}
+
+func (e *reactEnv) wantRetargetedOff() {
+	e.t.Helper()
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'base_ref' = 'other'`,
+		flow.EventMergeFailed); n != 1 {
+		e.t.Errorf("%d failed merges that name the other base, want 1", n)
+	}
+}
+
+func TestAPullRequestRetargetedOnTheTrainLeavesIt(t *testing.T) {
+	e := newTrainEnv(t, 2)
+	e.host.TrainRunning(true)
+	e.boarded(7, 12, headA)
+	e.boarded(8, 13, headB)
+	e.settle()
+	e.host.Retarget(repo, 13, "other")
+	e.settle()
+	e.host.TrainRunning(false)
+	e.settle()
+	e.wantMerged(12)
+	e.wantRetargetedOff()
+	e.wantNoBranches()
+}
+
+func TestAPullRequestRetargetedRightBeforeItsMergeIsNotMerged(t *testing.T) {
+	e := newTrainEnv(t, 1)
+	host := &retargetingHost{CodeHost: e.host}
+	opts := trainOptions(1)
+	opts.Store, opts.Tracker, opts.CodeHost, opts.Trains, opts.Now = e.store, e.tracker, host, e.host, e.clock.Now
+	r, err := NewReactor(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.reactor = r
+	e.host.TrainRunning(true)
+	e.boarded(7, 12, headA)
+	e.settle()
+	host.armed = true
+	e.host.TrainRunning(false)
+	e.settle()
+	e.wantMerged()
+	e.wantRetargetedOff()
+	e.wantNoBranches()
+}
+
 // On a red base every train is red; that is no failure of the pull request.
 func TestAPullRequestRedAloneOnARedBaseWaitsForTheBase(t *testing.T) {
 	e := newTrainEnv(t, 1)

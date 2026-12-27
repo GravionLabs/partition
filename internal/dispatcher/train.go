@@ -326,9 +326,9 @@ func (r *Reactor) runTrain(ctx context.Context, d *trainData) error {
 }
 
 // watchTrain tells the rules what happened without them: a base another hand
-// moved, a head that changed, a request that was taken back or a pull request
-// that is not open any more. The pull request whose merge is under way is left
-// to that merge.
+// moved, a head that changed, a request that was taken back, a pull request
+// that is not open any more or one that goes into another branch now. The pull
+// request whose merge is under way is left to that merge.
 func (r *Reactor) watchTrain(ctx context.Context, d *trainData) error {
 	merging := d.State.Train != nil && d.State.Train.Phase == train.PhaseMerging
 	// Those that wait leave on the head of the base as it is then.
@@ -385,10 +385,35 @@ func (r *Reactor) watchTrain(ctx context.Context, d *trainData) error {
 			}
 			delete(d.Cars, carKey(c.Pull, c.Head))
 			r.apply(d, train.Event{Kind: train.EventWithdraw, Pull: c.Pull})
+		case retargeted(state, d.State.Base):
+			if err := r.offRetargeted(ctx, d, car, state.BaseRef); err != nil {
+				return err
+			}
+			r.apply(d, train.Event{Kind: train.EventWithdraw, Pull: c.Pull})
 		case state.Head != c.Head:
 			r.apply(d, train.Event{Kind: train.EventHeadChanged, Pull: c.Pull, Head: state.Head})
 		}
 	}
+	return nil
+}
+
+// retargeted reports whether an open pull request goes into another branch
+// than the base of its train.
+func retargeted(state events.PullState, base string) bool {
+	return state.State == events.StateOpen && state.BaseRef != "" && state.BaseRef != base
+}
+
+// offRetargeted ends the request of a car whose pull request goes into another
+// branch now, so that it is not merged there untested. The flow asks again, and
+// the pull request then gets on the train of its new base.
+func (r *Reactor) offRetargeted(ctx context.Context, d *trainData, car trainCar, base string) error {
+	if err := r.recordMerge(ctx, car, flow.EventMergeFailed, flow.MergeOutcome{
+		Request: car.Request.Request, Pull: car.Request.Pull, Head: car.Request.Head, BaseRef: base,
+		Error: fmt.Sprintf("the base of pull request #%d is now %s, not %s of its train", car.Request.Pull, base, d.State.Base),
+	}); err != nil {
+		return err
+	}
+	delete(d.Cars, carKey(car.Request.Pull, car.Request.Head))
 	return nil
 }
 
@@ -494,7 +519,8 @@ func (r *Reactor) buildTrain(ctx context.Context, d *trainData, q train.Decision
 }
 
 // mergeCar merges a pull request of a train that passed, with every check of a
-// single merge, and only while the base is at the commit the train names.
+// single merge, and only while it goes into the base of the train and that is
+// at the commit the train names.
 func (r *Reactor) mergeCar(ctx context.Context, d *trainData, q train.Decision) (bool, []train.Event, error) {
 	failed := train.Event{Kind: train.EventMergeFailed, Train: q.Train, Pull: q.Pull}
 	car, ok := d.Cars[carKey(q.Pull, q.Head)]
@@ -505,9 +531,19 @@ func (r *Reactor) mergeCar(ctx context.Context, d *trainData, q train.Decision) 
 	var o flow.MergeOutcome
 	// movedTo is the commit of a base that is not the one the train names.
 	movedTo := ""
+	// otherBase is the branch the pull request goes into instead.
+	otherBase := ""
 	err := r.store.HoldItem(ctx, car.Item, func(ctx context.Context, held store.Held) error {
 		m := r.guarded(held, car.Item, pendingMerge{mergeRequest: car.Request, key: car.Key})
 		m.moved = func(ctx context.Context) (bool, error) {
+			state, err := r.host.PullFacts(ctx, d.repo, q.Pull)
+			if err != nil {
+				return false, err
+			}
+			if retargeted(state, d.State.Base) {
+				otherBase = state.BaseRef
+				return true, nil
+			}
 			base, err := r.trains.BranchHead(ctx, d.repo, d.State.Base)
 			if err != nil || base == q.BaseCommit {
 				return false, err
@@ -520,6 +556,13 @@ func (r *Reactor) mergeCar(ctx context.Context, d *trainData, q train.Decision) 
 	})
 	if err != nil {
 		return false, nil, err
+	}
+	if otherBase != "" {
+		d.Tries = 0
+		if err := r.offRetargeted(ctx, d, car, otherBase); err != nil {
+			return false, nil, err
+		}
+		return true, []train.Event{failed}, nil
 	}
 	if movedTo != "" {
 		return true, []train.Event{{Kind: train.EventBaseMoved, Commit: movedTo}, failed}, nil
