@@ -97,6 +97,13 @@ func (h Header) version() int { return h.ProtocolVersion }
 type Harness struct {
 	Harness  string   `json:"harness"`
 	Accounts []string `json:"accounts"`
+	// Models are those the store may choose for this harness (models of
+	// worker.yaml). Without any, the store changes nothing for it, and Tiers
+	// and Efforts are not sent either.
+	Models []string `json:"models,omitempty"`
+	// Tiers are the tiers worker.yaml names, Efforts those the harness knows.
+	Tiers   []string `json:"tiers,omitempty"`
+	Efforts []string `json:"efforts,omitempty"`
 }
 
 // MaxVersionLength bounds the version of a worker or dispatcher, in characters.

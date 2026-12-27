@@ -14,9 +14,10 @@ export const githubName = (repo: string, number: number) =>
   template: `
     <a
       hx-button
-      iconOnly
       variant="text"
+      severity="secondary"
       size="small"
+      iconOnly
       target="_blank"
       rel="noopener noreferrer"
       [href]="href()"

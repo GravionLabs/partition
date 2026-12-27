@@ -55,7 +55,7 @@ import { costDraft, type CostLimit, costValue } from './values';
       <div class="actions">
         <button hx-button type="submit" [loading]="save().sending()">Change limit</button>
         @if (setting().value) {
-          <button hx-button type="button" severity="secondary" (click)="remove()">
+          <button hx-button variant="outlined" severity="danger" type="button" (click)="remove()">
             Remove limit
           </button>
         }
@@ -63,6 +63,7 @@ import { costDraft, type CostLimit, costValue } from './values';
     </form>
     <app-setting-save
       subject="the cost limit of the day"
+      removes="limit"
       [setting]="setting()"
       (answered)="answered.emit($event)"
       (saved)="form.reset()"

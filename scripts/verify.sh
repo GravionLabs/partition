@@ -27,6 +27,10 @@
 #        verify.sh [--part <part>] --plan <file>
 #                                       what the selection in <file> names, so that the
 #                                       parts of one run in CI share one selection
+# One run at a time on a machine: after the selection, and before the first
+# install, lint, build or test, a run waits for the turn of the gate (scripts/turn),
+# says for whom and then goes on by itself. PARTITION_GATE_TURN_FILE names another
+# file of the turn, for tests.
 # The selection is scripts/select with the rules of scripts/changed-paths.json.
 # PARTITION_GATE_SELECTOR is a folder that holds other ones in place of scripts/:
 # CI passes those of the base commit.
@@ -39,6 +43,8 @@ usage() {
 	exit 2
 }
 changed=0 base='' local_only=() part='' parts_to='' plan_from=''
+# For those who wait for the turn of this run.
+arguments=$*
 if [[ "${1:-}" == --part ]]; then
 	# A name that is not known would run nothing and pass.
 	for known in "${parts[@]}"; do
@@ -171,6 +177,15 @@ if [[ -n "$part" && "$part" != rest ]]; then
 		exit 0
 	fi
 fi
+
+# The turn is a lock on a file this script keeps open until it ends, and so does
+# what it starts. It is not that of the heavy tests of deploy, which this run may
+# start.
+turn=${PARTITION_GATE_TURN_FILE:-/tmp/partition-gate.lock}
+# For every user of the machine. Another one may make it at the same moment.
+[[ -e "$turn" ]] || (umask 000 && : >>"$turn") 2>/dev/null || true
+exec 8<"$turn"
+go run ./scripts/turn -gate "$turn" "verify.sh${arguments:+ $arguments}, process $$ in $PWD" <&8
 
 # The web app first: the Go tests then run with the app embedded.
 if [[ "$web" != none ]]; then

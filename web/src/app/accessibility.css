@@ -19,6 +19,14 @@ td a[target='_blank'] {
   --h-tag-warn-color: var(--h-orange-800);
 }
 
+/* In the dark theme a card, a dialog and a popover have the background of a filled secondary
+   button: its border shows it there. */
+hx-card,
+.hx-dialog,
+.hx-popover {
+  --h-button-secondary-border-color: var(--h-content-border-color);
+}
+
 /* A browser that asks for less motion gets none. */
 @media (prefers-reduced-motion: reduce) {
   *,

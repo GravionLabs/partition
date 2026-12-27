@@ -133,7 +133,7 @@ import { type Refusal, SettingSave } from './setting-save';
             @if (branch.errors()['']; as message) {
               <p class="error" role="alert">{{ message }}</p>
             }
-            <button hx-button type="submit" [loading]="sending()">Save branch and user</button>
+            <button hx-button type="submit" severity="secondary" [loading]="sending()">Save branch and user</button>
           </form>
         } @else {
           <ul>
@@ -295,7 +295,7 @@ import { type Refusal, SettingSave } from './setting-save';
           @if (labels.errors()['']; as message) {
             <p class="error" role="alert">{{ message }}</p>
           }
-          <button hx-button type="submit" [loading]="sending()">Save labels</button>
+          <button hx-button type="submit" severity="secondary" [loading]="sending()">Save labels</button>
         </form>
       </section>
 
@@ -324,7 +324,7 @@ import { type Refusal, SettingSave } from './setting-save';
           @if (switched.errors()['']; as message) {
             <p class="error" role="alert">{{ message }}</p>
           }
-          <button hx-button type="submit" [loading]="sending()">Save switches</button>
+          <button hx-button type="submit" severity="secondary" [loading]="sending()">Save switches</button>
         </form>
       </section>
 
@@ -415,7 +415,7 @@ import { type Refusal, SettingSave } from './setting-save';
           @if (release.errors()['']; as message) {
             <p class="error" role="alert">{{ message }}</p>
           }
-          <button hx-button type="submit" [loading]="sending()">Save release</button>
+          <button hx-button type="submit" severity="secondary" [loading]="sending()">Save release</button>
         </form>
       </section>
       <section>
@@ -471,7 +471,7 @@ import { type Refusal, SettingSave } from './setting-save';
           @for (line of rhythmLines(); track $index) {
             <p class="why">{{ line }}</p>
           }
-          <button hx-button type="submit" [loading]="sending()">Save rhythm</button>
+          <button hx-button type="submit" severity="secondary" [loading]="sending()">Save rhythm</button>
         </form>
       </section>
       @if (admin()) {
@@ -484,8 +484,8 @@ import { type Refusal, SettingSave } from './setting-save';
             <p class="error" role="alert">{{ message }}</p>
           }
           <button
-            hx-button
-            type="button"
+            hx-button type="button"
+            variant="outlined" severity="danger"
             name="remove"
             [loading]="removalSending()"
             (click)="remove()"
@@ -494,7 +494,7 @@ import { type Refusal, SettingSave } from './setting-save';
           </button>
           <app-setting-save
             #removal
-            [removing]="true"
+            [removing]="true" removes="repository"
             [subject]="repo()"
             [key]="'remove ' + repo()"
             [setting]="setting()"
