@@ -12,8 +12,8 @@ import (
 // publishedPictures is where the website publishes the pictures of the web app.
 const publishedPictures = "https://gravionlabs.github.io/partition/pictures/"
 
-// takenPictures lists the files scripts/screenshots.sh takes, from the files of
-// the pages.
+// takenPictures lists the files scripts/screenshots.sh takes: those of the
+// pages, from their files, and those of the diagrams of docs/diagrams/.
 func takenPictures(t *testing.T) []string {
 	t.Helper()
 	pages, err := filepath.Glob("../deploy/page_*_test.go")
@@ -36,11 +36,26 @@ func takenPictures(t *testing.T) []string {
 	if len(files) != 4*entries || len(files) < 60 {
 		t.Fatalf("%d pictures in the files of the pages: %v", len(files), files)
 	}
+	return append(files, diagramPictures(t)...)
+}
+
+// diagramPictures lists the files scripts/diagrams.sh draws.
+func diagramPictures(t *testing.T) []string {
+	t.Helper()
+	diagrams, err := filepath.Glob("diagrams/*.uml.yaml")
+	if err != nil || len(diagrams) == 0 {
+		t.Fatalf("no diagram: %v", err)
+	}
+	var files []string
+	for _, path := range diagrams {
+		name := "diagram-" + strings.TrimSuffix(filepath.Base(path), ".uml.yaml")
+		files = append(files, name+"-light.png", name+"-dark.png")
+	}
 	return files
 }
 
 // committedPictures returns the files of a list of tracked files that are
-// pictures of the web app.
+// pictures a release takes.
 func committedPictures(tracked, taken []string) []string {
 	var out []string
 	for _, file := range tracked {
@@ -62,12 +77,22 @@ func TestNoPictureOfTheWebAppIsCommitted(t *testing.T) {
 	if got := committedPictures(strings.Split(string(out), "\x00"), taken); len(got) != 0 {
 		t.Errorf("committed pictures, which a release takes: %v", got)
 	}
-	added := []string{"docs/images/any.png", "site/public/board-light.png", "site/public/favicon.svg"}
-	if got := committedPictures(added, taken); !slices.Equal(got, added[:2]) {
+	added := []string{"docs/images/any.png", "site/public/board-light.png", "docs/diagrams/diagram-parts-dark.png", "site/public/favicon.svg"}
+	if got := committedPictures(added, taken); !slices.Equal(got, added[:3]) {
 		t.Errorf("of %v found %v", added, got)
 	}
 	if !strings.Contains(read(t, "../.gitignore"), "\n/docs/images/\n") {
 		t.Error("git does not ignore docs/images/")
+	}
+}
+
+// Every diagram is shown: no file is drawn for nothing.
+func TestEveryDiagramIsShownOnTheArchitecturePage(t *testing.T) {
+	t.Parallel()
+	for _, name := range diagramPictures(t) {
+		if !strings.Contains(read(t, architecture), publishedPictures+name) {
+			t.Errorf("docs/architecture.md does not link %s", name)
+		}
 	}
 }
 
@@ -90,7 +115,7 @@ func TestThePicturesOfTheDocumentsAreThoseOfTheWebsite(t *testing.T) {
 		for _, m := range link.FindAllStringSubmatch(text, -1) {
 			links++
 			if name := m[1] + m[2]; !slices.Contains(taken, name) {
-				t.Errorf("%s: %s is no picture of a page", path, name)
+				t.Errorf("%s: %s is no picture of a page or a diagram", path, name)
 			}
 		}
 		for _, m := range image.FindAllStringSubmatch(text, -1) {

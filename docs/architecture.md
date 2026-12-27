@@ -42,90 +42,38 @@ One reader with the token of a GitHub App and ETags turns GitHub changes into ev
 
 ## Architecture
 
-Solid parts are needed, dashed ones are optional.
+A part with the stereotype «optional» is not needed, the one with «later» does not take part yet, and every other one is needed.
 
-```mermaid
-flowchart LR
-  subgraph Hosts["Tracker and code host (first adapter: GitHub)"]
-    T[(Issues<br/>ready mark, labels,<br/>blockers)]
-    C[(Pull requests<br/>checks, merge)]
-  end
+![Component diagram of the parts: GitHub with issues and pull requests; on server the dispatcher, the store, a worker, the notifier, sign-in and the log viewer; on laptop a second worker; the web app and the MCP server of a person; arrows name what goes between them.](https://gravionlabs.github.io/partition/pictures/diagram-parts-light.png)
 
-  subgraph server["server (Linux)"]
-    D["partition dispatch<br/>reader or webhooks, flows"]
-    DB[("store: Postgres + River<br/>event log, items, jobs,<br/>users, workers")]
-    WE["partition worker<br/>user A"]
-    NT["notifier<br/>(in the dispatcher)"]
-    K["sign-in<br/>Keycloak"]
-    S["log viewer<br/>Seq"]
-  end
-
-  subgraph laptop["laptop (macOS)"]
-    WM["partition worker<br/>user A"]
-  end
-
-  subgraph person["a person"]
-    B["web app<br/>in a browser"]
-    MCP["MCP server<br/>partition mcp"]
-  end
-
-  X["worker of user B<br/>later"]
-
-  T -- "events" --> D
-  C -- "events" --> D
-  D <--> DB
-  D -- "status mirror,<br/>handover note" --> T
-  D -- "merge of<br/>approved commit" --> C
-  WE -- "HTTPS + token<br/>pull / heartbeat / events / result" --> D
-  WM -- "HTTPS + token" --> D
-  X -. "same protocol,<br/>own token" .-> D
-  WE -- "push branch, open PR<br/>(user's login)" --> C
-  WM -- "push branch, open PR<br/>(user's login)" --> C
-  D -.- NT
-  NT -. "short message" .-> P["receiver over HTTPS"]
-  B -. "HTTPS, web listener" .-> D
-  B -. "sign in" .-> K
-  D -. "keys of the tokens" .-> K
-  MCP -. "read token;<br/>writes signed in" .-> D
-  MCP -. "sign in" .-> K
-  D -. "log lines, events" .-> S
-  WE -. "log lines" .-> S
-  WM -. "log lines" .-> S
-
-  classDef optional stroke-dasharray: 5 5
-  class NT,K,S,B,MCP,P optional
-```
+The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-parts-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-parts-dark.png); its source is [parts.uml.yaml](diagrams/parts.uml.yaml).
 
 ## Events and reactions
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant G as GitHub
-  participant L as Event log
-  participant F as Flow of the item
-  participant Q as Job queue
-  participant W as Worker
+![Sequence diagram: GitHub, the event log, the flow of the item, the job queue and a worker, from the accepted item over implement, review and fix to the merge of the approved commit.](https://gravionlabs.github.io/partition/pictures/diagram-events-light.png)
 
-  G->>L: item.accepted (ready mark)
-  L->>F: event
-  F->>Q: job implement (role, tags, tier)
-  W->>Q: pull
-  Q-->>W: job + lease
-  W->>L: session events (agent-events)
-  W->>L: job.result (pull request)
-  L->>F: event
-  F->>Q: job review
-  W->>Q: pull
-  Q-->>W: job + lease
-  W->>L: job.result (verdict: changes)
-  L->>F: event
-  F->>Q: job fix, then a review of the new commit
-  W->>L: job.result (verdict: approve, commit)
-  L->>F: event
-  F->>L: merge requested
-  L->>G: the dispatcher merges the approved commit
-```
+The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-events-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-events-dark.png); its source is [events.uml.yaml](diagrams/events.uml.yaml).
+
+The messages in their order:
+
+1. GitHub → Event log: item.accepted (ready mark)
+2. Event log → Flow of the item: event
+3. Flow of the item → Job queue: job implement (role, tags, tier)
+4. Worker → Job queue: pull
+5. Job queue → Worker: job + lease
+6. Worker → Event log: session events (agent-events)
+7. Worker → Event log: job.result (pull request)
+8. Event log → Flow of the item: event
+9. Flow of the item → Job queue: job review
+10. Worker → Job queue: pull
+11. Job queue → Worker: job + lease
+12. Worker → Event log: job.result (verdict: changes)
+13. Event log → Flow of the item: event
+14. Flow of the item → Job queue: job fix, then a review of the new commit
+15. Worker → Event log: job.result (verdict: approve, commit)
+16. Event log → Flow of the item: event
+17. Flow of the item → Event log: merge requested
+18. Event log → GitHub: the dispatcher merges the approved commit
 
 Every event is stored once with its source and a key, so a webhook that arrives twice is one event. A flow reads the events of its item in order and decides; it never calls GitHub itself. A verdict counts only as the result of a review session the flow started, never as a review on GitHub.
 
@@ -133,36 +81,27 @@ Every event is stored once with its source and a key, so a webhook that arrives 
 
 A job is one agent session. It is flow-agnostic: the protocol carries a role, a prompt, a code reference, a tier, a harness and the expected result shape, and knows nothing about implement, review, fix or repair. A job belongs to a user; a worker only gets jobs its user may take.
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant W as Worker
-  participant D as Dispatcher
-  participant S as Store
+![Sequence diagram of a worker, the dispatcher and the store: registration, a loop that pulls, runs and reports a session with heartbeats beside it, and what happens when a lease is lost.](https://gravionlabs.github.io/partition/pictures/diagram-job-and-lease-light.png)
 
-  W->>D: register(user token, tags, harnesses, slots)
-  loop while slots are free
-    W->>D: pull(free slots, account limits)
-    D->>S: ClaimJob(tags, slots, limits)
-    S-->>D: job + lease + fencing token
-    D-->>W: session (role, prompt, ref, tier, result shape)
-    par session runs
-      W->>W: worktree + claude -p
-    and every 30 s
-      W->>D: heartbeat(lease, fencing token)
-      D-->>W: lease extended
-    end
-    W->>D: result(lease, fencing token, outcome, result)
-    D->>S: Complete, stores job.result
-    Note over D,S: the flow decides on job.result
-  end
+The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-job-and-lease-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-job-and-lease-dark.png); its source is [job-and-lease.uml.yaml](diagrams/job-and-lease.uml.yaml).
 
-  Note over W,D: Lease lost (laptop asleep for > 2 min)
-  D->>S: ExpireLeases → job discarded, job.lease_lost
-  Note over D,S: the flow enqueues the session again as a new job
-  W->>D: heartbeat(old fencing token)
-  D-->>W: lease_lost → stop the session, send nothing
-```
+The messages in their order. Messages 2 to 10 repeat while slots are free; while the session runs (6), the worker sends a heartbeat every 30 s (7 and 8).
+
+1. Worker → Dispatcher: register(user token, tags, harnesses, slots)
+2. Worker → Dispatcher: pull(free slots, account limits)
+3. Dispatcher → Store: ClaimJob(tags, slots, limits)
+4. Store → Dispatcher: job + lease + fencing token
+5. Dispatcher → Worker: session (role, prompt, ref, tier, result shape)
+6. Worker → Worker: worktree + claude -p
+7. Worker → Dispatcher: heartbeat(lease, fencing token)
+8. Dispatcher → Worker: lease extended
+9. Worker → Dispatcher: result(lease, fencing token, outcome, result)
+10. Dispatcher → Store: Complete, stores job.result
+11. Dispatcher → Store: ExpireLeases → job discarded, job.lease_lost
+12. Worker → Dispatcher: heartbeat(old fencing token)
+13. Dispatcher → Worker: lease_lost → stop the session, send nothing
+
+After message 10 the flow decides on `job.result`. Messages 11 to 13 are what happens when the lease is lost (laptop asleep for more than 2 minutes); after message 11 the flow enqueues the session again as a new job.
 
 An expired job is never leased again. The new job counts against the budget of the item if the old one did; a review and a repair do not count.
 
@@ -174,65 +113,15 @@ The dispatcher hands every event of an item to its flow. The default flow (`defa
 
 The way of an item. A step an item only waits in, such as a merge while the base is red too, is no arrow:
 
-```mermaid
-stateDiagram-v2
-  [*] --> implement: accepted, no open blocker
-  implement --> implement: no reproduction named
-  implement --> review: pull request opened
-  implement --> checks: pull request opened, review is off
-  review --> merge: approved this exact commit
-  review --> fix: changes requested, or conflict with the base
-  fix --> review: new commits
-  merge --> review: new commit after the approval
-  merge --> fix: red check or conflict with the base
-  merge --> merged: checks green, merge of the approved commit
-  merge --> implement: accepted again, pull request closed
-  merge --> checks: accepted again, review is off
-  checks --> handover: checks ended or timed out
+![State diagram of the way of an item: from implement over review, fix and merge to merged, with checks and handover when review is off and repair after disturbances; every arrow is named.](https://gravionlabs.github.io/partition/pictures/diagram-item-way-light.png)
 
-  implement --> repair: two failed sessions
-  review --> repair: two failed sessions, conflict budget used
-  fix --> repair: two failed sessions, conflict budget used
-  merge --> repair: red base, checks not done, merge keeps failing
-  repair --> implement: go on
-  repair --> review: go on, or new head
-  repair --> fix: go on
-  repair --> merge: go on
-
-  implement --> merged: a person merged it
-  review --> merged: a person merged it
-  fix --> merged: a person merged it
-  checks --> merged: a person merged it
-  repair --> merged: a person merged it
-  merged --> [*]
-```
+The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-item-way-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-item-way-dark.png); its source is [item-way.uml.yaml](diagrams/item-way.uml.yaml).
 
 Into a handover and out of it. `closed` is where a handed-over item ends whose issue a person closed:
 
-```mermaid
-stateDiagram-v2
-  [*] --> handover: cannot be started
-  implement --> handover: cannot go on, or taken over
-  review --> handover: cannot go on, or taken over
-  fix --> handover: cannot go on, or taken over
-  merge --> handover: cannot go on, or taken over
-  repair --> handover: needs a person, or taken over
+![State diagram into and out of a handover: every step can hand an item over; from handover it goes back to a step, to merged or to closed, and from closed it can be accepted again.](https://gravionlabs.github.io/partition/pictures/diagram-handover-light.png)
 
-  handover --> implement: given back, no pull request
-  handover --> review: given back with a pull request
-  handover --> checks: given back, review is off
-  handover --> merge: an admin allows the protected paths
-  handover --> merged: a person merged it
-  handover --> closed: the issue was closed
-
-  closed --> implement: accepted again, no pull request
-  closed --> review: accepted again with a pull request
-  closed --> checks: accepted again, review is off
-  closed --> handover: accepted again, cannot go on
-  closed --> merged: a person merged it
-  closed --> [*]
-  merged --> [*]
-```
+The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-handover-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-handover-dark.png); its source is [handover.uml.yaml](diagrams/handover.uml.yaml).
 
 With the step `review` switched off, `implement` is followed by `checks`, which hands the pull request over to a person once its checks end. [docs/flow.md](flow.md) has every rule. The dispatcher merges only the commit its own review approved; no label or comment on GitHub authorizes a merge.
 
@@ -260,120 +149,9 @@ Three things are expected to change, so the design keeps them behind seams.
 
 **The tracker.** GitHub is the first adapter, not the model:
 
-```mermaid
-classDiagram
-  class Tracker {
-    <<interface>>
-    Handover(item, reason)
-    Mark(item)
-    Resume(item)
-    Mirror(item, step)
-    Close(item, pull)
-    PublishReport(item, report)
-  }
-  class IssueTracker {
-    <<interface>>
-    ReportFlaky(repo, check, cases, create)
-  }
-  class CodeHost {
-    <<interface>>
-    PullFacts(repo, number)
-    RequiredChecks(repo, number, head)
-    NeedsPerson(repo, number, facts)
-    PullFiles(repo, number, facts)
-    SyncNeedsPerson(repo, number, facts, sync)
-    CarriesPictures(repo, number, facts)
-    MissingPictures(repo, number, facts, paths, looked)
-    Merge(repo, number, head, method)
-    DeleteMergedBranch(repo, number, base)
-  }
-  class Log {
-    <<interface>>
-    AppendEvent(event)
-    LatestPerSubject(source, repo, types)
-    EventByKey(source, key)
-    RepoEventsSince(source, type, since)
-  }
-  class PlanTracker {
-    <<interface>>
-    RemovePlanLabel(item, label, textHash)
-  }
-  class ProposalTracker {
-    <<interface>>
-    Proposals(repo, known)
-    CreateProposal(repo, proposal)
-    CommentProposal(repo, number, mark, body)
-  }
-  class DependencyTracker {
-    <<interface>>
-    ReportDependency(repo, report)
-    DependencyAlerts(repo)
-    ReportAlerts(repo, report)
-  }
-  class CodeScanningTracker {
-    <<interface>>
-    CodeScanningAlerts(repo)
-    CodeScanningIssues(repo, since)
-    ReportCodeScanning(repo, report)
-  }
-  class ReleaseHost {
-    <<interface>>
-    ReleaseCommits(repo, base, since)
-    FindRun(repo, workflow, request, since)
-    StartRun(repo, workflow, ref, inputs)
-    ReadRun(repo, id)
-    ReadReleaseRun(repo, workflow, commit)
-    FindCandidate(repo, commit, run)
-    IssueText(repo, number)
-    FaultIssues(repo, release, since, known)
-    CreateFault(repo, issue)
-    CommentFault(repo, number, mark, body)
-    OpenRelease(repo, branch, commit, title, body)
-    ReadRelease(repo, pull, commit)
-    CloseRelease(repo, branch, reason)
-    Milestones(repo, base)
-    Milestone(repo, base, number)
-    CloseMilestone(repo, number)
-    Lacking(repo, ref, commits)
-  }
-  class SyncHost {
-    <<interface>>
-    CommentRelease(repo, pull, mark, body)
-    Contains(repo, commit, head)
-    PullOpen(repo, pull)
-  }
-  class Store {
-    Postgres
-  }
-  class Source {
-    GitHub reader and webhook
-  }
-  class Client {
-    GitHub API
-  }
-  class Fake
-  Tracker <|.. Client
-  IssueTracker <|.. Client
-  CodeHost <|.. Client
-  Tracker <|.. Fake
-  IssueTracker <|.. Fake
-  CodeHost <|.. Fake
-  PlanTracker <|.. Client
-  ProposalTracker <|.. Client
-  DependencyTracker <|.. Client
-  CodeScanningTracker <|.. Client
-  ReleaseHost <|.. Client
-  SyncHost <|.. Client
-  PlanTracker <|.. Fake
-  ProposalTracker <|.. Fake
-  DependencyTracker <|.. Fake
-  CodeScanningTracker <|.. Fake
-  ReleaseHost <|.. Fake
-  SyncHost <|.. Fake
-  Log <|.. Store
-  Source --> Log : writes
-  Source --> Client : reads with
-```
+![Class diagram of the seams: the interfaces Tracker, IssueTracker, CodeHost, PlanTracker, ProposalTracker, DependencyTracker, CodeScanningTracker, ReleaseHost and SyncHost, implemented by the GitHub client and a fake, and Log, implemented by the store and written by the GitHub source.](https://gravionlabs.github.io/partition/pictures/diagram-seams-light.png)
+
+The picture [at full size](https://gravionlabs.github.io/partition/pictures/diagram-seams-light.png) and [in the dark theme](https://gravionlabs.github.io/partition/pictures/diagram-seams-dark.png); its source is [seams.uml.yaml](diagrams/seams.uml.yaml).
 
 - The store (Postgres) is the authority: the event log and the state of every item. The tracker only mirrors the state, and the mirror is optional.
 - Events come from a source that writes into the log: the GitHub source reads or takes in webhooks and turns changes into events.
