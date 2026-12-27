@@ -1,14 +1,26 @@
 # The queue
 
-What decides which waiting job starts, and how to hold work back: the cost limit of a day, pauses, priorities, slots and the items in work.
+What decides which waiting job starts, and how to hold work back: the cost limits of a day, pauses, priorities, slots and the items in work.
 
 ## Daily cost limit
 
-The [daily cost limit](configuration.md#daily-cost-limit), a setting of the store, stops new sessions once the known cost of the day has reached it. It stops them as a [pause](#pause) does, with another reason, and nothing else: running sessions end, so the cost of a day can go beyond the limit, approved items are still merged and timers of flows go on. No job is given out, of issues and tasks, of any repository. The next day goes on by itself, and so does a higher limit or none, set with `partition settings cost-limit`, without a restart.
+The [daily cost limit](configuration.md#daily-cost-limit), a setting of the store, stops new sessions once the known cost of the day has reached it. It stops them as a [pause](#pause) does, with another reason, and nothing else: running sessions end, so the cost of a day can go beyond the limit, approved items are still merged and timers of flows go on. The limit of the instance gives out no job at all, of issues and tasks, of any repository. The next day goes on by itself, and so does a higher limit or none, set with `partition settings cost-limit`, without a restart.
 
 The dispatcher logs one line at 80 % of the limit and one at the limit, per day, again after a change of the limit and after a restart. At its start it also prints the limit, or that none is set. [`partition status`](watching.md#read-the-state) shows the day, the known cost and the limit, and a waiting job names `daily_cost_limit` as its reason. A session that ended without a known cost counts nothing; the lines and `status` give their number and name their items.
 
 With a subscription the cost is what the harness names, a figure and not a bill.
+
+### Limits of a repository and of a user
+
+A repository and a user can have a limit of their own, beside that of the instance ([ADR 0023](adr/0023-users-grants-and-budgets-in-the-web-app.md)). Each is optional and holds for itself: the first one reached stops new jobs in its scope. No command and no page sets these two yet.
+
+| Limit | Counts the sessions | At it no job is given out |
+| :--- | :--- | :--- |
+| instance | all | at all |
+| user | of the workers of the user, in every repository | to a worker of the user |
+| repository | of the repository, of every user | of the repository; a worker takes other jobs |
+
+A session counts, as for the instance, on the day it ended, also one whose result was refused; one without a known cost counts nothing and is numbered in each limit it falls in. Sessions of tasks count too. All limits have one day, in the time zone `cost_time_zone` ([configuration](configuration.md#daily-cost-limit)). A waiting job names `daily_cost_limit` and the [`cost_scope`](read.md#why-a-job-waits). A running session goes on, and so do results, merges and timers. The log lines, `partition status`, the [cost of the day](read.md#cost-of-the-day) and what holds back [rhythms](flow.md#reviews-on-a-rhythm) know the limit of the instance only.
 
 ## Pause
 

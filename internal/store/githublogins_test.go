@@ -166,7 +166,8 @@ func TestTheVersionBeforeRunsWithTheGitHubLogins(t *testing.T) {
 		before["migrations/"+entry.Name()] = &fstest.MapFile{Data: data}
 	}
 	got, err := pending(e.ctx, e.pool, before, "0.13.0")
-	if err != nil || len(got.Unknown)+len(got.Missing) != 0 || !slices.Equal(got.Compatible, []string{"store 25", "store 26"}) {
+	// Migration 27 came after release 0.14.0.
+	if err != nil || len(got.Missing) != 0 || !slices.Equal(got.Unknown, []string{"store 27"}) || !slices.Equal(got.Compatible, []string{"store 25", "store 26"}) {
 		t.Errorf("pending %+v, %v", got, err)
 	}
 

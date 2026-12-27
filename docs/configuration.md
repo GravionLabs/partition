@@ -437,6 +437,8 @@ partition settings cost-limit --clear --by alice
 
 Once the known cost of the day has reached the limit, no new session starts; see [queue.md](queue.md#daily-cost-limit). The amount is positive. `--time-zone` is the IANA name of the zone whose midnight begins the day; without it the zone is `UTC`, also when the limit before had another one. `Local` is refused. A change applies from the next claim on. A day counts the sessions that ended in it. The cost comes with the result of a session, so running ones can go beyond the limit, and a session without a known cost counts nothing. With a subscription it is a figure and not a bill. Without a setting, or after `--clear`, there is no limit.
 
+The zone of the day is the setting `cost_time_zone` of the store, one for the limit of the instance and those of [repositories and users](queue.md#limits-of-a-repository-and-of-a-user). It takes the zone of the limit of the instance with every change of that limit, is `UTC` without one, and stays when the limit is removed, so the day of the other limits does not move.
+
 ## Targets
 
 ```sh

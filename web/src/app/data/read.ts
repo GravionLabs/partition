@@ -8,9 +8,10 @@ import type { ReadKept } from './read-kept';
 import type { ReadMe } from './read-me';
 import type { ReadRedBase, ReadRefusedBreakdown, ReadSecretAlerts } from './read-repos';
 import type { ReadItemTrain, ReadTrain } from './read-train';
+import type { ReadWaitingJob } from './read-waiting';
 import type { SettingName } from './setting-name';
 
-export type { ReadFlows, ReadFlowVersion, ReadRoute };
+export type { ReadFlows, ReadFlowVersion, ReadRoute, ReadWaitingJob };
 
 export type { ReadEventData, ReadKept, ReadValue };
 export type { ReadMe };
@@ -97,23 +98,6 @@ export interface ReadItem {
   waits_for_blockers?: string[];
   /** Where it stands with the merge trains; only for an item that merges through one. */
   train?: ReadItemTrain;
-}
-
-export interface ReadWaitingJob {
-  job: string;
-  repo: string;
-  number: number;
-  user: string;
-  role: string;
-  since: string;
-  needs?: string[];
-  reason?: string;
-  /** Its turn among the jobs of its user a free slot is all it waits for, from 1. */
-  place?: number;
-  /** The item whose overlap put a later job before this one, `owner/repo#n`. */
-  overlaps?: string;
-  /** Its item repairs a red base, which puts it ahead of the other work. */
-  repairs_red_base?: boolean;
 }
 
 export interface ReadLease {

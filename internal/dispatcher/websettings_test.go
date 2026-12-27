@@ -191,8 +191,8 @@ func TestAChangeOfASettingGoesThroughTheChecksOfTheCommands(t *testing.T) {
 	if string(set.Value) != `{"usd": 10, "time_zone": "UTC"}` && string(set.Value) != `{"usd":10,"time_zone":"UTC"}` {
 		t.Errorf("value %s", set.Value)
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = 'setting.changed' AND payload->>'by' = 'guest'`); n != 1 {
-		t.Errorf("%d events of the signed-in user", n)
+	if n := e.count(`SELECT count(*) FROM events WHERE type = 'setting.changed' AND payload->>'by' = 'guest'`); n != 2 {
+		t.Errorf("%d events of the signed-in user, of the limit and of its time zone", n)
 	}
 	day, err := e.store.CostDay(e.ctx)
 	if err != nil || day == nil || day.LimitUSD != 10 {

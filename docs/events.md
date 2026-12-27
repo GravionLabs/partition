@@ -276,7 +276,7 @@ Source `dispatcher`, events of no item: they wake no flow.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `job.waiting` | `dispatcher` | `job_waiting/<job>/<position of the record of the job before, 0 for the first>` | `job`, `repo`, `number`, `kind`, `reason` (a code of [why a job waits](read.md#why-a-job-waits)), `at` (when the queue was judged) | the dispatcher, at most once a minute, when it [first judges a waiting job and when its reason changes](store.md#why-jobs-wait) | report |
+| `job.waiting` | `dispatcher` | `job_waiting/<job>/<position of the record of the job before, 0 for the first>` | `job`, `repo`, `number`, `kind`, `reason` (a code of [why a job waits](read.md#why-a-job-waits)), `cost_scope` (only with `daily_cost_limit`: `instance`, `user` or `repository`), `at` (when the queue was judged) | the dispatcher, at most once a minute, when it [first judges a waiting job and when its reason or `cost_scope` changes](store.md#why-jobs-wait) | report |
 
 ## The instance, its users and workers
 

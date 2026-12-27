@@ -37,6 +37,9 @@ type JobWaiting struct {
 	Kind   Kind   `json:"kind"`
 	// Reason is a protocol.Wait code.
 	Reason string `json:"reason"`
+	// CostScope is the protocol.CostScope of the limit, only with the reason
+	// protocol.WaitCostLimit.
+	CostScope string `json:"cost_scope,omitempty"`
 	// At is when the queue was judged, by the clock of the dispatcher.
 	At time.Time `json:"at"`
 }
@@ -45,7 +48,8 @@ type JobWaiting struct {
 type WaitGap struct{ Since, Until time.Time }
 
 // RecordWaits judges every waiting job as ReadState does and records the reason
-// of each whose reason is not the one recorded last. It does nothing within
+// of each whose reason, or the scope of its cost limit, is not the one recorded
+// last. It does nothing within
 // WaitsEvery of the judgment before.
 func (s *Store) RecordWaits(ctx context.Context, work InWork, now time.Time) error {
 	now = utc(now)
@@ -76,11 +80,11 @@ func (s *Store) RecordWaits(ctx context.Context, work InWork, now time.Time) err
 		}
 		for _, id := range slices.Sorted(maps.Keys(queue)) {
 			j := queue[id]
-			if recorded[id] == j.Reason {
+			if recorded[id] == (waitRecorded{j.Reason, j.CostScope}) {
 				continue
 			}
 			if err := s.appendWaitTx(ctx, tx, JobWaiting{
-				Job: id, Repo: j.Item.Repo, Number: j.Item.Number, Kind: j.Item.Kind, Reason: j.Reason, At: now,
+				Job: id, Repo: j.Item.Repo, Number: j.Item.Number, Kind: j.Item.Kind, Reason: j.Reason, CostScope: j.CostScope, At: now,
 			}, before[id]); err != nil {
 				return err
 			}
@@ -93,24 +97,27 @@ func (s *Store) RecordWaits(ctx context.Context, work InWork, now time.Time) err
 	return nil
 }
 
-// recordedWaitsTx returns of each of the jobs that has a record the reason and
-// the position of the last one.
-func recordedWaitsTx(ctx context.Context, tx pgx.Tx, jobs []int64) (map[int64]string, map[int64]int64, error) {
+// waitRecorded is what a record says of why a job waits.
+type waitRecorded struct{ reason, costScope string }
+
+// recordedWaitsTx returns of each of the jobs that has a record what the last
+// one says and its position.
+func recordedWaitsTx(ctx context.Context, tx pgx.Tx, jobs []int64) (map[int64]waitRecorded, map[int64]int64, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT DISTINCT ON ((payload->>'job')::bigint) (payload->>'job')::bigint, payload->>'reason', position
+		SELECT DISTINCT ON ((payload->>'job')::bigint) (payload->>'job')::bigint, payload->>'reason', coalesce(payload->>'cost_scope', ''), position
 		FROM events WHERE type = 'job.waiting' AND source = $1 AND (payload->>'job')::bigint = ANY($2)
 		ORDER BY (payload->>'job')::bigint, position DESC`, SourceDispatcher, jobs)
 	if err != nil {
 		return nil, nil, err
 	}
-	reasons, positions := map[int64]string{}, map[int64]int64{}
+	records, positions := map[int64]waitRecorded{}, map[int64]int64{}
 	var id, position int64
-	var reason string
-	_, err = pgx.ForEachRow(rows, []any{&id, &reason, &position}, func() error {
-		reasons[id], positions[id] = reason, position
+	var record waitRecorded
+	_, err = pgx.ForEachRow(rows, []any{&id, &record.reason, &record.costScope, &position}, func() error {
+		records[id], positions[id] = record, position
 		return nil
 	})
-	return reasons, positions, err
+	return records, positions, err
 }
 
 // appendWaitTx records a reason; before is the position of the record before,

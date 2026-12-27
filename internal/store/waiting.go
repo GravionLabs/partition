@@ -20,13 +20,13 @@ var waitReasons = []string{
 
 // waitReasonsTx sets the reason of each waiting job: why no worker takes it,
 // the first of the protocol.Wait codes that applies. A pause comes before all,
-// then the limit for the cost of the day, when costReached, then a user who is
+// then a limit for the cost of the day, days, with its scope, then a user who is
 // switched off and a repository that is not granted to the user.
 // Otherwise it judges the workers of
 // the job's user that are not revoked, by what the claim asks of them and what
 // they last reported. A harness no worker left runs counts as its accounts at their limit. What only
 // a pull says, the repositories it is restricted to, is not known here.
-func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pauses, costReached bool, now time.Time) error {
+func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pauses, days CostDays, now time.Time) error {
 	ids := make([]int64, len(jobs))
 	byID := map[int64]*WaitingJob{}
 	for i := range jobs {
@@ -108,8 +108,8 @@ func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob,
 	for i := range jobs {
 		if _, paused := pauses.Covering(jobs[i].Item.Repo); paused {
 			jobs[i].Reason, jobs[i].takeable = protocol.WaitPaused, false
-		} else if costReached {
-			jobs[i].Reason, jobs[i].takeable = protocol.WaitCostLimit, false
+		} else if scope := days.Reached(jobs[i].Item.Repo, jobs[i].User); scope != "" {
+			jobs[i].Reason, jobs[i].CostScope, jobs[i].takeable = protocol.WaitCostLimit, scope, false
 		}
 	}
 	return err
@@ -183,21 +183,21 @@ func stillAtLimit(raw []byte, now time.Time) ([]protocol.Account, error) {
 // queueTx judges every waiting job, also those the reader may not see, as their
 // places are counted among all jobs of a user: each has its reason and, when a
 // worker can take it once a slot is free, its place.
-func (s *Store) queueTx(ctx context.Context, tx pgx.Tx, work InWork, pauses Pauses, costReached bool, now time.Time) (map[int64]WaitingJob, error) {
+func (s *Store) queueTx(ctx context.Context, tx pgx.Tx, work InWork, pauses Pauses, days CostDays, now time.Time) (map[int64]WaitingJob, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT j.id, j.args->>'repo', (j.args->>'number')::integer, `+jobItemKind+` FROM river_job j WHERE j.kind = $1 AND j.state = 'available'`, JobKind)
+		SELECT j.id, j.args->>'repo', (j.args->>'number')::integer, `+jobItemKind+`, j.args->>'user' FROM river_job j WHERE j.kind = $1 AND j.state = 'available'`, JobKind)
 	if err != nil {
 		return nil, err
 	}
 	jobs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (WaitingJob, error) {
 		var j WaitingJob
-		err := row.Scan(&j.JobID, &j.Item.Repo, &j.Item.Number, &j.Item.Kind)
+		err := row.Scan(&j.JobID, &j.Item.Repo, &j.Item.Number, &j.Item.Kind, &j.User)
 		return j, err
 	})
 	if err != nil {
 		return nil, err
 	}
-	if err := s.waitReasonsTx(ctx, tx, jobs, pauses, costReached, now); err != nil {
+	if err := s.waitReasonsTx(ctx, tx, jobs, pauses, days, now); err != nil {
 		return nil, err
 	}
 	if err := limitReasonsTx(ctx, tx, work.under(pauses), jobs); err != nil {
@@ -243,16 +243,17 @@ func (s *Store) judgeQueueTx(ctx context.Context, tx pgx.Tx, work InWork, now ti
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	day, err := s.costDayTx(ctx, tx, now)
+	days, err := s.costDaysTx(ctx, tx, now)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	queue, err := s.queueTx(ctx, tx, work, pauses, day != nil && day.Reached(), now)
-	return pauses, day, queue, err
+	queue, err := s.queueTx(ctx, tx, work, pauses, days, now)
+	return pauses, days.Instance, queue, err
 }
 
 // judge sets on the job what queueTx found of it.
 func (j *WaitingJob) judge(queue map[int64]WaitingJob) {
 	found := queue[j.JobID]
 	j.Reason, j.Place, j.Overlaps, j.RepairsRedBase = found.Reason, found.Place, found.Overlaps, found.RepairsRedBase
+	j.CostScope = found.CostScope
 }

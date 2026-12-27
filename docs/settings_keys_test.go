@@ -21,7 +21,7 @@ var fields = map[string][]string{
 		"refine_at", "refine_on_label", "refine_clears", "rhythms",
 		"refine_proposals", "review_proposals_limit", "open_items_limit", "code_scanning", "secret_scanning", "sandbox", "item_user"},
 	// The names of event types and of the reason of a message.
-	"events.md":     {"code_scanning", "secret_scanning"},
+	"events.md":     {"code_scanning", "secret_scanning", "daily_cost_limit"},
 	"github-app.md": {"code_scanning", "secret_scanning"},
 	// The pull of a worker, a result shape and the reason a job waits.
 	"protocol.md": {"repos", "proposals", "daily_cost_limit", "open_items_limit"},
@@ -40,8 +40,8 @@ var fields = map[string][]string{
 	"configuration.md": {"secret_scanning", "observe_patterns", "sandbox"},
 	// A shape of a result.
 	"flow.md": {"proposals"},
-	// A table of the database.
-	"store.md": {"workers"},
+	// A table of the database and the key of a setting in the store.
+	"store.md": {"workers", "daily_cost_limit"},
 	// The same reason and tool in the skill.
 	"state.md": {"daily_cost_limit", "open_items_limit", "workers"},
 	"SKILL.md": {"workers"},

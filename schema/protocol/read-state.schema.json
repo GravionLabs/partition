@@ -436,6 +436,7 @@
           "reason": {
             "enum": ["paused", "daily_cost_limit", "user_disabled", "not_granted", "open_items_limit", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "slot_limit", "queued"]
           },
+          "cost_scope": { "enum": ["instance", "user", "repository"] },
           "place": {
             "type": "integer",
             "minimum": 1
@@ -738,6 +739,7 @@
                   "queued"
                 ]
               },
+              "cost_scope": { "enum": ["instance", "user", "repository"] },
               "place": {
                 "type": "integer",
                 "minimum": 1

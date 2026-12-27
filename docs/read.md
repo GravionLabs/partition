@@ -788,7 +788,7 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `reason` | Means |
 | :-- | :-- |
 | `paused` | the instance or its repository is [paused](#pauses), for an issue without a session also by a pause of `new_items` |
-| `daily_cost_limit` | the known [cost of the day](#cost-of-the-day) has reached its limit |
+| `daily_cost_limit` | the known cost of the day has reached a [limit](queue.md#limits-of-a-repository-and-of-a-user); `cost_scope` says which: `instance`, `user` or `repository`, the first of these that is reached |
 | `user_disabled` | its user is [switched off](running.md#take-a-right-away) |
 | `not_granted` | its repository is not granted to its user |
 | `open_items_limit` | its repository has as many items in work as [its limit](queue.md#limit-the-items-in-work), and no session of the item was started yet |
@@ -816,7 +816,7 @@ A job has no `place` when it waits for more than a slot: with the `reason` `paus
 
 ## Cost of the day
 
-With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost_limit`; without the setting, and from a dispatcher of an older version of partition, it has none. It names the `day` and its `time_zone`, `limit_usd`, `spent_usd` and the `state`: `below`, `near` from 80 % of the limit on, or `reached`. The figure is of every session that ended in the day, of all users and repositories, so every reader sees the same one; with a subscription it is not a bill. `spent_usd` is the sum of the known costs, so a lower bound. `sessions_without_cost` counts the ended sessions whose cost is not known, and `without_cost` names their items, `owner/repo#n` or `owner/repo#task-n`, once per session and only of the repositories of the reader's user, with `--all` every one. No event says that the state changed: read it again.
+With [`daily_cost_limit`](configuration.md#daily-cost-limit) of the instance the state has `cost_limit`, which says nothing of the [limits of repositories and users](queue.md#limits-of-a-repository-and-of-a-user); without the setting, and from a dispatcher of an older version of partition, it has none. It names the `day` and its `time_zone`, `limit_usd`, `spent_usd` and the `state`: `below`, `near` from 80 % of the limit on, or `reached`. The figure is of every session that ended in the day, of all users and repositories, so every reader sees the same one; with a subscription it is not a bill. `spent_usd` is the sum of the known costs, so a lower bound. `sessions_without_cost` counts the ended sessions whose cost is not known, and `without_cost` names their items, `owner/repo#n` or `owner/repo#task-n`, once per session and only of the repositories of the reader's user, with `--all` every one. No event says that the state changed: read it again.
 
 ## Pauses
 
@@ -830,7 +830,7 @@ A worker of the state has `slots`, its maximum, `used`, its live leases, and `fr
 
 ## Settings
 
-A change of a [setting kept in the store](store.md#settings), a [stored prompt](#read-and-change-prompts) among them, is the event `setting.changed`, of no item. A reader sees it when it may see the scope: the change of a repository's setting its user, as the store names it, that of a worker's setting the user of the worker (of a removed repository, the user its value named), and that of an instance's setting only a token made with `--all` (or a person with `partition-admin`). `data` has `repo`, or `user` and `worker`, then `name`, `old`, `new` and `by`, and for the removal of a repository `removed` `true` with `new` `null`. As for every event, `old` or `new` that holds an object, or a list with one, is left out. The state does not list the settings; a signed-in person [reads them](#read-and-change-settings).
+A change of a [setting kept in the store](store.md#settings), a [stored prompt](#read-and-change-prompts) among them, is the event `setting.changed`, of no item. A reader sees it when it may see the scope: the change of a repository's setting its user, as the store names it, that of a worker's setting the user of the worker, that of the [cost limit of a user](queue.md#limits-of-a-repository-and-of-a-user) that user (of a removed repository, the user its value named), and that of an instance's setting only a token made with `--all` (or a person with `partition-admin`). `data` has `repo`, or `user` and `worker`, then `name`, `old`, `new` and `by`, and for the removal of a repository `removed` `true` with `new` `null`. As for every event, `old` or `new` that holds an object, or a list with one, is left out. The state does not list the settings; a signed-in person [reads them](#read-and-change-settings).
 
 ## How to follow
 

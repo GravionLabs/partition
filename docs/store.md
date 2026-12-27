@@ -121,7 +121,7 @@ Two branches built side by side can take the same number, and git sees no confli
 | `trains` | per repository and base the [merge train](flow.md#merge-train): its state, the decisions that are not carried out yet, the merge requests on it and why pull requests are on none (the newest 200), as JSON (migration `0024`, compatible from release 0.13.0: a version before does not read it) |
 | `replay_runs` | per [replay run](#replays) its name, set, repository, hash of the configuration, cost limit, who started it, state (`running`, `done`, `stopped`) and reason; only one can be `running` (migration `0026`, compatible from release 0.13.0: a version before reads neither table) |
 | `replay_items` | per run and issue of its set the old issue, commit, title, text, flow, policy, whether the branch is written and the number of the new issue |
-| `settings` | the current [settings](#settings): repository or user and worker (none for the instance), name, JSON value (migration `0014`) |
+| `settings` | the current [settings](#settings): repository, user and worker, or user alone (none for the instance), name, JSON value (migrations `0014` and `0027`) |
 
 How the tables relate. A solid line is a foreign key; a dashed line names a row by a repository and a number, which no constraint holds. `partition_migrations`, `settings`, `viewer_position`, `notify_position`, `expiry_runs`, `wait_judged`, `wait_gaps` and `trains` stand alone: a setting names its user and worker by name.
 
@@ -160,7 +160,7 @@ The claim holds the jobs of the runs: it locks the row of a run until it commits
 
 ## Why jobs wait
 
-The dispatcher judges the waiting jobs at most once a minute, by the same code as `GET /v1/state`, and records the reason of a job in a `job.waiting` event of no item when it first judges it and when the reason changes ([events.md](events.md#why-jobs-wait)). The last record of a job is found by the partial index `events_job_waiting`. `wait_judged` keeps when the queue was judged last; a judgment more than two minutes after the one before adds that time to `wait_gaps`, and a report counts it, and the time since a judgment that is more than two minutes old, as `unknown`. Migration `0022` is compatible from release 0.10.0: a version before reads none of it, and while it runs nothing is judged, which shows as such a gap.
+The dispatcher judges the waiting jobs at most once a minute, by the same code as `GET /v1/state`, and records the reason of a job in a `job.waiting` event of no item when it first judges it and when the reason, or the scope of its cost limit, changes ([events.md](events.md#why-jobs-wait)). The last record of a job is found by the partial index `events_job_waiting`. `wait_judged` keeps when the queue was judged last; a judgment more than two minutes after the one before adds that time to `wait_gaps`, and a report counts it, and the time since a judgment that is more than two minutes old, as `unknown`. Migration `0022` is compatible from release 0.10.0: a version before reads none of it, and while it runs nothing is judged, which shows as such a gap.
 
 ## Pauses
 
@@ -174,7 +174,7 @@ A limit of the slots of a worker is, like a pause, two events of the dispatcher 
 
 ## Settings
 
-A setting that changes in operation is kept in the store ([ADR 0010](adr/0010-which-settings-live-in-the-file-and-which-in-the-store.md)). It has a scope, the instance, a repository or a worker of a user, a name and a JSON value. The keys of `partition.yaml` of the repositories, the accept label, the skip labels, the daily cost limit, the workers and the limits of a flow have moved here; a file that still has one is refused ([configuration.md](configuration.md#settings-in-the-store)).
+A setting that changes in operation is kept in the store ([ADR 0010](adr/0010-which-settings-live-in-the-file-and-which-in-the-store.md)). It has a scope, the instance, a repository, a worker of a user or a user, a name and a JSON value. The one setting of a user without a worker is `daily_cost_limit`; the store and a `CHECK` of the table refuse every other ([below](#cost-limits)). The keys of `partition.yaml` of the repositories, the accept label, the skip labels, the daily cost limit, the workers and the limits of a flow have moved here; a file that still has one is refused ([configuration.md](configuration.md#settings-in-the-store)).
 
 `SetSetting` writes the value and the event `setting.changed` in one transaction. The event is of the dispatcher and of no item, with `repo` (a repository), or `user` and `worker` (a worker), or neither (the instance), then `name`, `old` (left out when there was no value), `new` and `by`, the user who made the change. `by` is a user of the store; the one other value is `partition`, with which the dispatcher [switches off](flow.md#the-dispatcher-releases-the-repair) a repository's release of red-base repairs. The time is that of the event. The key is `setting/<position of the setting event before>`.
 
@@ -187,6 +187,12 @@ A setting that changes in operation is kept in the store ([ADR 0010](adr/0010-wh
 - **No restart.** Nothing is cached: `Settings` reads the table, so a running dispatcher sees a change that another process made.
 
 Migration `0014` adds the table and an index of these events. It is compatible from release 0.3.0: a version before reads neither. Who sees the events is in [read.md](read.md#settings).
+
+### Cost limits
+
+`daily_cost_limit` is a setting of the instance, of a repository or of a user, its value `{"usd": 10}` or `null` for none; only that of the instance also has a `time_zone`. `cost_time_zone` is a setting of the instance, the IANA name of the zone of the day of all limits. The change of the limit of the instance writes it, with its own `setting.changed` event, in the same transaction; a removal or `null` keeps the zone. While the store holds none, as with a limit from before it, the zone is that of the limit of the instance, else `UTC`. A value the store cannot use is an error, so that no job is given out without the limit that was meant.
+
+The claim and the [reasons of waiting jobs](#why-jobs-wait) work out the day of every limit in two queries, the settings and the sessions grouped by instance, repository and user, however many limits there are. Migration `0027` lets a user without a worker hold the limit. It is compatible from release 0.14.0: a version before reads only the limit of the instance, so going back to it drops the others, and a change it makes of the zone of that limit does not reach `cost_time_zone` until the limit is set again.
 
 The settings of workers are the setting `worker_defaults` of the instance and the setting `worker` of one worker. `WorkerSettings` reads both in one statement with their revision: the position of the last `setting.changed` event of either, also of a removal, 0 without one. A worker says at each registration which revision it applies; the columns `applied_settings`, `max_slots` and `refused_settings` of `workers` (migration `0016`) keep that, NULL for a worker that does not follow settings. Migration `0016` is compatible from release 0.4.0: a version before reads none of them.
 

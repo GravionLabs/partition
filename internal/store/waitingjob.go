@@ -12,6 +12,9 @@ type WaitingJob struct {
 	Needs []string
 	// Reason is one of the protocol.Wait codes.
 	Reason string
+	// CostScope is the protocol.CostScope of the limit that is reached, only
+	// with the reason protocol.WaitCostLimit.
+	CostScope string
 	// Place is the turn of the job among those of its user a worker can take
 	// once a slot is free, from 1; zero for a job that waits for another reason.
 	Place int

@@ -397,7 +397,8 @@ func TestConfigImportOfSchedules(t *testing.T) {
 	ran(t, 0, []string{"config", "import", path, "--by", "alice"},
 		"Imported schedule of alice/mac", "Delete these keys from it: daily_cost_limit, workers")
 	settings, err := s.Settings(context.Background())
-	if err != nil || len(settings) != 2 {
+	// The limit, its time zone and the schedule.
+	if err != nil || len(settings) != 3 {
 		t.Fatalf("settings %+v, %v", settings, err)
 	}
 	ran(t, 0, []string{"settings", "schedule", "alice", "mac"}, "time_zone: UTC", "08:00")

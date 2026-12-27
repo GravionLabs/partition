@@ -81,7 +81,9 @@ func TestAChangeOfASettingWritesTheValueAndAnEvent(t *testing.T) {
 		}
 		e.clock.Advance(1)
 	}
+	// The first limit of the instance also sets the zone of the day.
 	want := []map[string]any{
+		{"name": "cost_time_zone", "new": "UTC", "by": "alice"},
 		{"name": "daily_cost_limit", "new": map[string]any{"usd": 5.0}, "by": "alice"},
 		{"name": "daily_cost_limit", "old": map[string]any{"usd": 5.0}, "new": map[string]any{"usd": 7.0}, "by": "bob"},
 		{"repo": "acme/Shop", "name": "enabled", "new": false, "by": "alice"},
@@ -90,12 +92,12 @@ func TestAChangeOfASettingWritesTheValueAndAnEvent(t *testing.T) {
 	if got := e.settingEvents(); !reflect.DeepEqual(got, want) {
 		t.Errorf("events %v\nwant %v", got, want)
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND created_at >= $2`, EventSettingChanged, start); n != 4 {
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND created_at >= $2`, EventSettingChanged, start); n != 5 {
 		t.Errorf("%d events with a time", n)
 	}
 	got := e.settings()
-	if len(got) != 3 || got[0].Name != "daily_cost_limit" || string(got[0].Value) != `{"usd": 7}` ||
-		got[1].Scope != worker || got[2].Scope.Repo != "acme/Shop" {
+	if len(got) != 4 || got[0].Name != "cost_time_zone" || got[1].Name != "daily_cost_limit" || string(got[1].Value) != `{"usd": 7}` ||
+		got[2].Scope != worker || got[3].Scope.Repo != "acme/Shop" {
 		t.Errorf("settings %+v", got)
 	}
 }

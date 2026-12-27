@@ -26,19 +26,21 @@ const EventSettingChanged = "setting.changed"
 const settingsLock = `hashtextextended('partition/settings', 0)`
 
 // SettingScope says what a setting is of. The zero value is the instance, Repo
-// a repository, User and Worker a worker of a user.
+// a repository, User and Worker a worker of a user, and User alone, for the
+// limit of the cost of a day, a user.
 type SettingScope struct {
 	Repo         string
 	User, Worker string
 }
 
-func (s SettingScope) valid() error {
+// valid says whether the setting of that name can have this scope.
+func (s SettingScope) valid(name string) error {
 	switch {
 	case s.Repo != "" && (s.User != "" || s.Worker != ""):
 		return errors.New("store: a setting is of a repository or of a worker, not both")
 	case s.Repo != "" && !repoPattern.MatchString(s.Repo):
 		return fmt.Errorf("store: %q is not owner/name", s.Repo)
-	case (s.User == "") != (s.Worker == ""):
+	case (s.User == "") != (s.Worker == "") && (s.Worker != "" || name != SettingCostLimit):
 		return errors.New("store: a worker is named by its user and its name")
 	}
 	return nil
@@ -98,7 +100,7 @@ func (s *Store) SetSetting(ctx context.Context, scope SettingScope, name string,
 // is written; it must only read. Its error is returned and nothing is written.
 func (s *Store) UpdateSetting(ctx context.Context, scope SettingScope, name, by string,
 	next func(ctx context.Context, tx Tx, old json.RawMessage) (json.RawMessage, error)) (changed bool, err error) {
-	if err := scope.valid(); err != nil {
+	if err := scope.valid(name); err != nil {
 		return false, err
 	}
 	if by == "" {
@@ -163,6 +165,11 @@ func (s *Store) RemoveSetting(ctx context.Context, scope SettingScope, name, by 
 		}
 		if old == nil {
 			return fmt.Errorf("setting %s: %w", name, ErrNotFound)
+		}
+		if scope == (SettingScope{}) && name == SettingCostLimit {
+			if err := s.keepCostZoneTx(ctx, tx, old, nil, by); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `
 			DELETE FROM settings
@@ -247,6 +254,8 @@ func (s *Store) ImportSettings(ctx context.Context, settings []Setting, by strin
 					name = set.Scope.Repo + " " + name
 				case set.Scope.Worker != "":
 					name = set.Scope.User + "/" + set.Scope.Worker + " " + name
+				case set.Scope.User != "":
+					name = set.Scope.User + " " + name
 				}
 				held.Names = append(held.Names, name)
 				held.Settings = append(held.Settings, set)
@@ -265,7 +274,7 @@ func (s *Store) ImportSettings(ctx context.Context, settings []Setting, by strin
 }
 
 func validChange(set Setting, by string) error {
-	if err := set.Scope.valid(); err != nil {
+	if err := set.Scope.valid(set.Name); err != nil {
 		return err
 	}
 	switch {
@@ -328,6 +337,13 @@ func (s *Store) setSettingTx(ctx context.Context, tx Tx, set Setting, by string,
 	p.Old = old
 	if check != nil {
 		if err := check(ctx, tx, old); err != nil {
+			return false, err
+		}
+	}
+	// Also for the value the limit has already: a version before this setting
+	// changes the limit only.
+	if set.Scope == (SettingScope{}) && set.Name == SettingCostLimit {
+		if err := s.keepCostZoneTx(ctx, tx, old, set.Value, by); err != nil {
 			return false, err
 		}
 	}

@@ -398,12 +398,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		return nil, nil
 	}
 
-	day, err := s.costDayTx(ctx, tx, now)
-	if err != nil {
+	held, spent, err := s.costHeldTx(ctx, tx, userName, now)
+	if err != nil || held {
 		return nil, err
-	}
-	if day != nil && day.Reached() {
-		return nil, nil
 	}
 
 	// Every job that matches, in the order without the overlap.
@@ -411,11 +408,12 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		AND `+repoGranted("@user_id")+`
 		AND (@repos::text[] IS NULL OR lower(j.args->>'repo') = ANY(@repos))
 		AND NOT lower(j.args->>'repo') = ANY(@paused)
+		AND NOT lower(j.args->>'repo') = ANY(@spent)
 		AND j.args->'session'->>'harness' = ANY(@harnesses)
 		AND (j.args->'session'->'no_tools' IS NULL OR j.args->'session'->>'harness' = ANY(@no_tools))
 		AND `+needsMet("@tags::text[]")+`
 		AND NOT `+jobItemLeased, pgx.NamedArgs{
-		"user": userName, "user_id": userID, "repos": repos, "paused": paused, "harnesses": usable, "no_tools": noTools, "tags": tags,
+		"user": userName, "user_id": userID, "repos": repos, "paused": paused, "spent": spent, "harnesses": usable, "no_tools": noTools, "tags": tags,
 	})
 	if err != nil {
 		return nil, err

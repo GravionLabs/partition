@@ -396,7 +396,7 @@ func readWaitingJob(j store.WaitingJob) protocol.ReadWaitingJob {
 	return protocol.ReadWaitingJob{
 		Place: j.Place, Overlaps: overlaps, RepairsRedBase: j.RepairsRedBase,
 		Job: jobPrefix + strconv.FormatInt(j.JobID, 10), Repo: j.Item.Repo, Number: j.Item.Number,
-		User: j.User, Role: j.Role, Since: j.Since.UTC(), Needs: append([]string{}, j.Needs...), Reason: j.Reason,
+		User: j.User, Role: j.Role, Since: j.Since.UTC(), Needs: append([]string{}, j.Needs...), Reason: j.Reason, CostScope: j.CostScope,
 	}
 }
 
