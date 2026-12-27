@@ -227,7 +227,7 @@ Two workers on one machine need `repositories` folders of their own, also with p
 ## A job
 
 1. **Worktree.** The clone at `repositories` is made with `gh repo clone` when missing, then fetched. The worktree is `<clone>/<worktree_dir>/partition-<job>-<lease>`: detached at `ref` when it is a commit; on the branch `ref` when `origin` has it; else on a new branch `ref` from `origin/<base>`. The local branch is reset to that state; commits on it that no remote has get a [kept branch](#kept-branches) first. The job fails when a session that still runs, or a worktree partition did not make, has the branch.
-2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the [variables it inherits](#environment-of-a-session) from the environment of the worker, and `PARTITION_RESULT`, `PARTITION_TIER`, `AGENT_EVENTS_DIR` and `PARTITION_SESSION_MARK` ([what that opens](security.md#session)). An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` in force then. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
+2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the [variables it inherits](#environment-of-a-session) from the environment of the worker, and `PARTITION_RESULT`, `PARTITION_TIER`, `AGENT_EVENTS_DIR` and `PARTITION_SESSION_MARK` ([what that opens](security.md#session)), and the [git variables](#what-a-session-runs-of-the-clone) under which git runs nothing the clone names. An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` in force then. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
 3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. To a result that succeeded in the shape `commits` or `pull_request` the worker adds the [files that conflicted](protocol.md#files-that-conflicted) in the merges of the session, which it asks git (2.38 or newer; an older one names none). With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
 4. **Cleanup.** What the session [left behind](#what-a-session-leaves-behind) is removed: its processes when it ends, its containers after the result. Then the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository, at the paths in force then.
 
@@ -276,7 +276,29 @@ Most of this holds by a fixed option or variable, also while a session of the sa
 
 At the end of each job the worker logs once, with the job and the lease, the names of the hooks and keys of these kinds that changed in the clone since its start, never a value (`the clone changed during the job`). Nothing is removed or reset.
 
-**A later session is not protected**: its own git commands run the hooks and settings of the clone ([what that opens](security.md#session)).
+### What a session runs of the clone
+
+**Hooks of a repository do not run in a session.** A session starts with the settings above in its environment (`GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>`, `GIT_ALLOW_PROTOCOL`, `GIT_SSH_COMMAND` and the like), so that its git runs no hook of the clone and no program the config of the clone names, whether an earlier session or you put it there. Your own hooks, helpers, filters and ssh command stay, and a session commits, fetches and pushes with your logins as before. **A session can still switch them on for itself**, as with `git -c core.hooksPath=…` or by unsetting the variables: this protects a session from what others left, it does not confine it. The settings count for every repository the session runs git in, also one it makes itself.
+
+Beside what the table names, a session also gets yours, else a harmless value, for these keys of the clone:
+
+| What the clone names | Without one of yours |
+| :-- | :-- |
+| `alias.<name>` | an alias that fails |
+| `diff.external`, `diff.<name>.command` | a plain `git diff` |
+| `diff.<name>.textconv`, `core.pager`, `interactive.diffFilter`, `lfs.extension.<name>.clean`, `.smudge` | the text as it is |
+| `pager.<command>`, `core.editor`, `sequence.editor`, `difftool`, `mergetool`, `browser` and `man` commands and paths, `tar.<format>.command`, `instaweb.httpd`, `imap.tunnel`, `sendemail.*cmd`, `lfs.customtransfer.<name>.path` | a program that fails |
+| `gpg.program`, `gpg.<format>.program`, `gpg.ssh.defaultKeyCommand` | `gpg`, `gpgsm`, `ssh-keygen`, a program that fails |
+| `trailer.<name>.command`, `.cmd` | an empty trailer |
+| `submodule.<name>.update` with a command | `checkout` |
+
+- Git takes the first `uploadpack` and `receivepack` of a remote. So the session's `GIT_CONFIG_SYSTEM` is a file of the worker that names yours, else the programs of git, for `origin` and every remote the clone names one for, and then includes your system config. Git says `more than one uploadpack given, using the first` where the clone names one.
+- A file the config of the clone includes counts also while its condition does not hold, such as `onbranch:`.
+- `gc.recentObjectsHook` cannot be taken back: with it in the clone no session starts, and the job fails until you remove it.
+- Not held back: a program the config names that another session writes there while this one runs (the hooks directory and `core.hooksPath` hold also then), and the hooks of another repository on this machine that a session pushes to, such as when the URL of a remote was set to a local path.
+- When the clone has hooks that are switched off, the worker logs their names once per job, never their content (`hooks of the clone are switched off for the session`).
+
+**`git lfs` in the clone.** The hooks `git lfs` installs into a clone do not run, so a push of a session would send no LFS objects, and filters set with `git lfs install --local` are not applied. Set both up for yourself: the filters with `git lfs install`, and a hook directory of yours that holds a `pre-push` with `exec git lfs pre-push "$@"`, executable, named by its absolute path in `git config --global core.hooksPath`. That directory then stands for the hooks of all your repositories.
 
 ## Kept branches
 

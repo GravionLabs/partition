@@ -23,6 +23,8 @@ type setting struct {
 	// also through an include.
 	clone      bool
 	key, value string
+	// origin says where the entry is from, as file:<path>.
+	origin string
 }
 
 // split divides a key into section, subsection and name.
@@ -36,21 +38,27 @@ func (s setting) split() (section, sub, name string) {
 
 // settingsOf reads the configuration of dir. Reading executes nothing.
 func (r *repositories) settingsOf(ctx context.Context, dir string) ([]setting, error) {
-	out, err := tool(ctx, r.timeout, dir, r.git, "config", "--list", "--show-scope", "--includes", "-z")
+	out, err := tool(ctx, r.timeout, dir, r.git, listSettings...)
 	if err != nil {
 		return nil, err
 	}
+	return parseSettings(out), nil
+}
+
+var listSettings = []string{"config", "--list", "--show-scope", "--show-origin", "--includes", "-z"}
+
+func parseSettings(out string) []setting {
 	var all []setting
 	fields := strings.Split(out, "\x00")
-	for i := 0; i+1 < len(fields); i += 2 {
-		key, value, ok := strings.Cut(fields[i+1], "\n")
+	for i := 0; i+2 < len(fields); i += 3 {
+		key, value, ok := strings.Cut(fields[i+2], "\n")
 		if !ok {
 			// A key without a value is a true boolean.
 			value = "true"
 		}
-		all = append(all, setting{clone: fields[i] == "local" || fields[i] == "worktree", key: key, value: value})
+		all = append(all, setting{clone: fields[i] == "local" || fields[i] == "worktree", key: key, value: value, origin: fields[i+1]})
 	}
-	return all, nil
+	return all
 }
 
 // guard is what one git command of the worker runs with.
@@ -89,6 +97,12 @@ func (r *repositories) guarded(ctx context.Context, dir string, g guard, args ..
 var hookEvents = []string{"post-checkout", "reference-transaction", "post-index-change", "pre-auto-gc"}
 
 func newGuard(all []setting, lookup func(string) (string, bool)) guard {
+	return guardFor(all, lookup, hookEvents)
+}
+
+// guardFor is newGuard for commands that can fire events, with more entries of
+// the config after its own.
+func guardFor(all []setting, lookup func(string) (string, bool), events []string, more ...[2]string) guard {
 	// mine are the last values of the person, first their first ones, and
 	// named the keys the clone sets.
 	mine, first, named := map[string]string{}, map[string]string{}, map[string]bool{}
@@ -141,7 +155,7 @@ func newGuard(all []setting, lookup func(string) (string, bool)) guard {
 			g.hooks[s.value] = true
 		}
 	}
-	for _, event := range hookEvents {
+	for _, event := range events {
 		if info, err := os.Stat(filepath.Join(dir, event)); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
 			g.hooks[event] = true
 		}
@@ -267,7 +281,7 @@ func newGuard(all []setting, lookup func(string) (string, bool)) guard {
 	if err != nil || n < 0 {
 		n = 0
 	}
-	for _, entry := range config {
+	for _, entry := range append(config, more...) {
 		variable("GIT_CONFIG_KEY_"+strconv.Itoa(n), entry[0])
 		variable("GIT_CONFIG_VALUE_"+strconv.Itoa(n), entry[1])
 		n++

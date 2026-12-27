@@ -340,6 +340,7 @@ release)
 course) cat "$COURSE"; result ;;
 slow) echo started > "$TRACE/started"; sleep 0.5; result ;;
 plant) . "$TRACE/plant"; result ;;
+use) . "$TRACE/use"; result ;;
 esac
 `
 
@@ -388,6 +389,11 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	// The test itself may run in a session, with git settings in its environment.
+	for _, name := range []string{"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"} {
+		t.Setenv(name, "")
+		os.Unsetenv(name)
+	}
 	f := &fixture{
 		t: t, dispatcher: newFakeDispatcher(t), logs: &strings.Builder{},
 		origin: filepath.Join(root, "origin.git"),

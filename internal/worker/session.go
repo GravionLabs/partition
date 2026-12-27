@@ -111,6 +111,9 @@ type harnessRun struct {
 	killAfter  time.Duration
 	// lost is closed once the lease is lost.
 	lost <-chan struct{}
+	// git are the variables under which git runs nothing the clone names, see
+	// sessiongit.go.
+	git []string
 	// mark goes to the environment of the session; "" sets none.
 	mark string
 	// deadline is when the session is stopped for its time limit.
@@ -149,6 +152,8 @@ func (h harnessRun) start() (agentSession, *exec.Cmd) {
 	cmd := session.command()
 	env, _ := h.inherit.split(os.Environ())
 	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
+	// The last value of a name counts, so these go over the inherited ones.
+	cmd.Env = append(cmd.Env, h.git...)
 	if h.mark != "" {
 		marks := append(marksIn(os.Environ()), h.mark)
 		cmd.Env = append(cmd.Env, markVariable+"="+strings.Join(marks, ","))
