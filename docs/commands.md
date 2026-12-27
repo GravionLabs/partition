@@ -331,6 +331,7 @@ Without a flag that changes something it prints every key with its value and `de
 | `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` and `--secret-scanning-alerts` |
 | `--sandbox <on\|off>` | mark the repository as a sandbox of [replays](replay.md), or end the mark; default `off` |
 | `--proposals` | write proposals as issues; default `false` |
+| `--breakdown-issues` | write the issues of a done breakdown as proposed sub-issues of its Feature; default `false` |
 | `--observe-patterns` | a pattern of disturbances starts an observation and leads to one proposal; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
 | `--open-items-limit <n>` | how many items may be in work before no new one is started, 0 to 100; `0` starts none; default no limit |

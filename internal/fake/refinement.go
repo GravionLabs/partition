@@ -36,7 +36,7 @@ type Refinements struct {
 	Log      []string
 	// Links are what SplitContext returns by number, SubIssues the sub-issues
 	// linked to each parent. Parts are the numbers of the issues created for
-	// parts of a split, from 600, which are also in Issues.
+	// parts of a split and for breakdowns, from 600, which are also in Issues.
 	Links     map[int]events.SplitContext
 	SubIssues map[string][]int
 	Parts     []int
@@ -84,12 +84,13 @@ func (r *Refinements) FindRefinement(_ context.Context, _, mark string, _ time.T
 	return 0, nil
 }
 
-// CreateProposal keeps a collecting issue or the issue of a part.
+// CreateProposal keeps a collecting issue, or the issue of a part or of a
+// breakdown, which are numbered alike.
 func (r *Refinements) CreateProposal(_ context.Context, _ string, p events.NewProposal) (int, error) {
 	if err := r.write(); err != nil {
 		return 0, err
 	}
-	if strings.HasPrefix(p.Body, "<!-- split-part ") {
+	if strings.HasPrefix(p.Body, "<!-- split-part ") || strings.HasPrefix(p.Body, "<!-- partition:breakdown ") {
 		n := 600 + len(r.Parts)
 		r.Parts = append(r.Parts, n)
 		r.Issues[n] = events.RefinedIssue{Title: p.Title, Body: p.Body, Open: true, Labels: slices.Clone(p.Labels)}

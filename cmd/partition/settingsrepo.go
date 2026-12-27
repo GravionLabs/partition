@@ -52,6 +52,21 @@ func parseEvery(value string) (days, weeks int, err error) {
 	return 0, n, err
 }
 
+// inheritedKeys reads --inherit: the keys that take the value of the instance
+// or the default again, none of which may be given besides.
+func inheritedKeys(value string, given map[string]bool) ([]string, bool) {
+	if !given["inherit"] {
+		return []string{}, true
+	}
+	keys := labelList(value)
+	for _, key := range keys {
+		if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "refine-label", "refine-limit", "refine-at", "review-proposals-limit", "open-items-limit"}, key) || given[key] {
+			return nil, false
+		}
+	}
+	return keys, true
+}
+
 // repoCommand runs partition settings repo.
 func repoCommand(args []string, stdout, stderr io.Writer) int {
 	usageError := func() int {
@@ -82,6 +97,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	secretsOn := flags.Bool("secret-scanning-alerts", false, "notify new secret scanning alerts and count the open ones; needs --config to switch on")
 	configPath := flags.String("config", "", "partition.yaml with the github section, to check the permission of --code-scanning-issues and --secret-scanning-alerts")
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
+	breakdownIssues := flags.Bool("breakdown-issues", false, "write the issues of a done breakdown as proposed sub-issues")
 	patterns := flags.Bool("observe-patterns", false, "a pattern of disturbances starts an observation and leads to one proposal")
 	reviewLimit := flags.Int("review-proposals-limit", 0, "the most open proposals of project reviews, 1 to 50")
 	openLimit := flags.Int("open-items-limit", 0, "how many items may be in work before no new one is started, 0 to 100; 0 starts none")
@@ -159,14 +175,9 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 			return nil
 		})
 	}
-	inherited := []string{}
-	if given["inherit"] {
-		inherited = labelList(*inherit)
-		for _, key := range inherited {
-			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "refine-label", "refine-limit", "refine-at", "review-proposals-limit", "open-items-limit"}, key) || given[key] {
-				return usageError()
-			}
-		}
+	inherited, ok := inheritedKeys(*inherit, given)
+	if !ok {
+		return usageError()
 	}
 
 	edit := func(r *config.Repo, exists bool) error {
@@ -209,6 +220,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		boolean("red-base-repairs", &r.RedBaseRepairs, *redRepairs)
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
+		boolean("breakdown-issues", &r.BreakdownIssues, *breakdownIssues)
 		boolean("sandbox", &r.Sandbox, sandbox.on)
 		boolean("observe-patterns", &r.ObservePatterns, *patterns)
 		boolean("secret-scanning-alerts", &r.SecretScanning, *secretsOn)

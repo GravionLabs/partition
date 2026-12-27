@@ -417,6 +417,21 @@ const elsewhere = [
   ],
 ];
 
+describe('the issues of a breakdown', () => {
+  const said = (type: string, data: Record<string, unknown>) =>
+    (timeline(together([[type, data]]))[0] as Note).text;
+
+  it('are named, or why none was written', () => {
+    expect(said('breakdown.issues_written', { issues: [600, 601] })).toBe(
+      'Proposed sub-issues written: #600, #601.',
+    );
+    expect(said('breakdown.issues_written', {})).toBe('No issue was proposed.');
+    expect(said('breakdown.issues_skipped', { reason: 'the Feature #5 is closed' })).toBe(
+      'Nothing more is written to GitHub: the Feature #5 is closed',
+    );
+  });
+});
+
 describe('the events of docs/events.md', () => {
   // `ng test` runs in web/.
   const rows = [
