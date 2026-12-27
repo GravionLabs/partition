@@ -234,7 +234,7 @@ func readProposalLog(ctx context.Context, s *store.Store, repo string) (proposal
 			if p.Through > 0 {
 				out.patterns[p.Issue] = patternComments{Issue: p.Issue, Through: p.Through, At: p.At}
 			}
-			if len(p.Fingerprints) > 0 {
+			if mark := (events.ProposalMark{Entry: p.Entry}); len(p.Fingerprints) > 0 || ofBreakdown(mark) {
 				out.marks[p.Issue] = events.ProposalMark{Entry: p.Entry, Fingerprints: p.Fingerprints, Phase: p.Phase}
 			}
 		case events.ProposalState:

@@ -845,6 +845,9 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 | `item.merge_done` | `pull`, `head`, `commit`, `reason`, `allowed_paths`, `allowed_by` |
 | `item.paths_allowed`, `item.paths_disallowed` | `by` |
 | `item.merge_waits` | `pull`, `head`, `behind` |
+| `breakdown.issues_due` | `feature` |
+| `breakdown.issues_written` | `feature`, `issues`, `notes` |
+| `breakdown.issues_skipped` | `feature`, `issues`, `reason` |
 | `item.pull_read_requested`, `item.pull_read` | `pull`, `head`, `conflict` |
 | `item.conflict_session`, `item.repair_session` | `pull`, `head`, `conflicts`, `repairs`, `budget`, `cause`, `reason` |
 | `item.claimed`, `item.claim_refused`, `item.claim_released` | `name`, `until` |
