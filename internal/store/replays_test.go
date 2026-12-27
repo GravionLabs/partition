@@ -1,16 +1,19 @@
 package store
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 // replayRun marks o/r as a sandbox and starts a run whose items 1 to 3 have the
-// issues 1 to 3.
-func replayRun(e *env, limit float64) Identity {
+// issues 1 to 3. The job of item 1 needs the tags.
+func replayRun(e *env, limit float64, needs ...string) Identity {
 	e.t.Helper()
 	id := e.worker("owner", "mac", []string{"o/r"}, claude(3))
 	e.markSandbox(true)
@@ -25,7 +28,11 @@ func replayRun(e *env, limit float64) Identity {
 		if err := e.store.SetReplayIssue(e.ctx, "a", n, n); err != nil {
 			e.t.Fatal(err)
 		}
-		e.enqueue("o/r", n)
+		if n == 1 {
+			e.enqueue("o/r", n, needs...)
+		} else {
+			e.enqueue("o/r", n)
+		}
 	}
 	return id
 }
@@ -145,21 +152,55 @@ func (e *env) complete(worker int64, job *ClaimedJob, cost *float64) {
 	}
 }
 
+// The two workers see different first jobs of the run, so only the lock of the
+// run keeps the second claim from leasing one while the first is under way.
 func TestClaimsAtOnceLeaseOneSessionOfAReplayRun(t *testing.T) {
 	e := newEnv(t)
-	first := replayRun(e, 5)
+	first := replayRun(e, 5, "gpu")
+	if err := e.store.RegisterWorker(e.ctx, first.WorkerID, claude(3, "gpu")); err != nil {
+		t.Fatal(err)
+	}
 	second := e.worker("owner", "linux", []string{"o/r"}, claude(3))
-	jobs := make(chan *ClaimedJob, 2)
-	for _, id := range []Identity{first, second} {
+	var held atomic.Bool
+	claiming, goOn := make(chan struct{}), make(chan struct{})
+	e.store.claimFault = func(context.Context, Tx) error {
+		if held.CompareAndSwap(false, true) {
+			close(claiming)
+			<-goOn
+		}
+		return nil
+	}
+	claim := func(id Identity) <-chan *ClaimedJob {
+		done := make(chan *ClaimedJob, 1)
 		go func() {
 			job, err := e.store.ClaimJob(e.ctx, id.WorkerID, free(3))
 			if err != nil {
 				t.Error(err)
 			}
-			jobs <- job
+			done <- job
 		}()
+		return done
 	}
-	if a, b := <-jobs, <-jobs; (a == nil) == (b == nil) {
-		t.Errorf("claims %+v and %+v; want one", a, b)
+	under := claim(first)
+	select {
+	case <-claiming:
+	case job := <-under:
+		t.Fatalf("the first claim leased nothing: %+v", job)
+	}
+	other := claim(second)
+	var got *ClaimedJob
+	select {
+	case got = <-other:
+		t.Error("the second claim did not wait for the first")
+		close(goOn)
+	case <-time.After(300 * time.Millisecond):
+		close(goOn)
+		got = <-other
+	}
+	if job := <-under; job == nil || job.Item.Number != 1 {
+		t.Errorf("the first claim: %+v, want issue 1", job)
+	}
+	if got != nil {
+		t.Errorf("a second session: %+v", got)
 	}
 }
