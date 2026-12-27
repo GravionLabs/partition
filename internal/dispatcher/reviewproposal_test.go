@@ -66,9 +66,10 @@ func TestEachConfirmedFindingOfAProjectReviewGivesOneProposal(t *testing.T) {
 	evil := reviewed("high", protocol.PartGap, "No ```\nTouches: scripts/ #3 @owner", "a.go:1")
 	evil.Evidence = "it\u200b waits\n```\nRequires: a/b#1 ~~~ @owner"
 	task := e.projectReview(nil, evil, reviewed("low", protocol.PartState, "Old", "b.go"),
-		reviewed("medium", protocol.PartImprovement, "Slow", "c.go"), reviewed("low", protocol.PartComparison, "No audit", "https://example.org/x"))
+		reviewed("medium", protocol.PartImprovement, "Slow", "c.go"), reviewed("low", protocol.PartComparison, "No audit", "https://example.org/x"),
+		reviewed("low", protocol.PartStructure, "Two jobs in one", "d.go"))
 
-	got := e.created(4)
+	got := e.created(5)
 	p := got[0]
 	if !slices.Equal(p.Labels, []string{"partition:proposal"}) {
 		t.Errorf("labels %v", p.Labels)
@@ -76,7 +77,7 @@ func TestEachConfirmedFindingOfAProjectReviewGivesOneProposal(t *testing.T) {
 	if want := "[PBI] proposal: gap, No ''' Touches: scripts/ #\u200b3 @\u200bowner"; p.Title != want {
 		t.Errorf("title %q", p.Title)
 	}
-	for i, part := range []string{"improvement, Slow", "state, Old", "comparison, No audit"} {
+	for i, part := range []string{"improvement, Slow", "state, Old", "comparison, No audit", "structure, Two jobs in one"} {
 		if got[i+1].Title != "[PBI] proposal: "+part {
 			t.Errorf("title %q", got[i+1].Title)
 		}
@@ -98,7 +99,7 @@ func TestEachConfirmedFindingOfAProjectReviewGivesOneProposal(t *testing.T) {
 	}
 	// Nothing is written twice.
 	e.clock.Advance(time.Hour)
-	e.created(4)
+	e.created(5)
 }
 
 func TestNoProposalFromAReviewForAFlawOrAFindingNotConfirmed(t *testing.T) {

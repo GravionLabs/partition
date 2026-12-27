@@ -216,3 +216,53 @@ func TestADroppedProjectReviewStartsNoFurtherSession(t *testing.T) {
 		t.Errorf("decision %+v", d)
 	}
 }
+
+func TestAProjectReviewAsksForTheStructureBySteps(t *testing.T) {
+	policy := flow.DefaultTaskPolicy("", "", flow.KindProjectReview)
+	prompt := policy.Prompt(flow.KindProjectReview)
+	for _, part := range []string{"- `structure`:", "changed most often in the last 60 days", "without tests, documents and generated files",
+		"responsibilities it holds", "against an ADR or the documents", "units that grew most", "`path` and `commit`", "the figures",
+		"the cut you propose and the call sites that change", "Do not propose again what an ADR has decided", "At most 5 findings",
+		"matter of taste", "without evidence in the code there is no finding"} {
+		if !strings.Contains(prompt, part) {
+			t.Errorf("no %q in the prompt", part)
+		}
+	}
+	if check := policy.Prompt(flow.RoleProjectReviewCheck); !strings.Contains(check, "`structure` is held to the same evidence") {
+		t.Error("the check does not speak of structure findings")
+	}
+}
+
+// A structure finding is checked, sent back and marked like every other.
+func TestAProjectReviewChecksAStructureFinding(t *testing.T) {
+	structure := strings.Replace(reviewed, `"part":"gap"`, `"part":"structure"`, 1)
+	r := newProjectRun(t, 0)
+	r.start()
+	if d := r.result("succeeded", structure); !strings.Contains(d.Jobs[0].Prompt, `"part": "structure"`) {
+		t.Fatalf("prompt %q", d.Jobs[0].Prompt)
+	}
+	if d := r.result("succeeded", refutesFirst); d.Step != flow.StepInvestigate {
+		t.Fatalf("decision %+v", d)
+	}
+	r.result("succeeded", structure)
+	r.result("succeeded", refutesFirst)
+	if report, _ := r.report(); report.Findings[0].Part != protocol.PartStructure || !report.Findings[0].Unconfirmed {
+		t.Errorf("report %+v", report)
+	}
+}
+
+// A state with a report from before the part structure is read as before.
+func TestAProjectReviewStateWithoutStructureIsRead(t *testing.T) {
+	var r protocol.ProjectReviewResult
+	if err := json.Unmarshal([]byte(reviewed), &r); err != nil {
+		t.Fatal(err)
+	}
+	state, err := json.Marshal(map[string]any{"report": r.Report, "checked": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, checked, err := flow.ProjectReviewState(state)
+	if err != nil || !checked || len(report.Findings) != 2 || report.Findings[0].Part != protocol.PartGap {
+		t.Errorf("report %+v, %v", report, err)
+	}
+}

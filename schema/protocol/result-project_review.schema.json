@@ -15,12 +15,15 @@
         "findings": {
           "type": "array",
           "maxItems": 20,
+          "contains": { "type": "object", "required": ["part"], "properties": { "part": { "const": "structure" } } },
+          "minContains": 0,
+          "maxContains": 5,
           "items": {
             "type": "object",
             "required": ["part", "severity", "security", "title", "evidence", "proposal", "size"],
             "additionalProperties": false,
             "properties": {
-              "part": { "enum": ["state", "gap", "improvement", "comparison"] },
+              "part": { "enum": ["state", "gap", "improvement", "comparison", "structure"] },
               "severity": { "enum": ["critical", "high", "medium", "low"] },
               "security": { "type": "boolean" },
               "title": { "type": "string", "minLength": 1, "maxLength": 100 },
