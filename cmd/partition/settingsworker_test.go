@@ -50,6 +50,8 @@ func TestSettingsWorkerCommands(t *testing.T) {
 	ran(t, 1, []string{"settings", "worker", "alice", "laptop", file("tags: [a]\n"), "--by", "alice"}, "tags")
 	ran(t, 1, []string{"settings", "worker", "alice", "other", "--clear", "--by", "alice"}, "there is no worker")
 	ran(t, 1, []string{"settings", "worker", "alice", "laptop", file("slots: 1\n"), "--by", "bob"}, `user "bob"`)
+	ran(t, 1, []string{"settings", "worker-defaults", file("tiers: {claude: {standard: {args: [x]}}}\n"), "--by", "alice"}, "args")
+	ran(t, 1, []string{"settings", "worker-defaults", file("harnesses: [{harness: claude, command: x}]\n"), "--by", "alice"}, "harnesses")
 	if n := events(); n != 0 {
 		t.Fatalf("%d settings after refusals", n)
 	}
@@ -61,6 +63,9 @@ func TestSettingsWorkerCommands(t *testing.T) {
 	own := file("shares:\n  - {repo: acme/shop, slots: 1}\nlend: false\n")
 	ran(t, 0, []string{"settings", "worker", "alice", "laptop", own, "--by", "alice"}, "Set the settings of alice/laptop")
 	ran(t, 0, []string{"settings", "worker", "alice", "laptop"}, "repo: acme/shop", "lend: false")
+	tiered := file("tiers: {claude: {standard: {model: opus, effort: high}}}\n")
+	ran(t, 0, []string{"settings", "worker", "alice", "laptop", tiered, "--by", "alice"}, "Set the settings of alice/laptop")
+	ran(t, 0, []string{"settings", "worker", "alice", "laptop"}, "claude:", "standard:", "model: opus", "effort: high")
 	ran(t, 0, []string{"settings", "show"}, "worker_defaults:", "alice/laptop worker:")
 	if n := events(); n != 2 {
 		t.Errorf("%d settings", n)

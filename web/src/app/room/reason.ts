@@ -131,9 +131,14 @@ export class Prose {
     }
     summary {
       width: fit-content;
-      padding: 0.25rem 0;
+      margin-inline: calc(-1 * var(--h-space-1));
+      padding: 0.25rem var(--h-space-1);
+      border-radius: var(--h-border-radius-md);
       color: var(--h-primary-color);
       cursor: pointer;
+    }
+    summary:hover {
+      background: var(--h-content-hover-background);
     }
     summary:focus-visible {
       outline: 2px solid var(--h-primary-color);

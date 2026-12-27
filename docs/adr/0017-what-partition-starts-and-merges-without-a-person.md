@@ -109,3 +109,7 @@ Each of them has a note.
 - A red base can be repaired with nobody awake, and `release/next` then holds a change no person read before it was merged.
 - #240, #252 and #942 to #944 are built by partition. They change protected paths, so a person releases each with a `Touches:` line that covers them.
 - Until the train and the take-back exist, a self-released repair that breaks the base again is taken back by a person.
+
+## Note of 2026-12-27
+
+**Status: Proposed.** It holds once the owner accepts it. [ADR 0022](0022-a-release-is-brought-to-an-environment-by-a-workflow.md) extends point 4 to environments: partition starts a deployment only for an approval of a person, also when it goes back, and no setting changes that.

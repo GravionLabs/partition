@@ -159,3 +159,5 @@ Proposed with issue #546: cost limits of a repository and of a user and the time
 ## Note of 2026-12-27
 
 Proposed (#984, [ADR 0018](0018-limits-and-rules-of-the-flows-live-in-the-store.md)): the file of the running instance is in no Git repository, so ADR 0018 replaces the rule of this ADR. The file holds what is needed before the store is read, belongs to the machine, runs a command, names a secret or could lock everyone out; everything else is in the store. That moves most of `flows`, `routes`, `tasks`, `protected_paths`, `required_checks_only` and `backup`, which the table above gives to the file. It holds too for the prompts: they are [stored already](../read.md#read-and-change-prompts) as `prompt:<role>`, although the table gives them to the file.
+
+**Status: Proposed.** It holds once the owner accepts it. [ADR 0022](0022-a-release-is-brought-to-an-environment-by-a-workflow.md) adds `deploy_workflow` and `environments` to the `release` section of a repository. Both are in the store, since nothing is deployed without the approval of a person.

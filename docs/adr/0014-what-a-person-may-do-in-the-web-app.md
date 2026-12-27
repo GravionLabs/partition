@@ -98,3 +98,7 @@ The web listener cannot tell the app from another program that holds an access t
 - **All commands at once**: rejected for now; the pages that show releases and tasks do not exist yet.
 - **A full view of GitHub in the web app**, to edit, comment and create issues: rejected; GitHub and poimen do that.
 - **Only the accept label, without a mark**: rejected; the author of an issue in a public repository could change the text after the label was set.
+
+## Note of 2026-12-27
+
+**Status: Proposed.** It holds once the owner accepts it. [ADR 0022](0022-a-release-is-brought-to-an-environment-by-a-workflow.md) adds `partition deploy approve` to the commands a person has. The web app shows the environments and names the command; approving there is not yet built, as for `release approve`.

@@ -64,8 +64,9 @@
     {"paths": [".golangci.yml"], "tests": ["scripts/lint"], "why": "a test holds it to leaving no finding out"},
     {"paths": [".golangci.yml", "scripts/lint-baseline.txt"], "why": "read by the linter, which runs for the whole module in every run of the gate"},
     {"paths": ["scripts/check-previous.sh"], "why": "run by hand only, no test uses it"},
-    {"paths": ["AGENTS.md", ".github/zizmor.yml", ".gitleaks.toml"], "tests": ["scripts/select"], "why": "a test compares the tools of CI with their configuration and with how AGENTS.md runs them"},
-    {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check the name of the second machine in it, its links to the glossary and that it names it"},
+    {"paths": ["docs/agents-md-refs/workflows.md", ".github/zizmor.yml", ".gitleaks.toml"], "tests": ["scripts/select"], "why": "a test compares the tools of CI with their configuration and with how that reference for agents runs them"},
+    {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check its size, its links, the names in it and that it names its reference files"},
+    {"paths": ["docs/agents-md-refs/documents.md"], "tests": ["internal/flow"], "why": "a test checks that it names the command that writes the diagrams"},
     {"paths": [".agents/skills/"], "why": "read by agents, no test uses them"},
     {"paths": ["scripts/", ".github/"], "tests": ["docs"], "why": "docs/ compares their environment variables with its reference"}
   ],

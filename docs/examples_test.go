@@ -107,7 +107,7 @@ func loadExample(t *testing.T, dir, text string) (string, error) {
 		return "worker.yaml", err
 	case has("schedule"):
 		return "schedule", loadSchedule(text)
-	case only("slots", "shares", "lend", "time_limit", "grace", "repositories", "worktree_dir") && !isRepositoriesSection(document):
+	case only("slots", "shares", "lend", "time_limit", "grace", "repositories", "worktree_dir", "tiers") && !isRepositoriesSection(document):
 		return "worker settings", loadSettings(text)
 	}
 	flows, _ := document["flows"].(map[string]any)

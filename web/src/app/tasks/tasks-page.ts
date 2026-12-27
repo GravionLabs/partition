@@ -190,9 +190,9 @@ import {
                   <p>
                     <button
                       hx-button
-                      type="button"
-                      variant="outlined"
+                      severity="secondary"
                       size="small"
+                      type="button"
                       [attr.data-key]="key(task) + ' dismiss'"
                       [attr.aria-label]="
                         'Dismiss task ' + task.number + ' of ' + task.repo
@@ -232,9 +232,9 @@ import {
                   <code>{{ command(task) }}</code>
                   <button
                     hx-button
-                    type="button"
-                    variant="outlined"
+                    severity="secondary"
                     size="small"
+                    type="button"
                     [attr.data-key]="key(task) + ' copy'"
                     [attr.aria-label]="
                       'Copy the command for task ' + task.number

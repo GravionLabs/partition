@@ -178,8 +178,10 @@ import {
                 <td>
                   <button
                     hx-button
-                    type="button"
                     variant="text"
+                    severity="danger"
+                    size="small"
+                    type="button"
                     [attr.aria-label]="'Remove entry ' + (i + 1)"
                     (click)="removeEntry(i)"
                   >
@@ -202,12 +204,12 @@ import {
         <p class="error" role="alert">{{ message }}</p>
       }
       <div class="actions">
-        <button hx-button type="button" variant="outlined" (click)="addEntry()">Add entry</button>
+        <button hx-button severity="secondary" type="button" (click)="addEntry()">Add entry</button>
         @if (filled()) {
           <button hx-button type="submit" [loading]="save().sending()">Change schedule</button>
         }
         @if (setting().value) {
-          <button hx-button type="button" severity="secondary" (click)="remove()">
+          <button hx-button variant="outlined" severity="danger" type="button" (click)="remove()">
             Remove schedule
           </button>
         }
@@ -215,6 +217,7 @@ import {
     </form>
     <app-setting-save
       [subject]="'the schedule of ' + worker()"
+      removes="schedule"
       [setting]="setting()"
       (answered)="answered.emit($event)"
       (saved)="form.reset()"

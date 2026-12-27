@@ -2,7 +2,10 @@
  * The messages of the read side (docs/protocol.md, "Read side"). read-types.spec.ts holds these
  * types to the schemas in schema/protocol/: a property of a schema without a field here fails it.
  */
+import type { ReadKept } from './read-kept';
 import type { SettingName } from './setting-name';
+
+export type { ReadKept };
 
 export interface ReadWorker {
   user: string;
@@ -40,23 +43,11 @@ export interface ReadWorker {
   settings_revision?: number;
   settings_current?: boolean;
   max_slots?: number;
+  /** Those whose model and effort the store may choose; absent when the worker named none. */
+  harnesses?: { harness: string; models: string[]; tiers?: string[]; efforts?: string[] }[];
   refused_settings?: { key: string; reason: string }[];
   last_seen?: string;
   accounts_at_limit: { harness: string; account: string; resets_at?: string }[];
-}
-
-/** A kept worktree of a worker and the item of its session (docs/read.md, "Kept worktrees"). */
-export interface ReadKept {
-  job: string;
-  lease: string;
-  /** Absent with `number` when the item is unknown or the reader may not see it. */
-  repo?: string;
-  number?: number;
-  /** Of an item that is no issue. */
-  kind?: 'task' | 'release';
-  title?: string;
-  /** Set when the kept commits are of no use: its item is merged or ended with its issue closed. */
-  ended?: 'merged' | 'closed';
 }
 
 /** The priority of an issue (docs/queue.md). */

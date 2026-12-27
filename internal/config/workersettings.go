@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"path/filepath"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 )
@@ -92,6 +94,39 @@ func CheckWorkerValues(v protocol.WorkerValues, defaults bool) error {
 	}
 	if p := v.WorktreeDir; p != nil && !relativePath(*p) {
 		return errors.New("worktree_dir must be a relative path inside the clone, without ..")
+	}
+	return checkTiers(v.Tiers)
+}
+
+// The bounds of the names in the settings of tiers.
+const (
+	MaxTierNameLength = 64
+	MaxModelLength    = 200
+)
+
+// CheckName checks the name of a harness, a tier, a model or an effort: not
+// empty, without control characters and at most limit characters.
+func CheckName(name string, limit int) bool {
+	return name != "" && utf8.ValidString(name) && utf8.RuneCountInString(name) <= limit &&
+		!strings.ContainsFunc(name, unicode.IsControl)
+}
+
+// checkTiers checks the model and effort of the tiers. Whether a worker takes
+// them, it decides itself.
+func checkTiers(tiers map[string]map[string]protocol.TierValues) error {
+	for _, harness := range slices.Sorted(maps.Keys(tiers)) {
+		if !CheckName(harness, MaxTierNameLength) || len(tiers[harness]) == 0 {
+			return fmt.Errorf("tiers: harness %q needs a name and at least one tier", harness)
+		}
+		for _, tier := range slices.Sorted(maps.Keys(tiers[harness])) {
+			v := tiers[harness][tier]
+			if !CheckName(tier, MaxTierNameLength) || v == (protocol.TierValues{}) {
+				return fmt.Errorf("tiers: tier %q of %s needs a name and a model or an effort", tier, harness)
+			}
+			if v.Model != "" && !CheckName(v.Model, MaxModelLength) || v.Effort != "" && !CheckName(v.Effort, MaxTierNameLength) {
+				return fmt.Errorf("tiers: tier %q of %s: a model or effort is a short text without control characters", tier, harness)
+			}
+		}
 	}
 	return nil
 }

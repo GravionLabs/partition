@@ -24,6 +24,16 @@ type WorkerValues struct {
 	// worker, the second to a clone.
 	Repositories *string `yaml:"repositories,omitempty" json:"repositories,omitempty"`
 	WorktreeDir  *string `yaml:"worktree_dir,omitempty" json:"worktree_dir,omitempty"`
+	// Tiers is the model and effort of a tier, by harness and tier.
+	Tiers map[string]map[string]TierValues `yaml:"tiers,omitempty" json:"tiers,omitempty"`
+}
+
+// TierValues are what the store may say about one tier of a harness. An empty
+// value is not set. The arguments and the command of a harness are not among
+// them.
+type TierValues struct {
+	Model  string `yaml:"model,omitempty" json:"model,omitempty"`
+	Effort string `yaml:"effort,omitempty" json:"effort,omitempty"`
 }
 
 // SentSettings are the values that hold for a worker, as the answers of

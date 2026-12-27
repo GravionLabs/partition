@@ -853,7 +853,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(pageButton("Remove worker") + `.click()`)
 	b.Until("the question before removing", dialogs(1), 5*time.Second)
 	pictures("worker-remove")
-	b.Eval(dialogButton("Remove") + `.click()`)
+	b.Eval(dialogButton("Remove worker") + `.click()`)
 	b.Until("removed", `document.querySelector('app-workers').textContent.includes('Removed owner / laptop.')
 		&& location.pathname === '/settings/workers'`, 10*time.Second)
 	policy("on the workers")

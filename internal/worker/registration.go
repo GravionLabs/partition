@@ -33,7 +33,7 @@ func (w *Worker) registration() *protocol.RegisterRequest {
 	}
 	req.Preconditions = w.preconditions.results()
 	for _, h := range w.config.Harnesses {
-		req.Harnesses = append(req.Harnesses, protocol.Harness{Harness: h.Harness, Accounts: h.Accounts})
+		req.Harnesses = append(req.Harnesses, w.announced(h))
 	}
 	return req
 }

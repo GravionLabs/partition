@@ -69,7 +69,7 @@ const rowKey = (task: ReadTask) => `task ${task.repo}#${task.number}`;
         taken back.
       </p>
       <div hxDialogFooter>
-        <button hx-button type="button" variant="text" (click)="open.set(false)">Cancel</button>
+        <button hx-button variant="text" severity="secondary" type="button" (click)="open.set(false)">Cancel</button>
         <button hx-button type="button" (click)="confirm()">Dismiss task</button>
       </div>
     </hx-dialog>

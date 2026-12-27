@@ -104,12 +104,12 @@ export interface HandOverTarget {
         <p role="status">Reading the text …</p>
       }
       <div hxDialogFooter class="actions">
-        <button hx-button type="button" variant="text" (click)="open.set(false)">Cancel</button>
+        <button hx-button variant="text" severity="secondary" type="button" (click)="open.set(false)">Cancel</button>
         @if (issue()?.refinement) {
           <button
             hx-button
+            severity="secondary"
             type="button"
-            variant="outlined"
             class="refine"
             [disabled]="sending()"
             (click)="refine()"

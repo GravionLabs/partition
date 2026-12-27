@@ -235,7 +235,7 @@ function page(
     }
     @if (cards(); as cards) {
       @if (narrow() && shown()) {
-        <button hx-button class="back" type="button" variant="text" (click)="open('')">
+        <button hx-button variant="text" severity="secondary" class="back" type="button" (click)="open('')">
           <i class="pi pi-arrow-left" aria-hidden="true"></i> All settings
         </button>
       }
@@ -369,14 +369,14 @@ function page(
                 </p>
                 <p class="add worker-actions">
                   @if (card.worker) {
-                    <button hx-button type="button" (click)="workers().askNewToken(nameOf(card))">
+                    <button hx-button severity="secondary" type="button" (click)="workers().askNewToken(nameOf(card))">
                       New token
                     </button>
                   }
                   <button
                     hx-button
+                    variant="outlined" severity="danger"
                     type="button"
-                    variant="outlined"
                     (click)="workers().askRemove(nameOf(card))"
                   >
                     Remove worker
@@ -488,8 +488,8 @@ function page(
       >
         <p>What you typed is not saved.</p>
         <div hxDialogFooter>
-          <button hx-button type="button" variant="text" (click)="keep()">Keep editing</button>
-          <button hx-button type="button" (click)="discard()">Discard</button>
+          <button hx-button variant="text" severity="secondary" type="button" (click)="keep()">Keep editing</button>
+          <button hx-button severity="danger" type="button" (click)="discard()">Discard</button>
         </div>
       </hx-dialog>
     } @else if (!failed()) {
