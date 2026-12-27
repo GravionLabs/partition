@@ -1,4 +1,4 @@
-import type { ReadEvidence, ReadFinding, ReadFindings } from '../data/read';
+import type { ReadEvidence, ReadFinding, ReadFindings, ReadNote } from '../data/read';
 
 export interface ReviewFinding extends ReadFinding {
   /** The review before had a finding with the same path and kind. */
@@ -12,6 +12,8 @@ export interface Review {
   findings: ReviewFinding[];
   /** Empty when the review gave none that can be read. */
   evidence: ReadEvidence[];
+  /** What it saw that does not block; no finding, and never counted as one. */
+  notes: ReadNote[];
 }
 
 /**
@@ -38,6 +40,7 @@ export function reviewsOf(findings?: ReadFindings): Map<string, Review> {
       commit: review.commit,
       findings: marked,
       evidence: review.evidence ?? [],
+      notes: review.notes ?? [],
     });
   }
   return reviews;
