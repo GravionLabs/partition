@@ -34,6 +34,8 @@ const (
 	CodeRepairEscalated = "repair_escalated"
 	// CodeChecksTimeout: the checks did not finish in time.
 	CodeChecksTimeout = "checks_timeout"
+	// CodeChecksNotStarted: GitHub did not start a check of the head.
+	CodeChecksNotStarted = "checks_not_started"
 	// CodeBaseRed: the checks of the head and of the base are red.
 	CodeBaseRed = "base_red"
 	// CodePullClosed: the pull request was closed without a merge.
@@ -83,6 +85,7 @@ var HandoverCodes = []string{
 	CodeNothingFixed,
 	CodeRepairEscalated,
 	CodeChecksTimeout,
+	CodeChecksNotStarted,
 	CodeBaseRed,
 	CodePullClosed,
 	CodeWithdrawn,

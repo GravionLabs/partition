@@ -342,7 +342,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 			return flow.EventMergeFailed, o
 		}
 	}
-	if typ, decided := judgeRead(ctx, state, m, &o); decided {
+	if typ, decided := r.judgeMerge(ctx, ref.Repo, state, m, &o); decided {
 		return typ, o
 	}
 	// Nothing of the branch of the pictures is merged, for any flow or policy.
@@ -419,7 +419,7 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	}
 	failure := err.Error()
 	if again, err := r.mergeFacts(ctx, ref.Repo, m); err == nil {
-		if typ, decided := judge(again, m, &o); decided {
+		if typ, decided := r.judgeMerge(ctx, ref.Repo, again, m, &o); decided {
 			if typ == flow.EventMergeDone {
 				o.Allowed, o.AllowedBy = byPermission, allowedBy
 			} else if o.Error == "" {

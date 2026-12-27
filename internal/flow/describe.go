@@ -135,6 +135,9 @@ func (f DefaultV16) Describe() Description { return describeDefault(f.Version())
 // Describe implements Describer.
 func (f DefaultV17) Describe() Description { return describeDefault(f.Version()) }
 
+// Describe implements Describer.
+func (f DefaultV18) Describe() Description { return describeDefault(f.Version()) }
+
 // describeDefault describes every version of the default flow, as decideDefault
 // decides for them.
 func describeDefault(version int) Description {
@@ -240,13 +243,27 @@ func describeDefault(version int) Description {
 			trouble(StepImplement, StepMerged, personMerged),
 		)
 	}
+	t = append(t, laterWays(version)...)
+	return Description{Steps: steps, Transitions: t}
+}
+
+// laterWays are the ways versions from v14 on add around a handover and a fix.
+func laterWays(version int) []Transition {
+	var t []Transition
 	if version >= 14 {
-		t = append(t, trouble(StepHandover, StepMerge, "an admin allows the protected paths that kept the approved head from being merged"))
+		cause := "an admin allows the protected paths that kept the approved head from being merged"
+		if version >= 18 {
+			cause += ", or the item is given back after GitHub did not start a check: the approval still counts"
+		}
+		t = append(t, trouble(StepHandover, StepMerge, cause))
 	}
 	if version >= 15 {
 		t = append(t, trouble(StepFix, StepHandover, "two fix sessions in a row changed nothing after a review asked for changes"))
 	}
-	return Description{Steps: steps, Transitions: t}
+	if version >= 18 {
+		t = append(t, trouble(StepMerge, StepHandover, "GitHub did not start a check of the head"))
+	}
+	return t
 }
 
 // Describe implements Describer.

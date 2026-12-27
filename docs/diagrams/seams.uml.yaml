@@ -44,6 +44,9 @@ classes:
         name: RequiredChecks
         params: repo, number, head
       - visibility: +
+        name: NotStartedChecks
+        params: repo, head
+      - visibility: +
         name: NeedsPerson
         params: repo, number, facts
       - visibility: +
