@@ -38,6 +38,7 @@ exit) ok; exit 1 ;;
 file) ok; echo "$good" > "$PARTITION_RESULT" 2>/dev/null; true ;;
 text) echo 'no json at all' ;;
 hang) init '[]' '[]'; exec sleep 30 ;;
+limit) init '[]' '[]'; echo '{"type":"result","is_error":true,"result":"Claude AI usage limit reached|4102444800"}'; exit 1 ;;
 esac
 `
 
@@ -190,6 +191,14 @@ func TestAnotherOutputIsAFailedSession(t *testing.T) {
 				t.Errorf("result: %+v %s", r, r.Result)
 			}
 		})
+	}
+}
+
+func TestASessionWithoutToolsAtTheAccountLimitIsCancelled(t *testing.T) {
+	f := toollessFixture(t)
+	f.run(toollessJob("limit"))
+	if r := f.result(); r.Outcome != protocol.OutcomeCancelled || !strings.Contains(r.Summary, "at its limit") {
+		t.Errorf("result: %+v", r)
 	}
 }
 
