@@ -1,6 +1,6 @@
 # ADR 0020: Held-back scenarios, and an acceptance that starts by itself
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 - Issues: #529, #527, #135
 - Builds on: [ADR 0006](0006-sessions-that-deliver-no-issue.md), [ADR 0008](0008-releases-through-tested-candidates.md), [ADR 0015](0015-sessions-run-under-an-account-of-their-own.md), [ADR 0017](0017-what-partition-starts-and-merges-without-a-person.md)
