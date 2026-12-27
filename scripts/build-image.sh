@@ -32,9 +32,10 @@ for file in "$archive" "$archive.sha256"; do
 done
 (cd "$dir" && "${sha256[@]}" -c "$archive.sha256" >/dev/null)
 
-# The build context holds the binary alone.
+# The build context holds the binary alone, in the folder of its platform.
 context=$(mktemp -d)
 trap 'rm -rf "$context"' EXIT
-tar -xzf "$dir/$archive" -C "$context" partition
+mkdir "$context/$arch"
+tar -xzf "$dir/$archive" -C "$context/$arch" partition
 docker build --platform "linux/$arch" --tag "$image" --file "$repo/Dockerfile" "$context"
 echo "$image"

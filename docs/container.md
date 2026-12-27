@@ -8,9 +8,21 @@ The dispatcher and its Postgres can run with Docker Compose from an image, in pl
 
 **A worker runs on its machine, not in the image:** it needs the logins of a person and the tools of each repository. **`partition update` and `partition restart` are for the binary**; a container is updated with a [new image](#update-the-image). So leave `backup.command` out of `partition.yaml`, unless you run [`db backup`](updating.md#back-up-the-database) with a binary on a machine and that file, or want [`backup.warn_after`](configuration.md#backup), which stands beside it; the image has no shell to run it, keep `github.reader` at `rest`, and run `issue ready`, `item revert` and `release withdraw`, which use your `gh` login, with a binary on a machine.
 
+### Get the image of a release
+
+Every [release](running.md#install-from-a-release) publishes the image as [`ghcr.io/gravionlabs/partition`](https://github.com/GravionLabs/partition/pkgs/container/partition) for `linux/amd64` and `linux/arm64`, with the tags `<version>` (such as `0.3.0`, without a `v`) and `latest`; Docker takes the one for its platform. It needs no login:
+
+```sh
+version=<version>
+docker pull "ghcr.io/gravionlabs/partition:$version"
+docker run --rm "ghcr.io/gravionlabs/partition:$version" version
+```
+
+Below, `partition:$version` stands for this image as for one you built. Name the version in `PARTITION_IMAGE`, not `latest`, so that a `compose pull` does not change the dispatcher by itself. Candidates and releases from before the first published image have none: build it.
+
 ### Build the image
 
-[`scripts/build-image.sh`](../scripts/build-image.sh) puts the binary of a [release](running.md#install-from-a-release) into the image, for the platform of the Docker daemon (`linux/amd64` or `linux/arm64`); it compiles nothing. In the [source of that version](running.md#the-files-of-deploy):
+To build it yourself, [`scripts/build-image.sh`](../scripts/build-image.sh) puts the binary of a [release](running.md#install-from-a-release) into the image, for the platform of the Docker daemon (`linux/amd64` or `linux/arm64`); it compiles nothing. In the [source of that version](running.md#the-files-of-deploy):
 
 ```sh
 version=<version>    # such as 0.3.0
@@ -38,7 +50,7 @@ Then set in `deploy/.env` (mode 0600):
 | Variable | Value |
 | :-- | :-- |
 | `POSTGRES_PASSWORD` | the password of the database; letters and digits only, as it stands in a URL (`openssl rand -hex 24`) |
-| `PARTITION_IMAGE` | `partition:<version>` |
+| `PARTITION_IMAGE` | `ghcr.io/gravionlabs/partition:<version>`, or `partition:<version>` for a built one |
 | `PARTITION_UID`, `PARTITION_GID` | `id -u` and `id -g` of the owner of the files: the key files have mode 0600. Never 0 |
 | `PARTITION_CONFIG_DIR` | the absolute path of the directory |
 | `PARTITION_BIND_ADDRESS` | the LAN address of `server`; without it the ports are bound to loopback only |
@@ -91,11 +103,11 @@ The address of the app is `https://<server name>:8446/`. The default port was 84
 
 ### Update the image
 
-Build the image of the new version as above, back up the database, then set `PARTITION_IMAGE` and exchange the container. Update the dispatcher before the workers, as with the binary.
+Get or build the image of the new version as above, back up the database, then set `PARTITION_IMAGE` and exchange the container. Update the dispatcher before the workers, as with the binary.
 
 ```sh
 (umask 077; compose exec -T postgres pg_dump -U partition --format=custom partition > partition.dump)
-# set PARTITION_IMAGE=partition:<new version> in deploy/.env
+# set PARTITION_IMAGE to the image of the new version in deploy/.env
 compose stop dispatcher
 compose run --rm dispatcher db migrate
 compose up -d dispatcher

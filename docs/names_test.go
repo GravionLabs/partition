@@ -24,6 +24,8 @@ var (
 	// repository without a link.
 	releaseDownload = regexp.MustCompile(`gh release download --repo GravionLabs/partition\b`)
 	skillInstall    = regexp.MustCompile(`npx skills add GravionLabs/partition\b`)
+	// The image a release publishes has a name with no link to it.
+	releaseImage = regexp.MustCompile(`\bghcr\.io/gravionlabs/partition\b([^\w/-]|$)`)
 	// A test in deploy/ imports a package of this module, whose path is the
 	// address of this repository.
 	ownImport = regexp.MustCompile(`"github\.com/GravionLabs/partition/internal/[\w/]+"`)
@@ -45,6 +47,7 @@ func ownNames(text string) []string {
 		rest = siteLink.ReplaceAllString(rest, "")
 		rest = releaseDownload.ReplaceAllString(rest, "")
 		rest = skillInstall.ReplaceAllString(rest, "")
+		rest = releaseImage.ReplaceAllString(rest, "$1")
 		rest = ownImport.ReplaceAllString(rest, "")
 		if ownName.MatchString(rest) {
 			found = append(found, strings.TrimSpace(line))
@@ -154,6 +157,7 @@ func TestOwnNames(t *testing.T) {
 		"Documentation: [gravionlabs.github.io/partition](https://gravionlabs.github.io/partition/)",
 		"gh release download --repo GravionLabs/partition --pattern x",
 		"npx skills add GravionLabs/partition --skill partition -g",
+		"docker pull ghcr.io/gravionlabs/partition:1.2.3",
 		"repo: acme/shop",
 		`	"github.com/GravionLabs/partition/internal/browsertest"`,
 	} {
@@ -167,6 +171,7 @@ func TestOwnNames(t *testing.T) {
 		"[skills](https://github.com/GravionLabs/skills)",
 		"https://github.com/GravionLabs/partition-other",
 		"https://github.com/GravionLabs/pinax and GravionLabs/cartouche",
+		"ghcr.io/gravionlabs/partition-other",
 		"the delivery-sandbox",
 		"as the deliver loop does",
 		"as in ADR 0029",
