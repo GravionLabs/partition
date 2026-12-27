@@ -114,6 +114,10 @@ func newScreenshotsScript(t *testing.T) *screenshotsScript {
 		s.write("deploy/"+file, readFile(t, file))
 	}
 	s.write("scripts/demo.sh", "touch \"$STUB/called\" \"$STUB/demo\"\nprintf 'Address: https://localhost:1\\nUser: u\\nPassword: p\\n'\n")
+	s.write("scripts/diagrams.sh", `touch "$STUB/diagrams"
+echo new >"$PARTITION_SCREENSHOTS_DIR/diagram-parts-light.png"
+exit "${STUB_DIAGRAMS_EXIT:-0}"
+`)
 	s.write("bin/docker", "#!/bin/sh\ntouch \"$STUB/called\"\n")
 	// The test of the pictures: one file a page, then the answer of STUB_EXIT.
 	s.write("bin/go", stubGo+`touch "$STUB/called"
@@ -393,5 +397,37 @@ esac
 	out, _ := cmd.CombinedOutput()
 	if status := cmd.ProcessState.ExitCode(); status != 4 || !strings.HasSuffix(string(out), "the log\nthe proxy is unhealthy\n") {
 		t.Errorf("status %d\n%s", status, out)
+	}
+}
+
+// Without a page the diagrams are drawn into the same folder as the pages; with
+// names only those pages are taken. Diagrams that fail leave the folder as it was.
+func TestScreenshotsDrawsTheDiagramsWithoutAPage(t *testing.T) {
+	s := newScreenshotsScript(t)
+	if out, err := s.run("0"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := s.contents(); got["diagram-parts-light.png"] != "new\n" || got["all-light.png"] != "new\n" {
+		t.Errorf("without a name: %q", got)
+	}
+
+	s = newScreenshotsScript(t)
+	if out, err := s.run("0", "board"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(s.root, "diagrams")); !os.IsNotExist(err) {
+		t.Errorf("a named page drew the diagrams: %v", err)
+	}
+
+	s = newScreenshotsScript(t)
+	before := s.contents()
+	cmd := s.command("0")
+	cmd.Env = append(cmd.Env, "STUB_DIAGRAMS_EXIT=5")
+	out, _ := cmd.CombinedOutput()
+	if status := cmd.ProcessState.ExitCode(); status != 5 {
+		t.Errorf("status %d\n%s", status, out)
+	}
+	if got := s.contents(); !maps.Equal(got, before) {
+		t.Errorf("after failed diagrams: %q", got)
 	}
 }

@@ -48,3 +48,15 @@ func TestTheRefinementGuideIsLinked(t *testing.T) {
 		}
 	}
 }
+
+// mermaidBlocks returns the Mermaid diagrams of a text that start with kind.
+func mermaidBlocks(text, kind string) []string {
+	var blocks []string
+	for _, part := range strings.Split(text, "```mermaid\n")[1:] {
+		block, _, _ := strings.Cut(part, "```")
+		if strings.HasPrefix(block, kind+"\n") {
+			blocks = append(blocks, block)
+		}
+	}
+	return blocks
+}

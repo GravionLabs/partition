@@ -1,4 +1,4 @@
-// The pictures of the web app are not committed: a release takes them from the released commit and
+// The pictures of the web app and of the diagrams of docs/diagrams/ are not committed: a release takes them from the released commit and
 // attaches them as partition-pictures-<version>.tar.gz with its .sha256 (.github/workflows/release.yml).
 // This script puts them into public/pictures/, from where the site publishes them.
 //
