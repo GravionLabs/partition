@@ -9015,5 +9015,145 @@
         }
       }
     ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "branch": "agent/7-delivery",
+        "checks": "failure",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "held": true,
+        "job": {
+          "base": "main",
+          "counted": false,
+          "harness": "claude",
+          "priority": 1,
+          "prompt": "Repair #12",
+          "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "result_schema": "verdict",
+          "role": "repair",
+          "tier": "strong",
+          "user": "owner"
+        },
+        "pull": 12,
+        "repair": {
+          "cause": "base",
+          "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "reason": "stopped",
+          "waiting": true
+        },
+        "repair_sessions": 1,
+        "repaired": [
+          "base"
+        ]
+      },
+      "step": "repair"
+    },
+    "name": "the faults a repair session reports are written by the dispatcher and hold nothing up",
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "at": "2030-01-02T12:00:00Z",
+              "kind": "release",
+              "name": "base"
+            },
+            {
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "kind": "merge",
+              "method": "squash",
+              "protected": {},
+              "pull": 12
+            },
+            {
+              "kind": "mirror",
+              "step": "merge"
+            },
+            {
+              "faults": [
+                {
+                  "title": "TestB is flaky",
+                  "check": "go",
+                  "run": "https://example.test/run/1",
+                  "error": "timeout",
+                  "issue": 40
+                },
+                {
+                  "title": "no disk",
+                  "error": "no space left on device"
+                }
+              ],
+              "kind": "file_faults",
+              "name": "base"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "repair",
+                "to": "merge"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "base_deadline": "2030-01-02T12:00:00Z",
+            "branch": "agent/7-delivery",
+            "checks": "failure",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "held": true,
+            "pull": 12,
+            "repair_note": "a repair session had given the item back before: done",
+            "repair_sessions": 1,
+            "repaired": [
+              "base"
+            ],
+            "request": 201
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/201",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "faults": [
+                {
+                  "title": "TestB is flaky",
+                  "check": "go",
+                  "run": "https://example.test/run/1",
+                  "error": "timeout",
+                  "issue": 40
+                },
+                {
+                  "title": "no disk",
+                  "error": "no space left on device"
+                }
+              ],
+              "findings": [],
+              "verdict": "approve"
+            },
+            "summary": "done"
+          },
+          "position": 201,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "job.result"
+        }
+      }
+    ]
   }
 ]

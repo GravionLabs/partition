@@ -140,7 +140,6 @@ staticcheck	docs/settings_keys_test.go	S1011: should replace loop with paths = a
 staticcheck	docs/settings_keys_test.go	S1011: should replace loop with paths = append(paths, publishedPages(t)...)
 staticcheck	internal/config/release.go	QF1001: could apply De Morgan's law
 staticcheck	internal/config/workersettings.go	ST1005: error strings should not end with punctuation or newlines
-staticcheck	internal/dispatcher/allowedpaths_test.go	QF1008: could remove embedded field "env" from selector
 staticcheck	internal/dispatcher/learn.go	QF1002: could use tagged switch on measure.path
 staticcheck	internal/dispatcher/milestone.go	QF1001: could apply De Morgan's law
 staticcheck	internal/dispatcher/prompts_test.go	QF1008: could remove embedded field "env" from selector

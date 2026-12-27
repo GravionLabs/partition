@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -33,6 +31,7 @@ var shapes = map[string]string{
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional", "pictures": ["optional"]}] ` +
 		`(only when the task asks for evidence), ` +
 		`"repair_issue": "#<number>" (only when the task asks for it), ` +
+		`"faults": [{"title": "...", "check": "...", "run": "...", "error": "...", "issue": <number, optional>}] (only when the task asks for it), ` +
 		`"red_cause": "merge", "flaky" or "runner" (only when the task asks for it), ` +
 		`"notes": [{"text": "...", "path": "optional"}] (optional: what a review saw that does not block), ` +
 		`"items": [{"item": <number of the item>, "criteria": [{"criterion": <number>, "result": "works", "fails" or "untried", "done": "what was done"}]}] and ` +
@@ -166,16 +165,7 @@ func (h harnessRun) start() (agentSession, *exec.Cmd) {
 		prompt: h.session.Prompt, instructions: instructions(h.session, h.resultFile, h.deadline, h.named()),
 	})
 	cmd := session.command()
-	env, _ := h.inherit.split(os.Environ())
-	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
-	// The last value of a name counts, so these go over the inherited ones.
-	cmd.Env = append(cmd.Env, h.git...)
-	if h.mark != "" {
-		marks := append(marksIn(os.Environ()), h.mark)
-		cmd.Env = append(cmd.Env, markVariable+"="+strings.Join(marks, ","))
-	}
-	// Last: it goes over the inherited logins and the git settings above.
-	cmd.Env = h.token.apply(cmd.Env)
+	cmd.Env = h.environment()
 	return session, cmd
 }
 

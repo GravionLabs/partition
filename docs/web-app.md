@@ -409,17 +409,9 @@ A refusal, for example because a merge has begun, is shown as a sentence, and th
 
 A handed-over item has the button **Give back to partition** in the header of its [page](#the-page-of-an-item) and in its row under **Needs you**. It is the web form of [`partition item resume`](items.md#give-a-handed-over-item-back). It is there when the item can be given back (its flow goes on after a handover, and it is not `inactive`) and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. Do [what the reason asks for](handover.md) first.
 
-It asks first and says what happens next: a review of the pull request, which merges it when the review approves, or a new implementation when there is no open one, each with a new budget. For an item handed over with `workflow_files` or `protected_path` and a pull request it also says that the item will be handed over again while the pull request changes these paths, unless [all protected paths were allowed](#allow-protected-paths). **Cancel**, which has the focus, and Escape send nothing. **Give back** sends [one request](read.md#pause-slots-and-giving-back), and the button is locked until the answer. The item leaves **Needs you** once the dispatcher has followed, without a reload.
+It asks first and says what happens next: a review of the pull request, which merges it when the review approves, or a new implementation when there is no open one, each with a new budget. For an item handed over with `workflow_files` or `protected_path` and a pull request it also says that the item will be handed over again while the pull request changes these paths. **Cancel**, which has the focus, and Escape send nothing. **Give back** sends [one request](read.md#pause-slots-and-giving-back), and the button is locked until the answer. The item leaves **Needs you** once the dispatcher has followed, without a reload.
 
 A refusal is shown as a sentence, and the app reads the state anew. A sign-in that ended is renewed and the request sent once more. When no answer comes within 30 s, or the connection breaks, the app sends nothing again by itself: look at the state it then shows.
-
-### Allow protected paths
-
-For an item of partition's own repository that is not merged, an admin sees **Allow all protected paths** on its [page](#the-page-of-an-item). It gives the issue the [permission](flow.md#the-permission-for-one-issue) to change every protected path, also those its `Touches:` line does not name.
-
-It asks first, says that review and checks stay, and lists the paths a person merges in any case. **Allow** sends [one request](read.md#allow-an-issue-protected-paths) for the text you see accepted; when another text was accepted meanwhile, it is refused. From then on the page says who allowed it and when, to everybody who sees the item, and an admin can **Take the permission back** until the merge. An item that waited only for this goes on with the merge.
-
-After such a merge the page lists the protected paths that were changed and that `Touches:` did not name.
 
 ### Dismiss a failed task
 
@@ -605,7 +597,6 @@ What the app writes, and the [command](commands.md) that does the same. A comman
 | **Hand over to poimen** | `partition item take` |
 | **Mark as ready** | `partition issue ready`, with your own `gh` login |
 | **Refine** | none adds the refine label; `partition refine start` starts a run at once, for named issues too |
-| **Allow all protected paths**, **Take the permission back** | none |
 | **Dismiss** a failed task | `partition task dismiss` |
 | Set a limit by hand, **Remove limit** of a worker | `partition slots` |
 | Set or remove the cost limit | `partition settings cost-limit` |

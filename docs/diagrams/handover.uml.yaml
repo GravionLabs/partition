@@ -75,7 +75,7 @@ transitions:
   - id: handover-merge
     from: handover
     to: merge
-    trigger: an admin allows the protected paths
+    trigger: given back, GitHub did not start a check
   - id: handover-merged
     from: handover
     to: merged
