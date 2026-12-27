@@ -22,6 +22,9 @@ type replayHost struct {
 	issues          []string
 	numbers         map[string]int
 	body, lastTitle string
+	// cleaned is what a clean-up wrote, in order.
+	cleaned   []string
+	failClose error
 }
 
 func (h *replayHost) CreateReplayBranch(_ context.Context, repo, branch, commit string) error {
@@ -270,6 +273,11 @@ func TestAPullRequestOfAReplayRunIsMergedIntoItsBranchAndEndsTheRun(t *testing.T
 	}
 	if n := e.count(`SELECT count(*) FROM events WHERE type = 'replay.finished'`); n != 1 {
 		t.Errorf("%d events of the end", n)
+	}
+	// A run that is done is cleaned up as a stopped one.
+	e.react()
+	if runs := e.uncleaned(); len(runs) != 0 {
+		t.Errorf("not cleaned up: %+v", runs)
 	}
 }
 

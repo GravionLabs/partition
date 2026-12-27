@@ -593,6 +593,7 @@ Each change is an event of no item, written with it in one transaction: `worker.
 | :-- | :-- |
 | `withdrawn` | the item is in `closed`; or it is in `handover` and its issue is closed ([github-app.md](github-app.md)), with a session or merge still in flight; or it is in `new` and the last word of GitHub on the issue is `item.withdrawn`. A new acceptance ends it. A handed-over item whose issue is open has none, also when its text was changed: it needs a person |
 | `repo_not_configured` | its repository is not configured any more: it was removed from the [settings](configuration.md#repositories-and-labels), so the dispatcher reads nothing of it |
+| `replay_run` | it is handed over in a [replay run](replay.md#clean-up), which no person has to finish |
 
 A handed-over item whose issue is closed moves to the step `closed` ([flow.md](flow.md#a-closed-issue)).
 

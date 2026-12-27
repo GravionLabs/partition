@@ -25,6 +25,7 @@ const levels = { high: 0, normal: 1, low: 2 };
 const notes: Record<string, string> = {
   withdrawn: 'Closed or taken back',
   repo_not_configured: 'Repository not configured',
+  replay_run: 'Handed over in a replay run',
 };
 
 export function entry(item: ReadItem): ItemEntry {

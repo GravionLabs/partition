@@ -62,6 +62,11 @@ type ReplayItem struct {
 	Branched    bool
 	// Issue is the number of the new issue, zero until it is written.
 	Issue int
+	// Outcome is the step the item was on when the run ended, empty while it
+	// runs and for an item without one.
+	Outcome string
+	// Cleaned says that nothing of the item is left open on the code host.
+	Cleaned bool
 }
 
 // Branch is the branch of the item, partition/replay-<run>-<n>.
@@ -77,11 +82,11 @@ func scanRun(row pgx.Row) (ReplayRun, error) {
 	return r, err
 }
 
-const itemColumns = `run, n, source_issue, commit_sha, title, body, flow_name, flow_version, policy, branched, coalesce(issue, 0)`
+const itemColumns = `run, n, source_issue, commit_sha, title, body, flow_name, flow_version, policy, branched, coalesce(issue, 0), outcome, cleaned`
 
 func scanReplayItem(row pgx.CollectableRow) (ReplayItem, error) {
 	var i ReplayItem
-	err := row.Scan(&i.Run, &i.N, &i.Source, &i.Commit, &i.Title, &i.Body, &i.FlowName, &i.FlowVersion, &i.Policy, &i.Branched, &i.Issue)
+	err := row.Scan(&i.Run, &i.N, &i.Source, &i.Commit, &i.Title, &i.Body, &i.FlowName, &i.FlowVersion, &i.Policy, &i.Branched, &i.Issue, &i.Outcome, &i.Cleaned)
 	return i, err
 }
 
@@ -181,6 +186,11 @@ func (s *Store) endReplayTx(ctx context.Context, tx pgx.Tx, name, state, reason 
 	}
 	if err != nil {
 		return fmt.Errorf("store: end of replay run %s: %w", name, err)
+	}
+	// The clean-up closes the issues, which moves their items on.
+	if _, err := tx.Exec(ctx, `UPDATE replay_items ri SET outcome = i.step FROM items i
+		WHERE ri.run = $1 AND i.repo = $2 AND i.number = ri.issue AND i.kind = $3`, name, run.Repo, KindIssue); err != nil {
+		return fmt.Errorf("store: outcomes of replay run %s: %w", name, err)
 	}
 	typ := EventReplayFinished
 	if state == ReplayStopped {
@@ -410,14 +420,34 @@ func judgeRunTx(ctx context.Context, tx pgx.Tx, run ReplayRun) (may bool, stop s
 	if !marked {
 		return false, ReplayNoSandbox, nil
 	}
-	var (
-		live, unknown int
-		reached       bool
-		spent         float64
-	)
+	cost, err := replayCostTx(ctx, tx, run)
+	if err != nil {
+		return false, "", err
+	}
+	switch {
+	case cost.live > 0:
+		return false, "", nil
+	case cost.unknown > 0:
+		return false, "the cost of a session is not known", nil
+	case cost.reached:
+		return false, fmt.Sprintf("the known cost of %.2f USD reached the limit of %.2f USD", cost.spent, run.LimitUSD), nil
+	}
+	return true, "", nil
+}
+
+// replayCost is what the sessions of a run cost: the live ones, those that ended
+// without a known cost, the known sum and whether it reached the limit.
+type replayCost struct {
+	live, unknown int
+	reached       bool
+	spent         float64
+}
+
+func replayCostTx(ctx context.Context, tx pgx.Tx, run ReplayRun) (replayCost, error) {
+	var c replayCost
 	// As the cost of a day: the sum is exact, and the result of a session whose
 	// lease was lost is in its refusal.
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		SELECT count(*) FILTER (WHERE l.released_at IS NULL),
 			count(*) FILTER (WHERE l.released_at IS NOT NULL AND r.payload->'usage'->>'cost_usd' IS NULL),
 			coalesce(sum((r.payload->'usage'->>'cost_usd')::numeric), 0) >= $4::float8::numeric,
@@ -427,19 +457,11 @@ func judgeRunTx(ctx context.Context, tx pgx.Tx, run ReplayRun) (may bool, stop s
 		LEFT JOIN events r ON r.source = $3 AND r.key = CASE l.release
 			WHEN 'expired' THEN 'result_refused/' || l.id || '/' || l.fencing_token || '/' || l.worker_id
 			ELSE 'result/' || l.id END
-		WHERE ri.run = $1`, run.Name, run.Repo, SourceDispatcher, run.LimitUSD, KindIssue).Scan(&live, &unknown, &reached, &spent)
+		WHERE ri.run = $1`, run.Name, run.Repo, SourceDispatcher, run.LimitUSD, KindIssue).Scan(&c.live, &c.unknown, &c.reached, &c.spent)
 	if err != nil {
-		return false, "", fmt.Errorf("store: cost of replay run %s: %w", run.Name, err)
+		return c, fmt.Errorf("store: cost of replay run %s: %w", run.Name, err)
 	}
-	switch {
-	case live > 0:
-		return false, "", nil
-	case unknown > 0:
-		return false, "the cost of a session is not known", nil
-	case reached:
-		return false, fmt.Sprintf("the known cost of %.2f USD reached the limit of %.2f USD", spent, run.LimitUSD), nil
-	}
-	return true, "", nil
+	return c, nil
 }
 
 // ReplayNoSandbox is the reason of a run stopped because its repository lost

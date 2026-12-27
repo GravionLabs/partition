@@ -426,6 +426,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 					WHEN i.step = 'handover' AND (SELECT e.type FROM events e
 						WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $5 AND e.type IN ($6, $10)
 						ORDER BY e.position DESC LIMIT 1) = $10 THEN $9
+					WHEN i.step = 'handover' AND `+ofReplay("i.repo", "i.number")+` THEN $11
 					WHEN i.step = 'new' AND (SELECT e.type FROM events e
 						WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $5 AND e.type IN ($6, $7)
 						ORDER BY e.position DESC LIMIT 1) = $7 THEN $9
@@ -443,7 +444,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			WHERE i.kind = 'issue' AND `+itemVisible+`
 			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher, SourceGitHub, EventItemAccepted,
 			EventItemWithdrawn, protocol.InactiveRepo, protocol.InactiveWithdrawn,
-			EventItemClosed)
+			EventItemClosed, protocol.InactiveReplay)
 		if err != nil {
 			return err
 		}

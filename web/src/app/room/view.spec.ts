@@ -250,6 +250,14 @@ describe('board', () => {
     expect(shown.inactive).toBe(1);
   });
 
+  it('does not count a handover of a replay run as closed or taken back', () => {
+    const items = [{ ...item(1, 'handover'), inactive: 'replay_run' }];
+    const shown = board(state(1, { items }), '');
+
+    expect(shown.columns).toEqual([]);
+    expect(shown.inactive).toBe(0);
+  });
+
   it('narrows the cards of both lanes to a repository', () => {
     const items = [item(1), { ...item(2), repo: 'acme/app' }, { ...item(3), repo: 'acme/app' }];
     const leases = [{ ...lease(2, '2026-12-22T09:00:00Z'), repo: 'acme/app' }];

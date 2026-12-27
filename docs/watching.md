@@ -24,7 +24,7 @@ The URL and the fingerprint are those of the workers ([step 2](running.md#2-cert
 - **Cost:** the known [cost of the day](queue.md#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
 - **Releases:** the open [releases](releases.md#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
 - **Trains:** the [merge trains](read.md#merge-trains) that run or wait, each with its repository, base, number (`next train` for those that wait), state and pull requests. Only while there is one.
-- **Handed over:** the items that need a person, with the reason. One that is released again and waits only for blockers is not among them.
+- **Handed over:** the items that need a person, with the reason. One that is released again and waits only for blockers is not among them, nor is one of a [replay run](replay.md#clean-up), which is only counted below the lists.
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
 - **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with what each waits for (`waits for #796`), the time of the read and the title. Most are no items yet; one can be a handed-over item [released again](handover.md#when-the-item-only-waits-for-a-blocker).
@@ -177,6 +177,7 @@ The message leaves the machine: it names the repository and the number of the it
 - New [secret scanning alerts](github-app.md#secret-scanning-alerts) of a repository are told with the reason `secret_scanning`: one message for those of one read, with the repository and the link to its list of alerts, and nothing of an alert.
 - An [idle instance](#idle-instance) is told once per idle time with the reason `idle`, the number and link those of the item that holds up the most (if all blockers are in work, of the first released issue that waits). The next message needs a session in between, also after a pause ended the idle time.
 - A base that has been [red](github-app.md#the-base) for 10 minutes is told once with the reason `base_red`, and once with `base_green` when it is green again, with the repository and the link to the branch and no name of a check. A shorter red phase is not told, and `base_green` follows only a `base_red` that was sent.
+- A handed-over item of a [replay run](replay.md) is not told.
 - A handover is told once; a second handover of the same item is a new message. Handovers older than an hour, for example from before the section was added, are not told.
 - A worker is silent when it was not seen for 10 minutes while it holds a lease or a job waits for it. It is told once, and once when it is back. A worker you stopped is told too, as soon as a job waits for it. In the first 10 minutes after a start of the dispatcher no worker counts as silent.
 - At most 10 messages go out in 10 minutes. What is beyond that becomes one `many` message with the number of cases; further cases then wait until the 10 minutes are over. `partition status` shows them all.

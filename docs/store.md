@@ -119,8 +119,8 @@ Two branches built side by side can take the same number, and git sees no confli
 | `wait_judged` | one row: when the dispatcher last judged [why the jobs wait](#why-jobs-wait) (migration `0022`) |
 | `wait_gaps` | the times in which it did not: `since`, `until` (migration `0022`) |
 | `trains` | per repository and base the [merge train](flow.md#merge-train): its state, the decisions that are not carried out yet, the merge requests on it and why pull requests are on none (the newest 200), as JSON (migration `0024`, compatible from release 0.13.0: a version before does not read it) |
-| `replay_runs` | per [replay run](#replays) its name, set, repository, hash of the configuration, cost limit, who started it, state (`running`, `done`, `stopped`) and reason; only one can be `running` (migration `0026`, compatible from release 0.13.0: a version before reads neither table) |
-| `replay_items` | per run and issue of its set the old issue, commit, title, text, flow, policy, whether the branch is written and the number of the new issue |
+| `replay_runs` | per [replay run](#replays) its name, set, repository, hash of the configuration, cost limit, who started it, state (`running`, `done`, `stopped`) and reason; only one can be `running` (migration `0026`, compatible from release 0.13.0: a version before reads neither table); when its [clean-up](replay.md#clean-up) was done and why the last try failed (migration `0027`, compatible from release 0.13.0: a version before reads neither) |
+| `replay_items` | per run and issue of its set the old issue, commit, title, text, flow, policy, whether the branch is written, the number of the new issue, the step its item was on when the run ended and whether it is cleaned up (migration `0027`) |
 | `settings` | the current [settings](#settings): repository or user and worker (none for the instance), name, JSON value (migration `0014`) |
 
 How the tables relate. A solid line is a foreign key; a dashed line names a row by a repository and a number, which no constraint holds. `partition_migrations`, `settings`, `viewer_position`, `notify_position`, `expiry_runs`, `wait_judged`, `wait_gaps` and `trains` stand alone: a setting names its user and worker by name.
@@ -154,7 +154,7 @@ erDiagram
 
 ## Replays
 
-`StartReplay` writes a [replay run](replay.md), its items and the event `replay.started` in one transaction, under an advisory lock, and refuses a used name, a second running run, a limit that is not above 0 and at most 10 USD and a repository without the mark. Every end of a run writes the state and `replay.finished` or `replay.stopped` in one transaction.
+`StartReplay` writes a [replay run](replay.md), its items and the event `replay.started` in one transaction, under an advisory lock, and refuses a used name, a second running run, a limit that is not above 0 and at most 10 USD and a repository without the mark. Every end of a run writes the state, the outcomes of its items and `replay.finished` or `replay.stopped` in one transaction. A stop by a person cancels the jobs of its items in that transaction too.
 
 The claim holds the jobs of the runs: it locks the row of a run until it commits, so of two claims only one leases a session of it, then gives none while a session of the run has a lease, and stops the run whose mark is gone, whose known cost reached its limit or that had a session without a known cost. A lease counts its session whatever its end, as for the [cost of a day](queue.md).
 

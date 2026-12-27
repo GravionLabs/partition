@@ -986,6 +986,9 @@ const (
 	InactiveWithdrawn = "withdrawn"
 	// InactiveRepo: its repository is not in partition.yaml any more.
 	InactiveRepo = "repo_not_configured"
+	// InactiveReplay: it is handed over in a replay run, which no person has to
+	// finish.
+	InactiveReplay = "replay_run"
 )
 
 // ReadItem is an item of the state.

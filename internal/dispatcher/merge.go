@@ -86,6 +86,11 @@ func (r *Reactor) closeMerged(ctx context.Context, tx store.Tx, before store.Ite
 			return nil
 		}
 	}
+	// The clean-up of a replay run closes its issues as not planned, so none
+	// counts as delivered work.
+	if replay, err := r.store.ReplayItemTx(ctx, tx, before.Ref); err != nil || replay != nil {
+		return err
+	}
 	all, err := r.store.EventsAfterTx(ctx, tx, before.Ref, 0)
 	if err != nil {
 		return err

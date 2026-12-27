@@ -175,6 +175,11 @@ Commands:
                                  up to the cost limit; the dispatcher writes
                                  branches and issues and merges into these
                                  branches
+  replay show [<run>]            list the runs, or print the set, state, cost
+                                 and issues of one
+  replay stop <run> --by <user>  end a running replay; the dispatcher closes its
+                                 pull requests and issues and deletes its
+                                 branches
   settings show                  print the settings of the store, with who
                                  changed each and when
   settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>

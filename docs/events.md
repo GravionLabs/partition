@@ -64,13 +64,13 @@ The dispatcher reads the state and the grant of `user` again when it stores the 
 
 ## Replays
 
-The events of a [replay run](replay.md). None has an item.
+The events of a [replay run](replay.md). None has an item. A stop by a person and the [clean-up](replay.md#clean-up) also cancel the jobs of its items, which writes `job.dropped` for each; the clean-up has no event of its own.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `replay.started` | `dispatcher` | `replay.started/<run>` | `run`, `set`, `repo`, `config_sha256`, `limit_usd`, `started_by`, `state` | `partition replay start` | the log |
 | `replay.finished` | `dispatcher` | `replay.finished/<run>` | as `replay.started` | the reactor: every item of the run has ended | the log |
-| `replay.stopped` | `dispatcher` | `replay.stopped/<run>` | as `replay.started`, with `reason` | the claim, at the limit or an unknown cost; the claim or the reactor, when the sandbox mark is gone; the reactor, when an issue cannot be released | the log |
+| `replay.stopped` | `dispatcher` | `replay.stopped/<run>` | as `replay.started`, with `reason` | `partition replay stop`, with the reason `stopped by <user>`; the claim, at the limit or an unknown cost; the claim or the reactor, when the sandbox mark is gone; the reactor, when an issue cannot be released | the log |
 
 ## Jobs and sessions
 

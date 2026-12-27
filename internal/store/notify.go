@@ -82,6 +82,7 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 			FROM event_stream s JOIN events e ON e.position = s.event_position
 			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.item_repo IS NOT NULL AND e.item_kind = 'issue'
 				AND e.source = $6 AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
+				AND NOT `+ofReplay("e.item_repo", "e.item_number")+`
 			ORDER BY s.position
 			ON CONFLICT (key) DO NOTHING`,
 			scan.Handover, now, after, end, utc(scan.HandoverSince), SourceDispatcher); err != nil {

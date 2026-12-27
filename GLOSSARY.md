@@ -276,7 +276,7 @@ _Avoid_: phase, stage
 
 A replay run is one delivery of a [replay set](#replay-set) under one configuration, with a name of its own and a cost limit.
 
-Names: command line `replay start`; protocol `replay.started`, `replay.finished`, `replay.stopped`; labels none; web app none. It is [in the page of replays](docs/replay.md#start-a-run).
+Names: command line `replay start`, `replay show`, `replay stop`; protocol `replay.started`, `replay.finished`, `replay.stopped`; labels none; web app none. It is [in the page of replays](docs/replay.md#start-a-run).
 
 _Avoid_: experiment, benchmark run
 
