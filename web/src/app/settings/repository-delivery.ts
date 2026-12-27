@@ -1,16 +1,28 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { HxField, HxInput, HxInputNumber, HxSelect, HxTimePicker } from '@gravionlabs/helix-ui';
+import { FormsModule } from '@angular/forms';
+import { alone, FieldError } from './field-error';
+import {
+  HxChipsInput,
+  HxField,
+  HxInput,
+  HxInputNumber,
+  HxSelect,
+  HxTimePicker,
+} from '@gravionlabs/helix-ui';
 import { TimePickerRole } from './time-picker-role';
 import { clockOf, numberOf, textOf, timeOf, zonesFor } from './controls';
 import type { ReadRhythm } from '../data/read';
 import { type Repository, reviewKind, rhythmStatus } from './repository';
 import { groupStyles, type RepositoryForm, RepositorySwitch } from './repository-fields';
-import { inForceHint } from './repository-texts';
+import { inForceHint, inherited } from './repository-texts';
 
 /** The fields of Release and of Project review. */
 @Component({
   selector: 'app-repository-delivery',
   imports: [
+    FormsModule,
+    FieldError,
+    HxChipsInput,
     HxField,
     HxInput,
     HxInputNumber,
@@ -27,62 +39,66 @@ import { inForceHint } from './repository-texts';
       @if (form().draft().releases) {
         <hx-field
           label="Candidate workflow"
-          [hint]="hints().candidate + '. A file name such as candidate.yml; empty takes the commit'"
+          hint="A file name such as candidate.yml"
+          [inherited]="defaults.candidate"
           [error]="form().errors()['candidate_workflow']"
         >
           <input
             hx-input
             name="candidate_workflow"
             autocomplete="off"
-            [value]="form().draft().candidateWorkflow"
-            (input)="form().edit({ candidateWorkflow: $any($event.target).value })"
+            [ngModel]="form().draft().candidateWorkflow"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['candidate_workflow']"
+            (ngModelChange)="form().edit({ candidateWorkflow: $event })"
           />
         </hx-field>
         <hx-field
           label="Release workflow"
-          [hint]="hints().release + '. A file name such as release.yml; empty ends at the merge'"
+          hint="A file name such as release.yml"
+          [inherited]="defaults.release"
           [error]="form().errors()['release_workflow']"
         >
           <input
             hx-input
             name="release_workflow"
             autocomplete="off"
-            [value]="form().draft().releaseWorkflow"
-            (input)="form().edit({ releaseWorkflow: $any($event.target).value })"
+            [ngModel]="form().draft().releaseWorkflow"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['release_workflow']"
+            (ngModelChange)="form().edit({ releaseWorkflow: $event })"
           />
         </hx-field>
         <hx-field
           label="Check after the release"
-          [hint]="
-            hints().check +
-            '. A file of the repository such as docs/release-check.md; empty checks nothing'
-          "
+          hint="A file of the repository such as docs/release-check.md"
+          [inherited]="defaults.check"
           [error]="form().errors()['release_check']"
         >
           <input
             hx-input
             name="release_check"
             autocomplete="off"
-            [value]="form().draft().releaseCheck"
-            (input)="form().edit({ releaseCheck: $any($event.target).value })"
+            [ngModel]="form().draft().releaseCheck"
+            [ngModelOptions]="alone"
+            [appFieldError]="form().errors()['release_check']"
+            (ngModelChange)="form().edit({ releaseCheck: $event })"
           />
         </hx-field>
         <app-repository-switch [form]="form()" name="test" />
         @if (form().draft().test || form().draft().releaseCheck.trim()) {
           <hx-field
             label="Tags of the worker that tries and checks"
-            [hint]="
-              hints().needs +
-              '. For the try of the candidate and the check after the release; separated by commas'
-            "
+            hint="For the try of the candidate and the check after the release"
+            [inherited]="defaults.needs"
             [error]="form().errors()['test_needs']"
           >
-            <input
-              hx-input
-              name="test_needs"
-              autocomplete="off"
-              [value]="form().draft().testNeeds"
-              (input)="form().edit({ testNeeds: $any($event.target).value })"
+            <hx-chips-input
+              inputId="test_needs"
+              [ngModel]="form().draft().testNeeds"
+              [ngModelOptions]="alone"
+              [appFieldError]="form().errors()['test_needs']"
+              (ngModelChange)="form().edit({ testNeeds: $event })"
             />
           </hx-field>
         }
@@ -90,7 +106,8 @@ import { inForceHint } from './repository-texts';
     } @else {
       <hx-field
         label="Project review every so many weeks"
-        [hint]="hints().weeks + '. 1 to 26; empty is no rhythm'"
+        hint="1 to 26"
+        [inherited]="defaults.weeks"
         [error]="form().errors()['every_weeks']"
       >
         <hx-input-number
@@ -98,19 +115,23 @@ import { inForceHint } from './repository-texts';
           [min]="1"
           [max]="26"
           [maxFractionDigits]="0"
-          [value]="number(form().draft().reviewEvery)"
-          (valueChange)="form().edit({ reviewEvery: text($event) })"
+          [ngModel]="number(form().draft().reviewEvery)"
+          [ngModelOptions]="alone"
+          [appFieldError]="form().errors()['every_weeks']"
+          (ngModelChange)="form().edit({ reviewEvery: text($event) })"
         />
       </hx-field>
-      <hx-field label="Time of day" [hint]="hints().at" [error]="form().errors()['at']">
+      <hx-field label="Time of day" [inherited]="defaults.at" [error]="form().errors()['at']">
         <hx-time-picker
           appTimePickerRole
           name="at"
-          [value]="time(form().draft().reviewAt)"
-          (valueChange)="form().edit({ reviewAt: clock($event) })"
+          [ngModel]="time(form().draft().reviewAt)"
+          [ngModelOptions]="alone"
+          [appFieldError]="form().errors()['at']"
+          (ngModelChange)="form().edit({ reviewAt: clock($event) })"
         />
       </hx-field>
-      <hx-field label="Time zone" [hint]="hints().zone" [error]="form().errors()['time_zone']">
+      <hx-field label="Time zone" [hint]="zoneHint()" [error]="form().errors()['time_zone']">
         <hx-select
           filter
           inputId="review-zone"
@@ -126,7 +147,8 @@ import { inForceHint } from './repository-texts';
       }
       <hx-field
         label="Open proposals of project reviews"
-        [hint]="hints().proposals + '. 1 to 50; empty is 10'"
+        hint="1 to 50"
+        [inherited]="defaults.proposals"
         [error]="form().errors()['review_proposals_limit']"
       >
         <hx-input-number
@@ -134,8 +156,10 @@ import { inForceHint } from './repository-texts';
           [min]="1"
           [max]="50"
           [maxFractionDigits]="0"
-          [value]="number(form().draft().reviewProposalsLimit)"
-          (valueChange)="form().edit({ reviewProposalsLimit: text($event) })"
+          [ngModel]="number(form().draft().reviewProposalsLimit)"
+          [ngModelOptions]="alone"
+          [appFieldError]="form().errors()['review_proposals_limit']"
+          (ngModelChange)="form().edit({ reviewProposalsLimit: text($event) })"
         />
       </hx-field>
     }
@@ -154,19 +178,19 @@ export class RepositoryDelivery {
   protected readonly time = timeOf;
   protected readonly clock = clockOf;
   protected readonly zones = zonesFor(() => this.form().draft().reviewZone);
-  protected readonly hints = computed(() => {
-    const { release, rhythms, review_proposals_limit } = this.value();
-    const rhythm = rhythms?.[reviewKind];
-    return {
-      candidate: inForceHint(release?.candidate_workflow, 'none, so the commit is taken'),
-      release: inForceHint(release?.release_workflow, 'none, so it ends at the merge'),
-      check: inForceHint(release?.release_check, 'no check'),
-      needs: inForceHint(release?.test_needs?.join(', '), 'no tag'),
-      weeks: inForceHint(rhythm?.every_weeks, 'no rhythm'),
-      at: inForceHint(rhythm?.at, 'no time'),
-      zone: inForceHint(rhythm?.time_zone, 'no time zone'),
-      proposals: inForceHint(review_proposals_limit, '10'),
-    };
-  });
+  protected readonly alone = alone;
+  protected readonly defaults = {
+    candidate: inherited('none, so the commit is taken'),
+    release: inherited('none, so it ends at the merge'),
+    check: inherited('no check'),
+    needs: inherited('no tag'),
+    weeks: inherited('no rhythm'),
+    at: inherited('no time'),
+    proposals: inherited(10),
+  };
+  /** A zone is always chosen, so it inherits nothing. */
+  protected readonly zoneHint = computed(() =>
+    inForceHint(this.value().rhythms?.[reviewKind]?.time_zone, 'no time zone'),
+  );
   protected readonly rhythmLines = computed(() => rhythmStatus(this.rhythm()));
 }
