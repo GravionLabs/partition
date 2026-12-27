@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v17, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v17, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -502,6 +502,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`refine-answers`](#answers-in-the-collecting-issue) | works the answers of a person in a collecting issue into the proposed texts; only the dispatcher starts it | nothing |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much; a person starts it, or a [rhythm](#observe-and-learn-on-a-rhythm) a person set | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; a person starts it, or a [rhythm](#observe-and-learn-on-a-rhythm) a person set | nothing |
+| [`breakdown`](#breaking-a-feature-down) | proposes the issues of an open Feature, which a second session checks; a person starts it | nothing |
 | [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; a person starts it, or a [rhythm](#reviews-on-a-rhythm) a person set | nothing; the dispatcher may write [proposals](#findings-of-a-project-review) |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
 | [`release-check`](#the-check-after-a-release) | checks what a release published and reports per point of the instructions of the repository whether it holds; only a release starts it | nothing; the dispatcher writes [proposals](#faults-of-the-check-after-a-release) |
@@ -540,7 +541,7 @@ stateDiagram-v2
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
 | `running` | `task.dropped`, then `job.dropped` | `dropped`, when no worker had taken the session; one that runs finishes |
 
-The table is that of v1 of a task. [`project-review`](#reviewing-a-project) has a flow of its own with two sessions. `sync` is at v2, which goes on from the pull request to its [review and merge](#a-conflicting-release-pull-request).
+The table is that of v1 of a task. [`project-review`](#reviewing-a-project) and [`breakdown`](#breaking-a-feature-down) each have a flow of their own with two sessions. `sync` is at v2, which goes on from the pull request to its [review and merge](#a-conflicting-release-pull-request).
 
 `done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no task labels an issue.
 
@@ -570,6 +571,45 @@ A task of the kind `onboard` gives a repository that is not ready to be delivere
 - **The check.** Once the task is done, the dispatcher reads the pull request: it is from the branch of the session into the base, its body names each line and says under "Result of the gate" whether the gate passed or failed, with output of that length for a failed one, and neither its title, its body nor a commit message has a closing keyword. It does not run the gate: the result is what the session says. What is wrong is a warning in the log and `onboard.checked`, and [`partition task show`](tasks.md#onboard-a-repository) says it. The dispatcher changes nothing. Without the `github` section it checks nothing; a read that fails is tried again, ever more rarely.
 - **Once.** While an `onboard` task of a repository is open, a start without `--cause` returns it. A session that runs again after a lost lease goes on with the pull request of its branch.
 - **Limits.** A start needs `--allow-cost` after a run cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)).
+
+### Breaking a Feature down
+
+A task of the kind `breakdown` reads an open Feature and the code and proposes the issues that finish it. A person [starts it](tasks.md#break-a-feature-down). It writes nothing to GitHub: the proposals stay in the state of the task and in the log, `partition task show` prints them, and none is released by it.
+
+The flow `breakdown` v1 ([`breakdown.go`](../internal/flow/breakdown.go)):
+
+<!-- flow-diagram: breakdown -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "investigate (session)" as investigate
+  state "check (session)" as check
+  state "done (end)" as done
+  [*] --> new
+  new --> investigate: the task is requested
+  investigate --> check: the session gave its proposals
+  check --> done: the check found no fault
+  done --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `check` (session) | `investigate` (session) | the check found a fault, the first time |
+| every step | `failed` (end) | a session failed, gave no result, ran out of tries or a fault stayed |
+| every step | `dropped` (end) | the task was taken back |
+<!-- /flow-diagram: breakdown -->
+
+| Step | Event | Then |
+| :--- | :--- | :--- |
+| `new` | `task.requested` | `investigate`: a session of the role `breakdown`, result `breakdown` |
+| `investigate` | its proposals | `check`: a session of the role `breakdown-check`, result `verdict`, which gets the proposals |
+| `check` | `approve` | `done` |
+| `check` | `changes`, the first time | `investigate`: the first session once more, with the faults; its result is checked again |
+| `check` | `changes` again, or no room in the budget for two more sessions | `failed` |
+
+- **Start.** The command refuses an issue that is closed, a pull request or not a Feature (title `[Feature]` or the label `feature`). Both prompts get the text of the Feature and the list of its sub-issues as data between two marked lines.
+- **Result.** The shape [`breakdown`](protocol.md#result): 0 to 10 issues, each with title, body and blockers. A result that does not fit ends the task as `failed`, with the reason.
+- **Budget and cost.** 5 sessions. Lost, failed and cancelled sessions follow the rules of a task. One breakdown of a repository runs at a time; its [cost limits](configuration.md#tasks) are 25 USD a run and 100 USD a week. A pause and a switched-off repository start no session, as for every task.
 
 ### Reviewing a project
 

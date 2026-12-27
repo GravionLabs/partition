@@ -126,7 +126,7 @@ func openRepositories(ctx context.Context, s *store.Store, settings *config.File
 	for _, warning := range repos.Current().UnknownNames() {
 		logger.Warn("config " + path + ": " + warning)
 	}
-	for _, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindOnboard} {
+	for _, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview, flow.KindBreakdown, flow.KindOnboard} {
 		run, week := settings.TaskCostLimits(kind)
 		if err := dispatcher.RecordCostLimits(ctx, s, kind, dispatcher.CostLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
 			return nil, err

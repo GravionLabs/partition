@@ -42,6 +42,8 @@ var shapes = map[string]string{
 	protocol.ResultProposals: `{"proposals": [{"cause": "at most 100 characters", "findings": ["<id of a finding>"], ` +
 		`"measure": "gate", "agents", "lesson" or "issue-text", "wording": "at most 2000 characters", ` +
 		`"helped": "at most 500 characters"}]}, none is a good result, and no other field than "summary"`,
+	protocol.ResultBreakdown: `{"issues": [{"title": "at most 256 characters", "body": "the complete body, at most 60000 characters", ` +
+		`"blockers": ["#12", "owner/repo#12" or "part 1"]}]} with at most 10 issues, none is a good result, and no other field than "summary"`,
 	protocol.ResultRefinement: `{"verdict": "fine", "changed" or "questions", "text_sha256": "<hash of the title and text you read>", ` +
 		`"title": "at most 256 characters", "body": "the complete body, at most 60000 characters", "blockers": ["#12" or "owner/repo#12"], ` +
 		`"size": "S", "M" or "L", "same_files": ["#13"], "parts": [{"title": "...", "body": "...", "blockers": ["#12" or "part 1"]}] ` +

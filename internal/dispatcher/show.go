@@ -110,14 +110,9 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	switch {
 	case item.FlowName == flow.KindOnboard:
 		showOnboard(&b, item.Step, result, checked)
-	case item.FlowName == flow.KindProjectReview:
-		// The report is that of the state, with the marks of the check.
-		report, checked, err := flow.ProjectReviewState(item.State)
-		if err != nil {
+	case item.FlowName == flow.KindProjectReview, item.FlowName == flow.KindBreakdown:
+		if err := showFromState(&b, item); err != nil {
 			return err
-		}
-		if report != nil {
-			showProjectReport(&b, *report, checked)
 		}
 	case item.FlowName == flow.KindObserve && accepted != nil:
 		if len(accepted.Entries) == 0 {
@@ -182,6 +177,23 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 		}
 	}
 	_, err = io.WriteString(w, b.String())
+	return err
+}
+
+// showFromState writes what a project review or a breakdown holds in the state
+// of the task, with the marks of its check.
+func showFromState(b *strings.Builder, item store.Item) error {
+	if item.FlowName == flow.KindBreakdown {
+		proposed, checked, faults, err := flow.BreakdownState(item.State)
+		if err == nil && proposed != nil {
+			showBreakdown(b, *proposed, checked, faults)
+		}
+		return err
+	}
+	report, checked, err := flow.ProjectReviewState(item.State)
+	if err == nil && report != nil {
+		showProjectReport(b, *report, checked)
+	}
 	return err
 }
 

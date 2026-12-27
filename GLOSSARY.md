@@ -488,6 +488,14 @@ Names: command line `task start project-review`; protocol `project_review`; labe
 
 _Avoid_: project audit, `flow:review` (which reviews an application for an issue)
 
+### Breakdown
+
+A breakdown is a task that proposes the issues of an open Feature, each with its text and blockers and checked by a second session, and writes nothing to GitHub.
+
+Names: command line `task start breakdown`; protocol `breakdown`; labels none; web app none.
+
+_Avoid_: split (of one issue by a refine run), planning (the `plan` task)
+
 ### Onboarding
 
 Onboarding a repository is giving it what it lacks to be delivered, a gate script and an `AGENTS.md`, in one pull request of an `onboard` task, which says whether the gate passed or failed in its session and which a person merges.

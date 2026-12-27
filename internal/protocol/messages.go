@@ -72,6 +72,9 @@ const (
 	// ResultProjectReview is the report of a session of the flow
 	// project-review; its check has the shape ResultReportCheck.
 	ResultProjectReview = "project_review"
+	// ResultBreakdown is the issues a breakdown proposes (see Breakdown); its
+	// check has the shape ResultVerdict.
+	ResultBreakdown = "breakdown"
 	// ResultRefinement is the result of a refine task (see Refinement).
 	ResultRefinement = "refinement"
 	// ResultRefineAnswers is the result of the task that works the answers of

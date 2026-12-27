@@ -132,7 +132,7 @@ func ValidateResult(resultSchema string, result []byte) error {
 	switch resultSchema {
 	case ResultPullRequest, ResultVerdict, ResultCommits, ResultReport, ResultCandidateReport, ResultReleasePoints, ResultProposals,
 		ResultInvestigation, ResultReportCheck, ResultProjectReview,
-		ResultRefinement, ResultRefineAnswers:
+		ResultRefinement, ResultRefineAnswers, ResultBreakdown:
 	default:
 		return fmt.Errorf("unknown result schema %q", resultSchema)
 	}
@@ -143,6 +143,8 @@ func ValidateResult(resultSchema string, result []byte) error {
 	switch resultSchema {
 	case ResultRefinement:
 		rules = checkRefinement
+	case ResultBreakdown:
+		rules = checkBreakdown
 	case ResultRefineAnswers:
 		rules = checkAnswers
 	}
