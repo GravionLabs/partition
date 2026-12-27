@@ -621,7 +621,7 @@ With [`--breakdown-issues`](configuration.md#repositories-and-labels) on for a r
 - **No Feature.** On an open issue that is no [Feature](issues.md) the label starts nothing. The log of the dispatcher says so, and `partition status` lists the issue under *Breakdown label starts nothing* while it has the label.
 - **Held back.** A pause, a switched-off repository, another breakdown of the repository that has not ended, and a reached [cost limit](configuration.md#tasks), of the day or of breakdowns, hold the start back. It follows when they end, if the label is still there. A Feature that then is closed or has lost the label gets none. `--allow-cost` is for the command only.
 - **A second label** while the task of the Feature runs, or its issues are still to be written, changes nothing.
-- **End.** Once the task is `done` and [its issues are written](#the-sub-issues-of-a-breakdown), the dispatcher removes the label and records `breakdown.closed`. A removal that failed is tried again after 1 minute, doubling up to 1 hour.
+- **End.** Once the task is `done` and [its issues are written](#the-sub-issues-of-a-breakdown), the dispatcher removes the label and records `breakdown.closed`. A removal that failed is tried again after 1 minute, doubling up to 1 hour. A label set anew while it waits stays: it is that of the newer request, also one that is held back.
 - **Failure.** A `failed` or `dropped` task leaves the label, as does a write that was skipped. Nothing starts again by itself: remove the label and set it anew. After a removal, a new label starts a new task.
 
 #### The sub-issues of a breakdown

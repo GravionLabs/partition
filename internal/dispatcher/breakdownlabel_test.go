@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/fake"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -135,6 +136,45 @@ func TestAWaitingRemovalLeavesTheLabelOfANewerTask(t *testing.T) {
 	e.end(e.take(), protocol.OutcomeFailed)
 	e.later()
 	e.want(2, 0)
+}
+
+// The removal of the label still waits when a new label is held back by a
+// pause: that label is left to start its task after the pause.
+func TestAWaitingRemovalLeavesTheLabelThatAPauseHoldsBack(t *testing.T) {
+	e := newLabelEnv(t)
+	e.labeled(1)
+	e.finish(e.take(), twoIssues(t))
+	e.react()
+	e.finish(e.take(), `{"verdict":"approve","commit":"`+headA+`","findings":[]}`)
+	e.tracker.Fail(errors.New("down"))
+	for range 3 {
+		e.react()
+	}
+	e.want(1, 0)
+	if _, _, err := e.store.Pause(e.ctx, repo, "quiet", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	e.tracker.Fail(nil)
+	e.labeled(2)
+	e.later()
+	e.want(1, 0)
+	if _, _, err := e.store.Unpause(e.ctx, repo, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	e.want(2, 0)
+}
+
+func TestASkippedWriteOfABreakdownKeepsItsLabel(t *testing.T) {
+	e := newLabelEnv(t)
+	e.labeled(1)
+	e.to.Issues[feature.Number] = events.RefinedIssue{Open: false}
+	e.succeed()
+	e.later()
+	if got := e.count(`SELECT count(*) FROM events WHERE type = 'breakdown.issues_skipped'`); got != 1 {
+		t.Fatalf("%d skipped writes", got)
+	}
+	e.want(1, 0)
 }
 
 func TestAFailedBreakdownKeepsItsLabel(t *testing.T) {

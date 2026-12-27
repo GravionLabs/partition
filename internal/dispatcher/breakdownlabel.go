@@ -228,12 +228,6 @@ func (r *Reactor) finishBreakdown(ctx context.Context, log breakdownLog, s break
 		return err
 	}
 	issue := store.ItemRef{Repo: s.Breakdown.Repo, Number: s.Breakdown.Issue}
-	// The label is that of a newer request with its own task.
-	if latest := log.latest[planIssue{issue.Repo, issue.Number}]; latest != s.Request {
-		if _, newer := log.started[latest]; newer {
-			return r.closeBreakdown(ctx, s.Request, planSuperseded)
-		}
-	}
 	switch task.Step {
 	case flow.StepFailed:
 		r.log.Warn("the breakdown failed; the label stays", "item", issue.String(), "task", s.Task.String())
@@ -250,6 +244,12 @@ func (r *Reactor) finishBreakdown(ctx context.Context, log breakdownLog, s break
 	}
 	if ended.Type != EventBreakdownWritten {
 		return r.closeBreakdown(ctx, s.Request, planKept)
+	}
+	// The label is that of a newer request: one with its own task, or one that
+	// is held back and still waits for it.
+	latest := log.latest[planIssue{issue.Repo, issue.Number}]
+	if _, started := log.started[latest]; latest != s.Request && (started || !log.closed[latest]) {
+		return r.closeBreakdown(ctx, s.Request, planSuperseded)
 	}
 	if err := r.labels.RemoveBreakdownLabel(ctx, issue, s.Breakdown.Label); err != nil {
 		r.retryLabel(s.Request, "removing the breakdown label failed", issue, err)
