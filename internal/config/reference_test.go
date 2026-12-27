@@ -27,7 +27,8 @@ func keyTypes(t reflect.Type, prefix string, types map[string]string) {
 		key := prefix + name
 		// Those of the store are moved keys too.
 		limit, of := strings.CutPrefix(key, "flows.<name>.")
-		if slices.Contains(movedKeys, key) || of && (slices.Contains(flowLimitKeys, limit) || limit == "roles.<role>.tier") {
+		task, ofTask := strings.CutPrefix(key, "tasks.<kind>.")
+		if slices.Contains(movedKeys, key) || ofTask && slices.Contains(taskLimitKeys, task) || of && (slices.Contains(flowLimitKeys, limit) || limit == "roles.<role>.tier") {
 			continue
 		}
 		typ := field.Type
@@ -96,17 +97,7 @@ func keyDefaults() map[string]string {
 		return "`" + v.(string) + "`"
 	}
 	policy := flow.DefaultPolicy("", "")
-	var strong []string
-	var task flow.Policy
-	for _, fl := range flow.Builtin().All() {
-		if t, ok := fl.(flow.TaskFlow); ok {
-			task = flow.DefaultTaskPolicy("", "", t.TaskKind())
-			if task.Tier != policy.Tier && !slices.Contains(strong, code(t.TaskKind())) {
-				strong = append(strong, code(t.TaskKind()))
-			}
-		}
-	}
-	slices.Sort(strong)
+	task := flow.DefaultTaskPolicy("", "", flow.KindAnswer)
 	defaults := map[string]string{
 		"request_timeout":  code(DefaultRequestTimeout),
 		"github.reconcile": code(DefaultReconcile),
@@ -119,11 +110,7 @@ func keyDefaults() map[string]string {
 		"flows.<name>.merge_method":                code(policy.MergeMethod),
 		"flows.<name>.steps.<step>":                code("on"),
 		"tasks.<kind>.prompt":                      "built-in",
-		"tasks.<kind>.tier":                        code(policy.Tier) + "; " + code(policy.StrongTier) + " for " + strings.Join(strong, ", "),
 		"tasks.<kind>.harness":                     code(task.Harness),
-		"tasks.<kind>.budget":                      code(task.Budget),
-		"tasks.<kind>.run_cost_usd":                code(flow.DefaultObserveRunCostUSD) + "; " + code(flow.DefaultProjectReviewRunCostUSD) + " for " + code(flow.KindProjectReview) + " and " + code(flow.KindBreakdown),
-		"tasks.<kind>.week_cost_usd":               code(flow.DefaultObserveWeekCostUSD) + "; " + code(flow.DefaultProjectReviewWeekCostUSD) + " for " + code(flow.KindProjectReview) + " and " + code(flow.KindBreakdown),
 	}
 	defaults["web.prompt_editor_role"] = code(DefaultPromptEditorRole)
 	defaults["web.docs_url"] = code(DefaultDocsURL)

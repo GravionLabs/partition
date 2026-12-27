@@ -186,6 +186,14 @@ Commands:
     [--tier <role>=<tier>] [--default <key,...>] [--config <file>]
     [--by <user>]                show or change the limits of a policy of flows;
                                  they apply to items accepted from then on
+  settings task <kind> [--tier <tier>] [--budget <n>] [--run-cost-usd <usd>]
+    [--week-cost-usd <usd>] [--default <key,...>] [--by <user>]
+                                 show or change the limits of a kind of task;
+                                 they apply to tasks started from then on
+  settings backup [--at <HH:MM>] [--time-zone <zone>] [--warn-after <duration>]
+    [--default <key,...>] [--by <user>]
+                                 show or change the time of the backup of the
+                                 day and when the last one is too old
   settings repo add <owner/repo> --base <branch> --user <name> [keys]
     --by <user>                  add a repository; it starts switched off
   settings repo set <owner/repo> [keys] --by <user>

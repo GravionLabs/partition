@@ -264,7 +264,7 @@ func rhythmBlocked(ctx context.Context, s *store.Store, st rhythmState, kind, re
 	if day != nil && day.Reached() {
 		return protocol.RhythmDailyLimit, "the cost limit of the day is reached", nil
 	}
-	if _, limited := costKinds[kind]; !limited {
+	if !slices.Contains(config.CostLimitKinds(), kind) {
 		return "", "", nil
 	}
 	var runs []store.TaskRun

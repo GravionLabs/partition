@@ -19,10 +19,15 @@ import (
 
 const interruptedEvent = `backup.finished {"result":"failed","why":"interrupted"}`
 
-// dailySection is a backup section that is due a minute ago.
+// dailySection is a backup section of the file.
 func dailySection(command string) string {
+	return "backup: {command: '" + command + "'}\n"
+}
+
+// dueSetting are the arguments that set a time of the backup a minute ago.
+func dueSetting() []string {
 	at := time.Now().UTC().Add(-time.Minute).Format("15:04")
-	return "backup: {command: '" + command + "', at: '" + at + "', time_zone: UTC}\n"
+	return []string{"settings", "backup", "--at", at, "--time-zone", "UTC", "--by", "owner"}
 }
 
 // dailyService is the part of a dispatcher that starts the backup of the day.
@@ -43,14 +48,40 @@ func dailyService(t *testing.T, path string, stdout *lines) *dispatchService {
 	}
 }
 
-func TestNoBackupOfTheDayWithoutAt(t *testing.T) {
-	for _, settings := range []*config.File{{}, {Backup: &config.Backup{Command: "false"}}} {
-		var stdout bytes.Buffer
-		// Without a store: it touches none.
-		d := &dispatchService{files: &dispatchFiles{settings: settings}, stdout: &stdout}
-		d.startDailyBackup(context.Background())()
-		if stdout.Len() != 0 {
-			t.Errorf("%q", stdout.String())
+func TestNoBackupOfTheDayWithoutACommand(t *testing.T) {
+	var stdout bytes.Buffer
+	// Without a store: it touches none.
+	d := &dispatchService{files: &dispatchFiles{settings: &config.File{}}, stdout: &stdout}
+	d.startDailyBackup(context.Background())()
+	if stdout.Len() != 0 {
+		t.Errorf("%q", stdout.String())
+	}
+}
+
+// A time set while the dispatcher runs holds for the next backup.
+func TestABackupTimeSetWhileItRuns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "partition.yaml")
+	if err := os.WriteFile(path, []byte(exchangeConfig+dailySection("echo ran >> ran")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := &lines{}
+	d := dailyService(t, path, out)
+	d.backupEvery = 20 * time.Millisecond
+	ran(t, 0, []string{"user", "create", "owner"})
+	stop := d.startDailyBackup(context.Background())
+	defer stop()
+	marker := filepath.Join(filepath.Dir(path), "ran")
+	time.Sleep(200 * time.Millisecond)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("it backed up without a time")
+	}
+	ran(t, 0, dueSetting(), "from the next backup on")
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no backup: %s", out)
 		}
 	}
 }
@@ -65,6 +96,8 @@ func TestTheBackupOfTheDayIsBounded(t *testing.T) {
 	backupByHandTimeout = 300 * time.Millisecond
 	out := &lines{}
 	d := dailyService(t, path, out)
+	ran(t, 0, []string{"user", "create", "owner"})
+	ran(t, 0, dueSetting())
 	stop := d.startDailyBackup(context.Background())
 	defer stop()
 	for deadline := time.Now().Add(20 * time.Second); !strings.Contains(out.String(), "did not end within"); time.Sleep(20 * time.Millisecond) {
@@ -81,7 +114,7 @@ func TestTheBackupOfTheDayIsBounded(t *testing.T) {
 // exchange before it migrates.
 func TestAnExchangeEndsTheBackupOfTheDay(t *testing.T) {
 	// It runs until the file "quick" is there.
-	d := startDispatcher(t, dailySection("test -e quick && exit 0; echo $$ > pid; sleep 60"))
+	d := startDispatcher(t, dailySection("test -e quick && exit 0; echo $$ > pid; sleep 60"), dueSetting())
 	d.serves(1)
 	pid := filepath.Join(d.dir, "pid")
 	d.waitFor("the backup of the day", func() bool { data, err := os.ReadFile(pid); return err == nil && len(data) > 0 })
@@ -114,7 +147,7 @@ func TestAClosedTerminalEndsTheBackupOfTheDay(t *testing.T) {
 	if signal.Ignored(syscall.SIGHUP) {
 		t.Skip("SIGHUP is ignored here")
 	}
-	d := startDispatcher(t, dailySection("echo $$ > pid; sleep 60"))
+	d := startDispatcher(t, dailySection("echo $$ > pid; sleep 60"), dueSetting())
 	pid := filepath.Join(d.dir, "pid")
 	d.waitFor("the backup of the day", func() bool { data, err := os.ReadFile(pid); return err == nil && len(data) > 0 })
 	if err := d.cmd.Process.Signal(syscall.SIGHUP); err != nil {

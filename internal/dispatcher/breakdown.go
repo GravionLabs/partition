@@ -74,10 +74,6 @@ func showBreakdown(b *strings.Builder, r protocol.Breakdown, checked bool, fault
 	}
 }
 
-// EventBreakdownLimits records the cost limits of breakdowns in
-// partition.yaml, as EventObserveLimits does those of observations.
-const EventBreakdownLimits = "breakdown.limits"
-
 // breakdownLimits refuses the start of a breakdown while one of the repository
 // runs and, unless a person allows it, after a cost limit was passed.
 func breakdownLimits(s *store.Store, allowCost bool, now time.Time) func(context.Context, store.Tx, string) error {

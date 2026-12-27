@@ -9,6 +9,8 @@ partition settings schedule <user> <worker>
 partition settings worker <user> <worker>
 partition settings worker-defaults
 partition settings flow <policy>
+partition settings task <kind>
+partition settings backup
 ```
 
 With the [write tools](../SKILL.md#mcp-tools) a signed-in person's agent can do a part of this from elsewhere: `pause`, `unpause`, `set_slots`, `set_cost_limit` and `set_schedule`. They need the same yes.
@@ -32,6 +34,16 @@ Budget, conflict budget, the two timeouts, `repeat_review`, `reproduction`, `pic
 ```sh
 partition settings flow <policy> --budget <n> --by <user>
 partition settings flow <policy> --default budget --by <user>
+```
+
+## Limits of a kind of task and the backup
+
+Tier, budget and the two cost limits of a kind of task ([tasks](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks)), and the time of the backup of the day and when the last one is too old ([backup](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#backup)). A change holds without a restart. Show the values first and ask for a yes.
+
+```sh
+partition settings task <kind> --run-cost-usd <usd> --by <user>
+partition settings task <kind> --default budget --by <user>
+partition settings backup --at <HH:MM> --time-zone <zone> --by <user>
 ```
 
 ## Schedule

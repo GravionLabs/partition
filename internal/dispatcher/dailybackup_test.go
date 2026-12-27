@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"log/slog"
 	"sync"
 	"testing"
@@ -65,9 +66,11 @@ func (e *env) finishedBackup(key string, result store.BackupResult) {
 
 // dailyBackup is at 09:00 UTC; the clock of the test starts at 10:00.
 func dailyBackup(e *env, b *backups) DailyBackup {
-	section := &config.Backup{At: "09:00", TimeZone: "UTC"}
+	times := protocol.BackupTimes{At: "09:00", TimeZone: "UTC"}
 	return DailyBackup{
-		Store: e.store, LastDue: section.LastDue, Backup: b.run, Now: e.clock.Now,
+		Store: e.store, LastDue: func(_ context.Context, now time.Time) (time.Time, error) {
+			return config.LastBackupDue(times, now), nil
+		}, Backup: b.run, Now: e.clock.Now,
 		Logger: slog.New(slog.NewTextHandler(e.log, nil)), Every: time.Millisecond,
 	}
 }
