@@ -95,6 +95,7 @@
      "TestTheControlRoomInABrowser",
      "TestTheDashboardInABrowser",
      "TestTheDiagramFillsTheItemPage",
+     "TestTheFiguresOfTheDashboardFitAWideWindow",
      "TestTheFrameInABrowser",
      "TestTheGraphOfAFlowFillsThePage",
      "TestTheHelpOfAFigureOpensByKeyboard",
