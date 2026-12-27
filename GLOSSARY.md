@@ -232,6 +232,14 @@ Names: command line the table of the parts of `partition report`; protocol none;
 
 _Avoid_: phase, stage
 
+### Session app
+
+The session app is the second GitHub App of an instance, whose short-lived tokens for one repository the jobs carry for their sessions.
+
+Names: command line none, the keys `github.session_app_id` and `github.session_app_key_file` of `partition.yaml`; protocol `github_token` of a job and `/v1/token`; labels none; web app none.
+
+_Avoid_: worker app, second app alone
+
 ### Wait reason
 
 A wait reason is the code that says why no worker takes a waiting job, such as `no_free_slot`; the dispatcher records it when it changes, and time without a record is `unknown` ([read.md](docs/read.md#why-a-job-waits)).

@@ -171,7 +171,8 @@ func background(ctx context.Context, run func(context.Context)) (stop func()) {
 func (d *dispatchService) newServer(resumed bool) (*dispatcher.Server, error) {
 	settings, gh := d.files.settings, d.files.github
 	opts := dispatcher.Options{
-		Store: d.store.Store, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
+		SessionTokens: sessionTokens(gh),
+		Store:         d.store.Store, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
 		Logger: d.logger, Blocked: d.intake.blocked, BlockedOf: d.intake.blockedOf, Web: d.files.web,
 		UnreadableOf: d.intake.unreadableOf,
 		Held:         d.intake.held, SeenProposal: d.intake.seenProposal,

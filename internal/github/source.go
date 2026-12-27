@@ -484,9 +484,9 @@ func (p pull) fork(repo string) bool {
 // base is not the one the item was accepted with or, for an item without a
 // stored one, that of the repository, as with a release pull request.
 func (s *Source) itemOf(ctx context.Context, repo string, p pull) (*store.ItemRef, error) {
-	item := p.item(repo)
-	if item == nil {
-		return nil, nil
+	item, err := s.client.itemByAuthor(ctx, repo, p)
+	if err != nil || item == nil {
+		return nil, err
 	}
 	_, set := s.pin(ctx)
 	base := set.Base(repo)
@@ -501,6 +501,32 @@ func (s *Source) itemOf(ctx context.Context, repo string, p pull) (*store.ItemRe
 	}
 	if base != "" && p.Base.Ref != base {
 		return nil, nil
+	}
+	return item, nil
+}
+
+// itemByAuthor is pull.item, and with a session app says which bot may deliver:
+// the session app, by the branch alone whatever the body says, and the app of
+// the client, as before. A pull request of another bot delivers none.
+func (c *Client) itemByAuthor(ctx context.Context, repo string, p pull) (*store.ItemRef, error) {
+	item := p.item(repo)
+	if c.sessions == nil || p.User == nil || p.User.Type != events.AuthorBot {
+		return item, nil
+	}
+	session, err := c.sessions.botLogin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if strings.EqualFold(p.User.Login, session) {
+		p.Body = ""
+		return p.item(repo), nil
+	}
+	if item == nil {
+		return nil, nil
+	}
+	own, err := c.own(ctx, &author{Login: p.User.Login, Type: p.User.Type}, nil)
+	if err != nil || !own {
+		return nil, err
 	}
 	return item, nil
 }

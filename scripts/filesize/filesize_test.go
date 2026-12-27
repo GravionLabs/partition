@@ -22,13 +22,13 @@ const limit = 800
 var longer = map[string]int{
 	"internal/dispatcher/proposal.go": 1079,
 	"internal/dispatcher/read.go":     877,
-	"internal/dispatcher/server.go":   1070,
+	"internal/dispatcher/server.go":   1029,
 	"internal/fake/fake.go":           1349,
 	"internal/flow/default.go":        1782,
 	"internal/github/tracker.go":      828,
 	"internal/protocol/read.go":       1668,
 	"internal/report/report.go":       908,
-	"internal/store/jobs.go":          915,
+	"internal/store/jobs.go":          884,
 	"internal/store/read.go":          1153,
 	"internal/worker/worker.go":       820,
 }

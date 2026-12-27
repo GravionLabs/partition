@@ -10,6 +10,7 @@ partition is made for people who trust each other, on their own machines in a ho
 | :-- | :-- | :-- |
 | the store | Postgres of the dispatcher | the event log, items, jobs, leases, users and settings; whoever can write it decides what runs. Of the tokens of workers and readers it holds only hashes |
 | the key of the GitHub App | a file on the machine of the dispatcher | tokens with the permissions of the app on the repositories where it is installed |
+| the key of the [session app](github-app.md#the-session-app), when configured | a file on the machine of the dispatcher | tokens that write to the repositories where that app is installed |
 | the tokens of workers and readers | a file on the machine that uses them | taking jobs and sending results (worker), reading state and events (reader) |
 | the logins on a worker machine | `gh`, `claude` and, where a person signed in, `partition login` | everything these logins may do, also outside partition |
 
@@ -24,6 +25,7 @@ Text and events come from GitHub into partition, and partition writes there with
 - A webhook delivery needs a valid HMAC signature, else it is refused ([the two paths](github-app.md#the-two-paths)).
 - The dispatcher reads with a token limited to one repository and to read permissions, and writes with separate tokens per purpose. A key file that others can read is refused ([settings of the app](github-app.md#settings-of-the-app)).
 - A pull request from a fork belongs to no item ([events](github-app.md#events)).
+- With a [session app](github-app.md#the-session-app), a job carries a token of it for the one repository of the job, which writes only what the role needs and ends after an hour. Only the worker that holds the lease gets a new one. No token is in the store, an event or a log of the dispatcher. A pull request of a bot that is neither that app nor the app of partition belongs to no item.
 - The dispatcher merges the pull request of an item only at the commit its own review session approved, with green checks; a label, a comment or a review on GitHub approves nothing ([gates](flow.md#gates), [the merge](github-app.md#the-merge)).
 - It merges a release only at the commit a person approved on the command line, or sees a person merge it ([the approval](flow.md#the-release-pull-request-and-the-approval)).
 - A pull request that changes a file below `.github/workflows/` is not merged: the merge is refused with the reason code `workflow_files` and a person merges it. The one exception is the solution of a conflict of a release pull request whose workflow files are those of the default branch ([workflow files](github-app.md#workflow-files)).
@@ -93,6 +95,7 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 ### Not enforced
 
 - **The environment of a session**: what it still inherits is every variable of the default and every name in `inherit`, with its value. A proxy address can hold a password, and `SSH_AUTH_SOCK` and `DBUS_SESSION_BUS_ADDRESS` let a session use the SSH agent and the key ring. With `inherit: all` it gets the whole environment of the worker except the database address and the variable of the service, with every token and key in it. A held back variable is no secret kept from the session: it runs under the same account and can read what that account can, also the environment of the worker process on Linux.
+- **The session app**: the worker does not use its token yet, so it fences no session so far. A token stays valid on GitHub for its hour also after the lease ended. Sessions of one machine share an account, so one can read the token of its worker, take jobs with it and get their tokens ([ADR 0015](adr/0015-sessions-run-under-an-account-of-their-own.md)).
 - **The logins of a session**: it acts as the person. It can use `gh` to push, merge or set a ready mark, use the sign-in of `partition login`, and read every file the account can read, such as the token file of the worker. Where dispatcher and worker run under one account, that includes the key of the GitHub App and the password of the database.
 - **The network of a session**: partition limits no connection; a session can send what it can read to any host.
 - A worktree is no sandbox. Which commands the agent may run is what the harness and the `args` of the [worker configuration](worker.md#configuration) allow; partition adds no limit.
