@@ -59,6 +59,7 @@ Workers, readers and people reach the dispatcher over the network.
 
 ### Not enforced
 
+- With `--breakdown-issues`, text of a session, which a stranger's Feature may have steered, becomes [sub-issues](flow.md#the-sub-issues-of-a-breakdown) in the repository, public if it is public. It **can** cause at most 10 issues a run with that text, and blocked-by links to issues the App can read. It **cannot** release one: they get only `partition:proposal` and `pbi`, and neither an accept or refine label nor a ready mark. Mentions, closing keywords and HTML comments are broken. The words themselves are not checked for anything else: read them before you mark one ready.
 - The result of a worker is trusted. The dispatcher checks its shape, not its truth: not that the pull request it names belongs to the item, and not that the evidence of a review is what the session did.
 - A review need not run on another worker or for another user than the implementation.
 - Whoever reaches a listener learns from `GET /healthz`, without a token, whether the database, the reaction loop and the reader work, and whether GitHub is configured.

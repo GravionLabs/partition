@@ -10,8 +10,9 @@
 # Usage: screenshots.sh [<page>...]
 # The pages are those of deploy/page_*_test.go, a file per page of the web app;
 # a name that is none is answered with the list. Each is taken light and dark,
-# wide and narrow. Without a page all are taken. No other file of the target is
-# written.
+# wide and narrow. Without a page all are taken, and the diagrams of
+# docs/diagrams/ are drawn into the same folder (diagrams.sh). No other file of
+# the target is written.
 # Needs Docker with Compose, Go, Chrome and, to build the image, Node.js with
 # npm. It starts a demo in a project of its own on a free port and removes it
 # again, also when it fails; a demo that already runs is not touched.
@@ -150,6 +151,13 @@ cause=$pictures/test.log lines=+1
 	PARTITION_PICTURES_CLOCK=$PARTITION_DEMO_CLOCK \
 	go test -count=1 -run '^TestTakeScreenshots$' ./deploy) 2>&1 | tee "$cause" >&2
 cause=
+
+# Without a page all pictures of a release are taken, so also the diagrams.
+if [[ $# -eq 0 ]]; then
+	cause=$pictures/diagrams.log
+	PARTITION_SCREENSHOTS_DIR=$pictures bash "$repo/scripts/diagrams.sh" 2>&1 | tee "$cause" >&2
+	cause=
+fi
 
 out=${PARTITION_SCREENSHOTS_DIR:-$repo/docs/images}
 mkdir -p "$out"

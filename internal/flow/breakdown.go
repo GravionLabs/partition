@@ -14,7 +14,8 @@ import (
 // it proposes, and a second one checks them. A fault goes back to the first
 // session once; a fault after that ends the task as failed. The proposals stay
 // in the state of the task and in the log, and partition task show prints
-// them: the flow writes them nowhere.
+// them: the flow writes them nowhere. The dispatcher writes those of a done
+// task as proposals where breakdown_issues is on.
 //
 // Lost, failed and cancelled sessions and the budget follow the rules of Task.
 type Breakdown struct{}
@@ -58,6 +59,19 @@ func BreakdownState(state json.RawMessage) (result *protocol.Breakdown, checked 
 		return nil, false, nil, fmt.Errorf("the state of the task cannot be read: %w", err)
 	}
 	return st.Result, st.Checked, st.Faults, nil
+}
+
+// BreakdownRequestInput returns what a task of the kind KindBreakdown was
+// started with.
+func BreakdownRequestInput(state json.RawMessage) (string, error) {
+	var st breakdownState
+	if len(state) == 0 {
+		return "", nil
+	}
+	if err := json.Unmarshal(state, &st); err != nil {
+		return "", fmt.Errorf("the state of the task cannot be read: %w", err)
+	}
+	return st.Request.Input, nil
 }
 
 // Name implements Flow.

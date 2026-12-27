@@ -1,0 +1,110 @@
+kind: sequence-diagram
+version: 1
+name: Events and reactions
+participants:
+  - id: G
+    name: GitHub
+    kind: participant
+  - id: L
+    name: Event log
+    kind: participant
+  - id: F
+    name: Flow of the item
+    kind: participant
+  - id: Q
+    name: Job queue
+    kind: participant
+  - id: W
+    name: Worker
+    kind: participant
+messages:
+  - id: m1
+    from: G
+    to: L
+    text: item.accepted (ready mark)
+    kind: sync
+  - id: m2
+    from: L
+    to: F
+    text: event
+    kind: sync
+  - id: m3
+    from: F
+    to: Q
+    text: job implement (role, tags, tier)
+    kind: sync
+  - id: m4
+    from: W
+    to: Q
+    text: pull
+    kind: sync
+  - id: m5
+    from: Q
+    to: W
+    text: job + lease
+    kind: reply
+  - id: m6
+    from: W
+    to: L
+    text: session events (agent-events)
+    kind: sync
+  - id: m7
+    from: W
+    to: L
+    text: job.result (pull request)
+    kind: sync
+  - id: m8
+    from: L
+    to: F
+    text: event
+    kind: sync
+  - id: m9
+    from: F
+    to: Q
+    text: job review
+    kind: sync
+  - id: m10
+    from: W
+    to: Q
+    text: pull
+    kind: sync
+  - id: m11
+    from: Q
+    to: W
+    text: job + lease
+    kind: reply
+  - id: m12
+    from: W
+    to: L
+    text: "job.result (verdict: changes)"
+    kind: sync
+  - id: m13
+    from: L
+    to: F
+    text: event
+    kind: sync
+  - id: m14
+    from: F
+    to: Q
+    text: job fix, then a review of the new commit
+    kind: sync
+  - id: m15
+    from: W
+    to: L
+    text: "job.result (verdict: approve, commit)"
+    kind: sync
+  - id: m16
+    from: L
+    to: F
+    text: event
+    kind: sync
+  - id: m17
+    from: F
+    to: L
+    text: merge requested
+    kind: sync
+  - id: m18
+    from: L
+    to: G
+    text: the dispatcher merges the approved commit
+    kind: sync
