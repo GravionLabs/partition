@@ -27,7 +27,6 @@ errcheck	deploy/image_test.go	Error return value of `file.Close` is not checked
 errcheck	deploy/image_test.go	Error return value of `res.Body.Close` is not checked
 errcheck	deploy/keycloak_standin_test.go	Error return value of `response.Body.Close` is not checked
 errcheck	deploy/keycloak_standin_test.go	Error return value of `response.Body.Close` is not checked
-errcheck	deploy/keycloak_standin_test.go	Error return value of `response.Body.Close` is not checked
 errcheck	deploy/screenshots_script_test.go	Error return value of `first.stdin.Close` is not checked
 errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked
 errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked

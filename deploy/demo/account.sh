@@ -34,4 +34,7 @@ kc update "users/$id/reset-password" -r partition -n -f - <<-END
 	{"type": "password", "temporary": false, "value": "$(cat /demo/secrets/login)"}
 END
 kc add-roles -r partition --uid "$id" --rolename partition-operator
+# The demo signs in with the printed password only: its data is invented and it
+# listens on loopback, so no second factor is asked for, as it is in operation.
+kc update realms/partition -s browserFlow=browser
 printf '%s\n' "$id" >/demo/state/account
