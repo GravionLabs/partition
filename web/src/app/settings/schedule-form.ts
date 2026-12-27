@@ -6,9 +6,20 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import { HxButton, HxCheckbox, HxField, HxInput, HxTable } from '@gravionlabs/helix-ui';
+import {
+  HxButton,
+  HxCheckbox,
+  HxField,
+  HxForm,
+  HxInputNumber,
+  HxSelect,
+  HxTable,
+  HxTimePicker,
+} from '@gravionlabs/helix-ui';
+import { TimePickerRole } from './time-picker-role';
+import { clockOf, endOf, numberOf, textOf, timeOf, zonesFor } from './controls';
 import type { ReadSetting } from '../data/read';
-import { injectForm, rowStyles } from './setting-form';
+import { injectForm, recheck, rowStyles } from './setting-form';
 import { SettingSave } from './setting-save';
 import {
   days,
@@ -22,7 +33,18 @@ import {
 /** Changes or removes the schedule of one worker. */
 @Component({
   selector: 'app-schedule-form',
-  imports: [HxButton, HxCheckbox, HxField, HxInput, HxTable, SettingSave],
+  imports: [
+    HxButton,
+    HxCheckbox,
+    HxField,
+    HxForm,
+    HxInputNumber,
+    HxSelect,
+    HxTable,
+    HxTimePicker,
+    TimePickerRole,
+    SettingSave,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
@@ -39,8 +61,10 @@ import {
       td {
         vertical-align: top;
       }
-      td hx-field {
-        padding: 0;
+      hx-input-number,
+      hx-time-picker {
+        width: 6.5rem;
+        max-width: 100%;
       }
       .days {
         display: flex;
@@ -79,6 +103,8 @@ import {
   ],
   template: `
     <form
+      hxForm
+      (focusout)="leave()"
       [attr.aria-label]="'Schedule of ' + worker()"
       novalidate
       (submit)="$event.preventDefault(); submit()"
@@ -89,17 +115,15 @@ import {
         </p>
       }
       @if (filled()) {
-        <hx-field
-          label="Time zone"
-          hint="A name such as Europe/Berlin or UTC"
-          [error]="form.errors()['timeZone']"
-        >
-          <input
-            hx-input
-            name="timeZone"
-            autocomplete="off"
+        <hx-field label="Time zone" [error]="form.errors()['timeZone']">
+          <hx-select
+            filter
+            [inputId]="'schedule-zone-' + worker()"
+            optionLabel="label"
+            optionValue="value"
+            [options]="zones()"
             [value]="form.draft().timeZone"
-            (input)="form.edit({ timeZone: $any($event.target).value })"
+            (valueChange)="form.edit({ timeZone: $any($event) })"
           />
         </hx-field>
       }
@@ -108,8 +132,8 @@ import {
           <thead>
             <tr>
               <th scope="col">Days</th>
-              <th scope="col">From (HH:MM)</th>
-              <th scope="col">To (or 24:00)</th>
+              <th scope="col">From</th>
+              <th scope="col">To (00:00 ends the day)</th>
               <th scope="col">Slots</th>
               <th scope="col">Remove</th>
             </tr>
@@ -135,43 +159,40 @@ import {
                     </span>
                   </hx-field>
                 </td>
-                <td data-label="From (HH:MM)">
+                <td data-label="From">
                   <hx-field [error]="form.errors()[i + '.from']">
-                    <input
-                      hx-input
+                    <hx-time-picker
+                      appTimePickerRole
                       name="from"
-                      [attr.size]="5"
-                      autocomplete="off"
-                      [attr.aria-label]="'From, entry ' + (i + 1)"
-                      [value]="entry.from"
-                      (input)="set(i, { from: $any($event.target).value })"
+                      [ariaLabel]="'From, entry ' + (i + 1)"
+                      [value]="time(entry.from)"
+                      (valueChange)="set(i, { from: clock($event) })"
                     />
                   </hx-field>
                 </td>
-                <td data-label="To (or 24:00)">
+                <td data-label="To (00:00 ends the day)">
                   <hx-field [error]="form.errors()[i + '.to']">
-                    <input
-                      hx-input
+                    <!-- The picker knows no 24:00, which a person may still type. -->
+                    <hx-time-picker
+                      appTimePickerRole
                       name="to"
-                      [attr.size]="5"
-                      autocomplete="off"
-                      [attr.aria-label]="'To, entry ' + (i + 1)"
-                      [value]="entry.to"
-                      (input)="set(i, { to: $any($event.target).value })"
+                      [ariaLabel]="'To, entry ' + (i + 1)"
+                      [value]="time(entry.to)"
+                      (input)="typedEnd(i, $any($event.target).value)"
+                      (valueChange)="set(i, { to: end($event) })"
                     />
                   </hx-field>
                 </td>
                 <td data-label="Slots">
                   <hx-field [error]="form.errors()[i + '.slots']">
-                    <input
-                      hx-input
+                    <hx-input-number
                       name="slots"
-                      [attr.size]="3"
-                      inputmode="numeric"
-                      autocomplete="off"
-                      [attr.aria-label]="'Slots, entry ' + (i + 1)"
-                      [value]="entry.slots"
-                      (input)="set(i, { slots: $any($event.target).value })"
+                      [min]="0"
+                      [maxFractionDigits]="0"
+                      [useGrouping]="false"
+                      [ariaLabel]="'Slots, entry ' + (i + 1)"
+                      [value]="number(entry.slots)"
+                      (valueChange)="set(i, { slots: slotsText($event) })"
                     />
                   </hx-field>
                 </td>
@@ -220,7 +241,7 @@ import {
       removes="schedule"
       [setting]="setting()"
       (answered)="answered.emit($event)"
-      (saved)="form.reset()"
+      (saved)="saved()"
       (refused)="form.refuse($event)"
     />
   `,
@@ -244,6 +265,30 @@ export class ScheduleForm {
     () => !!this.setting().value || this.form.draft().entries.length > 0,
   );
 
+  private readonly hxForm = viewChild.required(HxForm);
+  protected readonly zones = zonesFor(() => this.form.draft().timeZone);
+  protected readonly time = timeOf;
+  protected readonly clock = clockOf;
+  protected readonly end = endOf;
+  protected readonly number = numberOf;
+  protected readonly slotsText = textOf;
+
+  protected typedEnd(index: number, raw: string): void {
+    if (raw.trim() === '24:00') {
+      this.set(index, { to: '24:00' });
+    }
+  }
+
+  protected leave(): void {
+    const result = scheduleValue(this.form.draft());
+    recheck(this.hxForm().submitted(), 'errors' in result ? result.errors : {}, this.form.errors);
+  }
+
+  protected saved(): void {
+    this.form.reset();
+    this.hxForm().reset();
+  }
+
   protected set(index: number, change: Partial<EntryDraft>): void {
     this.form.edit({
       entries: this.form.draft().entries.map((e, i) => (i === index ? { ...e, ...change } : e)),
@@ -260,7 +305,9 @@ export class ScheduleForm {
   }
 
   protected removeEntry(index: number): void {
-    this.form.edit({ entries: this.form.draft().entries.filter((_, i) => i !== index) });
+    this.form.edit({
+      entries: this.form.draft().entries.filter((_, i) => i !== index),
+    });
   }
 
   protected submit(): void {

@@ -171,12 +171,21 @@ func TestWhatHoldsABreakdownBackLetsItStartLater(t *testing.T) {
 			e.t.Fatal(err)
 		}
 	}
+	// A run by command that cost more than the runs of 7 days may.
 	limit := func(e *labelEnv, on bool) {
-		week := 20.0
+		week := 100.0
 		if on {
-			week = -1
+			week = 20
+			if _, _, err := StartTask(e.ctx, e.store, flow.Builtin(), TaskRequest{Kind: flow.KindBreakdown, Repo: repo, Input: "x", AllowCost: true}); err != nil {
+				e.t.Fatal(err)
+			}
+			e.react()
+			e.spend(e.take(), twoIssues(e.t), 30)
+			e.react()
+			e.spend(e.take(), `{"verdict":"approve","commit":"`+headA+`","findings":[]}`, 0)
+			e.react()
 		}
-		if err := RecordCostLimits(e.ctx, e.store, flow.KindBreakdown, CostLimits{RunCostUSD: 40, WeekCostUSD: week}); err != nil {
+		if err := setCostLimits(e.ctx, e.store, flow.KindBreakdown, CostLimits{RunCostUSD: 40, WeekCostUSD: week}); err != nil {
 			e.t.Fatal(err)
 		}
 	}
@@ -189,16 +198,17 @@ func TestWhatHoldsABreakdownBackLetsItStartLater(t *testing.T) {
 			for _, gone := range []bool{false, true} {
 				e := newLabelEnv(t)
 				hold(e, true)
+				before := e.tasks()
 				e.labeled(1)
 				e.react()
-				e.want(0, 0)
+				e.want(before, 0)
 				if gone {
 					e.tracker.Unasked(feature)
 				}
 				hold(e, false)
 				e.react()
 				e.react()
-				if want := map[bool]int{false: 1, true: 0}[gone]; e.tasks() != want {
+				if want := before + map[bool]int{false: 1, true: 0}[gone]; e.tasks() != want {
 					t.Errorf("label gone %t: %d tasks, want %d", gone, e.tasks(), want)
 				}
 			}

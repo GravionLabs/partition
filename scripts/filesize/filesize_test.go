@@ -35,8 +35,8 @@ var goFiles = kind{
 	split:   "move a responsibility to a file of its own",
 	longer: map[string]int{
 		"internal/dispatcher/proposal.go": 1079,
-		"internal/dispatcher/read.go":     810,
-		"internal/dispatcher/server.go":   1029,
+		"internal/dispatcher/read.go":     802,
+		"internal/dispatcher/server.go":   1024,
 		"internal/fake/fake.go":           1292,
 		"internal/flow/default.go":        1782,
 		"internal/github/tracker.go":      828,
@@ -57,7 +57,7 @@ var webFiles = kind{
 		"web/src/app/data/read.ts":                775,
 		"web/src/app/item/item.ts":                513,
 		"web/src/app/room/view.ts":                626,
-		"web/src/app/settings/settings-page.ts":   1077,
+		"web/src/app/settings/settings-page.ts":   1076,
 		"web/src/testing/dispatcher.ts":           663,
 	},
 }

@@ -51,7 +51,7 @@ func TestBackupWarnAfter(t *testing.T) {
 		if err := os.WriteFile(path, []byte(valid+section), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		f, err := Load(path, flow.Builtin())
+		f, err := LoadMoved(path, flow.Builtin())
 		if err != nil || time.Duration(f.Backup.WarnAfter) != want {
 			t.Errorf("%q: %v", section, err)
 		}

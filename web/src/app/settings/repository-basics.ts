@@ -1,14 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { HxField, HxInput, HxSwitch } from '@gravionlabs/helix-ui';
+import { HxField, HxInput, HxInputNumber, HxSwitch } from '@gravionlabs/helix-ui';
+import { numberOf, textOf } from './controls';
 import { inForce } from './labels';
 import type { Repository } from './repository';
 import { groupStyles, type RepositoryForm, RepositorySwitch } from './repository-fields';
-import { missing } from './repository-texts';
+import { inForceHint, missing } from './repository-texts';
 
 /** The fields of General, Intake and After the merge. */
 @Component({
   selector: 'app-repository-basics',
-  imports: [HxField, HxInput, HxSwitch, RepositorySwitch],
+  imports: [HxField, HxInput, HxInputNumber, HxSwitch, RepositorySwitch],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: groupStyles,
   template: `
@@ -65,7 +66,7 @@ import { missing } from './repository-texts';
       @case ('intake') {
         <hx-field
           label="Accept label"
-          hint="Empty is that of the instance"
+          [hint]="acceptHint() + '. Empty is that of the instance'"
           [error]="form().errors()['accept_label']"
         >
           <input
@@ -76,14 +77,11 @@ import { missing } from './repository-texts';
             (input)="form().edit({ acceptLabel: $any($event.target).value })"
           />
         </hx-field>
-        @if (acceptInForce(); as line) {
-          <p class="why">{{ line }}</p>
-        }
         <app-repository-switch [form]="form()" name="instanceSkip" />
         @if (!form().draft().instanceSkip) {
           <hx-field
             label="Skip labels"
-            hint="Separated by commas; empty skips nothing"
+            [hint]="skipHint() + '. Separated by commas; empty skips nothing'"
             [error]="form().errors()['skip_labels']"
           >
             <input
@@ -97,17 +95,19 @@ import { missing } from './repository-texts';
         }
         <hx-field
           label="Items in work"
-          hint="0 to 100; with this many in work no new one is started, 0 starts none; empty is no limit"
+          [hint]="
+            limitHint() +
+            '. 0 to 100; with this many in work no new one is started, 0 starts none; empty is no limit'
+          "
           [error]="form().errors()['open_items_limit']"
         >
-          <input
-            hx-input
-            type="number"
-            min="0"
-            max="100"
+          <hx-input-number
             name="open_items_limit"
-            [value]="form().draft().openItemsLimit"
-            (input)="form().edit({ openItemsLimit: $any($event.target).value })"
+            [min]="0"
+            [max]="100"
+            [maxFractionDigits]="0"
+            [value]="number(form().draft().openItemsLimit)"
+            (valueChange)="form().edit({ openItemsLimit: text($event) })"
           />
         </hx-field>
       }
@@ -128,10 +128,32 @@ export class RepositoryBasics {
   readonly instanceAccept = input.required<string | null>();
 
   protected readonly missingText = computed(() => missing(this.repo(), this.value().user));
-  /** Empty when there is no name to say: that of the instance is shown to an admin only. */
-  protected readonly acceptInForce = computed(() => {
+  /** The skip labels of the instance; null when the person is not shown them. */
+  readonly instanceSkip = input.required<string[] | null>();
+
+  protected readonly number = numberOf;
+  protected readonly text = textOf;
+  /** That of the instance is named to an admin only. */
+  protected readonly acceptHint = computed(() => {
     const { accept_label, old_labels_ended } = this.value();
-    const accept = accept_label ?? this.instanceAccept();
-    return accept === null ? '' : `In force: Accept label: ${inForce(accept, old_labels_ended)}.`;
+    if (accept_label !== null) {
+      return `In force: ${inForce(accept_label, old_labels_ended)}, of this repository`;
+    }
+    const accept = this.instanceAccept();
+    return accept === null
+      ? 'In force: the accept label, from the instance'
+      : `In force: ${inForce(accept, old_labels_ended)}, from the instance`;
   });
+  protected readonly skipHint = computed(() => {
+    const { skip_labels: own, old_labels_ended } = this.value();
+    const labels = own ?? this.instanceSkip();
+    const named =
+      labels === null
+        ? 'the skip labels'
+        : labels.map((l) => inForce(l, old_labels_ended)).join(', ') || 'no skip label';
+    return `In force: ${named}, ${own === null ? 'from the instance' : 'of this repository'}`;
+  });
+  protected readonly limitHint = computed(() =>
+    inForceHint(this.value().open_items_limit, 'no limit'),
+  );
 }

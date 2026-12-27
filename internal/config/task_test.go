@@ -36,7 +36,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 	if f, err = LoadMoved(writeFile(t, set), flow.Builtin()); err != nil {
 		t.Fatal(err)
 	}
-	p, err = f.TaskPolicy("GravionLabs/other", flow.KindAnswer)
+	p, err = imported(t, f).TaskPolicy("GravionLabs/other", flow.KindAnswer)
 	if err != nil || p.Tier != "strong" || p.Harness != "copilot" || p.Budget != 1 || p.Prompt(flow.KindAnswer) != "Do {repo}#{item}." {
 		t.Errorf("policy %+v, %v", p, err)
 	}
@@ -94,13 +94,13 @@ func TestTheCostLimitsOfAnObservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run, week := f.TaskCostLimits(flow.KindObserve); run != 5 || week != 20 {
+	if run, week := costsOf(f, flow.KindObserve); run != 5 || week != 20 {
 		t.Errorf("by default %v, %v", run, week)
 	}
 	if f, err = load("tasks:\n  observe: {run_cost_usd: 1.5, week_cost_usd: 8}\n"); err != nil {
 		t.Fatal(err)
 	}
-	if run, week := f.TaskCostLimits(flow.KindObserve); run != 1.5 || week != 8 {
+	if run, week := costsOf(f, flow.KindObserve); run != 1.5 || week != 8 {
 		t.Errorf("set %v, %v", run, week)
 	}
 	for entry, want := range map[string]string{
@@ -123,11 +123,11 @@ func TestTheCostLimitsOfALearnTask(t *testing.T) {
 		}
 		return f
 	}
-	if run, week := load("").TaskCostLimits(flow.KindLearn); run != 5 || week != 20 {
+	if run, week := costsOf(load(""), flow.KindLearn); run != 5 || week != 20 {
 		t.Errorf("by default %v, %v", run, week)
 	}
 	f := load("tasks:\n  learn: {run_cost_usd: 2, week_cost_usd: 6}\n")
-	if run, week := f.TaskCostLimits(flow.KindLearn); run != 2 || week != 6 {
+	if run, week := costsOf(f, flow.KindLearn); run != 2 || week != 6 {
 		t.Errorf("set %v, %v", run, week)
 	}
 }
@@ -141,15 +141,15 @@ func TestTheCostLimitsOfAProjectReview(t *testing.T) {
 		}
 		return f
 	}
-	if run, week := load("").TaskCostLimits(flow.KindProjectReview); run != 25 || week != 100 {
+	if run, week := costsOf(load(""), flow.KindProjectReview); run != 25 || week != 100 {
 		t.Errorf("by default %v, %v", run, week)
 	}
 	f := load("tasks:\n  project-review: {run_cost_usd: 3, week_cost_usd: 9}\n")
-	if run, week := f.TaskCostLimits(flow.KindProjectReview); run != 3 || week != 9 {
+	if run, week := costsOf(f, flow.KindProjectReview); run != 3 || week != 9 {
 		t.Errorf("set %v, %v", run, week)
 	}
 	// Those of observe stay as they are.
-	if run, week := f.TaskCostLimits(flow.KindObserve); run != 5 || week != 20 {
+	if run, week := costsOf(f, flow.KindObserve); run != 5 || week != 20 {
 		t.Errorf("of observe %v, %v", run, week)
 	}
 }
@@ -160,7 +160,7 @@ func TestTheTierOfARefinementIsStrongUnlessSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p, err := f.TaskPolicy("GravionLabs/other", flow.KindRefine)
+		p, err := imported(t, f).TaskPolicy("GravionLabs/other", flow.KindRefine)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,7 +176,7 @@ func TestTheTierOfAProjectReviewIsStrongUnlessSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p, err := f.TaskPolicy("GravionLabs/other", flow.KindProjectReview)
+		p, err := imported(t, f).TaskPolicy("GravionLabs/other", flow.KindProjectReview)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -191,7 +191,7 @@ func TestAnOnboardTaskOfARepositoryThatIsOffAndItsCostLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run, week := f.TaskCostLimits(flow.KindOnboard); run != 2 || week != 6 {
+	if run, week := costsOf(f, flow.KindOnboard); run != 2 || week != 6 {
 		t.Errorf("set %v, %v", run, week)
 	}
 	f.Repos[0].Off = true
@@ -212,11 +212,11 @@ func TestTheLimitsAndTheTierOfABreakdown(t *testing.T) {
 		}
 		return f
 	}
-	if run, week := load("").TaskCostLimits(flow.KindBreakdown); run != 25 || week != 100 {
+	if run, week := costsOf(load(""), flow.KindBreakdown); run != 25 || week != 100 {
 		t.Errorf("by default %v, %v", run, week)
 	}
 	f := load("tasks:\n  breakdown: {run_cost_usd: 3, week_cost_usd: 9}\n")
-	if run, week := f.TaskCostLimits(flow.KindBreakdown); run != 3 || week != 9 {
+	if run, week := costsOf(f, flow.KindBreakdown); run != 3 || week != 9 {
 		t.Errorf("set %v, %v", run, week)
 	}
 	p, err := load("").TaskPolicy("GravionLabs/other", flow.KindBreakdown)
@@ -227,4 +227,27 @@ func TestTheLimitsAndTheTierOfABreakdown(t *testing.T) {
 		p.Prompt(flow.KindBreakdown) == "" || p.Prompt(flow.RoleBreakdownCheck) == "" {
 		t.Errorf("tier %s, budget %d", p.Tier, p.Budget)
 	}
+}
+
+// costsOf are the cost limits of a kind with those the file sets for the import.
+func costsOf(f *File, kind string) (run, week float64) {
+	run, week = DefaultTaskCostLimits(kind)
+	l := f.TaskLimits()[kind]
+	if l.RunCostUSD != nil {
+		run = *l.RunCostUSD
+	}
+	if l.WeekCostUSD != nil {
+		week = *l.WeekCostUSD
+	}
+	return run, week
+}
+
+// imported is f with what an import of it puts into the store.
+func imported(t *testing.T, f *File) *File {
+	t.Helper()
+	next, err := f.WithStored(Stored{Repos: f.Repos, Tasks: f.TaskLimits()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return next
 }
