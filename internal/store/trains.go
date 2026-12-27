@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // TrainRow is the stored merge train of a base.
@@ -16,22 +18,34 @@ type TrainRow struct {
 func (s *Store) Trains(ctx context.Context) ([]TrainRow, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
-	rows, err := s.pool.Query(ctx, `SELECT repo, base, data FROM trains ORDER BY repo, base`)
+	return readTrainsTx(ctx, s.pool)
+}
+
+func readTrainsTx(ctx context.Context, q querier) ([]TrainRow, error) {
+	rows, err := q.Query(ctx, `SELECT repo, base, data FROM trains ORDER BY repo, base`)
 	if err != nil {
 		return nil, fmt.Errorf("store: trains: %w", err)
 	}
-	defer rows.Close()
-	var out []TrainRow
-	for rows.Next() {
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (TrainRow, error) {
 		var t TrainRow
 		var data []byte
-		if err := rows.Scan(&t.Repo, &t.Base, &data); err != nil {
-			return nil, fmt.Errorf("store: trains: %w", err)
-		}
+		err := row.Scan(&t.Repo, &t.Base, &data)
 		t.Data = data
-		out = append(out, t)
+		return t, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: trains: %w", err)
 	}
-	return out, rows.Err()
+	return out, nil
+}
+
+// readReleasesAndTrainsTx reads the releases and the merge trains of the state.
+func readReleasesAndTrainsTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, state *State) (err error) {
+	if state.Releases, err = readReleasesTx(ctx, tx, reader, users); err != nil {
+		return err
+	}
+	state.Trains, err = readTrainsTx(ctx, tx)
+	return err
 }
 
 // SaveTrainTx stores the merge train of a base in the caller's transaction, so

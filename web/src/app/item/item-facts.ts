@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, input } from "@angular/core";
 import { HxTag } from "@gravionlabs/helix-ui";
 import type { ReadItem } from "../data/read";
 import { number } from "../room/format";
+import { ItemTrain } from "./item-train";
 
 /** What the item is, as a row of tags. */
 @Component({
   selector: "app-item-facts",
-  imports: [HxTag],
+  imports: [HxTag, ItemTrain],
   host: { class: "facts" },
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -15,6 +16,9 @@ import { number } from "../room/format";
       flex-wrap: wrap;
       gap: var(--h-space-2);
       margin: 0 0 var(--h-space-3);
+    }
+    app-item-train {
+      flex-basis: 100%;
     }
   `,
   template: `
@@ -30,6 +34,9 @@ import { number } from "../room/format";
         [value]="priorityWords(item.priority)"
       />
       <hx-tag severity="secondary" [value]="used(item)" />
+      @if (item.train; as train) {
+        <app-item-train [train]="train" />
+      }
     }
   `,
 })

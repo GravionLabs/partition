@@ -67,7 +67,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 	ran := false
 	// A train is changed only outside the hold of an item: the driver of the
 	// trains holds items while it holds its own lock.
-	var boarding []boarder
+	var boarding, refused []boarder
 	err := r.store.HoldItem(ctx, ref, func(ctx context.Context, held store.Held) error {
 		var writes []write
 		var merges []pendingMerge
@@ -143,7 +143,8 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 				return behind != nil
 			}
 			if m.Train != nil {
-				m.board = func(base string) { boarding = append(boarding, boarder{m, base}) }
+				m.board = func(base string) { boarding = append(boarding, boarder{m: m, base: base}) }
+				m.refused = func(base, reason string) { refused = append(refused, boarder{m, base, reason}) }
 			}
 			typ, outcome := r.merge(ctx, ref, m.mergeRequest)
 			if behind != nil && typ == "" {
@@ -325,12 +326,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 	if err != nil {
 		return ran, err
 	}
-	for _, b := range boarding {
-		if err := r.boardTrain(ctx, ref, b.m, b.base); err != nil {
-			return ran, fmt.Errorf("boarding #%d: %w", b.m.Pull, err)
-		}
-	}
-	return ran, nil
+	return ran, r.boardAll(ctx, ref, boarding, refused)
 }
 
 // deleteBranch deletes the branch of a merged pull request, unless the setting
@@ -596,6 +592,8 @@ func (r *Reactor) dueWrites(ref store.ItemRef, writes []write, writesDue, closeD
 type boarder struct {
 	m    pendingMerge
 	base string
+	// reason is why it did not get on; empty for one that gets on.
+	reason string
 }
 
 // guarded is a merge request with what is asked right before its merge call.

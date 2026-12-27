@@ -4,9 +4,13 @@
  */
 import type { ReadEventData, ReadValue } from './read-event-data';
 import type { ReadKept } from './read-kept';
+import type { ReadMe } from './read-me';
+import type { ReadItemTrain, ReadTrain } from './read-train';
 import type { SettingName } from './setting-name';
 
 export type { ReadEventData, ReadKept, ReadValue };
+export type { ReadMe };
+export type { ReadItemTrain, ReadTrain };
 
 export interface ReadWorker {
   user: string;
@@ -86,15 +90,8 @@ export interface ReadItem {
    * waits only for them; `blocked_issues` lists it too.
    */
   waits_for_blockers?: string[];
-}
-
-/** The answer of GET /v1/me: who the person is to the dispatcher. */
-export interface ReadMe {
-  user: string;
-  /** `admin` and `operator`, whatever the provider calls them. */
-  roles: string[];
-  /** The address of the log viewer; absent without one, and from an older dispatcher. */
-  log_viewer_url?: string;
+  /** Where it stands with the merge trains; only for an item that merges through one. */
+  train?: ReadItemTrain;
 }
 
 export interface ReadWaitingJob {
@@ -137,6 +134,8 @@ export interface ReadRedBase {
 }
 
 export interface ReadState {
+  /** The trains of the reader's repositories that run or wait; left out without one. */
+  trains?: ReadTrain[];
   version: number;
   position: number;
   read_at: string;

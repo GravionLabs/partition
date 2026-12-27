@@ -79,8 +79,8 @@ type JobRecord struct {
 }
 
 // dispatcherRepoTypes are events.RedRepairReleased, RedRepairWithdrawn,
-// TrainPassed and TrainFailed, which are read with the repository events.
-var dispatcherRepoTypes = []string{"red_repair.released", "red_repair.withdrawn", "train.passed", "train.failed"}
+// TrainCreated, TrainPassed and TrainFailed, which are read with the repository events.
+var dispatcherRepoTypes = []string{"red_repair.released", "red_repair.withdrawn", "train.created", "train.passed", "train.failed"}
 
 // Records are what a report over a period reads, in one snapshot.
 type Records struct {
