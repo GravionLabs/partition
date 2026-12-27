@@ -131,6 +131,7 @@ import { describe } from './values';
             [error]="form.errors()['text']"
           >
             <hx-chips-input
+              fluid
               [inputId]="name()"
               [ngModel]="form.draft().list"
               [ngModelOptions]="alone"
