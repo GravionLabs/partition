@@ -420,10 +420,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if err != nil {
 		return nil, err
 	}
-	if candidates, err = dropAboveLimit(ctx, tx, caps.Work.under(pauses), candidates); err != nil {
-		return nil, err
-	}
-	if err := orderByOverlap(ctx, tx, caps.Work, candidates); err != nil {
+	if candidates, err = s.narrow(ctx, tx, caps.Work, pauses, candidates); err != nil {
 		return nil, err
 	}
 

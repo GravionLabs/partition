@@ -135,7 +135,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `repositories` | string | required | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory |
 | `worktree_dir` | string | `.worktrees` | worktree directory inside a clone |
 | `dispatcher_fingerprint` | string | required | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted |
-| `time_limit` | duration | `1h` | a longer session is stopped and reported `failed`; the session is told the time ([a job](#a-job)); the protocol carries no limit per job |
+| `time_limit` | duration | `1h` | a longer session is stopped and reported `failed`; the session is told the time ([a job](#a-job)); only a [session without tools](#a-session-without-tools) has a limit of its own in its job |
 | `grace` | duration | `10m` | time running sessions get after SIGINT |
 | `harnesses` | list | required | the coding agents of the machine |
 | `harnesses[].harness` | string | required | a [registered kind](#what-a-harness-has-to-provide): `claude`; another is refused with the list of the known ones |

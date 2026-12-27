@@ -31,12 +31,14 @@ Text and events come from GitHub into partition, and partition writes there with
 - A pull request that changes a file below `.github/workflows/` is not merged: the merge is refused with the reason code `workflow_files` and a person merges it. The one exception is the solution of a conflict of a release pull request whose workflow files are those of the default branch ([workflow files](github-app.md#workflow-files)).
 - For its own repository the dispatcher also leaves a pull request to a person that changes a [protected path](flow.md#protected-paths) the accepted text does not name (reason code `protected_path`). An admin can [allow one issue all of them](flow.md#the-permission-for-one-issue) but workflow files, `docs/adr/`, the list itself and `scripts/verify.sh`, only with the sign-in of the web app: with it only the review stands before a change of a limit or a rule of the merge. Another repository has such a list only when `partition.yaml` names [its protected paths](configuration.md#protected-paths).
 - A pull request that holds commits of the branch `partition/pictures` or a picture of it is not merged, in any repository (reason code `pictures_in_change`, [pictures of a change](flow.md#pictures-of-a-change)).
+- A [replay run](replay.md#what-the-dispatcher-does) writes branches, issues and merges without a person in between, only in a repository an admin marked as a sandbox, and `--by` releases the texts of its issues. A pull request of a run is merged into the branch of its item and into no other. A run costs at most its limit of 10 USD or less, apart from its last session; `--sandbox off` stops it.
 
 ### Not enforced
 
 - The ready mark covers the body only. The title and the comments of an issue are not hashed, can change after the mark, and a session may read them.
 - Who may set the ready mark is what GitHub says about write access, not a list of partition users.
 - The [plan label](github-app.md#the-plan-label) asks for a session without a ready mark.
+- The limit of a replay run counts a session at its end, so the last one can pass it. A session that runs when the mark is taken off goes on, and keeps what its token lets it write.
 - partition sets up no ruleset and no branch protection. They are the only thing on GitHub that holds a session or a person back from merging.
 
 ## Dispatcher
@@ -85,7 +87,7 @@ A worker takes its jobs from the dispatcher and runs them on the machine of a pe
 
 ## Session
 
-A session is a coding agent that reads the text of issues, code and logs, and runs commands. A [session without tools](#session-without-tools) runs none.
+A session is a coding agent that reads the text of issues, code and logs, and runs commands. A [session without tools](security.md#session-without-tools) runs none.
 
 ### Enforced
 
@@ -112,11 +114,11 @@ A job can ask for a session into which the text of a stranger goes ([what it is]
 
 ### Enforced
 
-- It has no tool and no MCP server; the worker stops and fails one whose harness lists another. So it can run nothing, read no file and reach no host.
-- Nothing of the machine is in its context: no settings, `CLAUDE.md`, memory, skill, plugin or hook, no `args` of the worker, and no file a `@/path` of the prompt names. It runs in an empty directory.
-- It gets no GitHub token, and the dispatcher gives none for its lease.
-- It is given only to a worker that says it can run one.
-- The most it may spend and the longest it may run are given to the harness and the worker.
+- It has no tool and no MCP server; the worker stops and fails one whose harness lists another. So it can run nothing, read no file and reach no host ([no tool](worker.md#a-session-without-tools)).
+- Nothing of the machine is in its context: no settings, `CLAUDE.md`, memory, skill, plugin or hook, no `args` of the worker, and no file a `@/path` of the prompt names. It runs in an empty directory ([no file through the prompt](worker.md#a-session-without-tools)).
+- It gets no GitHub token, and the dispatcher gives none for its lease ([the protocol](protocol.md#pull)).
+- It is given only to a worker that says it can run one ([register](protocol.md#register)).
+- The most it may spend and the longest it may run are given to the harness and the worker ([limits](worker.md#a-session-without-tools)).
 
 ### Not enforced
 

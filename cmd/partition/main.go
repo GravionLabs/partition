@@ -170,6 +170,11 @@ Commands:
                                  say whether the set of issues of a sandbox
                                  repository in the file <set> can be delivered
                                  again; reads and changes nothing
+  replay start <set> --config <file> --name <run> --cost-limit <usd> --by <user>
+                                 deliver the set again under the configuration,
+                                 up to the cost limit; the dispatcher writes
+                                 branches and issues and merges into these
+                                 branches
   settings show                  print the settings of the store, with who
                                  changed each and when
   settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
@@ -369,5 +374,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, priority, redbase, slots, settings, labels, repo check, replay check, config import, report, demo and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, priority, redbase, slots, settings, labels, repo check, replay, config import, report, demo and dispatch commands use the database of
 PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the repositories of the store and their users when it is set.`

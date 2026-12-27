@@ -7,10 +7,10 @@ import (
 	"github.com/GravionLabs/partition/internal/flow"
 )
 
-// judgeMerge is judge for a merge call, with what only a refusal for a red
+// judgeMerge is judgeRead for a merge call, with what only a refusal for a red
 // check reads besides.
 func (r *Reactor) judgeMerge(ctx context.Context, repo string, state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string, bool) {
-	typ, decided := judge(state, m, o)
+	typ, decided := judgeRead(ctx, state, m, o)
 	if decided {
 		r.readNotStarted(ctx, repo, o)
 	}

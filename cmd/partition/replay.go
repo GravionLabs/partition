@@ -19,12 +19,16 @@ import (
 
 const replayCheckUsage = "partition replay check [--config <file>] <set>"
 
-// replayCommand runs partition replay check, which says whether a replay set
-// can be delivered again. It reads and writes nothing (docs/replay.md).
+// replayCommand runs partition replay start, and partition replay check, which
+// says whether a replay set can be delivered again. The check reads and writes
+// nothing (docs/replay.md).
 func replayCommand(args []string, stdout, stderr io.Writer) int {
 	usageError := func() int {
-		fmt.Fprintln(stderr, "partition: usage: "+replayCheckUsage)
+		fmt.Fprintln(stderr, "partition: usage: "+replayCheckUsage+"\n       "+replayStartUsage)
 		return 2
+	}
+	if len(args) > 0 && args[0] == "start" {
+		return replayStart(args[1:], stdout, stderr)
 	}
 	if len(args) == 0 || args[0] != "check" {
 		return usageError()
@@ -60,15 +64,19 @@ func replayCommand(args []string, stdout, stderr io.Writer) int {
 		return failed
 	}
 	if len(faults) != 0 {
-		fmt.Fprintf(stderr, "partition: the set %s cannot be delivered again:\n", clean(set.Name))
-		for _, fault := range faults {
-			fmt.Fprintf(stderr, "  %s\n", clean(fault))
-		}
+		printFaults(stderr, set.Name, faults)
 		return 1
 	}
 	fmt.Fprintf(stdout, "The set %s can be delivered again: %d issues of %s.\n",
 		clean(set.Name), len(set.Issues), clean(set.Repository))
 	return 0
+}
+
+func printFaults(stderr io.Writer, set string, faults []string) {
+	fmt.Fprintf(stderr, "partition: the set %s cannot be delivered again:\n", clean(set))
+	for _, fault := range faults {
+		fmt.Fprintf(stderr, "  %s\n", clean(fault))
+	}
 }
 
 // sandboxRepository returns the name the store holds a repository by, if it is
@@ -93,8 +101,9 @@ func sandboxRepository(ctx context.Context, s *store.Store, name string) (string
 	return stored.Repos[i].Repo, nil
 }
 
-// replayApp is the client of the GitHub App of the partition.yaml at path, or
-// without one of the environment.
+// replayApp is the client of the GitHub App of the environment or of the
+// partition.yaml at path, which may be empty and needs no github section when
+// the environment names the app.
 func replayApp(path string) (*github.Client, error) {
 	var section config.GitHub
 	if path != "" {
@@ -102,15 +111,14 @@ func replayApp(path string) (*github.Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		if settings.GitHub == nil {
-			return nil, fmt.Errorf("config %s: replay check needs the github section", path)
+		if settings.GitHub != nil {
+			section = *settings.GitHub
 		}
-		section = *settings.GitHub
 	}
 	gh, err := loadGitHub(section, slog.New(slog.DiscardHandler))
 	if err != nil {
 		// The error can name the path of the key file, which is not printed.
-		return nil, fmt.Errorf("the GitHub App cannot be loaded: name partition.yaml with --config, or set %s and %s; "+
+		return nil, fmt.Errorf("the GitHub App cannot be loaded: name a partition.yaml with a github section with --config, or set %s and %s; "+
 			"partition config check says what is wrong with a file", config.EnvAppID, config.EnvAppKeyFile)
 	}
 	return gh.client, nil

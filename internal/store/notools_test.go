@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 )
@@ -66,5 +67,47 @@ func TestAJobWithoutToolsNoWorkerCanRunHasNoWorker(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A silent worker matters for a job it could have run, and for no other.
+func TestASilentWorkerIsToldOfOnlyForAJobItCanRun(t *testing.T) {
+	for name, able := range map[string]bool{"says it runs one": true, "does not": false} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			reg := claude(2)
+			reg.Harnesses[0].NoTools = able
+			e.worker("owner", "mac", []string{repo}, reg)
+			collect := func() {
+				t.Helper()
+				if err := e.store.CollectNotifications(e.ctx, NotifyScan{
+					Now: e.clock.Now(), SilentBefore: e.clock.Now().Add(-time.Minute),
+					Handover: "handover", Silent: "silent", Back: "back",
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			collect()
+			err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+				_, err := e.store.EnqueueJob(ctx, tx, JobSpec{
+					User: "owner", Item: ItemRef{Repo: repo, Number: 1},
+					Session: protocol.Session{Role: "writer", Harness: "claude",
+						NoTools: &protocol.NoTools{MaxCostUSD: 0.25, TimeLimitSeconds: 300}},
+				})
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.clock.now = e.clock.now.Add(time.Hour)
+			collect()
+			cases, err := e.store.OpenNotifications(e.ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (len(cases) == 1) != able {
+				t.Errorf("cases: %+v", cases)
+			}
+		})
 	}
 }

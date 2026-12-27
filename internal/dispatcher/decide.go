@@ -137,6 +137,10 @@ func (r *Reactor) currentPolicy(ctx context.Context, tx store.Tx, set ReactorRep
 			return policy, err
 		}
 	}
+	// A replay run keeps the prompts of its configuration.
+	if replay, err := r.store.ReplayItemTx(ctx, tx, item.Ref); err != nil || replay != nil {
+		return policy, err
+	}
 	return r.withStoredPrompts(ctx, tx, policy)
 }
 
