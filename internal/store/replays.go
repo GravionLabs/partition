@@ -279,25 +279,22 @@ func (s *Store) SetReplayIssue(ctx context.Context, run string, n, issue int) er
 	return err
 }
 
-// holdReplays drops from the candidates of a claim the jobs of runs that may
-// not start a session now: of a run that ended, of one with a live lease, and
-// of all but the first job of a run. A run whose repository lost its mark, whose
-// known cost reached its limit or that had a session without a known cost is
-// stopped here. The lock of the run holds until the claim commits, so of two
-// claims only one leases a session of it.
-func (s *Store) holdReplays(ctx context.Context, tx pgx.Tx, candidates []*candidate) ([]*candidate, error) {
+// replayKey is the issue of an item of a run, the repository in lower case.
+type replayKey struct {
+	repo   string
+	number int
+}
+
+// replayRunsTx returns the name of the run of each issue that belongs to one.
+func replayRunsTx(ctx context.Context, tx pgx.Tx) (map[replayKey]string, error) {
 	rows, err := tx.Query(ctx, `SELECT lower(r.repo), ri.issue, r.name FROM replay_items ri
 		JOIN replay_runs r ON r.name = ri.run WHERE ri.issue IS NOT NULL`)
 	if err != nil {
 		return nil, fmt.Errorf("store: replay items: %w", err)
 	}
-	type key struct {
-		repo   string
-		number int
-	}
-	runs := map[key]string{}
+	runs := map[replayKey]string{}
 	var (
-		k    key
+		k    replayKey
 		name string
 	)
 	if _, err := pgx.ForEachRow(rows, []any{&k.repo, &k.number, &name}, func() error {
@@ -306,10 +303,16 @@ func (s *Store) holdReplays(ctx context.Context, tx pgx.Tx, candidates []*candid
 	}); err != nil {
 		return nil, fmt.Errorf("store: replay items: %w", err)
 	}
+	return runs, nil
+}
+
+// withoutHeld returns the candidates without the jobs their replay run holds
+// back: all of a run that may start no session, else all but its first.
+func withoutHeld(runs map[replayKey]string, candidates []*candidate, may func(run string) (bool, error)) ([]*candidate, error) {
 	asked := map[string]bool{}
 	var failed error
 	kept := slices.DeleteFunc(candidates, func(c *candidate) bool {
-		name, ok := runs[key{strings.ToLower(c.item.Repo), c.item.Number}]
+		name, ok := runs[replayKey{strings.ToLower(c.item.Repo), c.item.Number}]
 		if !ok || c.item.Kind != KindIssue || failed != nil {
 			return false
 		}
@@ -317,11 +320,67 @@ func (s *Store) holdReplays(ctx context.Context, tx pgx.Tx, candidates []*candid
 			return true
 		}
 		asked[name] = true
-		may, err := s.maySessionTx(ctx, tx, name)
-		failed = errors.Join(failed, err)
-		return !may
+		starts, err := may(name)
+		failed = err
+		return !starts
 	})
 	return kept, failed
+}
+
+// holdReplays drops from the candidates of a claim the jobs of runs that may
+// not start a session now: of a run that ended, of one with a live lease, and
+// of all but the first job of a run. A run whose repository lost its mark, whose
+// known cost reached its limit or that had a session without a known cost is
+// stopped here. The lock of the run holds until the claim commits, so of two
+// claims only one leases a session of it.
+func (s *Store) holdReplays(ctx context.Context, tx pgx.Tx, candidates []*candidate) ([]*candidate, error) {
+	runs, err := replayRunsTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return withoutHeld(runs, candidates, func(name string) (bool, error) { return s.maySessionTx(ctx, tx, name) })
+}
+
+// holdReplayPlacesTx says of the jobs a replay run holds back that no worker
+// can take them, by the rules of holdReplays, but locks and stops no run. Their
+// reason stays the one the workers give.
+func holdReplayPlacesTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob) error {
+	runs, err := replayRunsTx(ctx, tx)
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	byID := map[int64]*WaitingJob{}
+	for i, j := range jobs {
+		if _, ok := runs[replayKey{strings.ToLower(j.Item.Repo), j.Item.Number}]; ok && j.takeable && j.Item.Kind == KindIssue {
+			ids, byID[j.JobID] = append(ids, j.JobID), &jobs[i]
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	queued, err := queuedTx(ctx, tx, `j.id = ANY(@ids)`, pgx.NamedArgs{"ids": ids})
+	if err != nil {
+		return err
+	}
+	kept, err := withoutHeld(runs, queued, func(name string) (bool, error) {
+		run, err := scanRun(tx.QueryRow(ctx, `SELECT `+runColumns+` FROM replay_runs WHERE name = $1`, name))
+		if err != nil {
+			return false, fmt.Errorf("store: replay run %s: %w", name, err)
+		}
+		may, _, err := judgeRunTx(ctx, tx, run)
+		return may, err
+	})
+	if err != nil {
+		return err
+	}
+	for _, j := range byID {
+		j.takeable = false
+	}
+	for _, c := range kept {
+		byID[c.job].takeable = true
+	}
+	return nil
 }
 
 // maySessionTx locks the run and says whether a session of it may start, and
@@ -331,15 +390,25 @@ func (s *Store) maySessionTx(ctx context.Context, tx pgx.Tx, name string) (bool,
 	if err != nil {
 		return false, fmt.Errorf("store: replay run %s: %w", name, err)
 	}
+	may, stop, err := judgeRunTx(ctx, tx, run)
+	if err != nil || stop == "" {
+		return may, err
+	}
+	return false, s.endReplayTx(ctx, tx, name, ReplayStopped, stop)
+}
+
+// judgeRunTx says whether a session of the run may start now, and why the run
+// has to be stopped, empty when it has not.
+func judgeRunTx(ctx context.Context, tx pgx.Tx, run ReplayRun) (may bool, stop string, err error) {
 	if run.State != ReplayRunning {
-		return false, nil
+		return false, "", nil
 	}
 	marked, err := sandboxTx(ctx, tx, run.Repo)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	if !marked {
-		return false, s.endReplayTx(ctx, tx, name, ReplayStopped, ReplayNoSandbox)
+		return false, ReplayNoSandbox, nil
 	}
 	var (
 		live, unknown int
@@ -358,20 +427,19 @@ func (s *Store) maySessionTx(ctx context.Context, tx pgx.Tx, name string) (bool,
 		LEFT JOIN events r ON r.source = $3 AND r.key = CASE l.release
 			WHEN 'expired' THEN 'result_refused/' || l.id || '/' || l.fencing_token || '/' || l.worker_id
 			ELSE 'result/' || l.id END
-		WHERE ri.run = $1`, name, run.Repo, SourceDispatcher, run.LimitUSD, KindIssue).Scan(&live, &unknown, &reached, &spent)
+		WHERE ri.run = $1`, run.Name, run.Repo, SourceDispatcher, run.LimitUSD, KindIssue).Scan(&live, &unknown, &reached, &spent)
 	if err != nil {
-		return false, fmt.Errorf("store: cost of replay run %s: %w", name, err)
+		return false, "", fmt.Errorf("store: cost of replay run %s: %w", run.Name, err)
 	}
 	switch {
 	case live > 0:
-		return false, nil
+		return false, "", nil
 	case unknown > 0:
-		return false, s.endReplayTx(ctx, tx, name, ReplayStopped, "the cost of a session is not known")
+		return false, "the cost of a session is not known", nil
 	case reached:
-		return false, s.endReplayTx(ctx, tx, name, ReplayStopped,
-			fmt.Sprintf("the known cost of %.2f USD reached the limit of %.2f USD", spent, run.LimitUSD))
+		return false, fmt.Sprintf("the known cost of %.2f USD reached the limit of %.2f USD", spent, run.LimitUSD), nil
 	}
-	return true, nil
+	return true, "", nil
 }
 
 // ReplayNoSandbox is the reason of a run stopped because its repository lost

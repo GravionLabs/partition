@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -110,6 +111,49 @@ func TestOneSessionOfAReplayRunAtATimeUpToItsLimit(t *testing.T) {
 	if got, want := e.stopReason(), "the known cost of 1.00 USD reached the limit of 1.00 USD"; got != want {
 		t.Errorf("reason %q, want %q", got, want)
 	}
+}
+
+func TestOnlyTheJobAReplayRunMayStartHasAPlace(t *testing.T) {
+	e := newEnv(t)
+	id := replayRun(e, 1)
+	e.enqueue("o/r", 9)
+	check := func(when string, want map[int]int) {
+		t.Helper()
+		state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil, work)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[int]int{}
+		for _, j := range state.WaitingJobs {
+			got[j.Item.Number] = j.Place
+			if j.Reason != protocol.WaitQueued {
+				t.Errorf("%s: #%d waits for %q", when, j.Item.Number, j.Reason)
+			}
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%s: places %v, want %v", when, got, want)
+		}
+	}
+	check("before the first session", map[int]int{1: 1, 2: 0, 3: 0, 9: 2})
+	first := e.claim(id, free(3))
+	if first == nil || first.Item.Number != 1 {
+		t.Fatalf("claimed %+v", first)
+	}
+	check("during a session", map[int]int{2: 0, 3: 0, 9: 1})
+	e.complete(id.WorkerID, first, usd(0.4))
+	check("after a session", map[int]int{2: 1, 3: 0, 9: 2})
+	e.markSandbox(false)
+	check("without the mark", map[int]int{2: 0, 3: 0, 9: 1})
+	if got := e.stopReason(); got != "" {
+		t.Errorf("reading stopped the run: %q", got)
+	}
+	e.markSandbox(true)
+	e.complete(id.WorkerID, e.claim(id, free(3)), usd(0.6))
+	check("at the limit", map[int]int{3: 0, 9: 1})
+	if err := e.store.StopReplay(e.ctx, "a", "x"); err != nil {
+		t.Fatal(err)
+	}
+	check("after the stop", map[int]int{3: 0, 9: 1})
 }
 
 func TestAnUnknownCostStopsAReplayRun(t *testing.T) {

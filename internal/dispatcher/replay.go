@@ -95,15 +95,14 @@ func (r *Reactor) writeReplayItem(ctx context.Context, run store.ReplayRun, item
 	}
 	sum := sha256.Sum256([]byte(strings.ReplaceAll(body, "\r\n", "\n")))
 	hash := hex.EncodeToString(sum[:])
-	// A record that is there is written by finishReleases, or was.
-	record, err := r.store.EventByKey(ctx, store.SourceDispatcher, events.ReleaseKey(run.Repo, item.Issue, hash))
-	if err != nil || record != nil {
-		return err
+	// finishReleases writes an open record, and that may end the release too.
+	open, marked, err := r.releaseState(ctx, run.Repo, item.Issue, hash, 0)
+	if err == nil && !open && !marked {
+		err = r.ReleaseIssue(ctx, events.Release{
+			Repo: run.Repo, Issue: item.Issue, BodySHA256: hash, By: run.StartedBy, Reason: "replay run " + run.Name,
+		})
 	}
-	err = r.ReleaseIssue(ctx, events.Release{
-		Repo: run.Repo, Issue: item.Issue, BodySHA256: hash, By: run.StartedBy, Reason: "replay run " + run.Name,
-	})
-	if errors.Is(err, events.ErrReleaseEnded) {
+	if errors.Is(err, events.ErrReleaseEnded) || errors.Is(err, events.ErrRefineRefused) {
 		return r.store.StopReplay(ctx, run.Name, fmt.Sprintf("issue #%d cannot be released", item.Issue))
 	}
 	return err

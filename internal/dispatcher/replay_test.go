@@ -114,6 +114,27 @@ func TestAReplayRunWritesEachBranchIssueAndReleaseOnce(t *testing.T) {
 	}
 }
 
+func TestAReleaseThatEndsOnARetryStopsTheReplayRun(t *testing.T) {
+	e, _, m := newReplayEnv(t)
+	startRun(t, e, 1)
+	m.fail = errors.New("GitHub is down")
+	if err := e.reactor.ProcessAll(e.ctx); err == nil {
+		t.Fatal("no error")
+	}
+	// The retry finds the issue closed or its text edited.
+	m.fail = fmt.Errorf("%w: the issue is closed", events.ErrReleaseEnded)
+	e.clock.Advance(closeRetry)
+	e.react()
+	e.react()
+	if run, _, err := e.store.RunningReplay(e.ctx); err != nil || run != nil {
+		t.Fatalf("run %+v, %v", run, err)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = 'replay.stopped'
+		AND payload->>'reason' = 'issue #7 cannot be released'`); n != 1 || len(m.calls) != 2 {
+		t.Errorf("%d events, marks %q", n, m.calls)
+	}
+}
+
 func TestAPauseHoldsAReplayRunBack(t *testing.T) {
 	e, host, _ := newReplayEnv(t)
 	startRun(t, e, 1)
