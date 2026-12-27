@@ -22,7 +22,8 @@ import (
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
-// The keys of worker.yaml the dispatcher may send a value for.
+// The keys the dispatcher may send a value for: those of worker.yaml, and
+// tiers, which holds model and effort of harnesses[].tiers.
 const (
 	keySlots        = "slots"
 	keyShares       = "shares"

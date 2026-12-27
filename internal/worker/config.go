@@ -38,7 +38,7 @@ type Config struct {
 	Tags []string `yaml:"tags"`
 	// Slots is how many sessions run at once. The dispatcher may send another
 	// value, as for every key up to WorktreeDir but MaxSlots and Root
-	// (settings.go).
+	// (settings.go), and for the model and effort of a tier (tiersettings.go).
 	Slots int `yaml:"slots"`
 	// Shares divides the slots among repositories; without them any job fills
 	// any slot.
