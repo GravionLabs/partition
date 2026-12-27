@@ -41,11 +41,11 @@ func trainServer(t *testing.T, answers map[string]func(w http.ResponseWriter)) (
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/installation"):
-			io.WriteString(w, `{"id":5,"permissions":{"contents":"write","pull_requests":"write","actions":"write"}}`)
+			_, _ = io.WriteString(w, `{"id":5,"permissions":{"contents":"write","pull_requests":"write","actions":"write"}}`)
 			return
 		case strings.HasSuffix(r.URL.Path, "/access_tokens"):
 			w.WriteHeader(http.StatusCreated)
-			io.WriteString(w, `{"token":"ghs_1","expires_at":"2030-01-01T00:00:00Z","permissions":{"contents":"write","pull_requests":"write","actions":"write"}}`)
+			_, _ = io.WriteString(w, `{"token":"ghs_1","expires_at":"2030-01-01T00:00:00Z","permissions":{"contents":"write","pull_requests":"write","actions":"write"}}`)
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
@@ -72,7 +72,7 @@ func trainServer(t *testing.T, answers map[string]func(w http.ResponseWriter)) (
 func reply(status int, body string) func(http.ResponseWriter) {
 	return func(w http.ResponseWriter) {
 		w.WriteHeader(status)
-		io.WriteString(w, body)
+		_, _ = io.WriteString(w, body)
 	}
 }
 
