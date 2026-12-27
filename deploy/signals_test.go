@@ -341,12 +341,13 @@ func TestSignalsKeepASecurityFlawOutOfAPublicRepository(t *testing.T) {
 	said["message"] = "You have an error in your SQL syntax near 'x'"
 	cases := map[string]reportError{"marked": marked, "type": typed, "place": placed, "message": said}
 	// Each holds one word of signing in, or of the message, and no other.
-	for _, typ := range []string{"SignInError", "LoginFailedException", "LogonError", "JwtExpiredError", "SamlError", "SsoError"} {
+	for _, typ := range []string{"SignInError", "LoginFailedException", "LogonError", "JwtExpiredError", "SamlError", "SsoError",
+		"LoginValidator", "LoginValidationError", "SignInValidator", "SignInItem", "SignInTerms", "GoogleSSO", "UserSso", "CodeSignIn"} {
 		e := signalError("sum", "1.0.0")
 		e["type"] = typ
 		cases[typ] = e
 	}
-	for _, function := range []string{"LoginForm.submit", "signIn", "log_in", "loginInfo", "sign_on"} {
+	for _, function := range []string{"LoginForm.submit", "signIn", "log_in", "loginInfo", "sign_on", "signInValidate", "LOGIN"} {
 		cases[function] = signalError(function, "1.0.0")
 	}
 	for _, file := range []string{"src/login/form.ts", "src/sign-in/form.ts", "src/log-in/form.ts"} {
@@ -373,7 +374,7 @@ func TestSignalsKeepASecurityFlawOutOfAPublicRepository(t *testing.T) {
 			t.Errorf("%s: wrote %d into a private repository", name, n)
 		}
 	}
-	for _, function := range []string{"logInfo", "logInput", "logOnce", "Dialog.logIndex", "assignIn", "designIndex", "processOrder"} {
+	for _, function := range []string{"logInfo", "logInput", "logInvalid", "logOnce", "Dialog.logIndex", "assignIn", "designIndex", "processOrder", "PROCESSOR"} {
 		public := &signalsRepo{}
 		if n := public.write(t, report(signalError(function, "1.0.0"))); n != 1 {
 			t.Errorf("%s: wrote %d, it is no sign-in", function, n)

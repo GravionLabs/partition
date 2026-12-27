@@ -66,10 +66,13 @@ function cleanFrame(frame) {
 
 // Errors of these kinds, in these places or with these words may be a security
 // flaw. Too many is the safe side: the error stays in the error tracker.
-// Signing in: "login", "log-in", "signIn", "sign-on". The words that only start
-// so are left out, such as logInfo, logInput, dialogIndex or assignIn.
-const signInName = /log[-_ ]?(in(?!fo(?!rm)|dex|put|it(?!em)|ter(?!m)|sert|stan|stall|val|voc)|on(?!ce|ly))|(?<!as|de)sign[-_ ]?(in(?!fo(?!rm)|dex|put|it|ter|sert|stan|stall|val|voc)|on(?!ce|ly))|(?<![a-z])sso|jwt|saml|oidc|passwd|passkey/i;
-const securityName = /secur|auth(?!or(?!i))|permission|forbidden|access.?(denied|control)|privilege|injection|xss|csrf|ssrf|traversal|crypt|certificate|signature|credential|password|secret|token(?!i[sz])|session.?(fixation|hijack)|saniti[sz]|deseriali[sz]|buffer.?overflow|out.?of.?bounds|segmentation|sigsegv/i;
+// Signing in: "login", "log-in", "signIn", "sign-on", in any case. The words
+// that only start so are left out, such as logInfo, logInput or dialogIndex,
+// but only where the word goes on in lower case: LoginValidator and SignInItem
+// begin a new word. assignIn and designIndex are no "sign" of their own. "sso"
+// counts where it starts a word, also in camel case such as GoogleSSO.
+const signInName = /[Ll][Oo][Gg][-_ ]?([Ii][Nn](?!fo(?!rm)|dex|put|it(?!em)|ter(?!m)|sert|stan|stall|val|voc)|[Oo][Nn](?!ce|ly))|((?<!as|As|de|De)s|S)[Ii][Gg][Nn][-_ ]?([Ii][Nn](?!fo(?!rm)|dex|put|it(?!em)|ter(?!m)|sert|stan|stall|val|voc)|[Oo][Nn](?!ce|ly))|(?<![A-Za-z])[Ss][Ss][Oo]|Sso|(?<![A-Z])SSO/;
+const securityName = /jwt|saml|oidc|passwd|passkey|secur|auth(?!or(?!i))|permission|forbidden|access.?(denied|control)|privilege|injection|xss|csrf|ssrf|traversal|crypt|certificate|signature|credential|password|secret|token(?!i[sz])|session.?(fixation|hijack)|saniti[sz]|deseriali[sz]|buffer.?overflow|out.?of.?bounds|segmentation|sigsegv/i;
 const securityWords = /permission denied|access denied|unauthori[sz]ed|forbidden|sql syntax|sql injection|<script|\.\.[/\\]\.\.|certificate|invalid signature|signature verification|(invalid|expired|missing|wrong|incorrect) (token|credential|session|password)|csrf|cross-site|buffer[- _]?overflow/i;
 
 // The message is read for this only and never written.
