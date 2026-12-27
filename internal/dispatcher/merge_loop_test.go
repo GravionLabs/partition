@@ -2,7 +2,9 @@ package dispatcher
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -474,3 +476,28 @@ func TestAMergeRequestOpenAtARestartIsReadBeforeItIsDone(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// The case of pinax#304: the base is red in one check and the head in another,
+// so the head is fixed at once, and the refusal names both.
+func TestAHeadThatFailsWhereItsRedBaseDoesNotIsFixedAtOnce(t *testing.T) {
+	e := newReactEnv(t, repairOff())
+	e.host.BaseChecks(events.ConclusionFailure, "pages / Build the site")
+	e.approve(e.toReview(), headA)
+	e.host.FailedChecks(repo, 12, "pr-checks / Title")
+	e.checks(events.ConclusionFailure)
+	fix := e.take()
+	if e.step() != flow.StepFix || !strings.Contains(fix.Session.Prompt, "not failed on main: `pr-checks / Title`") {
+		t.Fatalf("step %s, session %+v, want a fix", e.step(), fix.Session)
+	}
+	var refused flow.MergeOutcome
+	var payload []byte
+	if err := e.pool.QueryRow(e.ctx, `SELECT payload FROM events WHERE type = $1 AND payload->>'reason' = $2`, flow.EventMergeRefused, flow.RefusedChecksFailed).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(payload, &refused); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(refused.FailedChecks, []string{"pr-checks / Title"}) || !slices.Equal(refused.BaseFailedChecks, []string{"pages / Build the site"}) {
+		t.Errorf("refusal %s", payload)
+	}
+}

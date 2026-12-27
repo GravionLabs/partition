@@ -122,6 +122,12 @@ type MergeOutcome struct {
 	// BaseChecks is the conclusion of the checks of the base: success,
 	// failure or empty while unknown.
 	BaseChecks string `json:"base_checks,omitempty"`
+	// FailedChecks names the checks of the head that failed, and
+	// BaseFailedChecks those of the base, both from the read that found the
+	// checks red. Only a refusal with RefusedChecksFailed has them. They are
+	// absent when they are not known.
+	FailedChecks     []string `json:"failed_checks,omitempty"`
+	BaseFailedChecks []string `json:"base_failed_checks,omitempty"`
 	// BaseRef is the branch the pull request goes into, as the read found it.
 	BaseRef string `json:"base_ref,omitempty"`
 	// Error says why a call failed or why a gate does not hold.
@@ -1370,20 +1376,7 @@ func (d *decider) mergeOutcome() Decision {
 		}
 		return d.to(StepMerge, nil, again...)
 	case RefusedChecksFailed:
-		d.st.Checks = "failure"
-		waiting := !d.st.BaseDeadline.IsZero()
-		switch {
-		case d.version < 4 && o.BaseChecks == "failure":
-			return d.handover(CodeBaseRed, d.redBase())
-		case d.version >= 4 && (o.BaseChecks == "failure" || (waiting && o.BaseChecks == "")):
-			// A base whose checks run again is not green yet. Without a wait an
-			// unknown base is none to wait for: it may have no checks at all.
-			return d.waitForBase(o)
-		case waiting:
-			return d.fix("- the checks of " + d.st.Head + " ended failure. Those of " + d.policy.Base +
-				" were red too and are green now: when the failure came from there, merge " + d.policy.Base + " into " + d.st.Branch + "\n")
-		}
-		return d.fix("- the checks of " + d.st.Head + " ended failure\n")
+		return d.checksFailed(o)
 	case RefusedConflict:
 		if d.version >= 2 {
 			d.st.Settled = d.st.Approved

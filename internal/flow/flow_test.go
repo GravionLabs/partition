@@ -206,7 +206,7 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	if _, err := flow.NewRegistry(named{"a", 0}); err == nil {
 		t.Error("version 0 is accepted")
 	}
-	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 16 {
+	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 17 {
 		t.Errorf("the builtin default flow: %v %v", f, ok)
 	}
 	if f, ok := flow.Builtin().Latest("draft"); !ok || f.Version() != 1 {
@@ -403,10 +403,14 @@ func waitEnds(t *testing.T, f flow.Flow) {
 				now = now.Add(time.Duration(rnd.IntN(3000)) * time.Millisecond)
 				o := flow.MergeOutcome{Request: request, Pull: 12, Head: commitA, Reason: flow.RefusedChecksFailed, BaseChecks: "failure"}
 				ev.Type = flow.EventMergeRefused
+				// A head that fails only where the base does waits as one without names.
+				if rnd.IntN(2) == 0 {
+					o.FailedChecks, o.BaseFailedChecks = []string{"build"}, []string{"build", "test"}
+				}
 				switch n := rnd.IntN(10); {
 				case position == 10 || n < 5:
 				case n < 7:
-					o.BaseChecks = ""
+					o.BaseChecks, o.BaseFailedChecks = "", nil
 				case n < 9:
 					o.Reason = flow.RefusedChecksPending
 				default:
@@ -579,6 +583,7 @@ func withdrawnStartsNothing(t *testing.T, f flow.Flow) {
 					ev.Type = flow.EventMergeFailed
 				} else if n == 5 {
 					o.Reason, o.BaseChecks = flow.RefusedChecksFailed, "failure"
+					o.FailedChecks, o.BaseFailedChecks = []string{pick("build", "title")}, []string{"build"}
 				} else if o.Reason = pick("", flow.RefusedConflict, flow.RefusedHeadChanged, flow.RefusedChecksPending); o.Reason == "" {
 					ev.Type = flow.EventMergeDone
 				}
@@ -875,7 +880,7 @@ func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 // With review off no decision merges or starts a review or fix session,
 // whatever step the item is in.
 func TestReviewOffNeverMergesOrReviews(t *testing.T) {
-	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}, flow.DefaultV7{}, flow.DefaultV8{}, flow.DefaultV9{}, flow.DefaultV10{}, flow.DefaultV11{}, flow.DefaultV12{}, flow.DefaultV13{}, flow.DefaultV14{}, flow.DefaultV15{}, flow.DefaultV16{}} {
+	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}, flow.DefaultV7{}, flow.DefaultV8{}, flow.DefaultV9{}, flow.DefaultV10{}, flow.DefaultV11{}, flow.DefaultV12{}, flow.DefaultV13{}, flow.DefaultV14{}, flow.DefaultV15{}, flow.DefaultV16{}, flow.DefaultV17{}} {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { reviewOff(t, f) })
 	}
 }

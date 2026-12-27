@@ -395,6 +395,8 @@ func (t *Tracker) Labels(item store.ItemRef) []string {
 
 // pull is a pull request of the code host.
 type pull struct {
+	// failed names the checks that failed, see FailedChecks.
+	failed []string
 	// body is what SetPull set; SetPull and SetFiles set files.
 	body  string
 	files []string
@@ -440,6 +442,7 @@ type CodeHost struct {
 	mu         sync.Mutex
 	pulls      map[string]*pull
 	baseChecks string
+	baseFailed []string
 	merges     []Merge
 	reads      int
 	unknown    int
@@ -750,13 +753,6 @@ func (h *CodeHost) UnknownConflicts(n int) {
 	h.unknown = n
 }
 
-// BaseChecks sets the conclusion of the checks of the base.
-func (h *CodeHost) BaseChecks(conclusion string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.baseChecks = conclusion
-}
-
 // FailMerges makes the merge calls fail with err until it is called with nil.
 // With merged, the call merges first and fails after, as a call that times
 // out after GitHub merged.
@@ -775,7 +771,8 @@ func (h *CodeHost) PullFacts(_ context.Context, repo string, number int) (events
 	if !ok {
 		return events.PullState{}, fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
-	state := events.PullState{State: events.StateOpen, Head: p.head, Mergeable: "MERGEABLE", Checks: p.checks, BaseChecks: h.baseChecks, BaseRef: "main"}
+	state := events.PullState{State: events.StateOpen, Head: p.head, Mergeable: "MERGEABLE", Checks: p.checks, BaseChecks: h.baseChecks, BaseRef: "main",
+		FailedChecks: slices.Clone(p.failed), BaseFailedChecks: slices.Clone(h.baseFailed)}
 	switch {
 	case p.merged:
 		state.State = events.StateMerged

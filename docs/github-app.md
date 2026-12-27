@@ -461,7 +461,7 @@ git never deletes a local branch by itself. `scripts/prune-branches.sh` does it 
 
 `MissingPictures(repo, pr)` serves the [pictures of a change](flow.md#pictures-of-a-change): `GET /repos/{repo}/pulls/{n}/files`, held to the head like the read for workflow files, and, only when a named path changed, `GET /repos/{repo}/pulls/{n}` for the description, whose links it holds against the pictures the approval names. More files than GitHub lists count as a change of the paths.
 
-`PullState(repo, pr)` returns state, head commit, mergeable state, the number of changed files, the check runs and commit statuses of the head and the checks of the base, counted by state, in one GraphQL query. It fails when the checks of the head are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, also cancelled, and empty while one runs or none has started.
+`PullState(repo, pr)` returns state, head commit, mergeable state, the number of changed files, the check runs and commit statuses of the head and the checks of the base, counted by state, in one GraphQL query, and in the same query the names of the failed checks of the head and of the base: a check that failed, not one that was cancelled, each name once. It fails when the checks of the head are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, also cancelled, and empty while one runs or none has started.
 
 ### The required checks
 
@@ -475,7 +475,7 @@ The checks of the base are judged by what they show about its code, not by GitHu
 - `success` when at least one is `SUCCESS` or `NEUTRAL` and the others are too or are `SKIPPED`.
 - Empty, so unknown, otherwise: a check that is `CANCELLED`, `STALE` or still runs shows nothing, and neither do skipped checks alone.
 
-The counts cover all checks of the base, also more than 100.
+The counts cover all checks of the base, also more than 100. The names come from the first 100: of a base with more, no name is read, and `default` then [decides without them](flow.md#the-default-flow).
 
 ## The merge
 

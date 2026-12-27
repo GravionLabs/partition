@@ -41,6 +41,10 @@ type PullState struct {
 	// BaseChecks counts the check runs and commit statuses of the head commit
 	// of the base branch by their state, all of them, however many there are.
 	BaseChecks map[string]int
+	// BaseFailed names the checks of that commit that failed, each name once.
+	// It is nil when the commit has more checks than one query returns: a part
+	// of them would count a failure of the base as one of the head alone.
+	BaseFailed []string
 	// ChangedFiles is the number of files the pull request changes.
 	ChangedFiles int
 	// BaseRef is the name of the base branch.
@@ -48,13 +52,50 @@ type PullState struct {
 }
 
 const pullStateQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-state headRefOid mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
+state headRefOid mergeable changedFiles baseRefName baseRef{target{... on Commit{statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
 nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}`
+
+// contextNode is one check run or commit status of a rollup.
+type contextNode struct {
+	Type       string `json:"__typename"`
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+	Context    string `json:"context"`
+	State      string `json:"state"`
+}
+
+// check reads a node as a Check: a status is one that has completed unless it
+// is pending or expected.
+func (n contextNode) check() Check {
+	if n.Type != "StatusContext" {
+		return Check{Name: n.Name, Status: n.Status, Conclusion: n.Conclusion}
+	}
+	if n.State == "PENDING" || n.State == "EXPECTED" {
+		return Check{Name: n.Context, Status: "IN_PROGRESS"}
+	}
+	return Check{Name: n.Context, Status: "COMPLETED", Conclusion: n.State}
+}
+
+// failedNames names the checks that failed, each name once. A cancelled one
+// did not fail.
+func failedNames(checks []Check) []string {
+	var names []string
+	for _, c := range checks {
+		if c.Status == "COMPLETED" && failedBase[c.Conclusion] && !slices.Contains(names, c.Name) {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
 
 // PullState reads head, mergeable state and check results in one query. It
 // fails rather than answer with a part of the checks or with those of another
 // commit: a merge is confirmed with it.
 func (c *Client) PullState(ctx context.Context, repo string, number int) (PullState, error) {
+	type pageInfo struct {
+		HasNextPage bool `json:"hasNextPage"`
+	}
 	type count struct {
 		State string `json:"state"`
 		Count int    `json:"count"`
@@ -71,8 +112,10 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 					Target struct {
 						Rollup *struct {
 							Contexts struct {
-								Runs     []count `json:"checkRunCountsByState"`
-								Statuses []count `json:"statusContextCountsByState"`
+								Runs     []count       `json:"checkRunCountsByState"`
+								Statuses []count       `json:"statusContextCountsByState"`
+								PageInfo pageInfo      `json:"pageInfo"`
+								Nodes    []contextNode `json:"nodes"`
 							} `json:"contexts"`
 						} `json:"statusCheckRollup"`
 					} `json:"target"`
@@ -84,17 +127,8 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 							Rollup *struct {
 								State    string `json:"state"`
 								Contexts struct {
-									PageInfo struct {
-										HasNextPage bool `json:"hasNextPage"`
-									} `json:"pageInfo"`
-									Nodes []struct {
-										Type       string `json:"__typename"`
-										Name       string `json:"name"`
-										Status     string `json:"status"`
-										Conclusion string `json:"conclusion"`
-										Context    string `json:"context"`
-										State      string `json:"state"`
-									} `json:"nodes"`
+									PageInfo pageInfo      `json:"pageInfo"`
+									Nodes    []contextNode `json:"nodes"`
 								} `json:"contexts"`
 							} `json:"statusCheckRollup"`
 						} `json:"commit"`
@@ -123,6 +157,13 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 		for _, n := range append(contexts.Runs, contexts.Statuses...) {
 			state.BaseChecks[n.State] += n.Count
 		}
+		if !contexts.PageInfo.HasNextPage {
+			var checks []Check
+			for _, n := range contexts.Nodes {
+				checks = append(checks, n.check())
+			}
+			state.BaseFailed = failedNames(checks)
+		}
 	}
 	if len(p.Commits.Nodes) != 1 || p.Commits.Nodes[0].Commit.OID != p.HeadRefOid {
 		return PullState{}, fmt.Errorf("github: pull request %s#%d: its last commit is not its head", repo, number)
@@ -136,15 +177,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 	}
 	state.Rollup = rollup.State
 	for _, n := range rollup.Contexts.Nodes {
-		if n.Type != "StatusContext" {
-			state.Checks = append(state.Checks, Check{Name: n.Name, Status: n.Status, Conclusion: n.Conclusion})
-			continue
-		}
-		check := Check{Name: n.Context, Status: "COMPLETED", Conclusion: n.State}
-		if n.State == "PENDING" || n.State == "EXPECTED" {
-			check.Status, check.Conclusion = "IN_PROGRESS", ""
-		}
-		state.Checks = append(state.Checks, check)
+		state.Checks = append(state.Checks, n.check())
 	}
 	return state, nil
 }
@@ -220,7 +253,8 @@ func (c *Client) PullFacts(ctx context.Context, repo string, number int) (events
 	return events.PullState{
 		State: p.State, Head: p.Head, Mergeable: p.Mergeable,
 		Checks: p.Conclusion(), BaseChecks: p.BaseConclusion(), ChangedFiles: p.ChangedFiles,
-		BaseRef: p.BaseRef,
+		BaseRef:      p.BaseRef,
+		FailedChecks: failedNames(p.Checks), BaseFailedChecks: p.BaseFailed,
 	}, nil
 }
 

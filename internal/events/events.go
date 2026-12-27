@@ -414,6 +414,10 @@ type PullState struct {
 	Checks string
 	// BaseChecks is the same for the head commit of the base branch.
 	BaseChecks string
+	// FailedChecks names the checks of Head that failed, each name once, and
+	// BaseFailedChecks those of the base. A cancelled one did not fail. They
+	// are empty when there are none or they cannot be read.
+	FailedChecks, BaseFailedChecks []string
 	// BaseRef is the name of the base branch.
 	BaseRef string
 	// ChangedFiles is the number of files the pull request changes.
