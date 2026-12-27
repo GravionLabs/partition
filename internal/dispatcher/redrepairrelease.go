@@ -280,7 +280,7 @@ func (r *Reactor) writeRedRepair(ctx context.Context, repo string, red store.Eve
 	for i, c := range failed {
 		checks[i] = c.Name
 	}
-	proposed, err := r.redAgain(ctx, records, checks)
+	proposed, err := r.redAgain(ctx, records, checks, red.Time)
 	if err != nil {
 		return err
 	}
@@ -339,9 +339,10 @@ func (r *Reactor) releaseRedRepair(ctx context.Context, rec events.RedRepair) er
 	return err
 }
 
-// redAgain says whether one of the checks had a repair within redRepairAgain:
-// from its merge, or from its release when it was not merged.
-func (r *Reactor) redAgain(ctx context.Context, records []redRepairRecord, checks []string) (bool, error) {
+// redAgain says whether one of the checks had a repair within redRepairAgain
+// before the base turned red at at: from its merge, or from its release when it
+// was not merged.
+func (r *Reactor) redAgain(ctx context.Context, records []redRepairRecord, checks []string, at time.Time) (bool, error) {
 	for _, rec := range records {
 		if rec.Proposed || rec.withdrawn ||
 			!slices.ContainsFunc(rec.Checks, func(c string) bool { return slices.Contains(checks, c) }) {
@@ -357,7 +358,7 @@ func (r *Reactor) redAgain(ctx context.Context, records []redRepairRecord, check
 				since = ev.Time
 			}
 		}
-		if r.now().Sub(since) < redRepairAgain {
+		if at.Sub(since) < redRepairAgain {
 			return true, nil
 		}
 	}
@@ -373,9 +374,12 @@ func (r *Reactor) redBaseFinding(ctx context.Context, repo string, red store.Eve
 	if err := json.Unmarshal(red.Payload, &base); err != nil {
 		return redFinding{}, false, fmt.Errorf("event %d: %w", red.Position, err)
 	}
-	// StartTask finds the task of the cause again and starts no second one.
+	// StartTask finds the task of the cause again and starts no second one. It
+	// starts the task where base.red came after redBases of this pass, so the
+	// input is that of redBase.
+	_, set := r.pin(ctx)
 	ref, _, err := StartTask(ctx, r.store, r.flows, TaskRequest{
-		Kind: flow.KindRedBase, Repo: repo, Cause: red.Key, Input: redBaseInput(base),
+		Kind: flow.KindRedBase, Repo: repo, Cause: red.Key, Input: r.redBaseTaskInput(set, repo, base),
 	})
 	if err != nil {
 		return redFinding{}, false, err

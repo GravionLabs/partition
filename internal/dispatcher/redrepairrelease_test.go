@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -187,9 +188,15 @@ func TestARepairThatStartedIsNotTakenBack(t *testing.T) {
 
 func TestACheckThatTurnsRedAgainWithinSevenDaysIsOnlyProposed(t *testing.T) {
 	for _, c := range []struct {
-		later    time.Duration
+		later time.Duration
+		// taken is how long after the base turned red the task ends.
+		taken    time.Duration
 		proposed bool
-	}{{0, true}, {8 * 24 * time.Hour, false}} {
+	}{
+		{0, 0, true},
+		{8 * 24 * time.Hour, 0, false},
+		{7*24*time.Hour - 30*time.Minute, 40 * time.Minute, true},
+	} {
 		e := newRepairEnv(t, true)
 		red := e.red(headA, 0, redAnswer)
 		if err := e.tracker.Accept(e.ctx, ref(e.repairs.Created()[0].Number)); err != nil {
@@ -204,6 +211,8 @@ func TestACheckThatTurnsRedAgainWithinSevenDaysIsOnlyProposed(t *testing.T) {
 		e.react()
 		e.clock.Advance(c.later)
 		e.base(events.BaseRed, headB, green)
+		// The task waits, so it ends after the seven days.
+		e.clock.Advance(c.taken)
 		e.react()
 		// The failed session of the repair may be asked again first.
 		next := e.take()
@@ -287,12 +296,64 @@ func TestTwoRepairsTakenBackSwitchTheSettingOff(t *testing.T) {
 
 // The text of a repair names no path, so what protects the base stays.
 func TestARepairOfAProtectedPathOrAWorkflowIsHandedOver(t *testing.T) {
-	for _, file := range []string{"docs/security.md", ".github/workflows/ci.yml"} {
-		e := newReactEnv(t, ReactorOptions{ProtectedPaths: func(string) []string { return []string{"docs/security.md"} }})
-		e.approveChanging(nil, file)
-		if got := e.handovers(); e.step() != flow.StepHandover || len(e.host.Merges()) != 0 || len(got) != 1 || !strings.Contains(got[0], file) {
-			t.Errorf("%s: step %s, handovers %q", file, e.step(), got)
+	for _, c := range []struct {
+		file   string
+		merged bool
+	}{{"docs/flow.md", true}, {"docs/security.md", false}, {".github/workflows/ci.yml", false}} {
+		e := newRepairEnv(t, true)
+		e.opts.ProtectedPaths = func(string) []string { return []string{"docs/security.md"} }
+		e.reactEnv = newReactOn(t, e.env, e.opts)
+		e.red(headA, 0, redAnswer)
+		if e.releases() != 1 {
+			t.Fatalf("%s: %d releases", c.file, e.releases())
 		}
+		item := ref(e.repairs.Created()[0].Number)
+		if err := e.tracker.Accept(e.ctx, item); err != nil {
+			t.Fatal(err)
+		}
+		e.react()
+		implement := e.take()
+		if implement.Item != item {
+			t.Fatalf("%s: a session of %s", c.file, implement.Item)
+		}
+		branch := "agent/" + strconv.Itoa(item.Number) + "-delivery"
+		if err := errors.Join(e.host.Push(e.ctx, item, 12, headA, branch), e.host.SetFiles(repo, 12, c.file)); err != nil {
+			t.Fatal(err)
+		}
+		e.finish(implement, `{"number":12,"head_commit":"`+headA+`"}`)
+		e.react()
+		review := e.take()
+		e.checks(events.ConclusionSuccess)
+		e.approve(review, headA)
+		step, handovers := e.itemState(item.Number).Step, e.handovers()
+		if c.merged {
+			// The same way without such a file ends in a merge.
+			if step != flow.StepMerged || len(e.host.Merges()) != 1 {
+				t.Errorf("%s: step %s, handovers %q", c.file, step, handovers)
+			}
+			continue
+		}
+		if step != flow.StepHandover || len(e.host.Merges()) != 0 || len(handovers) != 1 || !strings.Contains(handovers[0], c.file) {
+			t.Errorf("%s: step %s, merges %+v, handovers %q", c.file, step, e.host.Merges(), handovers)
+		}
+	}
+}
+
+// A base that turns red between redBases and redRepairsDue of one pass gets the
+// same task as ever: it is told to write no issue.
+func TestARedBaseSeenFirstByTheRepairStartsTheSameTask(t *testing.T) {
+	e := newRepairEnv(t, true)
+	e.react()
+	e.base(events.BaseRed, headA, 0)
+	if err := e.reactor.redRepairsDue(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	if !strings.Contains(e.take().Session.Prompt, "writes and releases the repair issue itself") {
+		t.Error("the task is not told to write no issue")
+	}
+	if e.redTasks() != 1 {
+		t.Errorf("%d tasks", e.redTasks())
 	}
 }
 
