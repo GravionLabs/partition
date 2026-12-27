@@ -35,6 +35,13 @@
   osvVulnerabilityAlerts: true,
   packageRules: [
     {
+      // The linter of the gate. `go get -tool` marks it indirect, which Renovate leaves alone without this.
+      matchManagers: ['gomod'],
+      matchFileNames: ['tools/go.mod'],
+      matchPackageNames: ['github.com/golangci/golangci-lint/v2'],
+      enabled: true,
+    },
+    {
       // Raise the range in package.json to the new version instead of leaving it as it was; an exact version stays
       // exact. In go.mod this also raises the go directive, from which CI takes its Go. Not for .nvmrc: a bare major
       // there stays a bare major.

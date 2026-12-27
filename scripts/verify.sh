@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The gate of this repository (.agents/config.json): the web app, the site, format, vet, tests
-# with the race detector, which needs cgo and a C compiler.
+# The gate of this repository (.agents/config.json): the web app, the site, format, vet, the
+# linter, tests with the race detector, which needs cgo and a C compiler.
 # With Docker the tests get a throwaway Postgres (deploy/compose.test.yaml).
 # Usage: verify.sh                      everything, with PARTITION_TEST_FULL=1
 #        verify.sh --changed [<base>]   what the difference to <base> reaches,
@@ -15,7 +15,7 @@
 #                                       (internal/dispatcher), flow (internal/flow),
 #                                       cmd (cmd/partition), containers (deploy and
 #                                       scripts) or rest (every other package, the web
-#                                       app, the site, format and vet). The parts
+#                                       app, the site, format, vet and lint). The parts
 #                                       together run what the gate without one runs;
 #                                       CI runs each on a runner of its own.
 # The selection is scripts/select with the rules of scripts/changed-paths.json.
@@ -97,8 +97,8 @@ if [[ -n "$part" ]]; then
 	done
 fi
 
-# The site, the lint and tests of the web app, format and vet belong to rest. The
-# other parts build the app for their tests, and end here when they have none.
+# The site, the lint and tests of the web app, format, vet and the Go linter belong
+# to rest. The other parts build the app for their tests, and end here when they have none.
 if [[ -n "$part" && "$part" != rest ]]; then
 	site=0
 	[[ "$web" != all ]] || web=build
@@ -147,6 +147,8 @@ if [[ -z "$part" || "$part" == rest ]]; then
 		exit 1
 	fi
 	go vet ./...
+	# What vet does not report, with a baseline that only shrinks (docs/gate.md).
+	go run ./scripts/lint
 fi
 
 listed=''

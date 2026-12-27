@@ -1,0 +1,1143 @@
+# The findings golangci-lint had when the gate took it in: scripts/lint/main.go.
+# This list only shrinks. No line is added: a new finding is fixed. After a fix
+# remove its line, by hand or with: go run ./scripts/lint --prune
+# A line is linter, file and message, one for each finding, without line numbers.
+errcheck	cmd/partition/backup.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/backup.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/backup.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/backup.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/build_test.go	Error return value of `os.RemoveAll` is not checked
+errcheck	cmd/partition/build_test.go	Error return value of `os.RemoveAll` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/cert.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/configcheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/configcheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/configcheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/configcheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/configcheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/configcheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/configcheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/configcheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/configcheck.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/database_test.go	Error return value of `conn.Close` is not checked
+errcheck	cmd/partition/demo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/demo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/demo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/demo.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/demo.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/democlock_test.go	Error return value is not checked
+errcheck	cmd/partition/democlock_test.go	Error return value of `answer.Body.Close` is not checked
+errcheck	cmd/partition/dispatch.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/dispatch.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/dispatch.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/dispatchflags.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/dispatchflags.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `ln.Close` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `ln.Close` is not checked
+errcheck	cmd/partition/dispatchserve.go	Error return value of `webLn.Close` is not checked
+errcheck	cmd/partition/exchange_test.go	Error return value of `conn.Close` is not checked
+errcheck	cmd/partition/exchange_test.go	Error return value of `ln.Close` is not checked
+errcheck	cmd/partition/health.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/health.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/health.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/health.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/health.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/health.go	Error return value of `res.Body.Close` is not checked
+errcheck	cmd/partition/healthdispatch_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprint` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/issue.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprint` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/kept.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprint` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/labels.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/login.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/login.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/login.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/login.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/login.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/login.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/main.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/main.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/mcp.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/mcp.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/mcp.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/mcp.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/mcp.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/mcp.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/notify.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/notify.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/notify.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/notify.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/notify.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/notify.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/pause.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/priority.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/redbase.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/redbase.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/redbase.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/redbase.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/redbase.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/redbase.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/refine.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/refine.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/refine.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/refine.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/refine.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/refine.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/release.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/release_test.go	Error return value of `f.Close` is not checked
+errcheck	cmd/partition/repocheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/repocheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/repocheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/repocheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/repocheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/repocheck.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/repocheck.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/repocheck.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/repocheckweb_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	cmd/partition/report.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/report.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/report.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/restart.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/restart.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/restart.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/revert.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/rollout_test.go	Error return value is not checked
+errcheck	cmd/partition/rollout_test.go	Error return value is not checked
+errcheck	cmd/partition/rollout_test.go	Error return value is not checked
+errcheck	cmd/partition/rollout_test.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settings.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settingsrepo.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/settingsworker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsworker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsworker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsworker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsworker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsworker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/settingsworker.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/slots.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/slots.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/slots.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/slots.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/slots.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/slots.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/slots.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/status.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/status.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/status.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/status.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/status.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/status.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/status.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/status.go	Error return value of `res.Body.Close` is not checked
+errcheck	cmd/partition/status_test.go	Error return value of `listener.Close` is not checked
+errcheck	cmd/partition/status_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/store.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/targets.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/targets.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/targets.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/targets.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/targets.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/targets.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/targets.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/task_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	cmd/partition/task_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	cmd/partition/task_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	cmd/partition/task_test.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/update.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/update.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/update.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/update.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/update.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/update.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/update.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/update.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/update.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/update.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/update.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/withdraw.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	cmd/partition/worker.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	deploy/demo_test.go	Error return value of `listener.Close` is not checked
+errcheck	deploy/image_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/image_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	deploy/keycloak_standin_test.go	Error return value of `response.Body.Close` is not checked
+errcheck	deploy/keycloak_standin_test.go	Error return value of `response.Body.Close` is not checked
+errcheck	deploy/keycloak_standin_test.go	Error return value of `response.Body.Close` is not checked
+errcheck	deploy/screenshots_script_test.go	Error return value of `first.stdin.Close` is not checked
+errcheck	deploy/screenshots_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `file.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `first.stdin.Close` is not checked
+errcheck	deploy/turn_test.go	Error return value of `second.stdin.Close` is not checked
+errcheck	internal/dispatcher/ca_test.go	Error return value of `conn.Close` is not checked
+errcheck	internal/dispatcher/ca_test.go	Error return value of `conn.Close` is not checked
+errcheck	internal/dispatcher/ca_test.go	Error return value of `ln.Close` is not checked
+errcheck	internal/dispatcher/cert.go	Error return value of `f.Close` is not checked
+errcheck	internal/dispatcher/cert.go	Error return value of `os.Remove` is not checked
+errcheck	internal/dispatcher/cert.go	Error return value of `os.Remove` is not checked
+errcheck	internal/dispatcher/findings_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/flows_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/flows_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/flows_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/health_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/dispatcher/helpers_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/idle_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/dispatcher/kept_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/kept_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/kept_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/kept_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/onboard.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/dispatcher/onboard.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/dispatcher/onboard.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	internal/dispatcher/onboard.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	internal/dispatcher/onboard.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	internal/dispatcher/onboard.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	internal/dispatcher/onboard.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	internal/dispatcher/period90_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/periodreport_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/periodreport_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/periodreport_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/periodreport_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/periodreport_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/reachable_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `conn.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `raw.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/read_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/refineissue.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/dispatcher/repocheckweb_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/repositories_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/dispatcher/repositories_test.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/dispatcher/rights_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/rights_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/server.go	Error return value of `ln.Close` is not checked
+errcheck	internal/dispatcher/server.go	Error return value of `ln.Close` is not checked
+errcheck	internal/dispatcher/server_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/server_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/software_version_test.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/dispatcher/takeover_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/totals_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/totals_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/totals_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/trends_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/trends_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/trends_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webapi_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webapi_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webapi_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webstreams_test.go	Error return value of `first.body.Close` is not checked
+errcheck	internal/dispatcher/webstreams_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webstreams_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/dispatcher/webworkers_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/github/changeover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/changeover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/client.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/github/client_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/client_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/client_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/close_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/fake_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/fake_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/fake_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/fake_test.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/github/handover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/handover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/handover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/handover_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/merge_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/merge_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/plan_test.go	Error return value of `w.Write` is not checked
+errcheck	internal/github/reachable_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/reachable_test.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/github/reachable_test.go	Error return value of `fmt.Sscan` is not checked
+errcheck	internal/github/ready_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/release_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/repocheck_test.go	Error return value of `io.WriteString` is not checked
+errcheck	internal/github/repocheck_test.go	Error return value of `io.WriteString` is not checked
+errcheck	internal/github/repocheck_test.go	Error return value of `io.WriteString` is not checked
+errcheck	internal/github/repocheck_test.go	Error return value of `io.WriteString` is not checked
+errcheck	internal/github/report_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/revert_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/revert_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/revert_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/github/unreadable_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/leftovers/leftovers.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/leftovers/leftovers.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/logs/logs.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/logs/logs_test.go	Error return value of `ln.Close` is not checked
+errcheck	internal/mcp/read.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/mcp/server_test.go	Error return value of `fmt.Fprint` is not checked
+errcheck	internal/mcp/server_test.go	Error return value of `listener.Close` is not checked
+errcheck	internal/mcp/write.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/notify/notify.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/pinned/pinned_test.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/restart/state.go	Error return value of `f.Close` is not checked
+errcheck	internal/restart/state.go	Error return value of `os.Remove` is not checked
+errcheck	internal/signin/signin.go	Error return value of `f.Close` is not checked
+errcheck	internal/signin/signin.go	Error return value of `f.Close` is not checked
+errcheck	internal/signin/signin.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/signin/signin.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/signin/signin.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/signin/signin.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/signin/signin.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	internal/signin/signin.go	Error return value of `os.Remove` is not checked
+errcheck	internal/signin/signin.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/store/events.go	Error return value of `pg.Close` is not checked
+errcheck	internal/store/report.go	Error return value of `tx.Rollback` is not checked
+errcheck	internal/store/storetest/storetest.go	Error return value of `conn.Close` is not checked
+errcheck	internal/turn/turn.go	Error return value of `file.Close` is not checked
+errcheck	internal/turn/turn.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/turn/turn.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/turn/turn.go	Error return value of `out.Close` is not checked
+errcheck	internal/update/rollout.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	internal/update/update.go	Error return value of `in.Close` is not checked
+errcheck	internal/update/update.go	Error return value of `os.Remove` is not checked
+errcheck	internal/update/update.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/update/update.go	Error return value of `staged.Close` is not checked
+errcheck	internal/webauth/webauth.go	Error return value of `resp.Body.Close` is not checked
+errcheck	internal/worker/changes.go	Error return value of `f.Close` is not checked
+errcheck	internal/worker/client.go	Error return value of `res.Body.Close` is not checked
+errcheck	internal/worker/config.go	Error return value of `f.Close` is not checked
+errcheck	internal/worker/events.go	Error return value of `f.Close` is not checked
+errcheck	internal/worker/helper.go	Error return value of `controlRead.Close` is not checked
+errcheck	internal/worker/helper.go	Error return value of `statusWrite.Close` is not checked
+errcheck	internal/worker/helper_test.go	Error return value is not checked
+errcheck	internal/worker/hooks_test.go	Error return value of `os.Unsetenv` is not checked
+errcheck	internal/worker/job.go	Error return value of `f.Close` is not checked
+errcheck	internal/worker/job.go	Error return value of `os.RemoveAll` is not checked
+errcheck	internal/worker/settings.go	Error return value of `f.Close` is not checked
+errcheck	scripts/candidate_test.go	Error return value of `conn.Close` is not checked
+errcheck	scripts/candidate_test.go	Error return value of `os.RemoveAll` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintf` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintln` is not checked
+errcheck	scripts/select/main.go	Error return value of `fmt.Fprintln` is not checked
+govet	cmd/partition/demo.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/demo.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/demo.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/demo_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/demo_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/demo_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/demo_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/demoreport_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/demoreport_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/demoreport_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/dispatch.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/dispatch_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/dispatch_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/exchange_test.go	shadow: declaration of "code" shadows declaration
+govet	cmd/partition/exchange_test.go	shadow: declaration of "code" shadows declaration
+govet	cmd/partition/exchange_test.go	shadow: declaration of "code" shadows declaration
+govet	cmd/partition/exchange_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/exchange_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/exchange_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/exchange_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/exchange_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/githubsettings.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/issue.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/issue.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/logs_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/mcp.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/mcp_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/priority.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/release_command_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/release_command_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/revert.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/revert.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/revert_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/settings.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/status.go	shadow: declaration of "version" shadows declaration
+govet	cmd/partition/status_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/status_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/store.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/store.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/store_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/store_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/task.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/task.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/task.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/task_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/task_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/task_test.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/update.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/update.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/update.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/update.go	shadow: declaration of "path" shadows declaration
+govet	cmd/partition/update_test.go	shadow: declaration of "code" shadows declaration
+govet	cmd/partition/withdraw.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/withdraw.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/worker.go	shadow: declaration of "err" shadows declaration
+govet	cmd/partition/worker.go	shadow: declaration of "err" shadows declaration
+govet	deploy/image_test.go	shadow: declaration of "err" shadows declaration
+govet	deploy/image_test.go	shadow: declaration of "err" shadows declaration
+govet	deploy/image_test.go	shadow: declaration of "err" shadows declaration
+govet	deploy/image_test.go	shadow: declaration of "err" shadows declaration
+govet	deploy/image_test.go	shadow: declaration of "err" shadows declaration
+govet	deploy/image_test.go	shadow: declaration of "err" shadows declaration
+govet	deploy/image_test.go	shadow: declaration of "err" shadows declaration
+govet	deploy/keycloak_standin_test.go	shadow: declaration of "err" shadows declaration
+govet	deploy/release_pictures_test.go	shadow: declaration of "err" shadows declaration
+govet	deploy/screenshots_test.go	shadow: declaration of "err" shadows declaration
+govet	docs/repocheck_test.go	shadow: declaration of "heading" shadows declaration
+govet	internal/browsertest/accessibility.go	shadow: declaration of "err" shadows declaration
+govet	internal/config/file_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/config/file_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/config/file_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/config/file_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/config/reference_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/config/release_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/config/release_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/config/task_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/demo/demo.go	shadow: declaration of "err" shadows declaration
+govet	internal/demo/load.go	shadow: declaration of "err" shadows declaration
+govet	internal/demo/load.go	shadow: declaration of "err" shadows declaration
+govet	internal/demo/load.go	shadow: declaration of "err" shadows declaration
+govet	internal/demo/load.go	shadow: declaration of "err" shadows declaration
+govet	internal/demo/load.go	shadow: declaration of "err" shadows declaration
+govet	internal/demo/load.go	shadow: declaration of "err" shadows declaration
+govet	internal/demo/load.go	shadow: declaration of "err" shadows declaration
+govet	internal/demo/load.go	shadow: declaration of "err" shadows declaration
+govet	internal/demo/releases.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/alerts.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/alerts.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/alerts.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/basemoved.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/browser_demo_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/browser_demo_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/ca_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/ca_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/ca_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/ca_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/ca_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/candidate.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/candidate.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/candidate.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/candidate.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/candidate_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/closed.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/codescanning.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/codescanning.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/codescanning.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/codescanning.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/decide.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/dismiss.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/dismiss.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/dismiss.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/dismiss.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/idle.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/learn.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/learn_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/learn_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/measure.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/measure.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/merge.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/merge.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/merge.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/merge.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/merge.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/merge.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/merge.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/merge.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/milestone.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/milestone.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/milestone.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/milestone.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/observe.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/observe.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/observe.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/observe.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/observe_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/observe_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/onboard.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/onboard.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/outage_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/outage_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/outage_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/pattern.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/pattern.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/pattern.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/pattern.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/projectreview_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/prompts.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/prompts.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/proposal.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/proposal.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/reachable_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/reactor.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/reactor.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/reactor.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/reactor.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/reactor_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/reactor_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/redbase.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/redbase.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/reference_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refine.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refine.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refine.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refine.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refine.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refine.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refineanswers.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refineanswers.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refineanswers.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refineanswers_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refineissue_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinerelease.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinerun_test.go	shadow: declaration of "done" shadows declaration
+govet	internal/dispatcher/refineschedule.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refineschedule.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refineschedule.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/refinesplit.go	shadow: declaration of "open" shadows declaration
+govet	internal/dispatcher/refinetext.go	shadow: declaration of "i" shadows declaration
+govet	internal/dispatcher/refinetext.go	shadow: declaration of "j" shadows declaration
+govet	internal/dispatcher/release.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/release.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/release.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/release_test.go	shadow: declaration of "started" shadows declaration
+govet	internal/dispatcher/releasefaults.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/releasefaults.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/releasefaults.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/releasefaults.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/releasefaults.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/releasemerge.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/releasemerge.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/releasemerge.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/removerepo_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/removerepo_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/removerepo_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/removerepo_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/removerepo_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/reportproposal.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/revert.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/revert.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/revert_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/revert_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/rhythm.go	shadow: declaration of "commit" shadows declaration
+govet	internal/dispatcher/rhythm.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/rhythm.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/rhythm.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/rhythm.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/rhythm.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/rhythm.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/rhythm.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/rhythmlog_test.go	shadow: declaration of "due" shadows declaration
+govet	internal/dispatcher/secretscanning.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/secretscanning.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/server.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/show.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/show.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/storedrepos.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/storedrepos.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/storedrepos.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/storedrepos.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/storedrepos.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/storedrepos.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/storedrepos.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/storedrepos.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/storedrepos_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/storedrepos_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/storedrepos_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/sync.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/sync.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/sync.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/sync.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/sync.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/sync.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/take.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/take_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/take_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/targets_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/targets_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/unit_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/webissue.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/webissue.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/webworkers_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/webworkers_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/dispatcher/webworkers_test.go	shadow: declaration of "status" shadows declaration
+govet	internal/dispatcher/webwrites_test.go	shadow: declaration of "status" shadows declaration
+govet	internal/dispatcher/workerfollows_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/base.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/base.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/branch.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/branch.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/codescanning_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/flaky.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/issuewrites.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/picturesbranch.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/picturesbranch.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/pinax.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/reachable.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/reachable.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/reader.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/reader.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/reader.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/reader.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/ready.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/ready.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/ready.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/releaseconflict_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/releasepull.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/releasepull.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/releasepull.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/releasepull.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/releaseruns.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/releaseruns_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/revert.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/revert.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/revert.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/source.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/source.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/source.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/source.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/source.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/source.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/source.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/source.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/withdraw.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/withdraw.go	shadow: declaration of "err" shadows declaration
+govet	internal/github/withdraw.go	shadow: declaration of "err" shadows declaration
+govet	internal/mcp/server.go	shadow: declaration of "err" shadows declaration
+govet	internal/mcp/write.go	shadow: declaration of "err" shadows declaration
+govet	internal/protocol/refinement_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/protocol/version_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/protocol/version_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/report/effect.go	shadow: declaration of "err" shadows declaration
+govet	internal/report/report.go	shadow: declaration of "err" shadows declaration
+govet	internal/restart/restart.go	shadow: declaration of "err" shadows declaration
+govet	internal/restart/service_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/restart/service_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/restart/state.go	shadow: declaration of "err" shadows declaration
+govet	internal/restart/state.go	shadow: declaration of "err" shadows declaration
+govet	internal/signin/signin.go	shadow: declaration of "err" shadows declaration
+govet	internal/signin/signin.go	shadow: declaration of "err" shadows declaration
+govet	internal/signin/signin.go	shadow: declaration of "err" shadows declaration
+govet	internal/signin/signin.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/costlimit.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/costlimit_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/costlimit_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/costlimit_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/docs_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/events_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/events_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/events_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/events_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/events_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/failedtasks.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/handedover.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/idle.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/items_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/items_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/items_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/items_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/items_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/items_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/jobs_test.go	shadow: declaration of "start" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/kind_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/migrate.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/migrate.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/migrate_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/notify.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/observe.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/observe.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/observe.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/pause.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/pause.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/pause.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/pause.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/pause.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/priority.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/priority.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/prompts.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/prompts.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/proposals.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/read_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/releases.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/releases.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/releases.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/releases.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/report.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/report.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/report.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/report.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/report.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/rhythm.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/rights.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/rights.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/rights.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/settings_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/slots.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/slots.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/slots.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/slots_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/slots_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/slots_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/slots_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/storetest/storetest.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/tasks.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/tasks.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/tasks.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/tasks.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/tasks.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/tasks.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/tasks.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/tasks.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/users.go	shadow: declaration of "ctx" shadows declaration
+govet	internal/store/users.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/users.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/users_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/users_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/users_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/users_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/users_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/users_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/users_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/users_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/viewer.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/waiting.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/waiting.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/waiting.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/waiting.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/waits.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/waits.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/waits.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/workers.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/workers.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/workers.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/workers.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/workers.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/workers.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/workers_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/workers_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/workers_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/workers_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/store/workers_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/update/rollout.go	shadow: declaration of "err" shadows declaration
+govet	internal/update/update.go	shadow: declaration of "err" shadows declaration
+govet	internal/update/update.go	shadow: declaration of "err" shadows declaration
+govet	internal/update/update.go	shadow: declaration of "err" shadows declaration
+govet	internal/webauth/webauth.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/config.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/config.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/former.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/former.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/git.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/git.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/git.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/git.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/golden_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/guard.go	shadow: declaration of "key" shadows declaration
+govet	internal/worker/helpers_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/helpers_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/job.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/job.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/job.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/keptlist.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/leftovers.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/leftovers.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/settings.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/shares_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/worker.go	shadow: declaration of "pending" shadows declaration
+govet	internal/worker/worker_test.go	shadow: declaration of "err" shadows declaration
+govet	internal/worker/worker_test.go	shadow: declaration of "err" shadows declaration
+govet	scripts/candidate_test.go	shadow: declaration of "err" shadows declaration
+govet	scripts/candidate_test.go	shadow: declaration of "err" shadows declaration
+govet	scripts/candidate_test.go	shadow: declaration of "err" shadows declaration
+govet	scripts/candidate_test.go	shadow: declaration of "err" shadows declaration
+govet	scripts/select/main_test.go	shadow: declaration of "err" shadows declaration
+govet	scripts/select/main_test.go	shadow: declaration of "err" shadows declaration
+govet	scripts/select/main_test.go	shadow: declaration of "err" shadows declaration
+govet	scripts/select/main_test.go	shadow: declaration of "err" shadows declaration
+govet	scripts/select/main_test.go	shadow: declaration of "err" shadows declaration
+ineffassign	internal/dispatcher/milestoneclose_test.go	ineffectual assignment to item
+staticcheck	cmd/partition/settings.go	QF1008: could remove embedded field "WorkerSchedule" from selector
+staticcheck	docs/events_test.go	QF1001: could apply De Morgan's law
+staticcheck	docs/examples_test.go	QF1008: could remove embedded field "WorkerSchedule" from selector
+staticcheck	docs/settings_keys_test.go	S1011: should replace loop with paths = append(paths, pages...)
+staticcheck	docs/settings_keys_test.go	S1011: should replace loop with paths = append(paths, publishedPages(t)...)
+staticcheck	internal/config/release.go	QF1001: could apply De Morgan's law
+staticcheck	internal/config/workersettings.go	ST1005: error strings should not end with punctuation or newlines
+staticcheck	internal/dispatcher/allowedpaths_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/learn.go	QF1002: could use tagged switch on measure.path
+staticcheck	internal/dispatcher/milestone.go	QF1001: could apply De Morgan's law
+staticcheck	internal/dispatcher/prompts_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/takeover_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/websettings_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/websettings_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/websettings_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/websettings_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/dispatcher/webstreams.go	QF1001: could apply De Morgan's law
+staticcheck	internal/dispatcher/webwrites_test.go	QF1008: could remove embedded field "env" from selector
+staticcheck	internal/github/source.go	QF1001: could apply De Morgan's law
+staticcheck	internal/report/markdown.go	QF1008: could remove embedded field "Measured" from selector
+staticcheck	internal/store/migrate.go	SA1019: (*github.com/riverqueue/river/rivermigrate.Migrator[github.com/jackc/pgx/v5.Tx]).MigrateTx is deprecated: Use Migrate instead. Certain migrations cannot be batched together in a single transaction, so this method is not recommended.
+staticcheck	internal/store/pause.go	QF1001: could apply De Morgan's law
+staticcheck	internal/worker/client.go	QF1001: could apply De Morgan's law
+staticcheck	internal/worker/helper_test.go	S1021: should merge variable declaration with assignment on next line
+staticcheck	internal/worker/tree.go	QF1001: could apply De Morgan's law
+unused	internal/fake/fake.go	field commented is unused
