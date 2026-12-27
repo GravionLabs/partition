@@ -157,6 +157,33 @@ func TestAnOperatorChangesTheirOwnRepositories(t *testing.T) {
 	}
 }
 
+func TestOnlyAnAdminMarksARepositoryAsASandbox(t *testing.T) {
+	e := settingsEnv(t)
+	admin := e.access("owner", "boss")
+	operator := e.access("owner", "hand")
+	set := e.changed(admin, repoChange(repo, 0, repoValue(t, "owner", nil)))
+	marked := repoValue(t, "owner", map[string]any{"sandbox": true})
+	e.refused(operator, repoChange(repo, set.Revision, marked), http.StatusForbidden, "no_right")
+	if r, _ := e.stored(repo); r.Sandbox {
+		t.Error("an operator marked it")
+	}
+	set = e.changed(admin, repoChange(repo, set.Revision, marked))
+	if r, _ := e.stored(repo); !r.Sandbox {
+		t.Error("an admin did not mark it")
+	}
+	// An operator neither ends the mark nor loses their other changes to it.
+	e.refused(operator, repoChange(repo, set.Revision, repoValue(t, "owner", nil)), http.StatusForbidden, "no_right")
+	set = e.changed(operator, repoChange(repo, set.Revision,
+		repoValue(t, "owner", map[string]any{"sandbox": true, "close_issues": true})))
+	if r, _ := e.stored(repo); !r.Sandbox || !r.CloseIssues {
+		t.Errorf("%+v", r)
+	}
+	e.changed(admin, repoChange(repo, set.Revision, repoValue(t, "owner", nil)))
+	if r, _ := e.stored(repo); r.Sandbox {
+		t.Error("an admin did not end the mark")
+	}
+}
+
 func TestANewRepositoryStartsSwitchedOff(t *testing.T) {
 	e := settingsEnv(t)
 	admin := e.access("owner", "boss")

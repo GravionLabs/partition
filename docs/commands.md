@@ -2,7 +2,7 @@
 
 Every command of the `partition` binary, with [its flags](#flags). `partition help` prints them with their arguments. What the words mean is in the [glossary](../GLOSSARY.md), such as [version](../GLOSSARY.md#version) of partition and [release](../GLOSSARY.md#release) of software.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `redbase`, `slots`, `settings`, `labels`, `repo check`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](logs.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `redbase`, `slots`, `settings`, `labels`, `repo check`, `replay check`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](logs.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
 The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `db backup` needs a shell and the tools of your command, which the image does not have; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
@@ -40,6 +40,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition demo load` | fill an empty database with the invented data of the demo; it refuses one that holds any event, item or user, with `--once` it leaves one that holds the demo; for the demo only, never for operation | [demo](running.md#a-demo) |
 | `partition config check` | check a `partition.yaml` as `dispatch` does, without starting; for `worker.yaml` it is `partition worker --check` | [checks](configuration.md#checks) |
 | `partition repo check` | list what a repository lacks to be delivered; it reads GitHub with the app and the database, and changes nothing | [check a repository](running.md#check-a-repository) |
+| `partition replay check` | say whether a [replay set](replay.md) can be delivered again; it reads the database and GitHub with the app, and writes nothing | [replay](replay.md#check-a-set) |
 | `partition config import` | write the settings of a `partition.yaml` that moved into the store, all or none, without changing the file | [take the settings over](updating.md#take-the-settings-over-into-the-store) |
 | `partition settings show` | print the settings of the store, with who changed each and when | [settings in the store](configuration.md#settings-in-the-store) |
 | `partition settings cost-limit` | set or end the cost limit of a day, without a restart | [daily cost limit](configuration.md#daily-cost-limit) |
@@ -204,6 +205,14 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--config <file>` | [`partition.yaml`](configuration.md) with the GitHub App; required |
 | `--base <branch>` | the base branch to check, needed for a repository the store does not hold yet; for one it holds it replaces the stored base |
 
+### `partition replay check`
+
+It takes the file of a [replay set](replay.md).
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | [`partition.yaml`](configuration.md) with the GitHub App; without it `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` name the app |
+
 ### `partition user revoke`, `partition user disable`, `partition user enable`, `partition user link-github`, `partition user unlink-github`
 
 | Flag | Meaning |
@@ -274,6 +283,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--code-scanning-label` | the label of that issue; default `security` |
 | `--secret-scanning-alerts` | notify new secret scanning alerts and count the open ones; default `false`; needs `--config` to switch on |
 | `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` and `--secret-scanning-alerts` |
+| `--sandbox <on\|off>` | mark the repository as a sandbox of [replays](replay.md), or end the mark; default `off` |
 | `--proposals` | write proposals as issues; default `false` |
 | `--observe-patterns` | a pattern of disturbances starts an observation and leads to one proposal; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |

@@ -19,7 +19,7 @@ var fields = map[string][]string{
 	"read.md": {"repos", "workers", "daily_cost_limit", "accept_label", "skip_labels", "dependency_issues", "old_labels_ended",
 		"refine_issues", "refine_label", "refine_limit",
 		"refine_at", "refine_on_label", "refine_clears", "rhythms",
-		"refine_proposals", "review_proposals_limit", "open_items_limit", "code_scanning", "secret_scanning"},
+		"refine_proposals", "review_proposals_limit", "open_items_limit", "code_scanning", "secret_scanning", "sandbox"},
 	// The names of event types and of the reason of a message.
 	"events.md":     {"code_scanning", "secret_scanning"},
 	"github-app.md": {"code_scanning", "secret_scanning"},
@@ -28,7 +28,7 @@ var fields = map[string][]string{
 	// The pull of a worker.
 	"worker.md": {"repos"},
 	// The names of a term in the protocol.
-	"GLOSSARY.md": {"repos", "open_items_limit", "accept_label", "old_labels_ended", "rhythms", "observe_patterns"},
+	"GLOSSARY.md": {"repos", "open_items_limit", "accept_label", "old_labels_ended", "rhythms", "observe_patterns", "sandbox"},
 	// The reason a job waits and the tool of the MCP server.
 	// The name of a page of the pictures.
 	"running.md": {"workers"},
@@ -37,7 +37,7 @@ var fields = map[string][]string{
 	// The sections of status and the code of a message.
 	"watching.md": {"workers", "secret_scanning"},
 	// The reason of a message and the key in the store.
-	"configuration.md": {"secret_scanning", "observe_patterns"},
+	"configuration.md": {"secret_scanning", "observe_patterns", "sandbox"},
 	// A shape of a result.
 	"flow.md": {"proposals"},
 	// A table of the database.

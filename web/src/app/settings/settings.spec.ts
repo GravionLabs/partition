@@ -1039,6 +1039,25 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('Observe patterns of disturbances');
   });
 
+  it('lets an admin mark the repository as a sandbox', async () => {
+    await openShop();
+
+    box('sandbox').click();
+    await press('Save switches', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({ value: { sandbox: true } });
+    expect(text(sheet())).toContain('Sandbox of replays, set by an admin');
+  });
+
+  it('does not let an operator change the sandbox mark', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+    await openShop();
+
+    expect(box('sandbox').disabled).toBe(true);
+    expect(box('close_issues').disabled).toBe(false);
+  });
+
   it('saves how many items may be in work, also none', async () => {
     await openShop();
 

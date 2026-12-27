@@ -30,6 +30,8 @@ type checkHub struct {
 	config string
 	// repository is the answer to GET /repos/o/r.
 	repository map[string]any
+	// extra are further answers by path.
+	extra map[string]any
 }
 
 func newCheckHub(t *testing.T) *checkHub {
@@ -89,8 +91,12 @@ func (h *checkHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/repos/o/r/contents/.github/workflows/r.yml":
 		answer = file("on: push\n")
 	default:
-		w.WriteHeader(http.StatusNotFound)
-		return
+		found, ok := h.extra[r.URL.Path]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		answer = found
 	}
 	_ = json.NewEncoder(w).Encode(answer)
 }

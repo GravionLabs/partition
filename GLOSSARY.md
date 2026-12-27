@@ -264,6 +264,22 @@ Names: command line the table of the parts of `partition report`; protocol none;
 
 _Avoid_: phase, stage
 
+### Replay set
+
+A replay set is a file that lists closed issues of one [sandbox](#sandbox), each with the commit it started from, to be delivered again.
+
+Names: command line `replay check`; protocol none; labels none; web app none. The file is [in the page of replays](docs/replay.md#the-set).
+
+_Avoid_: benchmark, test set
+
+### Sandbox
+
+A sandbox is a repository an admin marked so that its closed issues may be delivered again as a replay.
+
+Names: command line `settings repo set --sandbox`; protocol `sandbox`; labels none; web app "Sandbox of replays" in the settings.
+
+_Avoid_: test repository, playground
+
 ### Session app
 
 The session app is the second GitHub App of an instance, whose short-lived tokens for one repository the jobs carry for their sessions.

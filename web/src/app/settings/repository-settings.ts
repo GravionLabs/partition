@@ -314,7 +314,7 @@ import { type Refusal, SettingSave } from './setting-save';
               <input
                 hx-checkbox
                 type="checkbox"
-                [name]="s.key"
+                [name]="s.key" [disabled]="s.key === 'sandbox' && !admin()"
                 [checked]="switched.draft()[s.key]"
                 (change)="toggle(s.key, $any($event.target).checked)"
               />
