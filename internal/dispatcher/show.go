@@ -190,16 +190,20 @@ func showBreakdownIssues(b *strings.Builder, all []store.Event) error {
 		if err := json.Unmarshal(ev.Payload, &p); err != nil {
 			return fmt.Errorf("event %d: %w", ev.Position, err)
 		}
+		numbers := make([]string, len(p.Issues))
+		for i, n := range p.Issues {
+			numbers[i] = "#" + strconv.Itoa(n)
+		}
+		named := strings.Join(numbers, ", ")
 		if ev.Type == EventBreakdownSkipped {
-			fmt.Fprintf(b, "\nNot written to GitHub: %s.\n", oneLine(p.Reason))
+			fmt.Fprintf(b, "\nNothing more is written to GitHub: %s.\n", oneLine(p.Reason))
+			if named != "" {
+				fmt.Fprintf(b, "Written before: %s\n", named)
+			}
 			continue
 		}
-		if len(p.Issues) > 0 {
-			numbers := make([]string, len(p.Issues))
-			for i, n := range p.Issues {
-				numbers[i] = "#" + strconv.Itoa(n)
-			}
-			fmt.Fprintf(b, "\nProposed sub-issues of #%d: %s\n", p.Feature, strings.Join(numbers, ", "))
+		if named != "" {
+			fmt.Fprintf(b, "\nProposed sub-issues of #%d: %s\n", p.Feature, named)
 		}
 		for _, note := range p.Notes {
 			fmt.Fprintf(b, "Not linked: %s\n", oneLine(note))

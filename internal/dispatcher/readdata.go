@@ -76,7 +76,7 @@ var (
 		"tracker.write": named("kind step reason code pull"), "tracker.write_done": writeFields, "tracker.write_failed": writeFields,
 		"timer.set": timerFields, "timer.fired": timerFields,
 		EventBreakdownDue: named("feature"), EventBreakdownWritten: named("feature issues notes"),
-		EventBreakdownSkipped: named("feature reason"),
+		EventBreakdownSkipped: named("feature issues reason"),
 	}
 )
 

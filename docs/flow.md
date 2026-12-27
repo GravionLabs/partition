@@ -618,7 +618,7 @@ With [`--breakdown-issues`](configuration.md#settings-in-the-store) on for a rep
 
 - **Text.** The first line is a [mark](issues.md#marks), then `Parent Feature: #<n>` and the body of the session. A mention, a closing keyword with its issue and an HTML comment are broken with a character that is not shown.
 - **Links.** First each issue is created and linked as a sub-issue, then the blockers, on proposed and existing issues, become blocked-by links. A blocker that is not found, or a link GitHub refuses, is left out and named by `partition task show`.
-- **Once.** An issue is told by the Feature and its title, without case and spacing. A later breakdown of the Feature writes only those with a new title, also when a person closed the earlier one. A stopped or failed write is finished later: an issue is found by the log or by its mark, and a failed write is tried again after 1 minute, doubling up to 1 hour.
+- **Once.** An issue is told by the Feature and its title, without case and spacing. A later breakdown of the Feature writes only those with a new title, also when a person closed the earlier one; it links an earlier one only when the write that created it ended because the Feature was closed or gone. A stopped or failed write is finished later: an issue is found by the log or by its mark, and a failed write is tried again after 1 minute, doubling up to 1 hour.
 - **Held back.** A pause and a switched-off repository hold the writes back; they follow later. A Feature that was closed or deleted before the write gets nothing, and the task says so.
 - **Which tasks.** Those that ended within the last 7 days when the setting is on, so switching it on writes no old breakdowns.
 

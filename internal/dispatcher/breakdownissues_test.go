@@ -286,8 +286,46 @@ func TestNothingIsWrittenOfAClosedFeature(t *testing.T) {
 	if len(e.to.Log) != 0 {
 		t.Errorf("writes %q", e.to.Log)
 	}
-	if got := e.shown(ref); !strings.Contains(got, "Not written to GitHub: the Feature #5 is closed.") {
+	if got := e.shown(ref); !strings.Contains(got, "Nothing more is written to GitHub: the Feature #5 is closed.") {
 		t.Errorf("shown %q", got)
+	}
+}
+
+func TestALinkLeftByASkippedWriteIsMadeByTheNextBreakdown(t *testing.T) {
+	e := newBreakdownEnv(t)
+	// The first issue is created, its link fails, and the Feature is closed.
+	e.to.Fail = func() error {
+		if e.to.Writes == 1 {
+			return errors.New("down")
+		}
+		return nil
+	}
+	first := e.broken(twoIssues(t))
+	e.to.Issues[5] = events.RefinedIssue{Open: false}
+	e.to.Fail = nil
+	e.later()
+	shown := e.shown(first)
+	for _, want := range []string{"Nothing more is written to GitHub: the Feature #5 is closed.", "Written before: #600\n"} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("%q is not shown in %q", want, shown)
+		}
+	}
+	e.to.Issues[5] = events.RefinedIssue{Open: true}
+	e.broken(twoIssues(t))
+	e.later()
+	if got := sorted(e.to.Log); !slices.Equal(got, sorted(twoWritten)) {
+		t.Errorf("writes %q", got)
+	}
+}
+
+func TestWhatIsSentOfAProposalFitsGitHub(t *testing.T) {
+	got := breakdownProposal("<!-- mark -->", 5, protocol.BreakdownIssue{
+		Title: strings.Repeat("@a ", 80), Body: strings.Repeat("@a ", 20000)})
+	if n := len([]rune(got.Body)); n > breakdownBody {
+		t.Errorf("a body of %d characters", n)
+	}
+	if n := len([]rune(got.Title)); n > breakdownTitle {
+		t.Errorf("a title of %d characters", n)
 	}
 }
 

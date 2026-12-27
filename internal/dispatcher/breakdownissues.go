@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -61,8 +62,9 @@ func ofBreakdown(mark events.ProposalMark) bool {
 type breakdownRecord struct {
 	Repo    string `json:"repo"`
 	Feature int    `json:"feature"`
-	// Issues are those that stand for the proposed ones, in their order, Notes
-	// the links that could not be made.
+	// Issues are those that stand for the proposed ones, in their order, or,
+	// of a skipped write, those the task had written before. Notes are the
+	// links that could not be made.
 	Issues []int    `json:"issues,omitempty"`
 	Notes  []string `json:"notes,omitempty"`
 	Reason string   `json:"reason,omitempty"`
@@ -241,7 +243,7 @@ func (r *Reactor) writeBreakdown(ctx context.Context, w breakdownWrite) error {
 }
 
 // carriedIssue is the issue that stands for a proposed one; own says that this
-// task wrote it, and so links it.
+// task links it: it wrote it, or the write of the task that did was skipped.
 type carriedIssue struct {
 	number int
 	own    bool
@@ -272,7 +274,11 @@ func (r *Reactor) carryOutBreakdown(ctx context.Context, w breakdownWrite) error
 		if feature.Gone {
 			reason = fmt.Sprintf("the Feature #%d is gone", w.feature)
 		}
-		return end(EventBreakdownSkipped, breakdownRecord{Reason: reason})
+		written, err := r.writtenOfBreakdown(ctx, w, result.Issues)
+		if err != nil {
+			return err
+		}
+		return end(EventBreakdownSkipped, breakdownRecord{Reason: reason, Issues: written})
 	}
 
 	parent := w.repo + "#" + strconv.Itoa(w.feature)
@@ -338,23 +344,72 @@ func (r *Reactor) carryOutBreakdown(ctx context.Context, w breakdownWrite) error
 	return end(EventBreakdownWritten, breakdownRecord{Issues: numbers, Notes: notes})
 }
 
+// breakdownKeys are what the issue of a proposed one is known by: the start of
+// the entries of the task, the fingerprint and the key of its event.
+func breakdownKeys(w breakdownWrite, title string) (of, print, key string) {
+	print = breakdownFingerprint(w.repo, w.feature, title)
+	of = fmt.Sprintf("%s%d/%d/", breakdownEntry, w.task.Number, w.feature)
+	key = fmt.Sprintf("%s%s/%s%d/%s", keyProposal, strings.ToLower(w.repo), breakdownEntry, w.feature, print)
+	return of, print, key
+}
+
+// recordedIssue returns what the log holds of the issue of a key, or nil.
+func (r *Reactor) recordedIssue(ctx context.Context, key string) (*proposalRecord, error) {
+	done, err := r.store.EventByKey(ctx, store.SourceDispatcher, key)
+	if err != nil || done == nil {
+		return nil, err
+	}
+	var record proposalRecord
+	if err := json.Unmarshal(done.Payload, &record); err != nil {
+		return nil, fmt.Errorf("event %d: %w", done.Position, err)
+	}
+	return &record, nil
+}
+
+// writtenOfBreakdown returns the issues the log holds as written by the task.
+func (r *Reactor) writtenOfBreakdown(ctx context.Context, w breakdownWrite, proposed []protocol.BreakdownIssue) ([]int, error) {
+	var out []int
+	for _, p := range proposed {
+		of, _, key := breakdownKeys(w, p.Title)
+		record, err := r.recordedIssue(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		if record != nil && strings.HasPrefix(record.Entry, of) && !slices.Contains(out, record.Issue) {
+			out = append(out, record.Issue)
+		}
+	}
+	return out, nil
+}
+
+// skippedBreakdown says whether the write of the task that an entry names was
+// skipped, which may have left its issue without its links.
+func (r *Reactor) skippedBreakdown(ctx context.Context, w breakdownWrite, entry string) (bool, error) {
+	name, _, _ := strings.Cut(strings.TrimPrefix(entry, breakdownEntry), "/")
+	number, err := strconv.Atoi(name)
+	if err != nil {
+		return false, fmt.Errorf("the entry %q names no task: %w", entry, err)
+	}
+	task := store.ItemRef{Repo: w.task.Repo, Number: number, Kind: store.KindTask}
+	ended, err := r.store.EventByKey(ctx, store.SourceDispatcher, keyBreakdownEnded+task.String())
+	return ended != nil && ended.Type == EventBreakdownSkipped, err
+}
+
 // ensureBreakdownIssue returns the issue of a proposed one, which it creates
 // unless the log or GitHub holds it for the Feature and the title, open or
 // closed.
 func (r *Reactor) ensureBreakdownIssue(ctx context.Context, w breakdownWrite, p protocol.BreakdownIssue) (carriedIssue, error) {
-	print := breakdownFingerprint(w.repo, w.feature, p.Title)
-	of := fmt.Sprintf("%s%d/%d/", breakdownEntry, w.task.Number, w.feature)
-	key := fmt.Sprintf("%s%s/%s%d/%s", keyProposal, strings.ToLower(w.repo), breakdownEntry, w.feature, print)
-	done, err := r.store.EventByKey(ctx, store.SourceDispatcher, key)
+	of, print, key := breakdownKeys(w, p.Title)
+	done, err := r.recordedIssue(ctx, key)
 	if err != nil {
 		return carriedIssue{}, err
 	}
 	if done != nil {
-		var record proposalRecord
-		if err := json.Unmarshal(done.Payload, &record); err != nil {
-			return carriedIssue{}, fmt.Errorf("event %d: %w", done.Position, err)
+		own := strings.HasPrefix(done.Entry, of)
+		if !own {
+			own, err = r.skippedBreakdown(ctx, w, done.Entry)
 		}
-		return carriedIssue{number: record.Issue, own: strings.HasPrefix(record.Entry, of)}, nil
+		return carriedIssue{number: done.Issue, own: own}, err
 	}
 	mark := events.BreakdownMark(w.repo, w.feature, print)
 	number, err := r.refinements.FindRefinement(ctx, w.repo, mark, w.since.Add(-refineFindMargin))
@@ -409,12 +464,13 @@ func shortened(text string, n int) string {
 
 // breakdownProposal is the issue of a proposed one.
 func breakdownProposal(mark string, feature int, p protocol.BreakdownIssue) events.NewProposal {
-	title := shortened(strings.Join(strings.Fields(clean(p.Title)), " "), breakdownTitle)
+	title := strings.Join(strings.Fields(clean(p.Title)), " ")
 	// A title mentions nobody and links nothing.
 	title = strings.ReplaceAll(harmless(title), "#", "#\u200b")
-	text := shortened(clean(strings.ReplaceAll(p.Body, "\r\n", "\n")), breakdownBody)
+	text := clean(strings.ReplaceAll(p.Body, "\r\n", "\n"))
 	body := fmt.Sprintf("%s\nParent Feature: #%d\n\nA breakdown of the Feature proposed this and the partition dispatcher "+
 		"wrote it. It is not released: a person reads it, changes it and marks it ready, or closes it.\n\n%s",
 		mark, feature, harmless(text))
-	return events.NewProposal{Title: title, Body: body, Labels: []string{config.ProposalLabel, breakdownLabel}}
+	// Cut what is sent: harmless adds characters.
+	return events.NewProposal{Title: shortened(title, breakdownTitle), Body: shortened(body, breakdownBody), Labels: []string{config.ProposalLabel, breakdownLabel}}
 }
