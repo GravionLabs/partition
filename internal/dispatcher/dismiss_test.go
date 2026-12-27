@@ -59,7 +59,7 @@ func TestAFailedTaskIsOvertakenByANewerOneForTheSameWork(t *testing.T) {
 		{"refine of the same issue", pair{flow.KindRefine, "r1", "#7"}, pair{flow.KindRefine, "r2", "#7"}, "new", repo, true},
 		{"refine of another issue", pair{flow.KindRefine, "r3", "#8"}, pair{flow.KindRefine, "r4", "#9"}, "new", repo, false},
 		{"a kind without an object", pair{flow.KindObserve, "o1", "since Monday"}, pair{flow.KindObserve, "o2", "since Friday"}, "running", repo, true},
-		{"a newer one that failed", pair{flow.KindAnswer, "a1", ""}, pair{flow.KindAnswer, "a2", ""}, flow.StepFailed, repo, true},
+		{"a newer one that failed", pair{flow.KindAcceptance, "a1", ""}, pair{flow.KindAcceptance, "a2", ""}, flow.StepFailed, repo, true},
 		{"a newer one that was dropped", pair{flow.KindLearn, "l1", ""}, pair{flow.KindLearn, "l2", ""}, flow.StepDropped, repo, false},
 		{"a newer one of another repository", pair{flow.KindRedBase, "b1", ""}, pair{flow.KindRedBase, "b2", ""}, "running", other, false},
 	} {
@@ -109,7 +109,7 @@ func TestAFailedSyncIsSettledWithItsReleasePullRequest(t *testing.T) {
 	// Another pull request, and a merged one that also was clean.
 	record(events.PullMerged, events.MergedKey(repo, 11))
 	record(events.ReleaseClean, events.ReleaseCleanKey(repo, 2, 3))
-	other := e.taskIn(repo, flow.KindAnswer, flow.StepFailed, "1/a/b", "")
+	other := e.taskIn(repo, flow.KindAcceptance, flow.StepFailed, "1/a/b", "")
 
 	state := e.state(e.readToken("owner", false))
 	for ref, want := range map[store.ItemRef]string{
@@ -127,7 +127,7 @@ func TestAPersonDismissesAFailedTask(t *testing.T) {
 	e := newEnv(t, readOptions())
 	e.worker("owner", "mac", 2, repo)
 	e.token("someone", "pc", "someone/else")
-	failed := e.taskIn(repo, flow.KindAnswer, flow.StepFailed, "a", "")
+	failed := e.taskIn(repo, flow.KindAcceptance, flow.StepFailed, "a", "")
 	running := e.taskIn(repo, flow.KindObserve, "running", "b", "")
 
 	for name, tc := range map[string]struct {
@@ -176,7 +176,7 @@ func TestAPersonDismissesAFailedTask(t *testing.T) {
 func TestADismissalOfTheWebAppHasTheRightsOfAGiveBack(t *testing.T) {
 	e := newPeopleEnv(t, Options{})
 	owner := e.access("owner", "hand")
-	failed := e.taskIn(repo, flow.KindAnswer, flow.StepFailed, "a", "")
+	failed := e.taskIn(repo, flow.KindAcceptance, flow.StepFailed, "a", "")
 	running := e.taskIn(repo, flow.KindObserve, "running", "b", "")
 	body := func(ref store.ItemRef) string { return takeOverBody(ref.Repo, ref.Number) }
 

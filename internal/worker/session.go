@@ -31,6 +31,7 @@ var shapes = map[string]string{
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional", "pictures": ["optional"]}] ` +
 		`(only when the task asks for evidence), ` +
 		`"repair_issue": "#<number>" (only when the task asks for it), ` +
+		`"faults": [{"title": "...", "check": "...", "run": "...", "error": "...", "issue": <number, optional>}] (only when the task asks for it), ` +
 		`"red_cause": "merge", "flaky" or "runner" (only when the task asks for it), ` +
 		`"notes": [{"text": "...", "path": "optional"}] (optional: what a review saw that does not block), ` +
 		`"items": [{"item": <number of the item>, "criteria": [{"criterion": <number>, "result": "works", "fails" or "untried", "done": "what was done"}]}] and ` +

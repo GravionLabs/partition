@@ -18,7 +18,7 @@ import (
 // request is open and waits for its checks.
 func prepared(t *testing.T, releaseWorkflow string) (*releaseEnv, string, int) {
 	t.Helper()
-	return preparedWith(t, flow.ReleaseSettings{ReleaseWorkflow: releaseWorkflow, Faults: "propose"})
+	return preparedWith(t, flow.ReleaseSettings{ReleaseWorkflow: releaseWorkflow})
 }
 
 // preparedWith is prepared with the release section given.
@@ -153,7 +153,7 @@ func TestTheTitleOfAReleasePullRequestIsAConventionalCommit(t *testing.T) {
 }
 
 func TestAReleaseWithAPullRequestOfTheOldTitleGoesOn(t *testing.T) {
-	e := newSectionEnv(t, flow.ReleaseSettings{Faults: "propose"})
+	e := newSectionEnv(t, flow.ReleaseSettings{})
 	ref, _ := e.start()
 	branch := "partition/release-" + strconv.Itoa(ref.Number) + "-1"
 	old := "release: candidate " + commitA
@@ -308,7 +308,7 @@ func TestARefusedBranchNamesTheCommandAndThePullRequestFollows(t *testing.T) {
 	e.opts.ReleasePolicy = func(r string) (flow.Policy, error) {
 		p, err := policy(r)
 		if err == nil {
-			p.Release = &flow.ReleaseSettings{Faults: "propose"}
+			p.Release = &flow.ReleaseSettings{}
 		}
 		return p, err
 	}

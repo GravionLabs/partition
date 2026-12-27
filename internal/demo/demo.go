@@ -226,7 +226,7 @@ func repositories() []config.Repo {
 	refineAt := "07:00 Europe/Berlin"
 	untried := false
 	release := func() *config.ReleaseSpec {
-		return &config.ReleaseSpec{CandidateWorkflow: "candidate.yml", Test: &untried, Faults: config.FaultsPropose}
+		return &config.ReleaseSpec{CandidateWorkflow: "candidate.yml", Test: &untried}
 	}
 	return []config.Repo{
 		// The refinement is switched on for one, so that the demo offers it.

@@ -94,7 +94,7 @@ done
 expect register "$answer" '"accepted":true'
 echo "register: ok"
 
-"$tmp/old" task start answer owner/repo --cause check >/dev/null
+"$tmp/old" task start red-base owner/repo --cause check >/dev/null
 pull='{"protocol_version":1,"free_slots":1,"accounts":[{"harness":"claude","account":"a","at_limit":false}]}'
 for _ in $(seq 150); do
 	answer=$(post pull "$pull") || fail "pull answered: $answer"

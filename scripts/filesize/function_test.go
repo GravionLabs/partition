@@ -29,7 +29,7 @@ var longerFuncs = map[string]int{
 	"cmd/partition/task.go taskCommand":                                     192,
 	"cmd/partition/update.go updateCommand":                                 134,
 	"cmd/partition/worker.go workerCommand":                                 161,
-	"internal/dispatcher/act.go (*Reactor).act":                             266,
+	"internal/dispatcher/act.go (*Reactor).act":                             265,
 	"internal/dispatcher/act.go (*Reactor).pending":                         145,
 	"internal/dispatcher/codescanning.go (*Reactor).reportRepoCodeScanning": 121,
 	"internal/dispatcher/decide.go (*Reactor).decide":                       189,

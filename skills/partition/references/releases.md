@@ -31,7 +31,6 @@ A task is a session that delivers no issue; it costs money like any session ([st
 
 | Kind | When to use it |
 | :-- | :-- |
-| `answer` | to get one line about the repository |
 | `red-base` | the base is red and its cause is wanted |
 | `acceptance` | the merged result is to be tried as a user would; `--since` takes a commit or a time |
 | `observe` | a report of what went wrong or cost too much is wanted; `--since` takes a time, else it starts where the last one did, and it needs `--allow-cost` once a [cost limit of it](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks) was passed |

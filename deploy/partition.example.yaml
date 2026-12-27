@@ -98,8 +98,7 @@ github:
 # A file that still has repos, github.accept_label or github.skip_labels is
 # refused; take it over with `partition config import`.
 
-# What stays in the file per repository. Without an entry, the issues of the
-# faults of a release are only proposed; releasing them is not built yet.
+# What stays in the file per repository.
 # protected_paths are folders and files whose change the dispatcher merges only
 # when the Touches: line of the issue names them; a person merges the others.
 # required_checks_only makes a merge wait only for the checks the rulesets of the
@@ -108,7 +107,6 @@ github:
 #   acme/shop:
 #     protected_paths: [secret/, Makefile]
 #     required_checks_only: true
-#     release: {faults: propose}
 
 # The tier, budget and cost limits of a kind of task are not in this file but in
 # the store, changed without a restart:

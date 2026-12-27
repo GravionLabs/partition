@@ -25,6 +25,9 @@
     "repair_issue": {
       "description": "The issue that repairs a red base, as a session of red-base or of repair names it: \"#12\", \"owner/repo#12\" or 12. The shape is not enforced, so a result is never refused for it: the dispatcher records only an issue of the repository of the session."
     },
+    "faults": {
+      "description": "The faults a repair session saw that are not of its change, in the shape of $defs/faults. The shape is not enforced, so a result is never refused for it: the flow leaves out an entry it cannot read."
+    },
     "red_cause": {
       "description": "What turned a base red, as a session of red-base says it when the task asks: merge, flaky or runner. It is not enforced: the dispatcher releases no repair for flaky or runner."
     },
@@ -102,6 +105,20 @@
         "security",
         "other"
       ]
+    },
+    "faults": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "check": { "type": "string", "description": "the name of the failing test or check" },
+          "run": { "type": "string", "description": "the run that shows it, as a link or an id" },
+          "error": { "type": "string" },
+          "issue": { "type": "integer", "minimum": 1, "description": "the open issue the session found for the fault" }
+        }
+      }
     },
     "evidence": {
       "type": "array",
