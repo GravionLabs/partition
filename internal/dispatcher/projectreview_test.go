@@ -299,3 +299,15 @@ func TestTheInputOfAProjectReviewWithNothingKnown(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// showProjectReport names the part structure like any other, with its place.
+func TestAStructureFindingIsShown(t *testing.T) {
+	var b strings.Builder
+	showProjectReport(&b, protocol.ProjectReport{Summary: "s", Findings: []protocol.ProjectFinding{{Part: protocol.PartStructure,
+		Severity: "medium", Size: "L", Title: "Two jobs in one", Evidence: "40 changes", Proposal: "cut it", Path: "a.go", Commit: headA}}}, true)
+	for _, part := range []string{"1. [structure, medium, L] Two jobs in one\n", "place: a.go at " + headA, "evidence: 40 changes", "proposal: cut it"} {
+		if !strings.Contains(b.String(), part) {
+			t.Errorf("no %q in\n%s", part, b.String())
+		}
+	}
+}

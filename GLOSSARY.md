@@ -474,7 +474,7 @@ _Avoid_: item, job
 
 ### Project review
 
-A project review is a task that reports where a repository stands as a project, what is missing and what comparable projects offer; a second session checks the report.
+A project review is a task that reports where a repository stands as a project, what is missing, what comparable projects offer and where the structure of the code gets worse; a second session checks the report.
 
 Names: command line `task start project-review`; protocol `project_review`; labels none; web app none.
 
