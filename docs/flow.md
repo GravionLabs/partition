@@ -503,7 +503,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`refine-answers`](#answers-in-the-collecting-issue) | works the answers of a person in a collecting issue into the proposed texts; only the dispatcher starts it | nothing |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much; a person starts it, or a [rhythm](#observe-and-learn-on-a-rhythm) a person set | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; a person starts it, or a [rhythm](#observe-and-learn-on-a-rhythm) a person set | nothing |
-| [`breakdown`](#breaking-a-feature-down) | proposes the issues of an open Feature, which a second session checks; a person starts it | nothing |
+| [`breakdown`](#breaking-a-feature-down) | proposes the issues of an open Feature, which a second session checks; a person starts it | nothing; the dispatcher may write [the sub-issues](#the-sub-issues-of-a-breakdown) |
 | [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; a person starts it, or a [rhythm](#reviews-on-a-rhythm) a person set | nothing; the dispatcher may write [proposals](#findings-of-a-project-review) |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
 | [`release-check`](#the-check-after-a-release) | checks what a release published and reports per point of the instructions of the repository whether it holds; only a release starts it | nothing; the dispatcher writes [proposals](#faults-of-the-check-after-a-release) |
