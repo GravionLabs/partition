@@ -48,6 +48,7 @@ partition is a software factory: ready GitHub issues become reviewed, merged cod
 | `scripts/leftovers/`   | removes those projects for `verify.sh`        |
 | `scripts/filesize/`    | holds the Go files to 800 lines, with a list that only shrinks |
 | `scripts/build-image.sh` | the image of the dispatcher from an archive |
+| `scripts/publish-image.sh` | checks and pushes the image of a release (`release.yml`) |
 | `scripts/prune-branches.sh` | deletes merged branches, local or with `--remote` on GitHub |
 | `scripts/screenshots.sh [<page>…]` | pictures of the web app from the demo, of the named pages or all |
 | `docs/architecture.md` | the design: parts, events, jobs, default flow, seams; tests compare it with the code |
