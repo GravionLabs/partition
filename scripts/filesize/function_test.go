@@ -45,7 +45,7 @@ var longerFuncs = map[string]int{
 	"internal/dispatcher/rhythm.go (*Reactor).startRhythm":                  153,
 	"internal/dispatcher/show.go ShowTask":                                  159,
 	"internal/flow/describe.go describeDefault":                             106,
-	"internal/github/source.go (*Source).ObserveItem":                       144,
+	"internal/github/source.go (*Source).ObserveItem":                       143,
 	"internal/mcp/tools.go (*Server).stateTool":                             161,
 	"internal/report/compare.go (Comparison).Markdown":                      110,
 	"internal/report/findings.go buildFindings":                             107,

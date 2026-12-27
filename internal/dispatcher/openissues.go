@@ -109,7 +109,7 @@ type openRequest struct {
 // openRequest refuses a request without a repository, for one the reader may
 // not see or that accepts nothing, as for one that does not exist, and without
 // a GitHub App.
-func (s *Server) openRequest(w http.ResponseWriter, r *http.Request, reader store.Reader) (openRequest, bool) {
+func (s *Server) openRequest(w http.ResponseWriter, r *http.Request, reader store.Reader, operator bool) (openRequest, bool) {
 	rec := recordOf(r.Context())
 	out := openRequest{set: s.repositories(), refuse: func(status int, code string) {
 		rec.set(func(r *record) { r.outcome = code })
@@ -121,7 +121,20 @@ func (s *Server) openRequest(w http.ResponseWriter, r *http.Request, reader stor
 		return out, false
 	}
 	for name, user := range out.set.Users() {
-		if strings.EqualFold(name, asked) && (reader.All || user == reader.User) {
+		if !strings.EqualFold(name, asked) {
+			continue
+		}
+		may := reader.All || user == reader.User
+		// An operator with a grant hands its issues over.
+		if !may && operator {
+			granted, err := s.store.Granted(r.Context(), reader.User, name)
+			if err != nil {
+				s.internal(w, r, err)
+				return out, false
+			}
+			may = granted
+		}
+		if may {
 			out.repo = name
 		}
 	}
@@ -191,14 +204,14 @@ func (s *Server) hasIssue(ctx context.Context, q openRequest) (func(number int, 
 
 func (s *Server) openIssues(w http.ResponseWriter, r *http.Request) {
 	if reader, _, ok := s.reader(w, r); ok {
-		s.writeOpenIssues(w, r, reader)
+		s.writeOpenIssues(w, r, reader, false)
 	}
 }
 
 // writeOpenIssues answers GET /v1/open-issues for a reader, on either
 // listener.
-func (s *Server) writeOpenIssues(w http.ResponseWriter, r *http.Request, reader store.Reader) {
-	q, ok := s.openRequest(w, r, reader)
+func (s *Server) writeOpenIssues(w http.ResponseWriter, r *http.Request, reader store.Reader, operator bool) {
+	q, ok := s.openRequest(w, r, reader, operator)
 	if !ok {
 		return
 	}
@@ -237,13 +250,13 @@ func (s *Server) writeOpenIssues(w http.ResponseWriter, r *http.Request, reader 
 
 func (s *Server) openIssue(w http.ResponseWriter, r *http.Request) {
 	if reader, _, ok := s.reader(w, r); ok {
-		s.writeOpenIssue(w, r, reader)
+		s.writeOpenIssue(w, r, reader, false)
 	}
 }
 
 // writeOpenIssue answers GET /v1/open-issue for a reader, on either listener.
-func (s *Server) writeOpenIssue(w http.ResponseWriter, r *http.Request, reader store.Reader) {
-	q, ok := s.openRequest(w, r, reader)
+func (s *Server) writeOpenIssue(w http.ResponseWriter, r *http.Request, reader store.Reader, operator bool) {
+	q, ok := s.openRequest(w, r, reader, operator)
 	if !ok {
 		return
 	}

@@ -938,7 +938,7 @@ describe('the repositories on the page', () => {
       }
     }
     expect(said.sort()).toEqual(
-      [...switches.map((s) => s.key), 'on', 'noSkip', 'releases', 'test'].sort(),
+      [...switches.map((s) => s.key), 'on', 'itemsOfReleaser', 'noSkip', 'releases', 'test'].sort(),
     );
   });
 
@@ -1256,6 +1256,25 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('Sandbox of replays');
     await go('After the merge');
     expect(box('close_issues').disabled).toBe(false);
+  });
+
+  it('shows and changes whom an item belongs to', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+    await openShop();
+    expect(box('itemsOfReleaser').checked).toBe(true);
+
+    box('itemsOfReleaser').click();
+    await settle();
+    await change();
+
+    expect(posts()[0]).toMatchObject({ value: { item_user: 'repository' } });
+  });
+
+  it('shows that every item belongs to the user of the repository', async () => {
+    dispatcher.settings = [shop({ item_user: 'repository' })];
+    await openShop();
+
+    expect(box('itemsOfReleaser').checked).toBe(false);
   });
 
   it('saves how many items may be in work, also none', async () => {
@@ -2058,6 +2077,7 @@ describe('the values of a repository', () => {
     // Every key, so that a new one does not compile without a place here.
     const all: Required<Repository> = {
       ...newRepository('main', 'alice'),
+      item_user: '',
       delete_branches: true,
       red_base_repairs: true,
       red_base_revert: true,

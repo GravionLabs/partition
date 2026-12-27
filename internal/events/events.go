@@ -176,6 +176,15 @@ type Item struct {
 	// acceptance; absent without a line that parses. It bounds what a report
 	// may cost.
 	CostLimitUSD float64 `json:"cost_limit_usd,omitempty"`
+	// ReleasedBy is who released the text and ReleasedByKind what that name
+	// is, ByUser or ByGitHub; both are absent when nobody is named.
+	ReleasedBy     string `json:"released_by,omitempty"`
+	ReleasedByKind string `json:"released_by_kind,omitempty"`
+	// User is the user of the releaser, whom the item belongs to from this
+	// acceptance. Without one it belongs to the user of its repository, and
+	// UserReason says why (store.Why...).
+	User       string `json:"user,omitempty"`
+	UserReason string `json:"user_reason,omitempty"`
 }
 
 // Closed is the payload of ItemClosed.

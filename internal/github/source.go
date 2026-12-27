@@ -60,6 +60,8 @@ type Source struct {
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex
 	counts map[Via]*SourceCount
+	// releasers is nil until UseReleasers.
+	releasers Releasers
 	// items is nil until UseItems; reopened holds the items closed before
 	// whose issue was seen open.
 	items    Items
@@ -353,11 +355,13 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	// collects is held by partition itself.
 	candidate := !gone && i.State == "open" && slices.ContainsFunc(labels.Accepts(), i.hasLabel) && !i.hasLabel(config.RefinementLabel)
 	ready, reason := candidate, ""
+	var counted comment
 	if candidate && slices.ContainsFunc(labels.Skip, i.hasLabel) {
 		ready, reason = false, store.IntakeSkipped
 	}
 	if ready {
-		marked, err := s.client.mark(ctx, repo, number, s.released(ctx, repo, number))
+		marked, by, err := s.client.markBy(ctx, repo, number, s.released(ctx, repo, number))
+		counted = by
 		if err != nil {
 			return err
 		}
@@ -448,10 +452,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	if last.withdrawal != 0 {
 		key = events.AcceptedAgainKey(repo, number, current, last.withdrawal)
 	}
-	if err := s.emit(ctx, via, events.ItemAccepted, key, item, events.Item{
-		Number: number, BodySHA256: current, Title: i.Title, RequiredTags: i.requiredTags(), Labels: i.labelNames(), Waiting: waiting,
-		Paths: parseTouches(i.Body), CostLimitUSD: parseCostLimit(i.Body),
-	}); err != nil {
+	if err := s.emitAccepted(ctx, via, set, key, item, i, counted, waiting); err != nil {
 		return err
 	}
 	// Only now: the dispatcher reads this list, and an issue that left it
@@ -459,6 +460,21 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	s.unblock(ctx, repo, number)
 	s.unhold(ctx, repo, number)
 	return nil
+}
+
+// emitAccepted appends item.accepted of the issue i, whose counting mark is
+// mark, with who released its text.
+func (s *Source) emitAccepted(ctx context.Context, via Via, set Repositories, key string, item *store.ItemRef,
+	i issue, mark comment, waiting int,
+) error {
+	accepted := events.Item{
+		Number: item.Number, BodySHA256: bodyHash(i.Body), Title: i.Title, RequiredTags: i.requiredTags(), Labels: i.labelNames(),
+		Waiting: waiting, Paths: parseTouches(i.Body), CostLimitUSD: parseCostLimit(i.Body),
+	}
+	if err := s.releaser(ctx, set, item.Repo, accepted.BodySHA256, mark, &accepted); err != nil {
+		return err
+	}
+	return s.emit(ctx, via, events.ItemAccepted, key, item, accepted)
 }
 
 // pull is a pull request as REST and the webhooks show it.

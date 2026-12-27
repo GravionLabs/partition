@@ -39,6 +39,9 @@ type Repositories interface {
 	// KindRefusal says why an issue with these labels, whose text has a cost
 	// limit or not, is not accepted for its kind of work; empty when it is.
 	KindRefusal(repo string, labels []string, costLimit bool) string
+	// ItemsOfReleaser says whether an item belongs to who released its issue,
+	// and not to the user of the repository.
+	ItemsOfReleaser(repo string) bool
 }
 
 // UseRepositories makes the source ask current for its repositories, instead of
@@ -105,3 +108,5 @@ func (f fixed) Base(repo string) string {
 	}
 	return f.s.base(repo)
 }
+
+func (f fixed) ItemsOfReleaser(string) bool { return true }
