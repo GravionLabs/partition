@@ -119,15 +119,9 @@ type comment struct {
 	Association string    `json:"author_association"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
-	User        *struct {
-		Login string `json:"login"`
-		Type  string `json:"type"`
-	} `json:"user"`
+	User        *author   `json:"user"`
 	// App is the GitHub App a comment was written through.
-	App *struct {
-		ID       int64  `json:"id"`
-		ClientID string `json:"client_id"`
-	} `json:"performed_via_github_app"`
+	App *viaApp `json:"performed_via_github_app"`
 }
 
 // releases says whether the log holds the release of the text with the hash of
@@ -149,7 +143,14 @@ func (c *Client) countingMark(ctx context.Context, repo string, comments []comme
 		}
 		// The mark of an app is never that of a person.
 		if co.User.Type == "Bot" {
-			if released == nil || !c.ownMark(co) {
+			if released == nil {
+				continue
+			}
+			own, err := c.own(ctx, co.User, co.App)
+			if err != nil {
+				return -1, err
+			}
+			if !own {
 				continue
 			}
 			ok, err := released(markedHash(co.Body))
@@ -804,15 +805,13 @@ func (c *Client) Close(ctx context.Context, item store.ItemRef, pull int) error 
 		return nil
 	}
 	n := strconv.Itoa(item.Number)
-	comments, err := list[struct {
-		Body string `json:"body"`
-	}](ctx, c, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments?per_page=100")
+	comments, err := c.comments(ctx, item.Repo, item.Number)
 	if err != nil {
 		return err
 	}
-	said := false
-	for _, co := range comments {
-		said = said || strings.HasPrefix(co.Body, closeMark(pull))
+	said, err := c.ownComment(ctx, comments, closeMark(pull))
+	if err != nil {
+		return err
 	}
 	if !said {
 		if err := c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{
