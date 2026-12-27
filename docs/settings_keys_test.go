@@ -17,7 +17,7 @@ import (
 var fields = map[string][]string{
 	// The JSON of the read side.
 	"read.md": {"repos", "workers", "daily_cost_limit", "accept_label", "skip_labels", "dependency_issues", "old_labels_ended",
-		"refine_issues", "refine_label", "refine_limit",
+		"refine_issues", "refine_label", "refine_limit", "red_base_revert", "red_base_revert_after",
 		"refine_at", "refine_on_label", "refine_clears", "rhythms",
 		"refine_proposals", "review_proposals_limit", "open_items_limit", "code_scanning", "secret_scanning", "sandbox"},
 	// The names of event types and of the reason of a message.
