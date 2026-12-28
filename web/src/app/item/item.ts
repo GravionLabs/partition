@@ -1,25 +1,19 @@
 import {
-  afterNextRender,
   afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   effect,
-  ElementRef,
   inject,
-  Injector,
   signal,
   untracked,
+  viewChild,
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router } from "@angular/router";
 import {
-  HxButton,
   HxPageHeader,
-  HxTab,
-  HxTabList,
-  HxTabs,
   type HxMenuItem,
 } from "@gravionlabs/helix-ui";
 import { flowVersion } from "../data/flow-version";
@@ -29,7 +23,6 @@ import { Me } from "../data/me";
 import { PageTitle } from "../page-title";
 import { injectNow } from "../room/page";
 import { WaitsFor } from "../room/waits-for";
-import { number } from "../room/format";
 import { poimenLink } from "../room/view";
 import {
   handoverAction,
@@ -37,18 +30,17 @@ import {
   lastSession,
 } from "../room/handover-action";
 import { diagram } from "./diagram";
-import { FlowDiagram } from "./flow-diagram";
 import { ItemActions } from "./item-actions";
 import { ItemEvents } from "./item-events";
 import { ItemFacts } from "./item-facts";
 import { ItemHandover } from "./item-handover";
 import { ItemSteps } from "./item-steps";
 import { ItemSummary } from "./item-summary";
+import { ItemViews } from "./item-views";
 import { itemText } from "./item-text";
 import { PriorityChoice } from "./priority";
 import { summary } from "./summary";
-import { mergedByPerson, steps, timeline, type Entry } from "./timeline";
-import { TimelineEntries } from "./timeline-entries";
+import { mergedByPerson, steps, timeline } from "./timeline";
 import { wayBack } from "./way-back";
 import { injectWide } from "./wide";
 
@@ -59,19 +51,14 @@ const address = /^(job|event)-\d+$/;
 @Component({
   selector: "app-item",
   imports: [
-    FlowDiagram,
-    HxButton,
     HxPageHeader,
-    HxTab,
-    HxTabList,
-    HxTabs,
     ItemActions,
     ItemFacts,
     ItemHandover,
     ItemSteps,
     ItemSummary,
+    ItemViews,
     PriorityChoice,
-    TimelineEntries,
     WaitsFor,
   ],
   providers: [ItemEvents],
@@ -100,18 +87,10 @@ const address = /^(job|event)-\d+$/;
       :host.fills > app-item-handover ::ng-deep > p {
         margin-top: 0;
       }
-      :host.fills > hx-tabs > p:empty {
-        margin: 0;
-      }
-      :host.fills > hx-tabs,
-      :host.fills > hx-tabs > section:not([hidden]),
-      :host.fills app-flow-diagram {
+      :host.fills > app-item-views {
         display: flex;
         flex: 1 0 auto;
         flex-direction: column;
-      }
-      h2 {
-        font-size: 1.125rem;
       }
     `,
   ],
@@ -159,63 +138,20 @@ const address = /^(job|event)-\d+$/;
       @if (item()?.step === "merged" && byPerson()) {
         <p>A person merged it after the handover.</p>
       }
-      <hx-tabs #tabs [value]="view()" (valueChange)="tab.set($event)">
-        @if (drawn()) {
-          <hx-tab-list aria-label="Views of the item">
-            <hx-tab value="timeline">Timeline</hx-tab>
-            <hx-tab value="flow">Flow</hx-tab>
-          </hx-tab-list>
-          <p class="more" role="status">
-            @if (chosen(); as step) {
-              {{ marks(step) }}
-              <button
-                hx-button
-                severity="secondary" size="small"
-                type="button"
-                (click)="chosen.set('')"
-              >
-                Clear
-              </button>
-            }
-          </p>
-        }
-        <!-- Without the diagram there is one view, and so no tabs. -->
-        <section
-          [id]="tabs.panelId('timeline')"
-          [attr.role]="drawn() ? 'tabpanel' : null"
-          [attr.aria-labelledby]="drawn() ? tabs.tabId('timeline') : 'timeline'"
-          [hidden]="view() !== 'timeline'"
-        >
-          <!-- The tab shows the name already; the heading stays for a screen reader. -->
-          <h2 id="timeline" [class.unseen]="drawn()">Timeline</h2>
-          <app-timeline-entries
-            [loading]="history.status() === 'loading'"
-            [entries]="entries()"
-            [repo]="ref().repo"
-            [now]="now()"
-            [fragment]="target()"
-            [marked]="marked()"
-            [logViewer]="logViewer()"
-            (show)="show($event)"
-          />
-        </section>
-        @if (view() === "flow" && drawn(); as drawn) {
-          <section
-            [id]="tabs.panelId('flow')"
-            role="tabpanel"
-            [attr.aria-labelledby]="tabs.tabId('flow')"
-          >
-            <app-flow-diagram
-              [flow]="drawn.flow"
-              [current]="drawn.current"
-              [events]="history.events()"
-              [now]="now()"
-              [(all)]="disturbances"
-              (chosen)="choose($event)"
-            />
-          </section>
-        }
-      </hx-tabs>
+      <app-item-views
+        [of]="ref().repo + '#' + ref().number"
+        [repo]="ref().repo"
+        [drawn]="drawn()"
+        [view]="view()"
+        (viewChange)="tab.set($event)"
+        [loading]="history.status() === 'loading'"
+        [events]="history.events()"
+        [entries]="entries()"
+        [now]="now()"
+        [target]="target()"
+        [logViewer]="logViewer()"
+        (show)="show($event)"
+      />
     }
   `,
 })
@@ -225,7 +161,6 @@ export class ItemPage {
   protected readonly now = injectNow();
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly params = toSignal(this.route.paramMap, {
     requireSync: true,
   });
@@ -333,15 +268,7 @@ export class ItemPage {
   );
   /** The diagram takes the height the window leaves; the timeline scrolls with the page. */
   protected readonly fills = computed(() => this.view() === "flow");
-  /** Whether the diagram shows all disturbances, kept while its tab is closed. */
-  protected readonly disturbances = signal(false);
-  /** The step a person chose in the diagram. */
-  protected readonly chosen = signal("");
-  /** Its sessions are marked only while the diagram is there. */
-  protected readonly marked = computed(() =>
-    this.drawn() ? this.chosen() || null : null,
-  );
-  private readonly injector = inject(Injector);
+  private readonly views = viewChild(ItemViews);
   private readonly wide = injectWide();
   private readonly flows = injectFlows();
   /** The flow the item is drawn with, when the dispatcher describes it. */
@@ -387,9 +314,7 @@ export class ItemPage {
     effect(() => {
       const { repo, number } = this.ref();
       untracked(() => {
-        this.chosen.set("");
         this.tab.set("timeline");
-        this.disturbances.set(false);
         this.history.open(repo, number);
       });
     });
@@ -441,57 +366,9 @@ export class ItemPage {
     return (review || sessions[0])?.id ?? "";
   }
 
-  /** Brings an entry into view, in the tab of the timeline, and opens the details it is folded into. */
+  /** Brings the entry or event a fragment names into view; false while there is none. */
   protected show(fragment: string): boolean {
     const id = this.entryOf(fragment);
-    if (!address.test(id)) {
-      return false;
-    }
-    const page = this.host.nativeElement;
-    // The first event of a transition shares the address of its entry.
-    const entry = page.querySelector<HTMLElement>(`[data-entry="${id}"]`);
-    const found =
-      entry ?? page.querySelector<HTMLElement>(`[data-detail="${id}"]`);
-    if (!found) {
-      return false;
-    }
-    const folded = found.closest("details");
-    if (folded) {
-      folded.open = true;
-    }
-    const reveal = () => {
-      found.scrollIntoView?.({ block: "center" });
-      found.focus({ preventScroll: true });
-    };
-    if (this.view() === "timeline") {
-      reveal();
-    } else {
-      // A hidden entry can neither be scrolled to nor take the focus.
-      this.tab.set("timeline");
-      afterNextRender(reveal, { injector: this.injector });
-    }
-    return true;
-  }
-
-  /** Shows the sessions of a step in the timeline: they are marked, and the newest is brought into view. */
-  protected choose(step: string): void {
-    this.chosen.set(step);
-    const newest = this.sessionsOf(step)[0];
-    if (newest) {
-      this.show(newest.id);
-    }
-  }
-
-  protected marks(step: string): string {
-    const n = this.sessionsOf(step).length;
-    return n
-      ? `${number(n)} ${n === 1 ? "session" : "sessions"} of the step ${step} marked in the timeline.`
-      : `No session ran in the step ${step}.`;
-  }
-
-  private sessionsOf(step: string): Entry[] {
-    return this.entries().filter(
-      (e) => e.kind === "session" && e.step === step,
-    );
+    return address.test(id) && !!this.views()?.reveal(id);
   }
 }

@@ -12,7 +12,7 @@ The rules are in [web.md](../../../docs/agents-md-refs/web.md); these are the st
 
 Read [docs/STYLEGUIDE.md](../../../docs/STYLEGUIDE.md): it names the component for each use, the tag of each state, and the rules for secondary text, spacing, headings, the header of a page and 400 pixels. It extends the guide of Helix, which is read first.
 
-Before writing markup or styles, look for a component or a whole view that does it.
+Before writing markup or styles, look for a component or a whole view that does it. A list of records is an `app-grid` (`web/src/app/grid/`): the page gives columns, rows and the templates of cells and filters, and sets no theme, nonce or focus rule itself.
 
 | What | Where |
 | :-- | :-- |

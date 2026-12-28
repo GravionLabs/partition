@@ -23,7 +23,7 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 | :----------------------- | :--------------------------------------------------------------------- | :-------------- |
 | A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. |
 | A table of figures       | `hx-data-table` or `table[hx-table]`, as [lists][lists] decides         | A figure that is not known says so in words, never `0` or an empty cell. |
-| A list a person works through: many rows, to be sorted, filtered and arranged | AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-hx-data-table). Today the list of items. |
+| A list of records, whatever its length | `app-grid` (`web/src/app/grid/`): AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-another-table). The list of items and the repositories. |
 | A long text with a syntax, such as a prompt | `hx-code-editor` of `@gravionlabs/helix-code`, `hx-diff-view` for what changed | [Below](#an-editor-of-code). |
 | A card                   | `hx-stat-card` for one figure, `hx-card` for grouped content           | A card is not a link as a whole. |
 | A banner                 | `hx-message` ([status][status])                                        | What holds for the whole page stands below its header, across its width: a pause, a lost connection, "Needs you". |
@@ -38,17 +38,18 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 [states]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/ux-rules.md#empty-and-error-states
 [loading]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/STYLEGUIDE.md#ux-rules
 
-## AG Grid or hx-data-table
+## AG Grid or another table
 
-A table is an AG Grid when it has no bound, such as every item there is, and a person arranges it: rows scroll without pages, and columns are sorted, filtered, made wider and moved. Every other table is an `hx-data-table` or a `table[hx-table]`: a table of figures, a list of bounded length, the items of a period. The grid is loaded with its page alone, never with the frame of the app.
+A list of records is an AG Grid, whatever its length. A `table[hx-table]` stays for the entries of a form, for a short table of fixed text and for the values of a chart. A table of figures is an `hx-data-table` or a `table[hx-table]`, as [lists][lists] decides. The grid is loaded with its page alone, never with the frame of the app.
 
-An AG Grid of the app:
+An AG Grid of the app is an `app-grid`. A page gives it its columns and rows, a template for a cell and, where it filters, one for a filter; it holds the sorting and gets the picked row. A page sets no theme, nonce or focus rule itself. The component:
 
 - has `helixGridTheme`, with `browserColorScheme: 'inherit'` so that focus rings follow the dark theme, and the nonce of the response as `styleNonce`;
 - registers only the modules it uses;
-- leaves Tab to the page: `suppressCellFocus`, `suppressHeaderFocus`, `tabIndex` -1, and its own headings and cells keep Tab from the grid. A column is moved with Shift and an arrow and widened with Alt and an arrow on the button that sorts it;
+- leaves Tab to the page: `suppressCellFocus`, `suppressHeaderFocus`, `tabIndex` -1, and its headings and cells keep Tab from the grid. A column is moved with Shift and an arrow and widened with Alt and an arrow on the button that sorts it. Rows that a click alone would open are told to take the focus (`focusableRows`) and are picked by Enter or Space too;
 - has `getRowId` and columns that a new state does not replace, so that the place, the focus and the widths stay;
-- below 60rem of width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid.
+- below 60rem of its own width has one column with the whole row as a block, each value with the name of its column, and its sorting and filters above the grid;
+- is as high as its rows, unless its page tells it to fill it (`fill`), as the list of items does.
 
 ## An editor of code
 
@@ -186,7 +187,7 @@ The color is that of the kind, so it means the same in every flow. Green, red an
 
 A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**.
 
-Figures first, explanations on demand: a card of the dashboard shows name, help button, value, change, small chart and the link to its items. What it counts and divides by, reasons, kinds and parts of a figure stand behind the one switch **Details** in the header of the page, off at first and kept in the browser; one switch for all cards, as who wants the reasons wants to compare them. What a reader must not miss stays on the card: a cost that is a lower bound says **Lower bound**.
+Figures first, explanations on demand: a card of the dashboard shows name, help button, value, change, small chart and the link to its items. A card of a time has two values: the large one, named **Today** under it, and below that the median of the period, named by its length (**7 days**); its change compares the two, and the change of the period against the days before is a detail. What it counts and divides by, reasons, kinds and parts of a figure stand behind the one switch **Details** in the header of the page, off at first and kept in the browser; one switch for all cards, as who wants the reasons wants to compare them. What a reader must not miss stays on the card: a cost that is a lower bound says **Lower bound**.
 
 A small chart of a card has the color of muted text (`--h-text-muted-color`); the accent color is left to links and controls.
 
@@ -194,9 +195,9 @@ Each figure of **Today** and of the cards of the dashboard has a help button bes
 
 Color judges a change or a target, never a value alone. A value keeps the color of the text.
 
-- **A change** against the period before: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
+- **A change** against the period before, or of today against the period: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
 - A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
-- **Too few items:** when one of the two periods has fewer than 10 merged items (those merged by hand count), a change has no **Better**, **Worse** or **Changed**, no arrow and no color. It reads **Too few items to compare** with both values. Equal values, **Little change** and the sentences for a period without data come first.
+- **Too few items:** when one of the two periods (or today) has fewer than 10 merged items (those merged by hand count), a change has no **Better**, **Worse** or **Changed**, no arrow and no color. It reads **Too few items to compare** with both values (of today against the period without them, as the card shows both). Equal values, **Little change** and the sentences for a period without data come first.
 - **A target** has an `hx-tag` with icon and text: **Met** is `success`, **Missed** is `danger`, every other result is `secondary`.
 - Charts and the table per repository have no such color.
 
@@ -265,7 +266,7 @@ The frame is `hx-web-layout` of Helix, with its colors, spacing and headings; a 
 - A filter of the page is in `hxPageActions` of the header, in a `div` with the class `page-actions` together with the actions, or in the heading of the column it filters. Several are side by side, each an `app-filter-select`; on a narrow page each has a line, with labels and selects aligned.
 - A page is named once: its header is the one heading with its name, and the top bar has no title. The breadcrumb of the top bar says where the page stands, not what it is called: its last entry may be the word of the title.
 - A table with pages is at most as high as the window: its rows scroll within it, between its headings and its page buttons. On a narrow page, where a row is a block, the page scrolls.
-- An AG Grid takes the height the window leaves it, and at least 24rem: its rows scroll within it.
+- An AG Grid that is the content of its page (`fill`) takes the height the window leaves it, and at least 24rem: its rows scroll within it. Every other AG Grid is as high as its rows, and the page scrolls.
 
 ## A page with a panel
 
@@ -275,6 +276,8 @@ A drawing with properties, such as the page of a flow, has the drawing on the le
 - A button beside the controls of the drawing closes and opens the panel (`aria-expanded`), and the drawing is fitted to its new width.
 - The panel shows lists (`hx-list`) or the properties of one row. What is open is in the address. The focus goes to the heading of the properties, and back to the row, which is marked.
 - Below 640 px the panel stands below the drawing, and the page scrolls.
+
+A panel can be resized when what it holds is read at length, such as prose, and not only picked from: the edge is then an `hx-splitter` with a name, with a least width for the panel and for the drawing. The tab **Flow** of the page of an item is such a page: its panel is the timeline. It is closed at first, the browser keeps whether it is open and its width, and below 1024 px there is none, as the tab **Timeline** has the same.
 
 ## A list with its text beside it
 

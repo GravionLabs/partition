@@ -3,7 +3,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  inject,
   input,
   output,
   viewChild,
@@ -39,7 +38,17 @@ import { RepositoryTable } from './repository-table';
       </p>
     }
     <p class="removed" role="status">{{ removed() }}</p>
-    <app-repository-table [settings]="settings()" (opened)="opened.emit($event)" />
+    <!-- The grid is loaded with this page, not with the other pages of the settings. -->
+    @defer (on immediate) {
+      <app-repository-table
+        [settings]="settings()"
+        [focusRow]="returned()"
+        (rowFocused)="focused.emit()"
+        (opened)="opened.emit($event)"
+      />
+    } @error {
+      <p role="alert">The list cannot be loaded. Reload the page to try again.</p>
+    }
   `,
 })
 export class RepositoryList {
@@ -54,21 +63,15 @@ export class RepositoryList {
   readonly focused = output<void>();
 
   private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>('add');
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
     afterNextRender(() => {
       const repo = this.returned();
-      if (!repo) {
-        return;
+      // A removed one is not listed; then Add is the way on. The grid focuses the row of another.
+      if (repo && !this.settings().some((s) => s.repo === repo)) {
+        this.addButton()?.nativeElement.focus();
+        this.focused.emit();
       }
-      const rows = this.host.nativeElement.querySelectorAll<HTMLElement>('[data-repo]');
-      const name = [...rows].find((e) => e.dataset['repo'] === repo);
-      // A removed one is not listed; then Add is the way on.
-      const there = this.settings().some((s) => s.repo === repo);
-      const row = there ? name?.closest('tr') : null;
-      (row ?? this.addButton()?.nativeElement)?.focus();
-      this.focused.emit();
     });
   }
 }

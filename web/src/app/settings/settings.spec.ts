@@ -24,7 +24,7 @@ import {
 } from './repository';
 import { switches } from './repository-switches';
 import { groups } from './repository-groups';
-import { chosen, pick } from '../../testing/select';
+import { chosen, pick, pick as chooseOption } from '../../testing/select';
 import { acceptNotes, describeLabels, inForce } from './labels';
 import { saveWithin } from './setting-save';
 import { browserZone } from '../room/format';
@@ -40,6 +40,8 @@ let narrow = false;
 // The route loads the board when it is opened, which no fake time waits for.
 beforeAll(async () => {
   await import('../room/board');
+  // So is the grid of the repositories, when its page shows it.
+  await import('./repository-table');
 });
 
 async function settle(ms = 0): Promise<void> {
@@ -57,6 +59,10 @@ async function open(path: string): Promise<void> {
   // The code of the page is loaded before the navigation ends.
   await TestBed.inject(Router).navigateByUrl(path ? `/settings/${path}` : '/settings');
   await settle(1);
+  // The grid draws its rows by timers of its own.
+  if (path === 'repositories') {
+    await settle(50);
+  }
 }
 
 async function render(path = ''): Promise<void> {
@@ -727,9 +733,9 @@ describe('the repositories on the page', () => {
   const flip = () => sheet().querySelector<HTMLInputElement>('input[role="switch"]')!;
   const notes = () => [...dialog()!.querySelectorAll('p.follows')].map((p) => text(p));
   const dialogs = () => document.querySelectorAll('[role="dialog"]').length;
-  const names = () => [...page().querySelectorAll('tbody [data-repo]')].map((e) => text(e));
+  const names = () => [...page().querySelectorAll('[data-repo]')].map((e) => text(e));
   const row = (repo: string) =>
-    page().querySelector(`[data-repo="${repo}"]`)!.closest<HTMLElement>('tr')!;
+    page().querySelector(`[data-repo="${repo}"]`)!.closest<HTMLElement>('.ag-row')!;
   const address = () => TestBed.inject(Router).url;
   const shopAddress = '/settings/repositories/acme/shop/settings';
   const openShop = (group = 'settings') => render(`repositories/acme/shop/${group}`);
@@ -779,57 +785,124 @@ describe('the repositories on the page', () => {
 
   afterEach(tearDown);
 
-  it('lists the repositories in one table on the wide page', async () => {
+  const headings = () =>
+    [...page().querySelectorAll('.ag-header-cell')].map((h) =>
+      text(h.querySelector('button, span')!),
+    );
+  const sortBy = async (header: string) => {
+    [...page().querySelectorAll<HTMLButtonElement>('button[data-sort]')]
+      .find((b) => text(b) === header)!
+      .click();
+    await settle(50);
+  };
+  const byName = () => page().querySelector<HTMLInputElement>('[aria-label="Filter by name"]')!;
+
+  it('lists the repositories in one grid on the wide page', async () => {
     two();
     await render('repositories');
 
-    expect(page().querySelectorAll('table')).toHaveLength(1);
+    expect(page().querySelectorAll('ag-grid-angular')).toHaveLength(1);
     expect(page().querySelector('.hx-settings-page-wide')).not.toBeNull();
-    expect([...page().querySelectorAll('thead tr:first-child th')].map((h) => text(h))).toEqual([
-      'Name',
-      'State',
-      'Base',
-      'User',
-      'Labels',
-      'Switched on for it',
-    ]);
-    const cells = (repo: string) => [...row(repo).querySelectorAll('td')].map((c) => text(c));
+    expect(headings()).toEqual(['Name', 'State', 'Base', 'User', 'Labels', 'Switched on for it']);
+    const cells = (repo: string) =>
+      ['repo', 'state', 'base', 'user', 'labels', 'switched'].map((column) =>
+        text(row(repo).querySelector(`[col-id="${column}"]`)!),
+      );
     expect(cells('acme/api')).toEqual([
       'acme/api',
       'Switched on',
-      'Basemain',
-      'Userbob',
-      'LabelsAccept goSkip none',
-      'Switched on for itDelete the branch of a merged item',
+      'main',
+      'bob',
+      'Accept goSkip none',
+      'Delete the branch of a merged item',
     ]);
     // The labels of the instance are not named.
     expect(cells('acme/shop')).toEqual([
       'acme/shop',
       'Switched off',
-      'Basemain',
-      'Useralice',
+      'main',
+      'alice',
       '',
-      'Switched on for itClose the issue of a merged itemDelete the branch of a merged item',
+      'Close the issue of a merged itemDelete the branch of a merged item',
     ]);
     expect(text()).toContain('docs/configuration.md');
     expect(page().querySelector('[name="faults"], [name="routes"]')).toBeNull();
   });
 
-  it('sorts and filters the table by name', async () => {
+  it('is as high as its rows', async () => {
+    await render('repositories');
+
+    const grid = page().querySelector('app-grid')!;
+    expect(grid.classList).not.toContain('fill');
+    expect(grid.querySelector('.ag-layout-auto-height')).not.toBeNull();
+  });
+
+  it.each([
+    ['Name', 'repo'],
+    ['State', 'state'],
+    ['Base', 'base'],
+    ['User', 'user'],
+  ])('sorts by %s', async (header, column) => {
+    dispatcher.settings = [
+      { ...shop({ on: true, base: 'next', user: 'bob' }), repo: 'acme/b' },
+      { ...shop({ on: false, base: 'main', user: 'alice' }), repo: 'acme/a' },
+    ];
+    await render('repositories');
+    const values = () =>
+      [...page().querySelectorAll(`.ag-row [col-id="${column}"]`)].map((c) => text(c));
+    // The name is sorted as the grid starts.
+    if (column !== 'repo') {
+      await sortBy(header);
+    }
+    const ascending = values();
+    expect(ascending).toEqual([...ascending].sort());
+
+    await sortBy(header);
+    expect(values()).toEqual([...ascending].reverse());
+    expect(page().querySelector(`[data-sort="${column}"]`)!.getAttribute('aria-label')).toBe(
+      `Sort by ${header}, descending`,
+    );
+  });
+
+  it('does not sort by the labels or by what is switched on', async () => {
+    await render('repositories');
+
+    expect([...page().querySelectorAll('[data-sort]')].map((b) => b.getAttribute('data-sort'))).toEqual(
+      ['repo', 'state', 'base', 'user'],
+    );
+  });
+
+  it('filters by a part of the name, and says when none fits', async () => {
     two();
     await render('repositories');
     expect(names()).toEqual(['acme/api', 'acme/shop']);
-    const header = page().querySelector<HTMLElement>('thead th button')!;
-    header.click();
-    await settle();
-    expect(names()).toEqual(['acme/shop', 'acme/api']);
 
-    const filter = page().querySelector<HTMLInputElement>('[aria-label="Filter by name"]')!;
-    await type(filter, 'SHOP');
+    const filter = async (value: string) => {
+      await type(byName(), value);
+      await settle(50);
+    };
+    await filter(' SHOP ');
     expect(names()).toEqual(['acme/shop']);
-    await type(filter, 'none');
+    await filter('none');
     expect(names()).toEqual([]);
-    expect(text()).toContain('No repository has such a name.');
+    expect(text()).toContain('No repository fits the filters.');
+    await filter('');
+    expect(names()).toEqual(['acme/api', 'acme/shop']);
+  });
+
+  it.each([
+    ['state', 'Switched on', 'All states', ['acme/api']],
+    ['base', 'next', 'All bases', ['acme/web']],
+    ['user', 'alice', 'All users', ['acme/shop', 'acme/web']],
+  ])('filters by %s', async (name, value, all, found) => {
+    two();
+    dispatcher.settings.push({ ...shop({ base: 'next' }), repo: 'acme/web' });
+    await render('repositories');
+
+    await chooseOption(`filter-${name}`, value, () => settle(50));
+    expect(names()).toEqual(found);
+    await chooseOption(`filter-${name}`, all, () => settle(50));
+    expect(names()).toHaveLength(3);
   });
 
   it('says that there is no repository to see', async () => {
@@ -837,6 +910,7 @@ describe('the repositories on the page', () => {
     await render('repositories');
 
     expect(text(main())).toContain('There is no repository you may see.');
+    expect(page().querySelector('ag-grid-angular')).toBeNull();
   });
 
   it.each([
