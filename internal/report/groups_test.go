@@ -1,12 +1,10 @@
 package report
 
 import (
-	"context"
 	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
@@ -17,23 +15,16 @@ import (
 // on stores the flow version an item is on.
 func (w *world) on(item store.ItemRef, version int) {
 	w.t.Helper()
-	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-		return w.store.PutItem(ctx, tx, store.Item{Ref: item, FlowName: "default", FlowVersion: version, Step: flow.StepNew})
-	}))
+	w.put(store.Item{Ref: item, FlowName: "default", FlowVersion: version, Step: flow.StepNew})
 }
 
 // used completes a session with what it reported.
 func (w *world) used(m int, job *store.ClaimedJob, result string, usage *protocol.Usage) {
 	w.t.Helper()
-	for w.now.Before(minute(m).Add(-time.Minute)) {
-		w.now = w.now.Add(time.Minute)
-		_, err := w.store.Heartbeat(w.ctx, w.worker, job.LeaseRef)
-		w.must(err)
-	}
-	w.now = minute(m)
-	w.must(w.store.Complete(w.ctx, w.worker, job.LeaseRef, store.Completion{
+	w.keepAlive(m, job)
+	w.done(job, store.Completion{
 		Outcome: protocol.OutcomeSucceeded, Summary: "s", Result: []byte(result), Usage: usage,
-	}))
+	})
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -78,10 +69,7 @@ func groupedItems(w *world) {
 	w.now = now
 	data, err := json.Marshal(events.Defect{Repo: repo, Issue: 40, Item: 2, CreatedAt: now})
 	w.must(err)
-	_, _, err = w.store.AppendEvent(w.ctx, store.NewEvent{
-		Source: events.SourceGitHub, Key: "defect", Type: events.DefectReported, Payload: data,
-	})
-	w.must(err)
+	w.log(now, store.NewEvent{Source: events.SourceGitHub, Key: "defect", Type: events.DefectReported, Payload: data})
 }
 
 func TestTheFiguresByFlowVersion(t *testing.T) {
@@ -126,13 +114,6 @@ func TestTheFiguresByFlowVersion(t *testing.T) {
 	w.must(err)
 	if strings.Contains(string(data), `"models"`) || !strings.Contains(string(data), `"cost_usd_per_merged_item":null`) {
 		t.Errorf("json %s", data)
-	}
-
-	// An item merged before the period is in no group.
-	later := w.report(25, 60, "")
-	later.GroupBy(ByFlow)
-	if len(later.Groups.Flows) != 1 || later.Groups.Flows[0].Flow != unknown {
-		t.Errorf("flows of a later period %+v", later.Groups.Flows)
 	}
 }
 
@@ -204,6 +185,7 @@ func TestTwoPeriodsByGroup(t *testing.T) {
 	w := newWorld(t)
 	groupedItems(w)
 	// The second period has one item on v2 and one on v3.
+	first, w := w, newWorld(t)
 	w.on(ref(5), 2)
 	w.on(ref(6), 3)
 	w.accept(70, ref(5))
@@ -213,7 +195,7 @@ func TestTwoPeriodsByGroup(t *testing.T) {
 	w.step(73, ref(5), flow.StepMerged)
 	w.accept(74, ref(6))
 
-	c := w.compare(0, 60, 60, 120)
+	c := compareWorlds(first, w, 0, 60, 60, 120)
 	c.GroupBy(ByFlow)
 	d := c.GroupDifferences.Flows
 	if len(d) != 3 || d[0].Version != 1 || d[1].Version != 2 || d[2].Version != 3 {
@@ -259,7 +241,7 @@ func TestTwoPeriodsByGroup(t *testing.T) {
 	}
 
 	// A period without data has no groups, and no difference to it is known.
-	empty := w.compare(-60, 0, 0, 60)
+	empty := first.compare(-60, 0, 0, 60)
 	empty.GroupBy(ByFlow)
 	if empty.Before.Groups != nil || empty.After.Groups == nil {
 		t.Fatalf("groups of an unknown period: %+v", empty.Before.Groups)

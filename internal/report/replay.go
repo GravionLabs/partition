@@ -62,13 +62,22 @@ type ReplayComparison struct {
 // empty for both. It refuses runs of different sets, and runs of a set whose
 // issues or commits changed between them. now is the time of the read.
 func CompareReplays(ctx context.Context, s *store.Store, name, other, by string, now time.Time) (ReplayComparison, error) {
+	find := func(name string) (store.ReplayDetail, error) { return s.Replay(ctx, name) }
+	report := func(run store.ReplayDetail) (Report, error) { return readReplay(ctx, s, run, now) }
+	return compareReplays(find, report, name, other, by)
+}
+
+// compareReplays is CompareReplays with the runs from find and the report of
+// each from report.
+func compareReplays(find func(name string) (store.ReplayDetail, error), report func(store.ReplayDetail) (Report, error),
+	name, other, by string) (ReplayComparison, error) {
 	var out ReplayComparison
 	if name == other {
 		return out, errors.New("a replay run is compared with another one, not with itself")
 	}
 	var runs [2]store.ReplayDetail
 	for i, n := range []string{name, other} {
-		run, err := s.Replay(ctx, n)
+		run, err := find(n)
 		if err != nil {
 			return out, err
 		}
@@ -82,7 +91,7 @@ func CompareReplays(ctx context.Context, s *store.Store, name, other, by string,
 	}
 	var reports [2]Report
 	for i, run := range runs {
-		r, err := readReplay(ctx, s, run, now)
+		r, err := report(run)
 		if err != nil {
 			return out, err
 		}
@@ -160,6 +169,11 @@ func readReplay(ctx context.Context, s *store.Store, run store.ReplayDetail, now
 	if err != nil {
 		return Report{}, err
 	}
+	return reportOfRun(records, run, until)
+}
+
+// reportOfRun is the report of the items of a run from the records.
+func reportOfRun(records store.Records, run store.ReplayDetail, until time.Time) (Report, error) {
 	items := map[store.ItemRef]bool{}
 	for _, i := range run.Items {
 		if i.Issue != 0 {

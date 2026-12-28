@@ -56,7 +56,7 @@ func (w *world) merges(m, from, n, handovers int) {
 func (w *world) effect(q EffectQuery) Effect {
 	w.t.Helper()
 	q.Repo, q.Before, q.After, q.Span = repo, minute(100), minute(200), 100*time.Minute
-	got, err := ReadEffect(w.ctx, w.store, q)
+	got, err := w.effectOf(q)
 	w.must(err)
 	return got
 }

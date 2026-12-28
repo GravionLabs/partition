@@ -19,9 +19,9 @@ func (w *world) result(m int, item store.ItemRef, role, result string) {
 	w.t.Helper()
 	job := w.start(m, item, role)
 	w.now = minute(m + 1)
-	w.must(w.store.Complete(w.ctx, w.worker, job.LeaseRef, store.Completion{
+	w.done(job, store.Completion{
 		Outcome: protocol.OutcomeSucceeded, Summary: "s", Result: []byte(result),
-	}))
+	})
 }
 
 // review ends a review with the findings, each as its JSON.

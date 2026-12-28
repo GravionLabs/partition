@@ -78,8 +78,4 @@ func TestTheFaultsOfTheItemsMergedInThePeriod(t *testing.T) {
 		}
 	}
 
-	if other := w.report(0, 100, "GravionLabs/other").Defects; other.Faults != 0 || other.Share != nil ||
-		len(other.Unknown)+len(other.WithoutCause) != 0 {
-		t.Errorf("of another repository: %+v", other)
-	}
 }

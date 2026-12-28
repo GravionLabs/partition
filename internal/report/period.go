@@ -33,16 +33,7 @@ type Period struct {
 // counted, so a base that is still red counts up to it.
 func ReadPeriod(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
 	since, until, now time.Time, repo string) (*Period, error) {
-	// What happens at now is in the period; the store keeps microseconds.
-	end := now.Add(time.Microsecond)
-	if until.Before(end) {
-		end = until
-	}
-	// A period that has not begun has no day and no figure; the workers are
-	// still named.
-	if end.Before(since) {
-		end = since
-	}
+	end := periodEnd(since, until, now)
 	visible, err := s.VisibleItems(ctx, reader, repoUsers)
 	if err != nil {
 		return nil, err
@@ -56,6 +47,21 @@ func ReadPeriod(ctx context.Context, s *store.Store, reader store.Reader, repoUs
 		records: records, visible: visible, reader: reader, repoUsers: repoUsers, repo: repo, since: since, end: end,
 		ReadAt: now,
 	}, nil
+}
+
+// periodEnd is where the figures of a period that is read at now end.
+func periodEnd(since, until, now time.Time) time.Time {
+	// What happens at now is in the period; the store keeps microseconds.
+	end := now.Add(time.Microsecond)
+	if until.Before(end) {
+		end = until
+	}
+	// A period that has not begun has no day and no figure; the workers are
+	// still named.
+	if end.Before(since) {
+		end = since
+	}
+	return end
 }
 
 // Totals are the totals of the items the reader may see.

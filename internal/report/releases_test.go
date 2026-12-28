@@ -2,7 +2,6 @@ package report
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -23,10 +22,8 @@ func TestTheReportHasTheFiguresOfEachRelease(t *testing.T) {
 				last = to
 			}
 		}
-		w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-			return w.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: flow.NameRelease, FlowVersion: 1, Step: last,
-				State: []byte(state)})
-		}))
+		w.put(store.Item{Ref: ref, FlowName: flow.NameRelease, FlowVersion: 1, Step: last,
+			State: []byte(state)})
 	}
 	release(1, 1, `{}`, map[int]string{2: flow.StepStopped})
 	release(2, 10, `{"items":[7,8],"earlier":1,"candidate":{"commit":"c"},"faults":[{"issue":20}],"version":"v1.4.0"}`,
@@ -62,10 +59,8 @@ func (w *world) ended(name string, number, requested, at int, to string) {
 	ref := store.ItemRef{Repo: name, Number: number, Kind: store.KindRelease}
 	w.at(requested, ref, store.SourceDispatcher, flow.EventReleaseRequested, `{}`)
 	w.step(at, ref, to)
-	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-		return w.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: flow.NameRelease, FlowVersion: 1, Step: to,
-			State: []byte(`{"version":"v1.0.0","release_url":"https://example.test/v1.0.0"}`)})
-	}))
+	w.put(store.Item{Ref: ref, FlowName: flow.NameRelease, FlowVersion: 1, Step: to,
+		State: []byte(`{"version":"v1.0.0","release_url":"https://example.test/v1.0.0"}`)})
 }
 
 func TestTheFiguresCountTheReleasesThatEndedInThePeriod(t *testing.T) {
@@ -122,7 +117,7 @@ func TestTheFiguresCountTheReleasesThatEndedInThePeriod(t *testing.T) {
 		t.Errorf("only empty %+v", none)
 	}
 
-	c, err := Compare(w.ctx, w.store, minute(5), minute(15), minute(15), minute(60), "")
+	c, err := w.compared(minute(5), minute(15), minute(15), minute(60))
 	w.must(err)
 	d := c.Difference
 	if *c.Before.ReleasesReleased != 1 || *c.After.ReleasesReleased != 1 || *d.ReleasesReleased != 0 ||

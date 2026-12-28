@@ -21,8 +21,7 @@ func TestTheReportCountsTasksByKindAndOutcome(t *testing.T) {
 		job := w.start(2, task, "acceptance")
 		if n == 1 {
 			w.now = minute(20)
-			_, err := w.store.ExpireLeases(w.ctx, w.now)
-			w.must(err)
+			w.must(w.expire(w.now))
 		} else {
 			w.end(3, job, protocol.OutcomeSucceeded, 1)
 		}

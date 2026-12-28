@@ -1,7 +1,6 @@
 package report
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -37,25 +36,17 @@ func with(set []replayed, first int) []replayed {
 func (w *world) replay(m int, name, set string, issues []replayed) {
 	w.t.Helper()
 	w.now = minute(m)
-	_, err := w.store.SetSetting(w.ctx, store.SettingScope{Repo: repo}, protocol.SettingRepository,
-		json.RawMessage(`{"sandbox": true}`), "owner", nil)
-	w.must(err)
 	var items []store.ReplayItem
 	for n, i := range issues {
-		items = append(items, store.ReplayItem{Run: name, N: n + 1, Source: i.source, Commit: i.commit, Policy: json.RawMessage(`{}`)})
+		items = append(items, store.ReplayItem{Run: name, N: n + 1, Source: i.source, Commit: i.commit, Issue: i.issue, Policy: json.RawMessage(`{}`)})
 	}
-	w.must(w.store.StartReplay(w.ctx, store.ReplayRun{Name: name, Set: set, Repo: repo, LimitUSD: 9, StartedBy: "owner"}, items))
-	for n, i := range issues {
-		w.must(w.store.SetReplayIssue(w.ctx, name, n+1, i.issue))
-	}
+	w.must(w.startReplay(store.ReplayRun{Name: name, Set: set, Repo: repo, LimitUSD: 9, StartedBy: "owner", CreatedAt: w.now}, items))
 }
 
 // endsOn stores the step an item is on.
 func (w *world) endsOn(item store.ItemRef, step string) {
 	w.t.Helper()
-	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-		return w.store.PutItem(ctx, tx, store.Item{Ref: item, FlowName: "default", FlowVersion: 2, Step: step})
-	}))
+	w.put(store.Item{Ref: item, FlowName: "default", FlowVersion: 2, Step: step})
 }
 
 // implemented accepts an item and ends its implement session with what it used.
@@ -91,17 +82,17 @@ func twoRuns(w *world) {
 	w.mergedAt(104, ref(101))
 	w.implemented(105, ref(102), spent(2))
 	w.handedOverAt(108, ref(102))
-	w.must(w.store.FinishReplay(w.ctx, "a", []string{flow.StepMerged, flow.StepHandover}))
+	w.must(w.finishReplay("a"))
 
 	w.replay(200, "b", "first", with(twoIssues, 201))
 	w.implemented(201, ref(201), nil)
 	w.mergedAt(204, ref(201))
 	w.now = minute(205)
-	w.must(w.store.StopReplay(w.ctx, "b", "the known cost of 9.00 USD reached the limit of 9.00 USD"))
+	w.must(w.stopReplay("b", "the known cost of 9.00 USD reached the limit of 9.00 USD"))
 }
 
 func (w *world) replays(a, b, by string) (ReplayComparison, error) {
-	return CompareReplays(w.ctx, w.store, a, b, by, minute(300))
+	return w.replaysAt(minute(300), a, b, by)
 }
 
 func TestTwoRunsOfOneSetBesideEachOther(t *testing.T) {
@@ -178,7 +169,7 @@ func TestRunsThatAreNotComparedAreRefused(t *testing.T) {
 	w := newWorld(t)
 	stopped := func(m int, name, set string, issues []replayed) {
 		w.replay(m, name, set, issues)
-		w.must(w.store.StopReplay(w.ctx, name, "stopped by owner"))
+		w.must(w.stopReplay(name, "stopped by owner"))
 	}
 	stopped(10, "a", "first", with(twoIssues, 101))
 	stopped(20, "other-set", "second", with(twoIssues, 201))
@@ -211,14 +202,11 @@ func withOthers(w *world) {
 	w.now = minute(210)
 	data, err := json.Marshal(events.Defect{Repo: repo, Issue: 40, Item: 101, CreatedAt: w.now})
 	w.must(err)
-	_, _, err = w.store.AppendEvent(w.ctx, store.NewEvent{
-		Source: events.SourceGitHub, Key: "defect", Type: events.DefectReported, Payload: data,
-	})
-	w.must(err)
+	w.log(w.now, store.NewEvent{Source: events.SourceGitHub, Key: "defect", Type: events.DefectReported, Payload: data})
 }
 
 func TestTheReportOfAPeriodLeavesReplaysOut(t *testing.T) {
-	w := newWorld(t)
+	w := newStoreWorld(t)
 	withOthers(w)
 	r := w.report(0, 300, "")
 
@@ -239,16 +227,16 @@ func TestTheReportOfAPeriodLeavesReplaysOut(t *testing.T) {
 			t.Errorf("step changes counted: %d", c.Count)
 		}
 	}
-	w.must(r.ReadComplexity(w.ctx, w.store))
+	w.must(w.complexity(&r))
 	if r.Complexity.Period.AllItems != 1 {
 		t.Errorf("items of the complexity %d", r.Complexity.Period.AllItems)
 	}
 }
 
 func TestTheTotalsOfTheReadSideLeaveReplaysOut(t *testing.T) {
-	w := newWorld(t)
+	w := newStoreWorld(t)
 	withOthers(w)
-	totals, err := ReadTotals(w.ctx, w.store, store.Reader{All: true}, nil, minute(0), minute(300), "")
+	totals, err := w.totals(store.Reader{All: true}, minute(0), minute(300), "")
 	w.must(err)
 	if totals.Merged != 1 || totals.HandedOver != 0 || *totals.Cost.USD != 1.75 {
 		t.Errorf("totals %+v", totals)
@@ -256,7 +244,7 @@ func TestTheTotalsOfTheReadSideLeaveReplaysOut(t *testing.T) {
 }
 
 func TestTheTargetsLeaveReplaysOut(t *testing.T) {
-	w := newWorld(t)
+	w := newStoreWorld(t)
 	withOthers(w)
 	rate := 0.1
 	got := Judge(w.report(0, 300, ""), store.Targets{HandoverRate: &rate})
