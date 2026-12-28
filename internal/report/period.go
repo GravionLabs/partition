@@ -13,6 +13,9 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
+// repoTypes are the events of a repository on GitHub a report reads.
+var repoTypes = []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}
+
 // Period is one read of the log of a period, for one reader. Its methods leave
 // what was read as it is, so they may be called at the same time.
 type Period struct {

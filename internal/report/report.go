@@ -42,9 +42,6 @@ var eventTypes = []string{
 // taskTypes are the events of a task and of a release a report reads.
 var taskTypes = []string{flow.EventTaskRequested, flow.EventReleaseRequested, flow.EventStepChanged}
 
-// repoTypes are the events of a repository on GitHub a report reads.
-var repoTypes = []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}
-
 // reviewQuery is what a report reads for the findings.
 var reviewQuery = store.ReviewQuery{
 	Review: flow.RoleReview, Implement: flow.RoleImplement,
