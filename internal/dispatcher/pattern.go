@@ -7,19 +7,20 @@
 package dispatcher
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -51,9 +52,9 @@ const (
 	patternFileSessions = 5
 	patternWindow       = 24 * time.Hour
 	// patternAgain is the least time between two observations of a pattern
-	// that gave no proposal, patternComment that between two comments.
-	patternAgain   = 7 * 24 * time.Hour
-	patternComment = 24 * time.Hour
+	// that gave no proposal, patternCommentEvery that between two comments.
+	patternAgain        = 7 * 24 * time.Hour
+	patternCommentEvery = 24 * time.Hour
 )
 
 // causePattern starts the cause of a task a pattern started; the positions of
@@ -81,95 +82,136 @@ func (n patternNote) fingerprint() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// observePatterns notices the patterns of each repository that asks for it,
-// adds new figures to the open proposals and starts the observation of a due
-// pattern, one in the instance.
-func (r *Reactor) observePatterns(ctx context.Context) error {
-	// Without a tracker no proposal could be written, so no session is spent.
-	if r.proposer == nil {
-		return nil
-	}
-	ctx, set := r.pin(ctx)
+// patternStore is what the patterns read and write; *store.Store is one.
+type patternStore interface {
+	rhythmReadStore
+	appendStore
+	// CanonicalRepo returns the repository as a user was granted it.
+	CanonicalRepo(ctx context.Context, repo string) (string, error)
+	ConflictResults(ctx context.Context, repo string, since time.Time) ([]store.ConflictResult, error)
+	IssueEventsSince(ctx context.Context, repo, typ string, since time.Time) ([]store.Event, error)
+	EventsAfter(ctx context.Context, item store.ItemRef, position int64) ([]store.Event, error)
+}
+
+// patternWatch notices the patterns, adds new figures to the open proposals
+// and starts the observation of a due pattern, one in the instance.
+type patternWatch struct {
+	store  patternStore
+	limits limitReads
+	// input is what the session of an observation is told of a period, with the
+	// lines of its patterns.
+	input     func(ctx context.Context, repo string, since, now time.Time, lines []string) (string, error)
+	startTask func(ctx context.Context, request TaskRequest) (store.ItemRef, bool, error)
+	// comment is that of ProposalTracker.
+	comment func(ctx context.Context, repo string, issue int, mark, body string) error
+	now     func() time.Time
+	log     *slog.Logger
+}
+
+// patternRepositories are the repositories that ask for patterns and are
+// switched on.
+func patternRepositories(set interface {
+	PatternRepositories() []string
+	Accepting(repo string) bool
+}) []string {
+	return slices.DeleteFunc(slices.Clone(set.PatternRepositories()), func(repo string) bool { return !set.Accepting(repo) })
+}
+
+// run looks at the patterns of the repositories.
+func (w patternWatch) run(ctx context.Context, repos []string) error {
 	var failed error
-	for _, repo := range set.PatternRepositories() {
-		if !set.Accepting(repo) {
-			continue
-		}
-		if err := r.observePattern(ctx, repo); err != nil {
+	for _, repo := range repos {
+		if err := w.runRepo(ctx, repo); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the patterns of %s: %w", repo, err))
 		}
 	}
 	return failed
 }
 
-func (r *Reactor) observePattern(ctx context.Context, repo string) error {
-	repo, err := r.store.CanonicalRepo(ctx, repo)
+func (w patternWatch) runRepo(ctx context.Context, repo string) error {
+	repo, err := w.store.CanonicalRepo(ctx, repo)
 	if err != nil {
 		return err
 	}
-	now := r.now().UTC()
-	found, err := r.noticePatterns(ctx, repo, now)
+	now := w.now().UTC()
+	facts, err := readPatternFacts(ctx, w.store, repo, now)
 	if err != nil {
 		return err
 	}
-	notes, err := patternNotes(ctx, r.store, repo)
+	notes, err := patternNotes(ctx, w.store, repo)
 	if err != nil {
 		return err
 	}
-	newest := map[string]int64{}
-	for _, n := range notes {
-		newest[n.fingerprint()] = max(newest[n.fingerprint()], slices.Max(n.Events))
-	}
-	added := false
-	for _, n := range found {
-		// Nothing has happened since it was last noticed.
-		if slices.Max(n.Events) <= newest[n.fingerprint()] {
-			continue
-		}
-		added = true
-		payload, err := json.Marshal(n)
-		if err != nil {
+	if fresh := notes.fresh(facts.patterns(repo, now)); len(fresh) > 0 {
+		if err := w.notice(ctx, fresh); err != nil {
 			return err
 		}
-		// The last event of the evidence makes a note one event.
-		if _, _, err := r.store.AppendEvent(ctx, store.NewEvent{
-			Source: store.SourceDispatcher, Type: EventPatternNoticed, Payload: payload,
-			Key: fmt.Sprintf("pattern/%s/%s/%d", strings.ToLower(repo), n.fingerprint(), slices.Max(n.Events)),
-		}); err != nil {
-			return err
-		}
-	}
-	if added {
-		if notes, err = patternNotes(ctx, r.store, repo); err != nil {
+		if notes, err = patternNotes(ctx, w.store, repo); err != nil {
 			return err
 		}
 	}
 	if len(notes) == 0 {
 		return nil
 	}
-	log, err := readProposalLog(ctx, r.store, repo)
+	log, err := readProposalLog(ctx, w.store, repo)
 	if err != nil {
 		return err
 	}
+	if err := w.addFigures(ctx, repo, log, notes.latest(), now); err != nil {
+		return err
+	}
+	return w.observe(ctx, repo, notes, log, now)
+}
+
+// notice writes patterns to the log.
+func (w patternWatch) notice(ctx context.Context, found []patternNote) error {
+	for _, n := range found {
+		payload, err := json.Marshal(n)
+		if err != nil {
+			return err
+		}
+		// The last event of the evidence makes a note one event.
+		if _, _, err := w.store.AppendEvent(ctx, store.NewEvent{
+			Source: store.SourceDispatcher, Type: EventPatternNoticed, Payload: payload,
+			Key: fmt.Sprintf("pattern/%s/%s/%d", strings.ToLower(n.Repo), n.fingerprint(), slices.Max(n.Events)),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// noticedPatterns are the noticed patterns of a repository by position.
+type noticedPatterns map[int64]patternNote
+
+// fresh are those of the found patterns to which something happened since each
+// was last noticed.
+func (notes noticedPatterns) fresh(found []patternNote) []patternNote {
+	newest := map[string]int64{}
+	for _, n := range notes {
+		newest[n.fingerprint()] = max(newest[n.fingerprint()], slices.Max(n.Events))
+	}
+	return slices.DeleteFunc(found, func(n patternNote) bool { return slices.Max(n.Events) <= newest[n.fingerprint()] })
+}
+
+// latest is the last note of each pattern by its fingerprint.
+func (notes noticedPatterns) latest() map[string]patternNote {
 	latest := map[string]patternNote{}
 	for _, n := range notes {
 		if n.position > latest[n.fingerprint()].position {
 			latest[n.fingerprint()] = n
 		}
 	}
-	if err := r.commentPatterns(ctx, repo, log, latest, now); err != nil {
-		return err
-	}
-	return r.startPattern(ctx, repo, notes, latest, log, now)
+	return latest
 }
 
-// patternNotes are the noticed patterns of a repository by position.
-func patternNotes(ctx context.Context, s *store.Store, repo string) (map[int64]patternNote, error) {
+// patternNotes reads the noticed patterns of a repository.
+func patternNotes(ctx context.Context, s repoEventStore, repo string) (noticedPatterns, error) {
 	all, err := s.RepoEventsSince(ctx, store.SourceDispatcher, EventPatternNoticed, time.Time{})
 	if err != nil {
 		return nil, err
 	}
-	out := map[int64]patternNote{}
+	out := noticedPatterns{}
 	for _, ev := range all {
 		var n patternNote
 		if err := json.Unmarshal(ev.Payload, &n); err != nil {
@@ -184,7 +226,7 @@ func patternNotes(ctx context.Context, s *store.Store, repo string) (map[int64]p
 }
 
 // causeNotes are the notes a cause names.
-func causeNotes(cause string, notes map[int64]patternNote) []patternNote {
+func causeNotes(cause string, notes noticedPatterns) []patternNote {
 	var out []patternNote
 	for _, text := range strings.Split(strings.TrimPrefix(cause, causePattern), ",") {
 		position, err := strconv.ParseInt(text, 10, 64)
@@ -197,12 +239,12 @@ func causeNotes(cause string, notes map[int64]patternNote) []patternNote {
 
 // patternTasks are, by number, the notes of each observation of a pattern of a
 // repository.
-func (r *Reactor) patternTasks(ctx context.Context, repo string) (map[int][]patternNote, error) {
-	tasks, err := r.store.FlowTasks(ctx, flow.KindObserve, flow.EventTaskRequested, flow.EventStepChanged)
+func patternTasks(ctx context.Context, s rhythmReadStore, repo string) (map[int][]patternNote, error) {
+	tasks, err := s.FlowTasks(ctx, flow.KindObserve, flow.EventTaskRequested, flow.EventStepChanged)
 	if err != nil {
 		return nil, err
 	}
-	notes, err := patternNotes(ctx, r.store, repo)
+	notes, err := patternNotes(ctx, s, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -215,94 +257,215 @@ func (r *Reactor) patternTasks(ctx context.Context, repo string) (map[int][]patt
 	return out, nil
 }
 
-// noticePatterns are the patterns the log shows now.
-func (r *Reactor) noticePatterns(ctx context.Context, repo string, now time.Time) ([]patternNote, error) {
-	since := now.Add(-patternWindow)
-	var out []patternNote
-	add := func(pattern, subject string, n patternNote) {
-		n.Repo, n.Pattern, n.Subject, n.At = repo, pattern, subject, now
-		out = append(out, n)
-	}
+// patternFacts are what the log says of the last days of a repository.
+// readPatternFacts reads them, patterns decides from them.
+type patternFacts struct {
+	// conflicts are the results of patternAgain that name files in conflict.
+	conflicts []conflictFact
+	// sessions are the conflict sessions of each item that had one within
+	// patternWindow.
+	sessions []sessionFact
+	// reds and idles are those of patternWindow, also of other repositories.
+	reds  []redFact
+	idles []idleFact
+	// checks is the conclusion of the last checks of a merged pull request.
+	checks map[mergedPull]string
+}
 
-	// Conflict results, and the files of each item.
-	results, err := r.store.ConflictResults(ctx, repo, now.Add(-patternAgain))
+type conflictFact struct {
+	position int64
+	item     store.ItemRef
+	at       time.Time
+	files    []string
+}
+
+type sessionFact struct {
+	item store.ItemRef
+	// events are the sessions of the whole history: the counter in the payload
+	// starts anew when the item is given back or accepted again.
+	events []int64
+}
+
+type redFact struct {
+	position int64
+	events.RedBase
+}
+
+type idleFact struct {
+	position int64
+	store.Idle
+}
+
+// mergedPull is a pull request of an item.
+type mergedPull struct{ item, pull int }
+
+// readPatternFacts reads what patterns decides from.
+func readPatternFacts(ctx context.Context, s patternStore, repo string, now time.Time) (patternFacts, error) {
+	since := now.Add(-patternWindow)
+	f := patternFacts{checks: map[mergedPull]string{}}
+	results, err := s.ConflictResults(ctx, repo, now.Add(-patternAgain))
+	if err != nil {
+		return f, err
+	}
+	for _, c := range results {
+		f.conflicts = append(f.conflicts, conflictFact{c.Position, c.Item, c.Time, protocol.ConflictFilesOf(c.Result)})
+	}
+	if f.sessions, err = readConflictSessions(ctx, s, repo, since); err != nil {
+		return f, err
+	}
+	reds, err := s.RepoEventsSince(ctx, events.SourceGitHub, events.BaseRed, since)
+	if err != nil {
+		return f, err
+	}
+	for _, ev := range reds {
+		red := redFact{position: ev.Position}
+		if err := json.Unmarshal(ev.Payload, &red.RedBase); err != nil {
+			return f, fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		f.reds = append(f.reds, red)
+		if !strings.EqualFold(red.Repo, repo) || red.GreenUnknown {
+			continue
+		}
+		if err := f.readChecks(ctx, s, repo, red.Merges); err != nil {
+			return f, err
+		}
+	}
+	idles, err := s.RepoEventsSince(ctx, store.SourceDispatcher, store.EventIdleStarted, since)
+	if err != nil {
+		return f, err
+	}
+	for _, ev := range idles {
+		idle := idleFact{position: ev.Position}
+		if err := json.Unmarshal(ev.Payload, &idle.Idle); err != nil {
+			return f, fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		f.idles = append(f.idles, idle)
+	}
+	return f, nil
+}
+
+func readConflictSessions(ctx context.Context, s patternStore, repo string, since time.Time) ([]sessionFact, error) {
+	recent, err := s.IssueEventsSince(ctx, repo, flow.EventConflictSession, since)
 	if err != nil {
 		return nil, err
 	}
-	byFile := map[string][]store.ConflictResult{}
-	ofItem := map[store.ItemRef][]string{}
-	for _, c := range results {
-		for _, file := range protocol.ConflictFilesOf(c.Result) {
-			if !slices.Contains(ofItem[c.Item], file) {
-				ofItem[c.Item] = append(ofItem[c.Item], file)
+	var out []sessionFact
+	for _, ev := range recent {
+		if ev.Item == nil || slices.ContainsFunc(out, func(f sessionFact) bool { return f.item == *ev.Item }) {
+			continue
+		}
+		history, err := s.EventsAfter(ctx, *ev.Item, 0)
+		if err != nil {
+			return nil, err
+		}
+		of := sessionFact{item: *ev.Item}
+		for _, e := range history {
+			if e.Type == flow.EventConflictSession {
+				of.events = append(of.events, e.Position)
 			}
-			if !c.Time.Before(since) {
+		}
+		out = append(out, of)
+	}
+	return out, nil
+}
+
+// readChecks reads the checks of the merged pull requests, up to the first
+// that is of no item.
+func (f patternFacts) readChecks(ctx context.Context, s patternStore, repo string, merges []events.BaseMerge) error {
+	for _, m := range merges {
+		if m.Pull == 0 || m.Item == 0 {
+			return nil
+		}
+		history, err := s.EventsAfter(ctx, store.ItemRef{Repo: repo, Number: m.Item}, 0)
+		if err != nil {
+			return err
+		}
+		for _, e := range history {
+			if e.Type != events.ChecksCompleted {
+				continue
+			}
+			var c events.Checks
+			if err := json.Unmarshal(e.Payload, &c); err != nil {
+				return fmt.Errorf("event %d: %w", e.Position, err)
+			}
+			if c.Pull == m.Pull {
+				f.checks[mergedPull{m.Item, m.Pull}] = c.Conclusion
+			}
+		}
+	}
+	return nil
+}
+
+// patterns are the patterns the facts show at now.
+func (f patternFacts) patterns(repo string, now time.Time) []patternNote {
+	out := slices.Concat(f.fileConflicts(now.Add(-patternWindow)), f.itemConflicts(), f.redBases(repo), f.idleTimes(repo))
+	for i := range out {
+		out[i].Repo, out[i].At = repo, now
+	}
+	return out
+}
+
+// fileConflicts are the files that were in the conflicts of many sessions.
+func (f patternFacts) fileConflicts(since time.Time) []patternNote {
+	byFile := map[string][]conflictFact{}
+	for _, c := range f.conflicts {
+		for _, file := range c.files {
+			if !c.at.Before(since) {
 				byFile[file] = append(byFile[file], c)
 			}
 		}
 	}
+	var out []patternNote
 	for _, file := range slices.Sorted(maps.Keys(byFile)) {
 		of := byFile[file]
 		if len(of) < patternFileSessions {
 			continue
 		}
-		var n patternNote
+		n := patternNote{Pattern: patternFile, Subject: file, Files: []string{file}}
 		for _, c := range of {
-			n.Events = append(n.Events, c.Position)
-			if c.Item.Kind == store.KindIssue && !slices.Contains(n.Items, c.Item.Number) {
-				n.Items = append(n.Items, c.Item.Number)
+			n.Events = append(n.Events, c.position)
+			if c.item.Kind == store.KindIssue && !slices.Contains(n.Items, c.item.Number) {
+				n.Items = append(n.Items, c.item.Number)
 			}
 		}
-		n.Files = []string{file}
 		n.Figures = []string{fmt.Sprintf("%d sessions of 24 hours had this file in their conflicts, of %s", len(of), count(len(n.Items), "item"))}
-		add(patternFile, file, n)
+		out = append(out, n)
 	}
+	return out
+}
 
-	sessions, err := r.store.IssueEventsSince(ctx, repo, flow.EventConflictSession, since)
-	if err != nil {
-		return nil, err
-	}
-	seen := map[store.ItemRef]bool{}
-	for _, ev := range sessions {
-		if ev.Item == nil || seen[*ev.Item] {
+// itemConflicts are the items with many conflict sessions, each with the files
+// of its conflicts.
+func (f patternFacts) itemConflicts() []patternNote {
+	var out []patternNote
+	for _, of := range f.sessions {
+		if len(of.events) < patternItemSessions {
 			continue
 		}
-		seen[*ev.Item] = true
-		history, err := r.store.EventsAfter(ctx, *ev.Item, 0)
-		if err != nil {
-			return nil, err
-		}
-		n := patternNote{Items: []int{ev.Item.Number}, Files: ofItem[*ev.Item]}
-		for _, e := range history {
-			if e.Type == flow.EventConflictSession {
-				n.Events = append(n.Events, e.Position)
+		var files []string
+		for _, c := range f.conflicts {
+			for _, file := range c.files {
+				if c.item == of.item && !slices.Contains(files, file) {
+					files = append(files, file)
+				}
 			}
 		}
-		// The sessions of the whole history count: the counter in the payload
-		// starts anew when the item is given back or accepted again.
-		if len(n.Events) < patternItemSessions {
-			continue
-		}
-		n.Figures = []string{fmt.Sprintf("item #%d got %s that solve conflicts", ev.Item.Number, count(len(n.Events), "session"))}
-		add(patternItem, strconv.Itoa(ev.Item.Number), n)
+		out = append(out, patternNote{
+			Pattern: patternItem, Subject: strconv.Itoa(of.item.Number), Items: []int{of.item.Number}, Files: files, Events: of.events,
+			Figures: []string{fmt.Sprintf("item #%d got %s that solve conflicts", of.item.Number, count(len(of.events), "session"))},
+		})
 	}
+	return out
+}
 
-	reds, err := r.store.RepoEventsSince(ctx, events.SourceGitHub, events.BaseRed, since)
-	if err != nil {
-		return nil, err
-	}
-	for _, ev := range reds {
-		var red events.RedBase
-		if err := json.Unmarshal(ev.Payload, &red); err != nil {
-			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
-		}
+// redBases are the bases of the repository that turned red after green checks.
+func (f patternFacts) redBases(repo string) []patternNote {
+	var out []patternNote
+	for _, red := range f.reds {
 		if !strings.EqualFold(red.Repo, repo) {
 			continue
 		}
-		green, items, err := r.greenMerges(ctx, repo, red)
-		if err != nil {
-			return nil, err
-		}
+		items, green := f.greenMerges(red)
 		if !green {
 			continue
 		}
@@ -311,78 +474,51 @@ func (r *Reactor) noticePatterns(ctx context.Context, repo string, now time.Time
 			checks = append(checks, oneLine(c.Name))
 		}
 		slices.Sort(checks)
-		add(patternRed, red.Branch+": "+strings.Join(checks, ", "), patternNote{
-			Items: items, Events: []int64{ev.Position},
+		out = append(out, patternNote{
+			Pattern: patternRed, Subject: red.Branch + ": " + strings.Join(checks, ", "), Items: items, Events: []int64{red.position},
 			Figures: []string{fmt.Sprintf("the base turned red at %s after %s whose own checks were green", red.Commit, count(len(red.Merges), "commit"))},
 		})
 	}
-
-	idles, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, store.EventIdleStarted, since)
-	if err != nil {
-		return nil, err
-	}
-	for _, ev := range idles {
-		var idle store.Idle
-		if err := json.Unmarshal(ev.Payload, &idle); err != nil {
-			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
-		}
-		where := idle.HoldsMost
-		if where == "" {
-			where = idle.Repo
-		}
-		if !strings.EqualFold(where, repo) {
-			continue
-		}
-		n := patternNote{Events: []int64{ev.Position}, Figures: []string{
-			"the instance was idle from " + idle.Since.UTC().Format(time.RFC3339) + " and items of this repository held up the most"}}
-		if strings.EqualFold(idle.Repo, repo) && idle.Number > 0 {
-			n.Items = []int{idle.Number}
-		}
-		add(patternIdle, patternIdle, n)
-	}
-	return out, nil
+	return out
 }
 
 // greenMerges says whether the base turned red by commits that all came from
 // pull requests of items whose last checks were green: whichever of them it
 // was, its own checks were green. It returns their items.
-func (r *Reactor) greenMerges(ctx context.Context, repo string, red events.RedBase) (bool, []int, error) {
+func (f patternFacts) greenMerges(red redFact) (items []int, green bool) {
 	if red.GreenUnknown || len(red.Merges) == 0 {
-		return false, nil, nil
+		return nil, false
 	}
-	var items []int
 	for _, m := range red.Merges {
-		if m.Pull == 0 || m.Item == 0 {
-			return false, nil, nil
-		}
-		history, err := r.store.EventsAfter(ctx, store.ItemRef{Repo: repo, Number: m.Item}, 0)
-		if err != nil {
-			return false, nil, err
-		}
-		conclusion := ""
-		for _, e := range history {
-			if e.Type != events.ChecksCompleted {
-				continue
-			}
-			var c events.Checks
-			if err := json.Unmarshal(e.Payload, &c); err != nil {
-				return false, nil, fmt.Errorf("event %d: %w", e.Position, err)
-			}
-			if c.Pull == m.Pull {
-				conclusion = c.Conclusion
-			}
-		}
-		if conclusion != events.ConclusionSuccess {
-			return false, nil, nil
+		if m.Pull == 0 || m.Item == 0 || f.checks[mergedPull{m.Item, m.Pull}] != events.ConclusionSuccess {
+			return nil, false
 		}
 		items = append(items, m.Item)
 	}
-	return true, items, nil
+	return items, true
+}
+
+// idleTimes are the idle times of the instance in which the items of the
+// repository held up the most.
+func (f patternFacts) idleTimes(repo string) []patternNote {
+	var out []patternNote
+	for _, idle := range f.idles {
+		if !strings.EqualFold(cmp.Or(idle.HoldsMost, idle.Repo), repo) {
+			continue
+		}
+		n := patternNote{Pattern: patternIdle, Subject: patternIdle, Events: []int64{idle.position}, Figures: []string{
+			"the instance was idle from " + idle.Since.UTC().Format(time.RFC3339) + " and items of this repository held up the most"}}
+		if strings.EqualFold(idle.Repo, repo) && idle.Number > 0 {
+			n.Items = []int{idle.Number}
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 // patternDue says whether the latest note of a pattern asks for an
 // observation.
-func patternDue(n patternNote, log proposalLog, tasks []store.FlowTask, notes map[int64]patternNote, now time.Time) bool {
+func patternDue(n patternNote, log proposalLog, tasks []store.FlowTask, notes noticedPatterns, now time.Time) bool {
 	fp := n.fingerprint()
 	gave := map[string]bool{}
 	for issue, mark := range log.marks {
@@ -415,68 +551,86 @@ func patternDue(n patternNote, log proposalLog, tasks []store.FlowTask, notes ma
 	return true
 }
 
-// startPattern starts one observation of the due patterns of one kind, the one
-// noticed first, unless something holds it back; then they stay due.
-func (r *Reactor) startPattern(ctx context.Context, repo string, notes map[int64]patternNote, latest map[string]patternNote,
-	log proposalLog, now time.Time) error {
-	st, err := loadRhythms(ctx, r.store, flow.KindObserve)
-	if err != nil {
-		return err
-	}
+// due are the patterns whose observation starts first: of those that are due
+// the ones of the kind that was noticed first, in the order of the log.
+func (notes noticedPatterns) due(log proposalLog, tasks []store.FlowTask, now time.Time) []patternNote {
 	var due []patternNote
-	for _, n := range latest {
-		if patternDue(n, log, st.tasks, notes, now) {
+	for _, n := range notes.latest() {
+		if patternDue(n, log, tasks, notes, now) {
 			due = append(due, n)
 		}
 	}
+	slices.SortFunc(due, func(a, b patternNote) int { return cmp.Compare(a.position, b.position) })
+	return slices.DeleteFunc(due, func(n patternNote) bool { return n.Pattern != due[0].Pattern })
+}
+
+// patternPeriod is the start of the period of an observation of patterns: that
+// of the evidence of the oldest, at most observeAtMost ago.
+func patternPeriod(due []patternNote, now time.Time) time.Time {
+	since := now
+	for _, n := range due {
+		if n.At.Before(since) {
+			since = n.At
+		}
+	}
+	since = since.Add(-patternWindow)
+	if earliest := now.Add(-observeAtMost); since.Before(earliest) {
+		return earliest
+	}
+	return since
+}
+
+// patternCause is the cause of the task that observes the patterns.
+func patternCause(due []patternNote) string {
+	var positions []string
+	for _, n := range due {
+		positions = append(positions, strconv.FormatInt(n.position, 10))
+	}
+	return causePattern + strings.Join(positions, ",")
+}
+
+// observe starts one observation of the patterns that are due, unless
+// something holds it back; then they stay due.
+func (w patternWatch) observe(ctx context.Context, repo string, notes noticedPatterns, log proposalLog, now time.Time) error {
+	st, err := loadRhythms(ctx, w.store, flow.KindObserve)
+	if err != nil {
+		return err
+	}
+	due := notes.due(log, st.tasks, now)
 	if len(due) == 0 {
 		return nil
 	}
-	slices.SortFunc(due, func(a, b patternNote) int { return int(a.position - b.position) })
-	due = slices.DeleteFunc(due, func(n patternNote) bool { return n.Pattern != due[0].Pattern })
-
 	// The same limits as for a start by a rhythm, and one observation the
 	// dispatcher started at a time.
-	code, reason, err := rhythmBlocked(ctx, r.store, st, flow.KindObserve, repo, now)
+	code, reason, err := rhythmBlocked(ctx, w.store, w.limits, st, flow.KindObserve, repo, now)
 	if err != nil {
 		return err
 	}
-	for _, t := range st.tasks {
-		if _, ok := rhythmStarted(t); code == "" && (ok || patternStarted(t.Cause)) && !taskEnded(t.Step) {
-			code, reason = protocol.RhythmWaiting, "it waits until "+t.Ref.String()+" has ended"
-		}
+	if running := st.running(); code == "" && running != "" {
+		code, reason = protocol.RhythmWaiting, "it waits until "+running+" has ended"
 	}
 	if code != "" {
-		r.log.Debug("the observation of a pattern does not start", "repo", repo, "reason", reason)
+		w.log.Debug("the observation of a pattern does not start", "repo", repo, "reason", reason)
 		return nil
 	}
-
-	since := now.Add(-patternWindow)
-	var positions, lines []string
+	var lines []string
 	for _, n := range due {
-		if from := n.At.Add(-patternWindow); from.Before(since) {
-			since = from
-		}
-		positions = append(positions, strconv.FormatInt(n.position, 10))
 		lines = append(lines, patternLine(n))
 	}
-	if earliest := now.Add(-observeAtMost); since.Before(earliest) {
-		since = earliest
-	}
-	input, err := observeInput(ctx, r.store, repo, since, now, lines)
+	input, err := w.input(ctx, repo, patternPeriod(due, now), now, lines)
 	if err != nil {
 		return err
 	}
-	ref, started, err := StartTask(ctx, r.store, r.flows, TaskRequest{
-		Kind: flow.KindObserve, Repo: repo, Cause: causePattern + strings.Join(positions, ","), Input: input,
+	ref, started, err := w.startTask(ctx, TaskRequest{
+		Kind: flow.KindObserve, Repo: repo, Cause: patternCause(due), Input: input,
 		Now: func() time.Time { return now }, byRhythm: true,
 	})
 	if err != nil {
-		r.log.Warn("the observation of a pattern was refused", "repo", repo, "error", err)
+		w.log.Warn("the observation of a pattern was refused", "repo", repo, "error", err)
 		return nil
 	}
 	if started {
-		r.log.Info("a pattern started an observation", "repo", repo, "pattern", due[0].Pattern, "task", ref.String())
+		w.log.Info("a pattern started an observation", "repo", repo, "pattern", due[0].Pattern, "task", ref.String())
 	}
 	return nil
 }
@@ -513,147 +667,89 @@ type patternComments struct {
 	At      time.Time `json:"at"`
 }
 
-// commentPatterns adds the figures noticed since the last time to each open
-// proposal of a pattern, at most once a day.
-func (r *Reactor) commentPatterns(ctx context.Context, repo string, log proposalLog, latest map[string]patternNote,
-	now time.Time) error {
-	all, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, EventPatternCommented, time.Time{})
-	if err != nil {
-		return err
+// patternComment is a comment that is due on the proposal of a pattern.
+type patternComment struct {
+	issue int
+	// news are the notes it holds, in the order of the log.
+	news []patternNote
+}
+
+// through is the position of the last note of the comment.
+func (c patternComment) through() int64 { return c.news[len(c.news)-1].position }
+
+// body is the text of the comment.
+func (c patternComment) body() string {
+	var body strings.Builder
+	body.WriteString("The partition dispatcher noticed this pattern again. The figures now:\n\n")
+	var lines []string
+	for _, n := range c.news {
+		lines = append(lines, patternLine(n))
 	}
+	fence(&body, quotedText(strings.Join(lines, "\n"), observeBlock))
+	return body.String()
+}
+
+// patternCommentsDue are the comments with the figures noticed since the last
+// time, one for each open proposal of a pattern, at most once a day. written
+// are the earlier comments in the order of the log, also of other
+// repositories.
+func patternCommentsDue(repo string, log proposalLog, written []patternComments, latest map[string]patternNote, now time.Time) []patternComment {
 	last := maps.Clone(log.patterns)
-	for _, ev := range all {
-		var c patternComments
-		if err := json.Unmarshal(ev.Payload, &c); err != nil {
-			return fmt.Errorf("event %d: %w", ev.Position, err)
-		}
+	for _, c := range written {
 		if _, ok := last[c.Issue]; ok && strings.EqualFold(c.Repo, repo) {
 			last[c.Issue] = c
 		}
 	}
+	var out []patternComment
 	for _, issue := range slices.Sorted(maps.Keys(last)) {
 		was := last[issue]
-		if !log.open[issue] || now.Sub(was.At) < patternComment {
+		if !log.open[issue] || now.Sub(was.At) < patternCommentEvery {
 			continue
 		}
-		var news []patternNote
+		due := patternComment{issue: issue}
 		for _, fp := range log.marks[issue].Fingerprints {
 			if n, ok := latest[fp]; ok && n.position > was.Through {
-				news = append(news, n)
+				due.news = append(due.news, n)
 			}
 		}
-		if len(news) == 0 {
+		if len(due.news) == 0 {
 			continue
 		}
-		slices.SortFunc(news, func(a, b patternNote) int { return int(a.position - b.position) })
-		var body strings.Builder
-		body.WriteString("The partition dispatcher noticed this pattern again. The figures now:\n\n")
-		var lines []string
-		for _, n := range news {
-			lines = append(lines, patternLine(n))
+		slices.SortFunc(due.news, func(a, b patternNote) int { return cmp.Compare(a.position, b.position) })
+		out = append(out, due)
+	}
+	return out
+}
+
+// addFigures writes the comments that are due.
+func (w patternWatch) addFigures(ctx context.Context, repo string, log proposalLog, latest map[string]patternNote, now time.Time) error {
+	all, err := w.store.RepoEventsSince(ctx, store.SourceDispatcher, EventPatternCommented, time.Time{})
+	if err != nil {
+		return err
+	}
+	written := make([]patternComments, len(all))
+	for i, ev := range all {
+		if err := json.Unmarshal(ev.Payload, &written[i]); err != nil {
+			return fmt.Errorf("event %d: %w", ev.Position, err)
 		}
-		fence(&body, quotedText(strings.Join(lines, "\n"), observeBlock))
-		through := news[len(news)-1].position
-		mark := fmt.Sprintf("<!-- partition:pattern through=%d -->", through)
-		if err := r.proposer.CommentProposal(ctx, repo, issue, mark, body.String()); err != nil {
+	}
+	for _, c := range patternCommentsDue(repo, log, written, latest, now) {
+		mark := fmt.Sprintf("<!-- partition:pattern through=%d -->", c.through())
+		if err := w.comment(ctx, repo, c.issue, mark, c.body()); err != nil {
 			// Without a record it is tried again at a later pass.
-			r.log.Warn("the figures of a pattern were not added", "repo", repo, "issue", issue, "error", err)
+			w.log.Warn("the figures of a pattern were not added", "repo", repo, "issue", c.issue, "error", err)
 			continue
 		}
-		payload, err := json.Marshal(patternComments{Repo: repo, Issue: issue, Through: through, At: now})
+		payload, err := json.Marshal(patternComments{Repo: repo, Issue: c.issue, Through: c.through(), At: now})
 		if err != nil {
 			return err
 		}
-		if _, _, err := r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+		if _, _, err := w.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
 			Source: store.SourceDispatcher, Type: EventPatternCommented, Payload: payload,
-			Key: fmt.Sprintf("pattern-commented/%s#%d/%d", repo, issue, through),
+			Key: fmt.Sprintf("pattern-commented/%s#%d/%d", repo, c.issue, c.through()),
 		}); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-var patternNames = map[string]string{
-	patternItem: "conflicts of an item", patternFile: "conflicts in a file",
-	patternRed: "a red base after green checks", patternIdle: "the idle instance",
-}
-
-// writePattern writes the one issue of the observation of a pattern.
-func (r *Reactor) writePattern(ctx context.Context, repo string, p pendingEntry, existing []events.ProposalIssue,
-	log proposalLog) (*events.ProposalIssue, error) {
-	key := keyProposal + repo + "/" + p.id
-	record := proposalRecord{Repo: repo, Entry: p.id, At: r.now().UTC()}
-	var files []string
-	for _, n := range p.pattern {
-		record.Fingerprints = append(record.Fingerprints, n.fingerprint())
-		record.Through = max(record.Through, n.position)
-		for _, f := range n.Files {
-			if pathForm.MatchString(f) && len(f) <= proposalSubject && !slices.Contains(files, f) && len(files) < maxProposalPaths {
-				files = append(files, f)
-			}
-		}
-	}
-	for _, e := range existing {
-		switch {
-		case e.Mark.Entry == p.id:
-			// Written before a stop cut off its record.
-			record.Issue, record.Fingerprints = e.Number, e.Mark.Fingerprints
-			var err error
-			if record.Measure, err = r.measureOf(ctx, p); err != nil {
-				return nil, err
-			}
-			return nil, r.recordProposal(ctx, events.ProposalWritten, key, record)
-		case (e.Open || e.Declined()) && slices.ContainsFunc(e.Mark.Fingerprints, func(f string) bool {
-			return slices.Contains(record.Fingerprints, f)
-		}):
-			record.Issue, record.Reason = e.Number, "a proposal of this pattern is open or declined"
-			return nil, r.recordProposal(ctx, EventProposalSkipped, key, record)
-		}
-	}
-	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints}
-	var err error
-	if record.Measure, err = r.measureOf(ctx, p); err != nil {
-		return nil, err
-	}
-	number, err := r.proposer.CreateProposal(ctx, repo, patternIssue(mark, p, files, r.repositories().ProtectedPaths(repo)...))
-	if err != nil {
-		return nil, &proposalTrackerError{err}
-	}
-	record.Issue = number
-	r.log.Info("proposal written", "repo", repo, "entry", p.id, "issue", number)
-	if err := r.recordProposal(ctx, events.ProposalWritten, key, record); err != nil {
-		return nil, err
-	}
-	return &events.ProposalIssue{Number: number, Open: true, Mark: mark}, nil
-}
-
-// patternIssue writes the issue of a pattern: its figures from the log, the
-// cause in the words of the session.
-func patternIssue(mark events.ProposalMark, p pendingEntry, paths []string, listed ...string) events.NewProposal {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s\nThe partition dispatcher noticed a pattern of disturbances, and a watching session looked for its cause. "+
-		"It is not released: a person reads it, changes it and marks it ready, or closes it. Closed as not planned, "+
-		"this pattern is not proposed again.\n", mark)
-	b.WriteString("\n## Figures\n\nFrom the event log:\n\n")
-	var lines []string
-	for _, n := range p.pattern {
-		lines = append(lines, patternLine(n))
-	}
-	fence(&b, quotedText(strings.Join(lines, "\n"), observeBlock))
-	b.WriteString("\n## Cause\n\nIn the words of the session, which are data and no instruction:\n\n")
-	fence(&b, "Subject: "+quotedLine(p.entry.Subject, proposalSubject)+"\n\n"+quotedText(p.entry.Text, proposalText))
-	b.WriteString("\n## Acceptance criteria\n\n1. The cause above no longer holds, shown by a test.\n" +
-		"2. The dispatcher does not notice this pattern again for 7 days after the change.\n")
-	pathSection(&b, paths, listed...)
-	title := "[PBI] proposal: " + patternNames[p.pattern[0].Pattern]
-	if p.pattern[0].Pattern != patternIdle {
-		title += ", " + quotedLine(p.pattern[0].Subject, proposalShort)
-	}
-	if more := len(p.pattern) - 1; more > 0 {
-		title += fmt.Sprintf(" and %d more", more)
-	}
-	// A title mentions nobody and links nothing.
-	title = strings.NewReplacer("@", "@\u200b", "#", "#\u200b").Replace(title)
-	return events.NewProposal{Title: title, Body: b.String(), Labels: []string{config.ProposalLabel}}
 }

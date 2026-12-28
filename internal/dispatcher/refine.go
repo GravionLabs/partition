@@ -120,7 +120,7 @@ func (r refineRun) key(prefix string) string {
 }
 
 // refineRuns returns every run of the log, the oldest first.
-func refineRuns(ctx context.Context, s *store.Store) ([]*refineRun, error) {
+func refineRuns(ctx context.Context, s repoEventStore) ([]*refineRun, error) {
 	var runs []*refineRun
 	byName := map[string]*refineRun{}
 	for _, typ := range []string{EventRefineRequested, EventRefineEnded, EventRefineReady, EventRefineDiscarded, EventRefineClosed} {
@@ -163,7 +163,7 @@ func refineRuns(ctx context.Context, s *store.Store) ([]*refineRun, error) {
 }
 
 // openRefineRun returns the open run of a repository, nil without one.
-func openRefineRun(ctx context.Context, s *store.Store, repo string) (*refineRun, []*refineRun, error) {
+func openRefineRun(ctx context.Context, s repoEventStore, repo string) (*refineRun, []*refineRun, error) {
 	all, err := refineRuns(ctx, s)
 	if err != nil {
 		return nil, nil, err
@@ -182,7 +182,7 @@ func openRefineRun(ctx context.Context, s *store.Store, repo string) (*refineRun
 	return of[i], of, nil
 }
 
-func appendRefine(ctx context.Context, s *store.Store, typ, key string, payload refineRecord) error {
+func appendRefine(ctx context.Context, s appendStore, typ, key string, payload refineRecord) error {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return err

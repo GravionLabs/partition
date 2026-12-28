@@ -47,15 +47,17 @@ const (
 // LearnSince returns the start of the period of a learn task without --since:
 // the start of the last one of the repository that succeeded, else 7 days ago.
 func LearnSince(ctx context.Context, s *store.Store, repo string, now time.Time) (time.Time, error) {
-	since := now.Add(-learnSpan)
-	err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		runs, err := s.TaskRunsTx(ctx, tx, repo, flow.KindLearn, flow.EventTaskRequested, now)
-		if i := slices.IndexFunc(runs, func(r store.TaskRun) bool { return r.Step == flow.StepDone }); i >= 0 {
-			since = runs[i].Started
-		}
-		return err
-	})
-	return since, err
+	runs, err := limitReadsOf(s).taskRuns(ctx, flow.KindLearn, repo, now)
+	return learnSince(runs, now), err
+}
+
+// learnSince decides LearnSince from the learn tasks of the repository, the
+// newest first.
+func learnSince(runs []store.TaskRun, now time.Time) time.Time {
+	if i := slices.IndexFunc(runs, func(r store.TaskRun) bool { return r.Step == flow.StepDone }); i >= 0 {
+		return runs[i].Started
+	}
+	return now.Add(-learnSpan)
 }
 
 // learnLimits refuses the start of a learn task after a cost limit was passed,

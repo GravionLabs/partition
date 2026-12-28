@@ -192,7 +192,7 @@ type proposalLog struct {
 
 // proposalEvents returns the events of the proposals of all repositories, the
 // oldest first.
-func proposalEvents(ctx context.Context, s *store.Store) ([]store.Event, error) {
+func proposalEvents(ctx context.Context, s repoEventStore) ([]store.Event, error) {
 	var all []store.Event
 	for _, typ := range []string{events.ProposalWritten, EventProposalSkipped, events.ProposalState} {
 		found, err := s.RepoEventsSince(ctx, store.SourceDispatcher, typ, time.Time{})
@@ -205,7 +205,7 @@ func proposalEvents(ctx context.Context, s *store.Store) ([]store.Event, error) 
 	return all, nil
 }
 
-func readProposalLog(ctx context.Context, s *store.Store, repo string) (proposalLog, error) {
+func readProposalLog(ctx context.Context, s repoEventStore, repo string) (proposalLog, error) {
 	out := proposalLog{settled: map[string]bool{}, open: map[int]bool{}, marks: map[int]events.ProposalMark{},
 		causes: map[int]string{}, written: map[string]int{},
 		declined: map[int]bool{}, closed: map[int]int64{}, patterns: map[int]patternComments{}}
@@ -286,7 +286,7 @@ func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[s
 		}
 		var ofPattern map[int][]patternNote
 		if source.event == EventReportAccepted {
-			if ofPattern, err = r.patternTasks(ctx, repo); err != nil {
+			if ofPattern, err = patternTasks(ctx, r.store, repo); err != nil {
 				return nil, err
 			}
 		}
