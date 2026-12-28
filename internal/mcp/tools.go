@@ -58,7 +58,7 @@ func (s *Server) allTools() []tool {
 	repo := text("only of this repository, as owner/repo")
 	return []tool{
 		newTool("state", "What needs a person, runs and waits",
-			"What needs a person (handed-over items, releases and failed tasks that are not overtaken, settled or dismissed), what runs and what waits, each with the "+
+			"What needs a person (handed-over items, releases, release pull requests partition could not comment on and failed tasks that are not overtaken, settled or dismissed), what runs and what waits, each with the "+
 				"reason where one is recorded, also the issues blocked by others, the repositories that cannot be read, pauses, the cost limit of the day and since when the instance is idle. "+
 				"Merged, closed and withdrawn items are not listed.",
 			map[string]any{"repo": repo}, nil, s.stateTool),
@@ -241,12 +241,8 @@ func (s *Server) stateTool(ctx context.Context, data json.RawMessage) (*answer, 
 			unread.add(repo)
 		}
 	}
-	unreadable := out.list("repositories_unreadable")
-	for _, r := range state.UnreadableRepos {
-		if in(r.Repo) {
-			unreadable.add(r)
-		}
-	}
+	addUntold(needs, state.UntoldReleases, in)
+	addUnreadable(out.list("repositories_unreadable"), state.UnreadableRepos, in)
 	pauses := out.list("pauses")
 	for _, p := range state.Pauses {
 		if p.Repo == "" || in(p.Repo) {
@@ -264,6 +260,26 @@ func (s *Server) stateTool(ctx context.Context, data json.RawMessage) (*answer, 
 		out.fields["cost_limit"] = limit
 	}
 	return out, nil
+}
+
+// addUntold adds the release pull requests that need a person whom no comment
+// tells.
+func addUntold(needs *list, releases []protocol.ReadUntoldRelease, in func(repo string) bool) {
+	for _, r := range releases {
+		if in(r.Repo) {
+			needs.add(map[string]any{"release_pull_request": name(r.Repo, r.Pull), "reason": r.Text,
+				"comment_not_written": r.Reason, "since": r.Since})
+		}
+	}
+}
+
+// addUnreadable adds the repositories that cannot be read.
+func addUnreadable(unreadable *list, repos []protocol.ReadUnreadableRepo, in func(repo string) bool) {
+	for _, r := range repos {
+		if in(r.Repo) {
+			unreadable.add(r)
+		}
+	}
 }
 
 func (s *Server) workersTool(ctx context.Context, data json.RawMessage) (*answer, error) {

@@ -597,6 +597,12 @@ An item whose merge waits for the red base of its repository has `waits_for_red_
 
 The two events belong to no item, so only a token with `--all` gets them on the stream; the others see the change with the next read of the state.
 
+## Release pull requests nobody was told about
+
+`untold_releases` of the state lists the open release pull requests of the reader's repositories that [need a person](flow.md#a-conflicting-release-pull-request) and on which GitHub [refuses the comment](github-app.md#the-comment-on-a-release-pull-request) that says so. A reader sees those of the repositories of its user, with `--all` every one. Each has `repo`, `pull`, `text` (what the comment would have said), `code` (`forbidden` or `not_found`), `reason` (the sentence of the code) and `since`, when partition stopped to try. A pull request is listed once, with its newest comment, and leaves the list when it is merged, closed or clean again. The field is left out when there is none, and by a dispatcher of an older version of partition.
+
+`partition status` lists them too, the tool `state` of [`partition mcp`](watching.md#ask-from-a-coding-agent) has them under `needs_person`, and the web app under [Needs you](web-app.md#what-needs-you).
+
 ## Merge trains
 
 `trains` of the state lists the [merge trains](flow.md#merge-train) of the reader's repositories that run or wait. A reader sees those of the repositories of its user, with `--all` every one. Each has `repo`, `base`, `state`, `pulls` (the numbers of its pull requests) and, for a train that runs, `number` and, once a run of CI is there, `ci_url`. The `state` is `building`, `testing` or `merging` of the train that runs, whose `pulls` include the halves of a split that follow, and `waiting` of the pull requests that got on and wait for the next train. The field is left out when no train runs or waits, and by a dispatcher of an older version of partition.

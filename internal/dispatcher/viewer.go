@@ -131,6 +131,7 @@ var (
 		events.DependencyAlertsRead:     named("repo at"),
 		events.DependencyAlertsReported: named("repo issue alerts"),
 		events.SyncStopped:              named("repo pull reason budget task proposed"),
+		events.SyncCommentDropped:       named("repo pull code"),
 		events.RedRevertOpened:          viewerRevertFields,
 		events.RedRevertMerged:          viewerRevertFields,
 		events.RedRevertDone:            viewerRevertFields,

@@ -21,6 +21,7 @@ The URL and the fingerprint are those of the workers ([step 2](running.md#2-cert
 - **Paused:** the [pauses](queue.md#pause), with since when, who asked and the reason. Only while something is paused.
 - **Holding up:** only while the instance is [idle](#idle-instance), below a line that says since when: the items that hold up released issues, those that hold up the most first, each with its reason (`handed over`, `not released` or `merged but still open`) and how many issues it holds up.
 - **Repositories that cannot be read:** those whose [last read failed](read.md#repositories-that-cannot-be-read), with the code, since when, the reason and, for a missing base, the branch. Only while there is one.
+- **Release pull requests that need a person, without a comment:** those on which GitHub [refuses the comment](read.md#release-pull-requests-nobody-was-told-about) that says so, with the code, since when, what the comment would have said and why it is missing. Only while there is one.
 - **Cost:** the known [cost of the day](queue.md#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
 - **Releases:** the open [releases](releases.md#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
 - **Trains:** the [merge trains](read.md#merge-trains) that run or wait, each with its repository, base, number (`next train` for those that wait), state and pull requests. Only while there is one.

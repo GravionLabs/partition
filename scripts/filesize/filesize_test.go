@@ -39,10 +39,10 @@ var goFiles = kind{
 		"internal/fake/fake.go":           1113,
 		"internal/flow/default.go":        1709,
 		"internal/github/tracker.go":      814,
-		"internal/protocol/read.go":       1385,
+		"internal/protocol/read.go":       1362,
 		"internal/report/report.go":       874,
 		"internal/store/jobs.go":          809,
-		"internal/store/read.go":          938,
+		"internal/store/read.go":          886,
 	},
 }
 
@@ -53,8 +53,8 @@ var webFiles = kind{
 	split:   "move the template and styles of a part into a component of its own, then rules without Angular into a file with a test",
 	longer: map[string]int{
 		"web/src/app/dashboard/dashboard-page.ts": 550,
-		"web/src/app/data/read.ts":                646,
-		"web/src/app/room/view.ts":                626,
+		"web/src/app/data/read.ts":                633,
+		"web/src/app/room/view.ts":                625,
 		"web/src/app/settings/settings-page.ts":   1059,
 		"web/src/testing/dispatcher.ts":           635,
 	},
