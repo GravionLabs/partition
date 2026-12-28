@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
@@ -17,7 +18,6 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
-	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -80,12 +80,12 @@ type rhythmKind struct {
 
 // logRhythm is what a kind about the event log needs; it reads no GitHub.
 type logRhythm struct {
-	// since is the start of the period of a task that starts now.
-	since func(ctx context.Context, s *store.Store, repo string, rhythm config.Rhythm, now time.Time) (time.Time, error)
+	// since is the start of the period of a task that starts now, after the
+	// tasks of the kind in the repository, the newest first.
+	since func(runs []store.TaskRun, rhythm config.Rhythm, now time.Time) time.Time
 	// findings says that a period without a finding of a review is skipped,
 	// else one without an ended session of an issue.
 	findings bool
-	input    func(ctx context.Context, s *store.Store, repo string, since, now time.Time) (string, error)
 }
 
 var rhythmKinds = map[string]rhythmKind{
@@ -96,11 +96,51 @@ var rhythmKinds = map[string]rhythmKind{
 		}
 		return ProjectReviewInput(open, declined), nil
 	}},
-	flow.KindObserve: {log: &logRhythm{since: ObserveSince, input: ObserveInput}},
-	flow.KindLearn: {log: &logRhythm{findings: true, input: LearnInput,
-		since: func(ctx context.Context, s *store.Store, repo string, _ config.Rhythm, now time.Time) (time.Time, error) {
-			return LearnSince(ctx, s, repo, now)
-		}}},
+	flow.KindObserve: {log: &logRhythm{since: observeSince}},
+	flow.KindLearn: {log: &logRhythm{findings: true, since: func(runs []store.TaskRun, _ config.Rhythm, now time.Time) time.Time {
+		return learnSince(runs, now)
+	}}},
+}
+
+// rhythmReadStore is what says when a rhythm is due and what holds it back;
+// *store.Store is one.
+type rhythmReadStore interface {
+	repoEventStore
+	settingsStore
+	// FlowTasks returns the tasks of a flow in every repository, the oldest
+	// first.
+	FlowTasks(ctx context.Context, flowName, requested, changed string) ([]store.FlowTask, error)
+	Pauses(ctx context.Context) (store.Pauses, error)
+	CostDay(ctx context.Context) (*store.CostDay, error)
+}
+
+// rhythmStore is what the starts by a rhythm read and write; *store.Store is
+// one.
+type rhythmStore interface {
+	rhythmReadStore
+	appendStore
+	IssueSessionEnded(ctx context.Context, repo string, since time.Time, findings bool) (bool, error)
+}
+
+// rhythmSettings are the rhythms and the base branches of the repositories.
+type rhythmSettings interface {
+	Rhythms(kind string) []config.RepoRhythm
+	Base(repo string) string
+}
+
+// rhythmSchedule starts the tasks whose rhythm is due.
+type rhythmSchedule struct {
+	store  rhythmStore
+	limits limitReads
+	// input is what the session of a kind about the log is told of a period.
+	input     func(ctx context.Context, kind, repo string, since, now time.Time) (string, error)
+	startTask func(ctx context.Context, request TaskRequest) (store.ItemRef, bool, error)
+	// host is nil while the dispatcher does not read GitHub.
+	host RhythmHost
+	now  func() time.Time
+	log  *slog.Logger
+	// retries holds the wait of each repository that could not be read.
+	retries map[string]retry
 }
 
 // rhythmState is what the log and the tasks say about the rhythm of one kind.
@@ -138,7 +178,7 @@ func (st *rhythmState) add(n rhythmNote, position int64) {
 	}
 }
 
-func loadRhythms(ctx context.Context, s *store.Store, kind string) (rhythmState, error) {
+func loadRhythms(ctx context.Context, s rhythmReadStore, kind string) (rhythmState, error) {
 	st := newRhythmState()
 	all, err := s.RepoEventsSince(ctx, store.SourceDispatcher, EventRhythm, time.Time{})
 	if err != nil {
@@ -158,7 +198,7 @@ func loadRhythms(ctx context.Context, s *store.Store, kind string) (rhythmState,
 }
 
 // note writes a note to the log.
-func (st *rhythmState) note(ctx context.Context, s *store.Store, n rhythmNote) error {
+func (st *rhythmState) note(ctx context.Context, s appendStore, n rhythmNote) error {
 	payload, err := json.Marshal(n)
 	if err != nil {
 		return err
@@ -356,7 +396,7 @@ func (h rhythmHolds) blocked() (code, reason string) {
 
 // readRhythmHolds reads what can hold a task of a kind back, in the order of
 // blocked, and no further once something does.
-func readRhythmHolds(ctx context.Context, s *store.Store, st rhythmState, kind, repo string, now time.Time) (rhythmHolds, error) {
+func readRhythmHolds(ctx context.Context, s rhythmReadStore, limits limitReads, st rhythmState, kind, repo string, now time.Time) (rhythmHolds, error) {
 	h := rhythmHolds{repo: repo, tasks: st.tasks}
 	pauses, err := s.Pauses(ctx)
 	if err != nil {
@@ -364,29 +404,23 @@ func readRhythmHolds(ctx context.Context, s *store.Store, st rhythmState, kind, 
 	}
 	h.pauses = pauses
 	for _, read := range []func() error{
-		func() error {
-			if kind != flow.KindObserve {
-				return nil
+		func() (err error) {
+			if kind == flow.KindObserve {
+				h.proposals, err = limits.openProposals(ctx, repo)
 			}
-			return s.InTx(ctx, func(ctx context.Context, tx store.Tx) (err error) {
-				h.proposals, err = s.OpenProposalsTx(ctx, tx, repo, events.ProposalWritten, events.ProposalState, reviewEntry, breakdownEntry)
-				return err
-			})
+			return err
 		},
 		func() (err error) { h.day, err = s.CostDay(ctx); return err },
-		func() (err error) {
+		func() error {
 			if !slices.Contains(config.CostLimitKinds(), kind) {
 				return nil
 			}
-			var runs []store.TaskRun
-			var week float64
-			if err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) (err error) {
-				runs, week, err = taskRuns(ctx, s, tx, repo, kind, now)
-				return err
-			}); err != nil {
+			runs, err := limits.taskRuns(ctx, kind, repo, now.Add(-costWeek))
+			if err != nil {
 				return err
 			}
-			h.costs, err = costsPassed(ctx, s, kind, runs, week)
+			counted, week := countedRuns(runs)
+			h.costs, err = costsPassed(ctx, s, kind, counted, week)
 			return err
 		},
 	} {
@@ -402,8 +436,8 @@ func readRhythmHolds(ctx context.Context, s *store.Store, st rhythmState, kind, 
 
 // rhythmBlocked says why no task of a kind starts in a repository now, whenever
 // it is due: a code and words for a person, both empty when nothing does.
-func rhythmBlocked(ctx context.Context, s *store.Store, st rhythmState, kind, repo string, now time.Time) (string, string, error) {
-	holds, err := readRhythmHolds(ctx, s, st, kind, repo, now)
+func rhythmBlocked(ctx context.Context, s rhythmReadStore, limits limitReads, st rhythmState, kind, repo string, now time.Time) (string, string, error) {
+	holds, err := readRhythmHolds(ctx, s, limits, st, kind, repo, now)
 	if err != nil {
 		return "", "", err
 	}
@@ -426,184 +460,208 @@ func startBlocked(code, reason, running string, unread bool) (string, string) {
 	return "", ""
 }
 
-// startRhythms starts the tasks whose rhythm is due, at most one task that a
-// rhythm started of a kind running in the instance; the others wait in the
-// order in which they became due.
-func (r *Reactor) startRhythms(ctx context.Context) error {
-	ctx, repositories := r.pin(ctx)
+// run starts the tasks whose rhythm is due, at most one task that a rhythm
+// started of a kind running in the instance; the others wait in the order in
+// which they became due.
+func (r rhythmSchedule) run(ctx context.Context, set rhythmSettings) error {
 	var errs []error
 	for kind, of := range rhythmKinds {
-		errs = append(errs, r.startRhythm(ctx, kind, of, repositories))
+		errs = append(errs, r.runKind(ctx, kind, of, set))
 	}
 	return errors.Join(errs...)
 }
 
-func (r *Reactor) startRhythm(ctx context.Context, kind string, of rhythmKind, repositories ReactorRepositories) error {
-	rhythms := repositories.Rhythms(kind)
+func (r rhythmSchedule) runKind(ctx context.Context, kind string, of rhythmKind, set rhythmSettings) error {
 	st, err := loadRhythms(ctx, r.store, kind)
 	if err != nil {
 		return err
 	}
-	now := r.now().UTC()
-	note := func(n rhythmNote) error {
-		n.Kind, n.At = kind, now
-		return st.note(ctx, r.store, n)
-	}
-	listed := map[string]bool{}
-	for _, rh := range rhythms {
-		listed[strings.ToLower(rh.Repo)] = true
-	}
+	p := &rhythmPass{rhythmSchedule: r, kind: kind, of: of, set: set, st: st, at: r.now().UTC(), running: st.running()}
+	rhythms := set.Rhythms(kind)
 	for _, n := range st.changes(rhythms) {
-		if err := note(n); err != nil {
+		if err := p.note(ctx, n); err != nil {
 			return err
 		}
 	}
-	// The commit of a task started by hand is read while it runs.
-	for _, t := range st.tasks {
-		if _, known := st.reviewed[t.Ref.Number]; of.base == nil || known || taskEnded(t.Step) || !listed[strings.ToLower(t.Ref.Repo)] || r.rhythmHost == nil {
-			continue
-		}
-		commit, ok := r.rhythmRead(ctx, t.Ref.Repo, func() (string, error) {
-			commit, _, err := r.rhythmHost.Commit(ctx, t.Ref.Repo, repositories.Base(t.Ref.Repo))
-			return commit, err
-		})
-		if ok {
-			if err := note(rhythmNote{Note: noteReviewed, Repo: t.Ref.Repo, Task: t.Ref.Number, Commit: commit}); err != nil {
-				return err
-			}
-		}
+	if err := p.noteCommits(ctx, rhythms); err != nil {
+		return err
 	}
-
 	var errs []error
-	running := st.running()
-	for _, c := range st.starts(kind, rhythms, now) {
-		held := func(code, reason string) error {
-			if st.heldBefore(c, code, reason) {
-				return nil
-			}
-			r.log.Info("a task that is due does not start", "kind", kind, "repo", c.Repo, "reason", reason)
-			return note(rhythmNote{Note: noteHeld, Repo: c.Repo, Due: c.due, Code: code, Reason: reason})
-		}
-		code, reason, err := rhythmBlocked(ctx, r.store, st, kind, c.Repo, now)
+	for _, c := range p.st.starts(kind, rhythms, p.at) {
+		plan, err := p.plan(ctx, c)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("rhythm %s of %s: %w", kind, c.Repo, err))
 			continue
 		}
-		code, reason = startBlocked(code, reason, running, of.base != nil && r.rhythmHost == nil)
-		if code != "" {
-			if err := held(code, reason); err != nil {
-				return err
-			}
-			continue
-		}
-		var input, commit string
-		var skip string
-		if of.base == nil {
-			input, skip, err = r.logStart(ctx, kind, of.log, c.RepoRhythm, now)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("rhythm %s of %s: %w", kind, c.Repo, err))
-				continue
-			}
-		} else {
-			base := repositories.Base(c.Repo)
-			var ok bool
-			commit, ok = r.rhythmRead(ctx, c.Repo, func() (string, error) {
-				commit, _, err := r.rhythmHost.Commit(ctx, c.Repo, base)
-				if err != nil {
-					return "", err
-				}
-				input, err = of.base(ctx, r.rhythmHost, c.Repo)
-				return commit, err
-			})
-			if !ok {
-				if err := held(protocol.RhythmUnread, "GitHub could not be read"); err != nil {
-					return err
-				}
-				continue
-			}
-			skip = st.unchanged(c.Repo, base, commit)
-		}
-		if skip != "" {
-			r.log.Info("a task that is due is skipped", "kind", kind, "repo", c.Repo, "reason", skip)
-			if err := note(rhythmNote{Note: noteSkipped, Repo: c.Repo, Due: c.due, Reason: skip, Commit: commit}); err != nil {
-				return err
-			}
-			continue
-		}
-		ref, started, err := StartTask(ctx, r.store, r.flows, TaskRequest{
-			Kind: kind, Repo: c.Repo, Cause: causeRhythm + now.Format(time.RFC3339Nano), Input: input,
-			Now: func() time.Time { return now }, byRhythm: true,
-		})
-		if err != nil {
-			if failed := held(protocol.RhythmRefused, err.Error()); failed != nil {
-				return failed
-			}
-			continue
-		}
-		running = ref.String()
-		if started {
-			r.log.Info("a rhythm started a task", "kind", kind, "task", running)
-			if of.base != nil {
-				if err := note(rhythmNote{Note: noteReviewed, Repo: c.Repo, Task: ref.Number, Commit: commit}); err != nil {
-					return err
-				}
-			}
+		if err := p.carryOut(ctx, c, plan); err != nil {
+			return err
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// logStart is what the session of a kind about the log is told, or why its
-// start is skipped.
-func (r *Reactor) logStart(ctx context.Context, kind string, of *logRhythm, rh config.RepoRhythm,
-	now time.Time) (input, skip string, err error) {
-	since, err := of.since(ctx, r.store, rh.Repo, rh.Rhythm, now)
-	if err != nil {
-		return "", "", err
+// rhythmPass is one look at the rhythms of a kind.
+type rhythmPass struct {
+	rhythmSchedule
+	kind string
+	of   rhythmKind
+	set  rhythmSettings
+	st   rhythmState
+	// at is the time of the pass, running the task that a start waits for.
+	at      time.Time
+	running string
+}
+
+func (p *rhythmPass) note(ctx context.Context, n rhythmNote) error {
+	n.Kind, n.At = p.kind, p.at
+	return p.st.note(ctx, p.store, n)
+}
+
+// noteCommits notes the commit of the base for each running task that has none
+// yet: that of one started by hand is read while it runs.
+func (p *rhythmPass) noteCommits(ctx context.Context, rhythms []config.RepoRhythm) error {
+	if p.of.base == nil || p.host == nil {
+		return nil
 	}
-	found, err := r.store.IssueSessionEnded(ctx, rh.Repo, since, of.findings)
+	for _, t := range p.st.tasks {
+		_, known := p.st.reviewed[t.Ref.Number]
+		if known || taskEnded(t.Step) || !slices.ContainsFunc(rhythms, func(rh config.RepoRhythm) bool { return strings.EqualFold(rh.Repo, t.Ref.Repo) }) {
+			continue
+		}
+		commit, ok := p.read(ctx, t.Ref.Repo, func() (string, error) {
+			commit, _, err := p.host.Commit(ctx, t.Ref.Repo, p.set.Base(t.Ref.Repo))
+			return commit, err
+		})
+		if !ok {
+			continue
+		}
+		if err := p.note(ctx, rhythmNote{Note: noteReviewed, Repo: t.Ref.Repo, Task: t.Ref.Number, Commit: commit}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// rhythmPlan is what becomes of a start that is due: it is held back with a
+// code and a reason, skipped with a reason, or started with an input.
+type rhythmPlan struct {
+	code, reason string
+	skip         string
+	input        string
+	// commit is that of the base, for a kind about it.
+	commit string
+}
+
+// plan reads what a start that is due needs and says what becomes of it.
+func (p *rhythmPass) plan(ctx context.Context, c rhythmStart) (rhythmPlan, error) {
+	code, reason, err := rhythmBlocked(ctx, p.store, p.limits, p.st, p.kind, c.Repo, p.at)
 	if err != nil {
-		return "", "", err
+		return rhythmPlan{}, err
+	}
+	if code, reason = startBlocked(code, reason, p.running, p.of.base != nil && p.host == nil); code != "" {
+		return rhythmPlan{code: code, reason: reason}, nil
+	}
+	if p.of.base == nil {
+		return p.planLog(ctx, c.RepoRhythm)
+	}
+	base := p.set.Base(c.Repo)
+	var input string
+	commit, ok := p.read(ctx, c.Repo, func() (string, error) {
+		commit, _, err := p.host.Commit(ctx, c.Repo, base)
+		if err != nil {
+			return "", err
+		}
+		input, err = p.of.base(ctx, p.host, c.Repo)
+		return commit, err
+	})
+	if !ok {
+		return rhythmPlan{code: protocol.RhythmUnread, reason: "GitHub could not be read"}, nil
+	}
+	return rhythmPlan{skip: p.st.unchanged(c.Repo, base, commit), input: input, commit: commit}, nil
+}
+
+// planLog is plan for a kind about the log.
+func (p *rhythmPass) planLog(ctx context.Context, rh config.RepoRhythm) (rhythmPlan, error) {
+	runs, err := p.limits.taskRuns(ctx, p.kind, rh.Repo, p.at)
+	if err != nil {
+		return rhythmPlan{}, err
+	}
+	since := p.of.log.since(runs, rh.Rhythm, p.at)
+	found, err := p.store.IssueSessionEnded(ctx, rh.Repo, since, p.of.log.findings)
+	if err != nil {
+		return rhythmPlan{}, err
 	}
 	if !found {
 		what := "no session of an issue ended"
-		if of.findings {
+		if p.of.log.findings {
 			what = "no review had a finding"
 		}
-		return "", what + " since " + since.UTC().Format(time.RFC3339), nil
+		return rhythmPlan{skip: what + " since " + since.UTC().Format(time.RFC3339)}, nil
 	}
-	input, err = of.input(ctx, r.store, rh.Repo, since, now)
-	return input, "", err
+	input, err := p.input(ctx, p.kind, rh.Repo, since, p.at)
+	return rhythmPlan{input: input}, err
 }
 
-// rhythmRead reads of GitHub for a repository. A read that failed is logged and
-// tried again after a wait that doubles.
-func (r *Reactor) rhythmRead(ctx context.Context, repo string, read func() (string, error)) (string, bool) {
+// carryOut writes why a start is held back or skipped, or starts its task.
+func (p *rhythmPass) carryOut(ctx context.Context, c rhythmStart, plan rhythmPlan) error {
+	switch {
+	case plan.code != "":
+		return p.held(ctx, c, plan.code, plan.reason)
+	case plan.skip != "":
+		p.log.Info("a task that is due is skipped", "kind", p.kind, "repo", c.Repo, "reason", plan.skip)
+		return p.note(ctx, rhythmNote{Note: noteSkipped, Repo: c.Repo, Due: c.due, Reason: plan.skip, Commit: plan.commit})
+	}
+	ref, started, err := p.startTask(ctx, TaskRequest{
+		Kind: p.kind, Repo: c.Repo, Cause: causeRhythm + p.at.Format(time.RFC3339Nano), Input: plan.input,
+		Now: func() time.Time { return p.at }, byRhythm: true,
+	})
+	if err != nil {
+		return p.held(ctx, c, protocol.RhythmRefused, err.Error())
+	}
+	p.running = ref.String()
+	if !started {
+		return nil
+	}
+	p.log.Info("a rhythm started a task", "kind", p.kind, "task", p.running)
+	if p.of.base == nil {
+		return nil
+	}
+	return p.note(ctx, rhythmNote{Note: noteReviewed, Repo: c.Repo, Task: ref.Number, Commit: plan.commit})
+}
+
+// held notes why a start does not take place, once.
+func (p *rhythmPass) held(ctx context.Context, c rhythmStart, code, reason string) error {
+	if p.st.heldBefore(c, code, reason) {
+		return nil
+	}
+	p.log.Info("a task that is due does not start", "kind", p.kind, "repo", c.Repo, "reason", reason)
+	return p.note(ctx, rhythmNote{Note: noteHeld, Repo: c.Repo, Due: c.due, Code: code, Reason: reason})
+}
+
+// read reads of GitHub for a repository. A read that failed is logged and tried
+// again after a wait that doubles.
+func (r rhythmSchedule) read(ctx context.Context, repo string, read func() (string, error)) (string, bool) {
 	now := r.now()
-	r.mu.Lock()
-	wait, waits := r.rhythmRetries[repo]
-	r.mu.Unlock()
+	wait, waits := r.retries[repo]
 	if waits && now.Before(wait.at) {
 		return "", false
 	}
 	value, err := read()
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	if err != nil {
 		if ctx.Err() == nil {
 			r.log.Warn("GitHub not read for a rhythm", "repo", repo, "error", err)
 		}
 		next := min(max(2*wait.wait, closeRetry), closeRetryMax)
-		r.rhythmRetries[repo] = retry{at: now.Add(next), wait: next}
+		r.retries[repo] = retry{at: now.Add(next), wait: next}
 		return "", false
 	}
-	delete(r.rhythmRetries, repo)
+	delete(r.retries, repo)
 	return value, true
 }
 
-// RhythmStatuses are the rhythms of the repositories with when each is due next
+// rhythmStatuses are the rhythms of the repositories with when each is due next
 // and why none starts, as far as the store knows.
-func RhythmStatuses(ctx context.Context, s *store.Store, rhythms func(kind string) []config.RepoRhythm,
+func rhythmStatuses(ctx context.Context, s rhythmReadStore, limits limitReads, rhythms func(kind string) []config.RepoRhythm,
 	now time.Time) ([]protocol.ReadRhythm, error) {
 	var out []protocol.ReadRhythm
 	for _, kind := range slices.Sorted(maps.Keys(rhythmKinds)) {
@@ -616,7 +674,7 @@ func RhythmStatuses(ctx context.Context, s *store.Store, rhythms func(kind strin
 			return nil, err
 		}
 		for _, rh := range of {
-			code, reason, err := rhythmBlocked(ctx, s, st, kind, rh.Repo, now)
+			code, reason, err := rhythmBlocked(ctx, s, limits, st, kind, rh.Repo, now)
 			if err != nil {
 				return nil, err
 			}

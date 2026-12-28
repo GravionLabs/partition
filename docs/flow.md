@@ -22,13 +22,15 @@ type Flow interface {
 - Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason and code), `resume` (the end of a handover), `drop_job` (the session no worker has taken yet), `file_faults` (the faults of a [repair session](#repair-sessions)), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `read_release_run` (commit), `start_test` (name, commit) and `drop_test` (task), `start_check` (name, commit), `write_faults`, `read_faults`, `open_release` (name, commit), `read_release` and `merge_release` (pull request, head) and `close_release` (name, reason) of a [release](#releases), `publish_report` (report) of the [report flow](#the-report-flow), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
 - A `handover` action says why in `reason`, a sentence, and names the kind of that reason in `code`, one of the closed list `HandoverCodes` ([`handover.go`](../internal/flow/handover.go)). `Check` refuses a handover without a reason or with a code that is missing or not in the list. [the guide](handover.md#reasons-by-code) has a section for each.
 - Every item starts in step `new`.
-- A flow also implements `Describer`, as every flow of `flow.Builtin()` does: `Describe() Description` gives its steps and the ways between them as data. Nothing decides with it, see below.
+- A flow also implements `Describer`, as every flow of `flow.Builtin()` does: `Describe() Description` gives its steps and the ways between them as data. Only `draft` decides with the same data, see below.
 
 `Item`, `Event`, `Policy` and `Decision` are JSON, described by the schemas in [`schema/flow/`](../schema/flow/).
 
 ### Description
 
 A `Description` has `Steps` and `Transitions`. `Describe` is pure: every call returns the same, in the same order. Each version of a flow has a method of its own.
+
+As a trial, `draft` is one Go value, `draftFlow` in [`draft.go`](../internal/flow/draft.go): its steps, with role and prompt, and its transitions, each with the event and the name of the Go function that decide whether it is taken. `Describe` and `Decide` both read it ([`machine.go`](../internal/flow/machine.go)), and a test refuses a value with an unknown step, a step that cannot be reached or left, or a function that is not registered. No other flow is written so.
 
 - A step has a `Name`, a `Kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), the `Role` of its session (only of the kind `session`) and `OtherRoles` for a step whose session may have another role instead (`investigate` of `report`).
 - A transition has `From`, `To`, a `Cause` in a few words, `Disturbance`, which is false for the normal way, and `Main`, set by hand for each flow on the ways of its [main way](../GLOSSARY.md#main-way): one chain from the start to an end, or to `handover` where the flow has no other end, with no disturbance in it. A step an item stays in is no transition.
