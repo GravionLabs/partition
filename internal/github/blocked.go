@@ -141,6 +141,10 @@ func (s *Source) dropBlocked(ctx context.Context, repo string, candidates map[in
 		s.read[repo] = true
 	}
 	s.mu.Unlock()
+	// No later read comes back to them, so a rate limit of another repository
+	// that cancels ctx now must not leave them released in the store.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
+	defer cancel()
 	for _, number := range dropped {
 		s.unrelease(ctx, repo, number)
 	}

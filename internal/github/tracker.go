@@ -454,9 +454,9 @@ func (c *Client) requires(ctx context.Context, repo string, i issue, met require
 // rememberedRelease. Acceptance still asks.
 func (c *Client) requiresMetBlocked(ctx context.Context, repo string, i issue) (bool, error) {
 	if i.namesNoParent() {
-		return allMet(ctx, requirementsOf(repo, i), c.rememberedMet)
+		return allMet(ctx, requirementsOf(repo, i), c.rememberedOnce)
 	}
-	return c.requires(ctx, repo, i, c.rememberedMet)
+	return c.requires(ctx, repo, i, c.rememberedOnce)
 }
 
 // requirementCheck reports whether a requirement is met.
