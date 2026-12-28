@@ -22,8 +22,8 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 | Use                      | Component                                                              | Rule of the app |
 | :----------------------- | :--------------------------------------------------------------------- | :-------------- |
 | A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. |
-| A table of figures       | `hx-data-table` or `table[hx-table]`, as [lists][lists] decides         | A figure that is not known says so in words, never `0` or an empty cell. |
-| A list of records, whatever its length | `app-grid` (`web/src/app/grid/`): AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-another-table). The list of items and the repositories. |
+| A table of figures       | by default `hx-data-table` or `table[hx-table]`, as [lists][lists] decides | A figure that is not known says so in words, never `0` or an empty cell. |
+| A list of records, whatever its length | by default `app-grid` (`web/src/app/grid/`): AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-another-table). The list of items, the repositories and all releases. |
 | A card                   | `hx-stat-card` for one figure, `hx-card` for grouped content           | A card is not a link as a whole. |
 | A banner                 | `hx-message` ([status][status])                                        | What holds for the whole page stands below its header, across its width: a pause, a lost connection, "Needs you". |
 | A dialog of a write      | `hx-dialog`; without fields, see [confirmations][confirm]              | The header names what is written to. The answer is said on the page in a `role="status"` line ([deviation](#deviations)); an answer that did not come is called unknown, and the state is read anew. |
@@ -39,7 +39,15 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 
 ## AG Grid or another table
 
-A list of records is an AG Grid, whatever its length. A `table[hx-table]` stays for the entries of a form, for a short table of fixed text and for the values of a chart. A table of figures is an `hx-data-table` or a `table[hx-table]`, as [lists][lists] decides. The grid is loaded with its page alone, never with the frame of the app.
+No table is forbidden an AG Grid. These are the defaults:
+
+| Table | By default |
+| :--- | :--- |
+| A list of records, whatever its length | an AG Grid |
+| The entries of a form, a short table of fixed text, the values of a chart | a `table[hx-table]` |
+| A table of figures | an `hx-data-table` or a `table[hx-table]`, as [lists][lists] decides |
+
+A page may choose an AG Grid for any table where a person sorts, filters or compares rows. The grid is loaded with its page alone, never with the frame of the app.
 
 An AG Grid of the app is an `app-grid`. A page gives it its columns and rows, a template for a cell and, where it filters, one for a filter; it holds the sorting and gets the picked row. A page sets no theme, nonce or focus rule itself. The component:
 

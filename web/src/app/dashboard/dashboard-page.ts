@@ -196,6 +196,7 @@ type Range = ReturnType<typeof ranges>["current"];
         @if (s.releases; as releases) {
           <app-release-section
             [releases]="releases"
+            [repo]="filter.repo()"
             [days]="days()"
             [now]="now()"
             [details]="details.on()"

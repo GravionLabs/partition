@@ -10,6 +10,8 @@ export interface GridColumn<T = unknown> {
   minWidth: number;
   /** A column that does not sort has its name alone as heading. */
   sortable?: boolean;
+  /** How two values of the column compare, where not as `compare` does. */
+  compare?: (a: unknown, b: unknown) => number;
   /** In the block of a narrow page the value stands without the name of its column. */
   bare?: boolean;
   /** A row without a value here leaves the column out of its block. */

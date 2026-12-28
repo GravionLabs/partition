@@ -83,6 +83,7 @@ var demoPages = []demoPage{
 	{"items", "/items", `document.querySelectorAll('app-items-page [data-item]').length > 3`, false},
 	{"items", demoPeriod(time.Now()), `document.querySelectorAll('app-period-items [data-item]').length > 3`, false},
 	{"releases", "/releases", `document.querySelector('app-releases-page .command') !== null`, false},
+	{"releases/all", "/releases/all", `document.querySelectorAll('app-all-releases-page [data-release]').length >= 4`, false},
 	{"flows", "/flows", `document.querySelector('app-flows-page a') !== null`, false},
 	{"flowPage", "/flows/default", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},
 	{"flowPage", "/flows/default/18", `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null`, false},

@@ -1835,10 +1835,40 @@ describe('the dashboard', () => {
     expect(clean(rows[1])).toContain('Failed');
   });
 
+  const allLink = () => releases().querySelector<HTMLAnchorElement>('.all a')!;
+
+  it('lists the 3 releases that ended last and links to all of them', async () => {
+    dispatcher.report = report({
+      releases: [
+        ended(9, 'released', { ended_at: '2026-12-18T09:00:00Z' }),
+        ended(8, 'failed'),
+        ended(7, 'released', { ended_at: '2026-12-20T09:00:00Z' }),
+        ended(6, 'stopped', { ended_at: '2026-12-22T09:00:00Z' }),
+      ],
+    });
+    await render('/dashboard?days=30&repo=acme%2Fshop');
+    const rows = [...releases().querySelectorAll('li a')];
+    expect(rows.map(clean)).toEqual([
+      'acme/shop release 6',
+      'acme/shop release 8',
+      'acme/shop release 7',
+    ]);
+    expect(clean(allLink())).toBe('All 4 releases');
+    expect(allLink().getAttribute('href')).toBe('/releases/all?days=30&repo=acme%2Fshop');
+  });
+
+  it('links to all releases with one release, and with none', async () => {
+    dispatcher.report = report({ releases: [ended(9, 'released')] });
+    await render();
+    expect(clean(allLink())).toBe('All 1 release');
+    expect(allLink().getAttribute('href')).toBe('/releases/all?days=7');
+  });
+
   it('says that no release ended instead of showing a rate', async () => {
     await render();
     expect(clean(releases().querySelector('h2')!)).toBe('Releases');
     expect(clean(releases().querySelector('p')!)).toBe('No release ended in these 7 days.');
+    expect(clean(allLink())).toBe('All 0 releases');
     expect(releases().querySelector('hx-stat-card')).toBeNull();
   });
 
