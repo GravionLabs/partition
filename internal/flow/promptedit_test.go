@@ -13,13 +13,15 @@ func TestTheRolesWithAPromptHaveADefaultThatPasses(t *testing.T) {
 			t.Errorf("no role %s in %v", want, roles)
 		}
 	}
-	// What a flow adds to a prompt is no role, so nobody edits it.
-	for _, part := range []string{"check", "evidence", "kind", "repeat-review", "reproduction", "reproduction-review"} {
-		if slices.Contains(roles, part) {
-			t.Errorf("the appended part %s can be edited", part)
+	// What a flow adds to a prompt is no role, but it has a name to change it by.
+	names := PromptNames(Builtin())
+	for _, part := range []string{"check", "evidence", "kind", "conflict", "repeat-review", "reproduction", "reproduction-review",
+		"pictures", "pictures-review", "report-again", "breakdown-again"} {
+		if slices.Contains(roles, part) || !slices.Contains(names, part) {
+			t.Errorf("%s is a role, or no prompt a person changes", part)
 		}
 	}
-	for _, role := range roles {
+	for _, role := range names {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			t.Fatalf("%s: %v", role, err)
@@ -41,6 +43,23 @@ func TestAPromptThatCannotServeIsRefused(t *testing.T) {
 		if err := CheckPrompt(RoleImplement, c.text); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
+	}
+	// What the flow reads of a result and only this text asks for.
+	evidence := BuiltInPrompt(partEvidence)
+	for name, c := range map[string]struct{ part, text, want string }{
+		"another field":       {partEvidence, strings.ReplaceAll(strings.ReplaceAll(evidence, `"met"`, `"done"`), "`met`", "`done`"), "the prompt of evidence does not ask for met of the result"},
+		"a field as a word":   {partKind, "Say the kind of each finding.", "does not ask for kind of the result"},
+		"several":             {partReproduction, "Give `reproduction` with `test`.", "does not ask for command, failure, no_test of the result"},
+		"a placeholder":       {partRepeatReview, "Look at what changed since {commit}.", "the prompt of repeat-review lacks {base}"},
+		"the reason of a try": {partEvidenceAgain, "Again.", "the prompt of evidence-again lacks {reason}"},
+		"the count":           {partReportAgain, "Look at your findings again.", "the prompt of report-again lacks {count}"},
+	} {
+		if err := CheckPrompt(c.part, c.text); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+	if err := CheckPrompt(partKind, "Add `kind`."); err != nil {
+		t.Errorf("a text with its field is refused: %v", err)
 	}
 	// The flow appends the findings and the input of these by itself.
 	if got := Placeholders(RoleCheckReport); slices.Contains(got, "{findings}") {

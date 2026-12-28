@@ -1,4 +1,5 @@
-// The prompts of the roles on the web listener (docs/read.md): every signed-in
+// The prompts of the roles, and the texts a flow adds to them, on the web
+// listener (docs/read.md): every signed-in
 // person reads them, and one with the prompt editor role stores and removes
 // them. A stored prompt holds for the whole instance and applies to the jobs
 // made after it, see withStoredPrompts. No worker or read token reaches this,
@@ -8,6 +9,8 @@ package dispatcher
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -40,7 +43,7 @@ func (s *Server) prompts(ctx context.Context, only string) ([]protocol.Prompt, e
 	files := s.repositories().PromptFiles(s.flows)
 	defaults := flow.DefaultPolicy("", "")
 	out := []protocol.Prompt{}
-	for _, role := range flow.PromptRoles(s.flows) {
+	for _, role := range flow.PromptNames(s.flows) {
 		if only != "" && role != only {
 			continue
 		}
@@ -48,12 +51,19 @@ func (s *Server) prompts(ctx context.Context, only string) ([]protocol.Prompt, e
 		if p.Placeholders == nil {
 			p.Placeholders = []string{}
 		}
+		if only != "" {
+			p.Default = flow.BuiltInPrompt(role)
+		}
 		if all := versions[role]; len(all) > 0 {
 			last := all[0]
 			p.Revision, p.By, p.At = last.Version, last.By, &last.At
 			if last.Text != nil {
 				p.Source = protocol.PromptStored
 				p.Texts = []protocol.PromptText{{Source: protocol.PromptStored, Text: *last.Text}}
+				if last.BuiltIn != "" {
+					changed := last.BuiltIn != digest(flow.BuiltInPrompt(role))
+					p.DefaultChanged = &changed
+				}
 			}
 			if only != "" {
 				for _, v := range all {
@@ -68,7 +78,37 @@ func (s *Server) prompts(ctx context.Context, only string) ([]protocol.Prompt, e
 		}
 		out = append(out, p)
 	}
-	return out, nil
+	return out, s.describeParts(ctx, out, files)
+}
+
+// describeParts says of the prompts that are of no role which sessions get
+// them, and what a stored text must ask for.
+func (s *Server) describeParts(ctx context.Context, prompts []protocol.Prompt, files map[string]config.RolePrompts) error {
+	for _, part := range flow.PromptParts() {
+		i := slices.IndexFunc(prompts, func(p protocol.Prompt) bool { return p.Role == part.Name })
+		if i < 0 {
+			continue
+		}
+		p := &prompts[i]
+		p.Fields = part.Fields
+		p.Part = &protocol.PromptPart{Roles: part.Roles, When: part.When, Replaces: part.Replaces}
+		if part.Replaces == "" || p.Source == protocol.PromptStored {
+			continue
+		}
+		role, err := s.store.PromptVersions(ctx, part.Replaces)
+		if err != nil {
+			return err
+		}
+		of := role[part.Replaces]
+		p.Part.Yields = len(files[part.Replaces].Files) > 0 || len(of) > 0 && of[0].Text != nil
+	}
+	return nil
+}
+
+// digest names a built-in text in the event of a stored prompt.
+func digest(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
 }
 
 // textsOfConfig are the texts in force without a stored one, and their source.
@@ -154,23 +194,18 @@ func (s *Server) changePromptHandler(opts *WebOptions) http.HandlerFunc {
 			refuse(http.StatusBadRequest, protocol.RefusedInvalid)
 			return
 		}
-		if !slices.Contains(flow.PromptRoles(s.flows), change.Role) {
-			refuseValue(errors.New("there is no role with a prompt of this name"))
+		if !slices.Contains(flow.PromptNames(s.flows), change.Role) {
+			refuseValue(errors.New("there is no prompt of this name"))
 			return
 		}
-		value := json.RawMessage("null")
 		if change.Text != nil {
 			if err := flow.CheckPrompt(change.Role, *change.Text); err != nil {
 				refuseValue(err)
 				return
 			}
-			if value, err = json.Marshal(change.Text); err != nil {
-				s.internal(w, r, err)
-				return
-			}
 		}
 		name := store.PromptSetting(change.Role)
-		_, err = s.store.SetSetting(r.Context(), store.SettingScope{}, name, value, reader.User,
+		err = s.store.SetPrompt(r.Context(), change.Role, change.Text, digest(flow.BuiltInPrompt(change.Role)), reader.User,
 			func(ctx context.Context, tx store.Tx, old json.RawMessage) error {
 				revision, err := s.store.SettingRevisionTx(ctx, tx, store.SettingScope{}, name)
 				if err != nil {

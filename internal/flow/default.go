@@ -211,11 +211,7 @@ func (p Policy) Prompt(role string) string {
 	if text := p.Prompts[role]; text != "" || !p.PromptsAtJob {
 		return text
 	}
-	data, err := fs.ReadFile(promptFiles, "prompts/"+role+".md")
-	if err != nil {
-		return ""
-	}
-	return string(data)
+	return BuiltInPrompt(role)
 }
 
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
@@ -754,25 +750,27 @@ func (d *decider) jobOf(text, role, ref, resultSchema, findings string) (Job, bo
 	if d.st.Pull > 0 {
 		pull = strconv.Itoa(d.st.Pull)
 	}
-	prompt := d.withAdded(role, text, d.replacer(pull, findings))
 	priority := 0
 	if d.version >= 2 {
 		priority = priorities[role]
 	}
-	return Job{
+	job := Job{
 		Priority: priority,
-		Role:     role, Prompt: prompt, PromptVersion: d.policy.PromptVersions[role], Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
+		Role:     role, PromptVersion: d.policy.PromptVersions[role], Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
 		Harness: d.harness(role), Model: d.policy.Roles[role].Model, ResultSchema: resultSchema, RequiredTags: d.requiredTags(role),
 		User: d.user(), Counted: role != RoleReview && role != RoleRepair,
-	}, true
+	}
+	replace := strings.NewReplacer(append(d.placeholders(pull), "{findings}", findings)...)
+	job.Prompt = d.withAdded(&job, role, text, replace)
+	return job, true
 }
 
-// replacer fills the placeholders of a prompt.
-func (d *decider) replacer(pull, findings string) *strings.Replacer {
-	return strings.NewReplacer(
+// placeholders are those every prompt of the flow may hold, with their values.
+func (d *decider) placeholders(pull string) []string {
+	return []string{
 		"{repo}", d.item.Repo, "{item}", strconv.Itoa(d.item.Number), "{base}", d.policy.Base,
-		"{branch}", d.st.Branch, "{pull}", pull, "{head}", d.st.Head, "{findings}", findings,
-	)
+		"{branch}", d.st.Branch, "{pull}", pull, "{head}", d.st.Head,
+	}
 }
 
 // start enqueues a session of a role, or hands over when the policy has no
@@ -802,30 +800,28 @@ func (d *decider) startReview() Decision {
 		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+RoleReview+" session")
 	}
 	if d.version >= 2 {
-		job.Prompt = strings.TrimRight(job.Prompt, "\n") + "\n\n" + d.reviewScope()
+		job.Prompt = strings.TrimRight(job.Prompt, "\n") + "\n\n" + d.reviewScope(&job)
 	}
 	if d.version >= 6 {
-		job.Prompt += d.evidenceScope()
+		job.Prompt += d.evidenceScope(&job)
 	}
 	if d.version >= 8 {
-		job.Prompt += kindScope()
+		job.Prompt += "\n" + d.part(&job, partKind) + "\n"
 	}
 	if d.reproduces() {
-		job.Prompt += d.reviewReproduction()
+		job.Prompt += d.reviewReproduction(&job)
 	}
-	job.Prompt += d.repeatScope()
-	job.Prompt += d.reviewPictures(d.replacer(strconv.Itoa(d.st.Pull), ""))
+	job.Prompt += d.repeatScope(&job)
+	job.Prompt += d.reviewPictures(&job)
 	return d.session(StepReview, job)
 }
 
 // reviewScope tells a review of v2 what the flow takes care of itself, and
 // what an earlier review approved already.
-func (d *decider) reviewScope() string {
-	text := "A conflict with " + d.policy.Base + " is not a finding: it is solved before the merge.\n"
+func (d *decider) reviewScope(job *Job) string {
+	text := d.part(job, partReviewConflict) + "\n"
 	if d.st.Settled != "" {
-		text += "\nA review approved this pull request at commit " + d.st.Settled + "; only a conflict with " + d.policy.Base +
-			" kept it from being merged. Do not review again what was approved. Look at what the branch changed since then that does not come from " +
-			d.policy.Base + ", at how the conflict was solved, and at whether both sides still fit together: nothing of either side is lost, and nothing is there twice.\n"
+		text += "\n" + d.part(job, partReviewAfterConflict, "{commit}", d.st.Settled) + "\n"
 	}
 	return text
 }
