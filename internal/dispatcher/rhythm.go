@@ -104,6 +104,7 @@ var rhythmKinds = map[string]rhythmKind{
 }
 
 // rhythmState is what the log and the tasks say about the rhythm of one kind.
+// loadRhythms reads it, its methods decide from it.
 type rhythmState struct {
 	// set, held and skipped are the last of their note by repository in lower
 	// case, reviewed by number of the task.
@@ -114,11 +115,31 @@ type rhythmState struct {
 	tasks []store.FlowTask
 }
 
-func loadRhythms(ctx context.Context, s *store.Store, kind string) (rhythmState, error) {
-	st := rhythmState{
+func newRhythmState(tasks ...store.FlowTask) rhythmState {
+	return rhythmState{
 		set: map[string]rhythmNote{}, held: map[string]rhythmNote{}, skipped: map[string]rhythmNote{},
-		reviewed: map[int]string{}, last: map[string]int64{},
+		reviewed: map[int]string{}, last: map[string]int64{}, tasks: tasks,
 	}
+}
+
+// add takes a note of the log in, the oldest first.
+func (st *rhythmState) add(n rhythmNote, position int64) {
+	repo := strings.ToLower(n.Repo)
+	st.last[repo] = position
+	switch n.Note {
+	case noteSet:
+		st.set[repo] = n
+	case noteHeld:
+		st.held[repo] = n
+	case noteSkipped:
+		st.skipped[repo] = n
+	case noteReviewed:
+		st.reviewed[n.Task] = n.Commit
+	}
+}
+
+func loadRhythms(ctx context.Context, s *store.Store, kind string) (rhythmState, error) {
+	st := newRhythmState()
 	all, err := s.RepoEventsSince(ctx, store.SourceDispatcher, EventRhythm, time.Time{})
 	if err != nil {
 		return st, err
@@ -128,20 +149,8 @@ func loadRhythms(ctx context.Context, s *store.Store, kind string) (rhythmState,
 		if err := json.Unmarshal(ev.Payload, &n); err != nil {
 			return st, fmt.Errorf("event %d: %w", ev.Position, err)
 		}
-		if n.Kind != kind {
-			continue
-		}
-		repo := strings.ToLower(n.Repo)
-		st.last[repo] = ev.Position
-		switch n.Note {
-		case noteSet:
-			st.set[repo] = n
-		case noteHeld:
-			st.held[repo] = n
-		case noteSkipped:
-			st.skipped[repo] = n
-		case noteReviewed:
-			st.reviewed[n.Task] = n.Commit
+		if n.Kind == kind {
+			st.add(n, ev.Position)
 		}
 	}
 	st.tasks, err = s.FlowTasks(ctx, kind, flow.EventTaskRequested, flow.EventStepChanged)
@@ -163,17 +172,7 @@ func (st *rhythmState) note(ctx context.Context, s *store.Store, n rhythmNote) e
 	if err != nil {
 		return err
 	}
-	st.last[repo] = position
-	switch n.Note {
-	case noteSet:
-		st.set[repo] = n
-	case noteHeld:
-		st.held[repo] = n
-	case noteSkipped:
-		st.skipped[repo] = n
-	case noteReviewed:
-		st.reviewed[n.Task] = n.Commit
-	}
+	st.add(n, position)
 	return nil
 }
 
@@ -227,59 +226,204 @@ func (st rhythmState) due(kind string, r config.RepoRhythm, now time.Time) time.
 	return r.First(now)
 }
 
+// changes are the notes to write of rhythms that were first seen, changed or
+// removed since the last ones.
+func (st rhythmState) changes(rhythms []config.RepoRhythm) []rhythmNote {
+	var out []rhythmNote
+	listed := map[string]bool{}
+	for _, rh := range rhythms {
+		repo := strings.ToLower(rh.Repo)
+		listed[repo] = true
+		if set := st.set[repo]; set.Rhythm == nil || *set.Rhythm != rh.Rhythm {
+			out = append(out, rhythmNote{Note: noteSet, Repo: rh.Repo, Rhythm: &rh.Rhythm})
+		}
+	}
+	for _, repo := range slices.Sorted(maps.Keys(st.set)) {
+		if set := st.set[repo]; !listed[repo] && set.Rhythm != nil {
+			out = append(out, rhythmNote{Note: noteSet, Repo: set.Repo})
+		}
+	}
+	return out
+}
+
+// rhythmStart is a start that is due.
+type rhythmStart struct {
+	config.RepoRhythm
+	due time.Time
+}
+
+// starts are the starts that are due at now, in the order in which they became
+// due.
+func (st rhythmState) starts(kind string, rhythms []config.RepoRhythm, now time.Time) []rhythmStart {
+	var out []rhythmStart
+	for _, rh := range rhythms {
+		if at := st.due(kind, rh, now); !at.After(now) {
+			out = append(out, rhythmStart{rh, at})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b rhythmStart) int { return a.due.Compare(b.due) })
+	return out
+}
+
+// running is the task the dispatcher started by itself that has not ended,
+// empty without one.
+func (st rhythmState) running() string {
+	running := ""
+	for _, t := range st.tasks {
+		if _, ok := rhythmStarted(t); (ok || patternStarted(t.Cause)) && !taskEnded(t.Step) {
+			running = t.Ref.String()
+		}
+	}
+	return running
+}
+
+// heldBefore says that the log has already why a due start does not take place.
+func (st rhythmState) heldBefore(start rhythmStart, code, reason string) bool {
+	last := st.held[strings.ToLower(start.Repo)]
+	// The task that is waited for is named anew when it is another one.
+	return last.Code == code && last.Due.Equal(start.due) && (code != protocol.RhythmWaiting || last.Reason == reason)
+}
+
+// unchanged says why a start about the base branch is skipped at its commit,
+// empty when the last task that is done was about another one.
+func (st rhythmState) unchanged(repo, base, commit string) string {
+	var last store.FlowTask
+	for _, t := range st.tasks {
+		if strings.EqualFold(t.Ref.Repo, repo) && t.Step == flow.StepDone && !t.Changed.Before(last.Changed) {
+			last = t
+		}
+	}
+	if st.reviewed[last.Ref.Number] != commit {
+		return ""
+	}
+	return fmt.Sprintf("%s has no commit since %s", base, last.Ref)
+}
+
+// status is what a person is shown of a rhythm. code and reason are those of
+// rhythmHolds.
+func (st rhythmState) status(kind string, rh config.RepoRhythm, code, reason string, now time.Time) protocol.ReadRhythm {
+	repo := strings.ToLower(rh.Repo)
+	due := st.due(kind, rh, now)
+	status := protocol.ReadRhythm{
+		Repo: rh.Repo, Kind: kind, EveryDays: rh.EveryDays, EveryWeeks: rh.EveryWeeks, At: rh.At, TimeZone: rh.TimeZone,
+		NextDue: due, Code: code, Reason: reason,
+	}
+	// What only the reaction loop can tell, of the start that is due.
+	if held := st.held[repo]; code == "" && held.Due.Equal(due) && !due.After(now) {
+		status.Code, status.Reason = held.Code, held.Reason
+	}
+	if skipped := st.skipped[repo]; !skipped.At.IsZero() && due.Equal(rh.After(skipped.At)) {
+		status.Skipped = skipped.Reason
+	}
+	return status
+}
+
+// rhythmHolds are what can hold back the tasks of a kind in a repository,
+// whenever they are due.
+type rhythmHolds struct {
+	repo   string
+	pauses store.Pauses
+	tasks  []store.FlowTask
+	// proposals is the number of open proposals, for a kind that waits for them.
+	proposals int
+	day       *store.CostDay
+	// costs says which cost limits of the kind are passed, empty when none is.
+	costs string
+}
+
+// blocked says why no task starts: a code and words for a person, both empty
+// when nothing holds it back.
+func (h rhythmHolds) blocked() (code, reason string) {
+	if paused := pausedReason(h.pauses, h.repo); paused != "" {
+		return protocol.RhythmPaused, paused
+	}
+	for _, t := range h.tasks {
+		if strings.EqualFold(t.Ref.Repo, h.repo) && !taskEnded(t.Step) {
+			return protocol.RhythmOpen, t.Ref.String() + " still runs"
+		}
+	}
+	if h.proposals >= maxOpenProposals {
+		return protocol.RhythmProposals, fmt.Sprintf("%d proposals are open: close or finish some", h.proposals)
+	}
+	if h.day != nil && h.day.Reached() {
+		return protocol.RhythmDailyLimit, "the cost limit of the day is reached"
+	}
+	if h.costs != "" {
+		return protocol.RhythmCostLimit, h.costs + ": a start by hand with --allow-cost goes past it"
+	}
+	return "", ""
+}
+
+// readRhythmHolds reads what can hold a task of a kind back, in the order of
+// blocked, and no further once something does.
+func readRhythmHolds(ctx context.Context, s *store.Store, st rhythmState, kind, repo string, now time.Time) (rhythmHolds, error) {
+	h := rhythmHolds{repo: repo, tasks: st.tasks}
+	pauses, err := s.Pauses(ctx)
+	if err != nil {
+		return h, err
+	}
+	h.pauses = pauses
+	for _, read := range []func() error{
+		func() error {
+			if kind != flow.KindObserve {
+				return nil
+			}
+			return s.InTx(ctx, func(ctx context.Context, tx store.Tx) (err error) {
+				h.proposals, err = s.OpenProposalsTx(ctx, tx, repo, events.ProposalWritten, events.ProposalState, reviewEntry, breakdownEntry)
+				return err
+			})
+		},
+		func() (err error) { h.day, err = s.CostDay(ctx); return err },
+		func() (err error) {
+			if !slices.Contains(config.CostLimitKinds(), kind) {
+				return nil
+			}
+			var runs []store.TaskRun
+			var week float64
+			if err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) (err error) {
+				runs, week, err = taskRuns(ctx, s, tx, repo, kind, now)
+				return err
+			}); err != nil {
+				return err
+			}
+			h.costs, err = costsPassed(ctx, s, kind, runs, week)
+			return err
+		},
+	} {
+		if code, _ := h.blocked(); code != "" {
+			return h, nil
+		}
+		if err := read(); err != nil {
+			return h, err
+		}
+	}
+	return h, nil
+}
+
 // rhythmBlocked says why no task of a kind starts in a repository now, whenever
 // it is due: a code and words for a person, both empty when nothing does.
 func rhythmBlocked(ctx context.Context, s *store.Store, st rhythmState, kind, repo string, now time.Time) (string, string, error) {
-	pauses, err := s.Pauses(ctx)
+	holds, err := readRhythmHolds(ctx, s, st, kind, repo, now)
 	if err != nil {
 		return "", "", err
 	}
-	if p, paused := pauses.Covering(repo); paused {
-		if p.Repo == "" {
-			return protocol.RhythmPaused, "the instance is paused", nil
-		}
-		return protocol.RhythmPaused, "the repository is paused", nil
+	code, reason := holds.blocked()
+	return code, reason, nil
+}
+
+// startBlocked says why a start that is due does not take place: code and
+// reason are those of rhythmHolds, running that of rhythmState. unread says
+// that the kind needs GitHub and the dispatcher does not read it.
+func startBlocked(code, reason, running string, unread bool) (string, string) {
+	switch {
+	case code != "":
+		return code, reason
+	case running != "":
+		return protocol.RhythmWaiting, "it waits until " + running + ", which the dispatcher started by itself, has ended"
+	case unread:
+		return protocol.RhythmUnread, "the dispatcher does not read GitHub"
 	}
-	for _, t := range st.tasks {
-		if strings.EqualFold(t.Ref.Repo, repo) && !taskEnded(t.Step) {
-			return protocol.RhythmOpen, t.Ref.String() + " still runs", nil
-		}
-	}
-	if kind == flow.KindObserve {
-		var proposals int
-		if err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-			proposals, err = s.OpenProposalsTx(ctx, tx, repo, events.ProposalWritten, events.ProposalState, reviewEntry, breakdownEntry)
-			return err
-		}); err != nil {
-			return "", "", err
-		}
-		if proposals >= maxOpenProposals {
-			return protocol.RhythmProposals, fmt.Sprintf("%d proposals are open: close or finish some", proposals), nil
-		}
-	}
-	day, err := s.CostDay(ctx)
-	if err != nil {
-		return "", "", err
-	}
-	if day != nil && day.Reached() {
-		return protocol.RhythmDailyLimit, "the cost limit of the day is reached", nil
-	}
-	if !slices.Contains(config.CostLimitKinds(), kind) {
-		return "", "", nil
-	}
-	var runs []store.TaskRun
-	var week float64
-	if err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		runs, week, err = taskRuns(ctx, s, tx, repo, kind, now)
-		return err
-	}); err != nil {
-		return "", "", err
-	}
-	passed, err := costsPassed(ctx, s, kind, runs, week)
-	if err != nil || passed == "" {
-		return "", "", err
-	}
-	return protocol.RhythmCostLimit, passed + ": a start by hand with --allow-cost goes past it", nil
+	return "", ""
 }
 
 // startRhythms starts the tasks whose rhythm is due, at most one task that a
@@ -305,22 +449,13 @@ func (r *Reactor) startRhythm(ctx context.Context, kind string, of rhythmKind, r
 		n.Kind, n.At = kind, now
 		return st.note(ctx, r.store, n)
 	}
-	var errs []error
 	listed := map[string]bool{}
 	for _, rh := range rhythms {
-		repo := strings.ToLower(rh.Repo)
-		listed[repo] = true
-		if set := st.set[repo]; set.Rhythm == nil || *set.Rhythm != rh.Rhythm {
-			if err := note(rhythmNote{Note: noteSet, Repo: rh.Repo, Rhythm: &rh.Rhythm}); err != nil {
-				return err
-			}
-		}
+		listed[strings.ToLower(rh.Repo)] = true
 	}
-	for repo, set := range st.set {
-		if !listed[repo] && set.Rhythm != nil {
-			if err := note(rhythmNote{Note: noteSet, Repo: set.Repo}); err != nil {
-				return err
-			}
+	for _, n := range st.changes(rhythms) {
+		if err := note(n); err != nil {
+			return err
 		}
 	}
 	// The commit of a task started by hand is read while it runs.
@@ -339,28 +474,11 @@ func (r *Reactor) startRhythm(ctx context.Context, kind string, of rhythmKind, r
 		}
 	}
 
-	type candidate struct {
-		config.RepoRhythm
-		due time.Time
-	}
-	var due []candidate
-	for _, rh := range rhythms {
-		if at := st.due(kind, rh, now); !at.After(now) {
-			due = append(due, candidate{rh, at})
-		}
-	}
-	slices.SortStableFunc(due, func(a, b candidate) int { return a.due.Compare(b.due) })
-	running := ""
-	for _, t := range st.tasks {
-		if _, ok := rhythmStarted(t); (ok || patternStarted(t.Cause)) && !taskEnded(t.Step) {
-			running = t.Ref.String()
-		}
-	}
-	for _, c := range due {
+	var errs []error
+	running := st.running()
+	for _, c := range st.starts(kind, rhythms, now) {
 		held := func(code, reason string) error {
-			// The task that is waited for is named anew when it is another one.
-			if last := st.held[strings.ToLower(c.Repo)]; last.Code == code && last.Due.Equal(c.due) &&
-				(code != protocol.RhythmWaiting || last.Reason == reason) {
+			if st.heldBefore(c, code, reason) {
 				return nil
 			}
 			r.log.Info("a task that is due does not start", "kind", kind, "repo", c.Repo, "reason", reason)
@@ -371,12 +489,7 @@ func (r *Reactor) startRhythm(ctx context.Context, kind string, of rhythmKind, r
 			errs = append(errs, fmt.Errorf("rhythm %s of %s: %w", kind, c.Repo, err))
 			continue
 		}
-		if code == "" && running != "" {
-			code, reason = protocol.RhythmWaiting, "it waits until "+running+", which the dispatcher started by itself, has ended"
-		}
-		if code == "" && of.base != nil && r.rhythmHost == nil {
-			code, reason = protocol.RhythmUnread, "the dispatcher does not read GitHub"
-		}
+		code, reason = startBlocked(code, reason, running, of.base != nil && r.rhythmHost == nil)
 		if code != "" {
 			if err := held(code, reason); err != nil {
 				return err
@@ -408,15 +521,7 @@ func (r *Reactor) startRhythm(ctx context.Context, kind string, of rhythmKind, r
 				}
 				continue
 			}
-			var last store.FlowTask
-			for _, t := range st.tasks {
-				if strings.EqualFold(t.Ref.Repo, c.Repo) && t.Step == flow.StepDone && !t.Changed.Before(last.Changed) {
-					last = t
-				}
-			}
-			if st.reviewed[last.Ref.Number] == commit {
-				skip = fmt.Sprintf("%s has no commit since %s", base, last.Ref)
-			}
+			skip = st.unchanged(c.Repo, base, commit)
 		}
 		if skip != "" {
 			r.log.Info("a task that is due is skipped", "kind", kind, "repo", c.Repo, "reason", skip)
@@ -511,23 +616,11 @@ func RhythmStatuses(ctx context.Context, s *store.Store, rhythms func(kind strin
 			return nil, err
 		}
 		for _, rh := range of {
-			repo := strings.ToLower(rh.Repo)
-			due := st.due(kind, rh, now)
-			status := protocol.ReadRhythm{
-				Repo: rh.Repo, Kind: kind, EveryDays: rh.EveryDays, EveryWeeks: rh.EveryWeeks, At: rh.At, TimeZone: rh.TimeZone, NextDue: due,
-			}
-			status.Code, status.Reason, err = rhythmBlocked(ctx, s, st, kind, rh.Repo, now)
+			code, reason, err := rhythmBlocked(ctx, s, st, kind, rh.Repo, now)
 			if err != nil {
 				return nil, err
 			}
-			// What only the reaction loop can tell, of the start that is due.
-			if held := st.held[repo]; status.Code == "" && held.Due.Equal(due) && !due.After(now) {
-				status.Code, status.Reason = held.Code, held.Reason
-			}
-			if skipped := st.skipped[repo]; !skipped.At.IsZero() && due.Equal(rh.After(skipped.At)) {
-				status.Skipped = skipped.Reason
-			}
-			out = append(out, status)
+			out = append(out, st.status(kind, rh, code, reason, now))
 		}
 	}
 	slices.SortStableFunc(out, func(a, b protocol.ReadRhythm) int { return strings.Compare(a.Repo, b.Repo) })
