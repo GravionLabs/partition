@@ -168,6 +168,14 @@ Names: command line none; protocol `code` of the action `handover` in a flow dec
 
 _Avoid_: error code, reason code, category
 
+### Delivery log
+
+The delivery log is the list GitHub keeps of the webhooks of a GitHub App, with their payloads, which the dispatcher reads in place of being posted them.
+
+Names: command line `github.ingress: deliveries` in `partition.yaml`; protocol none; labels none; web app none.
+
+_Avoid_: webhook log, ingress
+
 ### Harness
 
 A harness is the program that runs the agent of a session, such as Claude Code, and a worker runs only a harness of a kind registered in it.

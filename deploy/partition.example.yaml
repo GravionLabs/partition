@@ -42,6 +42,10 @@ github:
   app_id: 123456
   app_key_file: ~/.config/partition/app.pem
   reconcile: 1m
+  # Changes within seconds, from the delivery log of the app, without an open
+  # port; the webhook of the app has to be active, see "The delivery log" in
+  # docs/github-app.md.
+  # ingress: deliveries
   # Where the reader takes its candidate issues from: rest (default) or pinax,
   # which needs pinax 0.13.0 or newer on PATH (a local read copy of GitHub
   # issues, https://github.com/GravionLabs/pinax).

@@ -50,9 +50,22 @@ type githubSettings struct {
 	// secret is nil in reader-only operation.
 	secret   []byte
 	interval time.Duration
+	// deliveries is the interval of the read of the delivery log, zero without.
+	deliveries time.Duration
 	// pinaxDir is the directory of the pinax of github.reader: pinax; empty
 	// with the REST reader.
 	pinaxDir string
+}
+
+// ingress says how changes arrive, for the start line.
+func (g *githubSettings) ingress() string {
+	switch {
+	case g.deliveries != 0:
+		return fmt.Sprintf("deliveries, their log every %s, and the reader", g.deliveries)
+	case g.secret != nil:
+		return "webhooks on " + github.WebhookPath + " and the reader"
+	}
+	return "reader only"
 }
 
 // loadSettings runs the checks of partition.yaml that need no database: the
@@ -101,6 +114,11 @@ func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 	}
 	if g.interval == 0 {
 		g.interval = config.DefaultReconcile
+	}
+	if c.Ingress == config.IngressDeliveries {
+		if g.deliveries = time.Duration(c.DeliveriesEvery); g.deliveries == 0 {
+			g.deliveries = config.DefaultDeliveriesEvery
+		}
 	}
 	if c.Reader == config.ReaderPinax {
 		cache, err := os.UserCacheDir()

@@ -24,6 +24,7 @@ import (
 type Via string
 
 const (
+	// ViaWebhook is a delivery, posted or read from the delivery log.
 	ViaWebhook Via = "webhook"
 	ViaReader  Via = "reader"
 )
@@ -40,6 +41,8 @@ type Source struct {
 	logger  *slog.Logger
 	// pinax is nil with the REST reader, see UsePinax.
 	pinax *Pinax
+	// deliveries is nil without the delivery log, see UseDeliveries.
+	deliveries *deliveryLog
 	// labels gives the accept and skip labels of a repository, see UseLabels.
 	labels func(repo string) config.Labels
 	// base gives the base branch of a repository, see UseBases; nil lets a

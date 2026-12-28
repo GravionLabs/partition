@@ -135,6 +135,23 @@ func TestLoadGitHub(t *testing.T) {
 	if err != nil || string(g.secret) != "hook" || g.interval != time.Minute {
 		t.Fatalf("with webhooks: %+v, %v", g, err)
 	}
+	for _, c := range []struct {
+		github config.GitHub
+		every  time.Duration
+		line   string
+	}{
+		{config.GitHub{}, 0, "reader only"},
+		{config.GitHub{Ingress: "reader"}, 0, "reader only"},
+		{config.GitHub{WebhookSecretFile: secretFile}, 0, "webhooks on /webhooks/github and the reader"},
+		{config.GitHub{Ingress: "deliveries"}, 10 * time.Second, "deliveries, their log every 10s, and the reader"},
+		{config.GitHub{Ingress: "deliveries", DeliveriesEvery: config.Duration(5 * time.Second)}, 5 * time.Second,
+			"deliveries, their log every 5s, and the reader"},
+	} {
+		g, err := loadGitHub(c.github, logger)
+		if err != nil || g.deliveries != c.every || g.ingress() != c.line {
+			t.Errorf("%+v: every %s, %q, %v", c.github, g.deliveries, g.ingress(), err)
+		}
+	}
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		t.Fatal(err)

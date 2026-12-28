@@ -32,9 +32,9 @@ partition has no app of its own and no default: each instance uses the app of th
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts) |
 | Repository permissions, write | Issues, for the handover, the close, the reports, the issues of flaky checks and of dependency alerts, the proposals, the sub-issues of a breakdown with their links, and the faults of releases and repair sessions, and the [close of a released milestone](#requires); Contents and Pull requests, for the merges, the [deletion of the branch of a merged pull request](#the-branch-of-a-merged-pull-request) and the release pull request; Pull requests alone, for the [comment on a release pull request](#the-comment-on-a-release-pull-request) whose conflict a person has to resolve; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it, or with [`merge: train`](flow.md#merge-train), to start failed runs of a train once more ([Merge train](#merge-train)) |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
-| Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
+| Webhook URL | `https://192.0.2.1/webhooks` for the [delivery log](#the-delivery-log); `https://<public host>/webhooks/github` for a dispatcher GitHub can reach; none with the reader alone |
 | Webhook content type | `application/json` |
-| Webhook secret | the content of `github.webhook_secret_file` |
+| Webhook secret | the content of `github.webhook_secret_file`; none with the delivery log |
 
 The app must be installed on every configured repository and on every repository a `Requires:` line names.
 
@@ -113,6 +113,8 @@ The repositories read and their labels are in the store ([configuration.md](conf
 | `github.app_config` | a file shared with another tool that names both, instead of the two keys |
 | `github.session_app_id`, `github.session_app_key_file` | [the session app](#the-session-app) and its key file, mode 0600; both or neither |
 | `github.webhook_secret_file` | a file with mode 0600. Without it the dispatcher runs reader-only and serves no webhook endpoint |
+| `github.ingress` | `reader`, or `deliveries` for the [delivery log](#the-delivery-log); not together with `github.webhook_secret_file` |
+| `github.deliveries_every` | the interval of the reads of that log, default 10 seconds |
 | `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
 | `settings labels --accept`, `settings repo set --accept-label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
 | `settings labels --skip`, `settings repo set --skip-labels` | the skip labels of the instance, default `interactive` and `needs-decision`, and of one repository, which replaces them |
@@ -415,9 +417,37 @@ An unchanged list answers with 304, which costs no quota. In the counts it is pa
 
 ## The two paths
 
+The reader always runs. Beside it changes can arrive as webhooks, posted or read from the [delivery log](#the-delivery-log).
+
 - **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item and checks are read again from the API, a pull request event is taken from the payload. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
 - **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, and with [the plan label](#the-plan-label) on those with that label, with `--breakdown-issues` those with [the breakdown label](#the-breakdown-label), reads the issues that have a [priority](queue.md#priority-of-an-issue) and the open blockers of the high ones, at most 100 issues, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the conflicts of release pull requests](#conflicts-of-release-pull-requests), [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
   Beside these rounds it looks after the **handed-over items** on an interval of its own. A person merges their pull requests, and without webhooks a whole round may pass before the merge is found. So at start and every 15 seconds the reader reads the pull request of each item in the step `handover` (`GET /repos/{repo}/pulls/{n}`) and records a merge as `pull_request.merged`, a close without a merge as `pull_request.closed`. A merge by a person is so seen within 15 seconds, however long a round takes. The number of the pull request is that of the state of the item, else of its last `pull_request.*` event; one the log holds as merged or closed is not read, so without a handed-over item with an open pull request nothing is read. The reads are conditional, so one without a change costs no quota. The events and their keys are those of the other paths, so a merge that several of them see is one event. During a rate limit none of these reads is made until its reset.
+
+### The delivery log
+
+With `github.ingress: deliveries` changes arrive within seconds although GitHub cannot reach the dispatcher ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)). GitHub keeps every delivery of the webhook of the app with its payload, also when the URL never answers. The dispatcher reads this log and handles each new delivery as a posted webhook, so the events and their keys are the same.
+
+Set it up in the settings of the app:
+
+1. Under **Webhook**, switch **Active** on and set the URL to `https://192.0.2.1/webhooks`. GitHub posts every payload, those of private repositories too, to this URL. The address is reserved for documentation and leads to nobody; never enter a host that is not yours. A webhook secret is not needed.
+2. Under **Permissions & events**, subscribe to the events of the [settings of the app](#settings-of-the-app).
+3. In `partition.yaml`:
+
+   ```yaml
+   github:
+     ingress: deliveries
+   ```
+
+How it works:
+
+- Every 10 seconds (`github.deliveries_every`) it asks `GET /app/hook/deliveries` with the token of the app itself. When nothing is new, the answer is a 304. The payload is read, one call each, only for an event and a repository the dispatcher uses. The repository has only its number in the list, so one payload of a repository the dispatcher does not use is read once per start.
+- The deliveries are handled in their order. One that fails is tried again at the next read, and the later ones wait for it. After 10 minutes the dispatcher leaves it to the reader and logs `a delivery is left to the reader`.
+- No position is stored. A start begins with a round of the reader and with the deliveries since 2 minutes before it; one that was handled before adds no event. After a gap of more than 1,000 deliveries the older ones are left to the reader too.
+- A rate limit of the log holds back only the log, until its reset.
+- The reader goes on as before. A change that is in no delivery, such as a check on a pull request of a fork, becomes an event with its next round.
+- An empty log is logged once, `the delivery log is empty`: then the webhook of the app is not active or has no events.
+
+The calls are counted as `GET /app/hook/deliveries` and `GET /app/hook/deliveries/{id}` with the token `app:deliveries`; the events are counted as `webhook`. To go back, remove the key.
 
 ### The candidates from pinax
 
