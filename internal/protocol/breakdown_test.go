@@ -33,6 +33,7 @@ func TestABreakdownThatFitsIsTaken(t *testing.T) {
 	}
 	for name, data := range map[string][]byte{
 		"none":     breakdownOf(),
+		"no size":  breakdownOf(proposed(strings.Replace(proposedBody, "Size: S", "", 1))),
 		"ten":      breakdownOf(ten...),
 		"blockers": breakdownOf(proposed(proposedBody, "#3", "o/r#4"), proposed(strings.Replace(proposedBody, "Size: S", "- Size: `M`. Two files.", 1), "part 1")),
 	} {
@@ -57,29 +58,27 @@ func TestABreakdownThatDoesNotFitIsRefused(t *testing.T) {
 		data []byte
 		why  string
 	}{
-		"eleven":          {breakdownOf(eleven...), "issues"},
-		"no issues":       {[]byte(`{}`), "issues"},
-		"unknown field":   {[]byte(`{"issues":[],"more":1}`), "more"},
-		"no title":        {[]byte(`{"issues":[{"body":"b","blockers":[]}]}`), "title"},
-		"no body":         {[]byte(`{"issues":[{"title":"t","blockers":[]}]}`), "body"},
-		"no blockers":     {[]byte(`{"issues":[{"title":"t","body":"b"}]}`), "blockers"},
-		"no criteria":     {without("## Acceptance criteria"), "lacks acceptance criteria"},
-		"empty criteria":  {without("1. It works (test)."), "lacks acceptance criteria"},
-		"no touches":      {without("Touches: a.go"), "lacks a `Touches:` line"},
-		"no tests":        {without("Tests: a_test.go"), "lacks a `Tests:` line"},
-		"no level":        {without("Level: low"), "lacks a `Level:` line"},
-		"no size":         {without("Size: S"), "lacks a `Size:` line"},
-		"size L":          {breakdownOf(proposed(strings.Replace(proposedBody, "Size: S", "Size: L", 1))), "lacks a `Size:` line with S or M"},
-		"two sizes":       {with("Size: L\n"), "lacks a `Size:` line"},
-		"size in a fence": {breakdownOf(proposed(strings.Replace(proposedBody, "Size: S", "```\nSize: S\n```", 1))), "lacks a `Size:` line"},
-		"itself":          {breakdownOf(proposed(proposedBody, "part 1")), "not an earlier part"},
-		"unknown part":    {breakdownOf(proposed(proposedBody), proposed(proposedBody, "part 3")), "not an earlier part"},
-		"circle":          {breakdownOf(proposed(proposedBody, "part 2"), proposed(proposedBody, "part 1")), "not an earlier part"},
-		"part 0":          {breakdownOf(proposed(proposedBody, "part 0")), "blockers"},
-		"ready mark":      {with("<!-- ready: sha256=x -->\n"), "ready mark or a mark of partition"},
-		"mark in title":   {breakdownOf(titled), "issues/0/title: holds a ready mark"},
-		"partition mark":  {with("<!-- partition: closed -->\n"), "mark of partition"},
-		"release":         {with("/release\n"), "begins with /release"},
+		"eleven":         {breakdownOf(eleven...), "issues"},
+		"no issues":      {[]byte(`{}`), "issues"},
+		"unknown field":  {[]byte(`{"issues":[],"more":1}`), "more"},
+		"no title":       {[]byte(`{"issues":[{"body":"b","blockers":[]}]}`), "title"},
+		"no body":        {[]byte(`{"issues":[{"title":"t","blockers":[]}]}`), "body"},
+		"no blockers":    {[]byte(`{"issues":[{"title":"t","body":"b"}]}`), "blockers"},
+		"no criteria":    {without("## Acceptance criteria"), "lacks acceptance criteria"},
+		"empty criteria": {without("1. It works (test)."), "lacks acceptance criteria"},
+		"no touches":     {without("Touches: a.go"), "lacks a `Touches:` line"},
+		"no tests":       {without("Tests: a_test.go"), "lacks a `Tests:` line"},
+		"no level":       {without("Level: low"), "lacks a `Level:` line"},
+		"size L":         {breakdownOf(proposed(strings.Replace(proposedBody, "Size: S", "Size: L", 1))), "`Size:` line says other than S or M"},
+		"two sizes":      {with("Size: L\n"), "`Size:` line says other than S or M"},
+		"itself":         {breakdownOf(proposed(proposedBody, "part 1")), "not an earlier part"},
+		"unknown part":   {breakdownOf(proposed(proposedBody), proposed(proposedBody, "part 3")), "not an earlier part"},
+		"circle":         {breakdownOf(proposed(proposedBody, "part 2"), proposed(proposedBody, "part 1")), "not an earlier part"},
+		"part 0":         {breakdownOf(proposed(proposedBody, "part 0")), "blockers"},
+		"ready mark":     {with("<!-- ready: sha256=x -->\n"), "ready mark or a mark of partition"},
+		"mark in title":  {breakdownOf(titled), "issues/0/title: holds a ready mark"},
+		"partition mark": {with("<!-- partition: closed -->\n"), "mark of partition"},
+		"release":        {with("/release\n"), "begins with /release"},
 	} {
 		if err := ValidateResult(ResultBreakdown, c.data); err == nil || !strings.Contains(err.Error(), c.why) {
 			t.Errorf("%s: %v, want %q", name, err, c.why)

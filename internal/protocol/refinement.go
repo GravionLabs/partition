@@ -20,6 +20,9 @@ const (
 	RefinementChanged = "changed"
 	// RefinementQuestions comes with a new text and questions.
 	RefinementQuestions = "questions"
+	// RefinementClosed says that the issue is not open, so it was not refined.
+	// It comes with the title and text as read, which may lack any part.
+	RefinementClosed = "closed"
 )
 
 // MaxRefinementParts is the number of parts a split has at most, as the
@@ -195,15 +198,18 @@ func checkRefinement(data []byte) error {
 			return err
 		}
 	}
+	unchanged := r.Verdict == RefinementFine || r.Verdict == RefinementClosed
 	switch {
-	case r.Verdict == RefinementFine && TextSHA256(r.Title, r.Body) != r.TextSHA256:
-		return errors.New("verdict: fine, but title or body is not the text of text_sha256")
-	case r.Verdict == RefinementFine && len(r.Parts) > 0:
-		return errors.New("parts: the verdict fine has no split")
+	case unchanged && TextSHA256(r.Title, r.Body) != r.TextSHA256:
+		return fmt.Errorf("verdict: %s, but title or body is not the text of text_sha256", r.Verdict)
+	case unchanged && len(r.Parts) > 0:
+		return fmt.Errorf("parts: the verdict %s has no split", r.Verdict)
 	case r.Verdict == RefinementQuestions && len(r.Questions) == 0:
 		return errors.New("questions: the verdict questions needs at least one")
 	case r.Verdict != RefinementQuestions && len(r.Questions) > 0:
 		return fmt.Errorf("questions: the verdict %s has none", r.Verdict)
+	case r.Verdict == RefinementClosed:
+		return nil
 	}
 	for _, b := range bodies {
 		if missing := missingFromBody(b[1]); missing != "" {
