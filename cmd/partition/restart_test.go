@@ -56,6 +56,9 @@ type startedWorker struct {
 	outcomes             []protocol.Outcome
 	jobs                 []protocol.Job
 	first                protocol.Job // the job of a started session
+	wanted               string       // the version the answers ask for
+	refuse               string       // the version whose register is refused
+	registers            []protocol.RegisterRequest
 }
 
 func build(t *testing.T, path, v string) {
@@ -85,22 +88,27 @@ func (w *startedWorker) serve(rw http.ResponseWriter, r *http.Request) {
 		if err := protocol.Decode(body, &req); err != nil {
 			w.t.Error(err)
 		}
+		w.registers = append(w.registers, req)
+		if w.refuse != "" && req.Version == w.refuse {
+			rw.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		// One registration a start: those after it say what the worker keeps
 		// and which preconditions hold.
 		// A helper says that from its first one on, with a version of its own.
 		if req.KeptWorktrees == nil && req.Preconditions == nil || len(w.versions) > 0 && w.versions[len(w.versions)-1] != req.Version {
 			w.versions = append(w.versions, req.Version)
 		}
-		resp = &protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server"}
+		resp = &protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server", WantedVersion: w.wanted}
 	case protocol.PathPull:
 		w.pulls++
-		pull := &protocol.PullResponse{Header: header}
+		pull := &protocol.PullResponse{Header: header, WantedVersion: w.wanted}
 		if len(w.jobs) > 0 {
 			pull.Job, w.jobs = &w.jobs[0], w.jobs[1:]
 		}
 		resp = pull
 	case protocol.PathHeartbeat:
-		resp = &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires}
+		resp = &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires, WantedVersion: w.wanted}
 	case protocol.PathEvents:
 		var req protocol.EventsRequest
 		if err := protocol.Decode(body, &req); err != nil {
@@ -142,8 +150,8 @@ func (w *startedWorker) waitFor(what string, done func() bool) {
 }
 
 // startWorker builds version 1.0.0 and starts it; with a session, one job runs
-// until the file "go" is there.
-func startWorker(t *testing.T, session bool) *startedWorker {
+// until the file "go" is there. builds makes the binary in another way.
+func startWorker(t *testing.T, session bool, builds ...func(path string)) *startedWorker {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -152,7 +160,12 @@ func startWorker(t *testing.T, session bool) *startedWorker {
 	w := &startedWorker{t: t, dir: dir, binary: filepath.Join(dir, "partition"), pidFile: filepath.Join(dir, "worker.pid"), out: &lines{}, ended: make(chan error, 1)}
 	server := httptest.NewTLSServer(http.HandlerFunc(w.serve))
 	t.Cleanup(server.Close)
-	build(t, w.binary, "1.0.0")
+	if len(builds) == 0 {
+		build(t, w.binary, "1.0.0")
+	}
+	for _, b := range builds {
+		b(w.binary)
+	}
 
 	harness := filepath.Join(dir, "claude")
 	// A session waits for "go" or for the file of its worktree, and fails when
@@ -218,6 +231,7 @@ func (w *startedWorker) configure(server *httptest.Server, harness string) strin
 	slots := cmp.Or(os.Getenv("WORKER_TEST_SLOTS"), "1")
 	config := fmt.Sprintf("slots: %s\ngrace: 200ms\nrepositories: %s/Source/{owner}/{repo}\ndispatcher_fingerprint: sha256:%x\nharnesses:\n  - {harness: claude, accounts: [a], command: %s}\n",
 		slots, w.dir, sha256.Sum256(server.Certificate().Raw), harness)
+	config += os.Getenv("WORKER_TEST_CONFIG")
 	token := filepath.Join(w.dir, "token")
 	for path, content := range map[string]string{w.config: config, token: "a-token-of-the-test"} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {

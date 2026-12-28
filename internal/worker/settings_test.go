@@ -194,7 +194,7 @@ func TestAWorkerWorksWithTheDispatcherOfTheReleaseBefore(t *testing.T) {
 	if err := protocol.Decode([]byte(body), &resp); err != nil {
 		t.Fatal(err)
 	}
-	f.worker.asking()(resp.Settings)
+	f.worker.asking()(resp.Settings, "")
 	in := f.worker.inForce()
 	if in.revision != 3 || in.slots != 2 || in.lend || in.timeLimit != 2*time.Hour || len(in.refused) != 0 ||
 		f.tier("standard") != (protocol.TierValues{Model: "opus", Effort: "high"}) {
@@ -434,9 +434,12 @@ func TestALaterAnswerIsNotUndoneByAnEarlierOne(t *testing.T) {
 	f := newFixture(t)
 	earlier := f.worker.asking()
 	later := f.worker.asking()
-	later(sent(2, protocol.WorkerValues{Slots: ptr(2)}))
-	earlier(sent(1, protocol.WorkerValues{Slots: ptr(7)}))
-	later(nil)
+	later(sent(2, protocol.WorkerValues{Slots: ptr(2)}), "1.2.0")
+	earlier(sent(1, protocol.WorkerValues{Slots: ptr(7)}), "1.1.0")
+	if v := f.worker.wanted.current(); v != "1.2.0" {
+		t.Errorf("wanted version %q", v)
+	}
+	later(nil, "")
 	if in := f.worker.inForce(); in.revision != 2 || in.slots != 2 {
 		t.Errorf("%+v", in)
 	}

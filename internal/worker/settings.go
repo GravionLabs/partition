@@ -94,14 +94,17 @@ func (w *Worker) held() inForce {
 }
 
 // asking numbers an exchange before it is sent; the returned function takes
-// the settings of its answer.
-func (w *Worker) asking() func(*protocol.SentSettings) {
+// the settings and the wanted version of its answer.
+func (w *Worker) asking() func(*protocol.SentSettings, string) {
 	s := w.settings
 	s.mu.Lock()
 	s.asked++
 	number := s.asked
 	s.mu.Unlock()
-	return func(sent *protocol.SentSettings) { w.apply(number, sent) }
+	return func(sent *protocol.SentSettings, version string) {
+		w.apply(number, sent)
+		w.wanted.ask(number, version)
+	}
 }
 
 // apply puts the settings of an answer in force. An answer without settings

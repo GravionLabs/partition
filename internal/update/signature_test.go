@@ -82,3 +82,25 @@ func TestCheckFile(t *testing.T) {
 		t.Error("a missing file passes")
 	}
 }
+
+// The tests of the command link a trust root into a binary.
+func TestALinkedTrustRootReplacesTheOneOfTheBinary(t *testing.T) {
+	sigstore := updatetest.New(t)
+	path := filepath.Join(t.TempDir(), "partition")
+	if err := os.WriteFile(path, []byte("installed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	attestation := sigstore.Attest(t, updatetest.Release(), []byte("installed"))
+	if linkedRoot != "" {
+		t.Fatal("a trust root is linked without a flag")
+	}
+	t.Cleanup(func() { linkedRoot = "" })
+	linkedRoot = sigstore.Root(t)
+	if err := (Signature{}).CheckFile(path, attestation); err != nil {
+		t.Error(err)
+	}
+	linkedRoot = "?"
+	if err := (Signature{}).CheckFile(path, attestation); err == nil {
+		t.Error("a broken trust root lets it pass")
+	}
+}

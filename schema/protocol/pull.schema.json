@@ -37,7 +37,8 @@
       "properties": {
         "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
         "job": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/job" }] },
-        "settings": { "$ref": "common.schema.json#/$defs/sentSettings" }
+        "settings": { "$ref": "common.schema.json#/$defs/sentSettings" },
+        "wanted_version": { "$ref": "common.schema.json#/$defs/wantedVersion" }
       }
     },
     "job": {

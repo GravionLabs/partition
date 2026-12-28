@@ -85,6 +85,24 @@ func (s *Sigstore) CTLogs() map[string]*root.TransparencyLog {
 	}}
 }
 
+// Root is the trust root of s as base64 of its JSON, to link into a binary.
+func (s *Sigstore) Root(t testing.TB) string {
+	t.Helper()
+	logs := s.RekorLogs()
+	for id, log := range logs {
+		// The virtual one names it in hex, which the JSON would encode again.
+		raw, err := hex.DecodeString(id)
+		must(t, err)
+		log.ID = raw
+	}
+	trusted, err := root.NewTrustedRoot(root.TrustedRootMediaType01, s.FulcioCertificateAuthorities(), s.CTLogs(),
+		s.TimestampingAuthorities(), logs)
+	must(t, err)
+	data, err := trusted.MarshalJSON()
+	must(t, err)
+	return base64.StdEncoding.EncodeToString(data)
+}
+
 // Attest returns the bundle of an attestation of the files, one line of JSON.
 func (s *Sigstore) Attest(t testing.TB, claims Claims, files ...[]byte) []byte {
 	t.Helper()

@@ -66,6 +66,7 @@ export const fileKeys = [
   'tags',
   'repositories',
   'worktree_dir',
+  'follow_version',
   'harnesses',
   'inherit',
   'session_logs',

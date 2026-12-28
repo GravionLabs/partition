@@ -155,6 +155,36 @@ A worker and a dispatcher of this release and of the one before work together in
 - **A worker of the release before** also sends `max_slots` and, per harness, `models`, the bounds its file sets. The dispatcher takes the registration and does not read them. Such a worker refuses a value beyond its bounds, keeps that of its file and says so in `refused`. It names `efforts` only for a harness with `models`.
 - **A dispatcher of the release before** may send `repositories` and `worktree_dir`. The worker does not read them: its paths are those of its file.
 
+## The version of a worker
+
+The same answers, those of an accepted `register`, of `pull` and of `heartbeat`, have an optional `wanted_version`: the version of partition the worker is to go on as.
+
+```json pull.response
+{ "protocol_version": 1, "job": null, "wanted_version": "0.18.0" }
+```
+
+It is the number of a release, `1.2.3` or `1.2.3-rc.1`, at most 64 characters; an answer with anything else, such as an address or a command, is an invalid message. Without the field the dispatcher asks for nothing. A worker follows only when [its file allows it](worker.md#follow-the-version-of-the-dispatcher), and says so with its registration:
+
+```json register.request
+{
+  "protocol_version": 1,
+  "name": "laptop",
+  "tags": ["macos"],
+  "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
+  "slots": 2,
+  "version": "0.17.0",
+  "follows_version": true,
+  "refused_version": { "version": "0.18.0", "reason": "partition 0.18.0 did not come up; partition 0.17.0 was put back and started again" }
+}
+```
+
+| Field | Meaning |
+| :-- | :-- |
+| `follows_version` | whether the worker follows; one that sends none does not know `wanted_version` |
+| `refused_version` | the `version` it was asked for last and is not, and the `reason` (at most 500 characters, without control characters); left out while nothing was refused. That it took a version shows in `version` |
+
+A worker that does not know `wanted_version` ignores it, and a dispatcher that does not know the two fields ignores them. The dispatcher of this release sends no `wanted_version` and does not keep the two fields yet ([#912](https://github.com/GravionLabs/partition/issues/912)).
+
 ## pull
 
 The worker says how many slots are free and, per harness account, whether it is at its limit. `resets_at` is required when `at_limit` is true. The dispatcher gives out no job while the worker runs as many sessions as it may: its registered slots, or a lower [limit of them](queue.md#limit-the-slots-of-a-worker), set by hand or by the [schedule](configuration.md#schedule-of-the-slots). `free_slots` does not know that limit, and no message changed for it.

@@ -1,0 +1,192 @@
+package worker
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+)
+
+// tries are the versions a worker was told to follow.
+type tries struct {
+	mu   sync.Mutex
+	seen []string
+}
+
+func (s *tries) add(version string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seen = append(s.seen, version)
+}
+
+func (s *tries) all() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.seen)
+}
+
+// runFollowing runs a worker with these hooks until the test ends, or stop.
+func runFollowing(t *testing.T, f *fixture, follow Follow) (stop func()) {
+	t.Helper()
+	f.worker.versions = follow
+	if f.worker.timing.follow == 0 {
+		f.worker.timing.follow = time.Hour
+	}
+	f.worker.config.Grace = Duration(time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- f.worker.Run(ctx, nil) }()
+	stop = sync.OnceFunc(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Error("the worker did not end")
+		}
+	})
+	t.Cleanup(stop)
+	return stop
+}
+
+func (d *fakeDispatcher) lastRegistration() (last protocol.RegisterRequest) {
+	d.snapshot(func() {
+		if n := len(d.registrations); n > 0 {
+			last = d.registrations[n-1]
+		}
+	})
+	return last
+}
+
+func TestEveryAnswerCanAskForAVersion(t *testing.T) {
+	for _, path := range []string{protocol.PathRegister, protocol.PathPull, protocol.PathHeartbeat} {
+		t.Run(path, func(t *testing.T) {
+			f := newFixture(t)
+			f.dispatcher.wanted, f.dispatcher.wantedIn = "1.2.0", path
+			if path == protocol.PathHeartbeat {
+				f.dispatcher.jobs = []protocol.Job{job("hang")}
+			}
+			var seen tries
+			runFollowing(t, f, Follow{Allowed: true, Try: func(_ context.Context, v string) error {
+				seen.add(v)
+				return errors.New("the network\nis down")
+			}})
+			waitFor(t, "refusal", func() bool { return f.dispatcher.lastRegistration().RefusedVersion != nil })
+			req := f.dispatcher.lastRegistration()
+			if want := (protocol.RefusedVersion{Version: "1.2.0", Reason: "the network is down"}); *req.RefusedVersion != want {
+				t.Errorf("refused %+v", *req.RefusedVersion)
+			}
+			if req.FollowsVersion == nil || !*req.FollowsVersion {
+				t.Errorf("follows %v", req.FollowsVersion)
+			}
+			if got := seen.all(); !slices.Equal(got, []string{"1.2.0"}) {
+				t.Errorf("tried %v", got)
+			}
+		})
+	}
+}
+
+func TestARefusedVersionIsLookedAtAgainAfterAWhileAndAnotherOneAtOnce(t *testing.T) {
+	f := newFixture(t)
+	f.worker.timing.follow = time.Hour
+	f.dispatcher.wanted = "1.2.0"
+	var seen tries
+	runFollowing(t, f, Follow{Allowed: true, Try: func(_ context.Context, v string) error {
+		seen.add(v)
+		if v == "1.4.0" {
+			return nil // it is that version already
+		}
+		return errors.New("refused")
+	}})
+	pulls := func() (n int) { f.dispatcher.snapshot(func() { n = len(f.dispatcher.pulls) }); return n }
+	waitFor(t, "first try", func() bool { return len(seen.all()) == 1 })
+	before := pulls()
+	waitFor(t, "more answers", func() bool { return pulls() > before+5 })
+	if got := seen.all(); len(got) != 1 {
+		t.Errorf("tried again at once: %v", got)
+	}
+	f.dispatcher.snapshot(func() { f.dispatcher.wanted = "1.4.0" })
+	waitFor(t, "second version", func() bool { return slices.Contains(seen.all(), "1.4.0") })
+	waitFor(t, "no refusal", func() bool { return f.dispatcher.lastRegistration().RefusedVersion == nil })
+}
+
+func TestTheRefusalPassesAfterTheInterval(t *testing.T) {
+	f := newFixture(t)
+	f.worker.timing.follow = time.Millisecond
+	f.dispatcher.wanted = "1.2.0"
+	var seen tries
+	runFollowing(t, f, Follow{Allowed: true, Try: func(_ context.Context, v string) error { seen.add(v); return errors.New("refused") }})
+	waitFor(t, "second try", func() bool { return len(seen.all()) >= 2 })
+}
+
+// The last attempt of the process before is reported without a new answer that
+// asks for it.
+func TestTheWorkerReportsWhatTheProcessBeforeTried(t *testing.T) {
+	f := newFixture(t)
+	runFollowing(t, f, Follow{Allowed: true,
+		Last: func(context.Context) (string, string) { return "1.2.0", "it did not come up" },
+		Try:  func(context.Context, string) error { return nil }})
+	waitFor(t, "report", func() bool {
+		r := f.dispatcher.lastRegistration().RefusedVersion
+		return r != nil && *r == protocol.RefusedVersion{Version: "1.2.0", Reason: "it did not come up"}
+	})
+}
+
+func TestAStopEndsAnAttempt(t *testing.T) {
+	f := newFixture(t)
+	f.dispatcher.wanted = "1.2.0"
+	began, undone := make(chan struct{}), false
+	stop := runFollowing(t, f, Follow{Allowed: true, Try: func(ctx context.Context, _ string) error {
+		close(began)
+		<-ctx.Done()
+		time.Sleep(50 * time.Millisecond)
+		undone = true
+		return ctx.Err()
+	}})
+	<-began
+	stop()
+	if !undone {
+		t.Error("the worker ended before its attempt was undone")
+	}
+}
+
+// A worker without the hooks is one whose file says nothing: it works as before
+// and says that it does not follow.
+func TestAWorkerThatDoesNotFollowWorksAsBefore(t *testing.T) {
+	f := newFixture(t)
+	f.dispatcher.wanted = "1.2.0"
+	f.dispatcher.jobs = []protocol.Job{job("ok")}
+	runFollowing(t, f, Follow{})
+	waitFor(t, "result", func() (ok bool) { f.dispatcher.snapshot(func() { ok = len(f.dispatcher.results) == 1 }); return ok })
+	if got := f.result(); got.Outcome != protocol.OutcomeSucceeded {
+		t.Errorf("result %+v", got)
+	}
+	req := f.dispatcher.lastRegistration()
+	if req.FollowsVersion == nil || *req.FollowsVersion || req.RefusedVersion != nil {
+		t.Errorf("follows %v, refused %v", req.FollowsVersion, req.RefusedVersion)
+	}
+}
+
+func TestFollowVersionIsOffByDefault(t *testing.T) {
+	base := "repositories: /r/{owner}/{repo}\ndispatcher_fingerprint: sha256:" + strings.Repeat("0", 64) +
+		"\nharnesses: [{harness: claude, accounts: [a]}]\n"
+	for text, want := range map[string]bool{"": false, "follow_version: false\n": false, "follow_version: true\n": true} {
+		path := filepath.Join(t.TempDir(), "worker.yaml")
+		if err := os.WriteFile(path, []byte(base+text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := LoadConfig(path)
+		if err != nil || c.FollowVersion != want {
+			t.Errorf("%q: %v, %v", text, c.FollowVersion, err)
+		}
+	}
+}

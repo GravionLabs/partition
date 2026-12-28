@@ -44,6 +44,9 @@ type Options struct {
 	// Fence, when set, has the worker check the preconditions for fenced
 	// sessions and send them with its registration.
 	Fence *Fence
+	// Follow is how the worker goes on as a version the dispatcher asks for;
+	// the zero value does not.
+	Follow Follow
 }
 
 // Exchange is how a worker goes on as the installed binary.
@@ -92,6 +95,9 @@ type timing struct {
 	recheck time.Duration
 	// tokenMargin is how long before its end a token of a job is renewed.
 	tokenMargin time.Duration
+	// follow is the time after which a wanted version that was refused is
+	// looked at again.
+	follow time.Duration
 }
 
 var defaultTiming = timing{
@@ -106,6 +112,7 @@ var defaultTiming = timing{
 	helperStart:  30 * time.Second,
 	recheck:      time.Hour,
 	tokenMargin:  15 * time.Minute,
+	follow:       time.Hour,
 }
 
 // Worker pulls and runs jobs.
@@ -117,6 +124,8 @@ type Worker struct {
 	version    string
 	registered func() error
 	exchange   Exchange
+	versions   Follow
+	wanted     *wanted
 	client     *client
 	log        *slog.Logger
 	settings   *settings
@@ -165,7 +174,7 @@ func New(opts Options) (*Worker, error) {
 	return &Worker{
 		config: opts.Config, version: opts.Version, client: c, log: log, timing: defaultTiming,
 		registered: opts.Registered, exchange: opts.Exchange, settings: newSettings(),
-		helps: opts.Helps, from: opts.From,
+		helps: opts.Helps, from: opts.From, versions: opts.Follow, wanted: newWanted(),
 		kept: newKeptReport(), measure: size, fence: opts.Fence,
 		agents: codingAgents,
 		runID:  newWorkerRun(), processes: listProcesses, readProcess: readProcess,
@@ -280,11 +289,11 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		w.peer.Store(w.helps)
 		w.helps.send(note{Kind: noteReady})
 	}
-	if w.registered != nil {
-		if err := w.registered(); err != nil {
-			return err
-		}
+	stopFollowing, err := w.begun(ctx)
+	if err != nil {
+		return err
 	}
+	defer stopFollowing()
 	sessions, stopSessions := context.WithCancelCause(context.Background())
 	defer stopSessions(nil)
 
@@ -718,7 +727,7 @@ func (w *Worker) pull(free int, repos ...string) (*protocol.Job, error) {
 	if err != nil {
 		return nil, err
 	}
-	answered(resp.Settings)
+	answered(resp.Settings, resp.WantedVersion)
 	// An older dispatcher ignores repos. Its job is leased, so it runs.
 	if job := resp.Job; job != nil && len(repos) > 0 &&
 		!slices.ContainsFunc(repos, func(r string) bool { return strings.EqualFold(r, job.Session.Repo) }) {

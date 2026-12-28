@@ -35,9 +35,11 @@ type fakeDispatcher struct {
 	jobs []protocol.Job
 	// settings, when set, go with every answer of register, pull and
 	// heartbeat. refuseRegisters refuses that many registrations with 500.
-	settings        *protocol.SentSettings
-	registrations   []protocol.RegisterRequest
-	refuseRegisters int
+	settings *protocol.SentSettings
+	// wanted is the version these answers ask for; wantedIn limits it to one path.
+	wanted, wantedIn string
+	registrations    []protocol.RegisterRequest
+	refuseRegisters  int
 	// older ignores repos of a pull, as a dispatcher that does not know it.
 	older      bool
 	pulls      []protocol.PullRequest
@@ -114,14 +116,14 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.registrations = append(d.registrations, req)
-		reply(&protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server", Settings: d.settings})
+		reply(&protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server", Settings: d.settings, WantedVersion: d.wants(r)})
 	case protocol.PathPull:
 		var req protocol.PullRequest
 		if !decode(&req) {
 			return
 		}
 		d.pulls = append(d.pulls, req)
-		resp := &protocol.PullResponse{Header: header, Settings: d.settings}
+		resp := &protocol.PullResponse{Header: header, Settings: d.settings, WantedVersion: d.wants(r)}
 		// The first job in the order of priority that the pull asks for.
 		i := slices.IndexFunc(d.jobs, func(j protocol.Job) bool {
 			return d.older || req.Repos == nil ||
@@ -144,7 +146,7 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		expires := time.Now().Add(2 * time.Minute)
-		reply(&protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires, Settings: d.settings})
+		reply(&protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires, Settings: d.settings, WantedVersion: d.wants(r)})
 	case protocol.PathEvents:
 		var req protocol.EventsRequest
 		if !decode(&req) {
@@ -180,6 +182,13 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 		d.results = append(d.results, req)
 		reply(&protocol.ResultResponse{Header: header, Status: protocol.StatusOK})
 	}
+}
+
+func (d *fakeDispatcher) wants(r *http.Request) string {
+	if d.wantedIn != "" && d.wantedIn != r.URL.Path {
+		return ""
+	}
+	return d.wanted
 }
 
 // snapshot runs fn while no request is handled.

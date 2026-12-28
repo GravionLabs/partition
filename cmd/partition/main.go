@@ -80,6 +80,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if len(args) > 1 && args[1] == "kept" {
 			return keptCommand(args[2:], os.Stdin, stdout, stderr)
 		}
+		if len(args) > 1 && args[1] == "exchange" {
+			return watchCommand(args[2:], stderr) // of a worker, not of a person
+		}
 		return workerCommand(args[1:], stdout, stderr)
 	case "restart":
 		return restartCommand(args[1:], stdout, stderr)

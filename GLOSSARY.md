@@ -914,11 +914,19 @@ _Avoid_: tool time, waiting time
 
 ### Version
 
-A version of partition is one published state of its binary, which a person installs on a machine.
+A version of partition is one published state of its binary, which is installed on a machine by a person, or by a worker that follows the [wanted version](#wanted-version).
 
 Names: command line `partition version` and `partition update`; protocol `version` of a worker; labels none; web app none. A flow and the software of a repository have versions too: say whose version is meant.
 
 _Avoid_: release of partition
+
+### Wanted version
+
+The wanted version is the version of partition the dispatcher asks a worker to go on as.
+
+Names: command line `follow_version` of `worker.yaml` lets a worker follow it; protocol `wanted_version`, `follows_version`, `refused_version`; labels none; web app none.
+
+_Avoid_: target version, desired version
 
 ### Worker
 

@@ -337,6 +337,19 @@ func copyInto(out *os.File, from string) error {
 	return errors.Join(err, out.Chmod(mode), out.Sync(), out.Close())
 }
 
+// Versions returns the version of the binary at path and of the one kept beside
+// it, empty when none is kept that runs.
+func Versions(ctx context.Context, path string) (installed, before string, err error) {
+	if path, err = resolve(path); err != nil {
+		return "", "", err
+	}
+	if installed, err = versionOf(ctx, path); err != nil {
+		return "", "", fmt.Errorf("%s does not run: %w", path, err)
+	}
+	before, _ = versionOf(ctx, path+previousSuffix)
+	return installed, before, nil
+}
+
 // versionOf runs "version" of a binary and returns what it names.
 func versionOf(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, trialTimeout)
@@ -380,20 +393,30 @@ func (u *Updater) signed(ctx context.Context, release Release, name string, arch
 	if beforeSigning(release.Version) {
 		return nil // Install asked for u.Unsigned
 	}
-	bundles := "partition-" + release.Version + ".sigstore.jsonl"
-	address := release.assets[bundles]
-	if address == "" {
-		return fmt.Errorf("release v%s has no signature (%s), so it is not installed", release.Version, bundles)
-	}
-	attestation, err := u.get(ctx, address, maxAttestation)
+	attestation, err := u.Attestation(ctx, release)
 	if err != nil {
-		return fmt.Errorf("the signature of %s cannot be checked, so nothing is installed: downloading %s: %w", name, bundles, err)
+		return fmt.Errorf("the signature of %s cannot be checked, so nothing is installed: %w", name, err)
 	}
 	sum := sha256.Sum256(archive)
 	if err := u.Signature.check(sum[:], attestation, releaseSigner); err != nil {
 		return fmt.Errorf("the signature of %s does not hold, so nothing is installed: %w", name, err)
 	}
 	return nil
+}
+
+// Attestation downloads the signatures of a release: of its archives and of the
+// binary in each, for Signature.CheckFile.
+func (u *Updater) Attestation(ctx context.Context, release Release) ([]byte, error) {
+	bundles := "partition-" + release.Version + ".sigstore.jsonl"
+	address := release.assets[bundles]
+	if address == "" {
+		return nil, fmt.Errorf("release v%s has no signature (%s)", release.Version, bundles)
+	}
+	attestation, err := u.get(ctx, address, maxAttestation)
+	if err != nil {
+		return nil, fmt.Errorf("downloading %s: %w", bundles, err)
+	}
+	return attestation, nil
 }
 
 // fetch downloads the archive of a release for this system, checks it against

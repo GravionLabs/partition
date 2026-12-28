@@ -89,3 +89,14 @@ func bySteps(s restart.Service) (stop, start string) {
 	return "systemctl --user stop " + s.Name,
 		"systemctl --user reset-failed " + s.Name + " (it may say that there is nothing to reset), then systemctl --user start " + s.Name
 }
+
+// Outside returns the command that runs args as a process that goes on when
+// the service is stopped. systemd stops a service with every process in it, so
+// there it runs in a scope, which lasts as long as the process. launchd leaves
+// a process group of its own alone.
+func Outside(s restart.Service, args ...string) []string {
+	if s.Manager != restart.Systemd {
+		return args
+	}
+	return append([]string{"systemd-run", "--user", "--scope", "--quiet", "--collect", "--"}, args...)
+}
