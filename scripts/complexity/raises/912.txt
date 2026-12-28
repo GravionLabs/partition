@@ -1,2 +1,2 @@
-lines-go +355 one command updates the dispatcher and then the workers of every machine
+lines-go +365 one command updates the dispatcher and then the workers of every machine
 words-docs +355 one command updates the dispatcher and then the workers of every machine
