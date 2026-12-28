@@ -56,6 +56,11 @@ func (c *Client) ownComment(ctx context.Context, comments []comment, mark string
 
 // botLogin is the login of the bot of the app, read once.
 func (c *Client) botLogin(ctx context.Context) (string, error) {
+	unlock, err := c.asking.lock(ctx, "bot")
+	if err != nil {
+		return "", fmt.Errorf("github: the app: %w", err)
+	}
+	defer unlock()
 	c.mu.Lock()
 	login := c.bot
 	c.mu.Unlock()

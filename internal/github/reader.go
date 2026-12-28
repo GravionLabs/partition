@@ -29,7 +29,8 @@ const (
 // Reconcile reads every repository once: the open issues with its accept label
 // and the standing acceptances, the open pull requests with those the log
 // still holds as open, the conflicts of its release pull requests, the checks
-// of its base and its bug issues. A failure of one item does not stop the others; a rate
+// of its base and its bug issues. It reads several repositories at the same
+// time, see readRound. A failure of one item does not stop the others; a rate
 // limit stops the whole read. A read without an error is noted for LastRead.
 func (s *Source) Reconcile(ctx context.Context) error {
 	err := s.reconcile(ctx)
@@ -50,44 +51,6 @@ func (s *Source) LastRead() time.Time {
 	return time.Time{}
 }
 
-// reconcile is one read of Reconcile.
-func (s *Source) reconcile(ctx context.Context) error {
-	ctx, set := s.pin(ctx)
-	var failures []error
-	for _, repo := range set.Repositories() {
-		err := s.reconcileRepo(ctx, repo)
-		var limit *RateLimitError
-		if errors.As(err, &limit) {
-			return limit
-		}
-		failures = append(failures, err)
-	}
-	return errors.Join(append(failures, s.reconcilePriorities(ctx))...)
-}
-
-// reconcileRepo is Reconcile for one repository. It is the read a Wake before
-// it asked for; one during it asks for another. How it ended is noted for
-// UnreadableOf, unless it met a rate limit.
-func (s *Source) reconcileRepo(ctx context.Context, repo string) error {
-	s.mu.Lock()
-	delete(s.due, repo)
-	s.mu.Unlock()
-	var failures []error
-	for _, read := range []func(context.Context, string) error{s.reconcileItems, s.reconcilePulls, s.reconcileBase, s.reconcileDefects} {
-		err := read(ctx, repo)
-		var limit *RateLimitError
-		if errors.As(err, &limit) {
-			return limit
-		}
-		if err != nil {
-			failures = append(failures, fmt.Errorf("%s: %w", repo, err))
-		}
-	}
-	err := errors.Join(failures...)
-	s.noteRead(ctx, repo, err)
-	return err
-}
-
 // Wake makes Run read a repository at once instead of at the next interval. It
 // never blocks. Calls before the read begins are one read; during a rate limit
 // the read after its reset is that one.
@@ -103,25 +66,6 @@ func (s *Source) Wake(repo string) {
 	case s.woken <- struct{}{}:
 	default:
 	}
-}
-
-// reconcileWoken reads the repositories Wake named. A rate limit stops it.
-func (s *Source) reconcileWoken(ctx context.Context) error {
-	ctx, _ = s.pin(ctx)
-	s.mu.Lock()
-	repos := slices.Sorted(maps.Keys(s.due))
-	s.mu.Unlock()
-	var failures []error
-	for _, repo := range repos {
-		s.logger.Info("reading at once", "repo", repo)
-		err := s.reconcileRepo(ctx, repo)
-		var limit *RateLimitError
-		if errors.As(err, &limit) {
-			return limit
-		}
-		failures = append(failures, err)
-	}
-	return errors.Join(append(failures, s.reconcilePriorities(ctx))...)
 }
 
 // each runs fn for every number and collects the failures; a rate limit ends

@@ -124,13 +124,17 @@ func (e notGrantedError) Is(target error) bool { return target == ErrForbidden }
 
 // token returns an installation token limited to the repository and to read
 // permissions, or to the write permissions of the scope, and mints a new one
-// before the held one expires.
+// before the held one expires. Callers that need the same token wait for one
+// mint; a repository whose mint is slow holds up no other one.
 func (c *Client) token(ctx context.Context, repo string, s scope) (string, error) {
-	c.mintMu.Lock()
-	defer c.mintMu.Unlock()
 	key := tokenKey(repo, s)
-	if held, ok := c.tokens[key]; ok && c.now().Before(held.expires.Add(-renewBefore)) {
-		return held.value, nil
+	unlock, err := c.asking.lock(ctx, "token "+key)
+	if err != nil {
+		return "", fmt.Errorf("github: token for %s: %w", repo, err)
+	}
+	defer unlock()
+	if value, ok := c.heldToken(key); ok {
+		return value, nil
 	}
 	jwt, err := c.jwt()
 	if err != nil {
@@ -168,8 +172,18 @@ func (c *Client) token(ctx context.Context, repo string, s scope) (string, error
 	if err != nil {
 		return "", err
 	}
+	c.mintMu.Lock()
+	defer c.mintMu.Unlock()
 	c.tokens[key] = created
 	return created.value, nil
+}
+
+// heldToken is the held token of a key, unless it is about to expire.
+func (c *Client) heldToken(key string) (string, bool) {
+	c.mintMu.Lock()
+	defer c.mintMu.Unlock()
+	held, ok := c.tokens[key]
+	return held.value, ok && c.now().Before(held.expires.Add(-renewBefore))
 }
 
 // installationOf reads the installation of the app on a repository: its id and

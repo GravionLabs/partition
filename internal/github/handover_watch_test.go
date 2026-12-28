@@ -60,7 +60,8 @@ func ended(merged bool) m {
 	return p
 }
 
-// The round of the reader is held up in another repository: the merge and the
+// The round of the reader is held up in as many other repositories as it reads
+// at the same time: the merge and the
 // close of the pull request of a handed-over item are recorded all the same.
 func TestTheEndOfAHandedOverPullRequestIsSeenWhileARoundIsHeldUp(t *testing.T) {
 	for name, c := range map[string]struct {
@@ -75,11 +76,15 @@ func TestTheEndOfAHandedOverPullRequestIsSeenWhileARoundIsHeldUp(t *testing.T) {
 			f.set("/pulls/9", pullJSON(9, "open", sha1))
 			release := make(chan struct{})
 			f.hold = func(r *http.Request) {
-				if strings.HasPrefix(r.URL.Path, "/repos/GravionLabs/other/") && !strings.HasSuffix(r.URL.Path, "/installation") {
+				if strings.HasPrefix(r.URL.Path, "/repos/GravionLabs/other") && !strings.HasSuffix(r.URL.Path, "/installation") {
 					<-release
 				}
 			}
-			s, log := watched(t, f, "GravionLabs/other", repo)
+			var repositories []string
+			for i := range readsAtOnce {
+				repositories = append(repositories, "GravionLabs/other"+strconv.Itoa(i))
+			}
+			s, log := watched(t, f, append(repositories, repo)...)
 			run(t, s)
 			t.Cleanup(func() { close(release) })
 			eventually(t, "the pull request is read while open", func() bool { return f.count(readPull9) >= 2 })
