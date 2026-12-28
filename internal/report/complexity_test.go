@@ -61,7 +61,7 @@ func complexityWorld(t *testing.T, earlier ...func(*world)) *world {
 	inHour := []store.ActiveItem{
 		{Repo: OwnRepo, Flow: "default", FlowVersion: 18},
 		{Repo: repo, Flow: flow.KindPlan, FlowVersion: 1},
-		{Repo: repo, Flow: "default", FlowVersion: 17},
+		{Repo: repo, Flow: "default", FlowVersion: flow.Default{}.Version()},
 	}
 	w.wereActive(minute(0).Add(-usedWithin), minute(0), handed)
 	w.wereActive(minute(-60), minute(0), handed)
