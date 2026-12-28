@@ -449,6 +449,7 @@ func TestChecksCompleted(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
 			f.set("/commits/"+sha1+"/check-suites?per_page=100", m{"check_suites": tt.suites})
+			f.set("/pulls/9", pullJSON(9, "open", sha1))
 			s, log := newSource(t, f)
 			if code := deliver(t, s, "check_suite", "check_suite_completed.json", secret); code != http.StatusOK {
 				t.Fatalf("code %d", code)
@@ -456,7 +457,7 @@ func TestChecksCompleted(t *testing.T) {
 			if tt.want == "" {
 				equal(t, log.keys())
 			} else {
-				equal(t, log.keys(), "checks.completed "+repo+"#9/checks/"+sha1+"/"+tt.want)
+				equal(t, log.keys(), opened9, "checks.completed "+repo+"#9/checks/"+sha1+"/"+tt.want)
 			}
 		})
 	}

@@ -611,6 +611,11 @@ func (s *Source) heads(ctx context.Context, repo string) (map[int]store.Event, e
 // delivery may be old: its payload would set the head back to one before.
 func (s *Source) observePull(ctx context.Context, via Via, repo string, number int) error {
 	defer s.lock(repo, number)()
+	return s.appendPull(ctx, via, repo, number)
+}
+
+// appendPull is observePull with the lock of the pull request held.
+func (s *Source) appendPull(ctx context.Context, via Via, repo string, number int) error {
 	var p pull
 	err := s.client.get(ctx, repo, "/pulls/{n}", "/pulls/"+strconv.Itoa(number), &p)
 	switch {
@@ -722,6 +727,19 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 	heads, err := s.heads(ctx, repo)
 	if err != nil {
 		return err
+	}
+	// The event names the item of its pull request and is written once, so the
+	// pull request comes first, also when its delivery failed or is not read.
+	if _, seen := heads[number]; !seen {
+		if err := s.appendPull(ctx, via, repo, number); err != nil {
+			return err
+		}
+		if heads, err = s.heads(ctx, repo); err != nil {
+			return err
+		}
+		if _, seen := heads[number]; !seen {
+			return nil
+		}
 	}
 	if requiredOnly && heads[number].Item != nil {
 		if passed, err := s.requiredPassed(ctx, repo, number, head, running); err != nil || !passed {

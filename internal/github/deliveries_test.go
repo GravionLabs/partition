@@ -306,6 +306,35 @@ func TestAnOldDeliveryDoesNotSetAHeadBack(t *testing.T) {
 	equal(t, log.keys(), want)
 }
 
+// The delivery of the pull request fails or is too old: the checks still belong
+// to its item, as their event is written once.
+func TestChecksBeforeTheirPullRequestBelongToItsItem(t *testing.T) {
+	for _, name := range []string{"the pull request fails", "the pull request is too old"} {
+		t.Run(name, func(t *testing.T) {
+			f, h, s, log := deliveriesSource(t)
+			h.add(t, 1, "pull_request", repoID, "pull_request_opened.json")
+			if name == "the pull request is too old" {
+				f.advance(time.Hour)
+				s.UseDeliveries(time.Hour)
+			}
+			h.add(t, 2, "check_suite", repoID, "check_suite_completed.json")
+			h.fail = func(uri string) (int, map[string]string) {
+				if uri == deliveriesRoute+"/1" {
+					return http.StatusBadGateway, nil
+				}
+				return 0, nil
+			}
+			_ = s.readDeliveries(context.Background())
+			equal(t, log.keys(), opened9, "checks.completed "+repo+"#9/checks/"+sha1+"/success")
+			for _, ev := range log.events {
+				if ev.Item == nil || ev.Item.Number != 7 {
+					t.Errorf("%s belongs to %v", ev.Key, ev.Item)
+				}
+			}
+		})
+	}
+}
+
 func TestAStartReadsTheLogFromShortlyBefore(t *testing.T) {
 	f, h, s, log := deliveriesSource(t)
 	h.add(t, 1, "issues", repoID, "issues_labeled.json")
