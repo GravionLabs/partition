@@ -161,3 +161,21 @@ Proposed with issue #546: cost limits of a repository and of a user and the time
 Proposed (#984, [ADR 0018](0018-limits-and-rules-of-the-flows-live-in-the-store.md)): the file of the running instance is in no Git repository, so ADR 0018 replaces the rule of this ADR. The file holds what is needed before the store is read, belongs to the machine, runs a command, names a secret or could lock everyone out; everything else is in the store. That moves most of `flows`, `routes`, `tasks`, `protected_paths`, `required_checks_only` and `backup`, which the table above gives to the file. It holds too for the prompts: they are [stored already](../read.md#read-and-change-prompts) as `prompt:<role>`, although the table gives them to the file.
 
 **Status: Proposed.** It holds once the owner accepts it. [ADR 0022](0022-a-release-is-brought-to-an-environment-by-a-workflow.md) adds `deploy_workflow` and `environments` to the `release` section of a repository. Both are in the store, since nothing is deployed without the approval of a person.
+
+## Note of 2026-12-27: one place for each setting of a worker
+
+Decided with issue #1143. It replaces the [table of `worker.yaml`](#every-key-of-workeryaml) of the note of 2026-12-24 and its rules "The worker checks" for paths and "Taking over". No worker had a setting in the store until then.
+
+| Setting of a worker | Place |
+| :-- | :-- |
+| name, address and fingerprint of the dispatcher, token | file, or the flags of the command |
+| `repositories`, `worktree_dir` | file |
+| `harnesses` with command, login and arguments, `tags`, `inherit`, `session_logs`, `session_logs_except` | file |
+| `slots`, `shares`, `lend`, `time_limit`, `grace` | store |
+| model and effort per harness and tier | store |
+
+- **The file holds what belongs to the machine, the store what belongs to the operation.** The store takes no path, command or argument, so nothing in it can move a checkout or change what is executed. With that the bounds `max_slots`, `root` and `models` have no purpose and are gone.
+- **A model is one plain word and an effort one the harness knows.** The change is refused where it is made. Any admin or operator of the worker can therefore choose any model of its login.
+- **Every setting of the store has a default for all workers**, now also `shares`. Without a value the binary has one.
+- **The exception to "One place" ends.** For one release a moved key of the file still holds where the store has no value, and is ignored with a warning where it has one. `partition settings worker --from` takes the values over. The release after removes the keys.
+- Worse: whoever may change the settings of a worker decides alone how many sessions its machine runs. A limit by hand and the schedule only lower it.

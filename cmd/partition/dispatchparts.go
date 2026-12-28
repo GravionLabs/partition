@@ -122,7 +122,7 @@ func openRepositories(ctx context.Context, s *store.Store, settings *config.File
 	if err := repos.Current().CheckUsers(ctx, s.UserExists); err != nil {
 		return nil, err
 	}
-	for _, warning := range repos.Current().UnknownNames() {
+	for _, warning := range append(repos.Current().UnknownNames(), settings.PromptKeys()...) {
 		logger.Warn("config " + path + ": " + warning)
 	}
 	if err := dispatcher.RecordBackupCommand(ctx, s, settings.Backup != nil); err != nil {

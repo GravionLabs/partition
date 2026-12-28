@@ -1,0 +1,1 @@
+- The exception to the first point: a review approved this pull request before, so take back nothing; it is enough that the test is still there.

@@ -1,32 +1,40 @@
-import { chosenTiers, tierLines, tierRows } from './tier-values';
+import { builtInTier, chosenTiers, tierLines, tierRows } from './tier-values';
 import { describeWorkerValues, workerNotes } from './worker-values';
 
-const claude = { harness: 'claude', models: ['opus'], tiers: ['deep'], efforts: ['high'] };
+const claude = { harness: 'claude', tiers: ['deep'], efforts: ['high'] };
 
 describe('tierRows', () => {
   it('has the tiers of the flows, of the worker and those set, with what is offered', () => {
     const rows = tierRows([claude], { claude: { review: { model: 'old' } } });
 
-    expect(rows.map((r) => r.tier)).toEqual(['deep', 'review', 'standard', 'strong']);
+    expect(rows.map((r) => r.tier)).toEqual(['deep', 'fast', 'review', 'standard', 'strong']);
     expect(rows[0]).toEqual({
       harness: 'claude',
       tier: 'deep',
-      models: ['opus'],
       efforts: ['high'],
     });
   });
 
-  it('offers the models of every worker once', () => {
-    const rows = tierRows([claude, { harness: 'claude', models: ['sonnet', 'opus'] }]);
+  it('offers the efforts of every worker once', () => {
+    const rows = tierRows([claude, { harness: 'claude', efforts: ['low', 'high'] }]);
 
-    expect(rows[0].models).toEqual(['opus', 'sonnet']);
+    expect(rows[0].efforts).toEqual(['high', 'low']);
   });
 
   it('has no row without a worker that offers one, and only the set ones of such a harness', () => {
     expect(tierRows([])).toEqual([]);
     expect(tierRows([], { claude: { standard: { effort: 'low' } } })).toEqual([
-      { harness: 'claude', tier: 'standard', models: [], efforts: [] },
+      { harness: 'claude', tier: 'standard', efforts: [] },
     ]);
+  });
+});
+
+describe('builtInTier', () => {
+  it('has the effort only with its own model', () => {
+    expect(builtInTier('claude', 'fast', 'model', false)).toBe('haiku');
+    expect(builtInTier('claude', 'fast', 'effort', false)).toBe('low');
+    expect(builtInTier('claude', 'fast', 'effort', true)).toContain('the harness');
+    expect(builtInTier('claude', 'deep', 'model', false)).toContain('the harness');
   });
 });
 

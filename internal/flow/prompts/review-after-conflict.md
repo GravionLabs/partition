@@ -1,0 +1,1 @@
+A review approved this pull request at commit {commit}; only a conflict with {base} kept it from being merged. Do not review again what was approved. Look at what the branch changed since then that does not come from {base}, at how the conflict was solved, and at whether both sides still fit together: nothing of either side is lost, and nothing is there twice.

@@ -22,7 +22,7 @@ A test that lacks what it needs is skipped, so a green run may have tested less 
 
 - Work on a branch from `release/next`; a pull request targets `release/next`.
 - Write everything in US English.
-- Issue levels are `[Objective]`, `[Feature]` and `[PBI]`; there is no Task level.
+- Issue types are `[Objective]`, `[Feature]` and `[PBI]`; there is no Task type.
 - Every code change ships with tests.
 - Standard library first. A new dependency is named and justified in the pull request.
 - The lists of known violations in `scripts/filesize/` and `scripts/lint-baseline.txt` only shrink: never add a line or raise a number. Split a file by responsibility and a function by steps that have a name, not by lines.

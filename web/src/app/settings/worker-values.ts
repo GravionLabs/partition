@@ -17,8 +17,6 @@ export interface WorkerValues {
   lend?: boolean;
   time_limit?: string;
   grace?: string;
-  repositories?: string;
-  worktree_dir?: string;
   /** Changed in a form of its own (worker-tiers.ts). */
   tiers?: Tiers;
 }
@@ -27,12 +25,6 @@ export interface WorkerValues {
 export type WorkerKey = Exclude<keyof WorkerValues, 'tiers'>;
 
 export const workerKeys: { key: WorkerKey; label: string; help: string }[] = [
-  {
-    key: 'repositories',
-    label: 'Path of the clones',
-    help: 'Below root of worker.yaml, with {owner} and {repo}',
-  },
-  { key: 'worktree_dir', label: 'Worktree directory', help: 'Inside a clone' },
   {
     key: 'slots',
     label: 'Maximum of the slots',
@@ -56,13 +48,26 @@ export const workerKeys: { key: WorkerKey; label: string; help: string }[] = [
   },
 ];
 
+/** What holds without a value in the store (docs/worker.md, "Settings of the dispatcher"). */
+const builtIn: Record<WorkerKey, string> = {
+  slots: '1',
+  shares: 'none',
+  lend: 'on',
+  time_limit: '1h',
+  grace: '10m',
+};
+
+/** Where that comes from. For one release a worker.yaml may still have the key. */
+export const builtInSource = 'built in, unless worker.yaml still sets it';
+
 /** The keys that are only in worker.yaml (ADR 0010). */
 export const fileKeys = [
   'name',
   'tags',
-  'max_slots',
-  'root',
+  'repositories',
+  'worktree_dir',
   'harnesses',
+  'inherit',
   'session_logs',
   'session_logs_except',
   'dispatcher_fingerprint',
@@ -156,11 +161,17 @@ export function heldHint(value: string, origin: string, applied: boolean | undef
   return `${state}: ${value}, ${origin}`;
 }
 
-/** What holds for a worker where neither it nor, as far as known, the defaults set a value. */
-export function unsetHint(worker: ReadWorker | undefined): string {
-  return worker?.follows_settings && worker.settings_current === false
-    ? 'Not set: what its worker.yaml says holds once the worker applies the latest settings'
-    : 'In force: what its worker.yaml says, from worker.yaml';
+/**
+ * What holds for a worker where neither it nor, as far as known, the defaults set a value; `value`
+ * is the built-in one.
+ */
+export function unsetHint(worker: ReadWorker | undefined, value: string): string {
+  if (worker && !worker.follows_settings) {
+    return 'In force: what its worker.yaml says, from worker.yaml';
+  }
+  return worker?.settings_current === false
+    ? `Not set: ${value} holds once the worker applies the latest settings, ${builtInSource}`
+    : `In force: ${value}, ${builtInSource}`;
 }
 
 /** The same for a person who is not shown the defaults. */
@@ -169,7 +180,7 @@ export function hiddenDefaultHint(
   applied: boolean | undefined,
 ): string {
   if (worker && !worker.follows_settings) {
-    return unsetHint(worker);
+    return unsetHint(worker, '');
   }
   if (applied === false) {
     return 'Not set here, and the worker has not applied the default for all workers';
@@ -193,8 +204,8 @@ export function unsetSlotsHint(worker: ReadWorker, hidden: boolean): string {
     return `${now}, as before the value the worker refused`;
   }
   return hidden
-    ? `${now}, from the defaults for all workers or worker.yaml`
-    : `${now}, from worker.yaml`;
+    ? `${now}, from the defaults for all workers or ${builtInSource}`
+    : `${now}, ${builtInSource}`;
 }
 
 /**
@@ -208,7 +219,7 @@ export function inheritedOf(
 ): { value: string; source: string } {
   if (name && defaults === undefined) {
     return {
-      value: 'the default for all workers, else worker.yaml',
+      value: 'the default for all workers, else the built-in one',
       source: 'not shown',
     };
   }
@@ -218,7 +229,7 @@ export function inheritedOf(
       source: 'defaults for all workers',
     };
   }
-  return { value: 'what worker.yaml says', source: 'worker.yaml' };
+  return { value: builtIn[key], source: builtInSource };
 }
 
 /** The keys to set, and with `undefined` those to put back to the default. */
@@ -283,10 +294,7 @@ export function describeWorkerValues(value: WorkerValues | null): string[] {
 }
 
 export function refusedKey(message: string): string {
-  return (
-    /^(slots|shares|lend|time_limit|grace|repositories|worktree_dir|tiers)\b/.exec(message)?.[1] ??
-    ''
-  );
+  return /^(slots|shares|lend|time_limit|grace|tiers)\b/.exec(message)?.[1] ?? '';
 }
 
 /** A worker and the values of its own. */
@@ -294,8 +302,6 @@ export interface OwnValues {
   title: string;
   values: WorkerValues | null;
 }
-
-const paths: WorkerKey[] = ['repositories', 'worktree_dir'];
 
 /** What follows from a change, said before the person confirms. */
 export function workerNotes(
@@ -310,16 +316,9 @@ export function workerNotes(
     ({ key }) => JSON.stringify(before[key]) !== JSON.stringify(after[key]),
   );
   const notes: string[] = [];
-  if (differing.some(({ key }) => paths.includes(key))) {
-    notes.push(
-      'New sessions use the new path. Nothing at the old one is moved or deleted: clones, ' +
-        'worktrees and kept branches stay there, and the log of the worker names those left.',
-    );
-  }
   if (workers && JSON.stringify(before.tiers) !== JSON.stringify(after.tiers)) {
     notes.push(
-      'Models: the change holds for each worker without a value of its own for the same tier. ' +
-        'A worker takes a model only when its worker.yaml lists it.',
+      'Models: the change holds for each worker without a value of its own for the same tier.',
     );
   }
   if (workers) {

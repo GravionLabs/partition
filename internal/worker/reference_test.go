@@ -20,7 +20,8 @@ func keyTypes(t reflect.Type, prefix string, types map[string]string) {
 	for i := range t.NumField() {
 		field := t.Field(i)
 		name, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
-		if !field.IsExported() || name == "-" {
+		// A key that does nothing any more has no row.
+		if !field.IsExported() || name == "-" || field.Type == reflect.TypeFor[gone]() {
 			continue
 		}
 		key, typ := prefix+name, field.Type
@@ -60,7 +61,6 @@ func scalarType(t reflect.Type) string {
 
 // The smallest file that is accepted: the required keys and no other.
 const smallest = `
-slots: 1
 repositories: /clones/{owner}/{repo}
 dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000
 harnesses:
@@ -69,7 +69,7 @@ harnesses:
 `
 
 var requiredKeys = []string{
-	"slots", "repositories", "dispatcher_fingerprint", "harnesses", "harnesses[].harness", "harnesses[].accounts",
+	"repositories", "dispatcher_fingerprint", "harnesses", "harnesses[].harness", "harnesses[].accounts",
 	"shares[].repo", "shares[].slots",
 }
 
@@ -119,6 +119,7 @@ func keyDefaults(t *testing.T) map[string]string {
 	}
 	defaults := map[string]string{
 		"name":                "`" + c.Name + "`",
+		"slots":               "`" + strconv.Itoa(c.Slots) + "`",
 		"worktree_dir":        "`" + c.WorktreeDir + "`",
 		"time_limit":          duration(c.TimeLimit),
 		"grace":               duration(c.Grace),

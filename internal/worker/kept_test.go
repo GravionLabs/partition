@@ -26,7 +26,7 @@ func nextJob(prompt string) protocol.Job {
 
 func (f *fixture) prepare(j protocol.Job) *worktree {
 	f.t.Helper()
-	tree, err := f.worker.repos.prepare(context.Background(), j, f.worker.inForce().places)
+	tree, err := f.worker.repos.prepare(context.Background(), j, f.worker.config.places())
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func (f *fixture) prepare(j protocol.Job) *worktree {
 // refused prepares j, wants it to fail and returns the cause.
 func (f *fixture) refused(j protocol.Job) string {
 	f.t.Helper()
-	tree, err := f.worker.repos.prepare(context.Background(), j, f.worker.inForce().places)
+	tree, err := f.worker.repos.prepare(context.Background(), j, f.worker.config.places())
 	if err == nil {
 		f.t.Fatalf("prepared %s", tree.Path)
 	}
@@ -153,7 +153,7 @@ func TestTheNextSessionStartsAfterACancelledOneWithUnpushedCommits(t *testing.T)
 		}
 		// Also when a remote has the commits by now, the changes stay.
 		git(t, f.clone, "push", "-q", "origin", keptBranch+":refs/heads/rescued")
-		f.worker.repos.sweep(context.Background(), f.worker.inForce().places)
+		f.worker.repos.sweep(context.Background(), f.worker.config.places())
 	}
 	if n := f.logged("worktree kept"); n != 1 {
 		t.Errorf("reported %d times", n)
@@ -427,7 +427,7 @@ exec git "$@"
 					f.remove(tree)
 				} else {
 					f.die()
-					_, _ = f.worker.repos.prepare(context.Background(), nextJob("ok"), f.worker.inForce().places)
+					_, _ = f.worker.repos.prepare(context.Background(), nextJob("ok"), f.worker.config.places())
 				}
 				f.worker.repos.git = "git"
 				f.die()
@@ -476,7 +476,7 @@ func TestADecisionToKeepOutlivesTheWorker(t *testing.T) {
 		t.Fatalf("marker %+v, %v", marker, err)
 	}
 	git(t, tree.Path, "push", "-q", "origin", "HEAD:refs/heads/feat/new")
-	f.worker.repos.sweep(context.Background(), f.worker.inForce().places)
+	f.worker.repos.sweep(context.Background(), f.worker.config.places())
 	if read(t, filepath.Join(tree.Path, "file")) != "changed" || exists(tree.Path+markerSuffix) {
 		t.Error("the change is gone or the marker is still there")
 	}
@@ -777,39 +777,14 @@ func TestABrokenKeptWorktreeKeepsItsBranches(t *testing.T) {
 	wantAt(t, f.clone, keptBranch, unpushed)
 }
 
-func TestKeptIsListedAtTheRecordedPathsAndEachCloneOnce(t *testing.T) {
+func TestKeptOfACloneWithASecondPathIsListedOnce(t *testing.T) {
 	f := newFixture(t)
 	tree, _ := f.keep()
-	root := filepath.Dir(filepath.Dir(filepath.Dir(f.clone)))
-	former := filepath.Join(root, "Former", "{owner}", "{repo}")
-	other := filepath.Join(root, "Former", "owner", "other")
-	git(t, root, "clone", "-q", f.origin, other)
-	git(t, other, "branch", "--no-track", "partition/kept/job-2-lease-3", "origin/main")
-	// The same clone under a second path.
-	linked := filepath.Join(root, "Linked")
-	if err := os.Symlink(filepath.Join(root, "Source"), linked); err != nil {
+	if err := os.Symlink(f.clone, filepath.Join(filepath.Dir(f.clone), "second")); err != nil {
 		t.Fatal(err)
 	}
-	f.worker.config.source = filepath.Join(root, "worker.yaml")
-	record, err := json.Marshal([]places{
-		f.worker.config.fromFile().places,
-		{Repositories: former, WorktreeDir: ".worktrees"},
-		{Repositories: filepath.Join(linked, "{owner}", "{repo}"), WorktreeDir: ".worktrees"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, f.worker.config.source+formerSuffix, string(record))
-
-	all := f.listKept()
-	if len(all) != 2 || all[0].Repo != "owner/other" || all[1].Repo != "owner/repo" || all[1].Worktree.Path != tree.Path {
-		t.Fatalf("listed %+v", all)
-	}
-
-	write(t, f.worker.config.source+formerSuffix, "{")
-	all, err = ListKept(context.Background(), f.worker.config, false)
-	if err == nil || !strings.Contains(err.Error(), "former paths") || len(all) != 1 {
-		t.Errorf("listed %+v, %v", all, err)
+	if all := f.listKept(); len(all) != 1 || all[0].Worktree.Path != tree.Path {
+		t.Errorf("listed %+v", all)
 	}
 }
 

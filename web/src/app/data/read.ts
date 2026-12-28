@@ -54,9 +54,8 @@ export interface ReadWorker {
   follows_settings?: boolean;
   settings_revision?: number;
   settings_current?: boolean;
-  max_slots?: number;
-  /** Those whose model and effort the store may choose; absent when the worker named none. */
-  harnesses?: { harness: string; models: string[]; tiers?: string[]; efforts?: string[] }[];
+  /** Those whose model and effort the settings choose; absent when the worker named none. */
+  harnesses?: { harness: string; tiers?: string[]; efforts?: string[] }[];
   refused_settings?: { key: string; reason: string }[];
   last_seen?: string;
   accounts_at_limit: { harness: string; account: string; resets_at?: string }[];
@@ -605,45 +604,6 @@ export interface ReadSetting {
   value: unknown;
   by?: string;
   at?: string;
-}
-
-/** One text of a prompt in force. */
-export interface ReadPromptText {
-  source: 'default' | 'file' | 'stored';
-  /** The entries of the configuration that name a file with it. */
-  where?: string[];
-  text: string;
-}
-
-/** A change of a stored prompt; `text` is null for its removal. */
-export interface ReadPromptVersion {
-  version: number;
-  text: string | null;
-  by: string;
-  at: string;
-}
-
-/** The prompt of a role in GET /v1/prompts. */
-export interface ReadPrompt {
-  role: string;
-  placeholders: string[];
-  source: 'default' | 'file' | 'stored';
-  texts: ReadPromptText[];
-  /** What a removal of the stored text brings back. */
-  otherwise?: ReadPromptText[];
-  revision: number;
-  by?: string;
-  at?: string;
-  /** Only when one role is asked for. */
-  versions?: ReadPromptVersion[];
-}
-
-/** The answer of GET /v1/prompts. */
-export interface ReadPrompts {
-  version: number;
-  may_change: boolean;
-  required_role: string;
-  prompts: ReadPrompt[];
 }
 
 /** The answer of GET /v1/github/repositories: what the GitHub App of the instance can reach. */

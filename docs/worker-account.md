@@ -181,16 +181,25 @@ partition token create <user> server-account \
   | sudo -u partition-worker sh -c 'umask 077; cat > /home/partition-worker/partition/server-account.token'
 ```
 
-The account writes `~/partition/server-account.yaml`. `<fingerprint>` and `accounts` are those of your `server.yaml`. For the first run it takes one slot and only one repository where a trial does no harm:
+For the first run the worker takes one slot and only one repository where a trial does no harm. You, with `PARTITION_DATABASE_URL` still set, write this into `trial.yaml`:
+
+```yaml
+slots: 1
+shares:
+  - {repo: <owner>/<trial repo>, slots: 1}
+lend: false
+```
+
+```sh
+partition settings worker <user> server-account trial.yaml --by <user>
+```
+
+The account writes `~/partition/server-account.yaml`. `<fingerprint>` and `accounts` are those of your `server.yaml`:
 
 ```sh
 cat > ~/partition/server-account.yaml <<EOF
 name: server-account
 tags: [linux]
-slots: 1
-shares:
-  - {repo: <owner>/<trial repo>, slots: 1}
-lend: false
 inherit: [DOCKER_HOST]
 repositories: ~/Source/{owner}/{repo}
 dispatcher_fingerprint: <fingerprint>
@@ -201,7 +210,7 @@ harnesses:
 EOF
 ```
 
-Copy the `tiers`, `tags` and time limits you want from your `server.yaml`. [Settings of the store](worker.md#settings-of-the-dispatcher) for all workers count before the file, `shares` included: look at `partition settings show`.
+Copy the `tags` you want from your `server.yaml`. The time limit and the models are [settings in the store](worker.md#settings-of-the-dispatcher): look at `partition settings show`.
 
 ## 8. Service and check
 
@@ -242,11 +251,14 @@ You, once the first run worked. Stop your worker; it lets its sessions end first
 systemctl --user disable --now partition-worker@server.service
 ```
 
-Then the account removes `shares` and `lend` from `server-account.yaml`, sets `slots` as your worker had them, and restarts:
+Then give the new worker the settings of yours, which replace those of the trial; it applies them without a restart:
 
 ```sh
-systemctl --user restart partition-worker@server-account.service
+partition settings worker <user> server > server-settings.yaml
+partition settings worker <user> server-account server-settings.yaml --by <user>
 ```
+
+When the store holds none of your worker, write a file with its `slots` instead.
 
 Look at the [kept worktrees](worker.md#kept-branches) of your old worker with `partition worker kept list --config ~/partition/server.yaml`: commits a session had not pushed stay there.
 

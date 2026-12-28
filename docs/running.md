@@ -207,7 +207,7 @@ The subshell with `umask 077` creates each token file at mode 0600 from the star
 
 ### GitHub logins of a user
 
-A [GitHub login](../GLOSSARY.md#github-login) says which user of partition a person on GitHub is. Nothing uses the link yet: without one and with one, issues are accepted and worked on in the same way.
+A [GitHub login](../GLOSSARY.md#github-login) says which user of partition a person on GitHub is. The link decides [whom an item belongs to](items.md#whom-an-item-belongs-to): an issue released by a ready mark of the login, or by its `/release` line in a refine run, is delivered by the workers of the linked user, while that user is switched on and has a grant for the repository. Without a link, or without one of these, the item belongs to the user of the repository. Whether an issue is accepted does not depend on the link.
 
 ```sh
 partition user link-github alice octocat --by alice     # octocat on GitHub is alice
@@ -240,7 +240,7 @@ A switched-off user:
 
 After either command, **a session that runs goes on** as during a [pause](queue.md#pause): its heartbeats, events and result are taken until its lease ends. To stop one at once, use `partition token revoke <user> <worker>`.
 
-What needs no session goes on too: the checks of an item in flight are followed and an approved head is merged; to stop merges, [pause](queue.md#pause) the repository. Items stay with their user: another user with a grant does not take them over. New issues of the repository are still accepted for the user its setting names, and their sessions wait.
+What needs no session goes on too: the checks of an item in flight are followed and an approved head is merged; to stop merges, [pause](queue.md#pause) the repository. Items stay with their user until a new acceptance [gives them another](items.md#whom-an-item-belongs-to): a grant alone does not. New issues are still accepted; those that belong to the switched-off user, as the user of the repository, have sessions that wait.
 
 A version of partition from before this change does not know that a user is switched off: after [the way back](updating.md#update) to it, the user's workers, tokens and accounts work again. A revoked grant stays revoked.
 
@@ -271,17 +271,17 @@ partition config check partition.yaml
 Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml` on its machine and edited:
 
 - `name`: the role, `server` or `laptop`;
-- `slots`, `tags`, `repositories`: as the machine has them;
+- `tags`, `repositories`: as the machine has them;
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
 - `inherit` (optional): the variables a session takes over beyond the [default](worker.md#environment-of-a-session), such as `CARGO_HOME` or `GH_TOKEN`; `partition worker --check` prints those held back.
-- `max_slots`, `root` (both optional): the bounds of this machine for the [settings of the store](worker.md#settings-of-the-dispatcher). Without `root` no path of the store is taken.
 
-Slots, shares, time limits and paths can also be set on `server` with [`partition settings worker`](configuration.md#settings-of-the-workers); a running worker applies them without a restart, and its file holds for the rest.
+Without more, a worker runs one session at a time, with the [built-in models](worker.md#settings-of-the-dispatcher). Slots, shares, the time limit and the model and effort of each tier are settings in the store: change them on the [page of the worker](web-app.md#all-workers-and-the-settings-of-a-worker) or on `server` with [`partition settings worker`](configuration.md#settings-of-the-workers). A running worker applies them without a restart.
 
-To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); the dispatcher has to be new enough to know them ([update](updating.md#update)):
+To divide the slots of a worker among repositories, set `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)):
 
 ```yaml
+# laptop.yaml, for: partition settings worker alice laptop laptop.yaml --by alice
 slots: 4
 shares:
   - {repo: acme/shop, slots: 2}

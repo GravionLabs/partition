@@ -38,7 +38,7 @@ func fallBackTx(ctx context.Context, tx pgx.Tx, job *ClaimedJob, registered []by
 }
 
 // leasedPayload is the payload of job.leased.
-func leasedPayload(job *ClaimedJob, worker string, promptVersion int64) ([]byte, error) {
+func leasedPayload(job *ClaimedJob, worker string, args SessionArgs) ([]byte, error) {
 	leased := map[string]any{
 		"job": job.JobID, "lease": job.LeaseRef.LeaseID, "fencing_token": job.LeaseRef.FencingToken,
 		"user": job.User, "worker": worker, "expires_at": job.ExpiresAt,
@@ -46,8 +46,11 @@ func leasedPayload(job *ClaimedJob, worker string, promptVersion int64) ([]byte,
 	if job.Session.Tier != "" {
 		leased["tier"] = job.Session.Tier
 	}
-	if promptVersion != 0 {
-		leased["prompt_version"] = promptVersion
+	if args.PromptVersion != 0 {
+		leased["prompt_version"] = args.PromptVersion
+	}
+	if len(args.PartVersions) != 0 {
+		leased["part_versions"] = args.PartVersions
 	}
 	return json.Marshal(leased)
 }
