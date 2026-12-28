@@ -27,13 +27,14 @@ func TestTheMergesOfTheReportAreSplitByTheirWay(t *testing.T) {
 		{Type: events.TrainFailed, Payload: []byte(`{"repo":"o/r","pulls":[12,13]}`)},
 		{Type: events.TrainPassed, Payload: []byte(`{"repo":"o/r","pulls":[12]}`)},
 		{Type: events.TrainPassed, Payload: []byte(`{"repo":"o/r","pulls":[13],"flaky":true}`)},
+		{Type: events.TrainFailed, Payload: []byte(`{"repo":"o/r","pulls":[13],"known_from":1}`)},
 	}
 	got, err := buildMerges(records, []Item{*direct, *first, *second})
 	if err != nil || len(got) != 2 {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	// Direct: a head and the merge. Train: that, a share of the run that failed
-	// twice, one run by itself and two of the flaky one.
+	// twice, one run by itself and two of the flaky one; none for the known tree.
 	if m := got[0]; m.Mode != "direct" || m.Items != 1 || *m.MedianToMerge != minutes(4) || m.CIRunsPerItem != 2 {
 		t.Errorf("direct %+v", m)
 	}

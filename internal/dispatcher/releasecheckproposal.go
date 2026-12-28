@@ -29,57 +29,42 @@ type checkedPoint struct {
 	point           protocol.ReleaseCheckPoint
 }
 
-// pendingCheckPoints returns the points that do not hold of the release checks
-// that ended done and that nothing is recorded for, in the order of the log and
-// of the report.
-func (r *Reactor) pendingCheckPoints(ctx context.Context, repo string, settled map[string]bool) ([]pendingEntry, error) {
-	changes, err := r.store.TaskEventsSince(ctx, repo, flow.EventStepChanged, r.now().Add(-proposalSpan))
+// checkStore is what the points of release checks are read from; *store.Store is
+// one.
+type checkStore interface {
+	taskReadStore
+	historyStore
+}
+
+// checkPoints reads the points of release checks; findingProposals writes their
+// proposals.
+type checkPoints struct{ store checkStore }
+
+// pending returns the points that do not hold of the release checks that ended
+// done and that nothing is recorded for, in the order of the log and of the
+// report.
+func (c checkPoints) pending(ctx context.Context, repo string, since time.Time, settled map[string]bool) ([]pendingEntry, error) {
+	done, err := readDoneTasks(ctx, c.store, repo, flow.KindReleaseCheck, since)
 	if err != nil {
 		return nil, err
 	}
 	var out []pendingEntry
-	for _, ev := range changes {
-		var change struct {
-			To string `json:"to"`
-		}
-		if err := json.Unmarshal(ev.Payload, &change); err != nil {
-			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
-		}
-		if change.To != flow.StepDone {
-			continue
-		}
-		task, err := r.store.GetItem(ctx, *ev.Item)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
+	for _, of := range done {
+		history, err := c.store.EventsAfter(ctx, of.task.Ref, 0)
 		if err != nil {
 			return nil, err
 		}
-		if task.FlowName != flow.KindReleaseCheck {
-			continue
-		}
-		cause, report, err := r.releasePoints(ctx, task.Ref)
+		cause, report, err := releasePoints(history)
 		if err != nil {
 			return nil, err
-		}
-		var open []pendingEntry
-		for i, p := range report.Points {
-			id := fmt.Sprintf("task-%d/%d/%d", ev.Item.Number, ev.Position, i+1)
-			if p.Holds || settled[id] {
-				continue
-			}
-			found := reportFinding{item: task.Ref, published: ev, number: i + 1, check: &checkedPoint{point: p}}
-			open = append(open, pendingEntry{id: id, finding: &found})
-		}
-		if len(open) == 0 {
-			continue
 		}
 		number, err := strconv.Atoi(strings.TrimPrefix(cause, flow.CheckCause))
-		if err != nil {
-			// No release asked for this task.
+		failed := failedPoints(of, report, settled)
+		if err != nil || len(failed) == 0 {
+			// Without a number no release asked for this task.
 			continue
 		}
-		release, err := r.store.GetItem(ctx, store.ItemRef{Repo: task.Ref.Repo, Number: number, Kind: store.KindRelease})
+		release, err := c.store.GetItem(ctx, store.ItemRef{Repo: of.task.Ref.Repo, Number: number, Kind: store.KindRelease})
 		if errors.Is(err, store.ErrNotFound) {
 			continue
 		}
@@ -90,24 +75,34 @@ func (r *Reactor) pendingCheckPoints(ctx context.Context, repo string, settled m
 		if err := json.Unmarshal(release.State, &st); err != nil {
 			return nil, fmt.Errorf("the state of %s: %w", release.Ref, err)
 		}
-		for _, p := range open {
+		for _, p := range failed {
 			check := p.finding.check
 			check.release, check.version, check.commit = number, releasedVersion(st), releasedCommit(st)
 		}
-		out = append(out, open...)
+		out = append(out, failed...)
 	}
 	return out, nil
 }
 
-// releasePoints returns the cause of a release-check task and the report of its
-// last session that succeeded, which is the one a done task ended with.
-func (r *Reactor) releasePoints(ctx context.Context, task store.ItemRef) (string, protocol.ReleaseCheckResult, error) {
-	var report protocol.ReleaseCheckResult
-	history, err := r.store.EventsAfter(ctx, task, 0)
-	if err != nil {
-		return "", report, err
+// failedPoints are the points of a report that do not hold and that nothing is
+// recorded for, without their release.
+func failedPoints(of doneTask, report protocol.ReleaseCheckResult, settled map[string]bool) []pendingEntry {
+	var out []pendingEntry
+	for i, p := range report.Points {
+		id := entryID(of.ended, i+1)
+		if p.Holds || settled[id] {
+			continue
+		}
+		out = append(out, pendingEntry{id: id, finding: &reportFinding{
+			item: of.task.Ref, published: of.ended, number: i + 1, check: &checkedPoint{point: p}}})
 	}
-	var cause string
+	return out
+}
+
+// releasePoints returns the cause of a release-check task and the report of its
+// last session that succeeded, which is the one a done task ended with, from its
+// history.
+func releasePoints(history []store.Event) (cause string, report protocol.ReleaseCheckResult, err error) {
 	for _, e := range history {
 		switch e.Type {
 		case flow.EventTaskRequested:

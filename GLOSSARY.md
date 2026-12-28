@@ -924,7 +924,7 @@ _Avoid_: release of partition
 
 The wanted version is the version of partition the dispatcher asks a worker to go on as.
 
-Names: command line `partition update --workers` sets it, and `follow_version` of `worker.yaml` lets a worker follow it; protocol `wanted_version`, `follows_version`, `refused_version`; labels none; web app none.
+Names: command line `partition update --workers` and **Update the workers** of the web app set it, and `follow_version` of `worker.yaml` lets a worker follow it; protocol `wanted_version`, `follows_version`, `refused_version`; labels none; web app **Update the workers**.
 
 _Avoid_: target version, desired version
 

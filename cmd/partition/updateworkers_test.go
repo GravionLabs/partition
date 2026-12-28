@@ -125,7 +125,7 @@ func TestAnUpdateOfTheWorkersIsRefusedBeforeAnythingChanges(t *testing.T) {
 
 func TestStatusShowsTheWantedVersionAndWhoLacksIt(t *testing.T) {
 	now := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
-	state := protocol.ReadState{ReadAt: now, DispatcherVersion: "1.1.0"}
+	state := protocol.ReadState{ReadAt: now, ReadVersions: protocol.ReadVersions{DispatcherVersion: "1.1.0"}}
 	print := func() string {
 		var out bytes.Buffer
 		if err := printStatus(&out, state); err != nil {

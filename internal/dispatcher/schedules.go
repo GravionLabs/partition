@@ -1,16 +1,18 @@
-// What starts something by itself, refine runs, rhythms and patterns, declares
-// what it needs of the store and is given it here. So it knows no database, and
-// its tests run with a fake in memory.
+// What starts something by itself, refine runs, rhythms and patterns, and what
+// writes the proposals declares what it needs of the store and is given it here.
+// So it knows no database, and its tests run with a fake in memory.
 
 package dispatcher
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/report"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -74,6 +76,57 @@ func (r *Reactor) observePatterns(ctx context.Context) error {
 			return observeInput(ctx, r.store, repo, since, now, lines)
 		},
 	}.run(ctx, patternRepositories(set))
+}
+
+// propose writes the proposals that are due and records the states of the
+// written ones.
+func (r *Reactor) propose(ctx context.Context) error {
+	if r.proposer == nil {
+		return nil
+	}
+	ctx, set := r.pin(ctx)
+	writer := proposalWriter{store: r.store, create: r.proposer.CreateProposal, log: r.log}
+	protected := func(repo string) []string { return r.repositories().ProtectedPaths(repo) }
+	return proposalPass{
+		store: r.store, settings: set, list: r.proposer.Proposals, writeRule: r.writeRule, now: r.now, log: r.log,
+		memory: proposalMemory{mu: &r.mu, retries: r.proposalRetries, read: r.proposalRead, seen: r.proposalSeen},
+		entries: entryProposals{store: r.store, writer: writer, protected: protected,
+			patternTasks: func(ctx context.Context, repo string) (map[int][]patternNote, error) {
+				return patternTasks(ctx, r.store, repo)
+			}},
+		findings: findingProposals{store: r.store, writer: writer, protected: protected, reviews: set.ReviewProposals},
+		reviews:  reviewFindings{r.store},
+		points:   checkPoints{r.store},
+		patterns: patternProposals{store: r.store, writer: writer, protected: protected, now: r.now},
+	}.run(ctx)
+}
+
+// recordProposal writes a record of a proposal to the log.
+func (r *Reactor) recordProposal(ctx context.Context, typ, key string, record proposalRecord) error {
+	return recordProposal(ctx, r.store, typ, key, record)
+}
+
+// SeenProposal returns what was read of a proposal since the start.
+func (r *Reactor) SeenProposal(repo string, number int) (SeenProposal, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	seen, ok := r.proposalSeen[strings.ToLower(repo)][number]
+	return seen, ok
+}
+
+// measureProposals writes the figure on each completed proposal that is due.
+func (r *Reactor) measureProposals(ctx context.Context) error {
+	if r.proposer == nil {
+		return nil
+	}
+	ctx, set := r.pin(ctx)
+	return proposalMeasures{
+		store: r.store, settings: set, list: r.proposer.Proposals, comment: r.proposer.CommentProposal,
+		effect: func(ctx context.Context, q report.EffectQuery) (report.Effect, error) {
+			return report.ReadEffect(ctx, r.store, q)
+		},
+		retries: r.measureRetries, now: r.now, log: r.log,
+	}.run(ctx)
 }
 
 // RhythmStatuses are the rhythms of the repositories with when each is due next

@@ -122,6 +122,7 @@
      "TestTheOpenStreamsOfAPersonAreLimited",
      "TestThePromptsFitANarrowPage",
      "TestTheTimelineStandsBesideTheDiagram",
+     "TestTheUpdateOfTheWorkersIsStartedAgainByKeyboard",
      "TestWebHandlerServesTheEmbeddedFiles"]}
   ]
 }

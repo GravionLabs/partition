@@ -41,13 +41,34 @@ type reportFinding struct {
 // severities are those of a finding, the most severe first.
 var severities = []string{"critical", "high", "medium", "low"}
 
-// pendingFindings returns the findings of published reports that nothing is
-// recorded for, the most severe first and else in the order of the log.
-func (r *Reactor) pendingFindings(ctx context.Context, repo string, settled map[string]bool) ([]pendingEntry, error) {
-	published, err := r.store.IssueEventsSince(ctx, repo, flow.EventReportPublished, r.now().Add(-proposalSpan))
+// findingStore is what the proposals of findings read; *store.Store is one.
+type findingStore interface {
+	historyStore
+	// IssueEventsSince returns the events of a type of the issues of a
+	// repository that the dispatcher stored at since or later, in order.
+	IssueEventsSince(ctx context.Context, repo, typ string, since time.Time) ([]store.Event, error)
+}
+
+// findingProposals are the proposals of the findings of reports, of project
+// reviews and of release checks; it reads those of reports itself.
+type findingProposals struct {
+	store     findingStore
+	writer    proposalWriter
+	protected func(repo string) []string
+	reviews   func(repo string) config.ReviewProposals
+}
+
+// pending returns the findings of published reports that nothing is recorded
+// for, the most severe first and else in the order of the log.
+func (f findingProposals) pending(ctx context.Context, repo string, since time.Time, settled map[string]bool) ([]pendingEntry, error) {
+	published, err := f.store.IssueEventsSince(ctx, repo, flow.EventReportPublished, since)
 	if err != nil {
 		return nil, err
 	}
+	return pendingFindings(published, settled)
+}
+
+func pendingFindings(published []store.Event, settled map[string]bool) ([]pendingEntry, error) {
 	var out []pendingEntry
 	for _, ev := range published {
 		var p flow.ReportPublished
@@ -106,38 +127,82 @@ func findingFingerprint(f protocol.ReportFinding) string {
 	return fingerprint("report finding", place, causeName(f.Title))
 }
 
-// writeFinding writes the issue of a finding of a report, or records why there
-// is none. It returns the issue it created.
-func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry, existing []events.ProposalIssue) (*events.ProposalIssue, error) {
-	found := p.finding
-	key := keyProposal + repo + "/" + p.id
-	record := proposalRecord{Repo: repo, Entry: p.id}
-	skip := func(reason string, issue int) (*events.ProposalIssue, error) {
-		record.Reason, record.Issue = reason, issue
-		r.log.Info("no proposal", "repo", repo, "entry", p.id, "reason", reason)
-		return nil, r.recordProposal(ctx, EventProposalSkipped, key, record)
+// fingerprint is that of the point of a release check, else of the finding.
+func (f reportFinding) fingerprint() string {
+	if f.check != nil {
+		return checkFingerprint(f.check.point)
 	}
-	if found.refusal != "" {
-		return skip(found.refusal, 0)
+	return findingFingerprint(f.finding)
+}
+
+// write writes the issue of a finding, or records why there is none. It returns
+// the issue it created.
+func (f findingProposals) write(ctx context.Context, repo string, p pendingEntry, existing []events.ProposalIssue) (*events.ProposalIssue, error) {
+	found := *p.finding
+	plan, known := refusedFinding(repo, p)
+	if !known {
+		plan, known = knownIssue(repo, p.id, existing)
 	}
-	// The issue of this very finding: written before a stop cut off its record.
-	for _, e := range existing {
-		if e.Mark.Entry == p.id {
-			record.Issue, record.Fingerprints = e.Number, e.Mark.Fingerprints
-			return nil, r.recordProposal(ctx, events.ProposalWritten, key, record)
+	if !known {
+		facts, err := f.read(ctx, found)
+		if err != nil {
+			return nil, err
 		}
+		limit := proposalLimit{open: maxOpenProposals, what: "proposals"}
+		if found.review != nil {
+			settings := f.reviews(repo)
+			limit = proposalLimit{settings.Limit, "proposals of project reviews", settings.Labels}
+		}
+		plan = planFinding(repo, p, facts, existing, limit, f.protected(repo))
 	}
-	print := findingFingerprint(found.finding)
-	if found.check != nil {
-		print = checkFingerprint(found.check.point)
+	f.writer.explain(plan)
+	return f.writer.carryOut(ctx, plan)
+}
+
+// refusedFinding is the plan of a finding that is never proposed.
+func refusedFinding(repo string, p pendingEntry) (proposalPlan, bool) {
+	return skippedEntry(proposalRecord{Repo: repo, Entry: p.id}, p.finding.refusal, 0), p.finding.refusal != ""
+}
+
+// findingFacts are what the log says about a finding beside its report.
+type findingFacts struct {
+	// asked is when its report was asked for, zero when that is not known.
+	asked time.Time
+	// paths are the files of its issue. The log knows no file of a task.
+	paths []string
+}
+
+func (f findingProposals) read(ctx context.Context, found reportFinding) (findingFacts, error) {
+	history, err := f.store.EventsAfter(ctx, found.item, 0)
+	if err != nil {
+		return findingFacts{}, err
 	}
-	record.Fingerprints = []string{print}
+	facts := findingFacts{asked: askedBefore(history, found.published.Position)}
+	if found.item.Kind == store.KindIssue {
+		facts.paths, err = acceptedPaths(history)
+	}
+	return facts, err
+}
+
+// proposalLimit is how many proposals of a kind may be open. The proposals of
+// project reviews and the others have a limit each.
+type proposalLimit struct {
+	open int
+	what string
+	// labels are those a proposal of the kind gets beside its own.
+	labels []string
+}
+
+// planFinding decides what becomes of a finding that is not refused and has no
+// issue yet.
+func planFinding(repo string, p pendingEntry, facts findingFacts, existing []events.ProposalIssue, limit proposalLimit, protected []string) proposalPlan {
+	found := *p.finding
+	print := found.fingerprint()
+	record := proposalRecord{Repo: repo, Entry: p.id, Fingerprints: []string{print}}
 	var completed []events.ProposalIssue
-	// The proposals of project reviews and the others have a limit each.
-	review := found.review != nil
 	open := 0
 	for _, e := range existing {
-		if e.Open && !ofBreakdown(e.Mark) && ofReview(e.Mark) == review {
+		if e.Open && !ofBreakdown(e.Mark) && ofReview(e.Mark) == (found.review != nil) {
 			open++
 		}
 		if !slices.Contains(e.Mark.Fingerprints, print) {
@@ -145,74 +210,45 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 		}
 		switch {
 		case e.Open:
-			return skip("an open proposal has its fingerprint", e.Number)
+			return skippedEntry(record, "an open proposal has its fingerprint", e.Number)
 		case e.Declined():
-			return skip("its fingerprint is declined", e.Number)
+			return skippedEntry(record, "its fingerprint is declined", e.Number)
 		}
 		completed = append(completed, e)
-	}
-	asked, err := r.askedBefore(ctx, found.item, found.published.Position)
-	if err != nil {
-		return nil, err
 	}
 	var failedBefore []int
 	for _, e := range completed {
 		// A report asked for before the fix may have read the code without it.
-		if !asked.After(e.ClosedAt) {
-			return skip("its evidence is from before the fix of a completed proposal", e.Number)
+		if !facts.asked.After(e.ClosedAt) {
+			return skippedEntry(record, "its evidence is from before the fix of a completed proposal", e.Number)
 		}
 		failedBefore = append(failedBefore, e.Number)
 	}
-	limit, what := maxOpenProposals, "proposals"
-	var labels []string
-	if review {
-		_, set := r.pin(ctx)
-		settings := set.ReviewProposals(repo)
-		limit, what, labels = settings.Limit, "proposals of project reviews", settings.Labels
+	if open >= limit.open {
+		return skippedEntry(record, fmt.Sprintf("%d %s are open, the limit is %d", open, limit.what, limit.open), 0)
 	}
-	if open >= limit {
-		return skip(fmt.Sprintf("%d %s are open, the limit is %d", open, what, limit), 0)
-	}
-	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints}
 	var issue events.NewProposal
-	if found.check != nil {
-		issue = checkIssue(mark, *found, failedBefore)
-	} else if review {
-		// The log knows no file of a task.
-		issue = reviewIssue(mark, *found, failedBefore)
-		issue.Labels = append(issue.Labels, labels...)
-	} else {
-		paths, err := r.evidencePaths(ctx, grounds{all: []store.Evidence{{Item: &found.item}}})
-		if err != nil {
-			return nil, err
-		}
-		issue = findingIssue(mark, *found, paths, failedBefore, r.repositories().ProtectedPaths(repo)...)
+	switch {
+	case found.check != nil:
+		issue = checkIssue(record.mark(), found, failedBefore)
+	case found.review != nil:
+		issue = reviewIssue(record.mark(), found, failedBefore)
+	default:
+		issue = findingIssue(record.mark(), found, facts.paths, failedBefore, protected...)
 	}
-	number, err := r.proposer.CreateProposal(ctx, repo, issue)
-	if err != nil {
-		return nil, &proposalTrackerError{err}
-	}
-	record.Issue = number
-	r.log.Info("proposal written", "repo", repo, "entry", p.id, "issue", number)
-	if err := r.recordProposal(ctx, events.ProposalWritten, key, record); err != nil {
-		return nil, err
-	}
-	return &events.ProposalIssue{Number: number, Open: true, Mark: mark}, nil
+	issue.Labels = append(issue.Labels, limit.labels...)
+	return plannedIssue(record, issue)
 }
 
-// askedBefore is when the item was last accepted, or a task requested, before
-// the position, zero without either.
-func (r *Reactor) askedBefore(ctx context.Context, item store.ItemRef, position int64) (time.Time, error) {
-	history, err := r.store.EventsAfter(ctx, item, 0)
-	if err != nil {
-		return time.Time{}, err
-	}
+// askedBefore is when an item was last accepted, or a task requested, before
+// the position of its history, zero without either.
+func askedBefore(history []store.Event, position int64) time.Time {
 	for _, e := range slices.Backward(history) {
 		if (e.Type == events.ItemAccepted || e.Type == flow.EventTaskRequested) && e.Position < position {
-			return e.Time, nil
+			return e.Time
 		}
 	}
-	return time.Time{}, nil
+	return time.Time{}
 }
 
 // findingIssue writes the issue of a finding from its template. Outside the

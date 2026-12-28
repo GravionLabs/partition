@@ -125,8 +125,8 @@ func TestPrintStatus(t *testing.T) {
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	at := func(age time.Duration) *time.Time { v := now.Add(-age); return &v }
 	state := protocol.ReadState{
-		ReadAt:            now,
-		DispatcherVersion: "0.3.0",
+		ReadAt:       now,
+		ReadVersions: protocol.ReadVersions{DispatcherVersion: "0.3.0"},
 		Workers: []protocol.ReadWorker{
 			{User: "owner", Name: "server", Version: "0.2.0\x1b[2J", VersionDiffers: true, Tags: []string{"linux"}, Slots: 2, Used: 1, Free: 1, LastSeen: at(2 * time.Minute),
 				KeptWorktrees: new(2), KeptBytes: new(int64(1_400_000_000))},

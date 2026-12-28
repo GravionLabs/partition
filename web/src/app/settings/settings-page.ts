@@ -41,7 +41,8 @@ import { type Group, type Place, repositoryPath, repositoryPlace } from './repos
 import { RepositoryList } from './repository-list';
 import { RepositorySettings } from './repository-settings';
 import { LimitsPage } from './limits-page';
-import { type Card, limitWhy, page, type WorkerCard } from './settings-view';
+import { viewPage } from './limits-tabs';
+import { type Card, limitWhy, page, repositoriesOf, type WorkerCard } from './settings-view';
 import { type Repository, reviewKind } from './repository';
 import { ScheduleForm } from './schedule-form';
 import { rowStyles } from './setting-form';
@@ -249,7 +250,7 @@ const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string 
               }
             </dl>
           } @else if (item.id === 'flows' || item.id === 'tasks') {
-            <app-limits-page [page]="item.id" />
+            <app-limits-page [page]="item.id" [address]="address()" (picked)="open($event)" />
           } @else if (item.id === 'prompts') {
             <app-prompts />
           } @else if (item.id === 'repositories') {
@@ -447,7 +448,7 @@ export class SettingsPage {
   private readonly router = inject(Router);
   private readonly registry = inject(HxSettingsRegistry);
   /** What the address names below `/settings`, `''` for nothing. */
-  private readonly address = toSignal(
+  protected readonly address = toSignal(
     inject(ActivatedRoute).url.pipe(
       map((url) =>
         url
@@ -466,7 +467,7 @@ export class SettingsPage {
   /** The page of the view that the address asks for; that of a repository is within the one of the
    * repositories. */
   private readonly target = computed(() =>
-    this.opened() || this.named() ? repositoriesPage : this.address(),
+    this.opened() || this.named() ? repositoriesPage : viewPage(this.address()),
   );
   /** The page that is shown: that of the address, unless something is typed in a page of limits. */
   protected readonly shown = linkedSignal<string, string>({
@@ -934,7 +935,7 @@ export class SettingsPage {
       if (opened && !samePlace(this.named(), opened)) {
         this.open(repositoryPath(opened));
       } else if (this.shown() !== this.target()) {
-        this.open(this.shown());
+        this.open(this.limitsPage()?.here() ?? this.shown());
       }
     }
   }
@@ -1030,18 +1031,6 @@ export class SettingsPage {
       }
     }
   }
-}
-
-/** The listed repositories as their settings, and with what the person may do with each. */
-function repositoriesOf(settings: ReadSetting[], mayChange: (value: Repository) => boolean) {
-  return {
-    repositorySettings: settings,
-    repositories: settings.map((setting) => ({
-      repo: setting.repo!,
-      setting,
-      mayChange: mayChange(setting.value as Repository),
-    })),
-  };
 }
 
 const samePlace = (a: Place | null, b: Place | null) =>

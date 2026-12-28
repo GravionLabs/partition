@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back), to [dismiss a failed task](#dismiss-a-failed-task) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker), to [give an item back](#give-an-item-back), to [dismiss a failed task](#dismiss-a-failed-task), to [start the update of the workers](#start-the-update-of-the-workers) and to [hand an issue over](#hand-an-issue-over). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
 
 ## Read token
 
@@ -81,7 +81,17 @@ The event log has them too, so figures can be read against versions: `dispatcher
 
 ### The wanted version
 
-`update` of the state is the [update of every machine](updating.md#update-every-machine-with-one-command) a person started last: the `version`, `by` and `since`, `stopped`, which is true when no further worker is asked until the command is run again, and `lacking`, the reader's workers without the version, each with `user`, `name` and the `reason` as a sentence. It is left out before the first one, and by a dispatcher of an older release.
+`update` of the state is the [update of every machine](updating.md#update-every-machine-with-one-command) a person started last: the `version`, `by` and `since`, `stopped`, which is true when no further worker is asked until it is started again, and `lacking`, the reader's workers without the version, each with `user`, `name` and the `reason` as a sentence. It is left out before the first one, and by a dispatcher of an older release. Beside these:
+
+- **`state`** is `goes_on` while a worker that follows lacks the version, `stopped`, `done` when each of them has it, or `held` when the dispatcher has another version and so asks nobody.
+- **`turn`** is the worker (`user`, `name`) that is asked now, or the one the update stopped at, and **`reason`** why it stopped. A reader gets both only for a worker they may see.
+- **`before`** is the update before this one when that one stopped, with its `version`, `by`, `since`, `turn` and `reason`.
+
+`workers_update` is about the version of the dispatcher itself. `lacking` lists the reader's workers without it, each with `user`, `name`, the `reason` in the same words and `asked`, whether an update asks that worker. `offered` is true when one can be started: a worker that is asked lacks the version, and no update to it goes on. `refused` says why none can be started, for a dispatcher that is a build of its own. The field is left out when the dispatcher names no version.
+
+### The newest release
+
+`newest_release` has the `version` of the newest release of partition, `newer`, whether it is newer than the dispatcher, and `read_at`. The dispatcher asks GitHub for it without a token, at most once an hour, and keeps the version number only. `unread` is true when the last read failed; `version` is then that of the read before, or absent. A withdrawn release is not named. The field is absent until the first read, and for a dispatcher without the web app or without a release version, which asks for none.
 
 ## Settings of the workers
 
@@ -423,6 +433,18 @@ The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"l
 | 404 | `no_task` | there is no such task, or the person may not see it |
 | 409 | `not_failed` | the task did not fail |
 
+### Start the update of the workers
+
+`POST /v1/update-workers` with `{}` has the dispatcher ask the workers for the version it runs itself, one after the other, as [`partition update --workers`](updating.md#update-every-machine-with-one-command) does once the dispatcher has the version. The body holds no version, address or command: anything in it is 400 `invalid`. Only `partition-admin` may start it.
+
+The answer is `{"version":1,"wanted_version":"0.19.0","changed":true}`. When that update goes on already, also because someone else started it at the same moment, `changed` is `false` and no event is written. The event `update.requested` names the user in `by`. Before it stores anything, the dispatcher asks GitHub whether its own release is withdrawn.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 409 | `no_release` | the dispatcher is a build of its own; `message` says so |
+| 409 | `release_withdrawn` | the release of the dispatcher is withdrawn; `message` is the reason |
+| 502 | `github_read_failed` | GitHub does not say whether it is withdrawn; nothing was started |
+
 ### Give an item back
 
 `POST /v1/give-back` with `{"repo":"owner/name","number":7}` is [`partition item resume`](items.md#give-a-handed-over-item-back). It has the rights of the [take-over](#take-an-item-over): `partition-operator` gives back their own items of repositories granted to their user, with `partition-admin` too every item. The answer is `{"version":1,"repo":"owner/name","number":7}`; the item goes on when the dispatcher has followed. The event `item.resumed` names, for the item of another user, that one in `owner`.
@@ -620,7 +642,7 @@ An item with a pull request that merges through a train has `train` when it is i
 | `number` | the train it is on or left |
 | `state` | as above, of the train it is on or waits for; absent when it is on none |
 | `reason` | why it waits, or why it is on none, in the words of the train: left out (a conflict, failed checks, a changed head, a withdrawal), a base that changed, a refused merge, no CI for trains, or merged |
-| `ci_url` | the run of CI of that train, a failed one if it has one |
+| `ci_url` | the run of CI of that train, a failed one if it has one; of a train that was not tested because its [tree had failed](flow.md#merge-train), that of the earlier train |
 
 A train keeps the reasons of the newest 200 pull requests of its base. The events `train.*` belong to no item, so only a token with `--all` gets them on the stream; the others see a change with the next read of the state.
 
@@ -865,6 +887,7 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 | `worker.slots_limited` | `user`, `worker`, `limit`, `until`, `by` |
 | `worker.slots_unlimited`, `worker.added`, `worker.token_replaced`, `worker.removed` | `user`, `worker`, `by` |
 | `update.requested` | `version`, `by` |
+| `update.asked` | `version`, `user`, `worker` |
 | `update.stopped` | `version`, `user`, `worker`, `reason` |
 | `setting.changed` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `by` |
 | `priority.changed` | `repo`, `number`, `old`, `new`, `by`, `reason` |

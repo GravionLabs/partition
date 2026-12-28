@@ -219,6 +219,8 @@ describe('the pages of the limits', () => {
     page().querySelector<HTMLButtonElement>(`[data-subject="${name}"]`)!.click();
     await settle(1);
   };
+  const address = () => TestBed.inject(Router).url;
+  const selected = () => text(page().querySelector('[role="tab"][aria-selected="true"]')!);
   const dialog = () =>
     [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1) ?? null;
   const posts = () =>
@@ -230,7 +232,7 @@ describe('the pages of the limits', () => {
       (b) => !/hx-button-(text|outlined|secondary|link)\b/.test(b.className),
     );
 
-  it('lists the policies, one open at a time, with its limits in three groups', async () => {
+  it('has a tab for each policy, with its limits in three groups', async () => {
     await render('flows');
 
     expect([...page().querySelectorAll('[data-subject]')].map((b) => text(b))).toEqual([
@@ -246,6 +248,45 @@ describe('the pages of the limits', () => {
     await subjectButton('flow:other');
     expect(page().querySelectorAll('form')).toHaveLength(1);
     expect(form().getAttribute('aria-label')).toBe('Limits of other');
+    expect(address()).toBe('/settings/flows/other');
+    expect(selected()).toBe('other');
+  });
+
+  it('shows the tab the address names, and the first for a name that is not there', async () => {
+    await render('flows/other');
+    expect(selected()).toBe('other');
+    expect(form().getAttribute('aria-label')).toBe('Limits of other');
+
+    await open('/settings/flows/gone');
+    expect(selected()).toBe('standard (flow default)');
+    await open('/settings/flows/other');
+    expect(selected()).toBe('other');
+  });
+
+  it('shows the title of one subject alone, without tabs', async () => {
+    answer = limits({ tasks: [] });
+    await render('tasks');
+
+    expect(page().querySelector('[role="tablist"], [role="tab"], [role="tabpanel"]')).toBeNull();
+    expect(text(page().querySelector('h2')!)).toBe('Backup');
+    expect(form().getAttribute('aria-label')).toBe('Limits of backup');
+  });
+
+  it('asks when the back button names another tab than the one with input', async () => {
+    await render('flows/standard');
+    await type('budget', '2');
+
+    await open('/settings/flows/other');
+    expect(selected()).toBe('standard (flow default)');
+    expect(input('budget').value).toBe('2');
+    await press('Keep editing', dialog()!);
+    expect(address()).toBe('/settings/flows/standard');
+    expect(input('budget').value).toBe('2');
+
+    await open('/settings/flows/other');
+    await press('Discard', dialog()!);
+    expect(selected()).toBe('other');
+    expect(input('budget').value).toBe('');
   });
 
   it('shows the value in force, names a default and sets a set value back', async () => {
@@ -510,18 +551,20 @@ describe('the pages of the limits', () => {
     await subjectButton('flow:other');
     await press('Keep editing', dialog()!);
     expect(input('budget').value).toBe('2');
+    expect(selected()).toBe('standard (flow default)');
+    expect(address()).toBe('/settings/flows/standard');
 
     await open('/settings/labels');
     expect(text(dialog()!)).toContain('What you typed is not saved.');
     await press('Keep editing', dialog()!);
-    expect(TestBed.inject(Router).url).toBe('/settings/flows');
+    expect(address()).toBe('/settings/flows/standard');
     expect(input('budget').value).toBe('2');
 
     // The navigation waits for the answer.
     void TestBed.inject(Router).navigateByUrl('/room');
     await settle(1);
     await press('Keep editing', dialog()!);
-    expect(TestBed.inject(Router).url).toBe('/settings/flows');
+    expect(address()).toBe('/settings/flows/standard');
 
     await open('/settings/labels');
     await press('Discard', dialog()!);

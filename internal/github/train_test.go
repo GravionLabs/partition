@@ -83,15 +83,16 @@ func reply(status int, body string) func(http.ResponseWriter) {
 
 func TestATrainIsBuiltBesideItsBranchAndLeavesOutAConflict(t *testing.T) {
 	base, a, b, merged := strings.Repeat("0", 40), strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
+	tree := strings.Repeat("e", 40)
 	c, writes := trainServer(t, map[string]func(http.ResponseWriter){
 		"DELETE /repos/o/r/git/refs/":    reply(http.StatusUnprocessableEntity, `{"message":"Reference does not exist"}`),
 		"POST /repos/o/r/git/refs":       reply(http.StatusCreated, `{}`),
-		"POST /repos/o/r/merges {\"base": reply(http.StatusCreated, `{"sha":"`+merged+`"}`),
+		"POST /repos/o/r/merges {\"base": reply(http.StatusCreated, `{"sha":"`+merged+`","commit":{"tree":{"sha":"`+tree+`"}}}`),
 		"POST /repos/o/r/merges {\"base\":\"partition/train-build/main/1\",\"commit_message\":\"Merge " + b: reply(http.StatusConflict, `{}`),
 	})
-	commit, conflicts, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a, b})
-	if err != nil || commit != merged || !slices.Equal(conflicts, []int{1}) {
-		t.Fatalf("%q %v %v", commit, conflicts, err)
+	built, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a, b}, nil)
+	if err != nil || built.Commit != merged || built.Tree != tree || !slices.Equal(built.Conflicts, []int{1}) {
+		t.Fatalf("%+v %v", built, err)
 	}
 	var refs []string
 	for _, w := range *writes {
@@ -118,12 +119,45 @@ func TestAHeadThatConflictsIsLeftOut(t *testing.T) {
 		"POST /repos/o/r/git/refs":    reply(http.StatusCreated, `{}`),
 		"POST /repos/o/r/merges":      reply(http.StatusConflict, `{"message":"Merge conflict"}`),
 	})
-	commit, conflicts, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a})
-	if err != nil || commit != "" || !slices.Equal(conflicts, []int{0}) {
-		t.Fatalf("%q %v %v", commit, conflicts, err)
+	built, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, nil)
+	if err != nil || built.Commit != "" || !slices.Equal(built.Conflicts, []int{0}) {
+		t.Fatalf("%+v %v", built, err)
 	}
 	if slices.ContainsFunc(*writes, func(w string) bool { return strings.Contains(w, `"ref":"refs/heads/partition/train/main/1"`) }) {
 		t.Error("an empty train has a branch")
+	}
+}
+
+func TestABuildWithAKnownTreeGetsNoBranch(t *testing.T) {
+	base, a, merged, tree := strings.Repeat("0", 40), strings.Repeat("a", 40), strings.Repeat("c", 40), strings.Repeat("e", 40)
+	other := strings.Repeat("f", 40)
+	merge := reply(http.StatusCreated, `{"sha":"`+merged+`","commit":{"tree":{"sha":"`+tree+`"}}}`)
+	for name, c := range map[string]struct {
+		merge  func(http.ResponseWriter)
+		known  []string
+		commit string
+		pushed bool
+	}{
+		"a known tree": {merge, []string{other, tree}, merged, false},
+		"another tree": {merge, []string{other}, merged, true},
+		"a known tree of a head that is merged in": {reply(http.StatusNoContent, ""), []string{tree}, base, false},
+	} {
+		client, writes := trainServer(t, map[string]func(http.ResponseWriter){
+			"DELETE /repos/o/r/git/refs/":        reply(http.StatusNoContent, ""),
+			"POST /repos/o/r/git/refs":           reply(http.StatusCreated, `{}`),
+			"POST /repos/o/r/merges":             c.merge,
+			"GET /repos/o/r/git/commits/" + base: reply(http.StatusOK, `{"tree":{"sha":"`+tree+`"}}`),
+		})
+		built, err := client.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, c.known)
+		if err != nil || built.Commit != c.commit || built.Tree != tree {
+			t.Errorf("%s: %+v, %v", name, built, err)
+		}
+		pushed := slices.ContainsFunc(*writes, func(w string) bool {
+			return strings.HasPrefix(w, "POST ") && strings.Contains(w, `"ref":"refs/heads/partition/train/`)
+		})
+		if pushed != c.pushed {
+			t.Errorf("%s: pushed %v, want %v", name, pushed, c.pushed)
+		}
 	}
 }
 
@@ -141,12 +175,17 @@ func TestTheBuildBranchIsDeletedOnEveryWayOut(t *testing.T) {
 		"the branch of the train cannot be created": {
 			`POST /repos/o/r/git/refs {"ref":"refs/heads/partition/train/`:       reply(http.StatusForbidden, `{}`),
 			`POST /repos/o/r/git/refs {"ref":"refs/heads/partition/train-build/`: reply(http.StatusCreated, `{}`),
-			"POST /repos/o/r/merges": reply(http.StatusNoContent, ""),
+			"POST /repos/o/r/merges":      reply(http.StatusNoContent, ""),
+			"GET /repos/o/r/git/commits/": reply(http.StatusOK, `{"tree":{"sha":"`+base+`"}}`),
+		},
+		"the tree cannot be read": {
+			"POST /repos/o/r/git/refs": reply(http.StatusCreated, `{}`),
+			"POST /repos/o/r/merges":   reply(http.StatusNoContent, ""),
 		},
 	} {
 		answers["DELETE /repos/o/r/git/refs/"] = reply(http.StatusNoContent, "")
 		c, writes := trainServer(t, answers)
-		if _, _, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}); err == nil {
+		if _, err := c.BuildTrain(context.Background(), "o/r", "partition/train/main/1", base, []string{a}, nil); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 		last := (*writes)[len(*writes)-1]

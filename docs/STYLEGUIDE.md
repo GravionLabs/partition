@@ -104,6 +104,15 @@ A review that ended has the tag of its verdict, approved or changes asked for, i
 
 A worker has one tag; the first that applies counts: silent, at its limit, other version, live.
 
+### Update of the workers
+
+| State   | Color (`severity`) | Icon                | Text    |
+| :------ | :----------------- | :------------------ | :------ |
+| Goes on | `info`             | `pi pi-play`        | Running |
+| Held    | `secondary`        | `pi pi-clock`       | Waiting |
+| Stopped | `secondary`        | `pi pi-stop-circle` | Stopped |
+| Done    | `success`          | `pi pi-check`       | Done    |
+
 ### Criterion and finding
 
 | State    | Color (`severity`) | Icon           | Text     |
@@ -257,6 +266,14 @@ A drawing with properties, such as the page of a flow, has the drawing on the le
 - Below 640 px the panel stands below the drawing, and the page scrolls.
 
 A panel can be resized when what it holds is read at length, such as prose, and not only picked from: the edge is then an `hx-splitter` with a name, with a least width for the panel and for the drawing. The tab **Flow** of the page of an item is such a page: its panel is the timeline. It is closed at first, the browser keeps whether it is open and its width, and below 1024 px there is none, as the tab **Timeline** has the same.
+
+## Several subjects on a page
+
+A page of the settings with one form per subject, such as per policy or kind of task, has a tab of `hx-tabs` for each, as the page of a repository has for its groups. The address names the tab, so that a link, the back button and a reload show it, and a name that is not there shows the first. The tabs wrap; scroll buttons would cover one. With one subject alone its title stands there without tabs. While something is typed, another tab asks first.
+
+## Forms in two columns
+
+The fields of a group of a wide form stand in two columns, and in one below 640 px, by `columnStyles` of `web/src/app/settings/form-columns.ts`: `columns` on the container and one cell per field, with its label, hint, value in force, who set it and its error. Tab follows the order of reading. No page writes its own columns. The button that saves a form longer than the window stays at the lower edge (`position: sticky`), and a focused field scrolls clear of it.
 
 ## A page at 400 px
 
