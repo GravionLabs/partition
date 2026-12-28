@@ -58,12 +58,16 @@ func (p *promptsPage) openWide(theme string) {
 	p.t.Helper()
 	// The address of the page alone goes on to the first prompt.
 	p.open(demoPage{path: "/settings/cost-limit", ready: `document.querySelector('app-cost-limit-form') !== null`}, theme)
-	p.Expect("the editor is not loaded with another page"+p.at, `document.querySelector('.cm-editor') === null
-		&& ![...document.head.querySelectorAll('style')].some((n) => n.textContent.includes('.cm-content'))`)
+	if loaded := p.editorLoaded(); loaded != false {
+		p.t.Errorf("the editor is loaded with another page%s: %v", p.at, loaded)
+	}
 	p.Eval(`[...document.querySelectorAll('.hx-tree-node-label')].find((n) => n.textContent.trim() === 'Prompts').click()`)
 	p.Until("the first prompt"+p.at, `location.pathname.startsWith('/settings/prompts/')
 		&& document.querySelector('app-prompt-list [aria-current="page"]') !== null
 		&& document.querySelector('app-prompt-text .cm-content') !== null`, 30*time.Second)
+	if loaded := p.editorLoaded(); loaded != true {
+		p.t.Errorf("the code of the editor is not found where it is shown%s: %v", p.at, loaded)
+	}
 	p.Expect("the list is on the left and scrolls by itself, the prompt is in sight"+p.at, `(() => {
 		const list = document.querySelector('app-prompt-list');
 		const box = (s) => document.querySelector(s).getBoundingClientRect();
@@ -75,6 +79,17 @@ func (p *promptsPage) openWide(theme string) {
 			&& box('app-prompt-list').right <= box('.prompt').left && box('app-prompt-text button[type="submit"]').bottom <= innerHeight;
 	})()`)
 	p.pick()
+}
+
+// editorLoaded reports whether a script the page loaded so far holds CodeMirror.
+func (p *promptsPage) editorLoaded() any {
+	p.t.Helper()
+	loaded, err := p.Await(`Promise.all(performance.getEntriesByType('resource').map((e) => e.name).filter((name) => name.endsWith('.js'))
+		.map((name) => fetch(name).then((r) => r.text()))).then((all) => all.some((text) => text.includes('cm-scroller')))`)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return loaded
 }
 
 func (p *promptsPage) openNarrow(theme string) {
