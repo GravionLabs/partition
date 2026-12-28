@@ -37,11 +37,18 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
       flex-direction: column;
       margin-top: var(--h-space-4);
     }
+    /* The switch, and beside it what the page puts there. */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--h-space-2) var(--h-space-4);
+      margin-bottom: var(--h-space-2);
+    }
     label {
       display: flex;
       align-items: center;
       gap: var(--h-space-2);
-      margin-bottom: var(--h-space-2);
     }
     /* Without a height to take, or in a low window, it has its least height. */
     .frame {
@@ -86,16 +93,19 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
     }
   `,
   template: `
-    <label>
-      <input
-        hx-switch
-        type="checkbox"
-        role="switch"
-        [checked]="all()"
-        (change)="showAll($any($event.target).checked)"
-      />
-      Show all disturbances
-    </label>
+    <div class="controls">
+      <label>
+        <input
+          hx-switch
+          type="checkbox"
+          role="switch"
+          [checked]="all()"
+          (change)="showAll($any($event.target).checked)"
+        />
+        Show all disturbances
+      </label>
+      <ng-content />
+    </div>
     <hx-flow
       class="frame"
       label="Way of the item"

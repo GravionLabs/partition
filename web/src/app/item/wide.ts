@@ -3,9 +3,12 @@ import { DestroyRef, inject, signal, type Signal } from "@angular/core";
 /** From this width on the page draws the diagram; below, the bar. */
 export const wideFrom = "(min-width: 48rem)";
 
-/** Whether the page is wide enough for the diagram; call it in an injection context. */
-export function injectWide(): Signal<boolean> {
-  const query = globalThis.matchMedia?.(wideFrom);
+/** From this width on the page can show the timeline beside the diagram. */
+export const roomyFrom = "(min-width: 64rem)";
+
+/** Whether the window is at least as wide as `from`; call it in an injection context. */
+export function injectWide(from = wideFrom): Signal<boolean> {
+  const query = globalThis.matchMedia?.(from);
   const wide = signal(!!query?.matches);
   if (query) {
     const changed = () => wide.set(query.matches);
