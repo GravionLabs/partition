@@ -104,6 +104,30 @@
       {"paths": ["deploy/", "internal/update/", "internal/store/migrations/"], "why": "a protected path: it runs on the machines"},
       {"paths": ["**/go.mod", "**/go.sum", "**/package.json", "**/*-lock.json"], "why": "a protected path: the dependencies"},
       {"paths": ["AGENTS.md", ".agents/", ".claude/"], "why": "a protected path: a decision of the owner"}
+    ],
+    "leaves": [
+      {"file": "cmd/partition/follow_test.go", "run": [
+        "TestABuiltWorkerFollowsTheDispatcherWithoutEndingASession",
+        "TestABuiltWorkerGoesBackWithoutAPerson",
+        "TestABuiltWorkerOfAServiceGoesBackWithoutAPerson",
+        "TestAStopUndoesTheInstall"],
+        "why": "they build workers and let them exchange themselves"},
+      {"file": "cmd/partition/helper_test.go", "run": [
+        "TestSignalsStopTheHelperToo",
+        "TestTheHelperEndsWhenTheMainProcessDies",
+        "TestTheNewVersionTakesJobsWhileTheOldOneEndsItsSessions"],
+        "why": "they start a worker with its helper process and end one of them"},
+      {"file": "cmd/partition/restart_test.go", "run": [
+        "TestRestartOfABuiltWorker"],
+        "why": "it restarts a built worker"},
+      {"file": "cmd/partition/rollout_test.go", "run": [
+        "TestUpdateGoesBackWhenACheckRefuses",
+        "TestUpdateGoesBackWhenAProcessDoesNotComeUp",
+        "TestUpdateStartsNothingThatDidNotRun"],
+        "why": "they update real processes and wait for them to come up"},
+      {"file": "cmd/partition/service_test.go", "run": [
+        "TestUpdateGoesBackThroughTheManager"],
+        "why": "it updates processes under a manager and goes back"}
     ]
   },
   "not_in_app": ["**/*.spec.ts", "web/src/testing/"],

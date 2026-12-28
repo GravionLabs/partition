@@ -35,9 +35,10 @@ concurrency:
 jobs:
   # Makes the selection once and says which parts of the gate get a runner; scripts/verify.sh knows what
   # belongs to a part. In doubt every part runs. A failure of this job itself makes verify red.
+  # When the selection is that of the light check, this job goes on with it, so that it waits for no other runner.
   select:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read # the runs of this workflow, among them the last green one
@@ -45,6 +46,7 @@ jobs:
       parts: ${{ steps.select.outputs.parts }}
       plan: ${{ steps.select.outputs.plan }}
       step: ${{ steps.select.outputs.step }}
+      light: ${{ steps.light.outcome }}
       train: ${{ steps.train.outputs.state }}
       train_run: ${{ steps.train.outputs.run }}
     env:
@@ -155,13 +157,28 @@ jobs:
             echo "$plan"
             echo END_OF_PLAN
           } >>"$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.select.outputs.step == 'light'
+        with:
+          node-version-file: web/.nvmrc
+          package-manager-cache: false
+      - name: Light check
+        id: light
+        if: steps.select.outputs.step == 'light'
+        shell: bash
+        env:
+          PLAN: ${{ steps.select.outputs.plan }}
+        run: |
+          plan=$(mktemp "${RUNNER_TEMP:-/tmp}/plan.XXXXXX")
+          echo "$PLAN" >"$plan"
+          exec scripts/verify.sh --plan "$plan"
 
   # The gate in parts, each on a runner of its own; scripts/verify.sh says what each runs. The containers
-  # of deploy and scripts are so never beside the browser tests of another part.
+  # of deploy and scripts are so never beside the browser tests of another part. The light check has no part.
   gate:
     name: gate (${{ matrix.part }})
     needs: select
-    if: needs.select.outputs.train == ''
+    if: needs.select.outputs.train == '' && needs.select.outputs.step != 'light'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -221,10 +238,16 @@ jobs:
         env:
           SELECT: ${{ needs.select.result }}
           GATE: ${{ needs.gate.result }}
+          STEP: ${{ needs.select.outputs.step }}
+          LIGHT: ${{ needs.select.outputs.light }}
           TRAIN: ${{ needs.select.outputs.train }}
           RUN: ${{ needs.select.outputs.train_run }}
         run: |
-          echo "the selection: $SELECT, the parts of the gate: $GATE"
+          echo "the selection: $SELECT, the parts of the gate: $GATE, the light check: ${LIGHT:-skipped}"
+          if [[ "$STEP" == light ]]; then
+            [[ "$SELECT" == success && "$LIGHT" == success && "$GATE" == skipped ]]
+            exit
+          fi
           if [[ "$SELECT" == success && "$GATE" == skipped && "$TRAIN" == tested && -n "$RUN" ]]; then
             echo "::notice::The merge train tested this tree: $RUN"
             exit 0

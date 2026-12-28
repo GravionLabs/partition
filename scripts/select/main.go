@@ -20,7 +20,8 @@
 // With --light, for the light check of a pull request that goes by the merge
 // train, it leaves these packages out whatever changed, and does not build the
 // app only for tests. The plan then has the line "light=1", by which verify.sh
-// starts no database.
+// starts no database, and a "skip=./<folder>=<pattern of go test -skip>" for the
+// slow tests of a package that "leaves" names.
 //
 // With --step <branch> it selects nothing and says which of the two steps a pull
 // request of the branch gets: "light", or "gate" in any doubt.
@@ -82,6 +83,13 @@ type lightRule struct {
 		Tests bool   `json:"tests"`
 		Why   string `json:"why"`
 	} `json:"gate"`
+	// Leaves are tests the light check leaves to the train, unless File, which
+	// holds them, changed.
+	Leaves []struct {
+		File string   `json:"file"`
+		Run  []string `json:"run"`
+		Why  string   `json:"why"`
+	} `json:"leaves"`
 }
 
 type afterMerge struct {
@@ -161,8 +169,10 @@ type plan struct {
 	// the checks of the pull request, only with --local.
 	only map[string]*selected
 	left map[string]string
-	// light says that the plan is one of the light check.
+	// light says that the plan is one of the light check, and skip are the tests
+	// it leaves out of a package it tests, each with its reason.
 	light bool
+	skip  map[string]map[string]string
 }
 
 type selected struct {
@@ -440,6 +450,22 @@ func ofLight(r rules, packages map[string]pkg, files []string) plan {
 	if p.web == "build" {
 		p.web, p.webWhy = "none", "no file of web/ changed; tests that need the app embedded are skipped"
 	}
+	p.skip = map[string]map[string]string{}
+	for _, l := range r.Light.Leaves {
+		folder := path.Dir(l.File)
+		if _, ok := packages[folder]; !ok {
+			return plan{all: "a rule names " + l.File + ", which is in no package"}
+		}
+		if p.tests[folder] == "" || slices.Contains(files, l.File) {
+			continue
+		}
+		for _, name := range l.Run {
+			if p.skip[folder] == nil {
+				p.skip[folder] = map[string]string{}
+			}
+			p.skip[folder][name] = l.Why
+		}
+	}
 	return p
 }
 
@@ -543,6 +569,9 @@ func (p plan) lines() string {
 	}
 	for _, folder := range sorted(p.only) {
 		fmt.Fprintf(&b, "only=./%s=^(%s)$\n", folder, strings.Join(sorted(p.only[folder].run), "|"))
+	}
+	for _, folder := range sorted(p.skip) {
+		fmt.Fprintf(&b, "skip=./%s=^(%s)$\n", folder, strings.Join(sorted(p.skip[folder]), "|"))
 	}
 	return b.String()
 }
@@ -721,6 +750,11 @@ func run(repo, rulesFile, base string, m mode, stdout, stderr io.Writer) {
 	}
 	for _, folder := range sorted(p.left) {
 		fmt.Fprintf(stderr, "select: leaves to %s ./%s: %s\n", to, folder, p.left[folder])
+	}
+	for _, folder := range sorted(p.skip) {
+		for _, name := range sorted(p.skip[folder]) {
+			fmt.Fprintf(stderr, "select: leaves to %s %s of ./%s: %s\n", to, name, folder, p.skip[folder][name])
+		}
 	}
 	if m == full {
 		// What this run tests for the first time.

@@ -12,8 +12,7 @@ import (
 // partNames are the parts CI runs.
 func partNames(t *testing.T) []string {
 	t.Helper()
-	steps := workflow(t, "ci.yml")["select"].Steps
-	return strings.Fields(steps[len(steps)-1].Env["ALL"])
+	return strings.Fields(stepOf(t, "select", "select").Env["ALL"])
 }
 
 // runPart runs verify.sh with fake programs and returns what it called, without
@@ -307,9 +306,10 @@ func TestTheCheckVerifyIsGreenOnlyForGreenParts(t *testing.T) {
 	for _, selection := range results {
 		for _, parts := range results {
 			for _, train := range []string{"", "tested", "step"} {
+				// The light check itself: TestTheCheckLightIsGreenOnlyForAGreenLightCheck.
 				const run = "https://github.com/owner/name/actions/runs/7"
 				cmd := exec.Command("bash", "-eo", "pipefail", "-c", step.Run)
-				cmd.Env = append(os.Environ(), "SELECT="+selection, "GATE="+parts, "TRAIN="+train, "RUN="+run)
+				cmd.Env = append(os.Environ(), "SELECT="+selection, "GATE="+parts, "TRAIN="+train, "RUN="+run, "STEP=gate", "LIGHT=skipped")
 				// The parts of a tree that a green train tested do not start.
 				spared := train == "tested" && parts == "skipped"
 				out, err := cmd.CombinedOutput()
