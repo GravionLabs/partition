@@ -50,7 +50,7 @@ func complexityWorld(t *testing.T) *world {
 	w.at(15, task, store.SourceDispatcher, flow.EventTaskRequested, `{"kind":"plan"}`)
 
 	other := store.ItemRef{Repo: repo, Number: 4}
-	w.stored(other, "default", 17)
+	w.stored(other, "default", flow.Default{}.Version())
 	w.at(25, other, events.SourceGitHub, events.ItemAccepted, `{}`)
 	return w
 }
@@ -77,7 +77,7 @@ func TestComplexityOfAPeriodAndTheOneBefore(t *testing.T) {
 		{"task kinds before", before.TaskKinds, 0, "", flow.KindPlan},
 		{"task kinds", period.TaskKinds, 1, flow.KindPlan, flow.KindLearn},
 		{"versions before", before.Versions, 1, "draft v1", "default v19"},
-		{"versions", period.Versions, 4, "default v17", "draft v2"},
+		{"versions", period.Versions, 4, "default v19", "draft v2"},
 	} {
 		if tt.got.Used != tt.used || tt.got.Used+len(tt.got.NotVisible) != tt.got.Of ||
 			slices.Contains(tt.got.NotVisible, tt.seen) || !slices.Contains(tt.got.NotVisible, tt.not) {

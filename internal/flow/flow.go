@@ -488,10 +488,9 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 }
 
 // Builtin returns the registry of the flows of this repository. A flow has its
-// latest version and at most the one before, while an item is open on it; default
-// has two before as long as an item is open on v17.
+// latest version and at most the one before, while an item is open on it.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV18{}, DefaultV17{}, Draft{}, DraftV2{}, Report{}, ReportV2{},
+	r, err := NewRegistry(Default{}, DefaultV18{}, Draft{}, DraftV2{}, Report{}, ReportV2{},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
 		ProjectReview{}, Breakdown{}, Release{}, ReleaseV2{},
