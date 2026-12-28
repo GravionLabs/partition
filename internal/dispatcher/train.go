@@ -26,10 +26,9 @@ type TrainHost interface {
 	// BranchHead returns the commit a branch is at.
 	BranchHead(ctx context.Context, repo, branch string) (string, error)
 	// BuildTrain merges the heads one after the other onto the commit base and
-	// puts the branch at the result. conflicts are the indexes of the heads it
-	// left out; commit is empty when it left out all. A branch that is there is
-	// replaced.
-	BuildTrain(ctx context.Context, repo, branch, base string, heads []string) (commit string, conflicts []int, err error)
+	// puts the branch at the result; one that is there is replaced. A result
+	// whose tree is one of known gets no branch.
+	BuildTrain(ctx context.Context, repo, branch, base string, heads, known []string) (events.TrainBuild, error)
 	// TrainChecks says how the checks of the commit on the branch stand. With
 	// attempt 2 it starts those again that failed in the first.
 	TrainChecks(ctx context.Context, repo, branch, commit string, attempt int) (events.TrainChecks, error)
@@ -85,6 +84,9 @@ type trainData struct {
 	// RunURL is the run of CI of build RunTrain.
 	RunTrain int    `json:"run_train,omitempty"`
 	RunURL   string `json:"run_url,omitempty"`
+	// FailedRuns are the runs of CI that failed twice since the train left, by
+	// the number of the build: a build with a known tree has none of its own.
+	FailedRuns map[int]string `json:"failed_runs,omitempty"`
 	// Notes are why pull requests are on no train, or left it, by number.
 	Notes map[int]trainNote `json:"notes,omitempty"`
 
@@ -506,6 +508,10 @@ func (r *Reactor) carryOut(ctx context.Context, d *trainData, q train.Decision) 
 			}
 			d.record(events.TrainPassed, passed)
 		case q.Attempt > 1:
+			if d.FailedRuns == nil {
+				d.FailedRuns = map[int]string{}
+			}
+			d.FailedRuns[q.Train] = checks.URL
 			d.record(events.TrainFailed, events.Train{Train: q.Train, Commit: q.Commit, Pulls: pullsOf(d), Checks: checks.Failed})
 		}
 		return true, []train.Event{{
@@ -517,6 +523,8 @@ func (r *Reactor) carryOut(ctx context.Context, d *trainData, q train.Decision) 
 			return true, nil, nil
 		}
 		return r.mergeCar(ctx, d, q)
+	case train.DecisionKnown:
+		r.knownTree(d, q)
 	case train.DecisionClose:
 		return r.closeTrain(ctx, d, q)
 	case train.DecisionMerged:
@@ -547,22 +555,36 @@ func (r *Reactor) buildTrain(ctx context.Context, d *trainData, q train.Decision
 	for i, c := range q.Cars {
 		heads[i], pulls[i] = c.Head, c.Pull
 	}
-	commit, left, err := r.trains.BuildTrain(ctx, d.repo, q.Branch, q.BaseCommit, heads)
+	built, err := r.trains.BuildTrain(ctx, d.repo, q.Branch, q.BaseCommit, heads, q.Known)
 	if err != nil {
 		return false, nil, err
 	}
 	var conflicts []int
-	for _, i := range left {
+	for _, i := range built.Conflicts {
 		conflicts = append(conflicts, pulls[i])
 	}
 	d.First, d.Tested, d.Last, d.Flaky, d.Tries = pulls[0], "", "", false, 0
-	created := events.Train{Train: q.Train, Commit: commit, Pulls: pulls}
+	created := events.Train{Train: q.Train, Commit: built.Commit, Pulls: pulls}
 	// Only a departure ends a wait: a build anew or a half has left before.
 	if q.Code == train.CodeFull || q.Code == train.CodeWaited {
 		created.Waited = d.waited(q.Cars, r.now())
+		d.FailedRuns = nil
 	}
 	d.record(events.TrainCreated, created)
-	return true, []train.Event{{Kind: train.EventBuilt, Train: q.Train, Commit: commit, Conflicts: conflicts}}, nil
+	return true, []train.Event{{Kind: train.EventBuilt, Train: q.Train, Commit: built.Commit, Tree: built.Tree, Conflicts: conflicts}}, nil
+}
+
+// knownTree says that a build failed without a run of its checks. The run to
+// look at is the one of the train that failed.
+func (r *Reactor) knownTree(d *trainData, q train.Decision) {
+	pulls := make([]int, len(q.Cars))
+	for i, c := range q.Cars {
+		pulls[i] = c.Pull
+	}
+	d.RunTrain, d.RunURL = q.Train, d.FailedRuns[q.From]
+	r.log.Info("the tree of the train failed twice already, so it is not tested", "repo", d.repo, "base", d.State.Base,
+		"train", q.Train, "known_from", q.From, "pulls", pulls, "checks", q.Checks)
+	d.record(events.TrainFailed, events.Train{Train: q.Train, Commit: q.Commit, Pulls: pulls, Checks: q.Checks, KnownFrom: q.From})
 }
 
 // waited is how long each of the cars of the build under way has waited.

@@ -84,7 +84,7 @@ func buildMerges(records store.Records, items []Item) ([]MergeMode, error) {
 		if err := json.Unmarshal(ev.Payload, &p); err != nil {
 			return nil, fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
 		}
-		if p.Mismatch || len(p.Pulls) == 0 {
+		if p.Mismatch || p.KnownFrom != 0 || len(p.Pulls) == 0 {
 			continue
 		}
 		// Checks that failed twice, or passed only when repeated, ran twice.
