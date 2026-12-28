@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -54,10 +55,30 @@ func pushedBase(t *testing.T, dir, gh string, env ...string) string {
 	return sha
 }
 
-// answers is a gh that names these commits for the green runs of pushes to release/next, and knows nothing else.
-func answers(commits ...string) string {
-	return `[ "$1 $2 $3" = "api repos/owner/name/actions/workflows/ci.yml/runs?branch=release/next&event=push&status=success&per_page=100 --jq" ] || exit 1
-printf '%s\n' ` + strings.Join(commits, " ")
+// answers is a gh that names these commits for the green runs of pushes to release/next, each with a green verify,
+// and knows nothing else.
+func answers(commits ...string) string { return answersWith("success", commits...) }
+
+// answersWith is answers with this conclusion of verify in the run of the first commit.
+func answersWith(verify string, commits ...string) string {
+	runs, first := "", ""
+	for i, c := range commits {
+		runs += c + " " + strconv.Itoa(100+i) + "\n"
+		first = "100"
+	}
+	return `case "$1 $2 $3" in
+"api repos/owner/name/actions/workflows/ci.yml/runs?branch=release/next&event=push&status=success&per_page=100 --jq") printf '` + runs + `' ;;
+"api repos/owner/name/actions/runs/` + first + `/jobs?per_page=100 --jq") ` + verdict(verify) + ` ;;
+"api repos/owner/name/actions/runs/"*"/jobs?per_page=100 --jq") echo success ;;
+*) exit 1 ;;
+esac`
+}
+
+func verdict(verify string) string {
+	if verify == "" {
+		return "exit 1"
+	}
+	return "echo " + verify
 }
 
 // commit writes a file and commits it, and returns the commit.
@@ -84,6 +105,9 @@ func TestAPushComparesWithTheLastGreenCommit(t *testing.T) {
 		"not one beside the history": {answers(other, green), green},
 		"no green run":               {answers(), ""},
 		"no ancestor":                {answers(other), ""},
+		"not one inside a train":     {answersWith("skipped", newer, older), older},
+		"only one inside a train":    {answersWith("skipped", newer), ""},
+		"a job cannot be read":       {answersWith("", newer, older), ""},
 		"the runs cannot be read":    {"echo " + newer + "; exit 1", ""},
 	} {
 		if got := pushedBase(t, dir, c.gh); got != c.want {

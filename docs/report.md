@@ -84,7 +84,7 @@ In JSON the report has `rates`, which [`GET /v1/report`](read.md#report-of-a-per
 | Figure | What it is |
 | :-- | :-- |
 | Median time to merge | from the first request of the merge to the merge |
-| CI runs per item | one per head of the pull requests of the item, one for the push of the merge, and of a train its share of each run of checks of the trains it was on: a run of three pull requests counts a third for each, checks that were repeated count twice |
+| CI runs per item | one per head of the pull requests of the item, one for the push of the merge, but none when its train ended with the tree it tested, and of a train its share of each run of checks of the trains it was on: a run of three pull requests counts a third for each, checks that were repeated count twice. The report does not see whether CI [spares these pushes](gate.md#the-merges-of-a-green-train): in a repository that tests them again, add one per item. The merges of a train that was dropped before its end count their push |
 
 With a [merge train](flow.md#merge-train) the report also has a table of the trains of the period, in JSON `trains`, so that a person sees whether a train is worth its waiting time. It counts the events of the period, of every repository or of that of `--repo`; without one there is no table and no `trains`.
 
