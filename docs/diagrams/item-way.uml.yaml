@@ -47,6 +47,10 @@ transitions:
     from: fix
     to: review
     trigger: new commits
+  - id: fix-merge
+    from: fix
+    to: merge
+    trigger: red check, no new commit
   - id: merge-review
     from: merge
     to: review

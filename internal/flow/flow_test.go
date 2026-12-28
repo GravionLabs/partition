@@ -205,7 +205,7 @@ func TestTheRegistryHoldsNamesAndVersions(t *testing.T) {
 	if _, err := flow.NewRegistry(named{"a", 0}); err == nil {
 		t.Error("version 0 is accepted")
 	}
-	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 18 {
+	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 19 {
 		t.Errorf("the builtin default flow: %v %v", f, ok)
 	}
 	if f, ok := flow.Builtin().Latest("draft"); !ok || f.Version() != 2 {

@@ -92,8 +92,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v18 (flows.trial).
-New items of acme/api: flow default v17 (flows.standard, version set there; the latest is v18).
+New items of acme/shop: flow default v19 (flows.trial).
+New items of acme/api: flow default v17 (flows.standard, version set there; the latest is v19).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. A version that is [gone](flow.md#registry-and-versions) is refused at the start. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused. A binary from before `version` refuses the key.

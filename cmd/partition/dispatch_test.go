@@ -356,7 +356,7 @@ func TestConfigCheck(t *testing.T) {
 	if err := os.WriteFile(pinned, []byte(strings.Replace(two, "version: 17", "version: 99", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, stderr := check("check", pinned); code != 1 || !strings.Contains(stderr, "has no version 99; its versions are [17 18]") {
+	if code, _, stderr := check("check", pinned); code != 1 || !strings.Contains(stderr, "has no version 99; its versions are [17 18 19]") {
 		t.Errorf("an unknown version: %d %q", code, stderr)
 	}
 }

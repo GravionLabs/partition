@@ -72,7 +72,7 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | :-- | :-- | :-- |
 | `PARTITION_LIVE` | the live tests: [`pinax_live_test.go`](../internal/github/pinax_live_test.go) | `1` runs the tests against GitHub |
 | `PARTITION_TEST_DATABASE_URL` | the database tests: [`storetest.go`](../internal/store/storetest/storetest.go) | a Postgres 18 for the tests; `verify.sh` sets it |
-| `PARTITION_TEST_FULL` | the tests of the flows: [`flow_test.go`](../internal/flow/flow_test.go) | `1` runs the random runs of the version before the latest too |
+| `PARTITION_TEST_FULL` | the tests of the flows: [`flow_test.go`](../internal/flow/flow_test.go) | `1` runs the random runs of the versions before the latest too |
 | `PARTITION_STORETEST_CHILD` | the tests of `storetest`: [`storetest_test.go`](../internal/store/storetest/storetest_test.go) | set by a test for the process it starts |
 | `PARTITION_GATE_TURN_FILE` | the [turn of the gate](gate.md#one-gate-at-a-time): [`verify.sh`](../scripts/verify.sh) | the file that turn is a lock on, default `/tmp/partition-gate.lock`; for tests |
 | `PARTITION_TURN_FILE` | the [heavy tests of `deploy`](gate.md#heavy-tests-take-turns): [`turn.go`](../internal/turn/turn.go), [`screenshots.sh`](../scripts/screenshots.sh) | the file the turn is a lock on, default `/tmp/partition-deploy.lock`; for tests |

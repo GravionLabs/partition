@@ -107,8 +107,8 @@ func TestWhatStartsTheCountAnew(t *testing.T) {
 	t.Run("an approval", func(t *testing.T) {
 		r := reviewing(t, flow.Default{})
 		r.goesOn(r.round(commitA, commitA), commitA)
-		r.refused(r.result(approves(commitA)), flow.RefusedChecksFailed)
-		// The fix for the red check changes nothing either.
+		r.refused(r.result(approves(commitA)), flow.RefusedConflict)
+		// The session for the conflict changes nothing either.
 		r.goesOn(r.fixEnds(commitA), commitA)
 		r.goesOn(r.round(commitA, commitA), commitA)
 		handsOverForNothingFixed(t, r.round(commitA, commitA))
@@ -175,15 +175,12 @@ func TestAFixForSomethingElseDoesNotCount(t *testing.T) {
 		}
 	}
 	for name, fix := range map[string]func(t *testing.T, r *run){
+		// Only a version before 19 reviews the head after it.
 		"a red check": refused(flow.RefusedChecksFailed),
-		"a conflict": func(t *testing.T, r *run) {
-			d := r.refused(r.result(approves(commitA)), flow.RefusedConflict)
-			job(t, d, flow.RoleFix)
-			r.goesOn(r.fixEnds(commitA), commitA)
-		},
+		"a conflict":  refused(flow.RefusedConflict),
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := reviewing(t, flow.Default{})
+			r := reviewing(t, flow.DefaultV18{})
 			fix(t, r)
 			r.goesOn(r.round(commitA, commitA), commitA)
 			handsOverForNothingFixed(t, r.round(commitA, commitA))

@@ -48,8 +48,8 @@ func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
 
 func TestLoadRefusesAVersion(t *testing.T) {
 	for name, tt := range map[string]struct{ spec, want string }{
-		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [17 18]"},
-		"gone":           {"{flow: default, version: 16}", "flows.trial.version: flow default has no version 16; its versions are [17 18]"},
+		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [17 18 19]"},
+		"gone":           {"{flow: default, version: 16}", "flows.trial.version: flow default has no version 16; its versions are [17 18 19]"},
 		"zero":           {"{flow: default, version: 0}", "flows.trial.version: flow default has no version 0"},
 		"of draft":       {"{flow: draft, version: 3}", "its versions are [1 2]"},
 		"a later role":   {"{flow: draft, version: 1, roles: {repair: {tier: strong}}}", `flow draft v1 has no role "repair"`},

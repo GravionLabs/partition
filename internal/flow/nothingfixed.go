@@ -16,6 +16,24 @@ func (d *decider) beginFix(from string, asked bool) {
 	d.st.FixFrom, d.st.FixAsked = from, asked
 }
 
+// fix starts a fix that no verdict asks for.
+func (d *decider) fix(findings string) Decision {
+	d.leaveMerge()
+	d.beginFix(d.st.Head, false)
+	return d.start(StepFix, RoleFix, d.st.Branch, resultCommits, findings)
+}
+
+// fixFindings starts the fix a verdict changes asks for; reviewed is the commit
+// it looked at.
+func (d *decider) fixFindings(reviewed, findings string) Decision {
+	d.leaveMerge()
+	if reviewed == "" {
+		reviewed = d.st.Head
+	}
+	d.beginFix(reviewed, true)
+	return d.start(StepFix, RoleFix, d.st.Branch, resultCommits, findings)
+}
+
 // changedNothing follows the head a fix session ended with and says whether it
 // is the second asked for by a review in a row that left the head where it was:
 // the next review would ask for the same. A fix with a new head, an approval and

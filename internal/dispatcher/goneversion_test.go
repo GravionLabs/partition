@@ -278,7 +278,7 @@ func TestAHeldBackItemIsNeitherGivenBackNorTakenOver(t *testing.T) {
 	e.handOver(flow.RoleReview)
 	e.became(7, 5)
 	want := heldBackText(flow.Builtin(), ref(7), "default", 5)
-	for _, part := range []string{ref(7).String(), "default v5", "close its issue", "v18", "the release before"} {
+	for _, part := range []string{ref(7).String(), "default v5", "close its issue", "v19", "the release before"} {
 		if !strings.Contains(want, part) {
 			t.Errorf("%q does not say %q", want, part)
 		}

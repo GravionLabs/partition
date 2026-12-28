@@ -90,6 +90,13 @@ var (
 	handoverClosed = trouble(StepHandover, StepClosed, "the issue was closed")
 )
 
+// Causes of transitions of the default flow that a version before words otherwise
+// or does not have.
+const (
+	causeLeftRed    = "the session for red checks pushed no commit: the approval still counts and the checks are read again"
+	causeNotStarted = "GitHub did not start a check of the head"
+)
+
 // Describe implements Describer.
 func (Default) Describe() Description {
 	const (
@@ -141,7 +148,8 @@ func (Default) Describe() Description {
 		trouble(StepImplement, StepMerged, personMerged),
 		trouble(StepHandover, StepMerge, "the item is given back after GitHub did not start a check: the approval still counts"),
 		trouble(StepFix, StepHandover, "two fix sessions in a row changed nothing after a review asked for changes"),
-		trouble(StepMerge, StepHandover, "GitHub did not start a check of the head"),
+		trouble(StepFix, StepMerge, causeLeftRed),
+		trouble(StepMerge, StepHandover, causeNotStarted+", or its checks are red again after a fix session without a new commit"),
 	)
 	return Description{
 		Steps: []Step{

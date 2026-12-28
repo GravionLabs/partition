@@ -1,0 +1,1196 @@
+[
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "merge",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "pull": 12,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request": 200
+      }
+    },
+    "name": "a fix session after red checks that names the approved commit starts no review: the merge is asked for again, and green checks merge",
+    "steps": [
+      {
+        "decision": {
+          "step": "fix",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            },
+            "fix_from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "jobs": [
+            {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "merge",
+                "to": "fix"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 201,
+          "source": "dispatcher",
+          "key": "k/201",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:00:00Z",
+          "payload": {
+            "request": 200,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reason": "checks_failed",
+            "base_checks": "success",
+            "failed_checks": [
+              "test",
+              "lint"
+            ],
+            "base_ref": "main"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request": 202,
+            "left_red": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "said": "`the check fails on main as well`"
+            }
+          },
+          "actions": [
+            {
+              "kind": "merge",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "method": "squash",
+              "protected": {}
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:01:00Z",
+                "from": "fix",
+                "to": "merge"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 202,
+          "source": "dispatcher",
+          "key": "k/202",
+          "type": "job.result",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "summary": "the check fails on main as well"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merged",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "left_red": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "said": "`the check fails on main as well`"
+            }
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:02:00Z",
+                "from": "merge",
+                "to": "merged"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 203,
+          "source": "dispatcher",
+          "key": "k/203",
+          "type": "item.merge_done",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "request": 202,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "commit": "cccccccccccccccccccccccccccccccccccccccc"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "merge",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "pull": 12,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request": 200
+      }
+    },
+    "name": "checks still red after a fix session without a new commit hand over with their names and what the session said; given back, the head is reviewed",
+    "steps": [
+      {
+        "decision": {
+          "step": "fix",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            },
+            "fix_from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "jobs": [
+            {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`, `lint`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "merge",
+                "to": "fix"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 201,
+          "source": "dispatcher",
+          "key": "k/201",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:00:00Z",
+          "payload": {
+            "request": 200,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reason": "checks_failed",
+            "base_checks": "success",
+            "failed_checks": [
+              "test",
+              "lint"
+            ],
+            "base_ref": "main"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request": 202,
+            "left_red": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "said": "`the check fails on main as well`"
+            }
+          },
+          "actions": [
+            {
+              "kind": "merge",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "method": "squash",
+              "protected": {}
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:01:00Z",
+                "from": "fix",
+                "to": "merge"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 202,
+          "source": "dispatcher",
+          "key": "k/202",
+          "type": "job.result",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "summary": "the check fails on main as well"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "handover",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "left_red": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "said": "`the check fails on main as well`"
+            }
+          },
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the merge was refused: checks_failed: the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are still red after a fix session without a new commit: `test`, `lint`; repair the branch or what the checks need before you give the item back; of that session it said: `the check fails on main as well`",
+              "code": "merge_refused"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:02:00Z",
+                "from": "merge",
+                "to": "handover"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 203,
+          "source": "dispatcher",
+          "key": "k/203",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "request": 202,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reason": "checks_failed",
+            "base_checks": "success",
+            "failed_checks": [
+              "test",
+              "lint"
+            ],
+            "base_ref": "main"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "read": 204
+          },
+          "actions": [
+            {
+              "kind": "read_pull",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:03:00Z",
+                "from": "handover",
+                "to": "review"
+              }
+            }
+          ],
+          "reset_sessions": true
+        },
+        "event": {
+          "position": 204,
+          "source": "dispatcher",
+          "key": "k/204",
+          "type": "item.resumed",
+          "time": "2030-01-02T10:03:00Z",
+          "payload": {
+            "by": "owner"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "merge",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "pull": 12,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request": 200
+      }
+    },
+    "name": "checks still red after such a session hand over although the base is red in them too by then",
+    "steps": [
+      {
+        "decision": {
+          "step": "fix",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            },
+            "fix_from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "jobs": [
+            {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "merge",
+                "to": "fix"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 201,
+          "source": "dispatcher",
+          "key": "k/201",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:00:00Z",
+          "payload": {
+            "request": 200,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reason": "checks_failed",
+            "base_checks": "success",
+            "failed_checks": [
+              "test"
+            ],
+            "base_ref": "main"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request": 202,
+            "left_red": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "said": "`the check fails on main as well`"
+            }
+          },
+          "actions": [
+            {
+              "kind": "merge",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "method": "squash",
+              "protected": {}
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:01:00Z",
+                "from": "fix",
+                "to": "merge"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 202,
+          "source": "dispatcher",
+          "key": "k/202",
+          "type": "job.result",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "summary": "the check fails on main as well"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "handover",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "left_red": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "said": "`the check fails on main as well`"
+            }
+          },
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the merge was refused: checks_failed: the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are still red after a fix session without a new commit: `test`; repair the branch or what the checks need before you give the item back; of that session it said: `the check fails on main as well`",
+              "code": "merge_refused"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:02:00Z",
+                "from": "merge",
+                "to": "handover"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 203,
+          "source": "dispatcher",
+          "key": "k/203",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "request": 202,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reason": "checks_failed",
+            "base_checks": "failure",
+            "failed_checks": [
+              "test"
+            ],
+            "base_failed_checks": [
+              "test"
+            ],
+            "base_ref": "main"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "merge",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "pull": 12,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request": 200
+      }
+    },
+    "name": "checks that run again after such a session are waited for, and hand over only when they are red again",
+    "steps": [
+      {
+        "decision": {
+          "step": "fix",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            },
+            "fix_from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "jobs": [
+            {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "merge",
+                "to": "fix"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 201,
+          "source": "dispatcher",
+          "key": "k/201",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:00:00Z",
+          "payload": {
+            "request": 200,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reason": "checks_failed",
+            "base_checks": "success",
+            "failed_checks": [
+              "test"
+            ],
+            "base_ref": "main"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request": 202,
+            "left_red": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "said": "`ran the failed job again`"
+            }
+          },
+          "actions": [
+            {
+              "kind": "merge",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "method": "squash",
+              "protected": {}
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:01:00Z",
+                "from": "fix",
+                "to": "merge"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 202,
+          "source": "dispatcher",
+          "key": "k/202",
+          "type": "job.result",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "summary": "ran the failed job again"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "deadline": "2030-01-02T11:02:00Z",
+            "left_red": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "said": "`ran the failed job again`"
+            }
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "checks",
+              "at": "2030-01-02T11:02:00Z"
+            }
+          ]
+        },
+        "event": {
+          "position": 203,
+          "source": "dispatcher",
+          "key": "k/203",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "request": 202,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reason": "checks_pending",
+            "base_checks": "success",
+            "base_ref": "main"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request": 204,
+            "deadline": "2030-01-02T11:02:00Z",
+            "left_red": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "said": "`ran the failed job again`"
+            }
+          },
+          "actions": [
+            {
+              "kind": "merge",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "method": "squash",
+              "protected": {}
+            }
+          ]
+        },
+        "event": {
+          "position": 204,
+          "source": "dispatcher",
+          "key": "k/204",
+          "type": "checks.completed",
+          "time": "2030-01-02T10:03:00Z",
+          "payload": {
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "conclusion": "failure"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "handover",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "deadline": "2030-01-02T11:02:00Z",
+            "left_red": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "said": "`ran the failed job again`"
+            }
+          },
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the merge was refused: checks_failed: the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are still red after a fix session without a new commit: `test`; repair the branch or what the checks need before you give the item back; of that session it said: `ran the failed job again`",
+              "code": "merge_refused"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:04:00Z",
+                "from": "merge",
+                "to": "handover"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 205,
+          "source": "dispatcher",
+          "key": "k/205",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:04:00Z",
+          "payload": {
+            "request": 204,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reason": "checks_failed",
+            "base_checks": "success",
+            "failed_checks": [
+              "test"
+            ],
+            "base_ref": "main"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "merge",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "pull": 12,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request": 200
+      }
+    },
+    "name": "a fix session after red checks that pushes a new commit is reviewed, and red checks of that commit give a fix again",
+    "steps": [
+      {
+        "decision": {
+          "step": "fix",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            },
+            "fix_from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "jobs": [
+            {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure: `test`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "merge",
+                "to": "fix"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 201,
+          "source": "dispatcher",
+          "key": "k/201",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:00:00Z",
+          "payload": {
+            "request": 200,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reason": "checks_failed",
+            "base_checks": "success",
+            "failed_checks": [
+              "test"
+            ],
+            "base_ref": "main"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "read": 202
+          },
+          "actions": [
+            {
+              "kind": "read_pull",
+              "pull": 12,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:01:00Z",
+                "from": "fix",
+                "to": "review"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 202,
+          "source": "dispatcher",
+          "key": "k/202",
+          "type": "job.result",
+          "time": "2030-01-02T10:01:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "head_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "summary": "done"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "review",
+              "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Find for each the test or the place in the code that meets it. What the pull request says about itself is no evidence.\n\n- Run the tests that show the criteria, each by its name.\n- For a fix or new behavior, unless this task names a commit that an earlier review approved, take back the change in this worktree, keep the new tests, and see that a new test fails. This is the only thing you may change: commit nothing of it, and restore the worktree afterwards.\n- What you could not run or take back, say so in the `note` of the criterion. Never claim to have seen what you did not see.\n- When this task names such a commit, take back nothing. For what was approved then it is enough that its test or place is still there now.\n\nAdd the field `evidence` to your result object, also when the shape you were given elsewhere does not name it: a list with one entry per criterion, each in this shape:\n\n`{\"criterion\": \"\u003cnumber and short name\u003e\", \"met\": true or false, \"test\": \"\u003cname of the test\u003e\", \"path\": \"\u003cfile\u003e\", \"symbol\": \"\u003cfunction, type or section in the file\u003e\", \"note\": \"\u003cwhat you ran, whether a new test failed without the change, what could not be run\u003e\"}`\n\nEvery value but `met` is one string. `criterion` and `met` are required, and so is `test` or `path`; leave out what does not apply. A criterion about a document names the file and the section.\n\nAnswer `changes` with a finding when a criterion is not met, or when the new tests pass without the change. An `approve` does not count when this list is missing, when a criterion in it is not met, or when an entry names neither a test nor a file.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, also when the shape you were given elsewhere does not name it. Take the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion of the issue is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it is meant to test is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of two cases only: a limit or boundary the repository states is broken, or a file, type or function got a second responsibility.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n",
+              "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            }
+          },
+          "jobs": [
+            {
+              "role": "review",
+              "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n\n## Evidence\n\nGo through the acceptance criteria of the issue one by one; when it has none, take each thing it asks for as one. Find for each the test or the place in the code that meets it. What the pull request says about itself is no evidence.\n\n- Run the tests that show the criteria, each by its name.\n- For a fix or new behavior, unless this task names a commit that an earlier review approved, take back the change in this worktree, keep the new tests, and see that a new test fails. This is the only thing you may change: commit nothing of it, and restore the worktree afterwards.\n- What you could not run or take back, say so in the `note` of the criterion. Never claim to have seen what you did not see.\n- When this task names such a commit, take back nothing. For what was approved then it is enough that its test or place is still there now.\n\nAdd the field `evidence` to your result object, also when the shape you were given elsewhere does not name it: a list with one entry per criterion, each in this shape:\n\n`{\"criterion\": \"\u003cnumber and short name\u003e\", \"met\": true or false, \"test\": \"\u003cname of the test\u003e\", \"path\": \"\u003cfile\u003e\", \"symbol\": \"\u003cfunction, type or section in the file\u003e\", \"note\": \"\u003cwhat you ran, whether a new test failed without the change, what could not be run\u003e\"}`\n\nEvery value but `met` is one string. `criterion` and `met` are required, and so is `test` or `path`; leave out what does not apply. A criterion about a document names the file and the section.\n\nAnswer `changes` with a finding when a criterion is not met, or when the new tests pass without the change. An `approve` does not count when this list is missing, when a criterion in it is not met, or when an entry names neither a test nor a file.\n\n## Kind of a finding\n\nAdd the field `kind` to each finding, also when the shape you were given elsewhere does not name it. Take the first of these that fits:\n\n- `criterion-missed`: an acceptance criterion of the issue is not met.\n- `wrong-behavior`: the code does something wrong.\n- `test-missing`: a change of behavior has no test.\n- `test-weak`: a test passes although what it is meant to test is broken.\n- `docs-outdated`: a document or comment does not say what the code does.\n- `rule-broken`: a rule of the repository is not followed.\n- `design`: one of two cases only: a limit or boundary the repository states is broken, or a file, type or function got a second responsibility.\n- `security`: a secret, data or access is not protected.\n- `other`: none of the above.\n",
+              "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false,
+              "priority": 2
+            }
+          ]
+        },
+        "event": {
+          "position": 203,
+          "source": "dispatcher",
+          "key": "k/203",
+          "type": "item.pull_read",
+          "time": "2030-01-02T10:02:00Z",
+          "payload": {
+            "request": 202,
+            "pull": 12,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "conflict": false
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "request": 204
+          },
+          "actions": [
+            {
+              "kind": "merge",
+              "pull": 12,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "method": "squash",
+              "protected": {}
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:03:00Z",
+                "from": "review",
+                "to": "merge"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 204,
+          "source": "dispatcher",
+          "key": "k/204",
+          "type": "job.result",
+          "time": "2030-01-02T10:03:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "verdict": "approve",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "findings": [],
+              "evidence": [
+                {
+                  "criterion": "1",
+                  "met": true,
+                  "test": "TestA"
+                }
+              ]
+            },
+            "summary": "done"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "fix",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "failure",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "job": {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ended failure: `test`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            },
+            "fix_from": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "jobs": [
+            {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ended failure: `test`\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true,
+              "priority": 1
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:04:00Z",
+                "from": "merge",
+                "to": "fix"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 205,
+          "source": "dispatcher",
+          "key": "k/205",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:04:00Z",
+          "payload": {
+            "request": 204,
+            "pull": 12,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "reason": "checks_failed",
+            "base_checks": "success",
+            "failed_checks": [
+              "test"
+            ],
+            "base_ref": "main"
+          }
+        }
+      }
+    ]
+  }
+]
