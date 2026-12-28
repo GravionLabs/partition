@@ -144,7 +144,7 @@ partition settings repo set acme/website --open-items-limit 0 --by alice        
 partition settings repo set acme/website --inherit open-items-limit --by alice   # no limit again
 ```
 
-The web app has it on the page of the repository, under Labels, as "Items in work".
+The web app has it on the page of the repository, under Intake, as "Items in work".
 
 - With as many items in work as the limit, no new issue is started. Reviews, fixes, conflicts, merges and tasks go on.
 - An item is in work from its first session until it is merged, handed over or taken back.
