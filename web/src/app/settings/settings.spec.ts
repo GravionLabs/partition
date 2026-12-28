@@ -1793,7 +1793,7 @@ describe('the repositories on the page', () => {
     expect(described(box('open_items_limit'))).toContain('In force: no limit (default)');
     expect(described(box('accept_label'))).toContain('In force: ready (instance)');
     expect(described(box('skip_labels'))).toContain(
-      'In force: interactive, needs-decision (instance)',
+      'In force: interactive, needs-decision, needs-refinement (instance)',
     );
     await go('Project review');
     expect(described(box('review_proposals_limit'))).toContain('In force: 10 (default)');
@@ -1807,7 +1807,7 @@ describe('the repositories on the page', () => {
       'skip_labels',
       { skip_labels: ['a'] },
       'Skip labels',
-      'interactive, needs-decision (instance)',
+      'interactive, needs-decision, needs-refinement (instance)',
     ],
     [
       'planning',
@@ -2674,11 +2674,11 @@ describe('SettingsPage, the labels', () => {
 
     await toggleNone();
     expect(described(input('skip_labels'))).toContain(
-      'In force: interactive, needs-decision (default)',
+      'In force: interactive, needs-decision, needs-refinement (default)',
     );
     await submitSkip();
     expect(values('old')).toEqual(['No skip label']);
-    expect(values('new')).toEqual(['The default: interactive, needs-decision']);
+    expect(values('new')).toEqual(['The default: interactive, needs-decision, needs-refinement']);
     await press('Change', dialog()!);
     expect(none().checked).toBe(false);
 

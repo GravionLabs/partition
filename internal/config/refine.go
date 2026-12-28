@@ -54,7 +54,9 @@ func (r Repo) checkRefine(key string, labels Labels) error {
 		return fmt.Errorf("%s.refine_label: %q is the label of a collecting issue", key, name)
 	case slices.ContainsFunc(labels.Accepts(), is):
 		return fmt.Errorf("%s.refine_label: %q is the accept label", key, name)
-	case slices.ContainsFunc(labels.Skip, is):
+	// NeedsRefinementLabel holds an issue back only until a release of a refine
+	// run takes its refine label off.
+	case slices.ContainsFunc(labels.Skip, is) && !is(NeedsRefinementLabel):
 		return fmt.Errorf("%s.refine_label: %q is a skip label", key, name)
 	case slices.ContainsFunc(r.planLabels(), is):
 		return fmt.Errorf("%s.refine_label: %q is the plan label", key, name)

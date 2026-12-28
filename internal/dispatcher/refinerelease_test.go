@@ -20,19 +20,25 @@ import (
 // release takes off.
 type releaseRepos struct {
 	ReactorRepositories
+	label  string
 	clears []string
 }
 
 func (r releaseRepos) RefineLabels(string) (string, []string) {
-	return config.DefaultRefineLabel, r.clears
+	return r.label, r.clears
 }
 
 // releasing makes the reaction loop of a run write releases.
 func (e *shownEnv) releasing(clears ...string) {
+	e.releasingAs(config.DefaultRefineLabel, clears...)
+}
+
+// releasingAs is releasing with a refine label of the repository.
+func (e *shownEnv) releasingAs(label string, clears ...string) {
 	e.marks, e.clears = e.to, clears
 	e.reactor.marks = e.to
 	fixed := e.reactor.repositories
-	e.reactor.repositories = func() ReactorRepositories { return releaseRepos{fixed(), clears} }
+	e.reactor.repositories = func() ReactorRepositories { return releaseRepos{fixed(), label, clears} }
 }
 
 // releaseShown is a shown run over the numbers, whose issues have the refine
@@ -364,6 +370,38 @@ func TestAnInteractiveIssueGetsNoAcceptLabelAndOtherLabelsComeOff(t *testing.T) 
 	contains(t, e.comments(), "#1 is released and will not start while it has the label `interactive`.")
 	if strings.Contains(e.comments(), "#2 is released") {
 		t.Error(e.comments())
+	}
+}
+
+// needs-refinement is a default skip label; as the refine label or one of the
+// labels a release takes off it does not stay on the released issue.
+func TestAReleaseOfAnIssueWithNeedsRefinementEndsInAnAcceptance(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		label  string
+		clears []string
+		labels []string
+	}{
+		"the refine label":     {label: "needs-refinement", labels: []string{"pbi", "needs-refinement"}},
+		"a label it takes off": {label: config.DefaultRefineLabel, clears: []string{"needs-refinement"}, labels: []string{"pbi", config.DefaultRefineLabel, "needs-refinement"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newShownEnv(t, 1)
+			i := e.to.Issues[1]
+			i.Labels = c.labels
+			e.to.Issues[1] = i
+			e.releasingAs(c.label, c.clears...)
+			e.finishNext(nil)
+			e.body()
+			e.answer(1, "/release all")
+			if !slices.Contains(e.to.Log, "accept #1") || !slices.Equal(e.issue(1).Labels, []string{"pbi", "ready"}) {
+				t.Errorf("writes %q, labels %q", e.to.Log, e.issue(1).Labels)
+			}
+			if got := e.comments(); strings.Contains(got, "will not start") {
+				t.Error(got)
+			}
+		})
 	}
 }
 
