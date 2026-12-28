@@ -24,8 +24,6 @@ flows:
     flow: default
     merge_method: squash
     roles:
-      implement:
-        prompt: prompts/implement.md
       review:
         harness: claude
 
@@ -312,7 +310,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.version` | integer | latest | the version of the flow new items start on; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles` | map | none | what changes for the sessions of a role |
 | `flows.<name>.roles.<role>` | section | none | one role |
-| `flows.<name>.roles.<role>.prompt` | string | of the flow | a prompt file. The placeholders are in [flow.md](flow.md). An item keeps the text it was accepted with; without the key a job reads the default of the running version ([flow.md](flow.md)) |
+| `flows.<name>.roles.<role>.prompt` | string | of the flow | a prompt file. It still works, and a later release no longer reads it: [store the text in the web app](#prompts-in-the-web-app). The placeholders are in [flow.md](flow.md). An item keeps the text it was accepted with; without the key a job reads the default of the running version ([flow.md](flow.md)) |
 | `flows.<name>.roles.<role>.harness` | string | `claude` | the harness of the sessions of the role |
 | `flows.<name>.roles.<role>.model` | string | of the tier | the model the sessions of the role name, whatever their tier, also from `strong_from` on. Without the key a job names none and the [worker](worker.md) takes that of the tier. An empty value and one with a space or a control character are refused. The harness of the worker has to know the model: a session with one it does not know fails, and no other model is taken. Like the rest of the policy, an item keeps it from its acceptance |
 | `flows.<name>.gates` | list of strings | none | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
@@ -324,7 +322,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.steps.<step>` | string | `on` | `on` or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
 | `tasks.<kind>` | section | none | the prompt and harness of a kind of [task](#tasks), only to change the built-in defaults; its tier, budget and cost limits are [in the store](#tasks); an unknown kind is refused |
-| `tasks.<kind>.prompt` | string | built-in | a prompt file, with `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one, that of `project-review` the prompt of the session that reviews, its check keeps the built-in one, and that of `breakdown` the prompt of the session that proposes, its check keeps the built-in one |
+| `tasks.<kind>.prompt` | string | built-in | a prompt file; it still works, and a later release no longer reads it: [store the text in the web app](#prompts-in-the-web-app). With `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one, that of `project-review` the prompt of the session that reviews, its check keeps the built-in one, and that of `breakdown` the prompt of the session that proposes, its check keeps the built-in one |
 | `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind |
 | `routes` | list | required | which policy applies; the first match wins |
 | `routes[].repo` | string | none | `owner/repo`; a route without it and without `label` is the default, which is required |
@@ -333,11 +331,13 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 
 The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, `report` has `research`, `review-app` and `check-report` (their prompts take `{repo}`, `{item}`, `{base}` and, for `check-report`, `{findings}`, the report, which is appended when the prompt leaves it out); for `draft` and `report` the keys about conflicts, checks, the base and the merge have no effect. The first route that matches wins, so the default goes last.
 
-A prompt [stored in the web app](read.md#read-and-change-prompts) takes precedence over `prompt` of `flows` and `tasks` and over the default, for the whole instance.
-
 A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 
 The order of the steps belongs to the flow. An item accepted before its `item.accepted` carried the labels matches no label route. Worker tags are not part of the file, they come from `register`. Which user may take jobs of which repository is in the store (`partition user grant`).
+
+### Prompts in the web app
+
+A prompt is changed on the page [**Prompts**](web-app.md#prompts) of the web app, without a restart and for the whole instance; a stored one takes precedence over `prompt` of `flows` and `tasks` and over the default. The two keys still work in this release, and a later one no longer reads them. While the file has one, the dispatcher warns at its start, as `partition config check` does, with the key and the name of the prompt. To move a text, store it under that name and take the key out. The keys of two policies with different texts for one role have no such place: a stored prompt holds for both.
 
 ## Backup
 
@@ -523,7 +523,7 @@ A key that is left out is not set. For each key the value of the worker counts b
 
 ## Tasks
 
-A [task](flow.md#tasks) takes its user and base from its [repository](#repositories-and-labels), and the rest from the built-in defaults of its kind. The file changes only the prompt and the harness of a kind:
+A [task](flow.md#tasks) takes its user and base from its [repository](#repositories-and-labels), and the rest from the built-in defaults of its kind. The file changes only the harness of a kind and, [for now](#prompts-in-the-web-app), its prompt:
 
 ```yaml
 tasks:

@@ -10,16 +10,16 @@ const pushHeading = "\n## Push"
 // withAdded fills the prompt of a role and adds what this version and the
 // policy of the item ask of a session that writes code. The place is found in
 // the text of the prompt, before a finding fills it.
-func (d *decider) withAdded(role, text string, replace *strings.Replacer) string {
+func (d *decider) withAdded(job *Job, role, text string, replace *strings.Replacer) string {
 	added := ""
 	if d.version >= 9 && role == RoleImplement {
-		added += checkScope()
+		added += "\n" + d.part(job, partCheck) + "\n"
 	}
 	if d.reproduces() && role == RoleImplement {
-		added += d.implementReproduction()
+		added += d.implementReproduction(job)
 	}
 	if d.needsPictures() && (role == RoleImplement || role == RoleFix) {
-		added += "\n" + replace.Replace(strings.TrimSpace(picturesPrompt)) + "\n"
+		added += "\n" + d.part(job, partPictures) + "\n"
 	}
 	work, push := text, ""
 	if at := strings.LastIndex(text, pushHeading); at >= 0 && added != "" {

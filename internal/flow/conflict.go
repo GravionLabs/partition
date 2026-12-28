@@ -1,26 +1,22 @@
 package flow
 
 import (
-	_ "embed" // for conflictPrompt
 	"encoding/json"
 	"fmt"
 	"strings"
 )
 
-// conflictPrompt is the default prompt of a fix session that only solves a
-// conflict. It is no role: a policy with a fix prompt of its own, also a stored
-// one, has that one here too.
-//
-//go:embed prompts/conflict.md
-var conflictPrompt string
-
 // conflictJob builds the fix session that solves the conflict the findings name.
+// Its text is the stored partConflict, else a fix prompt the policy has of its
+// own, also a stored one, else the built-in partConflict.
 func (d *decider) conflictJob(findings string) (Job, bool) {
-	text := d.policy.Prompt(RoleFix)
-	if d.policy.Prompts[RoleFix] == "" && strings.TrimSpace(text) != "" {
-		text = conflictPrompt
+	text, version := d.policy.Prompt(RoleFix), d.policy.PromptVersions[RoleFix]
+	if d.policy.Prompts[partConflict] != "" || d.policy.Prompts[RoleFix] == "" && strings.TrimSpace(text) != "" {
+		text, version = d.policy.part(partConflict), d.policy.PromptVersions[partConflict]
 	}
-	return d.jobOf(text, RoleFix, d.st.Branch, resultCommits, findings)
+	job, ok := d.jobOf(text, RoleFix, d.st.Branch, resultCommits, findings)
+	job.PromptVersion = version
+	return job, ok
 }
 
 // conflictOfV1 follows a merge v1 found refused for a conflict: the session

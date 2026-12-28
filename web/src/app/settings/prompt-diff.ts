@@ -35,7 +35,7 @@ import { changedLines } from './line-diff';
     }
   `,
   template: `
-    <ol aria-label="What changed">
+    <ol [attr.aria-label]="label()">
       @for (line of lines(); track $index) {
         @if (line) {
           <li [class]="line.kind">
@@ -53,6 +53,7 @@ import { changedLines } from './line-diff';
 export class PromptDiff {
   readonly before = input.required<string>();
   readonly after = input.required<string>();
+  readonly label = input('What changed');
   protected readonly lines = computed(() => changedLines(this.before(), this.after()));
   protected readonly signs = { same: ' ', added: '+', removed: '-' };
   protected readonly words = { same: '', added: 'Added:', removed: 'Removed:' };

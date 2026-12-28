@@ -11,7 +11,8 @@ import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Me } from '../data/me';
 import { Follower } from '../data/follower';
-import type { ReadPrompt, ReadSetting, ReadWorker } from '../data/read';
+import type { ReadSetting, ReadWorker } from '../data/read';
+import type { ReadPrompt } from '../data/read-prompts';
 import {
   newRepository,
   repositoryChanges,
@@ -3493,6 +3494,9 @@ describe('the page of the prompts', () => {
     expect(text(main())).toContain('lacks the role partition-prompt-editor');
     expect(text(main())).toContain('Stored text');
     expect(text(main())).toContain('Version 7 by bob');
+    const cells = [...main().querySelectorAll('app-prompt-table tbody td')].map(text);
+    expect(cells[0]).toBe('In force Stored text');
+    expect(cells[1]).toMatch(/^Last change bob, /);
     expect(main().querySelector('textarea, form')).toBeNull();
     expect(text(main())).not.toContain('Bring back');
   });
@@ -3531,6 +3535,81 @@ describe('the page of the prompts', () => {
 
     expect(text(main())).toContain('lacks {item}');
     expect(area().value).toBe('no placeholder');
+  });
+
+  it('shows a stored text against the built-in one and says that this changed since', async () => {
+    dispatcher.prompts = { ...dispatcher.prompts, prompts: [prompt()] };
+    await render('prompts');
+    const show = async (more: Partial<ReadPrompt>) => {
+      dispatcher.prompts = {
+        ...dispatcher.prompts,
+        prompts: [{ ...prompt(), default: 'Built in {item}\nsecond', ...more }],
+      };
+      await press('implement', main());
+      return text(main().querySelector('app-prompt-built-in')!);
+    };
+
+    const changed = await show({ default_changed: true });
+    expect(changed).toContain('The built-in text changed after this text was stored');
+    expect(changed).toContain('Removed: Built in {item}');
+    expect(changed).toContain('Added: Stored {item}');
+    expect(text(main().querySelector('table')!)).toContain('the built-in text changed since');
+    expect(await show({ default_changed: false })).not.toContain('changed');
+    expect(await show({})).toContain('not known whether that changed since');
+    expect(await show({ default_changed: false, default: stored })).toContain(
+      'The stored text is the built-in one.',
+    );
+    expect(await show({ source: 'default', texts: [], otherwise: undefined })).toBe('');
+  });
+
+  it('lists what the flow adds by its name and changes it like a role', async () => {
+    const plain = { source: 'default' as const, otherwise: undefined, versions: [], revision: 0 };
+    dispatcher.prompts = {
+      ...dispatcher.prompts,
+      may_change: true,
+      prompts: [
+        { ...prompt(), role: 'review' },
+        {
+          ...prompt(),
+          ...plain,
+          role: 'evidence',
+          part: { roles: ['review'], when: 'every session' },
+          placeholders: [],
+          fields: ['evidence', 'met'],
+        },
+        {
+          ...prompt(),
+          ...plain,
+          role: 'conflict',
+          part: { roles: ['fix'], when: 'only a conflict', replaces: 'fix', yields: true },
+        },
+      ],
+    };
+    await render('prompts');
+    const [roles, added] = [...main().querySelectorAll('table')].map(text);
+    expect(roles).not.toContain('evidence');
+    expect(added).toContain('review: every session');
+    expect(added).toContain('The text of fix');
+
+    await press('conflict', main());
+    expect(text(main())).toContain('Used in place of the prompt of fix: only a conflict.');
+    expect(text(main())).toContain('Not used now: fix has a text of its own');
+
+    await press('review', main());
+    const texts = main().querySelector('ul[aria-label="Texts the flow adds to this role"]')!;
+    expect(text(texts)).toContain('evidence');
+    expect(text(texts)).not.toContain('conflict');
+    await press('evidence', texts);
+    expect(text(main())).toContain('Added to the prompt of review: every session.');
+    expect(text(main())).toContain('name these fields of the result');
+    area().value = 'Give "evidence" with "met".';
+    area().dispatchEvent(new Event('input'));
+    await settle();
+    await press('Save prompt', main());
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([
+      { role: 'evidence', revision: 0, text: 'Give "evidence" with "met".' },
+    ]);
   });
 
   it('removes the stored text and brings a former version back', async () => {
