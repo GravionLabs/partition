@@ -15,51 +15,6 @@ import (
 // funcLimit is the most lines a function has in a Go file that is no test.
 const funcLimit = 100
 
-// longerFuncs are the functions above the limit with their lines, by file and
-// name with its receiver. The list only shrinks: no function is added and no
-// number is raised.
-var longerFuncs = map[string]int{
-	"cmd/partition/issue.go issueCommand":                              129,
-	"cmd/partition/kept.go keptCommand":                                136,
-	"cmd/partition/pause.go pauseCommand":                              103,
-	"cmd/partition/revert.go revertCommand":                            180,
-	"cmd/partition/settingsrepo.go repoCommand":                        260,
-	"cmd/partition/status.go printStatus":                              220,
-	"cmd/partition/store.go storeCommand":                              178,
-	"cmd/partition/task.go taskCommand":                                192,
-	"cmd/partition/update.go updateCommand":                            134,
-	"cmd/partition/worker.go workerCommand":                            161,
-	"internal/dispatcher/act.go (*Reactor).act":                        265,
-	"internal/dispatcher/act.go (*Reactor).pending":                    145,
-	"internal/dispatcher/decide.go (*Reactor).decide":                  189,
-	"internal/dispatcher/pattern.go (*Reactor).noticePatterns":         126,
-	"internal/dispatcher/read.go (*Server).writeStream":                112,
-	"internal/dispatcher/read.go readState":                            133,
-	"internal/dispatcher/refine.go startRefine":                        124,
-	"internal/dispatcher/refineissue.go (*Reactor).showRefine":         145,
-	"internal/dispatcher/refinerelease.go (*Reactor).releaseByComment": 116,
-	"internal/dispatcher/refinesplit.go (*Reactor).releaseSplit":       105,
-	"internal/dispatcher/rhythm.go (*Reactor).startRhythm":             153,
-	"internal/dispatcher/show.go ShowTask":                             153,
-	"internal/flow/describe.go describeDefault":                        106,
-	"internal/github/source.go (*Source).ObserveItem":                  143,
-	"internal/mcp/tools.go (*Server).stateTool":                        157,
-	"internal/report/findings.go buildFindings":                        107,
-	"internal/report/markdown.go (Report).Markdown":                    103,
-	"internal/report/report.go build":                                  140,
-	"internal/report/report.go buildItem":                              151,
-	"internal/store/jobs.go (*Store).claim":                            156,
-	"internal/store/notify.go (*Store).CollectNotifications":           122,
-	"internal/store/read.go (*Store).ReadState":                        185,
-	"internal/store/report.go (*Store).Records":                        210,
-	"internal/worker/course.go shellCommands":                          129,
-	"internal/worker/guard.go guardFor":                                187,
-	"internal/worker/job.go (*Worker).session":                         122,
-	"internal/worker/leftovers.go (*repositories).removeContainers":    109,
-	"internal/worker/worker.go (*Worker).Run":                          381,
-	"scripts/select/main.go selection":                                 178,
-}
-
 // funcLines adds the lines of every function and method of a file to lines,
 // counted from func to the closing brace. A function literal is part of the
 // function around it.
@@ -91,30 +46,28 @@ func funcLines(file string, src []byte, lines map[string]int) error {
 	return nil
 }
 
-// funcFaults compares the lines of the functions with the limit and the list.
+// funcFaults compares the lines of the functions with the limit and the entries,
+// by their place.
 func funcFaults(funcs, listed map[string]int) []string {
 	const how = "give a step a function of its own with a name, do not cut by lines"
 	var out []string
+	used := map[string]bool{}
 	for _, fn := range slices.Sorted(maps.Keys(funcs)) {
-		lines := funcs[fn]
-		was, ok := listed[fn]
+		lines, entry := funcs[fn], place(funcList, fn)
+		was, ok := listed[entry]
+		used[entry] = true
 		switch {
 		case !ok && lines > funcLimit:
 			out = append(out, fmt.Sprintf("%s has %d lines, more than %d: %s", fn, lines, funcLimit, how))
 		case ok && lines > was:
-			out = append(out, fmt.Sprintf("%s grew from %d to %d lines: %s; the number is not raised", fn, was, lines, how))
+			out = append(out, fmt.Sprintf("%s grew from %d to %d lines: %s; the number in %s is not raised", fn, was, lines, how, entry))
 		case ok && lines <= funcLimit:
-			out = append(out, fmt.Sprintf("%s has %d lines, at most %d: take it out of the list", fn, lines, funcLimit))
+			out = append(out, fmt.Sprintf("%s has %d lines, at most %d: delete its entry %s", fn, lines, funcLimit, entry))
 		case ok && lines < was:
-			out = append(out, fmt.Sprintf("%s shrank from %d to %d lines: lower its number in the list", fn, was, lines))
+			out = append(out, fmt.Sprintf("%s shrank from %d to %d lines: lower the number in %s", fn, was, lines, entry))
 		}
 	}
-	for _, fn := range slices.Sorted(maps.Keys(listed)) {
-		if _, ok := funcs[fn]; !ok {
-			out = append(out, fmt.Sprintf("%s is gone: take it out of the list", fn))
-		}
-	}
-	return out
+	return append(out, gone(listed, used)...)
 }
 
 func TestGoFunctionsHaveAtMostTheLimitOfLines(t *testing.T) {
@@ -125,7 +78,11 @@ func TestGoFunctionsHaveAtMostTheLimitOfLines(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, fault := range funcFaults(funcs, longerFuncs) {
+	listed, err := entries("../..", funcList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fault := range funcFaults(funcs, listed) {
 		t.Errorf("%s (scripts/filesize/function_test.go)", fault)
 	}
 }
@@ -200,15 +157,19 @@ func TestFuncFaults(t *testing.T) {
 		{"at the limit of 100", map[string]int{f: 100}, nil, nil},
 		{"a new function of 101", map[string]int{f: 101}, nil, []string{"has 101 lines, more than 100", how}},
 		{"listed as it is", map[string]int{f: 200}, map[string]int{f: 200}, nil},
-		{"a listed function that grew", map[string]int{f: 201}, map[string]int{f: 200}, []string{"grew from 200 to 201", how}},
-		{"a listed function that shrank", map[string]int{f: 150}, map[string]int{f: 200}, []string{"lower its number"}},
-		{"a listed function at the limit", map[string]int{f: 100}, map[string]int{f: 200}, []string{"take it out of the list"}},
-		{"a listed function that is gone", nil, map[string]int{f: 200}, []string{"is gone: take it out of the list"}},
+		{"a listed function that grew", map[string]int{f: 201}, map[string]int{f: 200}, []string{"grew from 200 to 201", how, "the number in " + place(funcList, f) + " is not raised"}},
+		{"a listed function that shrank", map[string]int{f: 150}, map[string]int{f: 200}, []string{"lower the number in " + place(funcList, f)}},
+		{"a listed function at the limit", map[string]int{f: 100}, map[string]int{f: 200}, []string{"delete its entry " + place(funcList, f)}},
+		{"a listed function that is gone", nil, map[string]int{f: 200}, []string{place(funcList, f) + " is the entry of nothing", "delete it"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := funcFaults(tt.funcs, tt.listed)
+			listed := map[string]int{}
+			for name, lines := range tt.listed {
+				listed[place(funcList, name)] = lines
+			}
+			got := funcFaults(tt.funcs, listed)
 			wanted := 0
 			if tt.want != nil {
 				wanted = 1
