@@ -12,9 +12,7 @@ export const markdownOnly: Provider = {
     LanguageDescription.of({
       name: 'Markdown',
       extensions: ['md'],
-      // Without markdown() of the package, which brings the grammars of HTML, CSS and JavaScript.
-      load: async () =>
-        new LanguageSupport((await import('@codemirror/lang-markdown')).markdownLanguage),
+      load: async () => new LanguageSupport((await import('./prompt-language')).markdownLanguage),
     }),
   ],
 };

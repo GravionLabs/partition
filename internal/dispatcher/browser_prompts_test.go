@@ -31,6 +31,7 @@ func TestThePromptsFitANarrowPage(t *testing.T) {
 			p.checkEditor()
 			p.versions(width == 400)
 			p.question()
+			p.onlyMarkdown()
 			b.NoPolicyViolation()
 		}
 	}
@@ -58,14 +59,14 @@ func (p *promptsPage) openWide(theme string) {
 	p.t.Helper()
 	// The address of the page alone goes on to the first prompt.
 	p.open(demoPage{path: "/settings/cost-limit", ready: `document.querySelector('app-cost-limit-form') !== null`}, theme)
-	if loaded := p.editorLoaded(); loaded != false {
+	if loaded := p.loaded(editorCode); loaded != false {
 		p.t.Errorf("the editor is loaded with another page%s: %v", p.at, loaded)
 	}
 	p.Eval(`[...document.querySelectorAll('.hx-tree-node-label')].find((n) => n.textContent.trim() === 'Prompts').click()`)
 	p.Until("the first prompt"+p.at, `location.pathname.startsWith('/settings/prompts/')
 		&& document.querySelector('app-prompt-list [aria-current="page"]') !== null
 		&& document.querySelector('app-prompt-text .cm-content') !== null`, 30*time.Second)
-	if loaded := p.editorLoaded(); loaded != true {
+	if loaded := p.loaded(editorCode); loaded != true {
 		p.t.Errorf("the code of the editor is not found where it is shown%s: %v", p.at, loaded)
 	}
 	p.Expect("the list is on the left and scrolls by itself, the prompt is in sight"+p.at, `(() => {
@@ -81,15 +82,34 @@ func (p *promptsPage) openWide(theme string) {
 	p.pick()
 }
 
-// editorLoaded reports whether a script the page loaded so far holds CodeMirror.
-func (p *promptsPage) editorLoaded() any {
+// What tells the code of a script, also after the build made it small.
+const (
+	editorCode      = "cm-scroller"
+	markdownGrammar = "ATXHeading"
+	// Each grammar of CodeMirror but the one of Markdown is a table that starts like this.
+	otherGrammar = "version:14,states"
+)
+
+// loaded reports whether a script the page loaded so far holds the code.
+func (p *promptsPage) loaded(code string) any {
 	p.t.Helper()
-	loaded, err := p.Await(`Promise.all(performance.getEntriesByType('resource').map((e) => e.name).filter((name) => name.endsWith('.js'))
-		.map((name) => fetch(name).then((r) => r.text()))).then((all) => all.some((text) => text.includes('cm-scroller')))`)
+	loaded, err := p.Await(fmt.Sprintf(`Promise.all(performance.getEntriesByType('resource').map((e) => e.name).filter((name) => name.endsWith('.js'))
+		.map((name) => fetch(name).then((r) => r.text()))).then((all) => all.some((text) => text.includes(%q)))`, code))
 	if err != nil {
 		p.t.Fatal(err)
 	}
 	return loaded
+}
+
+// onlyMarkdown checks that the editor and the difference load no other language.
+func (p *promptsPage) onlyMarkdown() {
+	p.t.Helper()
+	if loaded := p.loaded(markdownGrammar); loaded != true {
+		p.t.Errorf("the grammar of Markdown is not found%s: %v", p.at, loaded)
+	}
+	if loaded := p.loaded(otherGrammar); loaded != false {
+		p.t.Errorf("the grammar of another language is loaded%s: %v", p.at, loaded)
+	}
 }
 
 func (p *promptsPage) openNarrow(theme string) {
