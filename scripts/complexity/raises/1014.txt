@@ -1,0 +1,2 @@
+lines-go +143 #1014: two replays of one set are compared, and the report of a period leaves replays out
+words-docs +407 #1014: two replays of one set are compared, and the report of a period leaves replays out

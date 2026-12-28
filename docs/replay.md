@@ -100,6 +100,16 @@ partition replay stop strong-review --by alice
 
 The run is `stopped` with the reason `stopped by alice`. Its waiting jobs are cancelled, a running session loses its lease and stops at its next heartbeat, what it still sends is refused, and no session follows. A run that is not running is refused with its state.
 
+## Compare two runs
+
+```sh
+partition report --replay cheap-review --compare-replay strong-review
+```
+
+The command shows [two ended runs of one set beside each other](report.md#compare-two-replays). A set has few issues, so a difference can be chance.
+
+The items of a run are work of the replay only: the [report of a period](report.md#report), the [totals of the read side](read.md#figures-of-a-period) and the targets leave them out. The [daily cost limit](queue.md) counts their sessions.
+
 ## Clean-up
 
 When a run ended, for any reason, the dispatcher removes what the run left open. It cancels the jobs of the run, waits until no session of it can write any more (the time of a lease, 2 minutes, after a lease was taken back), and then, for each issue:
