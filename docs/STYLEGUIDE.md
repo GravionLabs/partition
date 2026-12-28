@@ -256,6 +256,8 @@ A drawing with properties, such as the page of a flow, has the drawing on the le
 - The panel shows lists (`hx-list`) or the properties of one row. What is open is in the address. The focus goes to the heading of the properties, and back to the row, which is marked.
 - Below 640 px the panel stands below the drawing, and the page scrolls.
 
+A panel can be resized when what it holds is read at length, such as prose, and not only picked from: the edge is then an `hx-splitter` with a name, with a least width for the panel and for the drawing. The tab **Flow** of the page of an item is such a page: its panel is the timeline. It is closed at first, the browser keeps whether it is open and its width, and below 1024 px there is none, as the tab **Timeline** has the same.
+
 ## A page at 400 px
 
 - Nothing scrolls sideways, the page or a table in it. Below 640 px the board is one list per step instead of its columns.
