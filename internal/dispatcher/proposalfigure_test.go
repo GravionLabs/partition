@@ -61,13 +61,6 @@ func (e *proposeEnv) merged(at time.Time, from, n int, handedOver bool) {
 	e.clock.Advance(back.Sub(e.clock.Now()))
 }
 
-func (e *proposeEnv) measure() {
-	e.t.Helper()
-	if err := e.reactor.measureProposals(e.ctx); err != nil {
-		e.t.Fatal(err)
-	}
-}
-
 func (e *proposeEnv) comments(number, want int) []string {
 	e.t.Helper()
 	got := e.issues.ProposalComments(number)
