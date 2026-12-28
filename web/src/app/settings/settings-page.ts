@@ -43,6 +43,7 @@ import { type Group, type Place, repositoryPath, repositoryPlace, samePlace } fr
 import { RepositoryList } from './repository-list';
 import { RepositorySettings } from './repository-settings';
 import { LimitsPage } from './limits-page';
+import { viewPage } from './limits-tabs';
 import { keyOf, newest, repositoriesOf } from './setting-entries';
 import { type Card, limitWhy, page, type WorkerCard } from './settings-view';
 import { type Repository, reviewKind } from './repository';
@@ -233,7 +234,7 @@ const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/
             }
             <app-fixed-labels />
           } @else if (item.id === 'flows' || item.id === 'tasks') {
-            <app-limits-page [page]="item.id" />
+            <app-limits-page [page]="item.id" [address]="address()" (picked)="open($event)" />
           } @else if (item.id === 'prompts') {
             <!-- Its editor is loaded with this page alone. -->
             @defer (on immediate) {
@@ -443,7 +444,7 @@ export class SettingsPage {
   private readonly router = inject(Router);
   private readonly registry = inject(HxSettingsRegistry);
   /** What the address names below `/settings`, `''` for nothing. */
-  private readonly address = toSignal(
+  protected readonly address = toSignal(
     inject(ActivatedRoute).url.pipe(
       map((url) =>
         url
@@ -462,7 +463,7 @@ export class SettingsPage {
   /** The page of the view that the address asks for; that of a repository is within the one of the
    * repositories. */
   private readonly target = computed(() =>
-    this.opened() || this.named() ? repositoriesPage : this.address(),
+    this.opened() || this.named() ? repositoriesPage : viewPage(this.address()),
   );
   private readonly promptsPage = viewChild<Prompts>('prompts');
   /** What is shown: the page or prompt of the address, unless something is typed in a page of limits
@@ -940,7 +941,7 @@ export class SettingsPage {
       if (opened && !samePlace(this.named(), opened)) {
         this.open(repositoryPath(opened));
       } else if (this.place() !== this.target()) {
-        this.open(this.place());
+        this.open(this.limitsPage()?.here() ?? this.place());
       }
     }
   }
