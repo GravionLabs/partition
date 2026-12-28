@@ -40,7 +40,7 @@ func ReadPeriod(ctx context.Context, s *store.Store, reader store.Reader, repoUs
 		return nil, err
 	}
 	records, err := s.Records(ctx, since, end, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
+		events.SourceGitHub, repoTypes, taskTypes, reviewQuery)
 	if err != nil {
 		return nil, err
 	}

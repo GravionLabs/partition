@@ -165,7 +165,7 @@ func readReplay(ctx context.Context, s *store.Store, run store.ReplayDetail, now
 	// What happens at now is in it; the store keeps microseconds.
 	until := now.Add(time.Microsecond)
 	records, err := s.RecordsWithReplays(ctx, run.CreatedAt, until, run.Repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
+		events.SourceGitHub, repoTypes, taskTypes, reviewQuery)
 	if err != nil {
 		return Report{}, err
 	}

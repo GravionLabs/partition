@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -18,7 +19,9 @@ import (
 const theWorker = "owner/mac"
 
 // memory is the ledger of a world without a database. It builds store.Records
-// of what the test says and copies no condition of the queries of the store:
+// of what the test says and copies no condition of the queries of the store.
+// Of what is said, it keeps the events the report asks the store for
+// (eventTypes, taskTypes, repoTypes, reviewQuery):
 //   - An event of an item is in Events, TaskEvents or Releases by the kind of
 //     the item. Reviews, Conflicts, RepoEvents and the causes of bug issues are
 //     what the test says, and a bug issue is in Defects when it says so.
@@ -254,8 +257,8 @@ func (m *memory) records(until time.Time) store.Records {
 	out := store.Records{
 		Jobs: map[store.ItemRef][]store.JobRecord{}, Flows: map[store.ItemRef]store.ItemFlow{},
 		Sessions: slices.Clone(m.sessions[:has.sessions]),
-		Reviews:  slices.Clone(m.reviews[:has.reviews]), Conflicts: slices.Clone(m.conflicts[:has.conflicts]),
-		RepoEvents: slices.Clone(m.repoEvents[:has.repoEvents]), Defects: slices.Clone(m.defects),
+		Reviews:  askedReviews(m.reviews[:has.reviews]), Conflicts: slices.Clone(m.conflicts[:has.conflicts]),
+		RepoEvents: askedRepoEvents(m.repoEvents[:has.repoEvents]), Defects: slices.Clone(m.defects),
 		JobWaits: slices.Clone(m.waits),
 		Workers:  []store.WorkerRecord{{Worker: theWorker, Slots: 2, User: "owner"}},
 	}
@@ -274,17 +277,17 @@ func (m *memory) records(until time.Time) store.Records {
 		if ev.Item == nil {
 			continue
 		}
-		switch ev.Item.Kind {
-		case store.KindIssue:
+		switch {
+		case ev.Item.Kind == store.KindIssue && slices.Contains(eventTypes, ev.Type):
 			out.Events = append(out.Events, ev)
-		case store.KindTask:
+		case ev.Item.Kind == store.KindTask && slices.Contains(taskTypes, ev.Type):
 			out.TaskEvents = append(out.TaskEvents, ev)
-		case store.KindRelease:
+		case ev.Item.Kind == store.KindRelease && slices.Contains(taskTypes, ev.Type):
 			releases[*ev.Item] = append(releases[*ev.Item], ev)
 		}
 	}
 	for _, ev := range m.events {
-		if ev.Item != nil && ev.Item.Kind == store.KindIssue && m.causes[*ev.Item] {
+		if ev.Item != nil && ev.Item.Kind == store.KindIssue && m.causes[*ev.Item] && slices.Contains(eventTypes, ev.Type) {
 			out.CauseEvents = append(out.CauseEvents, ev)
 		}
 	}
@@ -294,6 +297,34 @@ func (m *memory) records(until time.Time) store.Records {
 	slices.SortFunc(out.Releases, func(a, b store.ReleaseRecord) int {
 		return cmp.Or(strings.Compare(a.Ref.Repo, b.Ref.Repo), cmp.Compare(a.Ref.Number, b.Ref.Number))
 	})
+	return out
+}
+
+// askedReviews are the reviews of a type or, for the result of a session, of a
+// role that reviewQuery names.
+func askedReviews(said []store.ReviewEvent) []store.ReviewEvent {
+	var out []store.ReviewEvent
+	for _, r := range said {
+		asked := slices.Contains(reviewQuery.PullTypes, r.Type)
+		if r.Type == store.EventJobResult {
+			asked = r.Role == reviewQuery.Review || r.Role == reviewQuery.Implement
+		}
+		if asked {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// askedRepoEvents leaves out the events of GitHub of a type repoTypes does not
+// name. Which events of the dispatcher are read is for the store to decide.
+func askedRepoEvents(said []store.Event) []store.Event {
+	var out []store.Event
+	for _, ev := range said {
+		if ev.Source != events.SourceGitHub || slices.Contains(repoTypes, ev.Type) {
+			out = append(out, ev)
+		}
+	}
 	return out
 }
 

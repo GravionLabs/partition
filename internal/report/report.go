@@ -42,6 +42,9 @@ var eventTypes = []string{
 // taskTypes are the events of a task and of a release a report reads.
 var taskTypes = []string{flow.EventTaskRequested, flow.EventReleaseRequested, flow.EventStepChanged}
 
+// repoTypes are the events of a repository on GitHub a report reads.
+var repoTypes = []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}
+
 // reviewQuery is what a report reads for the findings.
 var reviewQuery = store.ReviewQuery{
 	Review: flow.RoleReview, Implement: flow.RoleImplement,
@@ -306,7 +309,7 @@ func Read(ctx context.Context, s *store.Store, since, until time.Time, repo stri
 		return Report{}, err
 	}
 	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
+		events.SourceGitHub, repoTypes, taskTypes, reviewQuery)
 	if err != nil {
 		return Report{}, err
 	}
