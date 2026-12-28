@@ -1,6 +1,22 @@
 package flow
 
-import "github.com/GravionLabs/partition/internal/protocol"
+import (
+	"encoding/json"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+)
+
+// accept starts the state of the item anew from the event that accepted it, and
+// says whether that can be read.
+func (d *decider) accept() bool {
+	var p acceptedPayload
+	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
+		return false
+	}
+	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: d.ownBranch()}
+	d.keepText(p)
+	return true
+}
 
 // keepText keeps what the flow needs of the text that was accepted.
 func (d *decider) keepText(p acceptedPayload) {
