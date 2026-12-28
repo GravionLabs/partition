@@ -153,6 +153,32 @@ func TestTwoRunsOfOneSetBesideEachOther(t *testing.T) {
 	}
 }
 
+// The figures of a run come from the records of its items, which the store
+// leaves out of every other report.
+func TestTheRecordsOfBothRunsAreReadFromTheStore(t *testing.T) {
+	w := newStoreWorld(t)
+	twoRuns(w)
+	c, err := w.replays("a", "b", "")
+	w.must(err)
+
+	if len(c.Run.Flows) != 1 || len(c.Compared.Flows) != 1 || len(c.Run.Models) != 1 || len(c.Compared.Models) != 1 {
+		t.Fatalf("groups of a %+v, of b %+v", c.Run, c.Compared)
+	}
+	a, b := c.Run.Flows[0], c.Compared.Flows[0]
+	if *a.Items != 2 || *a.Merged != 1 || a.CostPerItemUSD == nil || *a.CostPerItemUSD != 1 {
+		t.Errorf("flow of a %+v", a)
+	}
+	if *b.Items != 1 || *b.Merged != 1 || b.CostPerItemUSD != nil {
+		t.Errorf("flow of b %+v", b)
+	}
+	if m := c.Run.Models[0]; *m.Sessions != 2 || m.CostUSD == nil || *m.CostUSD != 3 {
+		t.Errorf("model of a %+v", m)
+	}
+	if m := c.Compared.Models[0]; *m.Sessions != 1 || m.CostUSD != nil {
+		t.Errorf("model of b %+v", m)
+	}
+}
+
 func TestTwoRunsByOneGroupOnly(t *testing.T) {
 	w := newWorld(t)
 	twoRuns(w)
