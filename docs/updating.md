@@ -182,7 +182,7 @@ partition settings worker alice laptop --from worker.yaml --by alice
 - A value the store has already, of the worker or as a default, counted before the file and stays; the command names it. A second run changes nothing.
 - A value the store does not take is refused with the reason, such as a model that is not one plain name.
 
-Then delete the keys from `worker.yaml`; the worker names them in its log until you do. `max_slots`, `root` and `models` do nothing any more and go too. The way back to the version before needs the file with its keys, so keep a copy until then. The dispatcher of that version sends the same settings from the store, but its worker takes a model only when `models` of its file lists it.
+Then delete the keys from `worker.yaml`; the worker names them in its log until you do. `max_slots`, `root` and `models` do nothing any more and go too. The way back to the version before needs the file with its keys, so keep a copy until then. The dispatcher of that version sends the same settings from the store, but its worker takes a model only when `models` of its file lists it. It knows neither `shares` as a default nor `lend` of a worker without `shares` of its own: with the first it sends no settings to any worker, with the second none to that worker, and only logs it. Clear these values before you go back.
 
 ## Take the settings over into the store
 
