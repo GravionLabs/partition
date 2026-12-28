@@ -18,16 +18,46 @@ export const sources: Record<ReadPrompt['source'], string> = {
   styles: `
     :host {
       display: block;
-      overflow-x: auto;
+      min-width: 0;
+      /* A name or a word is not broken apart while there are columns. */
       overflow-wrap: normal;
+      container-type: inline-size;
+    }
+    table {
+      width: 100%;
     }
     h3 {
       margin: var(--h-space-4) 0 var(--h-space-2);
-      font-size: var(--h-font-size-lg);
+      font-size: var(--h-font-size-md);
     }
     .when {
       font-weight: normal;
       font-size: var(--h-font-size-sm);
+      color: var(--h-text-muted-color);
+    }
+    .label {
+      display: none;
+      margin-inline-end: var(--h-space-2);
+      color: var(--h-text-muted-color);
+    }
+    /* In a narrow view a prompt is a block, and each cell says what it is. */
+    @container (max-width: 40rem) {
+      table,
+      tbody,
+      tr,
+      td,
+      th[scope='row'] {
+        display: block;
+        text-align: start;
+        overflow-wrap: anywhere;
+      }
+      thead,
+      td:empty {
+        display: none;
+      }
+      .label {
+        display: inline;
+      }
     }
   `,
   template: `
@@ -60,6 +90,7 @@ export const sources: Record<ReadPrompt['source'], string> = {
                 }
               </th>
               <td>
+                <span class="label">In force</span>
                 {{ p.part?.yields ? 'The text of ' + p.part?.replaces : sources[p.source] }}
                 @if (p.default_changed) {
                   (the built-in text changed since)
@@ -67,6 +98,7 @@ export const sources: Record<ReadPrompt['source'], string> = {
               </td>
               <td>
                 @if (p.at) {
+                  <span class="label">Last change</span>
                   {{ p.by }}, <app-ago [at]="p.at" [now]="now()" />
                 }
               </td>

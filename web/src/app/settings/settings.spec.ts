@@ -3494,6 +3494,9 @@ describe('the page of the prompts', () => {
     expect(text(main())).toContain('lacks the role partition-prompt-editor');
     expect(text(main())).toContain('Stored text');
     expect(text(main())).toContain('Version 7 by bob');
+    const cells = [...main().querySelectorAll('app-prompt-table tbody td')].map(text);
+    expect(cells[0]).toBe('In force Stored text');
+    expect(cells[1]).toMatch(/^Last change bob, /);
     expect(main().querySelector('textarea, form')).toBeNull();
     expect(text(main())).not.toContain('Bring back');
   });

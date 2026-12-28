@@ -117,6 +117,7 @@
      "TestTheHelpOfAFigureOpensByKeyboard",
      "TestTheItemsInABrowser",
      "TestTheOpenStreamsOfAPersonAreLimited",
+     "TestThePromptsFitANarrowPage",
      "TestWebHandlerServesTheEmbeddedFiles"]}
   ]
 }

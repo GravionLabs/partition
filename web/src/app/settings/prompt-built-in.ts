@@ -11,7 +11,7 @@ import { PromptDiff } from './prompt-diff';
   styles: `
     h4 {
       margin: var(--h-space-4) 0 var(--h-space-2);
-      font-size: var(--h-font-size-md);
+      font-size: var(--h-font-size-sm);
     }
     hx-message {
       display: block;

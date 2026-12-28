@@ -71,11 +71,11 @@ export const promptRefusals: Record<string, string> = {
     }
     h3 {
       margin: var(--h-space-4) 0 var(--h-space-2);
-      font-size: var(--h-font-size-lg);
+      font-size: var(--h-font-size-md);
     }
     h4 {
       margin: var(--h-space-4) 0 var(--h-space-2);
-      font-size: var(--h-font-size-md);
+      font-size: var(--h-font-size-sm);
     }
     pre {
       max-height: 20rem;
