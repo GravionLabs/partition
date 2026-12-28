@@ -148,6 +148,40 @@ func TestAVersionThatIsAskedForAnewIsTriedAtOnce(t *testing.T) {
 	}
 }
 
+// The dispatcher takes a refusal as the answer to the turn that runs, so one of
+// the attempt before would stop the update that was started again.
+func TestARegistrationDuringANewAttemptDoesNotCarryTheOldRefusal(t *testing.T) {
+	f := newFixture(t)
+	f.dispatcher.wanted = "1.2.0"
+	began := make(chan struct{})
+	var seen tries
+	runFollowing(t, f, Follow{Allowed: true, Try: func(ctx context.Context, v string) error {
+		seen.add(v)
+		if len(seen.all()) == 1 {
+			return errors.New("no network")
+		}
+		close(began)
+		<-ctx.Done()
+		return ctx.Err()
+	}})
+	count := func() (pulls, registrations int) {
+		f.dispatcher.snapshot(func() { pulls, registrations = len(f.dispatcher.pulls), len(f.dispatcher.registrations) })
+		return pulls, registrations
+	}
+	waitFor(t, "first refusal", func() bool { return f.dispatcher.lastRegistration().RefusedVersion != nil })
+	f.dispatcher.snapshot(func() { f.dispatcher.wanted = "" })
+	before, _ := count()
+	waitFor(t, "answers that ask for nothing", func() bool { pulls, _ := count(); return pulls > before+2 })
+	f.dispatcher.snapshot(func() { f.dispatcher.wanted = "1.2.0" })
+	<-began
+	_, registered := count()
+	signalOn(f.worker.settings.changed) // as when a session leaves a worktree
+	waitFor(t, "registration during the attempt", func() bool { _, n := count(); return n > registered })
+	if r := f.dispatcher.lastRegistration().RefusedVersion; r != nil {
+		t.Errorf("the registration during the new attempt carries %+v", *r)
+	}
+}
+
 func TestTheRefusalPassesAfterTheInterval(t *testing.T) {
 	f := newFixture(t)
 	f.worker.timing.follow = time.Millisecond

@@ -96,7 +96,7 @@ func TestAnUpdateOfTheWorkersIsRefusedBeforeAnythingChanges(t *testing.T) {
 		installed, url, want string
 		release              fakeRelease
 	}{
-		"withdrawn":       {installed: "1.0.0", url: database, release: withdrawn, want: "withdrawn"},
+		"withdrawn":       {installed: "1.0.0", url: database, release: withdrawn, want: "release v1.1.0 is withdrawn"},
 		"older":           {installed: "1.2.0", url: database, release: good(t, "1.1.0"), want: "older than the installed 1.2.0"},
 		"no database":     {installed: "1.0.0", release: good(t, "1.1.0"), want: envDatabaseURL},
 		"does not run":    {installed: "1.0.0", url: database, release: good(t, "1.1.0"), want: "there is no"},

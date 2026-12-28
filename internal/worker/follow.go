@@ -80,13 +80,14 @@ func (w *wanted) current() string {
 }
 
 // take returns the version that is asked for and whether it is asked for anew
-// since the dispatcher learned of the refusal.
+// since the dispatcher learned of the refusal. That refusal is dropped then: a
+// registration during the new attempt would give it as the answer to that one.
 func (w *wanted) take() (version string, anew bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	version, anew = w.version, w.dropped
-	if version != "" {
-		w.dropped = false
+	if version != "" && anew {
+		w.refused, w.told, w.dropped = nil, false, false
 	}
 	return version, anew
 }
@@ -155,6 +156,9 @@ func (w *Worker) followVersions(ctx context.Context) {
 		if err == nil {
 			refused = ""
 			w.tellRefused(nil)
+			if anew { // take dropped a refusal the dispatcher may still have
+				signalOn(w.settings.changed)
+			}
 			continue
 		}
 		refused, again = version, time.Now().Add(w.timing.follow)
