@@ -19,8 +19,8 @@ func TestNoFlowHasMoreVersionsThanAllowed(t *testing.T) {
 			t.Errorf("flow %s has the versions %v, want at most %d", f.Name(), versions, mostVersions)
 		}
 	}
-	if got := r.Versions("default"); !slices.Equal(got, []int{18, 19}) {
-		t.Errorf("the versions of default are %v, want 18 and 19", got)
+	if got := r.Versions("default"); !slices.Equal(got, []int{19, 20}) {
+		t.Errorf("the versions of default are %v, want 19 and 20", got)
 	}
 }
 
@@ -32,13 +32,13 @@ func TestAVersionThatIsGoneIsReadAsTheLatest(t *testing.T) {
 		reads   int // 0 for none
 		gone    bool
 	}{
-		{"default", 1, 19, true},
-		{"default", 16, 19, true},
-		{"default", 17, 19, true},
-		{"default", 18, 18, false},
+		{"default", 1, 20, true},
+		{"default", 17, 20, true},
+		{"default", 18, 20, true},
 		{"default", 19, 19, false},
+		{"default", 20, 20, false},
 		// Of a release after this one, before a way back.
-		{"default", 20, 0, false},
+		{"default", 21, 0, false},
 		{"default", 0, 0, false},
 		{"draft", 1, 1, false},
 		{"unknown", 1, 0, false},

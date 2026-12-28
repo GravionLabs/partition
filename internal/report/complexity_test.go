@@ -39,7 +39,7 @@ func complexityWorld(t *testing.T, earlier ...func(*world)) *world {
 	w.periodEndsHere(0)
 
 	mine := store.ItemRef{Repo: OwnRepo, Number: 3}
-	w.stored(mine, "default", 18)
+	w.stored(mine, "default", 19)
 	w.accept(5, mine)
 	w.step(10, mine, flow.StepHandover)
 	w.at(10, mine, store.SourceDispatcher, trackerWrite, `{"action":{"kind":"`+string(flow.ActionHandover)+`","reason":"r","code":"budget"}}`)
@@ -59,7 +59,7 @@ func complexityWorld(t *testing.T, earlier ...func(*world)) *world {
 	// hour from there: those of 30 days, and those of the hour.
 	handed := store.ActiveItem{Repo: repo, Flow: "draft", FlowVersion: 1}
 	inHour := []store.ActiveItem{
-		{Repo: OwnRepo, Flow: "default", FlowVersion: 18},
+		{Repo: OwnRepo, Flow: "default", FlowVersion: 19},
 		{Repo: repo, Flow: flow.KindPlan, FlowVersion: 1},
 		{Repo: repo, Flow: "default", FlowVersion: flow.Default{}.Version()},
 	}
@@ -91,8 +91,8 @@ func TestComplexityOfAPeriodAndTheOneBefore(t *testing.T) {
 		{"flows", period.Flows, 2, "default", "report"},
 		{"task kinds before", before.TaskKinds, 0, "", flow.KindPlan},
 		{"task kinds", period.TaskKinds, 1, flow.KindPlan, flow.KindLearn},
-		{"versions before", before.Versions, 1, "draft v1", "default v19"},
-		{"versions", period.Versions, 4, "default v19", "draft v2"},
+		{"versions before", before.Versions, 1, "draft v1", "default v20"},
+		{"versions", period.Versions, 4, "default v20", "draft v2"},
 	} {
 		if tt.got.Used != tt.used || tt.got.Used+len(tt.got.NotVisible) != tt.got.Of ||
 			slices.Contains(tt.got.NotVisible, tt.seen) || !slices.Contains(tt.got.NotVisible, tt.not) {
