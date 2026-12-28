@@ -185,7 +185,7 @@ func TestAnOpenItemOnAGoneVersionIsNamedAtTheStartAndLeftAlone(t *testing.T) {
 		e.put(store.Item{Ref: ref(number), FlowName: "default", FlowVersion: 1, Step: step})
 	}
 	e.put(store.Item{Ref: store.ItemRef{Repo: elsewhere, Number: 1}, FlowName: "default", FlowVersion: 1, Step: flow.StepReview})
-	e.put(store.Item{Ref: ref(24), FlowName: "default", FlowVersion: 17, Step: flow.StepReview})
+	e.put(store.Item{Ref: ref(24), FlowName: "default", FlowVersion: 18, Step: flow.StepReview})
 
 	log := e.started(strings.ToUpper(repo))
 	lines := strings.Split(strings.TrimSpace(log), "\n")
