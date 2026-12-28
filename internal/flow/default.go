@@ -739,12 +739,9 @@ func (d *decider) pullRead() Decision {
 }
 
 func (d *decider) accepted() Decision {
-	var p acceptedPayload
-	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
+	if !d.accept() {
 		return d.stay()
 	}
-	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: d.ownBranch()}
-	d.keepText(p)
 	return d.start(StepImplement, RoleImplement, d.st.Branch, resultPullRequest, "")
 }
 
