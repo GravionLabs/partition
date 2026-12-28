@@ -20,17 +20,18 @@ import (
 // One command updates the dispatcher and then the worker, which has a binary
 // of its own and a session that goes on. The dispatcher is killed in between.
 func TestOneCommandUpdatesTheDispatcherAndTheWorker(t *testing.T) {
-	url := signedRelease(t, "1.1.0")
+	t.Parallel()
+	site := signedRelease(t, "1.1.0")
 	d := startDispatcher(t, "")
+	d.env = append(d.env, site)
 	d.serves(1)
-	buildFollowing(t, d.binary+".updating", "1.0.0", url, followLimitOfTests)
+	buildFollowing(t, d.binary+".updating", "1.0.0", followLimitOfTests)
 	if err := os.Rename(d.binary+".updating", d.binary); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("WORKER_TEST_CONFIG", "follow_version: true\n")
 	workerBinary, workerPID := filepath.Join(d.dir, "partition-worker"), filepath.Join(d.dir, "worker.pid")
-	buildFollowing(t, workerBinary, "1.0.0", url, "60s")
-	started, workerOut := d.startSessionOf(workerBinary, "--pid-file", workerPID)
+	buildFollowing(t, workerBinary, "1.0.0", "60s")
+	started, workerOut := d.startSessionOf(workerBinary, "follow_version: true\n", "--pid-file", workerPID)
 	t.Cleanup(func() {
 		// One that went back runs in another process, which nobody else ends.
 		if o, err := restart.Read(workerPID); err == nil && o.PID != started.Process.Pid {
@@ -38,7 +39,7 @@ func TestOneCommandUpdatesTheDispatcherAndTheWorker(t *testing.T) {
 		}
 	})
 
-	u := startUpdate(t, d.binary, "--version", "1.1.0", "--workers", "--restart", d.pidFile)
+	u := startUpdate(t, d.binary, d.env, "--version", "1.1.0", "--workers", "--restart", d.pidFile)
 	u.end(0)
 	u.says("has partition 1.1.0", "asks the workers that allow it for partition 1.1.0")
 	if v := pidFileVersion(t, d.pidFile); v != "1.1.0" {
@@ -54,6 +55,7 @@ func TestOneCommandUpdatesTheDispatcherAndTheWorker(t *testing.T) {
 		t.Error("the dispatcher ended by itself")
 	}
 	d.cmd = exec.Command(d.binary, args...)
+	d.cmd.Env = append(os.Environ(), d.env...)
 	d.cmd.Stdout, d.cmd.Stderr = d.out, d.out
 	if err := d.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -88,6 +90,7 @@ func TestOneCommandUpdatesTheDispatcherAndTheWorker(t *testing.T) {
 }
 
 // What is refused is refused before the database and the binary are changed.
+// Not parallel: it sets environment variables, the version, the address of the releases, the check of signatures and the path of the binary.
 func TestAnUpdateOfTheWorkersIsRefusedBeforeAnythingChanges(t *testing.T) {
 	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	withdrawn := good(t, "1.1.0")
@@ -124,6 +127,7 @@ func TestAnUpdateOfTheWorkersIsRefusedBeforeAnythingChanges(t *testing.T) {
 }
 
 func TestStatusShowsTheWantedVersionAndWhoLacksIt(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
 	state := protocol.ReadState{ReadAt: now, ReadVersions: protocol.ReadVersions{DispatcherVersion: "1.1.0"}}
 	print := func() string {

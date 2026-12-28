@@ -84,6 +84,7 @@ func (m keptMachine) branches() string {
 	return m.git(m.clone, "for-each-ref", "--format=%(refname:short)", "refs/heads/partition")
 }
 
+// Not parallel: it sets environment variables.
 func TestWorkerKeptList(t *testing.T) {
 	m := newKeptMachine(t)
 	var out, errs bytes.Buffer
@@ -123,6 +124,7 @@ func TestWorkerKeptList(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestWorkerKeptRemoveAsksAndRemovesOne(t *testing.T) {
 	m := newKeptMachine(t)
 	path := m.keep("job-1-lease-2", "2020-01-02T00:00:00Z")
@@ -172,6 +174,7 @@ func sleeper(t *testing.T) []byte {
 	return []byte(`{"pid":` + strconv.Itoa(process.Process.Pid) + `}`)
 }
 
+// Not parallel: it sets environment variables.
 func TestWorkerKeptBesideALinkedWorktree(t *testing.T) {
 	m := newKeptMachine(t)
 	// It sorts before the clone.
@@ -195,6 +198,7 @@ func TestWorkerKeptBesideALinkedWorktree(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestWorkerKeptCountsTheCommitsOfHead(t *testing.T) {
 	m := newKeptMachine(t)
 	path := m.keep("job-1-lease-2", "2020-01-02T00:00:00Z")
@@ -204,6 +208,7 @@ func TestWorkerKeptCountsTheCommitsOfHead(t *testing.T) {
 	inOrder(t, out, "commits no remote has: 2\n", "Nothing was removed.")
 }
 
+// Not parallel: it sets environment variables.
 func TestWorkerKeptRemoveOlderThan(t *testing.T) {
 	m := newKeptMachine(t)
 	old := m.keep("job-1-lease-2", "2020-01-02T00:00:00Z")

@@ -12,6 +12,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
+// Not parallel: it sets environment variables.
 func TestRedbaseChecksItsArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	for _, args := range [][]string{
@@ -24,6 +25,7 @@ func TestRedbaseChecksItsArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables.
 func TestRedbaseNamesTheRepairOfARedBaseOnly(t *testing.T) {
 	t.Setenv(envDatabaseURL, storetest.NewMigratedDatabase(t, store.Migrate))
 	ctx := context.Background()

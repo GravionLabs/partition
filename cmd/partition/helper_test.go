@@ -19,8 +19,7 @@ import (
 // still there.
 func twoSlots(t *testing.T) *startedWorker {
 	t.Helper()
-	t.Setenv("WORKER_TEST_SLOTS", "2")
-	w := startWorker(t, true)
+	w := startWorker(t, workerSetup{session: true, slots: 2})
 	w.waitFor("session", func() bool { return w.started("job-1") })
 	return w
 }
@@ -70,6 +69,7 @@ func (w *startedWorker) children() []string {
 }
 
 func TestTheNewVersionTakesJobsWhileTheOldOneEndsItsSessions(t *testing.T) {
+	t.Parallel()
 	w := twoSlots(t)
 	w.install("1.1.0")
 	w.ask()
@@ -109,6 +109,7 @@ func TestTheNewVersionTakesJobsWhileTheOldOneEndsItsSessions(t *testing.T) {
 }
 
 func TestSignalsStopTheHelperToo(t *testing.T) {
+	t.Parallel()
 	for _, signal := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
 		for _, exchanged := range []bool{false, true} {
 			name := signal.String() + " while it waits"
@@ -116,6 +117,7 @@ func TestSignalsStopTheHelperToo(t *testing.T) {
 				name = signal.String() + " after the exec"
 			}
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
 				w := twoSlots(t)
 				w.install("1.1.0")
 				w.ask()
@@ -141,12 +143,14 @@ func TestSignalsStopTheHelperToo(t *testing.T) {
 }
 
 func TestTheHelperEndsWhenTheMainProcessDies(t *testing.T) {
+	t.Parallel()
 	for _, exchanged := range []bool{false, true} {
 		name := "while it waits"
 		if exchanged {
 			name = "after the exec"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			w := twoSlots(t)
 			w.install("1.1.0")
 			w.ask()

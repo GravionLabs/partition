@@ -80,19 +80,11 @@ func TestTheImageRunsTheDispatcherWithCompose(t *testing.T) {
 	run := runner(t, env)
 	arch := strings.TrimSpace(run("docker", "version", "--format", "{{.Server.Arch}}"))
 
-	const version = "9.8.7-test"
+	const version = archiveVersion
 	id := fmt.Sprintf("partition-image-test-%d-%d", os.Getpid(), time.Now().UnixNano())
 	image := id + ":" + version
-	archives := t.TempDir()
-	withoutApp := ""
-	// verify.sh builds the web app first; without it the binary has a stand-in.
-	_, err := os.Stat("../internal/web/static/app/index.html")
-	built := err == nil
-	if !built {
-		withoutApp = "1"
-	}
-	runner(t, append(slices.Clone(env), "PARTITION_RELEASE_PLATFORMS=linux/"+arch,
-		"PARTITION_RELEASE_WITHOUT_APP="+withoutApp))("bash", "../scripts/release-archives.sh", version, archives)
+	built := webAppBuilt()
+	archives := releaseArchive(t, env, arch)
 	t.Cleanup(func() { _ = exec.Command("docker", "image", "rm", "--force", image).Run() })
 	run("bash", "../scripts/build-image.sh", version, archives, image)
 
@@ -218,6 +210,7 @@ routes:
 		return string(body), err
 	}
 	var page string
+	var err error
 	for deadline := time.Now().Add(time.Minute); ; time.Sleep(200 * time.Millisecond) {
 		if page, err = get("/"); err == nil {
 			break

@@ -10,6 +10,7 @@ import (
 )
 
 func TestPrintStatusNamesTheReleasePullRequestsNobodyWasToldAbout(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 	state := protocol.ReadState{ReadAt: now, UntoldReleases: []protocol.ReadUntoldRelease{
 		{Repo: "o/r", Pull: 90, Text: "resolve\x1b[2J it", Code: "forbidden", Reason: "GitHub refuses", Since: now.Add(-time.Minute)},

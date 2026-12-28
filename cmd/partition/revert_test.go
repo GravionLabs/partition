@@ -102,6 +102,7 @@ func runRevert(stdin string, args ...string) (int, string) {
 }
 
 func TestItemRevertChecksItsArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{}, {"o/r#7"}, {"--reason", " ", "o/r#7"}, {"--reason", "x"}, {"--reason", "x", "o/r#7", "o/r#8"}} {
 		if code, out := runRevert("", args...); code != 2 || !strings.Contains(out, "usage") {
 			t.Errorf("%q: %d %q", args, code, out)
@@ -112,6 +113,7 @@ func TestItemRevertChecksItsArguments(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestItemRevertAsksOpensAndFindsItAgain(t *testing.T) {
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
@@ -175,6 +177,7 @@ func TestItemRevertAsksOpensAndFindsItAgain(t *testing.T) {
 }
 
 // An issue that keeps either name of the accept label stays accepted (#582).
+// Not parallel: it sets environment variables and the address of GitHub.
 func TestItemRevertTakesOffBothNamesOfTheAcceptLabel(t *testing.T) {
 	database(t)
 	ran(t, 0, []string{"settings", "labels", "--accept", "agent:auto", "--by", "alice"})

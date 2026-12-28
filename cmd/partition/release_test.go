@@ -20,6 +20,7 @@ import (
 )
 
 func TestReleaseArchiveHoldsTheVersionedBinary(t *testing.T) {
+	t.Parallel()
 	dir := releaseArchive(t, "9.8.7")
 
 	name := "partition-9.8.7-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
@@ -59,6 +60,7 @@ func TestReleaseArchiveHoldsTheVersionedBinary(t *testing.T) {
 }
 
 func TestReleaseArchivesNeedTheWebApp(t *testing.T) {
+	t.Parallel()
 	if web.Built() {
 		t.Skip("the web app is built")
 	}
@@ -99,7 +101,7 @@ func unpack(t *testing.T, archive, dir string) []string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, filepath.Base(h.Name)), content, os.FileMode(h.Mode)); err != nil {
+		if err := writeProgram(filepath.Join(dir, filepath.Base(h.Name)), content, os.FileMode(h.Mode)); err != nil {
 			t.Fatal(err)
 		}
 		names = append(names, h.Name)
