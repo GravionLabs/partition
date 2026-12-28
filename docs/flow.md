@@ -47,9 +47,9 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v18 and v19, `draft` v1 and v2, [`report`](#the-report-flow) v1 and v2, the [task flows](#tasks) `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version later than the latest is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v19 and v20, `draft` v1 and v2, [`report`](#the-report-flow) v1 and v2, the [task flows](#tasks) `red-base` v1, `acceptance` v1, `plan` v1, `breakdown` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1, [`onboard`](#onboarding-a-repository) v1 and `sync` v1 and v2, and [`release`](#releases) v1 and v2, and `release-check` v1, the task flow of the [check after a release](#the-check-after-a-release). A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version later than the latest is not advanced; the loop logs it.
 
-At most two versions of a flow are registered: the latest, which is written as one flow, and the one before it while items may still be open on it, written as its differences from the latest. `default` v18 decides like v19, except that a fix session for red checks without a new commit is followed by [another review](#red-checks-a-fix-leaves-red) of the approved commit. An item whose version is gone:
+At most two versions of a flow are registered: the latest, which is written as one flow, and the one before it while items may still be open on it, written as its differences from the latest. `default` v19 decides like v20, except that an implement session that says that it [cannot deliver](#a-session-that-cannot-deliver) is handed over with the code `result_unusable`, without its reason. An item whose version is gone:
 
 - **In `new`, `merged` or `closed`**: a late event of GitHub changes nothing, and [`partition item show`](items.md#see-the-findings-of-an-item), the web app, the report and the log show the version it had. An acceptance starts it as a new item on the version of its route; its pull request, commits, findings and sessions are not taken over.
 - **In any other step**, also `handover`: it is not worked on. Its events stay unread for the release before, no job of it is given out, nothing is merged, and it takes no place in the [limit of open items](queue.md#limit-the-items-in-work). At its start the dispatcher logs each such item of a repository in its settings, with [what to do](updating.md#items-on-a-version-that-goes); `partition item resume` and `take` refuse it with the same text. When its issue is closed and no session of it runs, it moves to `closed`.
@@ -117,6 +117,7 @@ stateDiagram-v2
 | `merge` | `implement` (session) | accepted again while a merge was in flight, the pull request closed |
 | `implement` (session) | `merged` (end) | a person merged the pull request |
 | `handover` (person) | `merge` | the item is given back after GitHub did not start a check: the approval still counts |
+| `implement` (session) | `handover` (person) | the session says that it cannot deliver, or the flow cannot go on |
 | `fix` (session) | `handover` (person) | two fix sessions in a row changed nothing after a review asked for changes |
 | `fix` (session) | `merge` | the session for red checks pushed no commit: the approval still counts and the checks are read again |
 | `merge` | `handover` (person) | GitHub did not start a check of the head, or its checks are red again after a fix session without a new commit |
@@ -126,6 +127,7 @@ stateDiagram-v2
 | :-- | :-- | :-- |
 | `new` | `item.accepted` | `implement`: a session on the new branch `agent/<n>-delivery` from the base, result `pull_request` |
 | `implement` | result with a pull request | `review`: a session detached at the head, strong tier, result `verdict` |
+| `implement` | result `blocked` | `handover` at once with the reason of the session, without another session, see [A session that cannot deliver](#a-session-that-cannot-deliver) |
 | `review` | before the session starts | the action `read_pull`: does the pull request conflict with its base? |
 | `review` | `item.pull_read` with a conflict | `fix`: a session that merges the base into the branch and solves the conflict; it counts against the conflict budget |
 | `review` | `item.pull_read` without a conflict or without an answer | the review session |
@@ -294,6 +296,16 @@ An implement session is asked to check its work before it ends, so it finds what
 - **What reviews find.** A list of points, one line each and each for a [kind of finding](protocol.md#kind-of-a-finding): `criterion-missed`, `wrong-behavior`, `docs-outdated`, `rule-broken` and `security`. Tests and design are checked by the skill `implementation`, which holds their rules. The list was made from the kinds themselves, not from counted findings.
 - **Only new sessions of `implement`.** A review, a fix and a repair are not given it, and neither is the session of `draft`. A session that runs again gets the prompt it had.
 - **No decision depends on it.** Nothing checks that the session did what it was asked, and the review stays as it is.
+
+### A session that cannot deliver
+
+An implement session can find that it cannot deliver: the issue itself says to stop, or something it needs outside the repository is missing. Its prompt, [`implement.md`](../internal/flow/prompts/implement.md), says when this holds, and that a hard task, a red test or a question the code answers is no such case. The session then ends with the result [`blocked`](protocol.md#a-session-that-cannot-deliver) and its reason.
+
+- The item is handed over at once with the code [`blocked`](handover.md#blocked), without a second session and without a repair session. A failed session before it changes nothing about that.
+- The reason of the handover carries that of the session as data: on one line, as code and cut to 2000 characters, without control characters. So it mentions nobody, and no line of it is one partition reads.
+- Nothing is taken back: the branch, an open pull request and the used budget stay. The answer never leads to a review or a merge.
+- An item that is given back starts an implement session anew, or a review when it has an open pull request, as after any other handover.
+- A session that fails, is cancelled or writes no valid result is followed as ever. A review, a fix and a repair session have no such answer, and `draft` hands the item over with `result_unusable`.
 
 ### The review after a fix
 

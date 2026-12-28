@@ -43,6 +43,7 @@ export const handoverSteps: Record<string, HandoverStep> = {
   no_verdict: 'last_session',
   withdrawn: 'open_issue',
   cost_limit: 'open_issue',
+  blocked: 'open_issue',
   pull_closed: 'give_back',
   report_withheld: 'advisory',
   taken_over: 'poimen',

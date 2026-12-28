@@ -136,6 +136,13 @@ The checks of the approved pull request were red, a fix session found nothing to
 - The reason says: `session cannot be read`, `session named no pull request`, `session named no head commit`, `session gave no report`, `session gave no check`
 - What to do: look at the branch and at the worker; give back. An item of the flow `draft` or `report` cannot be given back.
 
+### `blocked`
+
+Only for items on `default` ([a session that cannot deliver](flow.md#a-session-that-cannot-deliver)).
+
+- The reason says: `the implement session cannot deliver`, and then why, in the words of the session.
+- What to do: read why and check that it is so. Bring what is missing, such as a release of another project, then [give the item back](#repair-the-branch-and-give-the-item-back): without an open pull request it is implemented anew. When the issue itself says to stop, change its text and [mark it as ready](items.md#mark-an-issue-as-ready) anew, or close it. When the session was wrong, give the item back, better with a clearer issue.
+
 ### `criteria_unproven`
 
 - The reason says: `without showing that every criterion is met`

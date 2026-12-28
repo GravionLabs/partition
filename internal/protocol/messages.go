@@ -353,10 +353,16 @@ type ResultResponse struct {
 	Status LeaseStatus `json:"status"`
 }
 
-// PullRequestResult is the result shape pull_request.
+// MaxBlockedReason is the longest PullRequestResult.Blocked, in characters.
+const MaxBlockedReason = 2000
+
+// PullRequestResult is the result shape pull_request: the pull request, or
+// Blocked alone.
 type PullRequestResult struct {
-	Number     int    `json:"number"`
-	HeadCommit string `json:"head_commit"`
+	Number     int    `json:"number,omitempty"`
+	HeadCommit string `json:"head_commit,omitempty"`
+	// Blocked says why the session cannot deliver.
+	Blocked string `json:"blocked,omitempty"`
 	// ConflictFiles are the files that conflicted, see WithConflictFiles.
 	ConflictFiles []string `json:"conflict_files,omitempty"`
 }

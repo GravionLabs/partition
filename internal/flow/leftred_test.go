@@ -70,9 +70,3 @@ func TestAnItemGivenBackAfterChecksStillRedGetsAFixAgain(t *testing.T) {
 	r.goesOn(r.event(flow.EventItemResumed, `{}`), commitA)
 	job(t, r.redAgain(r.result(approves(commitA)), flow.MergeOutcome{BaseChecks: "success", FailedChecks: []string{"test"}}), flow.RoleFix)
 }
-
-func TestItemsBeforeVersion19AreReviewedAfterAFixThatLeftTheChecksRed(t *testing.T) {
-	r, d := leftRedRun(t, flow.DefaultV18{})
-	r.goesOn(d, commitA)
-	job(t, r.redAgain(r.result(approves(commitA)), flow.MergeOutcome{BaseChecks: "success", FailedChecks: []string{"test"}}), flow.RoleFix)
-}
