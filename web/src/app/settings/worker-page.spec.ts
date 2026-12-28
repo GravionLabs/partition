@@ -185,6 +185,51 @@ describe('the tabs of the page of a worker', () => {
 
     expect(selected()).toBe(title);
   });
+
+  it.each([
+    ['slots', 'models', 'Models'],
+    ['models', 'limit', 'Slots'],
+  ])('opens from %s the tab a search for %s names on the same worker', async (from, query, title) => {
+    await render(`${base}/${from}`);
+    await search(query);
+    TestBed.inject(Router).setUpLocationChangeListener();
+    treeItem('alice / mac').click();
+    await settle(1);
+
+    expect(selected()).toBe(title);
+  });
+
+  it('keeps its tab when the worker is chosen again without a search', async () => {
+    await render(`${base}/models`);
+    treeItem('alice / mac').click();
+    await settle(1);
+
+    expect(url()).toBe(`${base}/models`);
+  });
+
+  it('opens the named tab when the worker is chosen again with Enter', async () => {
+    await render(`${base}/slots`);
+    await search('models');
+    treeItem('alice / mac')
+      .closest('[role="treeitem"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await settle(1);
+
+    expect(url()).toBe(`${base}/models`);
+  });
+
+  it('asks before the worker, chosen again, takes what is typed', async () => {
+    await render(`${base}/slots`);
+    await type(limit, '2026-12-23T06:00');
+    await search('models');
+    treeItem('alice / mac').click();
+    await settle(1);
+
+    expect(text(dialog()!)).toContain('What you typed is not saved.');
+    await press('Keep editing', dialog()!);
+    expect(url()).toBe(`${base}/slots`);
+    expect(input(limit).value).toBe('2026-12-23T06:00');
+  });
 });
 
 describe('typed values on the page of a worker', () => {

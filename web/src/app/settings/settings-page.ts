@@ -159,6 +159,8 @@ const tasksPage = 'tasks';
         [narrow]="narrow()"
         [page]="shown()"
         (pageChange)="leaveFor($event)"
+        (click)="pickedAgain($event)"
+        (keydown)="pickedAgain($event)"
         [(collapsed)]="collapsed"
       >
         <ng-template hxSettingItem let-item>
@@ -759,18 +761,36 @@ export class SettingsPage {
       return;
     }
     const dirty = this.dirty();
-    this.open(this.searched(id));
+    this.open(this.searched(id) || id);
     if (dirty) {
       this.stay(this.view()!);
     }
   }
 
-  /** For a worker picked from a search that names one of its tabs, the address of that tab. */
+  /**
+   * A pick of the entry that is selected already, which the tree does not report: for a worker, it
+   * opens the tab that the search names.
+   */
+  protected pickedAgain(event: Event): void {
+    if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') {
+      return;
+    }
+    const item = (event.target as Element).closest('[role="treeitem"]');
+    if (item?.getAttribute('data-key') !== `p:${this.shown()}`) {
+      return;
+    }
+    const tab = this.searched(this.shown());
+    if (tab && tab !== this.address()) {
+      this.open(tab);
+    }
+  }
+
+  /** The address of the tab of a worker that the search names; '' when it names none. */
   private searched(id: string): string {
     const worker = this.pages()?.workers.find((w) => w.id === id);
     const view = this.view() as unknown as { query?: () => string } | undefined;
     const tab = worker && tabFor(view?.query?.() ?? '', worker.title, tabsFor(this.pages()!.admin));
-    return tab ? id.replace(/[^/]+$/, tab) : id;
+    return tab ? id.replace(/[^/]+$/, tab) : '';
   }
 
   /**
