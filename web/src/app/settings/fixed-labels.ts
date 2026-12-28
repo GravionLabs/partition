@@ -1,39 +1,76 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { HxTable } from '@gravionlabs/helix-ui';
 import { fixedLabels } from './labels';
 
-/** The labels whose name no setting changes, with what each is for. */
+/** The labels with a fixed name and what each is for, read-only. */
 @Component({
   selector: 'app-fixed-labels',
+  imports: [HxTable],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
+    :host {
+      display: block;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      container-type: inline-size;
+    }
     h3 {
       margin: var(--h-space-4) 0 var(--h-space-1);
       font-size: var(--h-font-size-sm);
     }
-    dt {
-      margin-top: var(--h-space-2);
-      font-weight: 600;
+    table {
+      width: 100%;
     }
-    dd {
-      margin: 0;
+    th[scope='row'] {
+      text-align: start;
+      white-space: nowrap;
+    }
+    /* In a narrow view a label is a block. */
+    @container (max-width: 40rem) {
+      table,
+      tbody,
+      tr,
+      td,
+      th[scope='row'] {
+        display: block;
+        text-align: start;
+        white-space: normal;
+      }
+      thead {
+        display: none;
+      }
+      th[scope='row'] {
+        border-block-end: none;
+      }
     }
   `,
   template: `
     <h3>Labels with a fixed name</h3>
     <p>
-      Whatever the accept label is, an issue also needs the ready mark for its current text
-      (<code>partition issue ready</code>).
+      Whatever the accept label is, an issue also needs the ready mark for its current text (<code
+        >partition issue ready</code
+      >).
     </p>
-    <dl>
-      @for (label of fixedLabels; track label.name) {
-        <dt>
-          <code>{{ label.name }}</code>
-        </dt>
-        <dd>{{ label.use }}</dd>
-      }
-    </dl>
+    <table hx-table size="small" aria-label="Labels with a fixed name">
+      <thead>
+        <tr>
+          <th scope="col">Label</th>
+          <th scope="col">What it does</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (label of labels; track label.name) {
+          <tr>
+            <th scope="row">
+              <code>{{ label.name }}</code>
+            </th>
+            <td>{{ label.use }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
   `,
 })
 export class FixedLabels {
-  protected readonly fixedLabels = fixedLabels;
+  protected readonly labels = fixedLabels;
 }

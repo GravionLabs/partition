@@ -74,3 +74,24 @@ func TestASessionOfAProjectReviewIsToldOfTheStructure(t *testing.T) {
 		t.Errorf("instructions: %s", got)
 	}
 }
+
+func TestASessionSaysThatItCannotDeliver(t *testing.T) {
+	s := protocol.Session{Role: "implement", ResultSchema: protocol.ResultPullRequest}
+	if got := instructions(s, "/r.json", time.Now(), ""); !strings.Contains(got, `"number"`) || !strings.Contains(got, `"blocked"`) {
+		t.Errorf("instructions: %s", got)
+	}
+	for written, want := range map[string]string{
+		`{"blocked":"The release is missing.","summary":"Stopped."}`: `{"blocked":"The release is missing."}`,
+		`{"summary":"Stopped."}`:                                     "",
+		`{"blocked":"","summary":"Stopped."}`:                        "",
+	} {
+		path := filepath.Join(t.TempDir(), "result.json")
+		if err := os.WriteFile(path, []byte(written), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		result, summary, err := readResult(path, s.ResultSchema, (*credential)(nil).clean)
+		if string(result) != want || (err == nil) != (want != "") || (want != "" && summary != "Stopped.") {
+			t.Errorf("%s: %s, %q, %v", written, result, summary, err)
+		}
+	}
+}

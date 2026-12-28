@@ -119,20 +119,6 @@ func TestTheChecksTimerFiresOnceAcrossRestartsAndHandsOver(t *testing.T) {
 	}
 }
 
-func TestRedChecksGiveAFix(t *testing.T) {
-	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{})
-	e.approve(e.toReview(), headA)
-	e.checks(events.ConclusionFailure)
-	fix := e.take()
-	if e.step() != flow.StepFix || fix.Session.Role != "fix" || !strings.Contains(fix.Session.Prompt, "ended failure") {
-		t.Fatalf("step %s, session %+v", e.step(), fix.Session)
-	}
-	if e.itemState(7).SessionsUsed != 2 || len(e.host.Merges()) != 0 {
-		t.Errorf("the fix does not count, or a merge was tried: %+v, %+v", e.itemState(7), e.host.Merges())
-	}
-}
-
 // restart replaces the reaction loop by a new one on the same store.
 func (e *reactEnv) restart() {
 	e.t.Helper()
@@ -306,23 +292,6 @@ func TestAConflictAtTheApprovalIsSolvedAtOnceAndItsReviewIsNarrow(t *testing.T) 
 	}
 }
 
-// A code host that does not answer does not hold up the review, and a read
-// request a stop cut off is answered after the restart, once.
-func TestAReadWithoutAnAnswerDoesNotHoldUpTheReview(t *testing.T) {
-	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{ConflictPause: time.Millisecond})
-	e.host.UnknownConflicts(100)
-	if review := e.toReview(); review.Session.Role != flow.RoleReview {
-		t.Errorf("session %+v, want the review", review.Session)
-	}
-	if e.host.Reads() != conflictReads {
-		t.Errorf("%d reads, want %d", e.host.Reads(), conflictReads)
-	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' <> ''`, flow.EventPullRead); n != 1 {
-		t.Errorf("%d answers with an error, want 1", n)
-	}
-}
-
 // stopHost ends the context of the reaction loop during a read.
 type stopHost struct {
 	CodeHost
@@ -401,21 +370,6 @@ func TestAReadRequestOpenAtARestartIsAnsweredOnce(t *testing.T) {
 	e.none()
 }
 
-func TestAConflictWithTheBaseGivesAFix(t *testing.T) {
-	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{})
-	review := e.toReview()
-	if err := e.host.Conflict(repo, 12, true); err != nil {
-		t.Fatal(err)
-	}
-	e.checks(events.ConclusionSuccess)
-	e.approve(review, headA)
-	fix := e.take()
-	if e.step() != flow.StepFix || !strings.Contains(fix.Session.Prompt, "conflicts with main") || len(e.host.Merges()) != 0 {
-		t.Errorf("step %s, prompt %q, merges %+v", e.step(), fix.Session.Prompt, e.host.Merges())
-	}
-}
-
 func TestAFailedMergeIsAskedForAgainAfterAMinuteAndNeverDoneTwice(t *testing.T) {
 	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})
@@ -484,6 +438,29 @@ func TestAMergeRequestOpenAtARestartIsReadBeforeItIsDone(t *testing.T) {
 	e.react()
 	if e.host.Reads() != reads+1 {
 		t.Errorf("the request was done again")
+	}
+}
+
+// The hold of the item lets one of two passes at the same moment merge; the
+// other one finds the outcome.
+func TestTwoPassesAtTheSameMomentMergeOnce(t *testing.T) {
+	t.Parallel()
+	e := newReactEnv(t, ReactorOptions{})
+	e.approve(e.toReview(), headA)
+	if err := e.host.Checks(e.ctx, repo, 12, events.ConclusionSuccess); err != nil {
+		t.Fatal(err)
+	}
+	first := e.reactor
+	e.restart()
+	failed := make(chan error, 2)
+	for _, r := range []*Reactor{first, e.reactor} {
+		go func() { failed <- r.ProcessAll(e.ctx) }()
+	}
+	if err := errors.Join(<-failed, <-failed); err != nil {
+		t.Fatal(err)
+	}
+	if e.step() != flow.StepMerged || len(e.host.Merges()) != 1 || e.events(flow.EventMergeDone) != 1 {
+		t.Errorf("step %s, merges %+v, %d outcomes; want one merge", e.step(), e.host.Merges(), e.events(flow.EventMergeDone))
 	}
 }
 

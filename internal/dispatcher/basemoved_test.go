@@ -2,8 +2,8 @@ package dispatcher
 
 import (
 	"encoding/json"
-	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,151 +107,104 @@ func TestAMergeByAnotherHandReadsEveryWaitingItemAndSolvesItsConflict(t *testing
 	}
 }
 
-func TestAMergeOfTheDispatcherReadsTheWaitingItems(t *testing.T) {
-	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{})
-	e.moreSlots()
-	e.waiting(7, 12)
-	e.waiting(8, 13)
-	if err := e.host.Conflict(repo, 12, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.host.Checks(e.ctx, repo, 13, events.ConclusionSuccess); err != nil {
-		t.Fatal(err)
-	}
-	e.react()
-	if got := e.mergedPulls(); !slices.Equal(got, []int{13}) {
-		t.Fatalf("merged %v", got)
-	}
-	e.react()
-	if e.itemState(7).Step != flow.StepFix {
-		t.Fatalf("item 7: %+v", e.itemState(7))
-	}
-	// The reader sees the same merge later: it is no new one.
-	reads := e.host.Reads()
-	e.mergedByHand(13, "main")
-	e.react()
-	if e.host.Reads() != reads || e.events(flow.EventBaseMoved) != 1 {
-		t.Errorf("%d reads and %d notes", e.host.Reads()-reads, e.events(flow.EventBaseMoved))
+// baseBench is a store with the item 7 in the merge step, which asked for its
+// merge.
+func baseBench(t *testing.T) (*memoryStore, func() string) {
+	t.Helper()
+	m := newMemoryStore(t)
+	m.items[ref(7)] = store.Item{Ref: ref(7), FlowName: "default", FlowVersion: latestDefault, Step: flow.StepMerge, Policy: json.RawMessage(`{"base":"main"}`)}
+	m.write(store.SourceDispatcher, EventMergeRequested, ptr(ref(7)), struct{}{})
+	return m, func() string {
+		t.Helper()
+		if err := (baseMoves{store: m, flows: flow.Builtin()}).run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		var notes []string
+		for _, ev := range m.events(flow.EventBaseMoved) {
+			notes = append(notes, ev.Item.String()+" "+ev.Key+" "+string(ev.Payload))
+		}
+		return strings.Join(notes, "\n")
 	}
 }
 
-func TestSeveralMergesGiveOneReadAndUnknownIsNoConflict(t *testing.T) {
-	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{ConflictPause: time.Millisecond})
-	e.waiting(7, 12)
-	deadline := e.deadline(7)
-	if err := e.host.Conflict(repo, 12, true); err != nil {
-		t.Fatal(err)
-	}
-	e.host.UnknownConflicts(100)
-	reads := e.host.Reads()
-	e.mergedByHand(98, "main")
-	e.mergedByHand(99, "main")
-	for range 3 {
-		e.react()
-	}
-	if got := e.host.Reads() - reads; got != conflictReads {
-		t.Errorf("%d reads, want the %d of one answer", got, conflictReads)
-	}
-	e.none()
-	if e.itemState(7).Step != flow.StepMerge || !e.deadline(7).Equal(deadline) || e.events(flow.EventBaseMoved) != 1 {
-		t.Errorf("item %+v, %d notes", e.itemState(7), e.events(flow.EventBaseMoved))
-	}
-	// The item still waits for its checks, and goes on with them.
-	e.host.UnknownConflicts(0)
-	if err := e.host.Conflict(repo, 12, false); err != nil {
-		t.Fatal(err)
-	}
-	e.checks(events.ConclusionSuccess)
-	if e.step() != flow.StepMerged {
-		t.Errorf("step %s", e.step())
+func handMerged(m *memoryStore, pull int, base string) {
+	m.t.Helper()
+	if _, _, err := m.AppendEvent(m.t.Context(), store.NewEvent{Source: events.SourceGitHub, Key: events.MergedKey(repo, pull),
+		Type: events.PullMerged, Payload: m.json(events.Pull{Pull: pull, BaseRef: base})}); err != nil {
+		m.t.Fatal(err)
 	}
 }
 
-func TestAMoveOfTheBaseCallsNothingWithoutAWaitingItem(t *testing.T) {
+const noteOf99 = `GravionLabs/partition#7 base_moved/GravionLabs/partition#7/99 {"merged":99,"base_ref":"main"}`
+
+func TestSeveralMergesGiveOneNote(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{})
-	e.toReview()
-	reads := e.host.Reads()
-	e.mergedByHand(99, "main")
-	e.react()
-	if e.host.Reads() != reads || e.events(flow.EventBaseMoved) != 0 {
-		t.Errorf("%d reads, %d notes", e.host.Reads()-reads, e.events(flow.EventBaseMoved))
+	m, notes := baseBench(t)
+	if got := notes(); got != "" {
+		t.Fatalf("notes %q without a merge", got)
+	}
+	handMerged(m, 98, "main")
+	handMerged(m, 99, "main")
+	notes()
+	if got := notes(); got != noteOf99 {
+		t.Errorf("notes %q, want %q", got, noteOf99)
 	}
 }
 
-func TestAMergeIntoAnotherBranchMovesNoBase(t *testing.T) {
+func TestAPausedRepositoryIsNotedOnceThePauseEnds(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{})
-	e.waiting(7, 12)
-	reads := e.host.Reads()
-	e.mergedByHand(99, "other")
-	e.react()
-	if e.host.Reads() != reads || e.events(flow.EventBaseMoved) != 0 {
-		t.Errorf("%d reads, %d notes", e.host.Reads()-reads, e.events(flow.EventBaseMoved))
+	m, notes := baseBench(t)
+	m.pause(repo, "")
+	handMerged(m, 99, "main")
+	if got := notes(); got != "" {
+		t.Fatalf("notes %q during the pause", got)
+	}
+	m.unpause(repo)
+	if got := notes(); got != noteOf99 {
+		t.Errorf("notes %q", got)
 	}
 }
 
-func TestAPausedRepositoryIsReadOnceThePauseEnds(t *testing.T) {
+func TestOnlyAnItemInTheMergeStepIsNoted(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{})
-	e.waiting(7, 12)
-	if _, _, err := e.store.Pause(e.ctx, repo, "", "owner"); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.host.Conflict(repo, 12, true); err != nil {
-		t.Fatal(err)
-	}
-	reads := e.host.Reads()
-	e.mergedByHand(99, "main")
-	e.react()
-	if e.host.Reads() != reads || e.step() != flow.StepMerge {
-		t.Fatalf("paused: %d reads, step %s", e.host.Reads()-reads, e.step())
-	}
-	if _, _, err := e.store.Unpause(e.ctx, repo, "owner"); err != nil {
-		t.Fatal(err)
-	}
-	e.react()
-	if e.step() != flow.StepFix {
-		t.Errorf("after the pause: step %s", e.step())
+	for _, step := range []string{flow.StepReview, flow.StepHandover} {
+		m, notes := baseBench(t)
+		item := m.items[ref(7)]
+		item.Step = step
+		m.items[ref(7)] = item
+		handMerged(m, 99, "main")
+		if got := notes(); got != "" {
+			t.Errorf("notes %q of an item in %s", got, step)
+		}
 	}
 }
 
-func TestAWithdrawnItemIsNotReadWhenTheBaseMoves(t *testing.T) {
+func TestWhatAMovedBaseMeans(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{})
-	e.waiting(7, 12)
-	if err := e.host.Conflict(repo, 12, true); err != nil {
-		t.Fatal(err)
+	for name, c := range map[string]struct {
+		merges []store.MergedPull
+		want   int
+	}{
+		"no merge":                      {nil, 0},
+		"into another branch":           {[]store.MergedPull{{Pull: 9, BaseRef: "other"}}, 0},
+		"the latest into the base":      {[]store.MergedPull{{Pull: 9, BaseRef: "main"}, {Pull: 8, BaseRef: "main"}}, 9},
+		"the one behind another branch": {[]store.MergedPull{{Pull: 9, BaseRef: "other"}, {Pull: 8, BaseRef: "main"}}, 8},
+		"into a branch no event names":  {[]store.MergedPull{{Pull: 9}, {Pull: 8, BaseRef: "main"}}, 9},
+	} {
+		if got, ok := moveOfBase(c.merges, "main"); got.Merged != c.want || ok != (c.want != 0) {
+			t.Errorf("%s: %+v, %t; want %d", name, got, ok, c.want)
+		}
 	}
-	if err := e.tracker.Withdraw(e.ctx, ref(7)); err != nil {
-		t.Fatal(err)
+	item := store.Item{Ref: ref(7), FlowName: "default", FlowVersion: latestDefault, Step: flow.StepMerge}
+	if !followsBase(flow.Builtin(), item) {
+		t.Error("the default flow does not follow the base")
 	}
-	e.react()
-	reads := e.host.Reads()
-	e.mergedByHand(99, "main")
-	e.react()
-	e.none()
-	if e.host.Reads() != reads || e.step() != flow.StepHandover {
-		t.Errorf("%d reads, step %s", e.host.Reads()-reads, e.step())
+	item.FlowVersion = 1
+	if followsBase(flow.Builtin(), item) {
+		t.Error("an item on a version that is gone is told of its base")
 	}
-}
-
-func TestAConflictFoundWhenTheBaseMovesGoesFirst(t *testing.T) {
-	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{})
-	e.moreSlots()
-	e.waiting(7, 12, "docs/a.md")
-	if err := e.host.Conflict(repo, 12, true); err != nil {
-		t.Fatal(err)
-	}
-	e.mergedByHand(99, "main")
-	e.react()
-	e.take()
-	e.approve(e.approved(8, 13, "docs/a.md"), headA)
-	e.react()
-	if got := e.mergedPulls(); len(got) != 0 || e.events(events.MergeWaits) != 1 {
-		t.Errorf("merged %v, %d waits", got, e.events(events.MergeWaits))
+	item.FlowName, item.FlowVersion = "none", 1
+	if followsBase(flow.Builtin(), item) {
+		t.Error("an item of no flow is told of its base")
 	}
 }

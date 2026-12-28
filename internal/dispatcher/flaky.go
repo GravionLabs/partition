@@ -11,6 +11,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -42,104 +45,149 @@ type flakyReported struct {
 	Issue int `json:"issue,omitempty"`
 }
 
-// reportFlaky writes the issues that are due.
-func (r *Reactor) reportFlaky(ctx context.Context) error {
-	ctx, set := r.pin(ctx)
-	if r.issues == nil {
-		return nil
-	}
-	seen, err := r.store.RepoEventsSince(ctx, events.SourceGitHub, events.CheckFlaky, r.now().Add(-flakyWindow))
+// flakyStore is what the issues of flaky checks need of the store.
+type flakyStore interface {
+	repoEventStore
+	appendStore
+}
+
+// flakyReports writes the issues of flaky checks.
+type flakyReports struct {
+	store  flakyStore
+	issues IssueTracker
+	// on says whether a repository gets such issues.
+	on  func(repo string) bool
+	now func() time.Time
+	log *slog.Logger
+	// retries holds the reports that wait, under mu.
+	mu      *sync.Mutex
+	retries map[flakyCheck]retry
+}
+
+// flakyReport is a check with cases that were not told yet.
+type flakyReport struct {
+	flakyCheck
+	cases []events.FlakyCheck
+	// create says that there are enough cases for a new issue.
+	create  bool
+	pending []flakyCase
+}
+
+// flakyCase is a case that was not told yet, with the key of its event.
+type flakyCase struct{ key, commit string }
+
+// run writes the issues that are due.
+func (f flakyReports) run(ctx context.Context) error {
+	seen, err := f.store.RepoEventsSince(ctx, events.SourceGitHub, events.CheckFlaky, f.now().Add(-flakyWindow))
 	if err != nil || len(seen) == 0 {
 		return err
 	}
-	records, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, events.FlakyReported, time.Time{})
+	records, err := f.store.RepoEventsSince(ctx, store.SourceDispatcher, events.FlakyReported, time.Time{})
 	if err != nil {
 		return err
 	}
-	told, known := map[string]bool{}, map[flakyCheck]bool{}
-	for _, ev := range records {
-		var p flakyReported
-		if err := json.Unmarshal(ev.Payload, &p); err != nil {
-			return fmt.Errorf("event %d: %w", ev.Position, err)
-		}
-		told[ev.Key] = true
-		known[flakyCheck{p.Repo, p.Check}] = true
-	}
-	var order []flakyCheck
-	cases := map[flakyCheck][]events.FlakyCheck{}
-	pending := map[flakyCheck][]store.Event{}
-	for _, ev := range seen {
-		var p events.FlakyCheck
-		if err := json.Unmarshal(ev.Payload, &p); err != nil {
-			return fmt.Errorf("event %d: %w", ev.Position, err)
-		}
-		c := flakyCheck{p.Repo, p.Check}
-		if cases[c] == nil {
-			order = append(order, c)
-		}
-		cases[c] = append(cases[c], p)
-		if !told[keyFlakyReported+ev.Key] {
-			pending[c] = append(pending[c], ev)
-		}
+	due, err := flakyReportsDue(seen, records)
+	if err != nil {
+		return err
 	}
 	var failed error
-	for _, c := range order {
-		// One case per commit: the key of check.flaky.
-		create := len(cases[c]) >= 2
-		if len(pending[c]) == 0 || !set.FlakyIssues(c.repo) || (!create && !known[c]) || r.flakyWaits(c) {
+	for _, report := range due {
+		c := report.flakyCheck
+		if !f.on(c.repo) || f.waits(c) {
 			continue
 		}
-		issue, err := r.issues.ReportFlaky(ctx, c.repo, c.check, cases[c], create)
+		issue, err := f.issues.ReportFlaky(ctx, c.repo, c.check, report.cases, report.create)
 		if err != nil {
 			// The log keeps the case; the wait keeps a tracker that is down
 			// from being asked at every sweep.
-			r.log.Warn("reporting a flaky check failed", "repo", c.repo, "check", c.check, "error", err)
-			r.flakyTried(c, time.Time{}, true)
+			f.log.Warn("reporting a flaky check failed", "repo", c.repo, "check", c.check, "error", err)
+			f.tried(c, time.Time{}, true)
 			failed = errors.Join(failed, ctx.Err())
 			continue
 		}
-		r.flakyTried(c, issue.Wait, false)
+		f.tried(c, issue.Wait, false)
 		if !issue.Wait.IsZero() {
 			continue
 		}
-		for _, ev := range pending[c] {
-			var p events.FlakyCheck
-			if err := json.Unmarshal(ev.Payload, &p); err != nil {
-				return fmt.Errorf("event %d: %w", ev.Position, err)
-			}
-			data, err := json.Marshal(flakyReported{Repo: c.repo, Check: c.check, Commit: p.Commit, Issue: issue.Number})
-			if err != nil {
-				return err
-			}
-			if _, _, err := r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
-				Source: store.SourceDispatcher, Key: keyFlakyReported + ev.Key, Type: events.FlakyReported, Payload: data,
-			}); err != nil {
-				return err
-			}
+		if err := f.record(ctx, report, issue.Number); err != nil {
+			return err
 		}
-		r.log.Info("flaky check reported", "repo", c.repo, "check", c.check, "issue", issue.Number)
+		f.log.Info("flaky check reported", "repo", c.repo, "check", c.check, "issue", issue.Number)
 	}
 	return failed
 }
 
-func (r *Reactor) flakyWaits(c flakyCheck) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.now().Before(r.flakyRetries[c].at)
+// flakyReportsDue are the checks with something to tell, in the order of their
+// first case: from the second commit within the window on, or a lone case of a
+// check that was told before. Seen are the check.flaky of the window, one per
+// commit by their key, records all the check.flaky_reported.
+func flakyReportsDue(seen, records []store.Event) ([]flakyReport, error) {
+	told, known := map[string]bool{}, map[flakyCheck]bool{}
+	for _, ev := range records {
+		var p flakyReported
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		told[ev.Key] = true
+		known[flakyCheck{p.Repo, p.Check}] = true
+	}
+	var all []flakyReport
+	for _, ev := range seen {
+		var p events.FlakyCheck
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		c := flakyCheck{p.Repo, p.Check}
+		i := slices.IndexFunc(all, func(r flakyReport) bool { return r.flakyCheck == c })
+		if i < 0 {
+			i = len(all)
+			all = append(all, flakyReport{flakyCheck: c})
+		}
+		all[i].cases = append(all[i].cases, p)
+		all[i].create = len(all[i].cases) >= 2
+		if !told[keyFlakyReported+ev.Key] {
+			all[i].pending = append(all[i].pending, flakyCase{ev.Key, p.Commit})
+		}
+	}
+	return slices.DeleteFunc(all, func(r flakyReport) bool {
+		return len(r.pending) == 0 || !r.create && !known[r.flakyCheck]
+	}), nil
 }
 
-// flakyTried sets the wait of a report: the one the tracker asked for, or
+// record writes to the log that the cases of a report were told.
+func (f flakyReports) record(ctx context.Context, report flakyReport, issue int) error {
+	for _, c := range report.pending {
+		data, err := json.Marshal(flakyReported{Repo: report.repo, Check: report.check, Commit: c.commit, Issue: issue})
+		if err != nil {
+			return err
+		}
+		if _, _, err := f.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+			Source: store.SourceDispatcher, Key: keyFlakyReported + c.key, Type: events.FlakyReported, Payload: data,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f flakyReports) waits(c flakyCheck) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.now().Before(f.retries[c].at)
+}
+
+// tried sets the wait of a report: the one the tracker asked for, or
 // after a failure one that doubles, and none after a report that is done.
-func (r *Reactor) flakyTried(c flakyCheck, until time.Time, failed bool) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+func (f flakyReports) tried(c flakyCheck, until time.Time, failed bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	switch {
 	case failed:
-		wait := min(max(2*r.flakyRetries[c].wait, closeRetry), closeRetryMax)
-		r.flakyRetries[c] = retry{at: r.now().Add(wait), wait: wait}
+		wait := min(max(2*f.retries[c].wait, closeRetry), closeRetryMax)
+		f.retries[c] = retry{at: f.now().Add(wait), wait: wait}
 	case !until.IsZero():
-		r.flakyRetries[c] = retry{at: until}
+		f.retries[c] = retry{at: until}
 	default:
-		delete(r.flakyRetries, c)
+		delete(f.retries, c)
 	}
 }

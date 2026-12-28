@@ -28,3 +28,15 @@ export function newest(had: ReadSetting[], read: ReadSetting[]): ReadSetting[] {
   }
   return [...all.values()];
 }
+
+/** The settings after all were read. A repository that is not listed any more is not the person's
+ * to see, and the schedule of a removed worker is gone. */
+export function readAnew(had: ReadSetting[], read: ReadSetting[]): ReadSetting[] {
+  const listed = new Set(read.map(keyOf));
+  return newest(
+    had.filter(
+      (s) => !['repository', 'schedule', 'worker'].includes(s.name) || listed.has(keyOf(s)),
+    ),
+    read,
+  );
+}
