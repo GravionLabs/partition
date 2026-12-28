@@ -159,6 +159,14 @@ describe('the page of all releases', () => {
     expect(router.url).toBe('/items?repo=acme%2Fshop');
   });
 
+  it('orders the versions in the table by their numbers', async () => {
+    dispatcher.report = report({
+      releases: [release(1, { version: 'v1.10.0' }), release(2, { version: 'v1.9.0' })],
+    });
+    await render('/releases/all?sort=version');
+    expect(shown()).toEqual(['acme/shop#2', 'acme/shop#1']);
+  });
+
   it('writes a picked order into the address', async () => {
     dispatcher.report = report({ releases: [release(1), release(2)] });
     await render();
