@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import type { Tone, Way } from './figures';
 
 /**
- * The change of a figure against the period before. Its color is that of the arrow and of the
+ * The change of a figure against the period before, or of today against the period. Its color is that of the arrow and of the
  * first word, which says the same without it (docs/STYLEGUIDE.md).
  */
 @Component({

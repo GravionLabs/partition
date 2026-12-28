@@ -166,7 +166,7 @@ The color is that of the kind, so it means the same in every flow. Green, red an
 
 A figure has the same name on every page, the one of the [glossary](../GLOSSARY.md#lead-time): **Lead time**, **Wait time**, **Delivery time**, **First-pass rate**, **Review rounds**, **Escaped faults**, **Cost per item**.
 
-Figures first, explanations on demand: a card of the dashboard shows name, help button, value, change, small chart and the link to its items. What it counts and divides by, reasons, kinds and parts of a figure stand behind the one switch **Details** in the header of the page, off at first and kept in the browser; one switch for all cards, as who wants the reasons wants to compare them. What a reader must not miss stays on the card: a cost that is a lower bound says **Lower bound**.
+Figures first, explanations on demand: a card of the dashboard shows name, help button, value, change, small chart and the link to its items. A card of a time has two values: the large one, named **Today** under it, and below that the median of the period, named by its length (**7 days**); its change compares the two, and the change of the period against the days before is a detail. What it counts and divides by, reasons, kinds and parts of a figure stand behind the one switch **Details** in the header of the page, off at first and kept in the browser; one switch for all cards, as who wants the reasons wants to compare them. What a reader must not miss stays on the card: a cost that is a lower bound says **Lower bound**.
 
 A small chart of a card has the color of muted text (`--h-text-muted-color`); the accent color is left to links and controls.
 
@@ -174,9 +174,9 @@ Each figure of **Today** and of the cards of the dashboard has a help button bes
 
 Color judges a change or a target, never a value alone. A value keeps the color of the text.
 
-- **A change** against the period before: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
+- **A change** against the period before, or of today against the period: the arrow and the word are green for **Better** (`--h-tag-success-color`) and red for **Worse** (`--h-tag-danger-color`), the colors of the trend of `hx-stat-card`. That trend is not used: its color follows the direction, not whether it is good.
 - A change has **no color** when it is less than 10 % of the value before (**Little change**; never from 0), without a comparison, and for figures that depend on how much work there was: merged items, the number of releases and the known cost.
-- **Too few items:** when one of the two periods has fewer than 10 merged items (those merged by hand count), a change has no **Better**, **Worse** or **Changed**, no arrow and no color. It reads **Too few items to compare** with both values. Equal values, **Little change** and the sentences for a period without data come first.
+- **Too few items:** when one of the two periods (or today) has fewer than 10 merged items (those merged by hand count), a change has no **Better**, **Worse** or **Changed**, no arrow and no color. It reads **Too few items to compare** with both values (of today against the period without them, as the card shows both). Equal values, **Little change** and the sentences for a period without data come first.
 - **A target** has an `hx-tag` with icon and text: **Met** is `success`, **Missed** is `danger`, every other result is `secondary`.
 - Charts and the table per repository have no such color.
 
