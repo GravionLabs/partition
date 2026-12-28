@@ -28,7 +28,7 @@ func versionRoute(v, other int) func(string, []string) (string, int, flow.Policy
 func TestAnItemStartsOnTheVersionOfItsRoute(t *testing.T) {
 	t.Parallel()
 	latest, _ := flow.Builtin().Latest("default")
-	e := newReactEnv(t, ReactorOptions{Route: versionRoute(17, 0)})
+	e := newReactEnv(t, ReactorOptions{Route: versionRoute(18, 0)})
 	accept := func(n int, labels ...string) {
 		t.Helper()
 		if err := e.tracker.AcceptLabeled(e.ctx, ref(n), labels); err != nil {
@@ -44,11 +44,11 @@ func TestAnItemStartsOnTheVersionOfItsRoute(t *testing.T) {
 	}
 	accept(7, "trial")
 	accept(8)
-	version(7, 17)
+	version(7, 18)
 	version(8, latest.Version())
 
 	r, err := NewReactor(ReactorOptions{
-		Store: e.store, Route: versionRoute(0, 17), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
+		Store: e.store, Route: versionRoute(0, 18), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -58,10 +58,10 @@ func TestAnItemStartsOnTheVersionOfItsRoute(t *testing.T) {
 	e.finish(implement, `{"number":12,"head_commit":"`+headA+`"}`)
 	accept(9, "trial")
 	accept(10)
-	version(7, 17)
+	version(7, 18)
 	version(8, latest.Version())
 	version(9, latest.Version())
-	version(10, 17)
+	version(10, 18)
 }
 
 // The events before item.accepted are routed without the labels; the label
@@ -69,7 +69,7 @@ func TestAnItemStartsOnTheVersionOfItsRoute(t *testing.T) {
 func TestTheLabelsOfTheAcceptanceDecideTheVersion(t *testing.T) {
 	t.Parallel()
 	latest, _ := flow.Builtin().Latest("default")
-	e := newReactEnv(t, ReactorOptions{Route: versionRoute(0, 17)})
+	e := newReactEnv(t, ReactorOptions{Route: versionRoute(0, 18)})
 	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
 		Source: "test", Key: "tick", Type: "tick", Item: new(ref(7)),
 	}); err != nil {

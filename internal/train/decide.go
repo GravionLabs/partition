@@ -44,6 +44,7 @@ func clone(s State) State {
 	if s.Train != nil {
 		t := *s.Train
 		t.Failed = slices.Clone(t.Failed)
+		t.Known = slices.Clone(t.Known)
 		t.Groups = slices.Clone(t.Groups)
 		for i := range t.Groups {
 			t.Groups[i] = slices.Clone(t.Groups[i])
@@ -130,7 +131,7 @@ func (m *machine) off(ev Event, code Code) bool {
 	if i := m.waiting(ev.Pull); i >= 0 && !stays(m.s.Waiting[i]) {
 		c := m.s.Waiting[i]
 		m.s.Waiting = slices.Delete(m.s.Waiting, i, i+1)
-		m.end(c, code, nil)
+		m.end(c, code)
 		counted = true
 	}
 	g, i := m.aboard(ev.Pull)
@@ -152,11 +153,11 @@ func (m *machine) off(ev Event, code Code) bool {
 			return true
 		}
 		t.Groups[g] = slices.Delete(t.Groups[g], i, i+1)
-		m.end(c, code, nil)
+		m.end(c, code)
 		return true
 	}
 	t.Groups[g] = slices.Delete(t.Groups[g], i, i+1)
-	m.end(c, code, nil)
+	m.end(c, code)
 	m.drop(code)
 	return true
 }
@@ -196,7 +197,7 @@ func (m *machine) built(ev Event) bool {
 		return false
 	}
 	for _, c := range conflicts {
-		m.end(c, CodeConflict, nil)
+		m.end(c, CodeConflict)
 	}
 	t.Groups[0] = kept
 	if len(kept) == 0 {
@@ -204,7 +205,14 @@ func (m *machine) built(ev Event) bool {
 		m.next(CodeNextHalf)
 		return true
 	}
-	t.Phase, t.Commit, t.Attempt = PhaseTesting, ev.Commit, 1
+	if known, ok := t.known(ev.Tree); ok {
+		m.say(Decision{Kind: DecisionKnown, Code: CodeKnown, Train: t.Number, Commit: ev.Commit,
+			Cars: heads(kept), Checks: slices.Clone(known.Checks), From: known.Train,
+			Reason: fmt.Sprintf("Its tree failed the checks twice in train %d, so it is not tested again.", known.Train)})
+		m.failedTwice(known.Checks, known.Train)
+		return true
+	}
+	t.Phase, t.Commit, t.Tree, t.Attempt = PhaseTesting, ev.Commit, ev.Tree, 1
 	m.check(CodeBuilt, "The train is built.")
 	return true
 }
@@ -226,18 +234,11 @@ func (m *machine) checked(ev Event) bool {
 	case t.Attempt == 1:
 		t.Attempt, t.Failed = 2, append([]string(nil), ev.Failed...)
 		m.check(CodeRepeat, "The checks failed, so they run once more on the same commit.")
-	case len(t.Groups[0]) == 1:
-		c := t.Groups[0][0]
-		t.Groups[0] = nil
-		m.end(c, CodeRed, append([]string(nil), ev.Failed...))
-		m.close(CodeRed)
-		m.next(CodeNextHalf)
 	default:
-		half := (len(t.Groups[0]) + 1) / 2
-		first, second := t.Groups[0][:half:half], t.Groups[0][half:]
-		t.Groups = append([][]Car{first, second}, t.Groups[1:]...)
-		m.close(CodeSplit)
-		m.build(CodeSplit, "The checks failed twice, so the first half is tested by itself.")
+		if t.Tree != "" {
+			t.Known = append(t.Known, FailedTree{Tree: t.Tree, Train: t.Number, Checks: slices.Clone(ev.Failed)})
+		}
+		m.failedTwice(ev.Failed, 0)
 	}
 	return true
 }
@@ -257,7 +258,7 @@ func (m *machine) merged(ev Event) bool {
 	if i := m.waiting(c.Pull); i >= 0 {
 		m.s.Waiting = slices.Delete(m.s.Waiting, i, i+1)
 	}
-	m.end(c, CodeMerged, nil)
+	m.end(c, CodeMerged)
 	switch {
 	case t.Drop != "":
 		m.drop(t.Drop)
@@ -279,7 +280,7 @@ func (m *machine) mergeFailed(ev Event) bool {
 	switch {
 	case c.Leaving != "":
 		t.Groups[0] = t.Groups[0][1:]
-		m.end(c, c.Leaving, nil)
+		m.end(c, c.Leaving)
 	case code == "":
 		// Nothing else explains it: the host refuses this pull request.
 		code = CodeRefused
@@ -326,13 +327,21 @@ func (m *machine) build(code Code, reason string) {
 	t := m.s.Train
 	m.s.Last++
 	t.Number, t.Phase = m.s.Last, PhaseBuilding
-	t.Commit, t.Attempt, t.Failed, t.Drop, t.Moved = "", 0, nil, "", false
-	var cars []Head
-	for _, c := range t.Groups[0] {
-		cars = append(cars, Head{c.Pull, c.Head})
+	t.Commit, t.Tree, t.Attempt, t.Failed, t.Drop, t.Moved = "", "", 0, nil, "", false
+	var known []string
+	for _, k := range t.Known {
+		known = append(known, k.Tree)
 	}
 	m.say(Decision{Kind: DecisionBuild, Code: code, Reason: reason, Train: t.Number,
-		Branch: Branch(m.s.Base, t.Number), BaseCommit: m.s.Head, Cars: cars})
+		Branch: Branch(m.s.Base, t.Number), BaseCommit: m.s.Head, Cars: heads(t.Groups[0]), Known: known})
+}
+
+func heads(cars []Car) []Head {
+	var out []Head
+	for _, c := range cars {
+		out = append(out, Head{c.Pull, c.Head})
+	}
+	return out
 }
 
 func (m *machine) check(code Code, reason string) {
@@ -388,9 +397,9 @@ func (m *machine) drop(code Code) {
 	m.build(CodeRebuilt, "The train was dropped, so those still on it are built anew.")
 }
 
-// end says what became of a car that is off.
-func (m *machine) end(c Car, code Code, checks []string) {
-	d := Decision{Kind: DecisionLeftOut, Code: code, Pull: c.Pull, Head: c.Head, Checks: checks}
+// end says what became of a car that is off for another reason than its checks.
+func (m *machine) end(c Car, code Code) {
+	d := Decision{Kind: DecisionLeftOut, Code: code, Pull: c.Pull, Head: c.Head}
 	switch code {
 	case CodeMerged:
 		d.Kind, d.Reason = DecisionMerged, "The pull request is merged."
@@ -400,11 +409,6 @@ func (m *machine) end(c Car, code Code, checks []string) {
 		d.Reason = "Its head changed, so it has to get on again."
 	case CodeConflict:
 		d.Reason = "It conflicts with the base or with a pull request before it."
-	case CodeRed:
-		d.Reason = "The checks failed twice with this pull request alone."
-		if len(checks) > 0 {
-			d.Reason = fmt.Sprintf("The checks %s failed twice with this pull request alone.", strings.Join(checks, ", "))
-		}
 	}
 	m.say(d)
 	m.remember(c.Pull)

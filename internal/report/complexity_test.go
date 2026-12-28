@@ -52,7 +52,7 @@ func complexityWorld(t *testing.T, earlier ...func(*world)) *world {
 	w.at(15, task, store.SourceDispatcher, flow.EventTaskRequested, `{"kind":"plan"}`)
 
 	other := store.ItemRef{Repo: repo, Number: 4}
-	w.stored(other, "default", 17)
+	w.stored(other, "default", flow.Default{}.Version())
 	w.at(25, other, events.SourceGitHub, events.ItemAccepted, `{}`)
 
 	// The items active in the windows of the hour before minute 0 and of the
@@ -61,7 +61,7 @@ func complexityWorld(t *testing.T, earlier ...func(*world)) *world {
 	inHour := []store.ActiveItem{
 		{Repo: OwnRepo, Flow: "default", FlowVersion: 18},
 		{Repo: repo, Flow: flow.KindPlan, FlowVersion: 1},
-		{Repo: repo, Flow: "default", FlowVersion: 17},
+		{Repo: repo, Flow: "default", FlowVersion: flow.Default{}.Version()},
 	}
 	w.wereActive(minute(0).Add(-usedWithin), minute(0), handed)
 	w.wereActive(minute(-60), minute(0), handed)
@@ -92,7 +92,7 @@ func TestComplexityOfAPeriodAndTheOneBefore(t *testing.T) {
 		{"task kinds before", before.TaskKinds, 0, "", flow.KindPlan},
 		{"task kinds", period.TaskKinds, 1, flow.KindPlan, flow.KindLearn},
 		{"versions before", before.Versions, 1, "draft v1", "default v19"},
-		{"versions", period.Versions, 4, "default v17", "draft v2"},
+		{"versions", period.Versions, 4, "default v19", "draft v2"},
 	} {
 		if tt.got.Used != tt.used || tt.got.Used+len(tt.got.NotVisible) != tt.got.Of ||
 			slices.Contains(tt.got.NotVisible, tt.seen) || !slices.Contains(tt.got.NotVisible, tt.not) {
