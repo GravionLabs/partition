@@ -644,44 +644,17 @@ func (s *Source) observeClosed(ctx context.Context, via Via, repo string, p pull
 // passing are the conclusions of a check suite that do not fail it.
 var passing = map[string]bool{"success": true, "neutral": true, "skipped": true}
 
-// observeChecks appends checks.completed once every check suite of the head
-// with check runs has completed. A suite without runs never completes: GitHub
-// creates one for every app that may write checks. For the pull request of an
+// observeChecks appends checks.completed once every check suite of the head that
+// counts has completed, see readSuites. For the pull request of an
 // item in a repository whose merges wait only for the required checks, success
 // is appended once those have passed, see requiredPassed, and not before.
 func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number int, head string) error {
 	defer s.lock(repo, number)()
-	type suite struct {
-		Status     string `json:"status"`
-		Conclusion string `json:"conclusion"`
-		Runs       int    `json:"latest_check_runs_count"`
-	}
-	var suites []suite
-	err := s.client.pages(ctx, repo, "/commits/{sha}/check-suites", "/commits/"+head+"/check-suites?per_page=100",
-		false, func(body []byte) error {
-			var page struct {
-				Suites []suite `json:"check_suites"`
-			}
-			err := json.Unmarshal(body, &page)
-			suites = append(suites, page.Suites...)
-			return err
-		})
+	suites, err := s.client.readSuites(ctx, repo, head)
 	if err != nil {
 		return err
 	}
-	ran, running, conclusion := false, false, events.ConclusionSuccess
-	for _, su := range suites {
-		switch {
-		case su.Runs == 0:
-		case su.Status != "completed":
-			running = true
-		default:
-			ran = true
-			if !passing[su.Conclusion] {
-				conclusion = events.ConclusionFailure
-			}
-		}
-	}
+	ran, running, conclusion := suites.ran, suites.running, suites.conclusion
 	_, set := s.pin(ctx)
 	requiredOnly := set.RequiredChecksOnly(repo) && conclusion == events.ConclusionSuccess
 	if !ran || (running && !requiredOnly) {
@@ -703,7 +676,7 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 	// event back, but a rate limit stops the read as everywhere.
 	var limit *RateLimitError
 	if conclusion == events.ConclusionFailure {
-		checks.Failed, err = s.client.failedChecks(ctx, repo, head)
+		checks.Failed, err = s.client.failedChecks(ctx, repo, head, suites.order)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
