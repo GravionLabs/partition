@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -44,14 +45,15 @@ type measuredRecord struct {
 	report.Effect
 }
 
-// measureOf is the measure of the proposal of an entry, nil when it names no
-// figure that can be compared: that of a rule or a finding names none.
-func (r *Reactor) measureOf(ctx context.Context, p pendingEntry) (*proposalMeasure, error) {
+// measureOf is the measure of the proposal of an entry without its time, and the
+// positions of its evidence. It is nil when the entry names no figure that can
+// be compared: that of a rule or a finding names none.
+func measureOf(p pendingEntry) (m *proposalMeasure, positions []int64) {
 	if p.rule != nil || p.finding != nil {
 		return nil, nil
 	}
-	m := &proposalMeasure{Direction: strings.ToLower(strings.TrimSpace(p.entry.Direction))}
-	positions := p.entry.Events
+	m = &proposalMeasure{Direction: strings.ToLower(strings.TrimSpace(p.entry.Direction))}
+	positions = p.entry.Events
 	var ofFiles []string
 	if p.pattern != nil {
 		positions = nil
@@ -64,14 +66,24 @@ func (r *Reactor) measureOf(ctx context.Context, p pendingEntry) (*proposalMeasu
 	}
 	if len(ofFiles) > 0 {
 		m.Figure, m.Direction, m.Files = report.FigureFileConflicts, report.DirectionDown, ofFiles
-	} else {
-		figure, ok := report.FigureOf(p.entry.Figure)
-		if !ok || m.Direction != report.DirectionUp && m.Direction != report.DirectionDown {
-			return nil, nil
-		}
-		m.Figure = figure
+		return m, positions
 	}
-	evidence, err := r.store.EvidenceAt(ctx, positions)
+	figure, ok := report.FigureOf(p.entry.Figure)
+	if !ok || m.Direction != report.DirectionUp && m.Direction != report.DirectionDown {
+		return nil, nil
+	}
+	m.Figure = figure
+	return m, positions
+}
+
+// readMeasure is measureOf with the time of the evidence, nil also when the log
+// has none of it.
+func readMeasure(ctx context.Context, s evidenceStore, p pendingEntry) (*proposalMeasure, error) {
+	m, positions := measureOf(p)
+	if m == nil {
+		return nil, nil
+	}
+	evidence, err := s.EvidenceAt(ctx, positions)
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +98,27 @@ func (r *Reactor) measureOf(ctx context.Context, p pendingEntry) (*proposalMeasu
 	return m, nil
 }
 
+// measureStore is what the figures read and write; *store.Store is one.
+type measureStore interface {
+	repoEventStore
+	appendStore
+}
+
+// proposalMeasures writes the figure on each completed proposal that is due.
+type proposalMeasures struct {
+	store    measureStore
+	settings proposalSettings
+	// list and comment are Proposals and CommentProposal of ProposalTracker.
+	list    func(ctx context.Context, repo string, names []string, known []int) ([]events.ProposalIssue, error)
+	comment func(ctx context.Context, repo string, issue int, mark, body string) error
+	// effect reads the figure before and after a change.
+	effect func(ctx context.Context, q report.EffectQuery) (report.Effect, error)
+	// retries holds the wait of each proposal whose comment failed.
+	retries map[string]retry
+	now     func() time.Time
+	log     *slog.Logger
+}
+
 // measured is what the log says about the figure of one proposal.
 type measured struct {
 	repo            string
@@ -95,17 +128,23 @@ type measured struct {
 	closedAt        time.Time
 }
 
-func (r *Reactor) measurable(ctx context.Context) (map[string]*measured, error) {
-	all, err := proposalEvents(ctx, r.store)
+func readMeasured(ctx context.Context, s repoEventStore) (map[string]*measured, error) {
+	all, err := proposalEvents(ctx, s)
 	if err != nil {
 		return nil, err
 	}
-	written, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, EventProposalMeasured, time.Time{})
+	written, err := s.RepoEventsSince(ctx, store.SourceDispatcher, EventProposalMeasured, time.Time{})
 	if err != nil {
 		return nil, err
 	}
+	return measuredOf(append(all, written...))
+}
+
+// measuredOf is what the events of the proposals say about the figure of each,
+// by its repository and issue.
+func measuredOf(all []store.Event) (map[string]*measured, error) {
 	out := map[string]*measured{}
-	for _, ev := range append(all, written...) {
+	for _, ev := range all {
 		var p proposalRecord
 		if err := json.Unmarshal(ev.Payload, &p); err != nil {
 			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
@@ -132,65 +171,75 @@ func (r *Reactor) measurable(ctx context.Context) (map[string]*measured, error) 
 	return out, nil
 }
 
-// measureProposals writes the figure on each completed proposal that is due.
-func (r *Reactor) measureProposals(ctx context.Context) error {
-	if r.proposer == nil {
-		return nil
+// run writes the figures that are due.
+func (p proposalMeasures) run(ctx context.Context) error {
+	all, err := readMeasured(ctx, p.store)
+	if err != nil {
+		return err
 	}
-	ctx, set := r.pin(ctx)
-	all, err := r.measurable(ctx)
+	starts, err := readVersionStarts(ctx, p.store)
 	if err != nil {
 		return err
 	}
 	var failed error
 	for _, key := range slices.Sorted(maps.Keys(all)) {
-		m := all[key]
-		if m.measure == nil || !m.completed || m.done {
+		m := *all[key]
+		q, due := m.due(starts, p.now())
+		if !due || p.now().Before(p.retries[key].at) {
 			continue
 		}
 		// A repository that left partition.yaml may be unreadable.
-		if _, err := set.TaskPolicy(m.repo, flow.KindObserve); errors.Is(err, flow.ErrRepoNotConfigured) {
+		if _, err := p.settings.TaskPolicy(m.repo, flow.KindObserve); errors.Is(err, flow.ErrRepoNotConfigured) {
 			continue
 		}
-		if err := r.measureProposal(ctx, key, *m); err != nil {
+		if err := p.measure(ctx, key, m, q); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the figure of %s: %w", key, err))
 		}
 	}
 	return failed
 }
 
-func (r *Reactor) measureProposal(ctx context.Context, key string, m measured) error {
-	installed, err := r.installedAfter(ctx, m.closedAt)
-	if err != nil || installed == nil {
-		return err
+// due says whether the figure is written at now: once, when the proposal was
+// carried out and a version started after that has run for measureSpan. It
+// returns what the figure is read for.
+func (m measured) due(starts []versionStart, now time.Time) (report.EffectQuery, bool) {
+	if m.measure == nil || !m.completed || m.done {
+		return report.EffectQuery{}, false
 	}
-	now := r.now()
-	r.mu.Lock()
-	wait := r.measureRetries[key]
-	r.mu.Unlock()
-	if now.Before(installed.Time.Add(measureSpan)) || now.Before(wait.at) {
-		return nil
+	installed := installedAfter(starts, m.closedAt)
+	if installed == nil || now.Before(installed.at.Add(measureSpan)) {
+		return report.EffectQuery{}, false
 	}
-	// Without a record it is tried again, after a longer wait each time.
-	later := func(err error) {
-		r.log.Warn("the figure of a proposal was not written", "repo", m.repo, "issue", m.issue, "error", err)
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		next := min(max(2*wait.wait, closeRetry), closeRetryMax)
-		r.measureRetries[key] = retry{at: now.Add(next), wait: next}
-	}
-	if still, err := r.stillCarriedOut(ctx, m, later); err != nil || !still {
-		return err
-	}
-	effect, err := report.ReadEffect(ctx, r.store, report.EffectQuery{
+	return report.EffectQuery{
 		Repo: m.repo, Figure: m.measure.Figure, Files: m.measure.Files, Direction: m.measure.Direction,
 		// The last event of the evidence is in the period before.
-		Before: m.measure.Evidence.Add(time.Microsecond), After: installed.Time, Span: measureSpan,
-	})
+		Before: m.measure.Evidence.Add(time.Microsecond), After: installed.at, Span: measureSpan,
+	}, true
+}
+
+func (p proposalMeasures) measure(ctx context.Context, key string, m measured, q report.EffectQuery) error {
+	// Without a record it is tried again, after a longer wait each time.
+	later := func(err error) {
+		p.log.Warn("the figure of a proposal was not written", "repo", m.repo, "issue", m.issue, "error", err)
+		p.retries[key] = p.retries[key].next(p.now())
+	}
+	// The issue is read before its figure is written: the states are not read
+	// while no proposal of its repository is open (proposalPass.runRepo), so the
+	// log may lack that it was opened again. What differs from the log is
+	// recorded, and nothing is written now.
+	existing, err := p.list(ctx, m.repo, p.settings.ProposalLabels(m.repo), []int{m.issue})
+	if err != nil {
+		later(err)
+		return nil
+	}
+	if state := m.state(existing); !state.Completed || !state.ClosedAt.Equal(m.closedAt) {
+		return recordState(ctx, p.store, state, p.now())
+	}
+	effect, err := p.effect(ctx, q)
 	if err != nil {
 		return err
 	}
-	if err := r.proposer.CommentProposal(ctx, m.repo, m.issue, measureMark, effect.Markdown()); err != nil {
+	if err := p.comment(ctx, m.repo, m.issue, measureMark, effect.Markdown()); err != nil {
 		later(err)
 		return nil
 	}
@@ -198,25 +247,16 @@ func (r *Reactor) measureProposal(ctx context.Context, key string, m measured) e
 	if err != nil {
 		return err
 	}
-	_, _, err = r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+	_, _, err = p.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
 		Source: store.SourceDispatcher, Type: EventProposalMeasured, Payload: data,
 		Key: "proposal-measured/" + key,
 	})
 	return err
 }
 
-// stillCarriedOut reads the issue before its figure is written: the states are
-// not read while no proposal of its repository is open (proposeRepo), so the log
-// may lack that it was opened again. What differs from the log is recorded, and
-// nothing is written now. A failed read is given to later.
-func (r *Reactor) stillCarriedOut(ctx context.Context, m measured, later func(error)) (bool, error) {
-	ctx, set := r.pin(ctx)
-	existing, err := r.proposer.Proposals(ctx, m.repo, set.ProposalLabels(m.repo), []int{m.issue})
-	if err != nil {
-		later(err)
-		return false, nil
-	}
-	// One that is gone counts as closed, and not as completed.
+// state is the record of the state the issue was read in. One that is gone
+// counts as closed, and not as completed.
+func (m measured) state(existing []events.ProposalIssue) proposalRecord {
 	open := false
 	record := proposalRecord{Repo: m.repo, Issue: m.issue, Open: &open}
 	for _, p := range existing {
@@ -228,8 +268,5 @@ func (r *Reactor) stillCarriedOut(ctx context.Context, m measured, later func(er
 			record.Completed, record.ClosedAt = true, p.ClosedAt
 		}
 	}
-	if record.Completed && record.ClosedAt.Equal(m.closedAt) {
-		return true, nil
-	}
-	return false, r.recordState(ctx, record)
+	return record
 }
