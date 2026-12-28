@@ -22,14 +22,14 @@ The two button rules do not read a bound `[variant]` or `[severity]`. An excepti
 | Use                      | Component                                                              | Rule of the app |
 | :----------------------- | :--------------------------------------------------------------------- | :-------------- |
 | A list of items          | `hx-list` with `hx-list-row` ([lists][lists])                          | A row that is an item opens its page. |
-| A table of figures       | by default `hx-data-table` or `table[hx-table]`, as [lists][lists] decides | A figure that is not known says so in words, never `0` or an empty cell. |
-| A list of records, whatever its length | by default `app-grid` (`web/src/app/grid/`): AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-another-table). The list of items, the repositories and all releases. |
+| A table of figures       | by default `app-grid` for a list of records; `table[hx-table]` for the values of a chart | A figure that is not known says so in words, never `0` or an empty cell. |
+| A list of records, whatever its length | by default `app-grid` (`web/src/app/grid/`): AG Grid (Community) with `helixGridTheme` of `@gravionlabs/helix-ag-grid` | [Below](#ag-grid-or-another-table). The list of items, the items of a period, the figures per repository, the repositories, the workers and all releases. |
 | A long text with a syntax, such as a prompt | `hx-code-editor` of `@gravionlabs/helix-code`, `hx-diff-view` for what changed | [Below](#an-editor-of-code). |
 | A card                   | `hx-stat-card` for one figure, `hx-card` for grouped content           | A card is not a link as a whole. |
 | A banner                 | `hx-message` ([status][status])                                        | What holds for the whole page stands below its header, across its width: a pause, a lost connection, "Needs you". |
 | A dialog of a write      | `hx-dialog`; without fields, see [confirmations][confirm]              | The header names what is written to. The answer is said on the page in a `role="status"` line ([deviation](#deviations)); an answer that did not come is called unknown, and the state is read anew. |
 | An empty state           | `hx-empty-state` ([empty and error states][states])                    | It stands where the list or table would. |
-| A loading state          | `hx-skeleton`, or `loading` of `hx-data-table` ([UX rules][loading])   | It is for the first read only; a later read keeps what is shown. |
+| A loading state          | `hx-skeleton`, or a line with `role="status"` ([UX rules][loading])    | It is for the first read only; a later read keeps what is shown. |
 | A tag of a state         | `hx-tag` with `severity`, `icon` and `value` ([status][status])        | The icon is not left out. The states are [below](#states). |
 
 [lists]: https://github.com/GravionLabs/helix/blob/main/docs/styleguide/components.md#lists
@@ -44,9 +44,8 @@ No table is forbidden an AG Grid. These are the defaults:
 
 | Table | By default |
 | :--- | :--- |
-| A list of records, whatever its length | an AG Grid |
+| A list of records, whatever its length, also a table of figures with a row per record, such as the figures per repository | an AG Grid |
 | The entries of a form, a short table of fixed text, the values of a chart | a `table[hx-table]` |
-| A table of figures | an `hx-data-table` or a `table[hx-table]`, as [lists][lists] decides |
 
 A page may choose an AG Grid for any table where a person sorts, filters or compares rows. The grid is loaded with its page alone, never with the frame of the app.
 

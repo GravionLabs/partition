@@ -45,7 +45,8 @@ let blocked = false;
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
   TestBed.tick();
-  await vi.advanceTimersByTimeAsync(0);
+  // A grid draws its cells a moment after it has its rows.
+  await vi.advanceTimersByTimeAsync(20);
   TestBed.tick();
 }
 
@@ -110,9 +111,9 @@ const cards = () =>
   );
 /** The change of the period of a time against the days before, under Details. */
 const earlier = () => [...page().querySelectorAll('.cards .earlier')].map(clean);
-const names = () => [...page().querySelectorAll('app-repo-table tbody th')].map(clean);
+const names = () => [...page().querySelectorAll('app-repo-table [data-repo]')].map(clean);
 const header = (title: string) =>
-  [...page().querySelectorAll<HTMLButtonElement>('app-repo-table thead button')].find((b) =>
+  [...page().querySelectorAll<HTMLButtonElement>('app-repo-table button[data-sort]')].find((b) =>
     clean(b).startsWith(title),
   )!;
 const asked = (path: string) =>
@@ -472,7 +473,7 @@ describe('the dashboard', () => {
       '7 days: 10 min | Median; 85th percentile of 7 days: 20 min.',
       '7 days: 40 min | Median; 85th percentile of 7 days: 1 h.',
     ]);
-    expect(clean(page().querySelector('app-repo-table tbody')!)).toContain(
+    expect(clean(page().querySelector('app-repo-table')!)).toContain(
       '10 min (85th percentile 30 min)',
     );
   });
@@ -690,7 +691,7 @@ describe('the dashboard', () => {
       header(title).click();
       await settle();
       expect(names()[0], title).toBe(repo);
-      expect(header(title).parentElement!.getAttribute('aria-sort')).toBe('descending');
+      expect(header(title).getAttribute('aria-label')).toBe(`Sort by ${title}, descending`);
     }
     // Turned around, a figure without data still comes last.
     header('Waiting').click();
@@ -698,45 +699,57 @@ describe('the dashboard', () => {
     expect(names()).toEqual(['acme/shop', 'acme/app']);
   });
 
-  it('shows the figures per repository in the data table of the library', async () => {
+  it('has a column per figure in the grid, and a link for the items of a count', async () => {
     await render();
-    const table = page().querySelector('app-repo-table hx-data-table')!;
-    expect(table.querySelector('caption')!.textContent!.trim()).toBe('Figures per repository');
-    expect(table.querySelectorAll('thead .hx-data-table-sort')).toHaveLength(10);
-    expect([...table.querySelectorAll('tbody th')].map((c) => c.getAttribute('scope'))).toEqual([
-      'row',
-      'row',
+    const table = page().querySelector('app-repo-table ag-grid-angular')!;
+    expect(table.getAttribute('aria-label')).toBe('Figures per repository');
+    expect([...table.querySelectorAll('button[data-sort]')].map(clean)).toEqual([
+      'Repository',
+      'Merged',
+      'Merged by hand',
+      'Handed over',
+      'Lead time',
+      'Wait time',
+      'Delivery time',
+      'Known cost',
+      'Working',
+      'Waiting',
     ]);
+    const link = table.querySelector('[col-id="Merged"] a')!;
+    expect(link.getAttribute('href')).toContain('/items?');
+    expect(link.getAttribute('href')).toContain('outcome=merged');
   });
 
   it('turns a sorted column around again and again, and never leaves it unsorted', async () => {
     await render();
-    const sorted = () => header('Merged').parentElement!.getAttribute('aria-sort');
+    const sorted = () => header('Merged').getAttribute('aria-label');
     const seen: (string | null)[] = [];
     for (let i = 0; i < 4; i++) {
       header('Merged').click();
       await settle();
       seen.push(sorted());
     }
-    expect(seen).toEqual(['descending', 'ascending', 'descending', 'ascending']);
+    const down = 'Sort by Merged, descending';
+    const up = 'Sort by Merged, ascending';
+    expect(seen).toEqual([down, up, down, up]);
     expect(names()).toEqual(['acme/app', 'acme/shop']);
     for (let i = 0; i < 3; i++) {
       header('Repository').click();
       await settle();
     }
-    expect(header('Repository').parentElement!.getAttribute('aria-sort')).toBe('ascending');
+    expect(header('Repository').getAttribute('aria-label')).toBe('Sort by Repository, ascending');
   });
 
   it('sets the filter by the name of a repository', async () => {
     await render();
-    page().querySelector<HTMLElement>('app-repo-table tbody th button')!.click();
+    page().querySelector<HTMLElement>('app-repo-table [data-repo]')!.click();
     await settle(1);
     expect(TestBed.inject(Router).url).toContain('repo=acme%2Fapp');
   });
 
   it('sets the filter by a row of the table', async () => {
     await render();
-    page().querySelector<HTMLElement>('app-repo-table tbody tr td')!.click();
+    page().querySelector<HTMLElement>('app-repo-table [col-id="Waiting"].ag-cell')!.click();
     await settle(1);
     expect(TestBed.inject(Router).url).toContain('repo=acme%2Fapp');
     expect(asked('/v1/trends').at(-1)!.get('repo')).toBe('acme/app');

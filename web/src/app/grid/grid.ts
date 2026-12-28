@@ -161,7 +161,10 @@ export class Grid<T extends object = object> extends GridView {
     ...this.columns().map(({ field, flex, minWidth, sortable = true, compare: own }) => ({
       colId: field,
       field: field as ColDef<T>['field'],
-      comparator: own ?? compare,
+      comparator:
+        own ??
+        ((a: unknown, b: unknown, _: unknown, __: unknown, descending: boolean) =>
+          compare(a, b, descending)),
       flex,
       minWidth,
       sortable,

@@ -6,7 +6,6 @@ import {
   figureLocale,
   fullDay,
   number,
-  pageRange,
   percent,
   sameZone,
   shortDay,
@@ -74,9 +73,8 @@ it('writes midnight as the region does', () => {
   expect(plain(timeOfDay(midnight))).toBe('12:00 AM');
 });
 
-it('writes ranges, percentages, decimals and sizes with the figures of the region', () => {
+it('writes percentages, decimals and sizes with the figures of the region', () => {
   chooseRegion('de-DE');
-  expect(pageRange(0, 50, 1234)).toBe('1 - 50 of 1.234');
   expect(plain(percent(0.254))).toBe('25 %');
   expect(decimal(1234.567, 2)).toBe('1.234,57');
   expect(span(0, 1500 * 86_400_000)).toBe('1.500 d');
