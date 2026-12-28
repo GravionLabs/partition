@@ -48,6 +48,7 @@ import { viewPage } from './limits-tabs';
 import { keyOf, newest, readAnew, repositoriesOf } from './setting-entries';
 import { type Card, limitWhy, page, spentToday, type WorkerCard } from './settings-view';
 import { type Repository, reviewKind } from './repository';
+import { SearchedTab, searchedTab } from './searched-tab';
 import { rowStyles } from './setting-form';
 import { Sends } from './setting-save';
 import { nowAndNext } from './slots';
@@ -56,7 +57,7 @@ import { WorkerDefaults } from './worker-defaults';
 import { WorkerFileKeys } from './worker-file-keys';
 import { WorkerPage } from './worker-page';
 import { WorkerTable } from './worker-table';
-import { tabFor, tabsFor, tabWords, workerBase, workerPageId, workerViewPage } from './worker-tabs';
+import { tabsFor, tabWords, workerBase, workerPageId, workerViewPage } from './worker-tabs';
 import type { WorkerValues } from './worker-values';
 import { Workers, type WorkerName } from './workers';
 
@@ -109,6 +110,7 @@ const tasksPage = 'tasks';
     RepositoryAddForm,
     RepositoryList,
     RepositorySettings,
+    SearchedTab,
     WorkerFileKeys,
     WorkerDefaults,
     WorkerPage,
@@ -159,8 +161,8 @@ const tasksPage = 'tasks';
         [narrow]="narrow()"
         [page]="shown()"
         (pageChange)="leaveFor($event)"
-        (click)="pickedAgain($event)"
-        (keydown)="pickedAgain($event)"
+        [appSearchedTab]="pages()"
+        (tabPicked)="open($event)"
         [(collapsed)]="collapsed"
       >
         <ng-template hxSettingItem let-item>
@@ -761,36 +763,10 @@ export class SettingsPage {
       return;
     }
     const dirty = this.dirty();
-    this.open(this.searched(id) || id);
+    this.open(searchedTab(id, this.view(), this.pages()) || id);
     if (dirty) {
       this.stay(this.view()!);
     }
-  }
-
-  /**
-   * A pick of the entry that is selected already, which the tree does not report: for a worker, it
-   * opens the tab that the search names.
-   */
-  protected pickedAgain(event: Event): void {
-    if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') {
-      return;
-    }
-    const item = (event.target as Element).closest('[role="treeitem"]');
-    if (item?.getAttribute('data-key') !== `p:${this.shown()}`) {
-      return;
-    }
-    const tab = this.searched(this.shown());
-    if (tab && tab !== this.address()) {
-      this.open(tab);
-    }
-  }
-
-  /** The address of the tab of a worker that the search names; '' when it names none. */
-  private searched(id: string): string {
-    const worker = this.pages()?.workers.find((w) => w.id === id);
-    const view = this.view() as unknown as { query?: () => string } | undefined;
-    const tab = worker && tabFor(view?.query?.() ?? '', worker.title, tabsFor(this.pages()!.admin));
-    return tab ? id.replace(/[^/]+$/, tab) : '';
   }
 
   /**
