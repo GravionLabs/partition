@@ -830,7 +830,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.querySelector('.hx-settings-scroll').scrollTop = 1e6`)
 	still()
 	b.Expect("the labels with a fixed name are in the flow of the page", `(() => {
-		const list = document.querySelector('app-settings-page dl');
+		const list = document.querySelector('app-fixed-labels table');
 		const heading = list.previousElementSibling.getBoundingClientRect();
 		return list.getBoundingClientRect().top >= heading.bottom && list.offsetParent !== null;
 	})()`)
@@ -849,7 +849,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	still()
 	b.Screenshot("labels-ask-narrow.png")
 	key("Enter", 13)
-	b.Until("the label changed", `document.querySelector('app-label-form .value').textContent.trim() === 'go'`, 10*time.Second)
+	b.Until("the label changed", `document.querySelector('app-label-form app-setting-save').textContent.includes('Saved.')
+		&& `+form+`.querySelector('input[name="accept_label"]').value === 'go'`, 10*time.Second)
 	policy("on the labels")
 
 	// The admin adds a worker, is shown its token once, and removes it again.
