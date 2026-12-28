@@ -141,7 +141,7 @@ func TestAMergeThatIsNotTheItemsIntoTheBaseClosesNothing(t *testing.T) {
 func TestTheMergeReadsTheBaseOfThePullRequest(t *testing.T) {
 	t.Parallel()
 	state := events.PullState{State: events.StateMerged, Head: headA, BaseRef: "other"}
-	typ, o := (&Reactor{host: &stubHost{reads: []events.PullState{state}}}).merge(t.Context(), ref(7), approvedA)
+	typ, o := (merger{host: &stubHost{reads: []events.PullState{state}}}).merge(t.Context(), ref(7), approvedA)
 	if typ != flow.EventMergeDone || o.BaseRef != "other" || o.Commit != "" {
 		t.Errorf("merge = %s %+v", typ, o)
 	}

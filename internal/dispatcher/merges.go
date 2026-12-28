@@ -19,7 +19,9 @@ import (
 
 // merger is what merges for the reaction loop.
 func (r *Reactor) merger() merger {
-	return merger{store: r.store, host: r.host, flows: r.flows, repositories: r.repositories,
+	return merger{store: r.store, host: r.host, flows: r.flows,
+		listed:       func(repo string) []string { return r.repositories().ProtectedPaths(repo) },
+		requiredOnly: func(repo string) bool { return r.repositories().RequiredChecksOnly(repo) },
 		trainRefused: r.trainDriver().refused, pause: r.pause, log: r.log}
 }
 
@@ -64,9 +66,7 @@ func (r *Reactor) trainDriver() trainDriver {
 		},
 		record: func(ctx context.Context, ref store.ItemRef, typ, key string, payload json.RawMessage) error {
 			return r.store.HoldItem(ctx, ref, func(ctx context.Context, held store.Held) error {
-				return held.InTx(context.WithoutCancel(ctx), func(ctx context.Context, tx store.Tx) error {
-					return r.appendTx(ctx, tx, ref, typ, key, payload)
-				})
+				return r.recordHeld(ctx, held, ref, typ, key, payload)
 			})
 		},
 		merge: func(ctx context.Context, ref store.ItemRef, m pendingMerge, moved func(context.Context) (bool, error)) (typ string, o flow.MergeOutcome, err error) {

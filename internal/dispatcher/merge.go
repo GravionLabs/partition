@@ -51,10 +51,13 @@ type mergerStore interface {
 
 // merger does the merges of the dispatcher and the reads of a pull request.
 type merger struct {
-	store        mergerStore
-	host         CodeHost
-	flows        *flow.Registry
-	repositories func() ReactorRepositories
+	store mergerStore
+	host  CodeHost
+	flows *flow.Registry
+	// listed are the paths the configuration protects in a repository,
+	// requiredOnly says whether its merges wait only for the required checks.
+	listed       func(repo string) []string
+	requiredOnly func(repo string) bool
 	// trainRefused says why the base of a repository gets no train, nil when it
 	// does.
 	trainRefused func(ctx context.Context, repo, base string) error
@@ -269,10 +272,10 @@ func (r merger) guarded(reads itemReads, ref store.ItemRef, q pendingMerge) pend
 		return paused, err
 	}
 	q.replay = func(ctx context.Context) (branch string, marked bool, err error) { return reads.replay(ctx, ref) }
-	q.listed = r.repositories().ProtectedPaths(ref.Repo)
+	q.listed = r.listed(ref.Repo)
 	// The merge of a task, the solution of a conflict of a release, waits
 	// for every check.
-	q.requiredOnly = ref.Kind == store.KindIssue && r.repositories().RequiredChecksOnly(ref.Repo)
+	q.requiredOnly = ref.Kind == store.KindIssue && r.requiredOnly(ref.Repo)
 	return q
 }
 

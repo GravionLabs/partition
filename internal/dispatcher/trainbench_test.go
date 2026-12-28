@@ -1,0 +1,285 @@
+package dispatcher
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/fake"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// trainBench drives merge trains on the fake of the store and the fake code
+// host. As the reaction loop does, a pass merges what is asked for or lets it on
+// a train, and then goes on with the trains. Nothing is kept beside the store
+// from one pass to the next but the waits of merges.
+type trainBench struct {
+	t    *testing.T
+	m    *memoryStore
+	host *fake.CodeHost
+	// asked is what the merges ask; a test may put something around host.
+	asked   CodeHost
+	size    int
+	listed  []string
+	mu      sync.Mutex
+	waiting map[string]mergeWait
+}
+
+// hostLog takes the events of the fake code host.
+type hostLog struct {
+	events.Log
+	m *memoryStore
+}
+
+func (l hostLog) AppendEvent(ctx context.Context, ev store.NewEvent) (int64, bool, error) {
+	return l.m.AppendEvent(ctx, ev)
+}
+
+// newTrainBench is a bench whose trains are full with size pull requests; with
+// 0 the merges are direct.
+func newTrainBench(t *testing.T, size int) *trainBench {
+	m := newMemoryStore(t)
+	host := fake.NewCodeHost(hostLog{m: m})
+	return &trainBench{t: t, m: m, host: host, asked: host, size: size, waiting: map[string]mergeWait{}}
+}
+
+func (b *trainBench) check(err error) {
+	b.t.Helper()
+	if err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+func (b *trainBench) log() *slog.Logger { return slog.New(slog.DiscardHandler) }
+
+func (b *trainBench) reads() itemReads {
+	return itemReads{
+		since: func(ctx context.Context, ref store.ItemRef, position int64) (store.Item, []store.Event, error) {
+			item, err := b.m.GetItem(ctx, ref)
+			if err != nil {
+				return item, nil, err
+			}
+			after, err := b.m.EventsAfter(ctx, ref, position)
+			return item, after, err
+		},
+		replay: func(context.Context, store.ItemRef) (string, bool, error) { return "", false, nil },
+	}
+}
+
+func (b *trainBench) merger() merger {
+	return merger{store: b.m, host: b.asked, flows: flow.Builtin(), trainRefused: b.driver().refused, log: b.log(),
+		listed: func(string) []string { return b.listed }, requiredOnly: func(string) bool { return false }}
+}
+
+func (b *trainBench) driver() trainDriver {
+	return trainDriver{store: b.m, trains: b.host, host: b.asked, now: b.m.clock.Now, log: b.log(),
+		mu: &sync.Mutex{}, ciMu: &sync.Mutex{}, ci: map[string]time.Time{},
+		withdrawn: func(ctx context.Context, ref store.ItemRef, position int64) (bool, error) {
+			return b.merger().withdrawnSince(ctx, b.reads(), ref, position)
+		},
+		record: func(_ context.Context, ref store.ItemRef, typ, key string, payload json.RawMessage) error {
+			b.append(ref, typ, key, payload)
+			return nil
+		},
+		merge: func(ctx context.Context, ref store.ItemRef, m pendingMerge, moved func(context.Context) (bool, error)) (string, flow.MergeOutcome, error) {
+			m = b.merger().guarded(b.reads(), ref, m)
+			m.moved = moved
+			typ, o := b.merger().merge(ctx, ref, m.mergeRequest)
+			return typ, o, nil
+		},
+	}
+}
+
+func (b *trainBench) order() mergeOrder {
+	return mergeOrder{store: b.m, host: b.asked, flows: flow.Builtin(), now: b.m.clock.Now, log: b.log(), mu: &b.mu, waiting: b.waiting}
+}
+
+func (b *trainBench) append(ref store.ItemRef, typ, key string, payload json.RawMessage) {
+	b.t.Helper()
+	_, _, err := b.m.AppendEvent(b.t.Context(), store.NewEvent{Source: store.SourceDispatcher, Key: key, Type: typ, Item: &ref, Payload: payload})
+	b.check(err)
+}
+
+// approved is an accepted item in the merge step whose pull request has green
+// checks.
+func (b *trainBench) approved(number, pull int, head string, files ...string) {
+	b.t.Helper()
+	b.m.items[ref(number)] = store.Item{Ref: ref(number), FlowName: "default", FlowVersion: latestDefault, Step: flow.StepMerge,
+		Policy: json.RawMessage(`{"base":"main"}`)}
+	item := ref(number)
+	b.m.write(events.SourceGitHub, events.ItemAccepted, &item, struct{}{})
+	b.check(b.host.Push(b.t.Context(), ref(number), pull, head, "agent/"+strconv.Itoa(number)+"-delivery"))
+	b.check(b.host.SetFiles(repo, pull, files...))
+	b.check(b.host.Checks(b.t.Context(), repo, pull, events.ConclusionSuccess))
+}
+
+// ask asks for the merge of the pull request, as the flow does.
+func (b *trainBench) ask(number, pull int, head string) {
+	b.t.Helper()
+	at := int64(len(b.m.log))
+	action := flow.Action{Kind: flow.ActionMerge, Pull: pull, Head: head, Method: "squash",
+		Gates: []string{flow.GateChecksGreen, flow.GateApprovedCommit}, Protected: &flow.ProtectedMerge{}}
+	if b.size > 0 {
+		action.Train = &flow.TrainRules{Size: b.size, WaitMinutes: 10}
+	}
+	b.append(ref(number), EventMergeRequested, fmt.Sprintf("merge/%s/%d", ref(number), at), b.m.json(mergeRequest{Request: at, Action: action}))
+}
+
+// boarded asks for the merge of an approved pull request and does one pass.
+func (b *trainBench) boarded(number, pull int, head string) {
+	b.t.Helper()
+	b.approved(number, pull, head)
+	b.ask(number, pull, head)
+	b.check(b.pass())
+}
+
+// open are the merge requests of an item without an outcome.
+func (b *trainBench) open(ref store.ItemRef) []pendingMerge {
+	b.t.Helper()
+	var out []pendingMerge
+	for _, ev := range b.m.where(func(ev store.Event) bool { return ev.Type == EventMergeRequested && *ev.Item == ref }) {
+		answered := slices.ContainsFunc([]string{"merged/", "refused/", "failed/"}, func(prefix string) bool {
+			got, _ := b.m.EventByKey(b.t.Context(), store.SourceDispatcher, prefix+ev.Key)
+			return got != nil
+		})
+		if !answered {
+			m := pendingMerge{key: ev.Key}
+			b.m.read(ev, &m.mergeRequest)
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func (b *trainBench) pass() error {
+	b.t.Helper()
+	ctx := b.t.Context()
+	for _, number := range []int{7, 8, 9} {
+		var boarding, refused []boarder
+		merges, err := b.driver().without(ctx, ref(number), b.open(ref(number)))
+		b.check(err)
+		merges, first, err := b.order().due(ctx, ref(number), merges, func(ctx context.Context, position int64) (bool, error) {
+			return b.merger().withdrawnSince(ctx, b.reads(), ref(number), position)
+		})
+		b.check(err)
+		for _, m := range merges {
+			m := b.merger().guarded(b.reads(), ref(number), m)
+			m.waits = func(ctx context.Context, facts events.PullState) bool {
+				return b.order().waitsFor(ctx, m.key, repo, m.Pull, facts, first) != nil
+			}
+			if m.Train != nil {
+				m.board = func(base string) { boarding = append(boarding, boarder{m: m, base: base}) }
+				m.refused = func(base, reason string) { refused = append(refused, boarder{m, base, reason}) }
+			}
+			if typ, o := b.merger().merge(ctx, ref(number), m.mergeRequest); typ != "" {
+				b.append(ref(number), typ, mergeOutcomeKey(typ, m.key), b.m.json(o))
+			}
+		}
+		b.check(b.driver().boardAll(ctx, ref(number), boarding, refused))
+	}
+	return b.driver().run(ctx)
+}
+
+func (b *trainBench) settle() {
+	b.t.Helper()
+	for range 8 {
+		b.check(b.pass())
+	}
+}
+
+func (b *trainBench) merged() []int {
+	var out []int
+	for _, m := range b.host.Merges() {
+		out = append(out, m.Pull)
+	}
+	return out
+}
+
+func (b *trainBench) wantMerged(want ...int) {
+	b.t.Helper()
+	if got := b.merged(); !slices.Equal(got, want) {
+		b.t.Fatalf("merged %v, want %v", got, want)
+	}
+}
+
+func (b *trainBench) wantBuilds(n int) [][]string {
+	b.t.Helper()
+	builds := b.host.Builds()
+	if len(builds) != n {
+		b.t.Fatalf("builds %v, want %d", builds, n)
+	}
+	return builds
+}
+
+func (b *trainBench) wantNoBranches() {
+	b.t.Helper()
+	if left := b.host.TrainBranches(); len(left) != 0 {
+		b.t.Errorf("branches of trains left: %v", left)
+	}
+}
+
+// outcomes are those of the merge requests of an item, in order.
+func (b *trainBench) outcomes(number int) []flow.MergeOutcome {
+	b.t.Helper()
+	var out []flow.MergeOutcome
+	for _, ev := range b.m.where(func(ev store.Event) bool {
+		return ev.Item != nil && *ev.Item == ref(number) &&
+			slices.Contains([]string{flow.EventMergeDone, flow.EventMergeRefused, flow.EventMergeFailed}, ev.Type)
+	}) {
+		var o flow.MergeOutcome
+		b.m.read(ev, &o)
+		out = append(out, o)
+	}
+	return out
+}
+
+// wantOutcomes wants the outcomes of an item by their keys and reasons.
+func (b *trainBench) wantOutcomes(number int, want ...string) {
+	b.t.Helper()
+	var got []string
+	for _, ev := range b.m.where(func(ev store.Event) bool {
+		return ev.Item != nil && *ev.Item == ref(number) && strings.HasPrefix(ev.Type, "item.merge_") && ev.Type != EventMergeRequested
+	}) {
+		var o flow.MergeOutcome
+		b.m.read(ev, &o)
+		prefix, _, _ := strings.Cut(ev.Key, "/")
+		got = append(got, strings.TrimSpace(prefix+" "+o.Reason))
+	}
+	if !slices.Equal(got, want) {
+		b.t.Errorf("outcomes of item %d %q, want %q", number, got, want)
+	}
+}
+
+// trainEvents are the payloads of the train events of a type.
+func (b *trainBench) trainEvents(typ string) []events.Train {
+	b.t.Helper()
+	var out []events.Train
+	for _, ev := range b.m.events(typ) {
+		var p events.Train
+		b.m.read(ev, &p)
+		out = append(out, p)
+	}
+	return out
+}
+
+func (b *trainBench) wantSteps(want ...string) {
+	b.t.Helper()
+	got := must(TrainSteps(b.m)(b.t.Context(), repo))(b.t)
+	for _, commit := range want {
+		if !got[commit] {
+			b.t.Errorf("%s is no step", commit)
+		}
+	}
+	if len(got) != len(want) {
+		b.t.Errorf("steps %v, want %v", got, want)
+	}
+}

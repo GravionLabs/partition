@@ -137,17 +137,8 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			return err
 		}
 		ran = len(writes) > 0 || len(merges) > 0 || len(reads) > 0 || len(bases) > 0 || len(runs) > 0 || len(tests) > 0
-		// An outcome that ran out of time is recorded all the same.
-		record := func(typ, key string, payload any) error {
-			data, err := json.Marshal(payload)
-			if err != nil {
-				return err
-			}
-			return held.InTx(context.WithoutCancel(ctx), func(ctx context.Context, tx store.Tx) error {
-				return r.appendTx(ctx, tx, ref, typ, key, data)
-			})
-		}
-		if boarding, refused, err = r.actMerges(ctx, ref, facts, merges, first, record); err != nil {
+		record := func(typ, key string, payload any) error { return r.recordHeld(ctx, held, ref, typ, key, payload) }
+		if boarding, refused, err = r.actMerges(ctx, held, ref, merges, first); err != nil {
 			return err
 		}
 		for _, q := range reads {
@@ -312,9 +303,9 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 
 // actMerges does the merges of an item and records their outcomes. It returns
 // those that get on a train instead, and those whose base gets none.
-func (r *Reactor) actMerges(ctx context.Context, ref store.ItemRef, facts itemReads, merges []pendingMerge, first []store.ConflictedItem,
-	record func(typ, key string, payload any) error) (boarding, refused []boarder, err error) {
-	merging, order := r.merger(), r.mergeOrder()
+func (r *Reactor) actMerges(ctx context.Context, held store.Held, ref store.ItemRef, merges []pendingMerge,
+	first []store.ConflictedItem) (boarding, refused []boarder, err error) {
+	merging, order, facts := r.merger(), r.mergeOrder(), r.itemReads(held)
 	for _, m := range merges {
 		m := merging.guarded(facts, ref, m)
 		var behind *store.ConflictedItem
@@ -329,7 +320,7 @@ func (r *Reactor) actMerges(ctx context.Context, ref store.ItemRef, facts itemRe
 		typ, outcome := merging.merge(ctx, ref, m.mergeRequest)
 		if behind != nil && typ == "" {
 			r.log.Info("merge waits", "item", ref.String(), "pull", m.Pull, "behind", behind.Item.String())
-			if err := record(events.MergeWaits, keyMergeWaits+m.key+"/"+behind.Item.String(), mergeWaits{
+			if err := r.recordHeld(ctx, held, ref, events.MergeWaits, keyMergeWaits+m.key+"/"+behind.Item.String(), mergeWaits{
 				Request: m.Request, Pull: m.Pull, Head: m.Head, Behind: behind.Item.String(),
 			}); err != nil {
 				return boarding, refused, fmt.Errorf("recording the wait of #%d: %w", m.Pull, err)
@@ -341,11 +332,23 @@ func (r *Reactor) actMerges(ctx context.Context, ref store.ItemRef, facts itemRe
 		}
 		r.log.Info("merge", "item", ref.String(), "pull", m.Pull, "head", m.Head, "outcome", typ,
 			"reason", outcome.Reason, "error", outcome.Error)
-		if err := record(typ, mergeOutcomeKey(typ, m.key), outcome); err != nil {
+		if err := r.recordHeld(ctx, held, ref, typ, mergeOutcomeKey(typ, m.key), outcome); err != nil {
 			return boarding, refused, fmt.Errorf("recording the merge of #%d: %w", m.Pull, err)
 		}
 	}
 	return boarding, refused, nil
+}
+
+// recordHeld records an outcome on the item that is held, in a transaction of
+// its own. One that ran out of time is recorded all the same.
+func (r *Reactor) recordHeld(ctx context.Context, held store.Held, ref store.ItemRef, typ, key string, payload any) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return held.InTx(context.WithoutCancel(ctx), func(ctx context.Context, tx store.Tx) error {
+		return r.appendTx(ctx, tx, ref, typ, key, data)
+	})
 }
 
 // deleteBranch deletes the branch of a merged pull request, unless the setting
