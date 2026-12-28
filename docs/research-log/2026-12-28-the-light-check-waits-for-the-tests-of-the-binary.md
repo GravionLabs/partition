@@ -12,8 +12,8 @@
   | `rest` | 6:26 | 6:27 | 5:37 |
   | `flow` | 2:45 | 1:50 to 1:55 | 0:34 to 0:49 |
 
-  The job `select` before them took 11 to 18 s. In `cmd` nearly all of the time is a handful of tests, `TestABuiltWorker…` and `TestTheNewVersionTakesJobsWhileTheOldOneEndsItsSessions`, which link versions of the binary and restart real workers, 24 to 28 s each on a laptop and one after the other. In `rest` it is lint, tests and build of the web app and the site (1:35), `go build`, `go vet` and the linter (2:00) and the Go tests (1:50).
+  The job `select` before them took 11 to 18 s. In `cmd` nearly all of the time is 13 tests that build the binary and restart real workers and dispatchers one after the other, 319 of 350 s on `laptop`: `TestSignalsStopTheHelperToo` 69 s, `TestUpdateGoesBackWhenAProcessDoesNotComeUp` 41 s, `TestUpdateGoesBackThroughTheManager` 36 s, `TestABuiltWorker…` 24 to 28 s each. In `rest` it is lint, tests and build of the web app and the site (1:35), `go build`, `go vet` and the linter (2:00) and the Go tests (1:50).
 
   Of 20 trains 14 were green, 5 red (8, 10, 11, 12 and 13) and one still ran. 15 held one pull request and 5 held two; of the red ones 2 held one and 3 held two. Most trains so tested the same change a second time.
-- Consequence: the light check runs without the race detector, which cost `cmd` about 5 minutes and found nothing the train does not find. A change that reaches the binary has its light check after about 6 minutes, not after the 3 that were aimed at; one that does not reach `cmd/partition` waits for `rest`. The next step is to have the tests that restart built workers share their binaries and run beside each other, which shortens the train too.
+- Consequence: the light check runs without the race detector, which cost `cmd` about 5 minutes; the train still runs it. A change that reaches the binary has its light check after about 6 minutes, not after the 3 that were aimed at; one that does not reach `cmd/partition` waits for `rest`. The next step is to have the tests that restart built processes share their binaries and run beside each other, which shortens the train too.
 - Issues: #1075, #1198
