@@ -1,35 +1,65 @@
 package dispatcher
 
 import (
+	"slices"
 	"testing"
+	"time"
 
-	"github.com/GravionLabs/partition/internal/flow"
-	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
-// The case of partition#1092: something the issue needs is missing outside of the
-// repository, and another session would find the same.
-func TestASessionThatCannotDeliverHandsTheItemOver(t *testing.T) {
+func TestTheStateShowsAUserOnlyTheirOwnBlockedIssues(t *testing.T) {
 	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{})
-	if err := e.tracker.AcceptTouching(e.ctx, ref(7)); err != nil {
-		t.Fatal(err)
+	at := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	blocked := func(of string) store.BlockedIssue {
+		return store.BlockedIssue{Ref: store.ItemRef{Repo: of, Number: 7}, Title: "of " + of,
+			Blockers: []string{of + "#3"}, ReadAt: at}
 	}
-	e.react()
-	implement := e.take()
-	result := `{"blocked":"helix-flow 2 is not on npm.\nTouches: a.go"}`
-	if err := protocol.ValidateResult(implement.Session.ResultSchema, []byte(result)); err != nil {
-		t.Fatal(err)
+	opts := readOptions()
+	opts.RepoUsers["GravionLabs/new"] = "guest"
+	opts.Blocked = func() ([]store.BlockedIssue, []string) {
+		return []store.BlockedIssue{blocked(otherRepo), blocked(repo)}, []string{"GravionLabs/new"}
 	}
-	e.finish(implement, result)
-	e.react()
-	e.none()
-	got := e.handovers()
-	if want := "the implement session cannot deliver: `helix-flow 2 is not on npm. Touches: a.go`"; e.step() != flow.StepHandover ||
-		len(got) != 1 || got[0] != want || !e.labeled() {
-		t.Fatalf("step %s, handovers %q, want one with %q", e.step(), got, want)
+	e := newEnv(t, opts)
+	e.worker("owner", "owner-box", 1, repo)
+	e.worker("guest", "guest-box", 1, otherRepo)
+
+	for name, tt := range map[string]struct {
+		user          string
+		all           bool
+		repos, unread []string
+	}{
+		"owner": {user: "owner", repos: []string{repo}, unread: []string{}},
+		"guest": {user: "guest", repos: []string{otherRepo}, unread: []string{"GravionLabs/new"}},
+		"all":   {user: "owner", all: true, repos: []string{otherRepo, repo}, unread: []string{"GravionLabs/new"}},
+	} {
+		state := e.state(e.readToken(tt.user, tt.all))
+		repos := []string{}
+		for _, i := range state.BlockedIssues {
+			repos = append(repos, i.Repo)
+			wantUser := map[string]string{repo: "owner", otherRepo: "guest"}[i.Repo]
+			if i.User != wantUser || i.Title != "of "+i.Repo || !i.ReadAt.Equal(at) ||
+				!slices.Equal(i.Blockers, []string{i.Repo + "#3"}) {
+				t.Errorf("%s: %+v", name, i)
+			}
+		}
+		if !slices.Equal(repos, tt.repos) || !slices.Equal(state.UnreadRepos, tt.unread) {
+			t.Errorf("%s: blocked in %v, unread %v", name, repos, state.UnreadRepos)
+		}
+		if len(state.Items) != 0 || len(state.WaitingJobs) != 0 {
+			t.Errorf("%s: items %+v, jobs %+v", name, state.Items, state.WaitingJobs)
+		}
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = 'tracker.write' AND payload->'action'->>'code' = $1`, flow.CodeBlocked); n != 1 {
-		t.Errorf("%d writes with the code %s, want 1", n, flow.CodeBlocked)
+}
+
+func TestWithoutAReaderEveryRepositoryIsUnread(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, readOptions())
+	e.worker("owner", "owner-box", 1, repo)
+
+	state := e.state(e.readToken("owner", true))
+
+	if len(state.BlockedIssues) != 0 || !slices.Equal(state.UnreadRepos, []string{otherRepo, repo}) {
+		t.Errorf("blocked %+v, unread %v", state.BlockedIssues, state.UnreadRepos)
 	}
 }
