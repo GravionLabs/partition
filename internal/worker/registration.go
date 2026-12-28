@@ -22,9 +22,6 @@ func (w *Worker) registration() *protocol.RegisterRequest {
 		Header: header, Name: w.config.Name, Tags: w.config.Tags, Slots: in.slots,
 		Revision: &in.revision, Refused: in.refused,
 	}
-	if m := w.config.MaxSlots; m != nil {
-		req.MaxSlots = *m
-	}
 	if protocol.ValidVersion(w.version) {
 		req.Version = w.version
 	}

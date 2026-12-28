@@ -851,7 +851,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	// The name in the message is informational: the worker is the token's.
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
-		Revision: req.Revision, MaxSlots: req.MaxSlots, Refused: req.Refused,
+		Revision: req.Revision, Refused: req.Refused,
 		KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes, Kept: keptLeases(req.Kept), Preconditions: req.Preconditions,
 	})
 	if errors.Is(err, store.ErrRevokedToken) {

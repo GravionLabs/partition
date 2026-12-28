@@ -303,7 +303,7 @@ func TestTheNextWorkerRemovesTheTokenFilesOfOneThatCrashed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.worker.repos.sweep(context.Background(), f.worker.inForce().places)
+	f.worker.repos.sweep(context.Background(), f.worker.config.places())
 	if exists(crashed) || exists(exchanged) || !exists(running) || !exists(used.dir) {
 		t.Errorf("left: %v", tokenDirs(t, temp))
 	}

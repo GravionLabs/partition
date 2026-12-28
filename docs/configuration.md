@@ -491,14 +491,17 @@ Refused are entries that overlap, a worker no token was made for, a wrong time z
 
 ## Settings of the workers
 
-The store holds, for all workers as defaults and for one worker, keys of [`worker.yaml`](worker.md#configuration) ([ADR 0010](adr/0010-which-settings-live-in-the-file-and-which-in-the-store.md#note-of-2026-12-24)). The dispatcher [sends them to the worker](protocol.md#settings-of-a-worker) and [shows what it applies](read.md#settings-of-the-workers). A [worker applies them](worker.md#settings-of-the-dispatcher) while it runs and checks each value itself; the dispatcher counts the slots the worker registered.
+The store holds how the workers operate, as defaults for all of them and for one worker; what belongs to a machine is in its [`worker.yaml`](worker.md#configuration). Without a value the [built-in one](worker.md#settings-of-the-dispatcher) holds. The dispatcher [sends them to the worker](protocol.md#settings-of-a-worker) and [shows what it applies](read.md#settings-of-the-workers). A [worker applies them](worker.md#settings-of-the-dispatcher) while it runs and checks each value itself; the dispatcher counts the slots the worker registered.
 
 ```sh
 partition settings worker-defaults                                   # show them
 partition settings worker-defaults defaults.yaml --by alice          # set them
 partition settings worker alice laptop laptop.yaml --by alice        # of one worker
 partition settings worker alice laptop --clear --by alice
+partition settings worker alice laptop --from worker.yaml --by alice  # take the values of its file over
 ```
+
+`--from` reads a whole `worker.yaml` and adds the [keys that moved](worker.md#keys-that-moved) for which the store has neither a value of the worker nor a default ([take the settings of a worker over](updating.md#take-the-settings-of-a-worker-over)).
 
 The [web app](web-app.md#all-workers-and-the-settings-of-a-worker) shows and changes them too.
 
@@ -506,20 +509,18 @@ The file has any of these keys, and setting it replaces what was set before:
 
 ```yaml
 slots: 4
-shares:                              # of one worker only
+shares:
   - {repo: acme/shop, slots: 2}
 lend: false
 time_limit: 2h
 grace: 5m
-repositories: Source/{owner}/{repo}  # below root of worker.yaml
-worktree_dir: .worktrees
-tiers:                               # by harness and tier
+tiers:                 # by harness and tier
   claude:
     standard: {model: opus, effort: high}
     strong: {effort: max}
 ```
 
-A key that is left out is not set. For each key the value of the worker counts before the default; of `tiers`, for each harness, tier, `model` and `effort` on its own. The values are checked as `worker.yaml` checks them: `slots` at least 1; `shares` of `owner/repo`, each once, at least 1 each, and their sum at most the `slots` of the same file when it has them; `lend` of one worker only with `shares` in the same file; `time_limit` and `grace` positive durations. A tier of `tiers` names a `model`, an `effort` or both and nothing else: the arguments and the command of a harness cannot be set. Whether a worker takes them, it decides by its [`models`](worker.md#model-and-effort). `repositories` and `worktree_dir` are relative and have no `..`; `repositories` is relative to the root of the worker, the folder that `root` of its [`worker.yaml`](worker.md#configuration) names, and holds `{owner}` and `{repo}`. An unknown key is refused, as is a worker no token was made for. A refused change writes nothing.
+A key that is left out is not set. For each key the value of the worker counts before the default; of `tiers`, for each harness, tier, `model` and `effort` on its own. Refused are, with the reason: `slots` below 1; `shares` that are not of `owner/repo`, each once, at least 1 each, or whose sum is above the `slots` of the same file when it has them; a `time_limit` or `grace` that is no positive duration; a harness partition does not know; a `model` that is not [one plain name](worker.md#model-and-effort); and an `effort` the harness does not know. Empty `shares` of a worker divide nothing, also when the defaults have some. A tier of `tiers` names a `model`, an `effort` or both and nothing else. A path, a command or an argument cannot be set: like every unknown key it is refused, as is a worker no token was made for. A refused change writes nothing.
 
 ## Tasks
 

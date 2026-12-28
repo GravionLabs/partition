@@ -46,8 +46,6 @@ func (l WorkerListener) config(worker string) string {
 	return fmt.Sprintf(`# See docs/worker.md. This file holds no secret.
 name: '%s'
 tags: []
-# Sessions at once.
-slots: 1
 # Where clones live; a missing one is cloned with gh.
 repositories: ~/Source/{owner}/{repo}
 dispatcher_fingerprint: %s

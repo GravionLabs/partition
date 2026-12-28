@@ -115,46 +115,32 @@ func (r *repositories) worktreeList(ctx context.Context, clone string) ([]gitWor
 }
 
 // ListKept lists what partition kept in every clone at the paths of the
-// configuration and at those recorded beside it, sorted by repository and
-// name. It also returns sessions that run and have a worktree but nothing kept,
+// configuration, sorted by repository and name. It also returns sessions that run and have a worktree but nothing kept,
 // with InUse set and Listed false, so a removal can say why it refuses them.
 // With sizes the files of the worktrees are added up. What could not be read
 // is in the error; the rest is returned beside it.
 func ListKept(ctx context.Context, config Config, sizes bool) ([]Kept, error) {
-	return gitRepositories().listKept(ctx, config, nil, sizes)
+	return gitRepositories().listKept(ctx, config, sizes)
 }
 
-// listKept is ListKept, also at the paths of more. It takes no lock of a clone.
-func (r *repositories) listKept(ctx context.Context, config Config, more []places, sizes bool) ([]Kept, error) {
+// listKept is ListKept. It takes no lock of a clone.
+func (r *repositories) listKept(ctx context.Context, config Config, sizes bool) ([]Kept, error) {
 	var failed []error
-	recorded, err := readRecord(config.source)
-	if err != nil {
-		failed = append(failed, fmt.Errorf("former paths not read: %w", err))
-	}
-	all := append(append([]places{config.fromFile().places}, more...), recorded...)
-	var dirs []string
-	for _, p := range all {
-		dirs = append(dirs, p.WorktreeDir)
-	}
-	slices.Sort(dirs)
-	dirs = slices.Compact(dirs)
-
+	at := config.places()
 	// Two paths may lead to one repository, as may a linked worktree a person
 	// made beside its clone.
 	var repos []string
 	folders := map[string][]keptFolder{}
-	for _, p := range all {
-		for _, clone := range existingClones(p.Repositories) {
-			common, linked, err := r.commonDir(ctx, clone)
-			if err != nil {
-				failed = append(failed, fmt.Errorf("clone %s not read: %w", clone, err))
-				continue
-			}
-			if folders[common] == nil {
-				repos = append(repos, common)
-			}
-			folders[common] = append(folders[common], keptFolder{clone, p.Repositories, linked})
+	for _, clone := range existingClones(at.Repositories) {
+		common, linked, err := r.commonDir(ctx, clone)
+		if err != nil {
+			failed = append(failed, fmt.Errorf("clone %s not read: %w", clone, err))
+			continue
 		}
+		if folders[common] == nil {
+			repos = append(repos, common)
+		}
+		folders[common] = append(folders[common], keptFolder{clone, linked})
 	}
 	var out []Kept
 	for _, common := range repos {
@@ -171,11 +157,9 @@ func (r *repositories) listKept(ctx context.Context, config Config, more []place
 		})
 		var markerDirs []string
 		for _, f := range of {
-			for _, dir := range dirs {
-				markerDirs = append(markerDirs, filepath.Join(f.path, dir))
-			}
+			markerDirs = append(markerDirs, filepath.Join(f.path, at.WorktreeDir))
 		}
-		found, err := r.keptIn(ctx, of[0].path, repoOf(of[0].pattern, of[0].path), markerDirs, sizes)
+		found, err := r.keptIn(ctx, of[0].path, repoOf(at.Repositories, of[0].path), markerDirs, sizes)
 		if err != nil {
 			failed = append(failed, fmt.Errorf("clone %s not read: %w", of[0].path, err))
 		}
@@ -190,9 +174,9 @@ func (r *repositories) listKept(ctx context.Context, config Config, more []place
 	return out, errors.Join(failed...)
 }
 
-// keptFolder is a folder at the paths of a pattern that leads to a repository.
+// keptFolder is a folder at the paths of the clones that leads to a repository.
 type keptFolder struct {
-	path, pattern string
+	path string
 	// linked is set for a linked worktree.
 	linked bool
 }

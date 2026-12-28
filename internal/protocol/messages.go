@@ -100,13 +100,9 @@ func (h Header) version() int { return h.ProtocolVersion }
 type Harness struct {
 	Harness  string   `json:"harness"`
 	Accounts []string `json:"accounts"`
-	// Models are those the store may choose for this harness (models of
-	// worker.yaml). Without any, the store changes nothing for it, and Efforts
-	// are not sent either.
-	Models []string `json:"models,omitempty"`
-	// Tiers are the tiers the worker has, of worker.yaml and of the settings it
-	// took. A worker of a version before may name none. Efforts are those the
-	// harness knows.
+	// Tiers are the tiers the worker has. A worker of a version before may name
+	// none. Efforts are those the harness knows; a worker of the version before
+	// names them only for a harness whose model it lets the store choose.
 	Tiers   []string `json:"tiers,omitempty"`
 	Efforts []string `json:"efforts,omitempty"`
 	// NoTools says that the worker runs a session without tools (Session.NoTools)
@@ -133,9 +129,6 @@ type RegisterRequest struct {
 	Slots     int       `json:"slots"`
 	// Version is that of the worker's binary; empty when it names none.
 	Version string `json:"version,omitempty"`
-	// MaxSlots is the bound the machine sets for the slots of the store; 0 is
-	// none.
-	MaxSlots int `json:"max_slots,omitempty"`
 	// Revision is that of the settings the worker applies, 0 before it got
 	// any. A worker that names none does not follow settings.
 	Revision *int64 `json:"revision,omitempty"`

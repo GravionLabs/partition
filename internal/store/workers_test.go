@@ -47,7 +47,7 @@ func TestAWorkerIsAddedOnceAndItsNameIsUsedAgainAfterARemoval(t *testing.T) {
 	revision := int64(1)
 	if err := e.store.RegisterWorker(e.ctx, id.WorkerID, Registration{
 		Tags: []string{"gpu"}, Slots: 3, Version: "1.0.0",
-		Revision: &revision, MaxSlots: 4, Refused: []protocol.RefusedSetting{{Key: "slots", Reason: "too many"}},
+		Revision: &revision, Refused: []protocol.RefusedSetting{{Key: "slots", Reason: "too many"}},
 	}); err != nil {
 		t.Fatal(err)
 	}

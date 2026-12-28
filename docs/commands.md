@@ -47,7 +47,7 @@ The [image of the dispatcher](container.md#the-dispatcher-in-a-container) has th
 | `partition settings cost-limit` | set or end the cost limit of a day, without a restart | [daily cost limit](configuration.md#daily-cost-limit) |
 | `partition settings targets` | show, set or clear the targets of four figures of the report | [targets](report.md#targets) |
 | `partition settings schedule` | show, set from a file or clear the schedule of the slots of a worker, without a restart | [schedule of the slots](configuration.md#schedule-of-the-slots) |
-| `partition settings worker` | show, set from a file or clear the settings of one worker | [settings of the workers](configuration.md#settings-of-the-workers) |
+| `partition settings worker` | show, set from a file, take over from its `worker.yaml` or clear the settings of one worker | [settings of the workers](configuration.md#settings-of-the-workers) |
 | `partition settings worker-defaults` | show, set from a file or clear the defaults of all workers | [settings of the workers](configuration.md#settings-of-the-workers) |
 | `partition settings flow` | show or change the limits of a policy of flows, without a restart | [limits of a flow](configuration.md#limits-of-a-flow) |
 | `partition settings task` | show or change the tier, budget and cost limits of a kind of task, without a restart | [tasks](configuration.md#tasks) |
@@ -262,7 +262,15 @@ It takes the file of a [replay set](replay.md). All flags are required.
 | `--clear` | remove the schedule |
 | `--by <user>` | the user who makes the change; required for one |
 
-### `partition settings worker`, `partition settings worker-defaults`
+### `partition settings worker`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--clear` | remove the settings |
+| `--from <worker.yaml>` | [take the values](updating.md#take-the-settings-of-a-worker-over) of this file over that the store does not have |
+| `--by <user>` | the user who makes the change; required for one |
+
+### `partition settings worker-defaults`
 
 | Flag | Meaning |
 | :-- | :-- |

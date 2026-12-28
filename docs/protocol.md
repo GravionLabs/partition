@@ -66,7 +66,7 @@ or gives the reason of the refusal: `unknown_token`, `revoked_token` or `protoco
 { "protocol_version": 1, "accepted": false, "reason": "revoked_token" }
 ```
 
-A worker that follows the [settings of the store](#settings-of-a-worker) also sends `revision`, `max_slots` and `refused`, all optional:
+A worker that follows the [settings of the store](#settings-of-a-worker) also sends `revision` and `refused`, both optional:
 
 ```json register.request
 {
@@ -75,31 +75,29 @@ A worker that follows the [settings of the store](#settings-of-a-worker) also se
   "tags": ["macos"],
   "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
   "slots": 2,
-  "max_slots": 4,
   "revision": 41,
-  "refused": [{ "key": "repositories", "reason": "the folder is not writable" }]
+  "refused": [{ "key": "shares", "reason": "not valid shares, or their sum is above the slots" }]
 }
 ```
 
 | Field | Meaning |
 | :-- | :-- |
-| `revision` | that of the settings the worker applies, 0 before it got any. A worker that sends none does not follow settings, and `max_slots` and `refused` of it are not kept |
-| `max_slots` | the bound its machine sets for the slots, at least 1 |
+| `revision` | that of the settings the worker applies, 0 before it got any. A worker that sends none does not follow settings, and `refused` of it is not kept |
 | `refused` | the keys it did not apply, at most 32, each with `key` (1 to 64 characters) and `reason` (at most 200), both without control characters |
 
-A harness for which the settings may choose a [model and effort](worker.md#model-and-effort) has three more fields, all optional. A dispatcher of a version before ignores them:
+A harness also names its tiers and efforts, for the settings of its [model and effort](worker.md#model-and-effort). Both are optional:
 
 ```json register.request
 {
   "protocol_version": 1,
   "name": "laptop",
   "tags": ["macos"],
-  "harnesses": [{ "harness": "claude", "accounts": ["personal"], "models": ["sonnet", "opus"], "tiers": ["standard"], "efforts": ["low", "medium", "high"] }],
+  "harnesses": [{ "harness": "claude", "accounts": ["personal"], "tiers": ["fast", "standard", "strong"], "efforts": ["low", "medium", "high"] }],
   "slots": 2
 }
 ```
 
-`models` are those of `worker.yaml`, at most 64, `tiers` the tiers the worker has, of its file and of the settings it took, and `efforts` those the harness knows. A worker without `models` sends no `efforts`. A job on the tier `fast` that a worker without it takes [runs on `standard`](worker.md#the-tier-fast).
+`tiers` are the tiers the worker has and `efforts` those the harness knows. A job on the tier `fast` that a worker without it takes [runs on `standard`](worker.md#the-tier-fast).
 
 A worker also says what it keeps of stopped sessions ([worker.md](worker.md#kept-branches)), in three optional fields:
 
@@ -145,14 +143,19 @@ The answers of an accepted `register`, of `pull` and of `heartbeat` (also with `
     "lend": false,
     "time_limit": "2h",
     "grace": "5m",
-    "repositories": "Source/{owner}/{repo}",
-    "worktree_dir": ".worktrees",
     "tiers": { "claude": { "standard": { "model": "opus", "effort": "high" } } }
   }
 }
 ```
 
-A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older version of partition, and the worker goes on with what it has. `tiers` is by harness and tier; a [worker takes](worker.md#model-and-effort) a model or effort only when its file allows it, and one of a version before ignores the key. The number of slots the dispatcher counts with is still the `slots` of the registration.
+A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older version of partition, and the worker goes on with what it has. `tiers` is by harness and tier; a model is one plain name, an effort one the [harness knows](worker.md#model-and-effort). The number of slots the dispatcher counts with is still the `slots` of the registration.
+
+### Next to the release before
+
+A worker and a dispatcher of this release and of the one before work together in both directions, as an update needs it:
+
+- **A worker of the release before** also sends `max_slots` and, per harness, `models`, the bounds its file sets. The dispatcher takes the registration and does not read them. Such a worker refuses a value beyond its bounds, keeps that of its file and says so in `refused`. It names `efforts` only for a harness with `models`.
+- **A dispatcher of the release before** may send `repositories` and `worktree_dir`. The worker does not read them: its paths are those of its file.
 
 ## pull
 
@@ -670,7 +673,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
-- `follows_settings`, `settings_revision`, `settings_current`, `max_slots` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
+- `follows_settings`, `settings_revision`, `settings_current` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
 - `kept_worktrees` and `kept_bytes` of a worker: what it keeps of stopped sessions, see [read.md](read.md#kept-worktrees). Both are left out for a worker that did not report.
 - `preconditions` of a worker: the checks of its machine for fenced sessions, see [read.md](read.md#preconditions-of-fenced-sessions). Left out for a worker that did not report.
 - `kept` of a worker: its kept worktrees, each with `job`, `lease`, the item (`repo`, `number`, `kind`, `title`) and `ended`, see [read.md](read.md#kept-worktrees).

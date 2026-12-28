@@ -22,7 +22,7 @@ func TestAWorkerFollowsTheSettingsOfTheStore(t *testing.T) {
 	e := newEnv(t, Options{})
 	token := e.token("owner", "box", repo)
 	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults, `{"slots":3}`)
-	e.setting(store.SettingScope{User: "owner", Worker: "box"}, protocol.SettingWorker, `{"repositories":"clones/{owner}/{repo}"}`)
+	e.setting(store.SettingScope{User: "owner", Worker: "box"}, protocol.SettingWorker, `{"grace":"1m"}`)
 	read, err := e.store.CreateReadToken(e.ctx, "owner", false)
 	if err != nil {
 		t.Fatal(err)
@@ -67,8 +67,7 @@ func TestAWorkerFollowsTheSettingsOfTheStore(t *testing.T) {
 		t.Fatalf("the worker does not apply %d slots: %+v", slots, last)
 		return protocol.ReadWorker{}
 	}
-	// Its worker.yaml sets no root, so the path is refused.
-	if got := applies(3); len(got.RefusedSettings) != 1 || got.RefusedSettings[0].Key != "repositories" {
+	if got := applies(3); len(got.RefusedSettings) != 0 {
 		t.Errorf("%+v", got)
 	}
 	// The next pull brings a change.
