@@ -164,7 +164,7 @@ func TestTheNextCandidateHoldsTheMergesOfTheFaultIssues(t *testing.T) {
 	// Handed over: the release waits and says so.
 	handed := ref(701)
 	if err := l.store.InTx(l.ctx, func(ctx context.Context, tx store.Tx) error {
-		return l.store.PutItem(ctx, tx, store.Item{Ref: handed, FlowName: "default", FlowVersion: 1, Step: flow.StepHandover})
+		return l.store.PutItem(ctx, tx, store.Item{Ref: handed, FlowName: "default", FlowVersion: latestDefault, Step: flow.StepHandover})
 	}); err != nil {
 		t.Fatal(err)
 	}

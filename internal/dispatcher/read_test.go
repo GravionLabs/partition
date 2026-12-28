@@ -189,7 +189,7 @@ func twoUsers(e *env) {
 					return err
 				}
 				return e.store.PutItem(ctx, tx, store.Item{
-					Ref: store.ItemRef{Repo: r, Number: number}, Owner: user, FlowName: "default", FlowVersion: 1,
+					Ref: store.ItemRef{Repo: r, Number: number}, Owner: user, FlowName: "default", FlowVersion: latestDefault,
 					Step: "implement", State: json.RawMessage(`{"pull":57}`),
 				})
 			})
@@ -376,7 +376,7 @@ func TestTheStateNamesWorkersLimitsAndTheReasonOfAHandover(t *testing.T) {
 		{Harness: "claude", Account: "fine"},
 	}}, &resp)
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(9), FlowName: "default", FlowVersion: 2, Step: "handover", SessionsUsed: 3})
+		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(9), FlowName: "default", FlowVersion: latestDefault, Step: "handover", SessionsUsed: 3})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -390,7 +390,7 @@ func TestTheStateNamesWorkersLimitsAndTheReasonOfAHandover(t *testing.T) {
 		t.Errorf("worker %+v", w)
 	}
 	// The item has no owner yet: it is that of the repository's user.
-	if i := state.Items[0]; i.User != "owner" || i.HandoverReason != "the checks failed" || i.HandoverCode != "checks_timeout" || i.Pull != 0 || i.SessionsUsed != 3 || i.Flow.Name != "default" || i.Flow.Version != 2 {
+	if i := state.Items[0]; i.User != "owner" || i.HandoverReason != "the checks failed" || i.HandoverCode != "checks_timeout" || i.Pull != 0 || i.SessionsUsed != 3 || i.Flow.Name != "default" || i.Flow.Version != latestDefault {
 		t.Errorf("item %+v", i)
 	}
 }
@@ -402,7 +402,7 @@ func TestTheStateMarksItemsNobodyHasToActOn(t *testing.T) {
 	put := func(repo string, number int, step string) {
 		t.Helper()
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-			return e.store.PutItem(ctx, tx, store.Item{Ref: store.ItemRef{Repo: repo, Number: number}, FlowName: "default", FlowVersion: 1, Step: step})
+			return e.store.PutItem(ctx, tx, store.Item{Ref: store.ItemRef{Repo: repo, Number: number}, FlowName: "default", FlowVersion: latestDefault, Step: step})
 		}); err != nil {
 			t.Fatal(err)
 		}

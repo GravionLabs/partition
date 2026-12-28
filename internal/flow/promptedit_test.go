@@ -74,7 +74,7 @@ func TestAJobNamesTheVersionOfItsPrompt(t *testing.T) {
 	policy.PromptVersions = map[string]int64{RoleImplement: 41}
 	d := Default{}.Decide(Item{Repo: "acme/widgets", Number: 7, Step: StepNew},
 		Event{Position: 1, Type: EventItemAccepted, Payload: []byte(`{"number":7}`)}, policy)
-	if len(d.Jobs) != 1 || d.Jobs[0].PromptVersion != 41 || d.Jobs[0].Prompt != "Stored for 7." {
+	if len(d.Jobs) != 1 || d.Jobs[0].PromptVersion != 41 || !strings.HasPrefix(d.Jobs[0].Prompt, "Stored for 7.\n") {
 		t.Fatalf("jobs %+v", d.Jobs)
 	}
 	if err := Check(Item{Repo: "acme/widgets", Number: 7, Step: StepNew}, policy, d); err != nil {

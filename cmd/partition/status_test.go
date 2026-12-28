@@ -243,7 +243,7 @@ func TestStatusAgainstTheDispatcher(t *testing.T) {
 					return err
 				}
 			}
-			return s.PutItem(ctx, tx, store.Item{Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: 1,
+			return s.PutItem(ctx, tx, store.Item{Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: flow.Default{}.Version(),
 				Step: step, State: json.RawMessage(`{}`)})
 		}))
 	}

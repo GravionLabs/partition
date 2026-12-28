@@ -1,34 +1,13 @@
 package flow
 
-import "slices"
-
 const (
 	// EventPathsAllowed was appended until 2026-12-27, when an admin allowed an
 	// issue every protected path (ADR 0009). Nothing writes it any more; the
-	// flows from v14 on still decide on it, so that a log with one replays.
+	// flow still decides on it, so that a log with one replays.
 	EventPathsAllowed = "item.paths_allowed"
 	// EventPathsDisallowed took that back.
 	EventPathsDisallowed = "item.paths_disallowed"
 )
-
-// DefaultV14 is the flow "default" v14. It decides like v13, except that an
-// item handed over because its pull request changes a protected path goes on
-// with the merge when an admin allowed its issue every path: without another
-// review, as long as the head is the approved one.
-type DefaultV14 struct{ DefaultV13 }
-
-// Subscribes implements Flow.
-func (f DefaultV14) Subscribes() []string {
-	return append(slices.Clone(f.DefaultV13.Subscribes()), EventPathsAllowed)
-}
-
-// Version implements Flow.
-func (DefaultV14) Version() int { return 14 }
-
-// Decide implements Flow.
-func (f DefaultV14) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
 
 // pathsAllowed asks again for the merge a protected path kept from happening.
 // The dispatcher then judges the gates and the permission anew.

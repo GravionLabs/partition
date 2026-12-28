@@ -89,10 +89,11 @@ func (r *Reactor) handedOverItems(ctx context.Context, tx store.Tx, only *store.
 
 // labelChanges says whether the label of the item is to be removed, for an
 // item that waits for blockers, or added again, for one that does not. An item
-// whose acceptance stands, or whose issue is closed, is left as it is.
+// whose acceptance stands, whose issue is closed or whose flow version is gone is
+// left as it is.
 func (r *Reactor) labelChanges(i store.HandedOverItem, waits bool) bool {
 	removed := strings.HasPrefix(i.LabelWrite, writeBlocked)
-	return i.Intake == events.ItemWithdrawn && waits != removed && startsAnew(r.flows, i.FlowName, i.FlowVersion)
+	return i.Intake == events.ItemWithdrawn && waits != removed && !r.flows.Gone(i.FlowName, i.FlowVersion) && startsAnew(r.flows, i.FlowName, i.FlowVersion)
 }
 
 // followBlocker asks for the one write, after another look at the item under

@@ -28,7 +28,7 @@ func TestTheStateNamesARedBaseAndTheItemThatWaitsForIt(t *testing.T) {
 	// An item in the same step that waits for something else.
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 		return e.store.PutItem(ctx, tx, store.Item{
-			Ref: ref(8), Owner: "owner", FlowName: "default", FlowVersion: 10, Step: flow.StepMerge,
+			Ref: ref(8), Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: flow.StepMerge,
 			State: json.RawMessage(`{"pull":13}`),
 		})
 	})

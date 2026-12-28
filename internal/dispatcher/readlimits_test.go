@@ -85,7 +85,7 @@ func TestTheLimitsNeedARole(t *testing.T) {
 
 func TestTheLimitFieldsOfAPolicyFollowItsFlow(t *testing.T) {
 	t.Parallel()
-	file := fileWithPolicy(t, "flows: {standard: {flow: default}, old: {flow: default, version: 1}}\nroutes: [{policy: standard}]\n")
+	file := fileWithPolicy(t, "flows: {standard: {flow: default}, old: {flow: draft, version: 1}}\nroutes: [{policy: standard}]\n")
 	stored, err := file.WithStored(config.Stored{Limits: map[string]protocol.FlowLimits{
 		"old": {Pictures: []string{"web/"}},
 	}})
@@ -101,7 +101,7 @@ func TestTheLimitFieldsOfAPolicyFollowItsFlow(t *testing.T) {
 		limitKey(t, sub, "roles.implement.tier").Default != flow.DefaultTier || limitKey(t, sub, "pictures").Unused {
 		t.Errorf("%s %+v", name, keys)
 	}
-	// Version 1 knows no pictures: the stored key is named as without effect.
+	// The draft flow knows no pictures: the stored key is named as without effect.
 	_, keys = stored.FlowLimitFields("old")
 	if k := limitKey(t, protocol.ReadLimitSubject{Keys: keys}, "pictures"); !k.Unused {
 		t.Errorf("%+v", k)

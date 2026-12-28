@@ -93,7 +93,7 @@ func TestMissingPicturesHoldsTheLinksAgainstWhatWasLookedAt(t *testing.T) {
 // job of its first review.
 func picturesRun(t *testing.T, policy flow.Policy) (*run, flow.Job, flow.Job) {
 	t.Helper()
-	r, d := newRunOf(t, flow.DefaultV13{}, policy)
+	r, d := newRunOf(t, flow.Default{}, policy)
 	implement := d.Jobs[0]
 	r.implemented("")
 	return r, implement, r.reviewed().Jobs[0]
@@ -144,21 +144,16 @@ func TestTheSessionsOfAPictureItemNeedABrowser(t *testing.T) {
 	}
 
 	// A label of the item stays, and names the browser once.
-	own := &run{t: t, flow: flow.DefaultV13{}, policy: picturesPolicy(), item: flow.Item{Repo: "o/r", Number: 7, Step: flow.StepNew}}
+	own := &run{t: t, flow: flow.Default{}, policy: picturesPolicy(), item: flow.Item{Repo: "o/r", Number: 7, Step: flow.StepNew}}
 	got := own.event(flow.EventItemAccepted, `{"required_tags":["browser","macos"]}`).Jobs[0].RequiredTags
 	if !slices.Equal(got, []string{"browser", "macos"}) {
 		t.Errorf("tags %q", got)
 	}
 
-	// Without paths, and before v13, no browser and no word about pictures.
-	for name, c := range map[string]struct {
-		flow   flow.Flow
-		policy flow.Policy
-	}{"no paths": {flow.DefaultV13{}, flow.DefaultPolicy("owner", "main")}, "v12": {flow.DefaultV12{}, picturesPolicy()}} {
-		_, d := newRunOf(t, c.flow, c.policy)
-		if job := d.Jobs[0]; len(job.RequiredTags) != 0 || strings.Contains(job.Prompt, "partition/pictures") {
-			t.Errorf("%s: %q\n%s", name, job.RequiredTags, job.Prompt)
-		}
+	// Without paths no browser and no word about pictures.
+	_, d = newRunOf(t, flow.Default{}, flow.DefaultPolicy("owner", "main"))
+	if job := d.Jobs[0]; len(job.RequiredTags) != 0 || strings.Contains(job.Prompt, "partition/pictures") {
+		t.Errorf("no paths: %q\n%s", job.RequiredTags, job.Prompt)
 	}
 }
 
@@ -195,27 +190,6 @@ func TestChangesStartTheCountOfUnseenPicturesAnew(t *testing.T) {
 	r.reviewed()
 	if d := r.refused(r.approvedNaming(`[]`), flow.RefusedPicturesUnseen); d.Handover() != nil || d.Step != flow.StepReview {
 		t.Errorf("after changes: %+v", d)
-	}
-}
-
-// v12 is released: its merge asks for no names, and its sessions are not told
-// about pictures.
-func TestV12DoesNotCountTheNamedPictures(t *testing.T) {
-	r, d := newRunOf(t, flow.DefaultV12{}, picturesPolicy())
-	r.implemented("")
-	review := r.reviewed().Jobs[0]
-	for _, job := range []flow.Job{d.Jobs[0], review} {
-		if len(job.RequiredTags) != 0 || strings.Contains(job.Prompt, "partition/pictures") {
-			t.Errorf("%s: %q\n%s", job.Role, job.RequiredTags, job.Prompt)
-		}
-	}
-	d = r.approvedNaming(`["7/a.png"]`)
-	i := slices.IndexFunc(d.Actions, func(a flow.Action) bool { return a.Kind == flow.ActionMerge })
-	if i < 0 || d.Actions[i].Looked != nil {
-		t.Fatalf("the merge %+v", d.Actions)
-	}
-	if d = r.refused(d, flow.RefusedPicturesUnseen); d.Handover() == nil {
-		t.Errorf("a reason v12 does not know: %+v", d)
 	}
 }
 

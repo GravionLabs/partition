@@ -126,7 +126,7 @@ func TestARepositoryWithOpenWorkIsNotRemoved(t *testing.T) {
 		t.Helper()
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			return e.store.PutItem(ctx, tx, store.Item{Ref: store.ItemRef{Repo: repo, Number: number, Kind: kind},
-				FlowName: "default", FlowVersion: 1, Step: step})
+				FlowName: "default", FlowVersion: latestDefault, Step: step})
 		}); err != nil {
 			t.Fatal(err)
 		}

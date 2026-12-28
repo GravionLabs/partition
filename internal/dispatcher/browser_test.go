@@ -56,7 +56,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	put := func(ref store.ItemRef, step, title, reason string) {
 		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			if err := e.store.PutItem(ctx, tx, store.Item{
-				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: step,
+				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: step,
 			}); err != nil {
 				return err
 			}
@@ -270,7 +270,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	inStep := func(step string) {
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			if err := e.store.PutItem(ctx, tx, store.Item{
-				Ref: taken, Owner: "owner", FlowName: "default", FlowVersion: 7, Step: step,
+				Ref: taken, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: step,
 				State: json.RawMessage(`{"pull":7}`),
 			}); err != nil {
 				return err
@@ -1001,7 +1001,7 @@ func TestTheItemsInABrowser(t *testing.T) {
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			for n := first; n < first+batch; n++ {
 				if err := e.store.PutItem(ctx, tx, store.Item{
-					Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "merged",
+					Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: "merged",
 				}); err != nil {
 					return err
 				}
@@ -1067,7 +1067,7 @@ func TestTheItemsInABrowser(t *testing.T) {
 	changed := store.ItemRef{Repo: repo, Number: 1980}
 	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 		if err := e.store.PutItem(ctx, tx, store.Item{
-			Ref: changed, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "review",
+			Ref: changed, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: "review",
 		}); err != nil {
 			return err
 		}
@@ -1138,7 +1138,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 		t.Helper()
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			return e.store.PutItem(ctx, tx, store.Item{
-				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: step,
+				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: latestDefault, Step: step,
 			})
 		}); err != nil {
 			t.Fatal(err)

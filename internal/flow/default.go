@@ -98,12 +98,11 @@ const (
 	// RefusedWithdrawn: the issue was taken back after the merge was asked for.
 	RefusedWithdrawn = "withdrawn"
 	// RefusedWorkflowFiles: only a person merges a pull request that changes
-	// workflow files. No version treats it on its own: like every reason a
-	// version does not know, it hands the item over at once with the Error.
+	// workflow files. Like every reason the flow does not know, it hands the item
+	// over at once with the Error.
 	RefusedWorkflowFiles = "workflow_files"
 	// RefusedProtectedPath: only a person merges a pull request that changes a
-	// protected path the accepted text does not cover. Only a merge of default
-	// from v12 on gets it.
+	// protected path the accepted text does not cover.
 	RefusedProtectedPath = "protected_path"
 )
 
@@ -142,7 +141,7 @@ const (
 	StepReview    = "review"
 	StepFix       = "fix"
 	StepMerge     = "merge"
-	// StepRepair is a repair session of DefaultV5.
+	// StepRepair is a repair session.
 	StepRepair = "repair"
 	// StepChecks is the wait for the checks before the handover of an item
 	// whose review is switched off.
@@ -150,7 +149,7 @@ const (
 	StepMerged   = "merged"
 	StepHandover = "handover"
 	// StepClosed is the end of a handed-over item whose issue was closed. No
-	// flow moves an item there: the dispatcher does, for every version.
+	// flow moves an item there: the dispatcher does, for every flow.
 	StepClosed = "closed"
 )
 
@@ -188,7 +187,7 @@ const (
 	// DefaultBaseTimeoutMinutes holds when the policy leaves it out.
 	DefaultBaseTimeoutMinutes = 120
 	// MaxCancelled is the number of cancelled sessions in a row that hand an
-	// item of DefaultV2 over.
+	// item over.
 	MaxCancelled = 3
 	// MergeRetryDelay is the wait after a failed merge call.
 	MergeRetryDelay = time.Minute
@@ -217,7 +216,7 @@ func (p Policy) Prompt(role string) string {
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range append((DefaultV12{}).Roles(), (Report{}).Roles()...) {
+	for _, role := range append((Default{}).Roles(), (Report{}).Roles()...) {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -238,28 +237,37 @@ func DefaultPolicy(user, base string) Policy {
 	}
 }
 
-// Default is the flow "default" v1: implement, review, fix and review again
-// until a review approves the head, then the merge of exactly that commit
-// once its checks are green. A worker session
-// counts against the budget, a review does not; a session the budget does not
-// allow is never started, the item is handed over instead.
+// Default is the flow "default": implement, review, fix and review again until a
+// review approves the head, then the merge of exactly that commit once its checks
+// are green. A worker session counts against the budget, a review does not; a
+// session the budget does not allow is never started, the item is handed over
+// instead.
+//
+// What has begun is finished first: a fix before a review, a review before the
+// start of another item. A handover is not the end: a person merges the pull
+// request, or gives the item back. The policy may ask for more: a reproduction
+// (reproduction.go), a narrow review after a fix (repeatreview.go), pictures
+// (pictures.go).
 //
 // The step review is optional. With it off, the pull request of the implement
 // session waits for its checks and is handed over to a person: no review, no
-// fix and no merge.
+// fix and no merge. The step repair, a session that looks at a technical
+// disturbance before a person does (repair.go), is optional too.
 type Default struct{}
 
 // Name implements Flow.
 func (Default) Name() string { return "default" }
 
 // Version implements Flow.
-func (Default) Version() int { return 1 }
+func (Default) Version() int { return 18 }
 
 // Roles implements Flow.
-func (Default) Roles() []string { return []string{RoleImplement, RoleReview, RoleFix} }
+func (Default) Roles() []string {
+	return []string{RoleImplement, RoleReview, RoleFix, RoleRepair}
+}
 
 // OptionalSteps implements OptionalSteps.
-func (Default) OptionalSteps() []string { return []string{StepReview} }
+func (Default) OptionalSteps() []string { return []string{StepReview, StepRepair} }
 
 // Subscribes implements Flow.
 func (Default) Subscribes() []string {
@@ -267,82 +275,12 @@ func (Default) Subscribes() []string {
 		EventItemAccepted, EventJobResult, EventJobLeaseLost,
 		EventPullHeadChanged, EventChecksCompleted, EventPullClosed, EventPullMerged,
 		EventTimerFired, EventMergeDone, EventMergeRefused, EventMergeFailed,
+		EventPullRead, EventPullOpened, EventItemResumed, EventItemWithdrawn, EventJobDropped,
+		EventClaimed, EventClaimRefused, EventItemTakenOver, EventPathsAllowed, EventBaseMoved,
 	}
 }
 
-// DefaultV2 is the flow "default" v2. It decides like v1, except that
-//   - a session its worker stopped runs again instead of ending the item:
-//     cancelled says something about the worker, not about the work;
-//   - what has begun is finished first: a fix before a review, a review before
-//     the start of another item;
-//   - before a review it asks whether the pull request conflicts with its
-//     base. A conflict, found then or at the merge, is solved by a session
-//     that counts against the conflict budget and not against the budget, and
-//     a review of what was approved before looks at the solution only.
-type DefaultV2 struct{ Default }
-
-// Subscribes implements Flow.
-func (f DefaultV2) Subscribes() []string { return append(f.Default.Subscribes(), EventPullRead) }
-
-// Version implements Flow.
-func (DefaultV2) Version() int { return 2 }
-
-// Decide implements Flow.
-func (f DefaultV2) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
-// DefaultV3 is the flow "default" v3. It decides like v2, except that a
-// handover is no longer the end:
-//   - a person gives the item back, and it goes on with a review of the head
-//     of its open pull request, or with an implement session when it has none.
-//     Budgets and approvals start anew;
-//   - a pull request a person merges ends the item as merged.
-//
-// For that it follows the pull request of a handed-over item, and one that was
-// opened before the implement session named it.
-type DefaultV3 struct{ DefaultV2 }
-
-// Version implements Flow.
-func (DefaultV3) Version() int { return 3 }
-
-// Subscribes implements Flow.
-func (f DefaultV3) Subscribes() []string {
-	return append(f.DefaultV2.Subscribes(), EventPullOpened, EventItemResumed)
-}
-
-// Decide implements Flow.
-func (f DefaultV3) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
-// DefaultV4 is the flow "default" v4. It decides like v3, except that two
-// disturbances no longer end an item at once, and an issue that is taken back
-// stops its delivery:
-//   - red checks while those of the base are red too wait for the base. The
-//     merge is asked for again every BaseRetryDelay until the head is green, the
-//     base is, or the base timeout of the policy has passed;
-//   - a session that failed runs once more. The second failure without a
-//     success in between hands the item over;
-//   - a withdrawal before the merge hands the item over and starts nothing any
-//     more. An acceptance after it starts the item anew, once the session or
-//     the merge in flight has ended.
-type DefaultV4 struct{ DefaultV3 }
-
-// Subscribes implements Flow.
-func (f DefaultV4) Subscribes() []string {
-	return append(f.DefaultV3.Subscribes(), EventItemWithdrawn, EventJobDropped)
-}
-
-// Version implements Flow.
-func (DefaultV4) Version() int { return 4 }
-
-// Decide implements Flow.
-func (f DefaultV4) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
-// priorities are the priorities of the sessions by role, from v2 on.
+// priorities are the priorities of the sessions by role.
 var priorities = map[string]int{RoleFix: PriorityFirst, RoleRepair: PriorityFirst, RoleReview: PriorityFirst + 1, RoleImplement: PriorityFirst + 2}
 
 // defaultState is the state of an item of the default flow.
@@ -381,11 +319,10 @@ type defaultState struct {
 	CostLimit float64 `json:"cost_limit_usd,omitempty"`
 	Cost      float64 `json:"cost_usd,omitempty"`
 	// Cancelled counts the cancelled sessions since the last one that
-	// succeeded. Only v2 sets it.
+	// succeeded.
 	Cancelled int `json:"cancelled,omitempty"`
 	// Read is the position of the event whose decision asked for the read of
-	// the pull request in flight, before a review. Only v2 sets it and the
-	// fields below.
+	// the pull request in flight, before a review or after the base moved.
 	Read int64 `json:"read,omitempty"`
 	// Conflicts counts the sessions that solve conflicts; Solving says that
 	// Job is one.
@@ -395,10 +332,10 @@ type defaultState struct {
 	// being merged; the next review looks only at what came after it.
 	Settled string `json:"settled,omitempty"`
 	// Opened is the pull request of the item GitHub showed while the flow had
-	// none from a session. Only v3 sets it.
+	// none from a session.
 	Opened *openedPull `json:"opened,omitempty"`
 	// Failure says how a session failed that runs once more; a session that
-	// succeeds clears it. Only v4 sets it and the fields below.
+	// succeeds clears it.
 	Failure string `json:"failure,omitempty"`
 	// BaseDeadline is when the wait for the red base ends; it is set as long as
 	// the merge waits for it. BaseExpired says that its timer has fired.
@@ -415,11 +352,10 @@ type defaultState struct {
 	// merge in flight has ended.
 	Withdrawn bool `json:"withdrawn,omitempty"`
 	Again     bool `json:"again,omitempty"`
-	// Repair is the disturbance the repair session in flight looks at. Only v5
-	// sets it and the fields below.
+	// Repair is the disturbance the repair session in flight looks at.
 	Repair *repairState `json:"repair,omitempty"`
 	// Unstarted is the approved head whose merge was refused as GitHub did not
-	// start a check of it. Only v18 sets it.
+	// start a check of it.
 	Unstarted string `json:"unstarted,omitempty"`
 	// Repaired are the causes a repair session was started for, RepairSessions
 	// is the number of these sessions. RepairNote says what became of the last
@@ -432,7 +368,7 @@ type defaultState struct {
 	Claim int64 `json:"claim,omitempty"`
 	Held  bool  `json:"held,omitempty"`
 	// Unproven says why the approval of the last review did not count; a verdict
-	// that counts clears it. Only v6 sets it.
+	// that counts clears it.
 	Unproven string `json:"unproven,omitempty"`
 	// PausedSeconds is the paused time the deadlines already account for.
 	PausedSeconds int64 `json:"paused_seconds,omitempty"`
@@ -449,30 +385,29 @@ type defaultState struct {
 	MarkLost     bool             `json:"mark_lost,omitempty"`
 	// Unreproduced says what the last implement session left out of its
 	// reproduction, until one names it; Reproduction is what it then named.
-	// Only v10 sets them, for a policy that asks for it.
+	// Only a policy that asks for it sets them.
 	Unreproduced string                 `json:"unreproduced,omitempty"`
 	Reproduction *protocol.Reproduction `json:"reproduction,omitempty"`
 	// SentBack is what the latest review with the verdict changes looked at and
-	// found, until a review approves. Only v11 sets it, for a policy that
-	// narrows the review after a fix.
+	// found, until a review approves. Only a policy that narrows the review after
+	// a fix sets it.
 	SentBack *sentBack `json:"sent_back,omitempty"`
-	// Touches are the paths of the Touches: line of the accepted text. Only
-	// v12 sets them.
+	// Touches are the paths of the Touches: line of the accepted text.
 	Touches []string `json:"touches,omitempty"`
 	// Tier is that of the Tier: line of the accepted text; empty for an item
 	// accepted before the event carried it.
 	Tier string `json:"tier,omitempty"`
 	// Looked are the pictures the latest approval names, Unseen says why one
-	// did not count for them, until a review asks for changes. Only v13 sets
-	// them, for a policy that needs pictures.
+	// did not count for them, until a review asks for changes. Only a policy that
+	// needs pictures sets them.
 	Looked []string `json:"looked,omitempty"`
 	Unseen string   `json:"unseen,omitempty"`
 	// Protected is the approved head whose merge a protected path left to a
-	// person. Only v14 sets it.
+	// person.
 	Protected string `json:"protected,omitempty"`
 	// FixFrom is the head the fix session in flight started from, FixAsked
 	// says that a verdict changes asked for it, and Unchanged that the latest
-	// such session in a row left that head. Only v15 sets them.
+	// such session in a row left that head.
 	FixFrom   string `json:"fix_from,omitempty"`
 	FixAsked  bool   `json:"fix_asked,omitempty"`
 	Unchanged bool   `json:"unchanged,omitempty"`
@@ -519,25 +454,21 @@ type (
 
 // decider holds the inputs of one decision.
 type decider struct {
-	version int
-	item    Item
-	ev      Event
-	policy  Policy
-	st      defaultState
+	// delivers says that the flow is Default. The others that start sessions with
+	// a decider share its rules for a session, not what it asks of one.
+	delivers bool
+	item     Item
+	ev       Event
+	policy   Policy
+	st       defaultState
 	// reset says that the sessions used are counted anew from this decision.
 	reset bool
 }
 
 // Decide implements Flow.
-func (f Default) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
-// decideDefault decides for every version of the default flow; an item keeps
-// the version it started with, so what differs asks for the version.
-func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
-	d := &decider{version: version, item: item, ev: ev, policy: policy}
-	if item.Step == StepMerged || (item.Step == StepHandover && version < 3) {
+func (Default) Decide(item Item, ev Event, policy Policy) Decision {
+	d := &decider{delivers: true, item: item, ev: ev, policy: policy}
+	if item.Step == StepMerged {
 		return d.stay()
 	}
 	if len(item.State) > 0 {
@@ -600,17 +531,17 @@ func (d *decider) keepExtended(dec Decision) Decision {
 
 // next follows the event from the step and the state of the item.
 func (d *decider) next() Decision {
-	version, item, ev := d.version, d.item, d.ev
+	item, ev := d.item, d.ev
 	if item.Step == StepClosed {
 		return d.ended()
 	}
-	if version >= 7 && ev.Type == EventItemTakenOver && item.Step != StepNew {
+	if ev.Type == EventItemTakenOver && item.Step != StepNew {
 		return d.takenOver()
 	}
-	if version >= 4 && ev.Type == EventItemWithdrawn && item.Step != StepNew {
+	if ev.Type == EventItemWithdrawn && item.Step != StepNew {
 		return d.withdrawn()
 	}
-	if version >= 5 && (ev.Type == EventClaimed || ev.Type == EventClaimRefused) {
+	if ev.Type == EventClaimed || ev.Type == EventClaimRefused {
 		return d.claimAnswer()
 	}
 	switch item.Step {
@@ -676,7 +607,7 @@ func (d *decider) to(step string, jobs []Job, actions ...Action) Decision {
 // handover hands the item to a person: the final step. The code is one of
 // HandoverCodes and names the kind of the reason.
 func (d *decider) handover(code, reason string) Decision {
-	if d.version >= 4 && d.st.Job != nil && d.ev.Type != EventJobResult && d.ev.Type != EventJobLeaseLost {
+	if d.delivers && d.st.Job != nil && d.ev.Type != EventJobResult && d.ev.Type != EventJobLeaseLost {
 		d.st.Running = true
 	}
 	d.st.Job, d.st.Repair, d.st.Claim = nil, nil, 0
@@ -750,12 +681,8 @@ func (d *decider) jobOf(text, role, ref, resultSchema, findings string) (Job, bo
 	if d.st.Pull > 0 {
 		pull = strconv.Itoa(d.st.Pull)
 	}
-	priority := 0
-	if d.version >= 2 {
-		priority = priorities[role]
-	}
 	job := Job{
-		Priority: priority,
+		Priority: priorities[role],
 		Role:     role, PromptVersion: d.policy.PromptVersions[role], Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
 		Harness: d.harness(role), Model: d.policy.Roles[role].Model, ResultSchema: resultSchema, RequiredTags: d.requiredTags(role),
 		User: d.user(), Counted: role != RoleReview && role != RoleRepair,
@@ -783,11 +710,11 @@ func (d *decider) start(step, role, ref, resultSchema, findings string) Decision
 	return d.session(step, job)
 }
 
-// review reviews the head. v2 first asks whether the pull request conflicts
+// review reviews the head. It first asks whether the pull request conflicts
 // with its base: a review of a head that cannot be merged would be done twice.
 func (d *decider) review() Decision {
 	d.leaveMerge()
-	if d.version >= 2 && !d.reviewOff() {
+	if !d.reviewOff() {
 		d.st.Job, d.st.Read = nil, d.ev.Position
 		return d.to(StepReview, nil, Action{Kind: ActionReadPull, Pull: d.st.Pull, Head: d.st.Head})
 	}
@@ -799,15 +726,10 @@ func (d *decider) startReview() Decision {
 	if !ok {
 		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+RoleReview+" session")
 	}
-	if d.version >= 2 {
-		job.Prompt = strings.TrimRight(job.Prompt, "\n") + "\n\n" + d.reviewScope(&job)
-	}
-	if d.version >= 6 {
-		job.Prompt += d.evidenceScope(&job)
-	}
-	if d.version >= 8 {
-		job.Prompt += "\n" + d.part(&job, partKind) + "\n"
-	}
+	job.Prompt = strings.TrimRight(job.Prompt, "\n") + "\n\n" + d.reviewScope(&job)
+	job.Prompt += d.evidenceScope(&job)
+	// No decision depends on the kind of a finding; the fix session is told it.
+	job.Prompt += "\n" + d.part(&job, partKind) + "\n"
 	if d.reproduces() {
 		job.Prompt += d.reviewReproduction(&job)
 	}
@@ -816,7 +738,7 @@ func (d *decider) startReview() Decision {
 	return d.session(StepReview, job)
 }
 
-// reviewScope tells a review of v2 what the flow takes care of itself, and
+// reviewScope tells a review what the flow takes care of itself, and
 // what an earlier review approved already.
 func (d *decider) reviewScope(job *Job) string {
 	text := d.part(job, partReviewConflict) + "\n"
@@ -952,17 +874,13 @@ func (d *decider) result() Decision {
 		if p.Summary != "" {
 			reason += ": " + p.Summary
 		}
-		if d.version >= 2 && p.Outcome == "cancelled" {
+		switch p.Outcome {
+		case "cancelled":
 			return d.cancelled(reason)
-		}
-		if d.version >= 4 && p.Outcome == "failed" {
+		case "failed":
 			return d.failed(reason)
 		}
-		code := CodeSessionFailed
-		if p.Outcome == "cancelled" {
-			code = CodeSessionsCancelled
-		}
-		return d.handover(code, reason)
+		return d.handover(CodeSessionFailed, reason)
 	}
 	var r sessionResult
 	if err := json.Unmarshal(p.Result, &r); err != nil {
@@ -1007,25 +925,23 @@ func (d *decider) result() Decision {
 
 // verdict follows a review: changes give a fix; an approval of the head gives
 // the merge step; an approval of an older commit gives a review of the head.
-// Only this verdict, of the flow's own review session, approves a commit; from
-// v6 on it has to show its evidence.
+// Only this verdict, of the flow's own review session, approves a commit, and it
+// has to show its evidence.
 func (d *decider) verdict(r sessionResult) Decision {
 	switch r.Verdict {
 	case "changes":
 		d.st.Approved, d.st.Settled, d.st.Unproven, d.st.Unseen = "", "", "", ""
 		d.keepSentBack(r)
-		findings := findingLines(r, d.version >= 8)
+		findings := findingLines(r, true)
 		if findings == "" {
 			findings = "- the review asked for changes and named none\n"
 		}
 		return d.fixFindings(r.Commit, findings)
 	case "approve":
-		if d.version >= 6 {
-			if why := lacksEvidence(r.Evidence); why != "" {
-				return d.unproven(why)
-			}
-			d.st.Unproven = ""
+		if why := lacksEvidence(r.Evidence); why != "" {
+			return d.unproven(why)
 		}
+		d.st.Unproven = ""
 		d.st.Approved, d.st.SentBack, d.st.Unchanged = r.Commit, nil, false
 		if d.needsPictures() {
 			d.st.Looked = NamedPictures(r.Evidence)
@@ -1036,14 +952,10 @@ func (d *decider) verdict(r sessionResult) Decision {
 		}
 		d.leaveMerge()
 		d.st.Settled = ""
-		// v2 lets the read before the merge say that the checks still run:
-		// GitHub starts none for a pull request with a conflict, so the wait
-		// for them would only end with its timeout.
-		if d.st.Checks == "" && d.version < 2 {
-			return d.waitForChecks(StepMerge)
-		}
-		// Green checks are merged; red ones are judged by the read before
-		// the merge, which also reads the checks of the base.
+		// Green checks are merged; red ones are judged by the read before the
+		// merge, which also reads the checks of the base. It also says that they
+		// still run: GitHub starts none for a pull request with a conflict, so a
+		// wait for them would only end with its timeout.
 		return d.requestMerge()
 	}
 	return d.handover(CodeNoVerdict, "the review gave no verdict")
@@ -1104,7 +1016,7 @@ func (d *decider) waitForBase(o MergeOutcome) Decision {
 	d.st.Deadline, d.st.Expired = time.Time{}, false
 	actions := []Action{d.askAgainForBase()}
 	if o.BaseChecks == "failure" && d.mayRepair(causeBase) {
-		// v5 repairs before it waits: whether another item does so already is
+		// A repair comes before the wait: whether another item does so already is
 		// what the dispatcher answers.
 		actions = append(actions, d.claimBase())
 	}
@@ -1217,7 +1129,7 @@ func (d *decider) requestMerge() Decision {
 	}
 	return d.to(StepMerge, nil, Action{
 		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: gates, Method: method,
-		Protected: d.protectedMerge(), Pictures: d.pictures(), Looked: d.looked(), Train: d.policy.train(),
+		Protected: &ProtectedMerge{Touches: d.st.Touches}, Pictures: slices.Clone(d.policy.Pictures), Looked: d.looked(), Train: d.policy.train(),
 	})
 }
 
@@ -1302,19 +1214,14 @@ func (d *decider) mergeOutcome() Decision {
 	case RefusedChecksFailed:
 		return d.checksFailed(o)
 	case RefusedConflict:
-		if d.version >= 2 {
-			d.st.Settled = d.st.Approved
-			return d.solveConflict()
-		}
-		return d.conflictOfV1()
+		d.st.Settled = d.st.Approved
+		return d.solveConflict()
 	case RefusedClosed:
 		return d.closed()
 	case RefusedNoPictures:
 		return d.withoutPictures(o.Error)
 	case RefusedPicturesUnseen:
-		if d.version >= 13 {
-			return d.unseenPictures(o.Error)
-		}
+		return d.unseenPictures(o.Error)
 	}
 	reason := "the merge was refused: " + o.Reason
 	if o.Error != "" {
@@ -1326,9 +1233,7 @@ func (d *decider) mergeOutcome() Decision {
 		code = CodeWorkflowFiles
 	case RefusedProtectedPath:
 		code = CodeProtectedPath
-		if d.version >= 14 {
-			d.st.Protected = d.st.Approved
-		}
+		d.st.Protected = d.st.Approved
 	}
 	return d.handover(code, reason)
 }
@@ -1370,7 +1275,7 @@ func (d *decider) pullEvent() Decision {
 		d.st.EarlyChecks[p.Head] = p.Conclusion
 		return d.to(d.item.Step, nil)
 	}
-	if d.st.Pull == 0 && d.version >= 3 && d.follow(p) {
+	if d.st.Pull == 0 && d.follow(p) {
 		return d.to(d.item.Step, nil)
 	}
 	if d.st.Pull == 0 || p.Pull != d.st.Pull {
@@ -1411,13 +1316,11 @@ func (d *decider) pullEvent() Decision {
 	return d.stay()
 }
 
-// closed hands the item over: its pull request was closed without a merge. v3
-// forgets the pull request, so an item given back starts a new one.
+// closed hands the item over: its pull request was closed without a merge. It is
+// forgotten, so an item given back starts a new one.
 func (d *decider) closed() Decision {
 	reason := fmt.Sprintf("pull request #%d was closed without a merge", d.st.Pull)
-	if d.version >= 3 {
-		d.forgetPull()
-	}
+	d.forgetPull()
 	return d.handover(CodePullClosed, reason)
 }
 
@@ -1446,19 +1349,15 @@ func (d *decider) follow(p pullPayload) bool {
 	return false
 }
 
-// handedOver follows an item a person has: v3 keeps what is known of its pull
+// handedOver follows an item a person has: it keeps what is known of its pull
 // request, ends the item when the person merges it, and goes on when the
 // person gives it back. Nothing else moves it.
 func (d *decider) handedOver() Decision {
-	if d.version >= 4 {
-		switch d.ev.Type {
-		case EventItemAccepted:
-			return d.acceptedAgain()
-		case EventJobResult, EventJobLeaseLost, EventJobDropped:
-			return d.sessionEnded()
-		}
-	}
 	switch d.ev.Type {
+	case EventItemAccepted:
+		return d.acceptedAgain()
+	case EventJobResult, EventJobLeaseLost, EventJobDropped:
+		return d.sessionEnded()
 	case EventItemResumed:
 		if d.ev.Source != SourceDispatcher {
 			return d.stay()
@@ -1506,8 +1405,8 @@ func (d *decider) handedOver() Decision {
 }
 
 // ended follows an item whose issue was closed. An acceptance of the reopened
-// issue starts it anew, with new budgets; from v3 on an open pull request is
-// reviewed first, and until then it is followed as after a handover. A result
+// issue starts it anew, with new budgets; an open pull request is reviewed first,
+// and until then it is followed as after a handover. A result
 // of an old session changes nothing.
 func (d *decider) ended() Decision {
 	if d.ev.Type == EventItemAccepted {
@@ -1515,16 +1414,9 @@ func (d *decider) ended() Decision {
 		if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
 			return d.stay()
 		}
-		if d.version < 3 {
-			d.reset, d.item.SessionsUsed = true, 0
-			return d.accepted()
-		}
 		d.st.Withdrawn, d.st.Again, d.st.Running, d.st.RequiredTags = false, false, false, p.RequiredTags
 		d.keepText(p)
 		return d.resumed()
-	}
-	if d.version < 3 {
-		return d.stay()
 	}
 	switch d.ev.Type {
 	case EventPullOpened, EventPullHeadChanged, EventChecksCompleted, EventPullClosed, EventPullMerged, EventMergeDone:

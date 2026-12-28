@@ -21,28 +21,16 @@ type PolicyReproduction interface {
 	PolicyReproduction()
 }
 
-// DefaultV10 is the flow "default" v10. It decides like v9, unless the policy
-// asks for a reproduction: then the implement session is asked to show that its
-// test fails without the fix, a result that names neither that nor why there is
-// no test starts one more session, the second such result in a row hands the
-// item over, and every review is told what was named and to run the test
-// without the fix.
-type DefaultV10 struct{ DefaultV9 }
-
-// Version implements Flow.
-func (DefaultV10) Version() int { return 10 }
-
-// Decide implements Flow.
-func (f DefaultV10) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
 // PolicyReproduction implements PolicyReproduction.
-func (DefaultV10) PolicyReproduction() {}
+func (Default) PolicyReproduction() {}
 
-// reproduces says whether this item has to show a reproduction.
+// reproduces says whether this item has to show a reproduction: the implement
+// session is asked to show that its test fails without the fix, a result that
+// names neither that nor why there is no test starts one more session, the second
+// such result in a row hands the item over, and every review is told what was
+// named and to run the test without the fix.
 func (d *decider) reproduces() bool {
-	return d.version >= 10 && d.policy.Reproduction == ReproductionRequired
+	return d.delivers && d.policy.Reproduction == ReproductionRequired
 }
 
 // readReproduction reads the reproduction of a result, or says what is missing.

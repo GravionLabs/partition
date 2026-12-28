@@ -50,7 +50,7 @@ func TestTheTrendsAreOfWhatTheReaderMaySeeAndAreKept(t *testing.T) {
 	e.worker("owner", "mac", 2, repo)
 	for _, ref := range []store.ItemRef{{Repo: repo, Number: 1}, {Repo: otherRepo, Number: 3}} {
 		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-			return e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
+			return e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: latestDefault, Step: flow.StepMerged})
 		}); err != nil {
 			t.Fatal(err)
 		}

@@ -30,7 +30,7 @@ func TestAStoredTextTakesThePlaceOfWhatTheFlowAdds(t *testing.T) {
 		return job(t, refusal(t, policy, payload), flow.RoleFix)
 	}
 	implement := func(policy flow.Policy) flow.Job {
-		_, d := newRunOf(t, flow.DefaultV18{}, policy)
+		_, d := newRunOf(t, flow.Default{}, policy)
 		return job(t, d, flow.RoleImplement)
 	}
 	review := func(policy flow.Policy, state string) flow.Job {
@@ -44,7 +44,7 @@ func TestAStoredTextTakesThePlaceOfWhatTheFlowAdds(t *testing.T) {
 		"reproduction": func() flow.Job { return implement(storing(bugPolicy(), "reproduction")) },
 		"pictures":     func() flow.Job { return implement(storing(picturesPolicy(), "pictures")) },
 		"reproduction-again": func() flow.Job {
-			r, _ := newRunOf(t, flow.DefaultV18{}, storing(bugPolicy(), "reproduction-again"))
+			r, _ := newRunOf(t, flow.Default{}, storing(bugPolicy(), "reproduction-again"))
 			return job(t, r.implemented(""), flow.RoleImplement)
 		},
 		"review-conflict":             func() flow.Job { return review(storing(plain(), "review-conflict"), "") },
@@ -179,8 +179,8 @@ func TestAStoredPromptOfARoleStillGetsWhatTheFlowAdds(t *testing.T) {
 		prompt string
 		added  []string
 	}{
-		flow.RoleImplement: {startImplement(t, flow.DefaultV18{}, policy), []string{"check"}},
-		flow.RoleReview:    {startReview(t, flow.DefaultV18{}, policy), []string{"evidence", "kind"}},
+		flow.RoleImplement: {startImplement(t, flow.Default{}, policy), []string{"check"}},
+		flow.RoleReview:    {startReview(t, flow.Default{}, policy), []string{"evidence", "kind"}},
 	} {
 		if !strings.HasPrefix(c.prompt, "Stored "+role+" for #7.") {
 			t.Errorf("%s: the stored text is not used:\n%s", role, c.prompt)

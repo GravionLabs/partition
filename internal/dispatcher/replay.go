@@ -149,6 +149,10 @@ func (r *Reactor) replayPolicy(ctx context.Context, tx store.Tx, item *store.Ite
 	}
 	if item.Step == flow.StepNew {
 		item.FlowName, item.FlowVersion = replay.FlowName, replay.FlowVersion
+		// A run of an earlier release may name a version that is gone.
+		if f, ok := r.flows.Get(item.FlowName, item.FlowVersion); ok {
+			item.FlowVersion = f.Version()
+		}
 	}
 	return nil
 }

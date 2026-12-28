@@ -16,7 +16,7 @@ func TestTheTotalsAndTrendsSplitTheLeadTimeAtTheFirstSession(t *testing.T) {
 	mac := e.worker("owner", "mac", 1, repo)
 	ref := store.ItemRef{Repo: repo, Number: 1}
 	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-		return e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
+		return e.store.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: latestDefault, Step: flow.StepMerged})
 	}); err != nil {
 		t.Fatal(err)
 	}

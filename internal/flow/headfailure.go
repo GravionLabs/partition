@@ -8,26 +8,15 @@ import (
 // maxCheckName bounds, in characters, a check name in the findings of a fix.
 const maxCheckName = 200
 
-// DefaultV17 is the flow "default" v17. It decides like v16, except that a red
+// checksFailed follows a merge refused because a check of the head failed. A red
 // head waits for a red base only when the base explains its failure: with a
 // failed check on the head that is not failed on the base, a fix session starts
 // at once and is told the names of those checks. Checks are told apart by
 // their name alone; a check that sums up others is one like any other, and the
 // budget bounds the fixes it asks for.
-type DefaultV17 struct{ DefaultV16 }
-
-// Version implements Flow.
-func (DefaultV17) Version() int { return 17 }
-
-// Decide implements Flow.
-func (f DefaultV17) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
-// checksFailed follows a merge refused because a check of the head failed.
 func (d *decider) checksFailed(o MergeOutcome) Decision {
 	d.st.Checks = "failure"
-	if d.version >= 18 && len(o.NotStarted) > 0 {
+	if len(o.NotStarted) > 0 {
 		return d.notStarted(o.NotStarted)
 	}
 	waiting := !d.st.BaseDeadline.IsZero()
@@ -36,10 +25,8 @@ func (d *decider) checksFailed(o MergeOutcome) Decision {
 	if len(own) > 0 {
 		named = ": " + checkNames(own)
 	}
-	red := d.version >= 4 && (o.BaseChecks == "failure" || (waiting && o.BaseChecks == ""))
+	red := o.BaseChecks == "failure" || (waiting && o.BaseChecks == "")
 	switch {
-	case d.version < 4 && o.BaseChecks == "failure":
-		return d.handover(CodeBaseRed, d.redBase())
 	case red && len(own) > 0 && o.BaseChecks == "failure":
 		return d.fix("- the checks of " + d.st.Head + " ended failure; these failed and are not failed on " + d.policy.Base + named +
 			". The checks of " + d.policy.Base + " are red too: what fails there as well is not yours to fix\n")
@@ -55,11 +42,11 @@ func (d *decider) checksFailed(o MergeOutcome) Decision {
 	return d.fix("- the checks of " + d.st.Head + " ended failure" + named + "\n")
 }
 
-// headOnly returns the checks that failed on the head and not on the base, from
-// v17 on. It is empty when that cannot be told: the names of the head could not
-// be read, or the base is red and those of the base could not.
+// headOnly returns the checks that failed on the head and not on the base. It is
+// empty when that cannot be told: the names of the head could not be read, or
+// the base is red and those of the base could not.
 func (d *decider) headOnly(o MergeOutcome) []string {
-	if d.version < 17 || (o.BaseChecks == "failure" && len(o.BaseFailedChecks) == 0) {
+	if o.BaseChecks == "failure" && len(o.BaseFailedChecks) == 0 {
 		return nil
 	}
 	var own []string

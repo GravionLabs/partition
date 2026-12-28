@@ -215,13 +215,18 @@ type mergeRequest struct {
 // withdrawnSince reports whether the issue of an item was taken back after the
 // event at the position. It holds also when the issue was accepted again since:
 // the merge was asked for under the old acceptance. A flow that does not follow
-// withdrawals merges all the same. A task is taken back by task.dropped.
+// withdrawals merges all the same. A task is taken back by task.dropped, and an
+// open item on a version that is gone counts as taken back.
 func (r *Reactor) withdrawnSince(ctx context.Context, held store.Held, ref store.ItemRef, position int64) (bool, error) {
 	withdrawn := false
 	err := held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		item, err := r.store.GetItemTx(ctx, tx, ref)
 		if err != nil {
 			return err
+		}
+		if heldBack(r.flows, ref.Kind, item.FlowName, item.FlowVersion, item.Step) {
+			withdrawn = true
+			return nil
 		}
 		source, typ := events.SourceGitHub, events.ItemWithdrawn
 		if ref.Kind == store.KindTask {

@@ -193,20 +193,6 @@ func TestAMergeIntoAnotherBranchMovesNoBase(t *testing.T) {
 	}
 }
 
-func TestAnItemOfAnEarlierVersionIsNotReadWhenTheBaseMoves(t *testing.T) {
-	t.Parallel()
-	e := newReactEnv(t, ReactorOptions{Route: func(string, []string) (string, int, flow.Policy, error) {
-		return "default", 15, flow.DefaultPolicy("owner", "main"), nil
-	}})
-	e.waiting(7, 12)
-	reads := e.host.Reads()
-	e.mergedByHand(99, "main")
-	e.react()
-	if e.host.Reads() != reads || e.events(flow.EventBaseMoved) != 0 {
-		t.Errorf("%d reads, %d notes", e.host.Reads()-reads, e.events(flow.EventBaseMoved))
-	}
-}
-
 func TestAPausedRepositoryIsReadOnceThePauseEnds(t *testing.T) {
 	t.Parallel()
 	e := newReactEnv(t, ReactorOptions{})

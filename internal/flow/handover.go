@@ -17,7 +17,7 @@ const (
 	CodeBudgetUsed = "budget_used"
 	// CodeConflictBudgetUsed: the sessions that solve conflicts are used.
 	CodeConflictBudgetUsed = "conflict_budget_used"
-	// CodeSessionFailed: a session failed, twice in a row from default v4 on.
+	// CodeSessionFailed: a session failed, on default twice in a row.
 	CodeSessionFailed = "session_failed"
 	// CodeSessionsCancelled: too many sessions in a row were cancelled.
 	CodeSessionsCancelled = "sessions_cancelled"

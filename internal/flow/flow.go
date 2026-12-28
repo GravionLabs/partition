@@ -106,7 +106,7 @@ type Flow interface {
 	// Name is the name the registry and the store know the flow by.
 	Name() string
 	// Version is stored with every item; an item finishes on the version it
-	// started with.
+	// started with, and only an open one keeps it registered.
 	Version() int
 	// Roles lists the roles of the sessions the flow starts.
 	Roles() []string
@@ -306,8 +306,7 @@ type Action struct {
 	Method string   `json:"method,omitempty"`
 	// Sync is set on the merge of the solution of a conflict.
 	Sync *SyncMerge `json:"sync,omitempty"`
-	// Protected is set on a merge the rule of the protected paths holds for:
-	// default from v12 on.
+	// Protected is set on a merge the rule of the protected paths holds for.
 	Protected *ProtectedMerge `json:"protected,omitempty"`
 	// Pictures are the paths of Policy.Pictures on a merge: a pull request
 	// that changes one and links no picture is refused with RefusedNoPictures.
@@ -315,7 +314,7 @@ type Action struct {
 	// Looked are the pictures the approval names, each by its path on
 	// PicturesBranch, on a merge with Pictures: a pull request that needs
 	// pictures and links another one is refused with RefusedPicturesUnseen.
-	// Without the field that is not asked (before v13); empty names none.
+	// Without the field that is not asked; empty names none.
 	Looked []string `json:"looked,omitzero"`
 	// Train is set when the merge of ActionMerge goes through a merge train.
 	Train *TrainRules `json:"train,omitempty"`
@@ -524,9 +523,10 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 	return r, nil
 }
 
-// Builtin returns the registry of the flows of this repository.
+// Builtin returns the registry of the flows of this repository. A flow has its
+// latest version and at most the one before, while an item is open on it.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, DefaultV13{}, DefaultV14{}, DefaultV15{}, DefaultV16{}, DefaultV17{}, DefaultV18{}, Draft{}, DraftV2{}, Report{}, ReportV2{},
+	r, err := NewRegistry(Default{}, DefaultV17{}, Draft{}, DraftV2{}, Report{}, ReportV2{},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
 		ProjectReview{}, Breakdown{}, Release{}, ReleaseV2{},
@@ -537,10 +537,41 @@ func Builtin() *Registry {
 	return r
 }
 
-// Get returns a flow by name and version.
+// Get returns the flow of an item by the name and version stored with it: the
+// latest version for one that is gone. A version that a person names is looked up
+// with Registered.
 func (r *Registry) Get(name string, version int) (Flow, bool) {
+	if r.Gone(name, version) {
+		return r.Latest(name)
+	}
+	return r.Registered(name, version)
+}
+
+// Registered returns exactly this version of a flow.
+func (r *Registry) Registered(name string, version int) (Flow, bool) {
 	f, ok := r.flows[name][version]
 	return f, ok
+}
+
+// Gone reports whether the flow had this version and has it no longer. A version
+// after the latest one is not gone: a later release may have it.
+func (r *Registry) Gone(name string, version int) bool {
+	latest, ok := r.Latest(name)
+	if !ok || version < 1 || version >= latest.Version() {
+		return false
+	}
+	_, registered := r.Registered(name, version)
+	return !registered
+}
+
+// Oldest returns the lowest registered version of each flow. Every version
+// before it is gone.
+func (r *Registry) Oldest() map[string]int {
+	oldest := map[string]int{}
+	for name := range r.flows {
+		oldest[name] = r.Versions(name)[0]
+	}
+	return oldest
 }
 
 // Latest returns the highest version of a flow, the one a new item starts on.

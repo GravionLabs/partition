@@ -129,7 +129,7 @@ func TestStoreCommands(t *testing.T) {
 	}
 	defer pool2.Close()
 	if _, err := pool2.Exec(context.Background(), `INSERT INTO items (repo, number, flow_name, flow_version, step)
-		VALUES ('GravionLabs/partition', 8, 'default', 7, 'implement')`); err != nil {
+		VALUES ('GravionLabs/partition', 8, 'default', 18, 'implement')`); err != nil {
 		t.Fatal(err)
 	}
 	if out, _ := cmd(0, "item", "take", "owner", "GravionLabs/partition#8"); !strings.Contains(out, "Took GravionLabs/partition#8 over for user owner") ||
@@ -137,12 +137,24 @@ func TestStoreCommands(t *testing.T) {
 		t.Errorf("item take printed %q", out)
 	}
 
-	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default:") ||
+	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default v18:") ||
 		!strings.Contains(out, "The item has no review.") {
 		t.Errorf("item show printed %q", out)
 	}
 	if _, errOut := cmd(1, "item", "show", "GravionLabs/partition#99"); !strings.Contains(errOut, "there is no item") {
 		t.Errorf("item show of no item: stderr %q", errOut)
+	}
+	// An item that ended on a version that is gone shows the one it had; an
+	// open one is not resumed.
+	if _, err := pool2.Exec(context.Background(), `INSERT INTO items (repo, number, flow_name, flow_version, step)
+		VALUES ('GravionLabs/partition', 9, 'default', 1, 'merged'), ('GravionLabs/partition', 10, 'default', 3, 'handover')`); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#9"); !strings.Contains(out, "#9 of kind default v1: merged") {
+		t.Errorf("item show printed %q", out)
+	}
+	if _, errOut := cmd(1, "item", "resume", "owner", "GravionLabs/partition#10"); !strings.Contains(errOut, "GravionLabs/partition#10 is on flow default v3, which this release of partition no longer has") {
+		t.Errorf("item resume: stderr %q", errOut)
 	}
 
 	if out, _ := cmd(0, "report", "--since", "2026-12-22"); !strings.Contains(out, "| Merged by partition | 0 |") ||

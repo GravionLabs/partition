@@ -18,24 +18,6 @@ type PolicyRepeatReview interface {
 	PolicyRepeatReview()
 }
 
-// DefaultV11 is the flow "default" v11. It decides like v10, unless the policy
-// narrows the review after a fix: then the review that follows a verdict
-// changes is told the commit that verdict was about and its findings, and looks
-// at these findings and at what the branch changed since. It needs the same
-// evidence, and only the commit it approves is merged.
-type DefaultV11 struct{ DefaultV10 }
-
-// Version implements Flow.
-func (DefaultV11) Version() int { return 11 }
-
-// Decide implements Flow.
-func (f DefaultV11) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
-// PolicyRepeatReview implements PolicyRepeatReview.
-func (DefaultV11) PolicyRepeatReview() {}
-
 // sentBack is what the latest review with the verdict changes left behind.
 type sentBack struct {
 	// Commit is the commit the review looked at.
@@ -43,9 +25,15 @@ type sentBack struct {
 	Findings []protocol.Finding `json:"findings,omitempty"`
 }
 
-// narrows says whether this item has its reviews after a fix narrowed.
+// PolicyRepeatReview implements PolicyRepeatReview.
+func (Default) PolicyRepeatReview() {}
+
+// narrows says whether this item has its reviews after a fix narrowed: the review
+// that follows a verdict changes is told the commit that verdict was about and its
+// findings, and looks at these findings and at what the branch changed since. It
+// needs the same evidence, and only the commit it approves is merged.
 func (d *decider) narrows() bool {
-	return d.version >= 11 && d.policy.RepeatReview == RepeatReviewChanges
+	return d.policy.RepeatReview == RepeatReviewChanges
 }
 
 // keepSentBack keeps what the review after the fix is told.

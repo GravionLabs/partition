@@ -72,7 +72,7 @@ func TestTheStateHasThePriorityAndWhatRaisesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An item as the state shows it, raised or not.
-	state.Items = []store.ItemState{{Ref: store.ItemRef{Repo: repo, Number: 7}, User: "owner", Step: "implement", FlowName: "default", FlowVersion: 1}}
+	state.Items = []store.ItemState{{Ref: store.ItemRef{Repo: repo, Number: 7}, User: "owner", Step: "implement", FlowName: "default", FlowVersion: latestDefault}}
 	out := readState(state, e.clock.Now())
 	e.server.addBlocked(&out, store.Reader{All: true}, e.server.repositories(), e.server.repositories().Users())
 	if out.Items[0].Priority != "high" || out.Items[0].RaisedBy != "" {

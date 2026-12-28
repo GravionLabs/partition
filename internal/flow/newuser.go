@@ -43,7 +43,7 @@ func (f ReportV2) Decide(item Item, ev Event, policy Policy) Decision {
 // EventJobDropped in one of the session steps it starts the session anew. That
 // does not count, as the one it replaces did.
 func decideForUser(prev Flow, item Item, ev Event, policy Policy, sessionSteps ...string) Decision {
-	d := &decider{version: draftRules, item: item, ev: ev, policy: policy}
+	d := &decider{item: item, ev: ev, policy: policy}
 	if len(item.State) > 0 {
 		// prev hands over an item whose state cannot be read.
 		if err := json.Unmarshal(item.State, &d.st); err != nil {

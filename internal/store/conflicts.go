@@ -43,8 +43,9 @@ func (s *Store) ConflictedItems(ctx context.Context, repo, conflict string, work
 			WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind
 				AND e.type = $5 AND e.source = $6 AND e.position > a.position) c
 		WHERE i.kind = 'issue' AND i.repo = $1 AND i.step <> ALL($2) AND a.type = $3 AND c.pull IS NOT NULL
+			AND i.flow_version >= coalesce(($7::jsonb->>i.flow_name)::integer, 0)
 		ORDER BY c.first`,
-		repo, ended, work.Accepted, work.Withdrawn, conflict, SourceDispatcher)
+		repo, ended, work.Accepted, work.Withdrawn, conflict, SourceDispatcher, work.Oldest)
 	if err != nil {
 		return nil, fmt.Errorf("store: conflicted items: %w", err)
 	}

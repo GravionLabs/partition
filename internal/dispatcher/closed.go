@@ -155,6 +155,20 @@ func (r *Reactor) settleClosed(ctx context.Context, tx store.Tx, f flow.Flow, po
 	if err != nil || len(merges) > 0 || len(holds) > 0 {
 		return err
 	}
+	if err := r.moveToClosed(ctx, tx, item, ev); err != nil {
+		return err
+	}
+	if over {
+		return nil
+	}
+	accepted := h.acceptance
+	accepted.Time = ev.Time
+	return r.restart(ctx, tx, f, policy, item, &accepted)
+}
+
+// moveToClosed ends an item whose issue the event closed, and removes the label
+// of its handover.
+func (r *Reactor) moveToClosed(ctx context.Context, tx store.Tx, item *store.Item, ev *store.Event) error {
 	payload, err := json.Marshal(map[string]any{"from": item.Step, "to": flow.StepClosed, "at": ev.Time})
 	if err != nil {
 		return err
@@ -162,17 +176,14 @@ func (r *Reactor) settleClosed(ctx context.Context, tx store.Tx, f flow.Flow, po
 	if err := r.appendTx(ctx, tx, item.Ref, flow.EventStepChanged, fmt.Sprintf("closed/%s/%d", item.Ref, ev.Position), payload); err != nil {
 		return err
 	}
-	if err := r.unmark(ctx, tx, item.Ref, ev.Position); err != nil {
-		return err
+	if item.Step == flow.StepHandover {
+		if err := r.unmark(ctx, tx, item.Ref, ev.Position); err != nil {
+			return err
+		}
 	}
 	r.log.Info("step changed", "item", item.Ref.String(), "from", item.Step, "to", flow.StepClosed)
 	item.Step = flow.StepClosed
-	if over {
-		return nil
-	}
-	accepted := h.acceptance
-	accepted.Time = ev.Time
-	return r.restart(ctx, tx, f, policy, item, &accepted)
+	return nil
 }
 
 // unmark asks for the removal of the label of a handover.

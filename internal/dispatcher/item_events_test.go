@@ -108,7 +108,7 @@ func TestThePartsAndTheStreamGiveEveryEventOfAnItemOnce(t *testing.T) {
 	put := func(number int) {
 		err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 			return e.store.PutItem(ctx, tx, store.Item{Ref: ref(number), Owner: "owner", FlowName: "default",
-				FlowVersion: 1, Step: "merged", Policy: json.RawMessage(`{"budget":5}`)})
+				FlowVersion: latestDefault, Step: "merged", Policy: json.RawMessage(`{"budget":5}`)})
 		})
 		if err != nil {
 			t.Fatal(err)

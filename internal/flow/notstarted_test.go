@@ -41,7 +41,7 @@ func mergeAction(d flow.Decision) *flow.Action {
 
 func TestAJobGitHubDidNotStartHandsOverAtOnce(t *testing.T) {
 	for _, base := range []string{"success", "failure", ""} {
-		r, d := approvedRun(t, flow.DefaultV18{})
+		r, d := approvedRun(t, flow.Default{})
 		payload := must(json.Marshal(flow.MergeOutcome{Request: r.position, Pull: 12, Head: commitA, Reason: flow.RefusedChecksFailed,
 			BaseChecks: base, FailedChecks: []string{"test", "lint"},
 			NotStarted: []flow.NotStartedCheck{{Name: "test"}, {Name: "lint", Message: billing}, {Name: "test", Message: "another"}}}))
@@ -71,14 +71,14 @@ func TestItemsOnVersion17FixAJobGitHubDidNotStart(t *testing.T) {
 }
 
 func TestTheMessageOfGitHubReachesTheReasonAsData(t *testing.T) {
-	r, d := approvedRun(t, flow.DefaultV18{})
+	r, d := approvedRun(t, flow.Default{})
 	d = r.refusedUnstarted(d, flow.NotStartedCheck{Name: "a`\n@owner", Message: "see\n`@owner` #1 " + strings.Repeat("x", 2000)})
 	h := d.Handover()
 	if h == nil || strings.Contains(h.Reason, "\n") || !strings.Contains(h.Reason, "`a' @owner`") ||
 		!strings.Contains(h.Reason, "`see '@owner' #1 x") || strings.Contains(h.Reason, strings.Repeat("x", 500)) {
 		t.Errorf("handover %+v", h)
 	}
-	r, d = approvedRun(t, flow.DefaultV18{})
+	r, d = approvedRun(t, flow.Default{})
 	h = r.refusedUnstarted(d, flow.NotStartedCheck{Name: "test"}).Handover()
 	if h == nil || !strings.Contains(h.Reason, "what GitHub said cannot be read") {
 		t.Errorf("handover without a message %+v", h)
@@ -86,7 +86,7 @@ func TestTheMessageOfGitHubReachesTheReasonAsData(t *testing.T) {
 }
 
 func TestAGivenBackItemIsMergedAgainWithTheApproval(t *testing.T) {
-	r, d := approvedRun(t, flow.DefaultV18{})
+	r, d := approvedRun(t, flow.Default{})
 	r.refusedUnstarted(d, flow.NotStartedCheck{Name: "test"})
 	d = r.event(flow.EventItemResumed, `{}`)
 	m := mergeAction(d)
@@ -114,7 +114,7 @@ func TestTheApprovalDoesNotCountForWhatItDidNotSee(t *testing.T) {
 		"a new head":     {{flow.EventPullHeadChanged, `{"pull":12,"head":"` + other + `"}`}, {flow.EventItemResumed, `{}`}},
 		"accepted again": {{flow.EventItemWithdrawn, `{}`}, {flow.EventItemAccepted, `{}`}},
 	} {
-		r, d := approvedRun(t, flow.DefaultV18{})
+		r, d := approvedRun(t, flow.Default{})
 		r.refusedUnstarted(d, flow.NotStartedCheck{Name: "test"})
 		for _, ev := range events {
 			d = r.event(ev[0], ev[1])

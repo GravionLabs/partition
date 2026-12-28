@@ -96,7 +96,7 @@ Without `version`, new items start on the latest version of their flow, so an up
 flows:
   standard:
     flow: default
-    version: 5        # what everything else stays on
+    version: 17       # what everything else stays on
   trial:
     flow: default     # the latest version
 
@@ -109,10 +109,10 @@ Check the file and restart the dispatcher. `config check` and the start of the d
 
 ```text
 New items of acme/shop: flow default v18 (flows.trial).
-New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v18).
+New items of acme/api: flow default v17 (flows.standard, version set there; the latest is v18).
 ```
 
-To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` of the [limits](#limits-of-a-flow) have no effect on a version from before them. A binary from before `version` refuses the key.
+To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. A version that is [gone](flow.md#registry-and-versions) is refused at the start. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused. A binary from before `version` refuses the key.
 
 ## Repositories and labels
 
@@ -314,7 +314,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.train_size` | integer | none | 3 without the key; with `merge: train`, the pull requests with which a train is full, at most 1000; refused without `train` |
 | `flows.<name>.train_wait_minutes` | integer | none | 10 without the key; with `merge: train`, how long the first pull request waits for a train that is not full, at most 10080; refused without `train` |
 | `flows.<name>.steps` | map | none | switches optional steps of the flow |
-| `flows.<name>.steps.<step>` | string | `on` | `on` or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
+| `flows.<name>.steps.<step>` | string | `on` | `on` or `off`, for a step the flow declares optional; of `default` `review` and `repair`, of `draft` and `report` none |
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
 | `tasks.<kind>` | section | none | the prompt and harness of a kind of [task](#tasks), only to change the built-in defaults; its tier, budget and cost limits are [in the store](#tasks); an unknown kind is refused |
 | `tasks.<kind>.prompt` | string | built-in | a prompt file; it still works, and a later release no longer reads it: [store the text in the web app](#prompts-in-the-web-app). With `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one, that of `project-review` the prompt of the session that reviews, its check keeps the built-in one, and that of `breakdown` the prompt of the session that proposes, its check keeps the built-in one |
@@ -324,7 +324,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `routes[].policy` | string | required | the entry of `flows` that applies |
 | `routes[].label` | string | none | an item matches when its issue has this label at acceptance, compared without case; without it every label matches |
 
-The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, `report` has `research`, `review-app` and `check-report` (their prompts take `{repo}`, `{item}`, `{base}` and, for `check-report`, `{findings}`, the report, which is appended when the prompt leaves it out); for `draft` and `report` the keys about conflicts, checks, the base and the merge have no effect. The first route that matches wins, so the default goes last.
+The roles of the `default` flow are `implement`, `review`, `fix` and `repair`; `draft` has only `implement`, `report` has `research`, `review-app` and `check-report` (their prompts take `{repo}`, `{item}`, `{base}` and, for `check-report`, `{findings}`, the report, which is appended when the prompt leaves it out); for `draft` and `report` the keys about conflicts, checks, the base and the merge have no effect. The first route that matches wins, so the default goes last.
 
 A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 
@@ -411,10 +411,10 @@ Without a flag the command prints every key with its value and `default` or who 
 | `budget` | `--budget` | `5` | worker sessions per item, 1 to 1000 |
 | `conflict_budget` | `--conflict-budget` | `5` | sessions per item that solve conflicts with the base, 1 to 1000; they do not count against the budget. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
 | `checks_timeout_minutes` | `--checks-timeout-minutes` | `60` | the wait for the checks of an approved head, with review off of the head of the pull request, 1 to 10080 |
-| `base_timeout_minutes` | `--base-timeout-minutes` | `120` | how long an approved head with red checks waits while the checks of the base are red too, 1 to 10080; then it is handed over. `default` from v4 on, from v17 on only when no check failed on the head alone ([flow.md](flow.md#the-default-flow)); from v5 on also how long no other item repairs a base a repair session has looked at |
-| `reproduction` | `--reproduction` | none | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)). `default` from v10 on |
-| `repeat_review` | `--repeat-review` | a full review | `changes`: the review after a fix looks at the findings of the review before and at what the branch changed since ([the review after a fix](flow.md#the-review-after-a-fix)). It costs less and can miss a fault the first review overlooked, so try it on one repository first. `default` from v11 on |
-| `pictures` | `--pictures` | none | the folders and files, such as `web/`, whose change needs a picture linked in the pull request; without one the merge is refused and a session is told why; from v13 on every implement, review and fix job of the policy then requires a worker with the tag `browser` ([`tags` of `worker.yaml`](worker.md#configuration)), also for work that touches none of these paths ([pictures of a change](flow.md#pictures-of-a-change)). No patterns. `default` from v12 on |
+| `base_timeout_minutes` | `--base-timeout-minutes` | `120` | how long an approved head with red checks waits while the checks of the base are red too, 1 to 10080; then it is handed over. Only when no check failed on the head alone ([flow.md](flow.md#the-default-flow)); also how long no other item repairs a base a repair session has looked at |
+| `reproduction` | `--reproduction` | none | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)). `default` only |
+| `repeat_review` | `--repeat-review` | a full review | `changes`: the review after a fix looks at the findings of the review before and at what the branch changed since ([the review after a fix](flow.md#the-review-after-a-fix)). It costs less and can miss a fault the first review overlooked, so try it on one repository first. `default` only |
+| `pictures` | `--pictures` | none | the folders and files, such as `web/`, whose change needs a picture linked in the pull request; without one the merge is refused and a session is told why; every implement, review and fix job of the policy then requires a worker with the tag `browser` ([`tags` of `worker.yaml`](worker.md#configuration)), also for work that touches none of these paths ([pictures of a change](flow.md#pictures-of-a-change)). No patterns. `default` only |
 | `roles.<role>.tier` | `--tier <role>=<tier>` | of the flow | replaces the tier before the strong tier takes over, also the one an issue names with [`Tier:`](flow.md#the-tier-of-an-issue), for `review` and `repair` the strong tier |
 
 A value is checked as it was in the file, and a refused change writes nothing and names the key. A change applies without a restart to the items accepted after it; an item in work keeps the policy of its acceptance. The store does not know the file: with `--config partition.yaml` the command also refuses what the flow and version of the policy do not know. Without it such a value, like one for a policy the file does not name, has no effect, and the dispatcher and `config check` say so.
@@ -576,7 +576,7 @@ repositories:
 - A pull request that changes one of them is merged by the dispatcher only when the `Touches:` line of the accepted text of its issue names the file or a folder above it; else the item is [handed over](handover.md#protected_path) for a person to merge. The details are those of the [rule of the merge](flow.md#protected-paths).
 - `secret/` and `secret` both stand for the folder and every file below it. Patterns are not read.
 - The setting protects more, never less. Without it a repository has the rule it had before: none, and for the repository of partition the [list of the binary](flow.md#protected-paths), to which the setting adds.
-- It holds for items on `default` v12 or later, also for those already in work, and the proposals of partition that name such a path say so.
+- It holds for items on `default`, also for those already in work, and the proposals of partition that name such a path say so.
 - It is read from the file only, never from the head or the base of a pull request. A change applies at the next start or [exchange](updating.md#exchange-the-running-dispatcher) of the dispatcher.
 
 ## Merges that wait only for the required checks

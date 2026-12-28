@@ -60,7 +60,7 @@ func (r *Reactor) policyOf(set ReactorRepositories, item *store.Item, eventType 
 	if item.Step == flow.StepNew && (item.FlowName != name || version != 0 || routedEarly) {
 		f, ok := r.flows.Latest(name)
 		if version != 0 {
-			f, ok = r.flows.Get(name, version)
+			f, ok = r.flows.Registered(name, version)
 		}
 		if !ok {
 			return policy, fmt.Errorf("no flow %q of version %d", name, version)

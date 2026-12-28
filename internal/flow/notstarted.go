@@ -9,22 +9,10 @@ import (
 // the reason of a handover.
 const maxAnnotation = 500
 
-// DefaultV18 is the flow "default" v18. It decides like v17, except that a
-// merge refused for a red check hands the item over at once when GitHub did not
-// start one of these checks: no session can change that. Given back with the
-// same head, the merge is asked for again and the approval still counts.
-type DefaultV18 struct{ DefaultV17 }
-
-// Version implements Flow.
-func (DefaultV18) Version() int { return 18 }
-
-// Decide implements Flow.
-func (f DefaultV18) Decide(item Item, ev Event, policy Policy) Decision {
-	return decideDefault(f.Version(), item, ev, policy)
-}
-
-// notStarted hands over an item with checks GitHub did not start. Their names
-// and the message of GitHub are data.
+// notStarted hands over an item with checks GitHub did not start, at once: no
+// session can change that. Given back with the same head, the merge is asked for
+// again and the approval still counts. The names of the checks and the message of
+// GitHub are data.
 func (d *decider) notStarted(checks []NotStartedCheck) Decision {
 	var names []string
 	message := ""

@@ -39,7 +39,7 @@ func TestTheExpiryLoopRecordsWhyAJobWaits(t *testing.T) {
 	if n := recorded(); n != 1 {
 		t.Fatalf("%d records", n)
 	}
-	state, err := e.store.ReadState(e.ctx, store.Reader{All: true}, nil, inWorkOf(e.server.repositories()))
+	state, err := e.store.ReadState(e.ctx, store.Reader{All: true}, nil, inWorkOf(e.server.repositories(), e.server.flows))
 	if err != nil {
 		t.Fatal(err)
 	}
