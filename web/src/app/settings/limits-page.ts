@@ -5,16 +5,19 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
-import { HxButton, HxDialog } from '@gravionlabs/helix-ui';
+import { HxButton, HxDialog, HxTab, HxTabList, HxTabs } from '@gravionlabs/helix-ui';
 import { Api } from '../data/api';
 import { injectPolled } from '../data/poll';
 import type { ReadSetting } from '../data/read';
 import type { ReadLimits, ReadLimitSubject } from '../data/read-limits';
 import { StateStore } from '../data/state.store';
 import { LimitsForm } from './limits-form';
+import { namedOn, subjectTab, tabAddress } from './limits-tabs';
 
 /** How often the limits are read again beside the changes of the state. */
 export const limitsEvery = 60_000;
@@ -30,11 +33,12 @@ export const limitsRefused: Record<string, string> = {
 type Answer = ReadLimits | { refused: string };
 
 /**
- * The page Flows, or Tasks and backup: its subjects in a list, of which one is open at a time.
+ * The page Flows, or Tasks and backup: each of its subjects is a tab, which the address names. While
+ * something is typed the tab stays, and the person is asked before another one takes it.
  */
 @Component({
   selector: 'app-limits-page',
-  imports: [HxButton, HxDialog, LimitsForm],
+  imports: [HxButton, HxDialog, HxTab, HxTabList, HxTabs, LimitsForm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -43,20 +47,13 @@ type Answer = ReadLimits | { refused: string };
       font-size: var(--h-font-size-sm);
       overflow-wrap: anywhere;
     }
-    ul {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    li {
-      margin-bottom: var(--h-space-2);
-    }
     h2 {
-      margin: 0;
-      font-size: inherit;
+      margin: var(--h-space-3) 0;
+      font-size: var(--h-font-size-md);
     }
-    app-limits-form {
-      margin: var(--h-space-3) 0 var(--h-space-4);
+    /* The tabs wrap, so that each is seen at 400 px; scroll buttons would cover one. */
+    :host ::ng-deep .hx-tab-tabs {
+      flex-wrap: wrap;
     }
   `,
   template: `
@@ -77,57 +74,45 @@ type Answer = ReadLimits | { refused: string };
       @if (!subjects().length) {
         <p>partition.yaml of the dispatcher names no policy of flows.</p>
       }
-      <ul>
-        @for (subject of subjects(); track subject.name) {
-          <li>
-            <h2>
-              <button
-                hx-button
-                variant="text"
-                severity="secondary"
-                type="button"
-                [attr.aria-expanded]="open() === subject.name"
-                [attr.data-subject]="subject.name"
-                (click)="pick(subject.name)"
-              >
-                <i
-                  class="pi"
-                  [class.pi-chevron-down]="open() === subject.name"
-                  [class.pi-chevron-right]="open() !== subject.name"
-                  aria-hidden="true"
-                ></i>
-                {{ title(subject) }}
-              </button>
-            </h2>
-            @if (open() === subject.name) {
+      @if (subject(); as subject) {
+        <hx-tabs #tabs [value]="shown()" (valueChange)="pick($event)">
+          @if (subjects().length > 1) {
+            <hx-tab-list>
+              @for (s of subjects(); track s.name) {
+                <hx-tab [value]="s.name" [attr.data-subject]="s.name">{{ title(s) }}</hx-tab>
+              }
+            </hx-tab-list>
+          }
+          <section
+            [attr.role]="subjects().length > 1 ? 'tabpanel' : null"
+            [id]="tabs.panelId(shown())"
+            [attr.aria-labelledby]="subjects().length > 1 ? tabs.tabId(shown()) : null"
+          >
+            <h2>{{ title(subject) }}</h2>
+            <!-- A form of its own for each subject, so that nothing typed goes to another. -->
+            @for (one of [subject]; track one.name) {
               <app-limits-form
-                [subject]="subject"
+                [subject]="one"
                 [mayChange]="limits.may_change"
                 (answered)="take($event)"
               />
             }
-          </li>
-        }
-      </ul>
+          </section>
+        </hx-tabs>
+      }
     } @else if (!failed()) {
       <p role="status">Reading the limits …</p>
     }
     <hx-dialog
       header="Discard the changes?"
       size="sm"
-      [visible]="next() !== null"
-      (visibleChange)="$event || next.set(null)"
+      [visible]="asking()"
+      (visibleChange)="$event || keep()"
       [closable]="false"
     >
       <p>What you typed is not saved.</p>
       <div hxDialogFooter>
-        <button
-          hx-button
-          variant="text"
-          severity="secondary"
-          type="button"
-          (click)="next.set(null)"
-        >
+        <button hx-button variant="text" severity="secondary" type="button" (click)="keep()">
           Keep editing
         </button>
         <button hx-button severity="danger" type="button" (click)="leaveSubject()">Discard</button>
@@ -137,6 +122,10 @@ type Answer = ReadLimits | { refused: string };
 })
 export class LimitsPage {
   readonly page = input.required<'flows' | 'tasks'>();
+  /** What the address names below `/settings`. */
+  readonly address = input.required<string>();
+  /** The address this page wants: that of a picked tab, or of the one that stays. */
+  readonly picked = output<string>();
 
   private readonly api = inject(Api);
   private readonly store = inject(StateStore);
@@ -186,17 +175,32 @@ export class LimitsPage {
         : subject;
     });
   });
-  protected readonly open = signal('');
-  /** The subject the person wants to open while something is typed. */
-  protected readonly next = signal<string | null>(null);
+  private readonly named = computed(() => namedOn(this.page(), this.address()));
+  /** The name of the address the page holds; it stays behind the address while asked. */
+  private readonly held = signal('');
+  private readonly names = computed(() => this.subjects().map((s) => s.name as string));
+  protected readonly shown = computed(() => subjectTab(this.names(), this.held()));
+  protected readonly subject = computed(() => this.subjects().find((s) => s.name === this.shown()));
+  /** Whether the person is asked, as the address names another tab than the one with input. */
+  protected readonly asking = signal(false);
   private readonly form = viewChild(LimitsForm);
+  private readonly tabs = viewChild(HxTabs);
 
   constructor() {
-    // The first subject is open, and another when the open one is gone.
     effect(() => {
-      const names = this.subjects().map((s) => s.name as string);
-      if (names.length && !names.includes(this.open())) {
-        this.open.set(names[0]);
+      const named = this.named();
+      // Null: the address is of another page, and the settings page asks.
+      if (named === null) {
+        this.asking.set(false);
+        return;
+      }
+      // What is typed is looked at only for another tab: a new form has no subject yet.
+      const another = subjectTab(this.names(), named) !== this.shown();
+      if (another && this.dirty()) {
+        this.asking.set(true);
+      } else {
+        untracked(() => this.held.set(named));
+        this.asking.set(false);
       }
     });
   }
@@ -209,6 +213,11 @@ export class LimitsPage {
     this.form()?.discard();
   }
 
+  /** The address of the tab that is shown. */
+  here(): string {
+    return tabAddress(this.page(), this.shown());
+  }
+
   protected title(subject: ReadLimitSubject): string {
     if (subject.name === 'backup') {
       return 'Backup';
@@ -216,21 +225,26 @@ export class LimitsPage {
     return subject.flow ? `${subject.title} (flow ${subject.flow})` : subject.title;
   }
 
-  protected pick(name: string): void {
-    if (name === this.open()) {
-      return;
+  /** The tabs took the pick already; they go back until the address names it. */
+  protected pick(value: string | null): void {
+    const tabs = this.tabs();
+    if (value && value !== this.shown()) {
+      tabs?.value.set(this.shown());
+      this.picked.emit(tabAddress(this.page(), value));
     }
-    if (this.dirty()) {
-      this.next.set(name);
-    } else {
-      this.open.set(name);
+  }
+
+  protected keep(): void {
+    if (this.asking()) {
+      this.asking.set(false);
+      this.picked.emit(this.here());
     }
   }
 
   protected leaveSubject(): void {
+    this.asking.set(false);
     this.discard();
-    this.open.set(this.next()!);
-    this.next.set(null);
+    this.held.set(this.named() ?? '');
   }
 
   protected take(setting: ReadSetting): void {
