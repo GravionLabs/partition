@@ -54,6 +54,7 @@ type merger struct {
 	store mergerStore
 	host  CodeHost
 	flows *flow.Registry
+	gate  fullGate
 	// listed are the paths the configuration protects in a repository,
 	// requiredOnly says whether its merges wait only for the required checks.
 	listed       func(repo string) []string
@@ -101,21 +102,9 @@ func pullToClose(before store.Item, policy flow.Policy, ev *store.Event) (int, e
 	if merged.BaseRef != "" && policy.Base != "" && merged.BaseRef != policy.Base {
 		return 0, nil
 	}
-	if before.Step != flow.StepHandover && len(before.State) > 0 {
-		var st struct {
-			Pull   int `json:"pull"`
-			Opened *struct {
-				Pull int `json:"pull"`
-			} `json:"opened"`
-		}
-		if err := json.Unmarshal(before.State, &st); err != nil {
-			return 0, fmt.Errorf("the state of %s: %w", before.Ref, err)
-		}
-		if st.Pull == 0 && st.Opened != nil {
-			st.Pull = st.Opened.Pull
-		}
-		if st.Pull != 0 && st.Pull != merged.Pull {
-			return 0, nil
+	if before.Step != flow.StepHandover {
+		if pull, err := pullOf(before); err != nil || pull != 0 && pull != merged.Pull {
+			return 0, err
 		}
 	}
 	return merged.Pull, nil
@@ -226,6 +215,12 @@ type mergeRequest struct {
 	// refused, when set, is told why the merge did not get on the train of its
 	// base.
 	refused func(base, reason string)
+	// trainRun is the run of CI that was green for the merge train this merge is
+	// out of, empty for any other merge.
+	trainRun string
+	// awaits, when set, notes that the merge waits for the whole gate, and
+	// reports false once it waited too long.
+	awaits func() bool
 }
 
 // withdrawnSince reports whether the issue of an item was taken back after the
@@ -272,6 +267,7 @@ func (r merger) guarded(reads itemReads, ref store.ItemRef, q pendingMerge) pend
 		return paused, err
 	}
 	q.replay = func(ctx context.Context) (branch string, marked bool, err error) { return reads.replay(ctx, ref) }
+	q.awaits = func() bool { return r.gate.wait(q.key) }
 	q.listed = r.listed(ref.Repo)
 	// The merge of a task, the solution of a conflict of a release, waits
 	// for every check.
@@ -378,6 +374,13 @@ func (r merger) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) (s
 			return flow.EventMergeFailed, o
 		}
 	}
+	switch waits, err := r.gate.await(ctx, ref.Repo, state, m); {
+	case err != nil:
+		o.Error = err.Error()
+		return flow.EventMergeFailed, o
+	case waits:
+		return "", o
+	}
 	if typ, decided := r.judgeMerge(ctx, ref.Repo, state, m, &o); decided {
 		return typ, o
 	}
@@ -423,6 +426,10 @@ func (r merger) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) (s
 	}
 	if typ, decided := r.askLast(ctx, ref.Repo, state, m, &o); decided {
 		return typ, o
+	}
+	if err := r.gate.verify(ctx, ref.Repo, state, m); err != nil {
+		o.Error = err.Error()
+		return flow.EventMergeFailed, o
 	}
 	commit, err := r.host.Merge(ctx, ref.Repo, m.Pull, m.Head, m.Method)
 	if err == nil {

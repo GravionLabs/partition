@@ -68,6 +68,7 @@ docs/adr/0023-users-grants-and-budgets-in-the-web-app.md
 docs/adr/0024-a-person-reaches-the-web-app-from-outside-over-a-mesh-network.md
 go.mod
 go.sum
+internal/dispatcher/fullgate.go
 internal/dispatcher/issuerelease.go
 internal/dispatcher/merge.go
 internal/dispatcher/protected.go
@@ -78,6 +79,7 @@ internal/flow/protectedpath.go
 internal/github/auth.go
 internal/github/base.go
 internal/github/codehost.go
+internal/github/fullgate.go
 internal/github/own.go
 internal/github/ready.go
 internal/github/release.go

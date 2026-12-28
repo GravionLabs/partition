@@ -32,6 +32,7 @@ type trainBench struct {
 	listed  []string
 	mu      sync.Mutex
 	waiting map[string]mergeWait
+	gate    fullGate
 }
 
 // hostLog takes the events of the fake code host.
@@ -49,7 +50,9 @@ func (l hostLog) AppendEvent(ctx context.Context, ev store.NewEvent) (int64, boo
 func newTrainBench(t *testing.T, size int) *trainBench {
 	m := newMemoryStore(t)
 	host := fake.NewCodeHost(hostLog{m: m})
-	return &trainBench{t: t, m: m, host: host, asked: host, size: size, waiting: map[string]mergeWait{}}
+	b := &trainBench{t: t, m: m, host: host, asked: host, size: size, waiting: map[string]mergeWait{}}
+	b.gate = fullGate{host: host, now: m.clock.Now, log: b.log(), mu: &b.mu, waits: map[string]gateWait{}, missing: new(bool)}
+	return b
 }
 
 func (b *trainBench) check(err error) {
@@ -76,7 +79,7 @@ func (b *trainBench) reads() itemReads {
 }
 
 func (b *trainBench) merger() merger {
-	return merger{store: b.m, host: b.asked, flows: flow.Builtin(), trainRefused: b.driver().refused, log: b.log(),
+	return merger{store: b.m, host: b.asked, flows: flow.Builtin(), gate: b.gate, trainRefused: b.driver().refused, log: b.log(),
 		listed: func(string) []string { return b.listed }, requiredOnly: func(string) bool { return false }}
 }
 
@@ -91,7 +94,7 @@ func (b *trainBench) driver() trainDriver {
 }
 
 func (b *trainBench) order() mergeOrder {
-	return mergeOrder{store: b.m, host: b.asked, flows: flow.Builtin(), now: b.m.clock.Now, log: b.log(), mu: &b.mu, waiting: b.waiting}
+	return mergeOrder{store: b.m, host: b.asked, flows: flow.Builtin(), gate: b.gate, now: b.m.clock.Now, log: b.log(), mu: &b.mu, waiting: b.waiting}
 }
 
 func (b *trainBench) append(ref store.ItemRef, typ, key string, payload json.RawMessage) {

@@ -19,12 +19,16 @@ type InWork struct {
 	Accepted, Withdrawn string
 	// Ended are the steps of an item that is done or with a person.
 	Ended []string
+	// Merging is the step of an item that only waits for its merge: it takes no
+	// place of Limits, see openItemsBound. Empty when there is none.
+	Merging string
 	// Oldest is, by name of a flow, the lowest version that is worked on. An
 	// item on an earlier one is not in work, and none of its jobs is given out.
 	Oldest map[string]int
-	// Limits is, by repository in lower case, how many items may be in work
-	// before no session of a new one is given out; 0 starts none. A repository
-	// without an entry has no limit.
+	// Limits is, by repository in lower case, how many items may be in work,
+	// without those at Merging, before no session of a new one is given out; 0
+	// starts none. All in work are at most twice as many. A repository without an
+	// entry has no limit.
 	Limits map[string]int
 	// pauses are those that hold, see under.
 	pauses Pauses
@@ -191,6 +195,7 @@ func overlapRepos(work InWork, candidates []*candidate) []string {
 // be with its first lease.
 type workItem struct {
 	item    ItemRef
+	step    string
 	paths   pathSet
 	started bool
 }
@@ -204,7 +209,7 @@ func itemsInWorkTx(ctx context.Context, tx pgx.Tx, work InWork, repos []string, 
 	}
 	const leased = `EXISTS (SELECT 1 FROM leases l WHERE l.item_repo = i.repo AND l.item_number = i.number AND l.item_kind = i.kind)`
 	rows, err := tx.Query(ctx, `
-		SELECT i.repo, i.number, coalesce(a.payload->'paths', '[]'), `+leased+`
+		SELECT i.repo, i.number, i.step, coalesce(a.payload->'paths', '[]'), `+leased+`
 		FROM items i
 		CROSS JOIN LATERAL (
 			SELECT e.type, e.payload FROM events e
@@ -221,7 +226,7 @@ func itemsInWorkTx(ctx context.Context, tx pgx.Tx, work InWork, repos []string, 
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (workItem, error) {
 		var w workItem
 		var paths []string
-		err := row.Scan(&w.item.Repo, &w.item.Number, &paths, &w.started)
+		err := row.Scan(&w.item.Repo, &w.item.Number, &w.step, &paths, &w.started)
 		w.paths = splitPaths(paths)
 		return w, err
 	})

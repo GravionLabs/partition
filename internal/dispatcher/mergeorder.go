@@ -56,6 +56,7 @@ type mergeOrder struct {
 	store mergeOrderStore
 	host  CodeHost
 	flows *flow.Registry
+	gate  fullGate
 	now   func() time.Time
 	log   *slog.Logger
 	// waiting holds the merges that wait, by the key of their request, under mu.
@@ -120,7 +121,7 @@ func (o mergeOrder) due(ctx context.Context, ref store.ItemRef, merges []pending
 			first = nil
 		}
 	}
-	return slices.DeleteFunc(merges, func(m pendingMerge) bool { return o.stillWaits(m.key, first) }), first, nil
+	return slices.DeleteFunc(merges, func(m pendingMerge) bool { return o.stillWaits(m.key, first) || o.gate.stillWaits(m.key) }), first, nil
 }
 
 // waitsAt reports whether a merge that waited is not to be tried at the time:

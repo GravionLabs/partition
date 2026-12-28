@@ -469,7 +469,9 @@ func (r trainDriver) mergeCar(ctx context.Context, d *trainData, q train.Decisio
 	}
 	var a mergeAnswer
 	var err error
-	a.typ, a.outcome, err = r.merge(ctx, car.Item, pendingMerge{mergeRequest: car.Request, key: car.Key}, func(ctx context.Context) (bool, error) {
+	request := car.Request
+	request.trainRun = d.testedBy(q)
+	a.typ, a.outcome, err = r.merge(ctx, car.Item, pendingMerge{mergeRequest: request, key: car.Key}, func(ctx context.Context) (bool, error) {
 		state, err := r.host.PullFacts(ctx, d.repo, q.Pull)
 		if err != nil {
 			return false, err

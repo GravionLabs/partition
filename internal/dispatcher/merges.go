@@ -19,10 +19,15 @@ import (
 
 // merger is what merges for the reaction loop.
 func (r *Reactor) merger() merger {
-	return merger{store: r.store, host: r.host, flows: r.flows,
+	return merger{store: r.store, host: r.host, flows: r.flows, gate: r.fullGate(),
 		listed:       func(repo string) []string { return r.repositories().ProtectedPaths(repo) },
 		requiredOnly: func(repo string) bool { return r.repositories().RequiredChecksOnly(repo) },
 		trainRefused: r.trainDriver().refused, pause: r.pause, log: r.log}
+}
+
+// fullGate is the step of CI the merges of the reaction loop depend on.
+func (r *Reactor) fullGate() fullGate {
+	return fullGate{host: r.gate, now: r.now, log: r.log, mu: &r.mu, waits: r.gateWaits, missing: &r.statusMissing}
 }
 
 // itemReads reads through the hold of an item.
@@ -99,7 +104,7 @@ func (d trainDriver) mergingWith(merger func() merger, hold holdItem) trainDrive
 
 // mergeOrder is the order of the merges of the reaction loop.
 func (r *Reactor) mergeOrder() mergeOrder {
-	return mergeOrder{store: r.store, host: r.host, flows: r.flows, now: r.now, log: r.log, mu: &r.mu, waiting: r.mergeWaits}
+	return mergeOrder{store: r.store, host: r.host, flows: r.flows, gate: r.fullGate(), now: r.now, log: r.log, mu: &r.mu, waiting: r.mergeWaits}
 }
 
 // noteBaseMoves notes the moves of the bases for the items that wait.

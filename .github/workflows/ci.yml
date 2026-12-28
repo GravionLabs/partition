@@ -24,10 +24,12 @@ concurrency:
   # With inputs.ref: a merge into release/next must not cancel the gate of a candidate.
   # The pushes to release/next share a group of their own name (docs/gate.md): one run goes on, one waits, the
   # newest, and it compares with the last green commit. The name is not ci-<ref>--, which a caller gets there.
-  # A push to the branch of a train has its commit in the group.
+  # A push to the branch of a train has its commit in the group. The gate a label asked for (full-gate.yml) is in a
+  # group of its own: it must not cancel the run of the push, nor that one it.
   group: >-
     ${{ github.event_name == 'push' && !inputs.full && github.ref == 'refs/heads/release/next' && 'ci-push-release-next'
-    || format('ci-{0}-{1}-{2}', github.ref, inputs.ref, github.event_name == 'push' && !inputs.full && github.sha || '') }}
+    || format('ci-{0}-{1}-{2}', github.ref, inputs.ref, github.event_name == 'push' && !inputs.full && github.sha
+    || github.event.action == 'labeled' && 'labeled' || '') }}
   cancel-in-progress: ${{ !(github.event_name == 'push' && !inputs.full && github.ref == 'refs/heads/release/next') }}
 
 jobs:
@@ -42,6 +44,7 @@ jobs:
     outputs:
       parts: ${{ steps.select.outputs.parts }}
       plan: ${{ steps.select.outputs.plan }}
+      step: ${{ steps.select.outputs.step }}
       train: ${{ steps.train.outputs.state }}
       train_run: ${{ steps.train.outputs.run }}
     env:
@@ -104,13 +107,25 @@ jobs:
           BASE: ${{ steps.base.outputs.sha }}
           ALL: dispatcher flow cmd containers rest
           EVENT: ${{ github.event_name }}
+          # The branch of a pull request that may get the light check: empty for one of a fork and with the label
+          # that asks for the whole gate.
+          BRANCH: >-
+            ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+            && !contains(github.event.pull_request.labels.*.name, 'partition:full-gate') && github.head_ref || '' }}
         run: |
-          parts='' plan='' narrower=()
+          parts='' plan='' step=gate narrower=()
           # A pull request leaves the containers to the run after the merge (docs/gate.md).
           [[ "$EVENT" != pull_request ]] || narrower=(--pull)
           if [[ -n "$BASE" ]]; then
             selector=$(mktemp -d "${RUNNER_TEMP:-/tmp}/selector.XXXXXX")
-            if git archive "$BASE" -- scripts/select scripts/changed-paths.json | tar -x -C "$selector" &&
+            if git archive "$BASE" -- scripts/select scripts/changed-paths.json | tar -x -C "$selector" && {
+              # The two steps (docs/gate.md): the rule of the base commit says light, anything else is the gate.
+              if [[ "$EVENT" == pull_request && -n "$BRANCH" ]] &&
+                said=$(go run "$selector/scripts/select/main.go" --rules "$selector/scripts/changed-paths.json" --base "$BASE" --step "$BRANCH") &&
+                [[ "$said" == light ]]; then
+                narrower=(--light)
+              fi
+            } &&
               parts=$(PARTITION_GATE_SELECTOR="$selector/scripts" scripts/verify.sh --parts "$selector/plan" --changed "${narrower[@]}" "$BASE"); then
               plan=$(<"$selector/plan")
             else
@@ -127,10 +142,14 @@ jobs:
             parts=$ALL plan=''
             echo "gate: everything runs"
           fi
+          # Only a plan of the light check makes the parts leave something to the train.
+          [[ $'\n'"$plan"$'\n' != *$'\nlight=1\n'* ]] || step=light
+          echo "gate: the step $step"
           echo "gate: the parts $parts"
           read -ra names <<<"$parts"
           list=$(printf '"%s",' "${names[@]}")
           {
+            echo "step=$step"
             echo "parts=[${list%,}]"
             echo 'plan<<END_OF_PLAN'
             echo "$plan"
@@ -188,7 +207,10 @@ jobs:
   # ended green. It runs even when cancelled, as a required check that is skipped counts as passed. A push to
   # release/next is the exception: there a failed verify makes the base red, and a cancelled run says nothing. Nor
   # does the run of a commit inside a merge train. The last commit of a green train is green without a part.
+  # After the light check it reports as light, and no check verify is there: GitHub then blocks a merge by hand. So
+  # this is one job with two names, never two jobs: a skipped verify would count as passed.
   verify:
+    name: ${{ needs.select.outputs.step == 'light' && 'light' || 'verify' }}
     needs: [select, gate]
     if: ${{ (!cancelled() && needs.select.outputs.train != 'step') || github.event_name != 'push' || github.ref != 'refs/heads/release/next' }}
     runs-on: ubuntu-latest

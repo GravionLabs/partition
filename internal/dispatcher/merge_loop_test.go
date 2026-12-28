@@ -97,7 +97,7 @@ func TestTheChecksTimerFiresOnceAcrossRestartsAndHandsOver(t *testing.T) {
 	e.clock.Advance(time.Minute)
 	// A second reaction loop on the same store is a restart.
 	again, err := NewReactor(ReactorOptions{
-		Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
+		Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")), Tracker: e.tracker, CodeHost: e.host, Gate: e.host, Now: e.clock.Now,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -110,8 +110,8 @@ func TestTheChecksTimerFiresOnceAcrossRestartsAndHandsOver(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, store.EventTimerFired); n != 1 {
 		t.Errorf("%d timers fired, want 1", n)
 	}
-	// One last read finds the checks still running.
-	if e.step() != flow.StepHandover || e.host.Reads() != 3 || len(e.host.Merges()) != 0 {
+	// One last read finds the checks still running, and the handover reads for the step of CI.
+	if e.step() != flow.StepHandover || e.host.Reads() != 4 || len(e.host.Merges()) != 0 {
 		t.Errorf("step %s after %d reads and %d merges", e.step(), e.host.Reads(), len(e.host.Merges()))
 	}
 	if got := e.handovers(); len(got) != 1 || got[0] != "the checks of "+headA+" did not finish within 60 minutes" {
