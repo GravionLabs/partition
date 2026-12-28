@@ -626,7 +626,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	size(400, 800)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
 	rowOf := func(name string) string {
-		return `document.querySelector('app-repository-table [data-repo="` + name + `"]')?.closest('tr')`
+		return `document.querySelector('app-repository-table [data-repo="` + name + `"]')?.closest('.ag-row')`
 	}
 	row1 := rowOf(repo)
 	sheet := `document.querySelector('app-repository-settings')`
@@ -636,7 +636,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	// Nothing of the list, of the page of one or of a dialog is wider than the window.
 	// The tabs of the groups wrap.
 	fitsRepositories := `document.documentElement.scrollWidth <= 400 &&
-		[...document.querySelectorAll('app-repository-table, app-repository-table .hx-table-scroll, app-repository-settings [role="tabpanel"], app-repository-settings [role="tabpanel"] *:not(.read), [role="dialog"], [role="dialog"] *:not(.read)')]
+		[...document.querySelectorAll('app-repository-table, app-repository-table .ag-row, app-repository-table .ag-row *, app-repository-settings [role="tabpanel"], app-repository-settings [role="tabpanel"] *:not(.read), [role="dialog"], [role="dialog"] *:not(.read)')]
 			.every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflowX === 'visible') &&
 		[...document.querySelectorAll('app-repository-table input, app-repository-table button, app-repository-settings [role="tabpanel"] input, app-repository-settings [role="tabpanel"] button, [role="dialog"] input, [role="dialog"] button')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`
