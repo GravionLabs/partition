@@ -259,8 +259,8 @@ func TestAPathInTheStoreIsLeftOut(t *testing.T) {
 	}
 }
 
-// A worker of the release before names models and max_slots, and refuses by
-// them. It registers, is sent the settings and gets jobs.
+// A worker of the release before names models, max_slots and no_tools, and
+// refuses by the first two. It registers, is sent the settings and gets jobs.
 func TestTheWorkerOfTheReleaseBeforeWorksWithThisDispatcher(t *testing.T) {
 	e := newEnv(t, Options{})
 	token := e.token("owner", "box", repo)
@@ -270,7 +270,7 @@ func TestTheWorkerOfTheReleaseBeforeWorksWithThisDispatcher(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := json.RawMessage(`{"protocol_version":1,"name":"box","tags":[],"slots":2,"version":"0.3.0","max_slots":4,"revision":1,` +
-		`"harnesses":[{"harness":"claude","accounts":["personal"],"models":["sonnet"],"tiers":["standard"],"efforts":["low","high"]}],` +
+		`"harnesses":[{"harness":"claude","accounts":["personal"],"models":["sonnet"],"tiers":["standard"],"efforts":["low","high"],"no_tools":true}],` +
 		`"refused":[{"key":"slots","reason":"above max_slots of worker.yaml"},` +
 		`{"key":"tiers","reason":"claude, tier fast: the model is not in models of worker.yaml"}]}`)
 	var registered protocol.RegisterResponse

@@ -207,17 +207,11 @@ func (h harnessRun) stop(pid int, done <-chan error) error {
 // at once, as do the commands it runs in groups of their own: another session
 // may have the job, and this one must push nothing.
 func (h harnessRun) run(ctx context.Context) harnessEnd {
-	session, cmd := h.start()
-	return h.process(ctx, session, cmd, func(line []byte) { h.read(session, line) })
-}
-
-// process runs the command of a session as run says and hands each line of its
-// output to read.
-func (h harnessRun) process(ctx context.Context, session agentSession, cmd *exec.Cmd, read func([]byte)) harnessEnd {
 	var end harnessEnd
+	session, cmd := h.start()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = pipeDelay
-	out := &lineWriter{line: read}
+	out := &lineWriter{line: func(line []byte) { h.read(session, line) }}
 	stderr := &tailWriter{max: stderrTail}
 	cmd.Stdout, cmd.Stderr = out, stderr
 	if ctx.Err() != nil {

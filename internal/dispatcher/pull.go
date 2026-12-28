@@ -33,11 +33,6 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 	var token *protocol.SessionToken
 	if s.sessionTokens != nil {
 		caps.Admit = func(ctx context.Context, repo string, session protocol.Session) (err error) {
-			// A session without tools gets none.
-			if session.NoTools != nil {
-				token = nil
-				return nil
-			}
 			token, err = s.admitToken(ctx, repo, session)
 			return err
 		}
