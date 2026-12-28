@@ -12,7 +12,6 @@ import (
 	"unicode"
 
 	"github.com/GravionLabs/partition/internal/mcp"
-	"github.com/GravionLabs/partition/internal/signin"
 )
 
 const (
@@ -242,41 +241,23 @@ func toolsOf(t *testing.T, server *mcp.Server) []string {
 	return names
 }
 
-func TestTheSkillListsEveryToolAndNeedsAYesForEachThatWrites(t *testing.T) {
+func TestTheSkillListsEveryTool(t *testing.T) {
 	t.Parallel()
-	read := read(t, skillFolder+"/SKILL.md")
-	reading := toolsOf(t, mcp.New(mcp.Options{}))
-	// A signed-in person has the tools of internal/mcp/write.go besides.
-	all := toolsOf(t, mcp.New(mcp.Options{Person: &signin.Session{}}))
-	writing := slices.DeleteFunc(all, func(name string) bool { return slices.Contains(reading, name) })
-	if len(reading) == 0 || len(writing) == 0 {
-		t.Fatalf("tools that read %v, that write %v", reading, writing)
+	want := toolsOf(t, mcp.New(mcp.Options{}))
+	if len(want) == 0 {
+		t.Fatal("the MCP server has no tools")
 	}
-	for kind, want := range map[string][]string{"Read tools": reading, "Write tools": writing} {
-		var listed []string
-		for line := range strings.Lines(read) {
-			if _, names, found := strings.Cut(line, "- **"+kind+"**"); found {
-				for _, m := range codeName.FindAllStringSubmatch(names, -1) {
-					listed = append(listed, m[1])
-				}
+	var listed []string
+	for line := range strings.Lines(read(t, skillFolder+"/SKILL.md")) {
+		if _, names, found := strings.Cut(line, "- **Tools**"); found {
+			for _, m := range codeName.FindAllStringSubmatch(names, -1) {
+				listed = append(listed, m[1])
 			}
 		}
-		slices.Sort(listed)
-		slices.Sort(want)
-		if !slices.Equal(listed, want) {
-			t.Errorf("SKILL.md lists as %q %v, want %v", kind, listed, want)
-		}
 	}
-	_, yes, _ := strings.Cut(read, "\n## Only after a yes\n")
-	yes, _, _ = strings.Cut(yes, "\n## ")
-	for _, name := range writing {
-		if !strings.Contains(yes, "\n- the write tool `"+name+"`") {
-			t.Errorf("SKILL.md does not name the tool %q among the steps that need a yes", name)
-		}
-	}
-	for _, step := range []string{"partition login", "--write"} {
-		if !strings.Contains(read, step) {
-			t.Errorf("SKILL.md does not say how a person signs in: %q is missing", step)
-		}
+	slices.Sort(listed)
+	slices.Sort(want)
+	if !slices.Equal(listed, want) {
+		t.Errorf("SKILL.md lists the tools %v, want %v", listed, want)
 	}
 }

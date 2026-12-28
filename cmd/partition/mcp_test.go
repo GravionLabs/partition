@@ -72,6 +72,25 @@ func TestMCPChecksItsArguments(t *testing.T) {
 	}
 }
 
+// The options of the tools that wrote are refused before anything is asked, and
+// so are the commands of their sign-in.
+func TestTheSignInOfTheCommandLineIsGone(t *testing.T) {
+	file := tokenFileWith(t, secretToken)
+	for _, args := range [][]string{
+		{"mcp", "--write", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", "sha256:" + strings.Repeat("0", 64)},
+		{"mcp", "--login-file", file, "--dispatcher", "https://x", "--token-file", file, "--fingerprint", "sha256:" + strings.Repeat("0", 64)},
+		{"login", "--web", "https://x"},
+		{"logout"},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := run(args, &stdout, &stderr)
+		refused := strings.Contains(stderr.String(), "not defined: -") || strings.Contains(stderr.String(), "unknown command")
+		if code != 2 || stdout.Len() != 0 || !refused {
+			t.Errorf("%v: %d %q %q", args, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
 func TestMCPAgainstTheDispatcher(t *testing.T) {
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	ctx := context.Background()

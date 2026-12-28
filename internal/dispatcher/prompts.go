@@ -27,8 +27,8 @@ import (
 
 // mayEditPrompts reports whether a request may change a prompt: it needs the
 // role of its own, and a token that names another client than the web app is
-// refused, so that the sign-in a command line or MCP server keeps on a machine
-// changes no prompt for a session that reads it there.
+// refused, so that a token a program keeps on a machine changes no prompt for a
+// session that reads it there.
 func mayEditPrompts(account webauth.Account, webClient string) bool {
 	return slices.Contains(account.Roles, webauth.RolePromptEditor) &&
 		(account.Client == "" || account.Client == webClient)

@@ -28,6 +28,7 @@ func TestARemovedKeyIsRefusedWithItsNameAndThePage(t *testing.T) {
 			"repositories: {a/b: {secret_scanning: true}}\n" + rest,
 			"repositories.a/b.secret_scanning:",
 		},
+		"the client of the command line": {validFile + "web:\n  cli_client_id: partition-cli\n", "web.cli_client_id"},
 	} {
 		path := writeFile(t, tt.content)
 		for load, read := range map[string]func(string, *flow.Registry) (*File, error){"Load": Load, "LoadMoved": LoadMoved} {

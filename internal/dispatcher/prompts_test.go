@@ -74,8 +74,8 @@ func TestOnlyThePromptEditorRoleChangesAPrompt(t *testing.T) {
 		"admin":              e.access("owner", "boss"),
 		"operator":           e.access("owner", "hand"),
 		"admin and operator": e.access("owner", "boss", "hand"),
-		// The sign-in a command line keeps, which a session could read.
-		"the client of the command line": e.issuer.Token("a-owner", e.clock.Now(),
+		// A program may keep such a token in a file a session can read.
+		"another client": e.issuer.Token("a-owner", e.clock.Now(),
 			map[string]any{"roles": []string{"quill"}, "azp": "cli"}),
 	} {
 		if status, body := e.changePrompt(token, "implement", 0, &text); status != http.StatusForbidden || body != `{"error":"no_right"}` {

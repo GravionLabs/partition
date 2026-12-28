@@ -1,23 +1,10 @@
 package deploy
 
 import (
-	"context"
 	"encoding/json"
-	"encoding/pem"
-	"errors"
-	"net/http"
-	"net/http/httptest"
-	"net/http/httputil"
-	"net/url"
-	"os"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/GravionLabs/partition/internal/signin"
 )
 
 var (
@@ -149,77 +136,6 @@ func (s standIn) flows() string {
 	return all.String() + realm.BrowserFlow
 }
 
-// login runs `partition login` against the realm: the dispatcher is a server
-// that names the issuer, and before the realm it is the proxy that ends TLS. The
-// person signs in where the command says.
-func (s standIn) login(t *testing.T, who *person) []string {
-	t.Helper()
-	keycloak, err := url.Parse(standInAddress)
-	if err != nil {
-		t.Fatal(err)
-	}
-	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
-		r.SetURL(keycloak)
-		r.Out.Host = r.In.Host
-		r.SetXForwarded()
-	}}
-	var server *httptest.Server
-	server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/config.json" {
-			_ = json.NewEncoder(w).Encode(map[string]string{
-				"issuer": server.URL + "/realms/partition", "cli_client_id": "partition-cli"})
-			return
-		}
-		proxy.ServeHTTP(w, r)
-	}))
-	t.Cleanup(server.Close)
-	dir := t.TempDir()
-	ca := filepath.Join(dir, "ca.crt")
-	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
-	if err := os.WriteFile(ca, certificate, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	var said strings.Builder
-	var asked []string
-	var last string
-	complete := regexp.MustCompile(`or open (\S+)`)
-	polls := 0
-	wait := func(context.Context, time.Duration) error {
-		if polls++; polls > 1 {
-			// The provider answers at once when the person is done.
-			if polls > 3 {
-				return errors.New("the sign-in in the browser did not finish")
-			}
-			time.Sleep(5 * time.Second)
-			return nil
-		}
-		address := complete.FindStringSubmatch(said.String())
-		if address == nil {
-			t.Fatalf("no address to open: %s", said.String())
-		}
-		b := newBrowser(t, nil, "")
-		b.client.Transport = server.Client().Transport
-		var page string
-		page, asked = b.walk(b.open(address[1]), who)
-		last = page
-		return nil
-	}
-	file := filepath.Join(dir, "login.json")
-	options := signin.LoginOptions{Web: server.URL, CAFile: ca, File: file, Out: &said, Wait: wait}
-	if err := signin.Login(context.Background(), options); err != nil {
-		t.Fatalf("partition login, asked for %q: %v\n%s", asked, err, last)
-	}
-	session, err := signin.Open(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if token, err := session.AccessToken(context.Background()); err != nil || token == "" {
-		t.Fatalf("no access token from the sign-in: %v", err)
-	}
-	return asked
-}
-
 // A realm of the file, as a new installation imports it.
 func TestKeycloakAsksEveryAccountOfANewRealmForAOneTimePassword(t *testing.T) {
 	s := startStandIn(t)
@@ -238,16 +154,6 @@ func TestKeycloakAsksEveryAccountOfANewRealmForAOneTimePassword(t *testing.T) {
 	wrong.wrong = true
 	refused(t, wrong, enters)
 	alice.counter = max(alice.counter, wrong.counter)
-
-	// partition login takes the same flow.
-	if asked := s.login(t, alice); !slices.Equal(asked, []string{"password", "otp", "consent"}) {
-		t.Errorf("partition login of an account with a second factor asked for %q", asked)
-	}
-	bob := s.account("bob")
-	if asked := s.login(t, bob); !slices.Equal(asked, []string{"password", "otp setup", "consent"}) {
-		t.Errorf("partition login of a new account asked for %q", asked)
-	}
-	signsIn(t, bob, enters)
 
 	// A lost device: the admin removes the second factor, as docs/web-setup.md
 	// says, and the account sets up a new one.

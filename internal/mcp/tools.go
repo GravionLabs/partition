@@ -1,4 +1,4 @@
-// The tools that read: each asks the read side and changes nothing.
+// The tools: each asks the read side and changes nothing.
 
 package mcp
 
