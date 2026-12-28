@@ -36,7 +36,7 @@ func newTrainEnv(t *testing.T, size int) *reactEnv {
 func (e *reactEnv) trainRestart(size int) {
 	e.t.Helper()
 	opts := trainOptions(size)
-	opts.Store, opts.Tracker, opts.CodeHost, opts.Trains, opts.Now = e.store, e.tracker, e.host, e.host, e.clock.Now
+	opts.Store, opts.Tracker, opts.CodeHost, opts.Trains, opts.Gate, opts.Now = e.store, e.tracker, e.host, e.host, e.host, e.clock.Now
 	r, err := NewReactor(opts)
 	if err != nil {
 		e.t.Fatal(err)

@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [select, dispatcher, flow, cmd, rest]
+        part: [dispatcher, flow, cmd, rest]
         race: [race, plain]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -28,7 +28,7 @@ jobs:
       - name: Change
         shell: bash
         run: |
-          echo '// measured' >>internal/flow/default.go
+          printf '\n// measured\n' >>internal/flow/default.go
           echo '// measured' >>web/src/app/app.ts
           scripts/verify.sh --parts plan.txt --changed --light HEAD
           cat plan.txt

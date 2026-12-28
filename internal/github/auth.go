@@ -84,6 +84,9 @@ const (
 	// scopeSettings may write contents and nothing else; it writes nothing.
 	// GitHub shows the merge settings of a repository to no lesser token.
 	scopeSettings
+	// scopeStatuses writes commit statuses and nothing else: the one of a pull
+	// request whose merge train is green.
+	scopeStatuses
 )
 
 // writes are the write permissions of a scope; a token of the scope asks for
@@ -94,6 +97,7 @@ var writes = map[scope][]string{
 	scopePulls:    {"pull_requests"},
 	scopeActions:  {"actions"},
 	scopeSettings: {"contents"},
+	scopeStatuses: {"statuses"},
 }
 
 // errNoActionsWrite names the right a start of a workflow needs.

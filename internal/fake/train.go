@@ -31,6 +31,8 @@ type trains struct {
 	extra       bool
 	runs        map[string]events.TrainChecks
 	buildFails  error
+	// gates are the two steps of CI, one of which the train runs.
+	gates gates
 }
 
 const trainBase = "main"
